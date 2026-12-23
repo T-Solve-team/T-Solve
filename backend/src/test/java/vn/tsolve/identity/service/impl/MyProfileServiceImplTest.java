@@ -126,7 +126,7 @@ class MyProfileServiceImplTest {
     @Test
     void asksTheLookupOnlyForTheSignedInAccount_AC_003_7() {
         // The Workspace half is the tenant from TenantContext inside the port; its binding is
-        // WorkspaceBindingTest on main.
+        // WorkspaceBindingIT on main.
         var spaceA = space(UUID.randomUUID(), "Space of A");
         var spaceB = space(UUID.randomUUID(), "Space of B");
         var asked = new ArrayList<UUID>();
@@ -256,7 +256,7 @@ class MyProfileServiceImplTest {
     @Test
     void asksTheLookupOnlyForTheSignedInAccountOnMySolutions_AC_003_7() {
         // The Workspace half is the tenant from TenantContext inside the port; its binding is
-        // WorkspaceBindingTest on main.
+        // WorkspaceBindingIT on main.
         var rowA = solution("KAN-A");
         var rowB = solution("KAN-B");
         var byAccount = Map.of(USER_A, rowA, USER_B, rowB);

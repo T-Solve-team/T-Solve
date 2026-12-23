@@ -11,6 +11,7 @@ import vn.tsolve.notification.service.NotificationService;
 import vn.tsolve.notification.service.NotificationTexts;
 import vn.tsolve.ticket.entity.Ticket;
 import vn.tsolve.ticket.entity.TicketDecision;
+import vn.tsolve.ticket.entity.TicketSource;
 import vn.tsolve.ticket.repository.TicketRepository;
 import vn.tsolve.ticket.service.TicketDecisionService.Action;
 
@@ -46,7 +47,14 @@ public class SolutionNotifier {
             notifications.notify(
                     Set.of(ticket.getWriterId()),
                     type,
-                    target(ticket.getProjectId(), ticket.getId(), ticket.getTicketId(), ticket.getTitle()),
+                    target(
+                            ticket.getProjectId(),
+                            ticket.getId(),
+                            ticket.getTicketId(),
+                            // A new version is fixed on the web, so its email offers no "Update in Jira" (AC-010.1,
+                            // D58).
+                            ticket.getSource() == TicketSource.UPDATE ? null : ticket.getTicketId(),
+                            ticket.getTitle()),
                     NotificationTexts.fit(decision.getFeedback()),
                     decision.getId().toString());
         }
@@ -62,19 +70,19 @@ public class SolutionNotifier {
         notifications.notify(
                 Set.copyOf(managers),
                 NotificationType.SOLUTION_WAITING_REVIEW,
-                target(projectId, ticketId, issueKey, title),
+                target(projectId, ticketId, issueKey, issueKey, title),
                 null,
                 null);
     }
 
-    /** A Solution Form Ticket's source key is its Jira issue key, so one value serves as both keys. */
-    private NotificationTarget target(UUID projectId, UUID ticketId, String issueKey, String title) {
+    /** A Solution Form Ticket's source key is its Jira issue key; a new version keeps the key but links no issue. */
+    private NotificationTarget target(UUID projectId, UUID ticketId, String key, String jiraIssueKey, String title) {
         return new NotificationTarget(
                 NotificationTargetType.SOLUTION,
                 ticketId.toString(),
                 title,
-                issueKey,
-                issueKey,
+                key,
+                jiraIssueKey,
                 tickets.findProjectKey(projectId).orElse(null));
     }
 }

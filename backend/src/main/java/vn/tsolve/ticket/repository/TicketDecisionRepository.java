@@ -55,6 +55,16 @@ public interface TicketDecisionRepository extends JpaRepository<TicketDecision, 
             @Param("toExclusive") Instant toExclusive,
             Pageable page);
 
+    /** Who made the Ticket's newest decision of this kind: full name, else email, else the stored name (AC-013.18). */
+    @Query(value = """
+            select coalesce(nullif(btrim(u.full_name), ''), u.email, d.reviewer) from ticket_decision d
+            left join app_user u on u.id = d.reviewer_id
+            where d.ticket_id = :ticketId and d.decision = :decision
+            order by d.decided_at desc, d.ticket_decision_id desc
+            limit 1
+            """, nativeQuery = true)
+    Optional<String> findNewestDeciderName(@Param("ticketId") UUID ticketId, @Param("decision") String decision);
+
     /**
      * The feedback of the Ticket's newest decision when that decision is NEEDS_UPDATE, so a move that stored no
      * decision of its own (a rejected new version) never shows an older move's reason; empty otherwise.

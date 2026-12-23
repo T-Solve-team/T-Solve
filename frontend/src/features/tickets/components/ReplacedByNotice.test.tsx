@@ -10,7 +10,11 @@ const V2_ID = '00000000-0037-4000-8000-000000000102';
 const MANAGED_PROJECT = '00000000-0000-4000-8000-000000000101';
 const TIMEOUT = { timeout: 5000 };
 
-function mockDetail(options: { status: TicketStatus; replacedByTicketId: string | null }) {
+function mockDetail(options: {
+  status: TicketStatus;
+  replacedByTicketId: string | null;
+  withoutVersions?: boolean;
+}) {
   server.use(
     http.get('*/api/v1/tickets/:ticketId', ({ params }) => {
       const id = String(params.ticketId);
@@ -87,22 +91,24 @@ function mockDetail(options: { status: TicketStatus; replacedByTicketId: string 
         version: 1,
         replacesTicketId: null,
         replacedByTicketId: options.replacedByTicketId,
-        versions: [
-          {
-            ticketId: V1_ID,
-            version: 1,
-            status: options.status,
-            writer: 'Alice Writer',
-            createdAt: '2026-11-01T08:00:00Z',
-          },
-          {
-            ticketId: V2_ID,
-            version: 2,
-            status: 'PUBLISHED',
-            writer: 'Lan Manager',
-            createdAt: '2026-12-01T08:00:00Z',
-          },
-        ],
+        versions: options.withoutVersions
+          ? undefined
+          : [
+              {
+                ticketId: V1_ID,
+                version: 1,
+                status: options.status,
+                writer: 'Alice Writer',
+                createdAt: '2026-11-01T08:00:00Z',
+              },
+              {
+                ticketId: V2_ID,
+                version: 2,
+                status: 'PUBLISHED',
+                writer: 'Lan Manager',
+                createdAt: '2026-12-01T08:00:00Z',
+              },
+            ],
       });
     }),
   );
@@ -123,6 +129,14 @@ describe('ReplacedByNotice', () => {
       ).toBeInTheDocument();
     }
     expect(screen.queryByRole('button', { name: 'Re-publish' })).not.toBeInTheDocument();
+  });
+
+  it('AC-013.16 words the notice "a newer version" when the version list is not available', async () => {
+    mockDetail({ status: 'UNPUBLISHED', replacedByTicketId: V2_ID, withoutVersions: true });
+    renderApp(`/tickets/${V1_ID}`, { role: 'PROJECT_MANAGER' });
+
+    const link = await screen.findByRole('link', { name: 'Replaced by a newer version' }, TIMEOUT);
+    expect(link).toHaveAttribute('href', `/tickets/${V2_ID}`);
   });
 
   it('AC-013.16 shows no notice and keeps Re-publish when no newer version replaces the Ticket', async () => {

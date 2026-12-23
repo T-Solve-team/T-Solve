@@ -119,9 +119,14 @@ class TicketDetailIT {
     void readsPublishedAcrossProjectsAndWithAnInactiveProject_AC_008_1() throws Exception {
         read(ticket).andExpect(status().isOk());
         db.update("update project set status = 'INACTIVE' where public_id = ?", project);
-        read(ticket)
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.project.projectId").value(project.toString()));
+        try {
+            read(ticket)
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.project.projectId").value(project.toString()));
+        } finally {
+            // The tenant database is shared by every IT of the JVM; the Project module reads only ACTIVE and REMOVED.
+            db.update("update project set status = 'ACTIVE' where public_id = ?", project);
+        }
     }
 
     @Test
@@ -183,6 +188,42 @@ class TicketDetailIT {
     @WithTSolveUser(id = READER, roles = Role.EMPLOYEE)
     @DisplayName("AC-008.4 denies a caller with only Employee")
     void deniesAnEmployeeOnlyCaller_AC_008_4() throws Exception {
+        denied(ticket);
+    }
+
+    // READER may open the ticket by its Department, so only the role in the session can refuse these callers.
+    @Test
+    @WithTSolveUser(id = READER, roles = Role.ADMIN)
+    @DisplayName("AC-008.4 denies a caller with only Admin")
+    void deniesAnAdminOnlyCaller_AC_008_4() throws Exception {
+        denied(ticket);
+    }
+
+    @Test
+    @WithTSolveUser(id = READER, roles = Role.KNOWLEDGE_MANAGER)
+    @DisplayName("AC-008.4 denies a caller with only Knowledge Manager")
+    void deniesAKnowledgeManagerOnlyCaller_AC_008_4() throws Exception {
+        denied(ticket);
+    }
+
+    @Test
+    @WithTSolveUser(id = MANAGER, roles = Role.PROJECT_MANAGER)
+    @DisplayName("AC-008.1 AC-008.4 denies Published content to a Project Manager of another Department")
+    void deniesAProjectManagerOfAnotherDepartment_AC_008_1_AC_008_4() throws Exception {
+        read(ticket).andExpect(status().isOk());
+        db.update(
+                "delete from project_membership where user_id = ? and project_id = ?",
+                UUID.fromString(MANAGER),
+                project);
+        UUID otherDepartment = UUID.randomUUID();
+        departmentKey = db.queryForObject(
+                "insert into department(name, public_id) values (?, ?) returning department_id",
+                Long.class,
+                "Detail " + otherDepartment,
+                otherDepartment);
+        UUID other = UUID.randomUUID();
+        project(other);
+        membership(MANAGER, other, "PROJECT_MANAGER");
         denied(ticket);
     }
 

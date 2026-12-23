@@ -3,6 +3,7 @@ package vn.tsolve.common.security;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -35,7 +36,11 @@ public class JiraAppSecurityConfig {
     @Bean
     @Order(1)
     public SecurityFilterChain jiraAppSecurityChain(
-            HttpSecurity http, JwtDecoder fitJwtDecoder, ObjectMapper objectMapper) throws Exception {
+            HttpSecurity http,
+            JwtDecoder fitJwtDecoder,
+            ObjectMapper objectMapper,
+            ObjectProvider<JiraAppWorkspaceGuard.SuspensionLookup> suspensionLookup)
+            throws Exception {
         SecurityProblemWriter problems = new SecurityProblemWriter(objectMapper);
         // Missing, malformed, badly signed, expired or foreign FIT (AC-001.2 to AC-001.5).
         AuthenticationEntryPoint unauthorized = (request, response, e) ->
@@ -53,6 +58,8 @@ public class JiraAppSecurityConfig {
             }
         };
 
+        suspensionLookup.ifAvailable(lookup -> http.addFilterAfter(
+                new JiraAppWorkspaceGuard(lookup, problems), BearerTokenAuthenticationFilter.class));
         return http.securityMatcher(PATHS)
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))

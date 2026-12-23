@@ -5,7 +5,12 @@ import type { Role } from '@/shared/auth';
 import type { FeatureRoute } from '@/shared/routing';
 import { featureRoutes } from './feature-routes';
 
-type Row = readonly [number: string, title: string, path: string, roles: readonly Role[] | 'GUEST'];
+type Row = readonly [
+  number: string,
+  title: string,
+  path: string,
+  roles: readonly Role[] | 'GUEST' | 'PUBLIC',
+];
 
 /** The screen table of spec AC-005.1 and the User List tab route from identity AC-012.9. AC-004.5 hides 10.1. */
 const SCREENS: readonly Row[] = [
@@ -17,8 +22,9 @@ const SCREENS: readonly Row[] = [
   ['1.3.2', 'User Detail', '/users/:userId', ['ADMIN']],
   ['2.1', 'Workspace Setup', '/workspace-setup', ['ADMIN']],
   ['2.2', 'Workspace Settings', '/workspace-settings', ['ADMIN']],
-  ['3.1', 'Jira Integration', '/jira-integration', ['PROJECT_MANAGER']],
-  ['3.2', 'Project Detail', '/jira-integration/projects/:projectId', ['PROJECT_MANAGER']],
+  // project-integration STORY-013, STORY-001 (Admin sees the site table and Project Detail), Task 23/24.
+  ['3.1', 'Jira Integration', '/jira-integration', ['ADMIN', 'PROJECT_MANAGER']],
+  ['3.2', 'Project Detail', '/jira-integration/projects/:projectId', ['ADMIN', 'PROJECT_MANAGER']],
   ['5.1', 'Import Tickets', '/import', ['PROJECT_MANAGER']],
   ['5.2', 'Import Preview', '/import/preview', ['PROJECT_MANAGER']],
   ['5.4', 'Import History', '/import/history', ['PROJECT_MANAGER']],
@@ -58,6 +64,7 @@ const SCREENS: readonly Row[] = [
   ['11.7', 'Space Settings', '/wiki/spaces/:spaceId/settings', ['KNOWLEDGE_MANAGER']],
   ['12.1', 'Knowledge Chatbot', '/chatbot', ['EMPLOYEE']],
   ['-', 'Notifications', '/notifications', ['EMPLOYEE']], // header bell, notification STORY-003
+  ['-', 'Answer', '/answer/:token', 'PUBLIC'], // tracker STORY-017, a public screen
 ];
 
 /** Popups of AC-005.2: no path, named in their feature's routes.ts. */
@@ -81,7 +88,7 @@ const routesSource = import.meta.glob<string>('/src/features/*/routes.ts', {
 
 const byPath = (path: string) => featureRoutes.find((route) => route.path === path);
 const sortedRoles = (roles: FeatureRoute['roles']) =>
-  roles === 'GUEST' ? roles : [...roles].sort();
+  typeof roles === 'string' ? roles : [...roles].sort();
 
 describe('route map', () => {
   it('AC-005.1 and identity AC-012.9 register exactly the specified paths and titles', () => {

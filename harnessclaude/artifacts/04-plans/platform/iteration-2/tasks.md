@@ -1,7 +1,7 @@
 ---
 module: platform
 date: 2026-11-04
-total_tasks: 13
+total_tasks: 14
 owner: Dev
 iteration: 2
 ---
@@ -17,7 +17,7 @@ limits (AC-014.9 – AC-014.11), which are in iteration 1, Task 14 (DevOps step 
 
 ---
 
-## Task 23: Demo seed: module data through contributors, and the reset
+## Task 23: Demo seed: module data through contributors, and the reset — KAN-271
 
 **Story:** STORY-012
 **Feature:** demo-seed-contributors
@@ -50,7 +50,7 @@ output (AC-012.5, AC-012.8); the databases and bucket prefixes of the old Worksp
 
 ---
 
-## Task 24: Nightly backup, off-server copy and the restore drill
+## Task 24: Nightly backup, off-server copy and the restore drill — KAN-272
 
 **Story:** STORY-014
 **Feature:** backup-restore
@@ -81,7 +81,7 @@ AC-014.5).
 
 ---
 
-## Task 25: Monitoring and alerts: Alloy, Prometheus, Loki, Grafana
+## Task 25: Monitoring and alerts: Alloy, Prometheus, Loki, Grafana — KAN-273
 
 **Story:** STORY-014
 **Feature:** monitoring
@@ -122,7 +122,7 @@ Redis memory alert fires near the limit (Edge #45). WP-11 (about 4 more): the ba
 
 ---
 
-## Task 26: Load-test script and one measured run on staging
+## Task 26: Load-test script and one measured run on staging — KAN-274
 
 **Story:** STORY-014
 **Feature:** load-test
@@ -176,7 +176,7 @@ published yet shows "No data" and fires nothing; the task is still done.
 
 ---
 
-## Task 27: Company name and first Admin in the catalog; count and list every Workspace
+## Task 27: Company name and first Admin in the catalog; count and list every Workspace — KAN-520
 
 **Story:** STORY-001, STORY-004
 **Feature:** catalog-company-name
@@ -214,7 +214,7 @@ tests are updated in this task.
 
 ---
 
-## Task 28: Resend the first-Admin invitation (service and ops script)
+## Task 28: Resend the first-Admin invitation (service and ops script) — KAN-521
 
 **Story:** STORY-013
 **Feature:** resend-invitation
@@ -251,7 +251,7 @@ messages; `JobRunrInvitationJobQueueTest` (T28): two resends store two jobs (a t
 
 ---
 
-## Task 29: Ops-script actions in the Operator Audit (`OperatorAuditTrail`)
+## Task 29: Ops-script actions in the Operator Audit (`OperatorAuditTrail`) — KAN-522
 
 **Story:** STORY-013
 **Feature:** ops-operator-audit
@@ -287,7 +287,7 @@ and names it (AC_013_31), the web profile starts without it; `WorkspaceProvision
 
 ---
 
-## Task 30: The bare base domain serves the sign-up; `www.` redirects
+## Task 30: The bare base domain serves the sign-up; `www.` redirects — KAN-519
 
 **Story:** STORY-002, STORY-009
 **Feature:** base-domain-host
@@ -324,7 +324,7 @@ web app (AC_009_12).
 
 ---
 
-## Task 31: Metrics labelled per Workspace: `TenantMetrics`, HTTP metrics, the Prometheus endpoint
+## Task 31: Metrics labelled per Workspace: `TenantMetrics`, HTTP metrics, the Prometheus endpoint — KAN-523
 
 **Story:** STORY-016
 **Feature:** tenant-metrics-tag
@@ -365,7 +365,7 @@ an unknown site under `_none`, a request that throws keeps its label (AC_016_3);
 
 ---
 
-## Task 32: Workspace gauges: info, database and storage size, jobs waiting and failed
+## Task 32: Workspace gauges: info, database and storage size, jobs waiting and failed — KAN-523
 
 **Story:** STORY-016
 **Feature:** workspace-gauges
@@ -408,48 +408,89 @@ only (AC_016_7); `RegistryRolesIT`: the Registry user has `pg_read_all_stats` an
 
 ---
 
-## Task 33: Grafana "Tenant load" dashboard and sign-in through `tsolve-ops`
+## Task 33: Grafana "Tenant load" dashboard and sign-in through `tsolve-ops` — KAN-524
 
 **Story:** STORY-016
 **Feature:** grafana-tenant-dashboard
 **Assignee:** Trần Trung Hiếu (KAN-518); Jira sub-task KAN-524
-**After this task you can:** open `GRAFANA_TENANT_DASHBOARD_URL` with `{siteName}` = `bluefin`, sign in with Google as an
-allow-listed Operator through `tsolve-ops`, and see bluefin's requests per minute, error rate, jobs and storage over
-time; sign in with an email outside the allow-list and see the sign-in refused.
-**Covers:** AC-016.9, AC-016.10, AC-016.11.
-**Design:** Issue Assist redesign (WP-11) — Grafana; decisions D5, D6.
-**Description:** Dashboard file `infra/monitoring/dashboards/tenant-load.json` (uid `tenant-load`, provisioned), the
-variable `workspace` from `label_values(tsolve_workspace_info, workspace)`, one panel over time per Console load number:
-requests per minute, error rate (5xx share over 5 minutes), users active in 24 hours, jobs waiting and failed, AI calls,
-storage (database + objects), last Jira synchronisation (age and result, `sync` users and projects). `.env.example`:
-`GRAFANA_TENANT_DASHBOARD_URL` (`https://grafana.<base>/d/tenant-load?var-workspace={siteName}`). Sign-in (D6): a
-confidential client `grafana` added to `infra/keycloak/realm-tsolve-ops.json` (redirect
-`https://grafana.<base>/login/generic_oauth`; the identity owner reviews it); Grafana generic OAuth against the realm,
-`email_verified` required, `role_attribute_path` built at container start from `PLATFORM_OPERATOR_EMAILS`
-(allow-listed email → `Viewer`, else no role) with `role_attribute_strict = true`, so any other email is refused; the
-login form and anonymous access off; the Caddy basic authentication of Task 25 (D5) and `GRAFANA_BASIC_AUTH_HASH`
-removed. A realm that cannot be reached leaves the sign-in failing with no dashboard. `docs/runbooks/grafana-operators.md`
-gives the Operator steps (add an email, restart Grafana).
-**Edge rows:** #109 (an allow-listed email not verified → refused), #110 (`PLATFORM_OPERATOR_EMAILS` empty → nobody
+**After this task you can:** open `GRAFANA_TENANT_DASHBOARD_URL` with `{siteName}` = `bluefin`, pass the Caddy basic
+authentication (still there, see below), sign in with Google as an allow-listed Operator through `tsolve-ops`, and see
+bluefin's requests per minute, error rate, jobs and storage over time; sign in with an email outside the allow-list and
+see the sign-in refused.
+**Covers:** AC-016.9, AC-016.11, AC-016.10 except "the basic authentication of Grafana SHALL be removed", which a
+follow-up PR completes (below).
+**Design:** Issue Assist redesign (WP-11) — Grafana; decisions D5, D6. Where the design's Grafana paragraph differs
+(realm file edit, `.env.example`, removal of basic authentication), this task is the newer text.
+**Description:**
+- Dashboard file `infra/monitoring/dashboards/tenant-load.json` (uid `tenant-load`), a second dashboard next to
+  `dashboard.json`. There is no `dashboards/` folder yet and compose mounts single files into
+  `/etc/grafana/dashboards`, so add a mount for it; the provider needs no change. The variable `workspace` comes from
+  `label_values(tsolve_workspace_info, workspace)`; one panel over time per Console load number: requests per minute,
+  error rate (5xx share over 5 minutes), users active in 24 hours, jobs waiting and failed, AI calls (`sum()`, both
+  backend and worker publish them), storage (database + objects), last Jira synchronisation per `sync` (users,
+  projects): age = `time()` - last success, result = last success against last failure.
+- `GRAFANA_TENANT_DASHBOARD_URL` = `https://grafana.<base>/d/tenant-load?var-workspace={siteName}`: add it to
+  `infra/staging.env.example`. `.env.example` already has the name and the backend already reads it.
+- Sign-in (D6): the client `grafana` already exists (#434) in `infra/keycloak/realm-tsolve-ops.json` and
+  `infra/keycloak/staging/realm-tsolve-ops.json`, with the redirect `.../login/generic_oauth`; no realm file changes.
+  Its secret `GRAFANA_OIDC_CLIENT_SECRET` is given to no container yet: pass it to `keycloak` (required, `:?`) and to
+  `grafana`, add the name to `staging.env.example` and `.env.example`, and blank it in the backend's
+  `x-no-unrelated-secrets` list. `infra/tests/data-plane.test.sh` writes env fixtures and needs the new name.
+  `deploy.sh` fails while a template name is missing from the server `.env`; `infra/README.md` section 13 lists the
+  names to add before the merge.
+- Grafana generic OAuth against the realm; `role_attribute_path` built at container start from
+  `PLATFORM_OPERATOR_EMAILS` (allow-listed email with `email_verified` true → `Viewer`, else no role) with
+  `role_attribute_strict = true`, so any other email is refused. Grafana has no separate "require a verified email"
+  setting, so the check is part of the expression. Anonymous access off.
+  `GF_AUTH_DISABLE_LOGIN_FORM: ${GRAFANA_DISABLE_LOGIN_FORM:-true}`. A realm that cannot be reached leaves the sign-in
+  failing with no dashboard.
+- `docs/runbooks/grafana-operators.md`: the Operator steps (add an email, restart Grafana) and the break-glass steps
+  for the Grafana admin (`GRAFANA_DISABLE_LOGIN_FORM=false` from the server).
+- **Not in this PR:** the Caddyfile and `GRAFANA_BASIC_AUTH_HASH` stay (D5). A small follow-up PR removes them after
+  the sign-in is seen working on staging; it takes the test "no basic-auth line for `grafana.`", completes AC-016.10,
+  and must keep `header_up -Authorization` or set `GF_AUTH_BASIC_ENABLED=false` (else the admin password can be guessed
+  from the internet). BUG-482 stays Open until then.
+**Edge rows:** #109 (an allow-listed email not verified → refused; Google sign-in cannot produce it here, because the
+realm trusts the brokered email, so it is tested on the expression), #110 (`PLATFORM_OPERATOR_EMAILS` empty → nobody
 signs in; the Grafana admin is kept for break-glass from the server only), #111 (a metric not yet published by another
 module → panel shows "No data").
-**Tests (about 7 checks):** `infra/tests/grafana-dashboard.test.sh`: the JSON parses, has uid `tenant-load`, the
-variable `workspace` from `tsolve_workspace_info` and one panel per load number (AC_016_9); the URL template in
-`.env.example` contains `{siteName}` and opens the dashboard filtered (AC_016_9); `infra/tests/grafana-sso.test.sh`
-against the local stack (Keycloak `tsolve-ops`, fake Google): an allow-listed email signs in, another email is refused,
-Keycloak stopped → refused (AC_016_10, AC_016_11); no basic-auth line remains in the Caddyfile for `grafana.`.
+**Tests (about 10 checks, bash and Docker only, run in the CI infra job; no scripted login):**
+- `infra/tests/grafana-dashboard.test.sh` (AC_016_9): the JSON parses with uid `tenant-load`; the variable `workspace`
+  comes from `tsolve_workspace_info`; one panel per load number, and the file is mounted; the URL template in
+  `staging.env.example` contains `{siteName}` and names this dashboard.
+- `infra/tests/grafana-sso.test.sh` (AC_016_10, AC_016_11): the output of `grafana-oauth.sh` (two emails, lower-cased;
+  an empty list gives no role; a quote or a bad entry is rejected; `email_verified` is in the expression); the compose
+  settings (strict, anonymous off, login form off; the secret reaches Keycloak and Grafana).
+**Manual staging steps** (record the results in the PR):
+1. Before the merge: add `GRAFANA_OIDC_CLIENT_SECRET` to the server `.env`; check the Operator's email is in
+   `PLATFORM_OPERATOR_EMAILS`, the Google OAuth client has the redirect URI
+   `https://login.<base>/realms/tsolve-ops/broker/google-operators/endpoint`, the consent screen allows the account, and
+   DNS resolves `grafana.<base>`.
+2. The realm client. The import is `IGNORE_EXISTING`, so the running realm probably has no `grafana` client. Check:
+   `curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' "https://login.<base>/realms/tsolve-ops/protocol/openid-connect/auth?client_id=grafana&response_type=code&scope=openid%20email&redirect_uri=https%3A%2F%2Fgrafana.<base>%2Flogin%2Fgeneric_oauth&code_challenge=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&code_challenge_method=S256"`
+   (302/303 to `.../broker/google-operators/login` = present; 400 = missing or wrong redirect URI). Missing: create it
+   by hand in the Admin Console (SSH tunnel) with the values from the staging realm file and the new secret. Present:
+   set its secret to the new value. Never delete the realm.
+3. After the merge: CD does not start the monitoring overlay; run the command of `infra/README.md` section 13 step 2.
+4. An allow-listed Operator signs in and the panels show bluefin data; an email outside the list is refused; with
+   Keycloak stopped the sign-in fails and shows no dashboard (start Keycloak again).
 **Files:**
 - Create: `infra/monitoring/dashboards/tenant-load.json`, `infra/monitoring/grafana-oauth.sh` (builds the role path),
   `docs/runbooks/grafana-operators.md`
-- Modify: `infra/keycloak/realm-tsolve-ops.json`, `infra/compose.monitoring.yml`, `infra/caddy/Caddyfile`, `.env.example`
-- Test: `infra/tests/grafana-dashboard.test.sh`, `infra/tests/grafana-sso.test.sh`
-**Dependencies:** Tasks 25, 32; the identity owner's review of the realm client.
-**Estimated size:** medium
-**Done when:** an Operator signs in on staging through `tsolve-ops` and sees bluefin's dashboard.
+- Modify: `infra/compose.monitoring.yml`, `infra/compose.staging.yml`, `infra/staging.env.example`, `.env.example`,
+  `infra/README.md` (section 13), `.github/workflows/ci.yml` (run the two new scripts next to
+  `monitoring-config.test.sh`)
+- Test: `infra/tests/grafana-dashboard.test.sh`, `infra/tests/grafana-sso.test.sh`,
+  `infra/tests/data-plane.test.sh` (env fixtures)
+**Dependencies:** Tasks 25, 32; the identity owner (Phạm Tùng Dương) reviews the client as created on staging and the
+secret wiring.
+**Estimated size:** medium (about 6 production files, about 10 tests)
+**Done when:** the CI checks pass, and on staging an Operator signs in through `tsolve-ops` and sees bluefin's
+dashboard, the refused and Keycloak-down cases are recorded in the PR (basic authentication still in front).
 
 ---
 
-## Task 34: Tenant alerts: stale synchronisation and jobs piling up
+## Task 34: Tenant alerts: stale synchronisation and jobs piling up — KAN-525
 
 **Story:** STORY-016
 **Feature:** tenant-alerts
@@ -462,29 +503,33 @@ the Workspace and see no alert.
 **Description:** Prometheus recording rules in `infra/monitoring/rules/tenant.yml` (D7): `tsolve:workspace_sync_stale`
 (per `workspace` and `sync`, the age of `tsolve_jira_sync_last_success_timestamp_seconds` above
 `ALERT_STALE_SYNC_HOURS`, joined with `tsolve_workspace_info{status="ACTIVE"}`), `tsolve:workspace_jobs_piling`
-(`tsolve_workspace_jobs_waiting` above `ALERT_JOBS_WAITING`, same join). Grafana-managed alerts "Workspace not
-synchronising" (labels: site name, sync, age) and "Workspace jobs piling up" (site name, number; pending period
-`ALERT_JOBS_WAITING_MINUTES`) on the recording-rule series, to the channel of KAN-20, resolving when the series is gone.
-The thresholds come from `.env` and are written into the rules file at container start.
+(`tsolve_workspace_jobs_waiting` above `ALERT_JOBS_WAITING`, same join, held for `ALERT_JOBS_WAITING_MINUTES` in the
+rule). Grafana-managed alerts in `infra/monitoring/alerts.yml`, "Workspace not
+synchronising" (labels: site name, sync, age) and "Workspace jobs piling up" (site name, number; `for` = 0s) on
+the recording-rule series, to the channel of KAN-20, resolving when the series is gone. The committed rules file holds
+the defaults 24, 100, 15; `infra/monitoring/tenant-rules.sh` rewrites them from `.env` when Prometheus starts (compose
+gives the defaults; a bad value falls back to the default and minutes below the gauge refresh interval are raised to it,
+with a warning).
 **Edge rows:** #112 (a Workspace never synchronised: no success timestamp → no alert; the Console shows it), #113 (the
-Workspace is suspended while an alert fires → resolves), #114 (the gauge refresh of Task 32 is slower than the pending
-period: the 15-minute pending period spans at least one refresh).
+Workspace is suspended while an alert fires → resolves), #114 (the gauge refresh of Task 32 against the wait in the
+recording rule: the 15-minute wait spans at least one refresh).
 **Tests (about 8 checks):** `promtool test rules infra/monitoring/rules/tenant-test.yml`: stale 25 h → fires, 23 h → not
 (AC_016_12); 101 waiting for 15 minutes → fires, for 14 → not (AC_016_13); Suspended → none, condition gone → resolved
 (AC_016_14); `infra/tests/monitoring.test.sh` on staging: the jobs alert fires once on the channel with test jobs and
 resolves (DoD).
 **Files:**
 - Create: `infra/monitoring/rules/tenant.yml`, `infra/monitoring/rules/tenant-test.yml`,
-  `infra/monitoring/alerts/tenant-alerts.yml`
-- Modify: `infra/compose.monitoring.yml`, `.env.example`
-- Test: `infra/tests/monitoring.test.sh`
+  `infra/monitoring/tenant-rules.sh`
+- Modify: `infra/compose.monitoring.yml`, `infra/monitoring/alerts.yml`, `infra/monitoring/prometheus.yml`,
+  `.env.example`, `infra/staging.env.example`, `.github/workflows/ci.yml`
+- Test: `infra/tests/monitoring.test.sh`, `infra/tests/monitoring-config.test.sh`
 **Dependencies:** Tasks 25, 32; the sync metrics of `identity` and `project-integration` for AC-016.12 to fire on real data.
 **Estimated size:** small
 **Done when:** the `promtool` tests pass and the jobs alert has fired once on staging.
 
 ---
 
-## Task 35: Restore one Workspace with its Admin's consent
+## Task 35: Restore one Workspace with its Admin's consent — KAN-526
 
 **Story:** STORY-017
 **Feature:** workspace-restore
@@ -527,3 +572,75 @@ and prefix (AC_017_1); the runbook exists and names the consent steps (AC_017_7)
 **Dependencies:** Tasks 24 (the backup format), 9, 29; `dashboard-audit`'s `TenantAuditLog` for the real run.
 **Estimated size:** medium
 **Done when:** one Suspended staging Workspace has been restored and its Audit Log shows the entry (DoD).
+
+---
+
+## Task 36: Make Workspace creation work from the Platform Console — KAN-534
+
+**Story:** STORY-013
+**Feature:** console-workspace-create
+**Assignee:** to be decided by Hiếu or the PM (planned in KAN-534 by Anh Tran Hai, KAN-518, WP-11)
+Unblocks: platform-console Task 13 (KAN-535)
+**After this task you can:** call `WorkspaceProvisioning.create(siteName, email, googleDomain, companyName)` from
+the Console process outside the Sign-up claim transaction and get the new Active Workspace's id and site name.
+**Covers:** AC-013.13 (Console caller), AC-013.15 (Console startup), AC-013.1, AC-013.22, AC-013.24 (through the
+shared service), AC-013.6 and AC-013.23 (failure and undo). Preserve AC-013.17, AC-013.18 and AC-013.20.
+**Design:** Master design, Provisioning and WP-11 Provisioning (Tasks 7a, 7b). See
+[KAN-534 gap list](kan-534-workspace-create-gaps.md).
+**Description:** Platform Task 36 owns the `console` Spring profile and the Console port check (Hiếu, D2, 2026-12-21).
+D2 supersedes Q3 in `identity/design.md:752-753`, which still assigns the profile to identity Task 29.
+Create the profile for a separate Console process (identity AC-001.61, `identity/spec.md:242`).
+Move `ConsoleProvisioningConfig` from `!dev & !ops & !worker` to `console` (`ConsoleProvisioningConfig.java:22-24`).
+Wire the database provisioner alongside the migrator. Reuse the owner setup from `OpsProvisioningConfig` without
+starting the ops runner. Enable the real Keycloak adapter in `console` as well as `ops` when all three values are set
+(`ProvisioningWiring.java:38-41`). Store the returned Organization id. Keep creation beans, database owner credentials
+and Keycloak provisioning secrets out of the Workspace web process. Preserve status actions and dev reads.
+
+Run the Console part of `ProvisioningPortsCheck` under `console`. Fail startup and name the missing port if
+`FirstAdminCreator` or `InvitationJobQueue` is absent. Keep the existing `ops` checks, including its audit port.
+Update the old ownership notes in `ProvisioningPortsCheck.java:13-14` and `ProvisioningPortsCheckTest.java:24-25` (Q4).
+Reuse the existing refusal fields (`siteName`, `googleDomain` with MSG138, `email` with MSG155), step 4 race
+handling, compensation and invitation queue (AC-013.3, AC-013.5, AC-013.19, AC-013.25). Task 13 owns Sign-up state,
+HTTP responses, Operator Audit, rejection and timeout reconciliation. It can compare the domain on the summary
+returned by `WorkspaceCatalog.findBySiteName`.
+
+**Step reporting (Hiếu, D1, 2026-12-21):** On a technical failure, `create` throws `WorkspaceCreationFailedException`
+after undo. Its `int step()` returns the failed step (1–6). Step 0 covers the checks before step 1
+(`WorkspaceProvisioningService.java:83-91`). There is nothing to undo at step 0. Keep field-specific refusals
+separate and preserve suppressed undo failures. Replace the step text in `IllegalStateException`
+(`WorkspaceProvisioningService.java:146-158`). Both the Console and `OpsRunner` read `step()` from the exception.
+Remove the message parser in `OpsRunner.java:34,121-134`.
+
+**Edge rows:** #64 (missing Console port), #57 (undo on failure). Reuse the existing tests for #58 and #118 (races)
+and #60 (invitation failure after commit).
+**Tests (about 5):** `createsFromConsole_AC_013_13_AC_013_1_AC_013_22_AC_013_24` calls the configured service
+against PostgreSQL with a real database provisioner, checks the Active summary, Organization and first Admin ids
+and one invitation after commit. `missingConsolePortNamesIt_AC_013_15` omits each port in turn.
+`onlyConsoleCanCreateOverHttp_AC_013_20` checks that only an allow-listed Operator on `admin.` can reach creation
+over HTTP. Check that the Workspace web context has no creation beans.
+`failedSignInUndoesCreation_AC_013_6_AC_013_23` checks sign-in removal, no remaining rows, database or role and no
+invitation. Assert that `WorkspaceCreationFailedException.step()` returns 5 after undo. Force a technical failure
+before step 1 and assert that the same type reports 0. Update the shared service tests to assert `step()`.
+Rerun `WorkspaceProvisioningIT`, `WorkspaceProvisioningRulesIT` and `OpsRunnerIT` for the shared behavior.
+**Files:**
+- Create: `backend/src/main/resources/application-console.yml` (`console` profile),
+  `backend/src/main/java/vn/tsolve/platform/exception/WorkspaceCreationFailedException.java`,
+  `backend/src/test/java/vn/tsolve/platform/ConsoleWorkspaceCreateIT.java`
+- Modify: `backend/src/main/resources/application.yml`,
+  `backend/src/main/java/vn/tsolve/identity/signin/port/ProvisioningWiring.java`
+- Modify: `backend/src/main/java/vn/tsolve/platform/config/ConsoleProvisioningConfig.java`,
+  `backend/src/main/java/vn/tsolve/platform/config/OpsProvisioningConfig.java`,
+  `backend/src/main/java/vn/tsolve/platform/config/ProvisioningPortsCheck.java`
+- Modify: `backend/src/main/java/vn/tsolve/platform/service/impl/WorkspaceProvisioningService.java`,
+  `backend/src/main/java/vn/tsolve/platform/seed/OpsRunner.java`
+- Test: `backend/src/test/java/vn/tsolve/platform/ConsoleWorkspaceCreateIT.java`,
+  `backend/src/test/java/vn/tsolve/platform/WorkspaceProvisioningIT.java`,
+  `backend/src/test/java/vn/tsolve/console/config/ConsoleProvisioningConfigTest.java`,
+  `backend/src/test/java/vn/tsolve/platform/config/ProvisioningPortsCheckTest.java`
+**Dependencies:** Task 27 and iteration 1 Tasks 7a, 7b, 8a and 9. Reuse identity's Keycloak adapter
+(identity AC-001.60, AC-001.61) and `FirstAdminCreator`.
+**Estimated size:** medium
+**Done when:** `console` completes a real create without `ops`. Missing ports stop startup by name.
+The Workspace web process has no creation beans and Workspace web requests cannot reach creation.
+`WorkspaceCreationFailedException.step()` reports 5 after sign-in undo and 0 for a technical failure before step 1.
+The shared service and ops regression tests pass.

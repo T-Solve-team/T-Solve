@@ -7,13 +7,14 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
 import vn.tsolve.platform.service.FirstAdminCreator;
 import vn.tsolve.platform.service.InvitationJobQueue;
+import vn.tsolve.platform.service.OperatorAuditTrail;
 
 /**
- * Fails start-up of the {@code ops} profile when either provisioning port has no bean (AC-013.15). The Console profile
- * check belongs to {@code platform-console}.
+ * Platform checks both provisioning ports for ops and Console (AC-013.15). Only ops requires the Operator Audit
+ * port at startup (AC-013.31).
  */
 @Configuration(proxyBeanMethods = false)
-@Profile("ops")
+@Profile({"ops", "console"})
 public class ProvisioningPortsCheck {
 
     @Bean
@@ -22,12 +23,21 @@ public class ProvisioningPortsCheck {
             ObjectProvider<InvitationJobQueue> invitationJobQueue) {
         return () -> {
             if (firstAdminCreator.getIfAvailable() == null) {
-                throw new IllegalStateException(
-                        "The 'ops' profile requires a FirstAdminCreator bean to provision Workspaces");
+                throw new IllegalStateException("A FirstAdminCreator bean is required to provision Workspaces");
             }
             if (invitationJobQueue.getIfAvailable() == null) {
+                throw new IllegalStateException("An InvitationJobQueue bean is required to provision Workspaces");
+            }
+        };
+    }
+
+    @Bean
+    @Profile("ops")
+    SmartInitializingSingleton verifyOpsAuditPort(ObjectProvider<OperatorAuditTrail> operatorAuditTrail) {
+        return () -> {
+            if (operatorAuditTrail.getIfAvailable() == null) {
                 throw new IllegalStateException(
-                        "The 'ops' profile requires an InvitationJobQueue bean to provision Workspaces");
+                        "The 'ops' profile requires an OperatorAuditTrail bean to record its commands");
             }
         };
     }

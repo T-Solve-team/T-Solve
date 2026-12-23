@@ -36,6 +36,8 @@ owner: BA
 | 2026-12-07 | STORY-008 | AC-008.10 and AC-008.11 reworded: the local-development file `compose.host-dev.yml` may publish the Redis port and the Garage S3 port on `127.0.0.1` only; the main compose file and every server still publish none | Hiếu, 2026-12-07 (KAN-249), Q3 = B: the backend runs on the developer's host until the whole stack runs in compose |
 | 2026-12-08 | STORY-004 | AC-004.21: an invalid Jira site URL is refused with `MSG61`, as workspace AC-005.5 does (`MSG156` is the Jira access failure). AC-004.23: linking the same site again succeeds without a change, so a failed Setup can be retried | Workspace's change requests (`02-discovery/issue-assist-spec-conflicts.md` B14; the third, the key `workspace_id`, is already in AC-001.20). User, 08/12: fix them all |
 | 2026-12-15 | STORY-013 | Interface Contracts: new port `AccountEmailLookup` (`emailOf(workspaceId, accountId)`), declared here and implemented by identity (identity AC-010.11), for the invitation job of AC-013.17. No criterion added or removed | KAN-256 Task 8b: the job carries only ids, so the handler needs the email; Hiếu, 15/12 (Q5 = B) |
+| 2026-12-17 | STORY-013 | AC-013.30: a run that does not reach the Workspace command because its input is incomplete (a usage error, or a `create` with no site name) records no entry. No criterion added or removed | KAN-522 Task 29: such a run has no command or site name to record; Hiếu, 17/12 (Q3 = A) |
+| 2026-12-19 | STORY-004 | AC-004.17 and Interface Contracts add the current catalog `version` to every `WorkspaceSummary`, read together with its status. | KAN-551 Task 6 uses the version shown with the status to reject stale suspend and reactivate requests (platform-console AC-008.6). |
 ## Requirements
 
 ### Functional
@@ -201,7 +203,7 @@ owner: BA
 - As the resolvers, `workspace` (UC-10) and `identity` (UC-05), we want one service over the catalog so that every
   lookup, Jira-site link and email check follows the same rules.
 - Acceptance:
-  - AC-004.17: THE `WorkspaceCatalog` SHALL find a Workspace by id, by site name (without case) and by `jira_cloud_id`, and return its id, site name, status and Jira site; a lookup that finds nothing SHALL return empty.
+  - AC-004.17: THE `WorkspaceCatalog` SHALL find a Workspace by id, by site name (without case) and by `jira_cloud_id`, and return its id, site name, status and Jira site. THE catalog SHALL include the current integer `version` from the same read as `status` in every `WorkspaceSummary` returned by a lookup or list. A lookup that finds nothing SHALL return empty.
   - AC-004.18: THE `WorkspaceCatalog` SHALL never return the database connection or password to a module; only the routing `DataSource` of STORY-002 reads them.
   - AC-004.19: WHEN `linkJiraSite(siteUrl)` is called while a Workspace with no Jira site is bound, THE catalog SHALL normalise the URL to `https://<host>` in lower case, read its `cloudId` from Atlassian's public tenant information at the address followed by `/_edge/tenant_info`, and store both on the bound Workspace (GBR-24; used by UC-10 of `workspace`).
   - AC-004.20: IF the `cloudId` of that site is already stored on another Workspace, THEN THE catalog SHALL refuse with `code` `MSG153` and `params` `tracker_name` = `Jira` on field `jiraSiteUrl`, store nothing and not name the other Workspace (GBR-14).
@@ -402,7 +404,7 @@ owner: BA
   - AC-013.27: WHEN `resendFirstAdminInvitation(siteName)` is called, or `workspace.sh resend-invitation --site <site name>` runs, for a Workspace whose first Admin has not signed in (AC-013.29), THE service SHALL queue one more invitation job through `InvitationJobQueue` with the Workspace id and the recorded `first_admin_account_id`, as AC-013.17 and AC-013.18 say, and change nothing else (brief 85; platform-console STORY-009; user decision 2A, 06/12).
   - AC-013.28: IF the first Admin has already signed in, THEN `resendFirstAdminInvitation` SHALL refuse with `code` `MSG140` and queue nothing; IF the site name belongs to no Workspace, or the Workspace has no recorded `first_admin_account_id`, THEN it SHALL refuse with a `BusinessRuleException` on field `siteName` and queue nothing.
   - AC-013.29: THE port `FirstAdminCreator` SHALL also declare `boolean hasSignedIn(UUID workspaceId, UUID accountId)`, implemented by `identity`, which reports whether that Account has completed at least one sign-in; THE service SHALL call it inside `TenantContext.runIn(workspaceId)`, and the Workspace's Suspended status SHALL not change the answer (user decision 2A, 06/12).
-  - AC-013.30: WHEN a command of `workspace.sh` (`create`, `suspend`, `reactivate`, `resend-invitation`) ends, THE `ops` profile SHALL record one entry through the port `OperatorAuditTrail`, which `platform-console` implements, with the actor `ops-script:` followed by the operating-system user, the command, the site name, the result (done; refused, with the rule; or failed, with the step) and the time, and with no email address in clear; the Console records its own actions itself, so `WorkspaceProvisioning` records none (brief 93; user decision 7A, 06/12).
+  - AC-013.30: WHEN a command of `workspace.sh` (`create`, `suspend`, `reactivate`, `resend-invitation`) ends, THE `ops` profile SHALL record one entry through the port `OperatorAuditTrail`, which `platform-console` implements, with the actor `ops-script:` followed by the operating-system user, the command, the site name, the result (done; refused, with the rule; or failed, with the step) and the time, and with no email address in clear; the Console records its own actions itself, so `WorkspaceProvisioning` records none (brief 93; user decision 7A, 06/12). A run that does not reach the Workspace command because its input is incomplete (a usage error: unknown command, missing or repeated option; or a `create` with no site name) records no entry.
   - AC-013.31: IF recording the entry of AC-013.30 fails, THEN THE script SHALL keep the result of the command, exit with a non-zero status and say that the action is not in the Operator Audit; IF the backend starts in the `ops` profile and no bean implements `OperatorAuditTrail`, THEN it SHALL refuse to start and name the port.
 
 ### STORY-014: Operations readiness: backup, restore, monitoring, edge limits and load test (KAN-201, KAN-202, KAN-95)
@@ -561,7 +563,7 @@ public interface WorkspaceCatalog {                             // STORY-004
 }
 record WorkspaceSummary(UUID id, String siteName, String companyName, WorkspaceStatus status, String googleDomain,
                         Optional<String> keycloakOrganizationId,
-                        Optional<String> jiraSiteUrl, Optional<String> jiraCloudId) {}   // AC-001.34, AC-001.35
+                        Optional<String> jiraSiteUrl, Optional<String> jiraCloudId, int version) {}   // AC-001.34, AC-001.35, AC-004.17
 enum WorkspaceStatus { ACTIVE, SUSPENDED }
 record WorkspaceSuspended(UUID workspaceId) {}                  // published after commit (AC-013.7)
 record WorkspaceReactivated(UUID workspaceId) {}

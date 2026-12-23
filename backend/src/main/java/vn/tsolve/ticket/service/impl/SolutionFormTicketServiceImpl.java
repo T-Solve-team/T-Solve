@@ -73,6 +73,7 @@ public class SolutionFormTicketServiceImpl implements SolutionFormTicketService 
                         sections.resolutionSteps(),
                         blankToNull(sections.workaround()),
                         blankToNull(sections.scopeOfApplicability()),
+                        submission.solutionScope().name(),
                         today)
                 .orElseThrow(() -> notCreated(submission.issueKey()));
         drafts.deleteDraft(submission.writerId(), submission.projectId(), submission.issueKey());
@@ -125,6 +126,7 @@ public class SolutionFormTicketServiceImpl implements SolutionFormTicketService 
                         sections.resolutionSteps(),
                         blankToNull(sections.workaround()),
                         blankToNull(sections.scopeOfApplicability()),
+                        submission.solutionScope().name(),
                         today)
                 .orElseThrow(TicketNotResubmittableException::new);
         drafts.deleteDraft(submission.writerId(), submission.projectId(), submission.issueKey());

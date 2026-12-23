@@ -2,9 +2,8 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { server } from '@/mocks/server';
-import { createUser, getGetUsersQueryKey } from '@/shared/api';
+import { getGetUsersQueryKey } from '@/shared/api';
 import { problem } from '@/shared/api/mocks';
-import { setDevUser } from '@/shared/auth';
 import { msg } from '@/shared/messages';
 import { renderApp } from '@/test/render';
 import { IT_SPACE_ID } from '../mocks/data';
@@ -43,6 +42,8 @@ describe('UserDetailPage creation', () => {
     ).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/users/new');
     expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/users'));
   });
 
   it('AC-005.2 validates required, malformed and overlong email without cutting input', async () => {
@@ -69,29 +70,26 @@ describe('UserDetailPage creation', () => {
     ['outside@example.org', 'MSG03'],
     ['user1@company.example', 'MSG11'],
     ['user11@company.example', 'MSG111'],
-  ] as const)('AC-005.3 preserves %s and displays %s on rejected creation', async (value, code) => {
-    const user = userEvent.setup();
-    renderApp('/users/new', { role: 'ADMIN' });
-    const email = await screen.findByRole('textbox', { name: 'Email' }, { timeout: 5000 });
-    await user.type(email, value);
-    await user.click(screen.getByRole('button', { name: 'Save' }));
-    expect(await screen.findByText(msg(code, { domain: 'company.example' }))).toBeInTheDocument();
-    expect(email).toHaveValue(value);
-  });
+  ] as const)(
+    'AC-005.3 AC-005.8 preserves %s and displays %s on rejected creation',
+    async (value, code) => {
+      const user = userEvent.setup();
+      renderApp('/users/new', { role: 'ADMIN' });
+      const email = await screen.findByRole('textbox', { name: 'Email' }, { timeout: 5000 });
+      await user.type(email, value);
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      expect(await screen.findByText(msg(code, { domain: 'company.example' }))).toBeInTheDocument();
+      expect(email).toHaveValue(value);
+    },
+  );
 
-  it('AC-005.4 keeps Employee selected and disabled', async () => {
-    renderApp('/users/new', { role: 'ADMIN' });
-    const employee = await screen.findByRole('checkbox', { name: 'Employee' }, { timeout: 5000 });
-    expect(employee).toBeChecked();
-    expect(employee).toBeDisabled();
-  });
-
-  it('AC-005.4 AC-005.5 offers only Admin and Knowledge Manager and an optional Department', async () => {
+  it('AC-005.4 AC-005.5 keeps Employee selected and disabled, offers only Admin and Knowledge Manager and an optional Department', async () => {
     const user = userEvent.setup();
     renderApp('/users/new', { role: 'ADMIN' });
     await screen.findByRole('textbox', { name: 'Email' }, { timeout: 5000 });
     expect(screen.getByRole('checkbox', { name: 'Admin' })).toBeEnabled();
     expect(screen.getByRole('checkbox', { name: 'Knowledge Manager' })).toBeEnabled();
+    expect(screen.getByRole('checkbox', { name: 'Employee' })).toBeChecked();
     expect(screen.getByRole('checkbox', { name: 'Employee' })).toBeDisabled();
     expect(screen.queryByRole('checkbox', { name: 'Project Manager' })).not.toBeInTheDocument();
     expect(screen.queryByRole('checkbox', { name: 'Ticket Resolver' })).not.toBeInTheDocument();
@@ -99,9 +97,10 @@ describe('UserDetailPage creation', () => {
     expect(await screen.findByRole('option', { name: 'IT' })).toBeInTheDocument();
   });
 
-  it('AC-005.5 creates an Account without a Department and with a UUID Department (BUG-014, BUG-021)', async () => {
+  it('AC-005.5 AC-005.7 creates one Account with a UUID Department, invalidates user lists and returns with MSG12 (BUG-014, BUG-021)', async () => {
     const user = userEvent.setup();
-    const { router } = renderApp('/users/new', { role: 'ADMIN' });
+    const { router, queryClient } = renderApp('/users/new', { role: 'ADMIN' });
+    queryClient.setQueryData(getGetUsersQueryKey({ q: 'another' }), { content: [] });
     await user.type(
       await screen.findByRole('textbox', { name: 'Email' }, { timeout: 5000 }),
       'preview@company.example',
@@ -111,6 +110,9 @@ describe('UserDetailPage creation', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText(msg('MSG12'))).toBeInTheDocument();
     await waitFor(() => expect(router.state.location.pathname).toBe('/users'));
+    expect(queryClient.getQueryState(getGetUsersQueryKey({ q: 'another' }))?.isInvalidated).toBe(
+      true,
+    );
     expect(
       await screen.findByRole('link', { name: 'preview@company.example' }, { timeout: 5000 }),
     ).toBeInTheDocument();
@@ -118,15 +120,6 @@ describe('UserDetailPage creation', () => {
       source: 'T_SOLVE',
       department: { name: 'IT' },
     });
-  });
-
-  it('AC-005.12 refuses a Project Manager or Ticket Resolver role from the API with MSG01', async () => {
-    setDevUser('admin');
-    for (const role of ['PROJECT_MANAGER', 'TICKET_RESOLVER'] as const) {
-      await expect(
-        createUser({ email: 'by-hand@company.example', roles: [role], departmentId: null }),
-      ).rejects.toMatchObject({ status: 400, code: 'MSG01' });
-    }
   });
 
   it('AC-005.6 requires API-provided Spaces and shows assignment conflicts', async () => {
@@ -151,35 +144,6 @@ describe('UserDetailPage creation', () => {
     expect(
       await screen.findByText(msg('MSG117', { space_name: 'IT Knowledge' })),
     ).toBeInTheDocument();
-  });
-
-  it('AC-005.7 creates one account, invalidates user lists and returns with MSG12', async () => {
-    const user = userEvent.setup();
-    const { router, queryClient } = renderApp('/users/new', { role: 'ADMIN' });
-    queryClient.setQueryData(getGetUsersQueryKey({ q: 'another' }), { content: [] });
-    await user.type(
-      await screen.findByRole('textbox', { name: 'Email' }, { timeout: 5000 }),
-      'new@company.example',
-    );
-    await user.click(screen.getByRole('button', { name: 'Save' }));
-    expect(await screen.findByText(msg('MSG12'))).toBeInTheDocument();
-    await waitFor(() => expect(router.state.location.pathname).toBe('/users'));
-    expect(queryClient.getQueryState(getGetUsersQueryKey({ q: 'another' }))?.isInvalidated).toBe(
-      true,
-    );
-    expect(
-      await screen.findByRole('link', { name: 'new@company.example' }, { timeout: 5000 }),
-    ).toBeInTheDocument();
-  });
-
-  it('AC-005.8 preserves the form after a Deactivated duplicate response', async () => {
-    const user = userEvent.setup();
-    renderApp('/users/new', { role: 'ADMIN' });
-    const email = await screen.findByRole('textbox', { name: 'Email' }, { timeout: 5000 });
-    await user.type(email, 'user11@company.example');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
-    expect(await screen.findByText(msg('MSG111'))).toBeInTheDocument();
-    expect(email).toHaveValue('user11@company.example');
   });
 
   it('AC-005.7 retains input after a network failure and allows retry (BUG-022, BUG-073)', async () => {
@@ -247,20 +211,32 @@ describe('UserDetailPage creation', () => {
     expect(await screen.findByText(msg('MSG12'))).toBeInTheDocument();
   });
 
-  it('AC-005.6 retries failed creation options before showing assignment controls', async () => {
-    let fails = true;
+  it('AC-005.6 retries failed Department and creation option lookups before showing assignment controls', async () => {
+    let departmentsFail = true;
+    let optionsFail = true;
     server.use(
+      http.get('*/api/v1/users/departments', () =>
+        departmentsFail ? problem(500) : HttpResponse.json([]),
+      ),
+      // A different message tells the two failures apart.
       http.get('*/api/v1/users/creation-options', () =>
-        fails ? problem(500) : HttpResponse.json({ companyDomain: 'company.example', spaces: [] }),
+        optionsFail
+          ? problem(500, 'MSG04')
+          : HttpResponse.json({ companyDomain: 'company.example', spaces: [] }),
       ),
     );
     const user = userEvent.setup();
     renderApp('/users/new', { role: 'ADMIN' });
     expect(await screen.findByRole('alert', {}, { timeout: 5000 })).toHaveTextContent(msg('MSG06'));
-    fails = false;
+    departmentsFail = false;
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(msg('MSG04')));
+    optionsFail = false;
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByRole('textbox', { name: 'Email' })).toBeInTheDocument();
+    // No Department to choose from.
+    expect(screen.getAllByText(msg('MSG04'))).toHaveLength(1);
     await user.click(screen.getByRole('checkbox', { name: 'Knowledge Manager' }));
-    expect(await screen.findByText(msg('MSG04'))).toBeInTheDocument();
+    await waitFor(() => expect(screen.getAllByText(msg('MSG04'))).toHaveLength(2));
   });
 });

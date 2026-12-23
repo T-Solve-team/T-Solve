@@ -1,6 +1,7 @@
 package vn.tsolve.wiki.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
@@ -45,6 +46,7 @@ import vn.tsolve.wiki.dto.WikiTrashItem;
 import vn.tsolve.wiki.entity.WikiDocument;
 import vn.tsolve.wiki.entity.WikiDocument.IndexStatus;
 import vn.tsolve.wiki.entity.WikiDocument.Status;
+import vn.tsolve.wiki.entity.WikiDocumentSource;
 import vn.tsolve.wiki.entity.WikiDocumentType;
 import vn.tsolve.wiki.repository.AccessRepository;
 import vn.tsolve.wiki.repository.WikiDocumentRepository;
@@ -117,11 +119,14 @@ class WikiTrashServiceImplTest {
                 Instant.EPOCH,
                 "Text",
                 "guide.pdf",
-                42,
+                42L,
                 false,
                 true,
                 IndexStatus.INDEXED,
-                null);
+                null,
+                WikiDocumentSource.UPLOAD,
+                null,
+                false);
         var browse = new WikiBrowseServiceImpl(search);
         when(search.findDocument(user, id)).thenReturn(Optional.empty());
         when(search.findTrashedDocument(user, id)).thenReturn(Optional.of(detail));
@@ -225,6 +230,48 @@ class WikiTrashServiceImplTest {
             verify(jobs).enqueueFromRequest("wiki-index", id);
         }
         assertThat(document.getIndexStatus()).isEqualTo(index);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void keepsRestoreCommittedWhenIndexEnqueueFails_AC_005_7_BUG_388(boolean hasWorker) {
+        deleted();
+        WebJobQueue webJobs = mock(WebJobQueue.class);
+        var restoreService = new WikiTrashServiceImpl(
+                documents,
+                access,
+                search,
+                provider(FileStorage.class, storage),
+                audit,
+                provider(TenantJobService.class, hasWorker ? jobs : null),
+                provider(WebJobQueue.class, hasWorker ? null : webJobs));
+        var failure = new IllegalStateException("Workspace inactive");
+        if (hasWorker) when(jobs.enqueueFromRequest("wiki-index", id)).thenThrow(failure);
+        else when(webJobs.enqueue("wiki-index", id)).thenThrow(failure);
+
+        restoreService.restore(user, id);
+        verifyNoInteractions(jobs, webJobs);
+        Logger logger = (Logger) LoggerFactory.getLogger(WikiTrashServiceImpl.class);
+        var appender = new ListAppender<ILoggingEvent>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            assertThatCode(this::commit).doesNotThrowAnyException();
+            if (hasWorker) verify(jobs).enqueueFromRequest("wiki-index", id);
+            else verify(webJobs).enqueue("wiki-index", id);
+            assertThat(document.getStatus()).isEqualTo(Status.PUBLISHED);
+            assertThat(document.getIndexStatus()).isEqualTo(IndexStatus.PENDING);
+            assertThat(appender.list).anySatisfy(event -> {
+                assertThat(event.getLevel()).isEqualTo(Level.WARN);
+                assertThat(event.getFormattedMessage())
+                        .contains(id.toString(), "IllegalStateException")
+                        .doesNotContain(document.getTitle(), failure.getMessage());
+                assertThat(event.getThrowableProxy()).isNull();
+            });
+        } finally {
+            logger.detachAppender(appender);
+            appender.stop();
+        }
     }
 
     @Test

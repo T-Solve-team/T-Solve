@@ -1,6 +1,7 @@
 package vn.tsolve.search.embedding.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -21,9 +22,12 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.transaction.TransactionDefinition;
@@ -152,7 +156,29 @@ class TicketEmbeddingServiceImplTest {
     }
 
     @Test
-    void skipsIdAfterThreeFailuresInARow_AC_005_9(CapturedOutput output) {
+    void rejectsABatchSizeBelowOne_AC_005_7() {
+        assertThatIllegalArgumentException()
+                .isThrownBy(
+                        () -> new TicketEmbeddingServiceImpl(tickets, embeddings, client, new Transactions(), 0, "m"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("invalidEmbeddingAnswers")
+    void writesNothingWhenOllamaAnswersTheWrongCountOrDimensions_AC_005_4(List<float[]> answer, CapturedOutput output) {
+        doReturn(answer).when(client).embed(anyList());
+
+        service.embed(List.of(id(1)));
+
+        verify(embeddings, never()).upsert(any(), any(), any());
+        assertThat(output).contains("embedding failed for tickets [" + id(1) + "] cause=IllegalStateException");
+    }
+
+    static Stream<List<float[]>> invalidEmbeddingAnswers() {
+        return Stream.of(List.of(), List.of(new float[3]), List.of(new float[1024], new float[1024]));
+    }
+
+    @Test
+    void skipsIdAfterThreeFailuresInARowThenAResetOnSuccessAndTheListenerStillEmbeds_AC_005_9(CapturedOutput output) {
         when(client.embed(anyList())).thenThrow(new AiUnavailableException());
         service.embed(List.of(id(1)));
         service.embed(List.of(id(1)));
@@ -163,15 +189,6 @@ class TicketEmbeddingServiceImplTest {
         assertThat(output.toString().split("skipping embedding for ticket " + id(1), -1))
                 .hasSize(2);
         assertThat(output).doesNotContain("private title");
-    }
-
-    @Test
-    void resetsCountOnSuccessAndListenerStillEmbeds_AC_005_9() {
-        when(client.embed(anyList())).thenThrow(new AiUnavailableException());
-        for (int attempt = 0; attempt < 3; attempt++) {
-            service.embed(List.of(id(1)));
-        }
-        assertThat(service.skippedIds()).containsExactly(id(1));
         doReturn(List.of(new float[1024])).when(client).embed(anyList());
         new TicketsPublishedListener(service, Runnable::run, new ThreadLocalTenantContext(workspace -> true))
                 .on(new TicketsPublishedEvent(List.of(id(1))));

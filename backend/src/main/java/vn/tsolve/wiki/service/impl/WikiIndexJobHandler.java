@@ -83,8 +83,10 @@ public class WikiIndexJobHandler implements TenantJobHandler {
     }
 
     private void index(UUID id) {
-        var document = read.execute(
-                status -> documents.findById(id).filter(value -> value.getStatus() == WikiDocument.Status.PUBLISHED));
+        var document = read.execute(status -> documents
+                .findById(id)
+                // AC-009.11: a page with Confluence view restrictions is never indexed.
+                .filter(value -> value.getStatus() == WikiDocument.Status.PUBLISHED && !value.isAccessUnmapped()));
         if (document.isEmpty()) return;
         List<String> passages = passages(id, document.get());
         List<float[]> vectors;
@@ -168,7 +170,8 @@ public class WikiIndexJobHandler implements TenantJobHandler {
         // Serialize replacement and recheck after the AI call, which must hold no database lock.
         return documents
                 .findForIndexing(id)
-                .filter(document -> document.getStatus() == WikiDocument.Status.PUBLISHED)
+                .filter(document ->
+                        document.getStatus() == WikiDocument.Status.PUBLISHED && !document.isAccessUnmapped())
                 .isPresent();
     }
 }

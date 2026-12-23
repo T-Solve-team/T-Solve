@@ -14,7 +14,8 @@ type MessageDefinition = {
  *
  * type = how Report3 says it is shown: field (red text under the field or the upload area) · inline (in the
  * page, a table row, a preview row or a chat answer) · toast · confirm (confirm dialog) · tooltip.
- * Left out: the Jira App's messages (tracker panel, tracker comment); the Retired codes (Context "Retired");
+ * Left out: the Jira App's messages (tracker panel, tracker comment) except MSG64, which Ticket Detail shows too
+ * (ticket-repository AC-013.18); the Retired codes (Context "Retired");
  * the Platform Console codes MSG125-MSG133 and MSG135-MSG140 (their own module) except MSG125, MSG126, MSG128-MSG132
  * and MSG138-MSG140, which the Console and sign-up screens use (platform-console, KAN-555, KAN-536); MSG20 and MSG70 (decision D2: a Solution is
  * never empty); MSG58 and MSG79 (decision D3: the Hand Over popup with MSG_NEW_2 replaces them).
@@ -171,6 +172,11 @@ export const MESSAGES = {
     text: 'Please enter a valid site address, e.g. https://company.atlassian.net.',
   },
   MSG62: { type: 'inline', text: 'Sign in to T-Solve to use the T-Solve panel.' },
+  // Jira App banner reused on the web: Ticket Detail of a new version in Changes requested (ticket-repository AC-013.18).
+  MSG64: {
+    type: 'inline',
+    text: 'Changes requested by {manager_name}: "{comment}". Update the solution and resubmit.',
+  },
   MSG65: { type: 'inline', text: 'Solution submitted – awaiting review.' },
   MSG66: {
     type: 'toast',
@@ -351,6 +357,17 @@ export const MESSAGES = {
     type: 'inline',
     text: '{count} row(s) still need a Solution or have errors. Write their Solutions or remove them before you confirm.',
   },
+  /** Provisional key (import-ticket-list STORY-019) until System_Messages numbers it: AI drafts nobody opened. */
+  MSG_NEW_IMPORT_1: {
+    type: 'confirm',
+    text: '{count} AI-drafted row(s) have not been opened. Publish them anyway?',
+  },
+  /** Provisional key (import-ticket-list STORY-018) until System_Messages numbers it: one AI fill per Workspace. */
+  MSG_NEW_IMPORT_2: {
+    type: 'toast',
+    level: 'error',
+    text: 'An AI fill is still running or stopping in this Workspace. Try again in a few minutes.',
+  },
   /** Provisional (chatbot STORY-016, KAN-242) until System_Messages numbers or words them. */
   MSG144: {
     type: 'inline',
@@ -395,6 +412,46 @@ export const MESSAGES = {
   MSG_NEW_TRIAGE_2: {
     type: 'confirm',
     text: 'Dismiss the possible duplicate {candidate_key}?',
+  },
+  /** Provisional key (wiki STORY-009, AC-009.20) until System_Messages numbers it. */
+  MSG_NEW_WIKI_1: {
+    type: 'confirm',
+    text: 'Unlink {space_name} from Confluence? Every page of this Space is removed from T-Solve.',
+  },
+  /** Provisional keys (project-integration STORY-013..021, KAN-506) until System_Messages numbers them. */
+  MSG_NEW_PI_1: {
+    type: 'field',
+    text: 'The confidence threshold must be from 0.50 to 0.95, in steps of 0.05.',
+  },
+  MSG_NEW_PI_2: {
+    type: 'field',
+    text: 'The reminder needs at least 2 working hours, the closing at least 1, and the two together at most 40.',
+  },
+  MSG_NEW_PI_3: { type: 'field', text: '{field_name} must be from {min} to {max}.' },
+  MSG_NEW_PI_4: {
+    type: 'field',
+    text: 'This person is not a Resolver of this Project. Choose another one.',
+  },
+  MSG_NEW_PI_5: {
+    type: 'inline',
+    text: 'Automatic closing cannot be turned on: the Jira project {project_key} has no status in the Done category.',
+  },
+  MSG_NEW_PI_6: {
+    type: 'confirm',
+    text: 'Deactivate {project_key}? T-Solve stops answering its new Issues. Its Solutions, members and settings are kept.',
+  },
+  MSG_NEW_PI_7: { type: 'inline', text: 'This Jira project is already active in T-Solve.' },
+  MSG_NEW_PI_8: {
+    type: 'inline',
+    text: 'No Project Manager. In Jira, add a person to the project’s role mapped to Project Manager.',
+  },
+  MSG_NEW_PI_9: {
+    type: 'inline',
+    text: 'Its Project Managers belong to different Departments: {people}. In Jira, give the project a category mapped to a Department.',
+  },
+  MSG_NEW_PI_10: {
+    type: 'inline',
+    text: '{user_name} has no Department. In Jira, add {user_name} to a group mapped to a Department, or give the project a mapped category.',
   },
 } as const satisfies Record<string, MessageDefinition>;
 

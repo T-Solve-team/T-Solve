@@ -31,6 +31,7 @@ import vn.tsolve.ticket.dto.SolutionSections;
 import vn.tsolve.ticket.dto.TicketReviewView.Project;
 import vn.tsolve.ticket.dto.TicketReviewView.ProjectAccess;
 import vn.tsolve.ticket.dto.TicketReviewView.QueueItem;
+import vn.tsolve.ticket.entity.SolutionScope;
 import vn.tsolve.ticket.exception.TicketAlreadyExistsException;
 import vn.tsolve.ticket.exception.TicketNotResubmittableException;
 import vn.tsolve.ticket.service.SolutionDraftService;
@@ -300,8 +301,10 @@ class SolutionFormTicketIT {
                         + " review_due_date = DATE '2026-01-04', review_queue_entered_at = TIMESTAMPTZ '2026-01-01 00:00:00+00' WHERE source_ticket_id = ?",
                 issue);
         SolutionSections fixed = new SolutionSections("Drops hourly", "Old client", "Update to 5.3", "", "All laptops");
-        SolutionFormSubmission byWriter = new SolutionFormSubmission(PROJECT, issue, "VPN", WRITER, "Ngo Bao", fixed);
-        SolutionFormSubmission byOther = new SolutionFormSubmission(PROJECT, issue, "VPN", OTHER, "Tran Lan", fixed);
+        SolutionFormSubmission byWriter =
+                new SolutionFormSubmission(PROJECT, issue, "VPN", WRITER, "Ngo Bao", fixed, SolutionScope.DEPARTMENT);
+        SolutionFormSubmission byOther =
+                new SolutionFormSubmission(PROJECT, issue, "VPN", OTHER, "Tran Lan", fixed, SolutionScope.DEPARTMENT);
 
         assertThat(scope.runIn(TwoTenantDatabases.ACME, () -> tickets.findResubmittable(issue, OTHER)))
                 .isEmpty();
@@ -349,6 +352,7 @@ class SolutionFormTicketIT {
                 "VPN drops after sleep",
                 writer,
                 "Ngo Bao",
-                new SolutionSections("Drops hourly", "Old client", "Update to 5.2", "", "Windows laptops"));
+                new SolutionSections("Drops hourly", "Old client", "Update to 5.2", "", "Windows laptops"),
+                SolutionScope.DEPARTMENT);
     }
 }

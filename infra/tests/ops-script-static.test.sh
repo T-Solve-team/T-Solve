@@ -355,7 +355,7 @@ problems=()
 if [[ $staging_ok -eq 0 ]]; then
   problems+=("compose.staging.yml: $(tail -n 1 <<<"$staging_cfg")")
 else
-  for var in POSTGRES_PASSWORD KEYCLOAK_DB_PASSWORD GRAFANA_ADMIN_PASSWORD GRAFANA_BASIC_AUTH_HASH \
+  for var in POSTGRES_PASSWORD KEYCLOAK_DB_PASSWORD GRAFANA_ADMIN_PASSWORD \
     GRAFANA_ALERT_WEBHOOK_URL GARAGE_RPC_SECRET GARAGE_ADMIN_TOKEN GARAGE_METRICS_TOKEN PG_MONITOR_USER \
     PG_MONITOR_PASSWORD; do
     has_env "$var" '""' || problems+=("$var is not blank")
@@ -385,7 +385,7 @@ fi
 check "edge 59 runbook lists and drops orphan databases" "${problems[@]+"${problems[@]}"}"
 
 problems=()
-for command in create suspend reactivate; do
+for command in create suspend reactivate resend-invitation; do
   grep -qE "workspace\.sh +$command\b" "$README" || problems+=("no 'workspace.sh $command' line")
 done
 grep -qE 'TSOLVE_COMPOSE_FILE="?[^ <]*docker-compose\.yml' "$README" ||

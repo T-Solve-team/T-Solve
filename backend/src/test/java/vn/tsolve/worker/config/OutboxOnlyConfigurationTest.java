@@ -4,11 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 import java.util.Map;
 import java.util.UUID;
@@ -51,8 +53,23 @@ class OutboxOnlyConfigurationTest {
             .withBean(ThreadLocalTenantContext.class, () -> holder);
 
     @Test
-    void registersNothingWithoutTheOutboxFlag_BUG_339() {
-        staging.withPropertyValues(JOBS).run(context -> {
+    void queuesUnboundSignupFromWeb_AC_004_13() {
+        staging.withPropertyValues(ENABLED, JOBS, "tsolve.worker.password=p")
+                .withAllowBeanDefinitionOverriding(true)
+                .withBean("emailOutboxRepository", EmailOutboxRepository.class, () -> repository)
+                .run(context -> {
+                    var outbox = context.getBean(EmailOutboxService.class);
+                    UUID id = outbox.queuePlatform(EMAIL);
+                    verify(repository).insert(eq(id), org.mockito.ArgumentMatchers.isNull(), eq(EMAIL), any());
+                    assertThatThrownBy(() -> outbox.queue(EMAIL)).isInstanceOf(NoTenantException.class);
+                });
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void registersNothingWithoutTheOutboxFlagOrWithTheFullWorker_BUG_339(boolean fullWorker) {
+        var properties = fullWorker ? new String[] {ENABLED, "tsolve.worker.enabled=true", JOBS} : new String[] {JOBS};
+        staging.withPropertyValues(properties).run(context -> {
             assertThat(context).hasNotFailed();
             assertThat(context).doesNotHaveBean(EmailOutboxService.class);
             assertThat(context).doesNotHaveBean("jobsLiquibase");
@@ -74,19 +91,22 @@ class OutboxOnlyConfigurationTest {
     }
 
     @Test
-    @DisplayName("AC-002.12 the outbox queues for the Workspace bound in the holder, with no Workspace bean of its own")
-    void queuesForTheWorkspaceBoundInTheHolder_AC_002_12() {
+    @DisplayName("AC-004.13 queue platform mail from the web process without a Workspace")
+    void queuesPlatformFromWeb_AC_004_13() {
         staging.withPropertyValues(ENABLED, JOBS, "tsolve.worker.password=p")
+                .withBean(WorkspaceCatalog.class, () -> new FixedWorkspaceCatalog(Map.of(A, WorkspaceStatus.ACTIVE)))
                 .withAllowBeanDefinitionOverriding(true)
                 .withBean("emailOutboxRepository", EmailOutboxRepository.class, () -> repository)
                 .run(context -> {
                     assertThat(context).hasNotFailed().hasSingleBean(EmailOutboxService.class);
-                    assertThat(context).doesNotHaveBean("outboxWorkspace");
+                    assertThat(holder.currentWorkspaceId()).isEmpty();
 
-                    holder.runIn(
-                            A, () -> context.getBean(EmailOutboxService.class).queue(EMAIL));
+                    UUID id = context.getBean(EmailOutboxService.class).queuePlatform(EMAIL);
 
-                    verify(repository).insert(any(), eq(A), any(), any());
+                    assertThat(id).isNotNull();
+                    verify(repository).insert(eq(id), isNull(), eq(EMAIL), any());
+                    verifyNoMoreInteractions(repository);
+                    assertThat(holder.currentWorkspaceId()).isEmpty();
                 });
     }
 
@@ -109,13 +129,15 @@ class OutboxOnlyConfigurationTest {
     }
 
     @Test
-    @DisplayName("edge 4 the outbox queues for the bound Workspace, never for the catalog's single Active one")
-    void neverSwitchesToTheCatalogsSingleActiveWorkspace_edge_4() {
+    @DisplayName(
+            "AC-002.12 edge 4 the outbox queues for the Workspace bound in the holder, with no Workspace bean of its own, never for the catalog's single Active one")
+    void queuesForTheBoundWorkspaceNeverTheCatalogsSingleActiveOne_AC_002_12_edge_4() {
         staging.withPropertyValues(ENABLED, JOBS, "tsolve.worker.password=p")
                 .withBean(WorkspaceCatalog.class, () -> new FixedWorkspaceCatalog(Map.of(B, WorkspaceStatus.ACTIVE)))
                 .withAllowBeanDefinitionOverriding(true)
                 .withBean("emailOutboxRepository", EmailOutboxRepository.class, () -> repository)
                 .run(context -> {
+                    assertThat(context).hasNotFailed().hasSingleBean(EmailOutboxService.class);
                     assertThat(context).doesNotHaveBean("outboxWorkspace");
 
                     holder.runIn(
@@ -131,12 +153,6 @@ class OutboxOnlyConfigurationTest {
             assertThat(context).hasFailed();
             assertThat(context.getStartupFailure()).hasStackTraceContaining("jdbcUrl");
         });
-    }
-
-    @Test
-    void backsOffWhenTheFullWorkerIsEnabled_BUG_339() {
-        staging.withPropertyValues(ENABLED, "tsolve.worker.enabled=true", JOBS)
-                .run(context -> assertThat(context).doesNotHaveBean(EmailOutboxService.class));
     }
 
     @Configuration(proxyBeanMethods = false)

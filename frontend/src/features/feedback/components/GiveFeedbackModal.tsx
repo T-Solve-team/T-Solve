@@ -1,6 +1,5 @@
 import { DislikeOutlined, LikeOutlined } from '@ant-design/icons';
 import { Button, Flex, Form, Input } from 'antd';
-import { useRef } from 'react';
 import type { TicketFeedbackRequest } from '@/shared/api';
 import { applyApiErrors, rules } from '@/shared/forms';
 import { showMessage } from '@/shared/messages';
@@ -62,13 +61,10 @@ type GiveFeedbackModalProps = {
 export function GiveFeedbackModal({ ticketId, isOpen, onClose }: GiveFeedbackModalProps) {
   const [form] = Form.useForm<FeedbackFormValues>();
   const sendFeedback = useSendFeedback();
-  // FormModal validates asynchronously, so a double click reaches onSubmit twice before isPending renders (BUG-068).
-  const isSending = useRef(false);
 
   function handleSubmit(values: FeedbackFormValues) {
-    // The required rule guarantees a choice; never send an answer the user did not give.
-    if (isSending.current || values.isHelpful === undefined) return;
-    isSending.current = true;
+    // Never send an answer the user did not give.
+    if (values.isHelpful === undefined) return;
     const data: TicketFeedbackRequest = {
       isHelpful: values.isHelpful,
       comment: values.comment?.trim() || null,
@@ -82,9 +78,6 @@ export function GiveFeedbackModal({ ticketId, isOpen, onClose }: GiveFeedbackMod
           if (error.status !== 401 && !applyApiErrors(form, error)) {
             showMessage(error.code, error.params);
           }
-        },
-        onSettled: () => {
-          isSending.current = false;
         },
       },
     );

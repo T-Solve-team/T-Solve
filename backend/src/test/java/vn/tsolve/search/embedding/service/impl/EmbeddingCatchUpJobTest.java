@@ -41,18 +41,25 @@ class EmbeddingCatchUpJobTest {
     private final TenantContext tenants = new ThreadLocalTenantContext(id -> true);
 
     @Test
-    void embedsLowestIdsWithoutVector_AC_005_7() {
+    void embedsLowestIdsWithoutVectorUnboundWhenThereIsNoCatalog_AC_005_7_BUG_402() {
         TicketEmbeddingRepository repository = mock(TicketEmbeddingRepository.class);
         TicketEmbeddingService service = mock(TicketEmbeddingService.class);
+        List<UUID> ids = List.of(new UUID(0, 2), new UUID(0, 3));
+        List<Optional<UUID>> bound = new ArrayList<>();
         when(service.skippedIds()).thenReturn(Set.of(new UUID(0, 1)));
         when(repository.findPublishedWithoutEmbedding(eq(4), aryEq(new UUID[] {new UUID(0, 1)})))
-                .thenReturn(List.of(new UUID(0, 2), new UUID(0, 3)));
+                .thenAnswer(call -> {
+                    bound.add(tenants.currentWorkspaceId());
+                    return ids;
+                });
+        doAnswer(call -> bound.add(tenants.currentWorkspaceId())).when(service).embed(ids);
 
         EmbeddingCatchUpJob job = new EmbeddingCatchUpJob(repository, service, 4, emptyProvider(), tenants);
         job.run();
 
         verify(repository).findPublishedWithoutEmbedding(eq(4), aryEq(new UUID[] {new UUID(0, 1)}));
-        verify(service).embed(List.of(new UUID(0, 2), new UUID(0, 3)));
+        verify(service).embed(ids);
+        assertThat(bound).containsExactly(Optional.empty(), Optional.empty());
 
         try (var context = new AnnotationConfigApplicationContext()) {
             context.register(SearchSchedulingConfig.class);
@@ -62,7 +69,8 @@ class EmbeddingCatchUpJobTest {
     }
 
     @Test
-    void runsOnceBoundPerActiveWorkspaceAndAFailingOneDoesNotStopTheNext_BUG_402(CapturedOutput output) {
+    void runsOnceBoundPerActiveWorkspaceAndAFailingOneDoesNotStopTheNextButACatalogFailurePropagates_BUG_402(
+            CapturedOutput output) {
         UUID a = UUID.randomUUID();
         UUID b = UUID.randomUUID();
         UUID c = UUID.randomUUID();
@@ -94,31 +102,12 @@ class EmbeddingCatchUpJobTest {
         verify(catalog).findActive();
         verifyNoMoreInteractions(catalog);
         assertThat(tenants.currentWorkspaceId()).isEmpty();
-    }
 
-    @Test
-    void runsOnceUnboundWithoutACatalogAndACatalogFailurePropagates_BUG_402() {
-        List<UUID> ids = List.of(new UUID(0, 2));
-        TicketEmbeddingRepository repository = mock(TicketEmbeddingRepository.class);
-        TicketEmbeddingService service = mock(TicketEmbeddingService.class);
-        List<Optional<UUID>> bound = new ArrayList<>();
-        when(repository.findPublishedWithoutEmbedding(eq(4), any())).thenAnswer(call -> {
-            bound.add(tenants.currentWorkspaceId());
-            return ids;
-        });
-        doAnswer(call -> bound.add(tenants.currentWorkspaceId())).when(service).embed(ids);
-
-        new EmbeddingCatchUpJob(repository, service, 4, emptyProvider(), tenants).run();
-
-        verify(repository).findPublishedWithoutEmbedding(eq(4), any());
-        verify(service).embed(ids);
-        assertThat(bound).containsExactly(Optional.empty(), Optional.empty());
-
-        WorkspaceCatalog catalog = mock(WorkspaceCatalog.class);
+        WorkspaceCatalog broken = mock(WorkspaceCatalog.class);
         var failure = new DataAccessResourceFailureException("registry down");
-        when(catalog.findActive()).thenThrow(failure);
+        when(broken.findActive()).thenThrow(failure);
         TicketEmbeddingRepository untouched = mock(TicketEmbeddingRepository.class);
-        EmbeddingCatchUpJob job = new EmbeddingCatchUpJob(untouched, service, 4, providerWith(catalog), tenants);
+        EmbeddingCatchUpJob job = new EmbeddingCatchUpJob(untouched, service, 4, providerWith(broken), tenants);
 
         assertThatThrownBy(job::run).isSameAs(failure);
         verifyNoInteractions(untouched);

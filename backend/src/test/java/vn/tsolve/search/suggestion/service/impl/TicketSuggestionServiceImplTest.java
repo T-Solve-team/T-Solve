@@ -73,23 +73,13 @@ class TicketSuggestionServiceImplTest {
     }
 
     @Test
-    void fallsBackToSummaryKeyword_AC_009_2() {
-        List<TicketSearchResultResponse> items = List.of(item("Keyword result"));
-        when(ranking.rank(any(), any(), any(), any(), any()))
-                .thenReturn(new RankedPage(new PageImpl<>(items, pageRequest, 20), true));
-
-        assertThat(service.suggest(user, new TicketSuggestionRequest("  Printer jams  ", "  Paper stuck  ")))
-                .containsExactlyElementsOf(items);
-        verify(ranking).rank("Printer jams\n\nPaper stuck", "Printer jams", RankFilter.NONE, scope, pageRequest);
-        verify(logs).log(user.id(), null, "Printer jams", "ISSUE_PANEL", 1, true);
-    }
-
-    @Test
-    void logsIssuePanelRowWithReturnedCount_AC_009_3() {
+    void logsIssuePanelRowWithReturnedCountAndFallsBackToSummaryKeyword_AC_009_2_AC_009_3() {
         List<TicketSearchResultResponse> items = List.of(item("First"), item("Second"), item("Third"));
+        List<TicketSearchResultResponse> keywordItems = List.of(item("Keyword result"));
         when(ranking.rank(any(), any(), any(), any(), any()))
                 .thenReturn(new RankedPage(new PageImpl<>(items, pageRequest, 43), false))
-                .thenReturn(new RankedPage(Page.empty(pageRequest), true));
+                .thenReturn(new RankedPage(Page.empty(pageRequest), true))
+                .thenReturn(new RankedPage(new PageImpl<>(keywordItems, pageRequest, 20), true));
 
         assertThat(service.suggest(user, new TicketSuggestionRequest("  Printer jams  ", null)))
                 .containsExactlyElementsOf(items);
@@ -97,6 +87,10 @@ class TicketSuggestionServiceImplTest {
         assertThat(service.suggest(user, new TicketSuggestionRequest("  Nothing  ", "")))
                 .isEmpty();
         verify(logs).log(user.id(), null, "Nothing", "ISSUE_PANEL", 0, true);
+        assertThat(service.suggest(user, new TicketSuggestionRequest("  Printer jams  ", "  Paper stuck  ")))
+                .containsExactlyElementsOf(keywordItems);
+        verify(ranking).rank("Printer jams\n\nPaper stuck", "Printer jams", RankFilter.NONE, scope, pageRequest);
+        verify(logs).log(user.id(), null, "Printer jams", "ISSUE_PANEL", 1, true);
         verifyNoMoreInteractions(logs);
     }
 

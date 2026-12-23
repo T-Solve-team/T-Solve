@@ -171,16 +171,16 @@ jobs:
           - part: unit
             fetch-depth: 0
             mvn-args: -DskipITs
-          # The Keycloak integration tests (Failsafe), in two parts of about the same length (each class starts
-          # its own Keycloak, 30-70 s); no unit tests, no Spotless.
+          # The Keycloak integration tests (Failsafe), in two parts (each class starts its own Keycloak, 30-70 s).
+          # They are shorter than the rest, so each also takes some whole packages; no unit tests, no Spotless.
           - part: it-keycloak-a
             fetch-depth: 1
-            mvn-args: -Dtest=NONE -Dsurefire.failIfNoSpecifiedTests=false -Dspotless.check.skip=true -Dit.test=KeycloakThemeIT,ProvisioningRaceIT,KeycloakFailurePlacementIT,OpsRealmImportIT
+            mvn-args: -Dtest=NONE -Dsurefire.failIfNoSpecifiedTests=false -Dspotless.check.skip=true -Dit.test=KeycloakThemeIT,ProvisioningRaceIT,KeycloakFailurePlacementIT,OpsRealmImportIT,vn/tsolve/knowledgegap/**/*IT
           - part: it-keycloak-b
             fetch-depth: 1
-            mvn-args: -Dtest=NONE -Dsurefire.failIfNoSpecifiedTests=false -Dspotless.check.skip=true -Dit.test=KeycloakWorkspaceSignInProvisionerIT,KeycloakSignInEndToEndIT,RealmImportIT,ProvisioningUndoIT
+            mvn-args: -Dtest=NONE -Dsurefire.failIfNoSpecifiedTests=false -Dspotless.check.skip=true -Dit.test=KeycloakWorkspaceSignInProvisionerIT,KeycloakSignInEndToEndIT,RealmImportIT,ProvisioningUndoIT,vn/tsolve/notification/**/*IT,vn/tsolve/search/**/*IT
           # Every other integration test (Failsafe), split by package; no unit tests, no Spotless. A new Keycloak IT
-          # is not in the lists above, so it runs in one of these two until it is added to one of them.
+          # is not in the lists above, so it runs where its package puts it until it is added to one of them.
           - part: it-other-a
             fetch-depth: 1
             mvn-args: -Dtest=NONE -Dsurefire.failIfNoSpecifiedTests=false -Dspotless.check.skip=true -Dit.test=vn/tsolve/worker/**/*IT,vn/tsolve/review/**/*IT,vn/tsolve/wiki/**/*IT,vn/tsolve/platform/**/*IT
@@ -188,7 +188,7 @@ jobs:
           # the unit tests again.
           - part: it-other-b
             fetch-depth: 1
-            mvn-args: -Dtest=NONE -Dsurefire.failIfNoSpecifiedTests=false -Dspotless.check.skip=true -Dit.test=*IT,!vn/tsolve/worker/**/*IT,!vn/tsolve/review/**/*IT,!vn/tsolve/wiki/**/*IT,!vn/tsolve/platform/**/*IT,!KeycloakThemeIT,!ProvisioningRaceIT,!KeycloakFailurePlacementIT,!OpsRealmImportIT,!KeycloakWorkspaceSignInProvisionerIT,!KeycloakSignInEndToEndIT,!RealmImportIT,!ProvisioningUndoIT
+            mvn-args: -Dtest=NONE -Dsurefire.failIfNoSpecifiedTests=false -Dspotless.check.skip=true -Dit.test=*IT,!vn/tsolve/worker/**/*IT,!vn/tsolve/review/**/*IT,!vn/tsolve/wiki/**/*IT,!vn/tsolve/platform/**/*IT,!vn/tsolve/knowledgegap/**/*IT,!vn/tsolve/notification/**/*IT,!vn/tsolve/search/**/*IT,!KeycloakThemeIT,!ProvisioningRaceIT,!KeycloakFailurePlacementIT,!OpsRealmImportIT,!KeycloakWorkspaceSignInProvisionerIT,!KeycloakSignInEndToEndIT,!RealmImportIT,!ProvisioningUndoIT
     defaults:
       run:
         working-directory: backend
@@ -209,12 +209,14 @@ jobs:
 
       # Integration tests use Testcontainers on the runner's Docker (Failsafe). No Maven wrapper yet, so this
       # uses the runner's Maven. `set -f` keeps the shell from expanding the * in the test patterns.
+      # Without the prefixes switch Maven asks every repository that a third-party POM declares for an index
+      # file on each run; a slow or rate-limiting one (JBoss 503, Central 429) stalls the part for minutes (KAN-593).
       - name: Verify (mvn -B verify, ${{ matrix.part }})
         env:
           MVN_ARGS: ${{ matrix.mvn-args }}
         run: |
           set -f
-          mvn -B -ntp verify $MVN_ARGS
+          mvn -B -ntp -Daether.remoteRepositoryFilter.prefixes=false verify $MVN_ARGS
 
   # Keeps the check name `backend`: green only when every part is green; skipped parts (folder unchanged) count
   # as success.
@@ -249,9 +251,25 @@ jobs:
         run: |
           docker run --rm --entrypoint promtool -v "$PWD/infra/monitoring:/m:ro" prom/prometheus:v3.5.0 check config /m/prometheus.yml
           docker run --rm --entrypoint promtool -v "$PWD/infra/monitoring:/m:ro" prom/prometheus:v3.5.0 test rules /m/rules/infra-test.yml
+          docker run --rm --entrypoint promtool -v "$PWD/infra/monitoring:/m:ro" prom/prometheus:v3.5.0 test rules /m/rules/tenant-test.yml
 
       - name: Monitoring config checks
         run: bash infra/tests/monitoring-config.test.sh
+
+      - name: Nightly backup checks
+        run: bash infra/tests/backup.test.sh
+
+      - name: Workspace restore checks
+        run: bash infra/tests/restore-workspace.test.sh
+
+      - name: Grafana dashboard checks
+        run: bash infra/tests/grafana-dashboard.test.sh
+
+      - name: Grafana sign-in checks
+        run: bash infra/tests/grafana-sso.test.sh
+
+      - name: Deploy script checks (KAN-14, KAN-15)
+        run: bash infra/tests/deploy-docker-config.test.sh
 
       - name: Data plane compose and file checks
         run: bash infra/tests/data-plane.test.sh --static

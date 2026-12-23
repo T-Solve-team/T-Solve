@@ -594,7 +594,7 @@ another's; no such use exists yet (see Out of Scope of the spec).
   databases from the Registry and writes one compressed custom-format dump per database (Registry, Jobs, each
   Workspace) plus a copy of each Workspace prefix of the bucket, sends them with `restic` (encrypted, deduplicated) to a
   Cloudflare R2 bucket limited by its own token (W5, ADR-015), keeps seven days (`restic forget`), exits non-zero naming the database or prefix that failed, and raises the alert. `CATALOG_SECRET_KEY` is
-  kept apart from the dumps and left out of the backed-up `.env` copy (the restic password is kept offline by two people); Redis is not backed up. `infra/RESTORE.md` restores one Workspace onto staging under new
+  kept apart from the dumps; no env file is backed up (two people keep the restic password, the two secret keys and a copy of the env file offline); Redis is not backed up. `infra/RESTORE.md` restores one Workspace onto staging under new
   database name, user and password and rewrites its Registry row for staging (the restored row never carries a
   production name, user or password, AC-014.5), and records the time. Monitoring (W3): the backend and worker expose metrics; Grafana
   Alloy is the one collector (the backend and worker metrics, host metrics, PostgreSQL, Redis and the Garage metrics
@@ -806,7 +806,7 @@ compose.host-dev.yml                    loopback ports for a backend run on the 
 | `OLLAMA_BASE_URL`, `OLLAMA_CHAT_MODEL` | `ai`; local `ollama-pull` | none |
 | `CLOUDFLARE_API_TOKEN`, `STAGING_BASIC_AUTH_HASH` | edge Caddy (server `.env` only); the smoke test's plaintext credential is a repository secret of `cd-staging.yml`, not a variable | none |
 | `RESTIC_PASSWORD`, `BACKUP_R2_ENDPOINT`, `BACKUP_R2_BUCKET`, `BACKUP_R2_ACCESS_KEY`, `BACKUP_R2_SECRET_KEY` | `backup-db.sh` (server `.env` only; Task 24) | none |
-| `GRAFANA_ADMIN_USER`, `GRAFANA_ADMIN_PASSWORD`, `GRAFANA_BASIC_AUTH_HASH`, `GRAFANA_ALERT_WEBHOOK_URL` | monitoring stack, edge Caddy (Task 25) | none |
+| `GRAFANA_ADMIN_USER`, `GRAFANA_ADMIN_PASSWORD`, `GRAFANA_ALERT_WEBHOOK_URL` | monitoring stack (Task 25) | none |
 | `SERVER_PORT`, `CORS_ALLOWED_ORIGINS` | backend (existing) | as today |
 
 `FILE_STORAGE_ROOT`, `TSOLVE_DATABASES` and the per-database `<DB>_APP_PASSWORD` of the pool model are removed.
@@ -941,11 +941,11 @@ High row into a task.
 | 110 | STORY-016 | Environment | `PLATFORM_OPERATOR_EMAILS` empty | Medium | Nobody signs in through `tsolve-ops`; the Grafana admin is the break-glass account on the server | grafana-sso.test.sh (T33) |
 | 111 | STORY-016 | Integration | Another module's metric is not published yet | Low | The panel shows "No data"; its alert never fires | grafana-dashboard.test.sh (T33) |
 | 112 | STORY-016 | State transitions | A Workspace that never synchronised (no success timestamp) | Medium | No stale-sync alert; the Console shows the missing synchronisation | tenant-test.yml (T34) |
-| 113 | STORY-016 | State transitions | A Workspace suspended while its alert fires | Medium | The alert resolves | tenant-test.yml (T34) |
-| 114 | STORY-016 | Timing | Gauge refresh every 15 minutes, pending period 15 minutes | Medium | The alert needs two readings above the threshold; the pending period is never shorter than the refresh interval (checked at container start) | tenant-test.yml (T34) |
-| 115 | STORY-017 | Timing | The Workspace is reactivated between preflight and finish | High | `restore-finish` checks the status again and refuses; the Operator suspends and re-runs | RestoreOpsIT (T35) |
-| 116 | STORY-017 | Data integrity | The snapshot is older than the current tenant changelog | Medium | `restore-finish` applies the changelog before the Workspace can be reactivated | RestoreOpsIT (T35) |
-| 117 | STORY-017 | Compliance | Script output and logs | High | No password, key or email printed or logged | RestoreOpsIT (T35) |
+| 113 | STORY-016 | State transitions | A Workspace suspended while its alert fires | Medium | The alert resolves, at the latest one gauge refresh (15 minutes) later | tenant-test.yml (T34) |
+| 114 | STORY-016 | Timing | Gauge refresh every 15 minutes, wait of 15 minutes in the recording rule | Medium | The minimum wait is the refresh interval (a lower value is raised to it at container start, with a warning), so one reading held a full 15 minutes can fire | tenant-test.yml (T34) |
+| 115 | STORY-017 | Timing | The Workspace is reactivated between preflight and finish | High | The swap locks the Workspace's row and stops unless it is Suspended; `restore-finish` checks again and refuses. The Operator suspends and re-runs | OpsRunnerIT (T35) |
+| 116 | STORY-017 | Data integrity | The snapshot is older than the current tenant changelog | Medium | `restore-finish` applies the changelog before the Workspace can be reactivated | OpsRunnerIT (T35) |
+| 117 | STORY-017 | Compliance | Script output and logs | High | No password, key or email printed or logged | OpsRunnerIT (T35) |
 | 118 | STORY-013 | Timing | Two creations race for one Google domain | High | One created; the other refused with `MSG138` at step 4, before step 5, undone | WorkspaceProvisioningRulesIT (T7b) |
 | 119 | STORY-013 | Input extremes | Company name of 200 characters after trimming; 201 | Low | 200 accepted (stored trimmed); 201 refused on `companyName` | WorkspaceRulesTest (T7b) |
 | 120 | STORY-001 | State transitions | `db-init` runs on a volume where `DB_USER` still owns `DB_NAME` (staging before the hand-over, an old local volume) | Critical | The owner is not changed; the script exits 0 | DataPlaneRolesIT (T7c) |
@@ -1051,8 +1051,9 @@ Workspace with its Admin's consent (STORY-017). Tasks: iteration 2, Tasks 27–3
   backup and monitoring (Tasks 7–9, 12, 24, 25 pending). So the WP-11 parts of STORY-013 go into those tasks instead of
   new ones (D1).
 - No metrics: no Prometheus registry in `pom.xml`, `management.endpoints.web.exposure` = `health,info`, no Prometheus,
-  Alloy or Grafana; `realm-tsolve-ops.json` holds only the `tsolve-console` client. The worker runs the same image on
-  port 8080 on the stack network, so Prometheus can scrape it like the web process.
+  Alloy or Grafana; `realm-tsolve-ops.json` holds the `tsolve-console` and `grafana` clients (`grafana` since #434, in
+  the dev and the staging realm file). The worker runs the same image on port 8080 on the stack network, so Prometheus
+  can scrape it like the web process.
 - Ports owed by other modules, none in their specs yet (proposals given to the user on 06/12): `identity`
   `hasSignedIn`, `tsolve_active_users_24h`, the users sync metrics, the Grafana client review; `dashboard-audit`
   `TenantAuditLog`; `platform-console` `OperatorAuditTrail` and the dashboard link through
@@ -1072,6 +1073,9 @@ the sites.
 Changeset `C003`: `company_name` (backfilled with `site_name`, then `NOT NULL`, 1–200 characters after trimming),
 `first_admin_account_id UUID NULL`, unique index on `google_domain`. `WorkspaceSummary(…, companyName, …)`.
 `findAll()` orders by `lower(company_name)`, then site name; `countByStatus()` always returns both statuses.
+Every lookup and list projects `status` and `version` in the same query (AC-004.17). The last component of
+`WorkspaceSummary` is `int version`. A separate query could pair an older status with a newer version during a
+concurrent action, defeating the stale request check in Console Task 6 (KAN-551, AC-008.6).
 
 ### Provisioning (Tasks 7a, 7b, 9, 12; AC-013.1, .13, .19, .21, .25, .26, AC-001.35)
 
@@ -1139,8 +1143,8 @@ Workspace id as a field (`TenantJobRequest`, `ReviewExpiryJobRequest`, …), so 
 Prometheus scrapes `backend:8080` and `worker:8080` `/actuator/prometheus` every 15 seconds on the stack network.
 "Service down" alerts for the backend web process, the worker, PostgreSQL (Alloy's postgres exporter `pg_up`) and
 Keycloak (its health endpoint through Alloy's blackbox probe) after 2 minutes. Each alert condition is a recording
-rule with a `promtool` unit test; Grafana-managed alerts fire on the recorded series (D7). `grafana.<base>` keeps the
-Caddy basic authentication until Task 33 (D5).
+rule with a `promtool` unit test; Grafana-managed alerts fire on the recorded series (D7). `grafana.<base>` has no
+Caddy basic authentication (removed by KAN-584 after Task 33, D5).
 
 ### Grafana (Task 33; AC-016.9 – AC-016.11)
 
@@ -1151,34 +1155,45 @@ Caddy basic authentication until Task 33 (D5).
   (database + objects), last synchronisation age and result per `sync`. A metric not published yet shows "No data".
 - `GRAFANA_TENANT_DASHBOARD_URL` = `https://grafana.<base>/d/tenant-load?var-workspace={siteName}`; the Console only
   replaces `{siteName}`.
-- Sign-in: generic OAuth against the realm `tsolve-ops`, client `grafana` (confidential; added to
-  `realm-tsolve-ops.json` by this task, reviewed by the identity owner, D6). `infra/monitoring/grafana-oauth.sh` builds
+- Sign-in: generic OAuth against the realm `tsolve-ops`, client `grafana` (confidential; it already exists (#434) in
+  `realm-tsolve-ops.json` and the staging realm file, so no realm file changes, D6). Its secret
+  `GRAFANA_OIDC_CLIENT_SECRET` is passed to `keycloak` and `grafana`. `infra/monitoring/grafana-oauth.sh` builds
   `role_attribute_path` from `PLATFORM_OPERATOR_EMAILS` at container start (`contains([...], email) && 'Viewer'`),
   with `role_attribute_strict = true` and `email_verified` required, so any other email gets no role and is refused;
-  login form and anonymous access off; the basic authentication removed. The Grafana admin account stays for
-  break-glass on the server only.
+  anonymous access off; login form off (`GRAFANA_DISABLE_LOGIN_FORM`, default true). The Caddy basic authentication
+  is removed (KAN-584, after the sign-in was seen working on staging, D5); Grafana accepts no HTTP basic
+  authentication, Caddy strips `Authorization`, and `/metrics` is off. The Grafana admin account stays for break-glass,
+  through the login form that is turned on from the server.
 
 ### Tenant alerts (Task 34; AC-016.12 – AC-016.14)
 
-Recording rules (thresholds written from `.env` at container start):
+Recording rules in `infra/monitoring/rules/tenant.yml`. The committed file holds the defaults 24 (hours), 100 (jobs)
+and 15 (minutes); `infra/monitoring/tenant-rules.sh` rewrites them from `.env` when Prometheus starts. Compose gives
+the defaults, so `.env` need not have the names. A bad value falls back to the default, and minutes below the gauge
+refresh interval are raised to it, both with a warning.
 - `tsolve:workspace_sync_stale` = `(time() - tsolve_jira_sync_last_success_timestamp_seconds) > ALERT_STALE_SYNC_HOURS*3600`
   `and on(workspace) tsolve_workspace_info{status="ACTIVE"}`;
 - `tsolve:workspace_jobs_piling` = `tsolve_workspace_jobs_waiting > ALERT_JOBS_WAITING`
-  `and on(workspace) tsolve_workspace_info{status="ACTIVE"}`.
+  `and on(workspace) tsolve_workspace_info{status="ACTIVE"}`, held for `ALERT_JOBS_WAITING_MINUTES` (the wait is in
+  this recording rule).
 
-Grafana alerts "Workspace not synchronising" and "Workspace jobs piling up" (pending `ALERT_JOBS_WAITING_MINUTES`) fire
-on those series and resolve when the series ends. The join with `status="ACTIVE"` is what keeps a Suspended Workspace
-silent (AC-016.14).
+Grafana alerts "Workspace not synchronising" and "Workspace jobs piling up" (`for` = 0s), in
+`infra/monitoring/alerts.yml`, fire on those series and resolve when the series ends. The join with `status="ACTIVE"`
+is what keeps a Suspended Workspace silent (AC-016.14). Accepted lag: after a suspension an alert can still fire for up
+to one gauge refresh (15 minutes), until `tsolve_workspace_info` shows the new status.
 
 ### Restore one Workspace (Task 35; AC-017.1 – AC-017.8)
 
 ```
 restore-workspace.sh --site S --snapshot ID --consent-ref R
-  1. consent reference present                       (else refuse, AC-017.2)
+  1. consent reference present, not an email         (else refuse, AC-017.2); lock against a second run
   2. ops restore-preflight --site S                  (known and Suspended, else refuse, AC-017.3)
-  3. restic restore ID → tmp; dump of S present      (else refuse, AC-017.3)
-  4. terminate S's connections; pg_restore --clean --if-exists into S's database as the owner user
-  5. aws s3 sync --delete tmp/prefix → <workspaceId>/
+     <db>_old must not exist, names ≤ 63 characters  (else refuse, nothing downloaded)
+  3. restic restore ID → tmp; dump and files folder of S present   (else refuse, AC-017.3); a partial tag warns
+  4. pg_restore as the owner user into <db>_new from the template; its tenant_identity = S's id;
+     in one transaction on the Registry database (lock_timeout 10 s): lock S's row, stop unless Suspended,
+     end <db>'s connections, rename <db> → <db>_old, close it, rename <db>_new → <db>
+  5. rclone sync (deletes too) tmp/prefix → <workspaceId>/, replaced files → restore-old/<workspaceId>/
   6. ops restore-finish --site S --snapshot-time T --consent-ref R
        tenant changelog as owner → tenant_identity = S's id → TenantAuditLog (runIn S) → OperatorAuditTrail
 ```
@@ -1188,6 +1203,11 @@ and the two audit entries (D4). The catalog row is never changed. Any failure na
 leaves the Workspace Suspended and exits non-zero; a failed Audit Log write says "restored but not recorded"
 (AC-017.5). Runbook `docs/runbooks/restore-workspace.md`. AC-014.4 (the drill into staging) stays Task 24.
 
+A restore never replaces a live database and can be undone (decisions of 22 and 23/12): `<db>_old` (closed to
+connections) and `restore-old/<workspaceId>/` stay until the company's Admin has checked the result, then the Operator
+deletes them by hand. While `<db>_old` exists no restore of that Workspace starts. No stop, not even a kill, leaves
+`<db>` closed or missing.
+
 ### Decisions (06/12)
 
 | Id | Decision | Alternatives | Source |
@@ -1196,8 +1216,8 @@ leaves the Workspace Suspended and exits non-zero; a failed Audit Log write says
 | D2 | Jobs per Workspace counted from `jobrunr_jobs` by the Workspace id in `jobAsJson` | `worker` labels each job with its Workspace on enqueue | User, 06/12 (2A): no change in the modules that queue jobs |
 | D3 | The Registry user gets `pg_read_all_stats` and reads `pg_database_size` | The owner (migration) connection | User, 06/12 (3A); the user stays neither superuser nor `BYPASSRLS` |
 | D4 | Restore: the shell runs `restic`, `pg_restore`, the bucket copy; the `ops` profile runs the checks, the migration and the audit entries | All in Java with a PostgreSQL client in the backend image | User, 06/12 (4A) |
-| D5 | Grafana keeps the Caddy basic authentication from Task 25 until Task 33 replaces it | Grafana not public until Task 33 | User, 06/12 (5A) |
-| D6 | Task 33 adds the `grafana` client to `realm-tsolve-ops.json`; the identity owner reviews it | An `identity` task | User, 06/12 (6A) |
+| D5 | Grafana keeps the Caddy basic authentication from Task 25 until Task 33's sign-in replaces it (done: KAN-584) | Grafana not public until Task 33 | User, 06/12 (5A) |
+| D6 | The `grafana` client of `realm-tsolve-ops.json` already exists (#434); Task 33 changes no realm file | An `identity` task | User, 06/12 (6A) |
 | D7 | Alert conditions are recording rules tested with `promtool test rules`; Grafana alerts fire on them | Grafana alerts only, checked by one live fire | User, 06/12 (7A), with one live fire per alert on staging as the final check |
 | D8 | WP-11 tasks in `iteration-2/tasks.md`, numbered from 27 | A new `iteration-3/` folder | User, 06/12 (8A) |
 | D9 | Lanes, priority and PR split as in `iteration-2/tasks.md` (WP-11 header) | — | User, 06/12 (9A) |
@@ -1218,7 +1238,7 @@ backend/src/main/java/vn/tsolve/
 backend/src/main/resources/db/changelog/catalog/C003-registry-company-name.sql
 infra/monitoring/dashboards/tenant-load.json, grafana-oauth.sh
 infra/monitoring/rules/services.yml, services-test.yml, tenant.yml, tenant-test.yml
-infra/monitoring/alerts/tenant-alerts.yml
+infra/monitoring/alerts.yml, tenant-rules.sh
 infra/ops/restore-workspace.sh
 docs/runbooks/restore-workspace.md, grafana-operators.md
 ```

@@ -12,6 +12,7 @@ import java.sql.Statement;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -20,6 +21,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 import liquibase.Contexts;
 import liquibase.LabelExpression;
 import liquibase.Liquibase;
@@ -118,6 +120,7 @@ class SuggestionResultRepositoryIT {
         jdbc.update("DELETE FROM tracker_countdown_pause");
         jdbc.update("DELETE FROM suggestion_result");
         jdbc.update("DELETE FROM app_user");
+        jdbc.update("DELETE FROM ticket");
         jdbc.update("UPDATE department SET default_project_id = NULL");
         jdbc.update("DELETE FROM project");
         jdbc.update("DELETE FROM department");
@@ -165,6 +168,49 @@ class SuggestionResultRepositoryIT {
         assertThat(row.get("first_type")).isEqualTo("TICKET");
         assertThat(row.get("suggested_solution")).isEqualTo("Update the VPN client to 5.2.");
         assertThat(row.get("reporter_answer")).isNull();
+    }
+
+    @Test
+    void findsAStoredTicketSourceRestrictedToItsProject_BUG_527_AC_005_15() {
+        UUID department = ticket("ITSUP-7", "DEPARTMENT");
+        UUID restricted = ticket("ITSUP-8", "PROJECT");
+        repository.fillSuggestion("ITSUP-1", sources(department, restricted), "Update the VPN client to 5.2.");
+
+        assertThat(repository.hasProjectScopeSource(saved.getId())).isTrue();
+    }
+
+    @Test
+    void findsNoRestrictedSourceAmongOpenTicketsWikiOrUnreadableSources_BUG_527() {
+        UUID department = ticket("ITSUP-7", "DEPARTMENT");
+        UUID restricted = ticket("ITSUP-8", "PROJECT");
+        repository.fillSuggestion(
+                "ITSUP-1",
+                "[{\"type\":\"TICKET\",\"id\":\"" + department + "\"},"
+                        + "{\"type\":\"WIKI\",\"id\":\"" + restricted + "\",\"title\":\"VPN\"},"
+                        + "{\"type\":\"TICKET\",\"id\":\"not-a-uuid\"}]",
+                "Update the VPN client to 5.2.");
+        UUID other = repository
+                .saveAndFlush(new SuggestionResult(projectId, "ITSUP-2", "VPN", "Fails.", Instant.now()))
+                .getId();
+        jdbc.update("UPDATE suggestion_result SET sources_used = '{}'::jsonb WHERE suggestion_id = ?", other);
+
+        assertThat(repository.hasProjectScopeSource(saved.getId())).isFalse();
+        assertThat(repository.hasProjectScopeSource(other)).isFalse();
+    }
+
+    private UUID ticket(String key, String solutionScope) {
+        return jdbc.queryForObject("""
+                INSERT INTO ticket (source_ticket_id, project_id, source, status, title, symptoms, root_cause,
+                    resolution_steps, scope, solution_scope)
+                VALUES (?, ?, 'CSV', 'PUBLISHED', 'VPN issue', 'Symptoms', 'Cause', 'Steps', 'Scope', ?)
+                RETURNING public_id
+                """, UUID.class, key, projectId, solutionScope);
+    }
+
+    private static String sources(UUID... ticketIds) {
+        return Arrays.stream(ticketIds)
+                .map(id -> "{\"type\":\"TICKET\",\"id\":\"" + id + "\",\"title\":\"VPN\",\"similarity\":0.9}")
+                .collect(Collectors.joining(",", "[", "]"));
     }
 
     @Test

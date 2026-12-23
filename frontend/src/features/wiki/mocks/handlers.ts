@@ -1,4 +1,4 @@
-import { delay, getResponse, http, type HttpHandler } from 'msw';
+import { delay, getResponse, http, HttpResponse, type HttpHandler } from 'msw';
 import {
   getMe,
   WikiDocumentType,
@@ -10,6 +10,7 @@ import {
   type WikiPublishMetadata,
   type WikiUploadPreview,
   type WikiTrashItem,
+  type WikiConfluenceLink,
   type WikiSpaceSettings,
   type WikiPermissionCandidates,
   type GrantWikiPermissionsRequest,
@@ -72,6 +73,9 @@ const initialDocuments: WikiDocumentDetail[] = [
     canDelete: false,
     inTrash: false,
     indexStatus: 'INDEXED',
+    source: 'UPLOAD',
+    sourceUrl: null,
+    notAtSource: false,
   },
   {
     documentId: '00000000-0000-4000-8000-000000009002',
@@ -90,6 +94,9 @@ const initialDocuments: WikiDocumentDetail[] = [
     canDelete: false,
     inTrash: false,
     indexStatus: 'INDEXED',
+    source: 'UPLOAD',
+    sourceUrl: null,
+    notAtSource: false,
   },
   {
     documentId: '00000000-0000-4000-8000-000000009003',
@@ -109,11 +116,16 @@ const initialDocuments: WikiDocumentDetail[] = [
     canDelete: false,
     inTrash: false,
     indexStatus: 'INDEXED',
+    source: 'UPLOAD',
+    sourceUrl: null,
+    notAtSource: false,
   },
 ];
 let documents = initialDocuments.map((document) => ({ ...document }));
 const trashState = new Map<string, Pick<WikiTrashItem, 'deletedBy' | 'deletedAt'>>();
 const permissionState = new Map<string, Pick<WikiSpaceSettings, 'departments' | 'users'>>();
+/** Confluence links by Space id (wiki STORY-009); the token is never kept, as the API never returns it. */
+const confluenceState = new Map<string, WikiConfluenceLink>();
 const permissionDepartments = [
   { departmentId: '00000000-0000-4000-8000-0000000000d1', name: 'IT' },
   { departmentId: '00000000-0000-4000-8000-0000000000d2', name: 'HR' },
@@ -364,10 +376,75 @@ export const handlers: HttpHandler[] = [
           users: [...(permissionState.get(spaceId)?.users ?? [])].sort((a, b) =>
             a.fullName.localeCompare(b.fullName),
           ),
+          confluence: confluenceState.get(spaceId) ?? null,
         }),
       ],
       request,
     );
+  }),
+  http.put('*/api/v1/wiki/spaces/:spaceId/confluence-link', async ({ params, request }) => {
+    await delay(MOCK_DELAY_MS);
+    const spaceId = String(params.spaceId);
+    const error = await managerError(spaceId);
+    if (error) return error;
+    const body = (await request.json()) as { spaceKey: string; email: string };
+    const holdsContent =
+      (folderState.get(spaceId) ?? []).length > 0 ||
+      documents.some((document) => document.spaceId === spaceId);
+    const keyTaken = [...confluenceState.values()].some((link) => link.spaceKey === body.spaceKey);
+    if (confluenceState.has(spaceId) || holdsContent || keyTaken) return problem(409, 'MSG06');
+    const me = await getMe();
+    const link: WikiConfluenceLink = {
+      spaceKey: body.spaceKey,
+      email: body.email,
+      linkedAt: new Date().toISOString(),
+      linkedBy: me.user.fullName,
+      lastSyncAt: null,
+      lastSyncResult: null,
+      lastSyncErrorCode: null,
+    };
+    confluenceState.set(spaceId, link);
+    return HttpResponse.json(link);
+  }),
+  http.put(
+    '*/api/v1/wiki/spaces/:spaceId/confluence-link/credential',
+    async ({ params, request }) => {
+      await delay(MOCK_DELAY_MS);
+      const spaceId = String(params.spaceId);
+      const error = await managerError(spaceId);
+      if (error) return error;
+      const link = confluenceState.get(spaceId);
+      if (!link) return problem(404, 'MSG04');
+      const body = (await request.json()) as { email: string };
+      const replaced = { ...link, email: body.email };
+      confluenceState.set(spaceId, replaced);
+      return HttpResponse.json(replaced);
+    },
+  ),
+  http.post('*/api/v1/wiki/spaces/:spaceId/confluence-sync', async ({ params }) => {
+    await delay(MOCK_DELAY_MS);
+    const spaceId = String(params.spaceId);
+    const error = await managerError(spaceId);
+    if (error) return error;
+    const link = confluenceState.get(spaceId);
+    if (!link) return problem(404, 'MSG04');
+    // No Confluence here: the mock run finishes at once with nothing to store.
+    confluenceState.set(spaceId, {
+      ...link,
+      lastSyncAt: new Date().toISOString(),
+      lastSyncResult: 'SUCCEEDED',
+      lastSyncErrorCode: null,
+    });
+    return new HttpResponse(null, { status: 202 });
+  }),
+  http.delete('*/api/v1/wiki/spaces/:spaceId/confluence-link', async ({ params }) => {
+    await delay(MOCK_DELAY_MS);
+    const spaceId = String(params.spaceId);
+    const error = await managerError(spaceId);
+    if (error) return error;
+    if (!confluenceState.delete(spaceId)) return problem(404, 'MSG04');
+    documents = documents.filter((document) => document.spaceId !== spaceId);
+    return new HttpResponse(null, { status: 204 });
   }),
   http.get('*/api/v1/wiki/spaces/:spaceId/permission-candidates', async ({ params, request }) => {
     await delay(MOCK_DELAY_MS);
@@ -619,6 +696,9 @@ export const handlers: HttpHandler[] = [
           canDelete: true,
           inTrash: false,
           indexStatus: 'PENDING',
+          source: 'UPLOAD',
+          sourceUrl: null,
+          notAtSource: false,
         },
       ];
     });
@@ -756,6 +836,7 @@ export const handlers: HttpHandler[] = [
 ];
 
 export function resetMockData(): void {
+  confluenceState.clear();
   permissionState.clear();
   permissionState.set(IT, {
     departments: [],

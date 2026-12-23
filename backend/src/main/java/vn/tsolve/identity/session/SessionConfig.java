@@ -50,7 +50,14 @@ class SessionConfig {
     /** What an Operator session may call on admin.: logout and each Console endpoint as it lands (platform-console). */
     @Bean
     ConsolePaths consolePaths() {
-        return ConsolePaths.of("POST /api/v1/auth/logout", "GET /api/v1/console/audit");
+        return ConsolePaths.of(
+                "POST /api/v1/auth/logout",
+                "GET /api/v1/console/audit",
+                "GET /api/v1/console/overview",
+                "GET /api/v1/console/signups",
+                "POST /api/v1/console/signups/{signupId}/approve",
+                "POST /api/v1/console/signups/{signupId}/reject",
+                "GET /api/v1/console/workspaces");
     }
 
     @Bean

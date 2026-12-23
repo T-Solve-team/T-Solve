@@ -21,18 +21,21 @@ x-backend-env: &backend-env
     - ${TSOLVE_ENV_FILE:-/srv/tsolve/staging/.env}
 
 # The env file also holds secrets the backend never uses (the Postgres superuser, the Keycloak database, the Google
-# client, the provisioner client, Grafana, Garage and the Postgres monitoring role). `environment:` wins over
+# client, the provisioner client, Grafana, Garage, backups and the Postgres monitoring role). `environment:` wins over
 # `env_file:`, so blank them here. Blank KEYCLOAK_ADMIN_CLIENT_SECRET / GOOGLE_* keep Keycloak provisioning off in the
 # long-running processes; only the one-off `ops` service gets them, to set up a company's sign-in.
 x-no-unrelated-secrets-ops: &no-unrelated-secrets-ops
   POSTGRES_PASSWORD: ""
   KEYCLOAK_DB_PASSWORD: ""
   GRAFANA_ADMIN_PASSWORD: ""
-  GRAFANA_BASIC_AUTH_HASH: ""
   GRAFANA_ALERT_WEBHOOK_URL: ""
+  GRAFANA_OIDC_CLIENT_SECRET: ""
   GARAGE_RPC_SECRET: ""
   GARAGE_ADMIN_TOKEN: ""
   GARAGE_METRICS_TOKEN: ""
+  RESTIC_PASSWORD: ""
+  BACKUP_R2_ACCESS_KEY: ""
+  BACKUP_R2_SECRET_KEY: ""
   PG_MONITOR_USER: ""
   PG_MONITOR_PASSWORD: ""
 
@@ -55,8 +58,6 @@ services:
       TSOLVE_DOMAIN: ${TSOLVE_DOMAIN:?set TSOLVE_DOMAIN in the env file}
       TSOLVE_SITE_HOSTS: ${TSOLVE_SITE_HOSTS:?set TSOLVE_SITE_HOSTS in the env file}
       ACME_EMAIL: ${ACME_EMAIL:-}
-      # Empty would make Caddy's basic_auth invalid, so an unset hash falls back to a base64 value no password matches
-      GRAFANA_BASIC_AUTH_HASH: ${GRAFANA_BASIC_AUTH_HASH:-bm8gcGFzc3dvcmQgbWF0Y2hlcyB0aGlzIHZhbHVl}
     volumes:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
@@ -264,6 +265,7 @@ services:
       KEYCLOAK_WEB_CLIENT_SECRET: ${KEYCLOAK_WEB_CLIENT_SECRET:?set KEYCLOAK_WEB_CLIENT_SECRET in the env file}
       KEYCLOAK_CONSOLE_CLIENT_SECRET: ${KEYCLOAK_CONSOLE_CLIENT_SECRET:?set KEYCLOAK_CONSOLE_CLIENT_SECRET in the env file}
       KEYCLOAK_ADMIN_CLIENT_SECRET: ${KEYCLOAK_ADMIN_CLIENT_SECRET:?set KEYCLOAK_ADMIN_CLIENT_SECRET in the env file}
+      GRAFANA_OIDC_CLIENT_SECRET: ${GRAFANA_OIDC_CLIENT_SECRET:?set GRAFANA_OIDC_CLIENT_SECRET in the env file}
     ports:
       # Loopback only: reach the Admin Console with `ssh -L 8081:127.0.0.1:8081 <vps>`. Caddy blocks /admin.
       - "127.0.0.1:8081:8080"
@@ -299,6 +301,8 @@ services:
       TSOLVE_WORKER_OUTBOX_ENABLED: "true"
       # The web process also queues the suggestion job in JobRunr; the worker runs it in the Workspace (BUG-342).
       TSOLVE_WORKER_WEB_JOBS_ENABLED: "true"
+      # The Console's link to Grafana's "Tenant load" dashboard; {siteName} is replaced by the backend.
+      GRAFANA_TENANT_DASHBOARD_URL: "${GRAFANA_TENANT_DASHBOARD_URL:-https://grafana.${TSOLVE_DOMAIN}/d/tenant-load?var-workspace={siteName}}"
       DB_HOST: db
       DB_PORT: "5432"
       # Tenant routing: the server of the Workspace databases, and the pool size per Workspace
@@ -432,6 +436,7 @@ services:
   # SSH tunnel to the GPU server: gpu.internal:11434 is its Ollama, gpu.internal:5001 its docling-serve (KAN-376).
   # Both listen only on the GPU server's loopback and have no auth, so this tunnel is the only way in. No port is
   # published here: only the tsolve network reaches it. The key and known_hosts come from GPU_TUNNEL_DIR (README §5).
+  # On the GPU server Ollama listens on 11435, not its default 11434.
   gpu-tunnel:
     image: alpine:3.22
     profiles: ["gpu"]
@@ -458,7 +463,7 @@ services:
         apk add --no-cache openssh-client >/dev/null
         exec ssh -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 \
           -o StrictHostKeyChecking=yes -p "$$GPU_SSH_PORT" \
-          -L 0.0.0.0:11434:127.0.0.1:11434 -L 0.0.0.0:5001:127.0.0.1:5001 "$$GPU_SSH_USER@$$GPU_SSH_HOST"
+          -L 0.0.0.0:11434:127.0.0.1:11435 -L 0.0.0.0:5001:127.0.0.1:5001 "$$GPU_SSH_USER@$$GPU_SSH_HOST"
     networks:
       tsolve:
         aliases: [gpu.internal]

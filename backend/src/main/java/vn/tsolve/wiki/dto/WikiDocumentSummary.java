@@ -3,6 +3,7 @@ package vn.tsolve.wiki.dto;
 import java.time.Instant;
 import java.util.UUID;
 import vn.tsolve.wiki.entity.WikiDocument.IndexStatus;
+import vn.tsolve.wiki.entity.WikiDocumentSource;
 import vn.tsolve.wiki.entity.WikiDocumentType;
 
 public record WikiDocumentSummary(
@@ -17,4 +18,7 @@ public record WikiDocumentSummary(
         String owner,
         Instant updatedAt,
         IndexStatus indexStatus,
-        String indexError) {}
+        String indexError,
+        WikiDocumentSource source,
+        String sourceUrl,
+        boolean notAtSource) {}
