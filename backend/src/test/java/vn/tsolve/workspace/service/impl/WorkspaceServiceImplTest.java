@@ -25,12 +25,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mapstruct.factory.Mappers;
 import org.mockito.ArgumentCaptor;
@@ -63,7 +68,17 @@ class WorkspaceServiceImplTest {
     private static final String CLOUD_ID = "1324a887-45db-1bf4-1e99-ef0ff456d421";
     private static final Instant RECEIVED = Instant.parse("2026-11-17T03:00:00Z");
     private static final WorkingHoursDto DEFAULT_HOURS = WorkingHoursDto.of(WorkingHoursSettings.DEFAULT);
-    private final ObjectMapper json = new ObjectMapper().findAndRegisterModules();
+    private static final ObjectMapper JSON = new ObjectMapper().findAndRegisterModules();
+    private static final Map<String, Object> DEFAULT_AUDIT = Map.of(
+            "start",
+            "08:00",
+            "end",
+            "17:00",
+            "weekdays",
+            List.of("MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY"),
+            "timeZone",
+            "Asia/Ho_Chi_Minh");
+
     private final UUID workspaceId = UUID.randomUUID();
     private final TenantScope scope = mock(TenantScope.class);
     private final WorkspaceInfoRepository repository = mock(WorkspaceInfoRepository.class);
@@ -90,10 +105,22 @@ class WorkspaceServiceImplTest {
                 transactions);
     }
 
-    private ObjectNode valid() {
-        return json.createObjectNode()
+    private static ObjectNode valid() {
+        return JSON.createObjectNode()
                 .put("companyName", "Fake company")
                 .put("jiraSiteUrl", " HTTPS://FAKE.ATLASSIAN.NET/ ");
+    }
+
+    private static ObjectNode withHours(ObjectNode request, String start, String end, String zone, String... days) {
+        ObjectNode hours = request.putObject("workingHours")
+                .put("start", start)
+                .put("end", end)
+                .put("timeZone", zone);
+        var weekdays = hours.putArray("weekdays");
+        for (String day : days) {
+            weekdays.add(day);
+        }
+        return request;
     }
 
     private void error(JsonNode input, String field, String code, Map<String, Object> params) {
@@ -107,13 +134,34 @@ class WorkspaceServiceImplTest {
         verifyNoInteractions(entities, audit);
     }
 
-    @Test
-    @DisplayName("AC-005.1 AC-016.2 inserts bound id, GOOGLE, site, cloud id and the default hours, no credential")
-    void insertsSetup() {
-        WorkspaceInfoResponse response = service.setup(valid());
+    static Stream<JsonNode> validSetupInputs() {
+        return Stream.of(
+                valid(),
+                valid().put("serviceAccountEmail", "not an email").put("serviceAccountToken", "obviously-fake"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("validSetupInputs")
+    @DisplayName(
+            "AC-005.1 AC-005.6 AC-005.8 AC-005.12 AC-005.15 AC-016.2 reads cloud id outside transaction, links, inserts, audits default hours and ignores old credentials")
+    void insertsSetupInTransaction(JsonNode input) {
+        when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        WorkspaceInfoResponse response = service.setup(input);
         var saved = ArgumentCaptor.forClass(WorkspaceInfo.class);
-        verify(entities).persist(saved.capture());
-        verify(entities).flush();
+        var order = inOrder(repository, linker, transactions, entities, audit);
+        order.verify(repository).count();
+        order.verify(linker).readCloudId(SITE);
+        order.verify(transactions).getTransaction(any());
+        order.verify(linker).linkJiraSite(SITE);
+        order.verify(entities).persist(saved.capture());
+        order.verify(entities).flush();
+        order.verify(audit)
+                .record(
+                        AuditAction.TRACKER_CONFIGURATION_CHANGE,
+                        "WORKSPACE",
+                        workspaceId,
+                        Map.of("companyName", "Fake company", "jiraSiteUrl", SITE, "workingHours", DEFAULT_AUDIT));
+        order.verify(transactions).commit(any());
         WorkspaceInfo row = saved.getValue();
         assertThat(row.getId()).isEqualTo(workspaceId);
         assertThat(row.getCompanyName()).isEqualTo("Fake company");
@@ -122,119 +170,79 @@ class WorkspaceServiceImplTest {
         assertThat(row.getSignInProvider()).isEqualTo("GOOGLE");
         assertThat(row.getTokenExpiryDate()).isNull();
         assertThat(row.workingHours()).isEqualTo(WorkingHoursSettings.DEFAULT);
+        assertThat(row.toString()).doesNotContain("obviously-fake");
         assertThat(response).isEqualTo(new WorkspaceInfoResponse("Fake company", SITE, false, null, DEFAULT_HOURS));
     }
 
-    @Test
-    @DisplayName("AC-005.15 ignores a service account email and token sent by an old client")
-    void ignoresServiceAccountFields() {
-        service.setup(valid().put("serviceAccountEmail", "not an email").put("serviceAccountToken", "obviously-fake"));
-        var saved = ArgumentCaptor.forClass(WorkspaceInfo.class);
-        verify(entities).persist(saved.capture());
-        assertThat(saved.getValue().toString()).doesNotContain("obviously-fake");
+    private static ObjectNode withoutField(String field) {
+        ObjectNode node = valid();
+        node.remove(field);
+        return node;
+    }
+
+    static Stream<Arguments> invalidSetupInputs() {
+        Map<String, Object> companyRequired = Map.of("field_name", "Company name");
+        Map<String, Object> siteRequired = Map.of("field_name", "Jira site address");
+        return Stream.of(
+                Arguments.of(null, null, "MSG03", Map.of()),
+                Arguments.of(JSON.createArrayNode(), null, "MSG03", Map.of()),
+                Arguments.of(withoutField("companyName"), "companyName", "MSG01", companyRequired),
+                Arguments.of(valid().putNull("companyName"), "companyName", "MSG01", companyRequired),
+                Arguments.of(valid().put("companyName", " \t\n "), "companyName", "MSG01", companyRequired),
+                Arguments.of(valid().put("companyName", 42), "companyName", "MSG01", companyRequired),
+                Arguments.of(withoutField("jiraSiteUrl"), "jiraSiteUrl", "MSG01", siteRequired),
+                Arguments.of(valid().putNull("jiraSiteUrl"), "jiraSiteUrl", "MSG01", siteRequired),
+                Arguments.of(valid().put("jiraSiteUrl", " \t\n "), "jiraSiteUrl", "MSG01", siteRequired),
+                Arguments.of(valid().put("jiraSiteUrl", 42), "jiraSiteUrl", "MSG01", siteRequired),
+                Arguments.of(
+                        valid().put("companyName", "x".repeat(101)),
+                        "companyName",
+                        "MSG02",
+                        Map.of("field_name", "Company name", "max_length", 100)),
+                Arguments.of(
+                        valid().put("jiraSiteUrl", "x".repeat(201)),
+                        "jiraSiteUrl",
+                        "MSG02",
+                        Map.of("field_name", "Jira site address", "max_length", 200)),
+                Arguments.of(valid().put("jiraSiteUrl", "https://localhost"), "jiraSiteUrl", "MSG61", Map.of()),
+                Arguments.of(valid().put("jiraSiteUrl", "http://fake.atlassian.net"), "jiraSiteUrl", "MSG61", Map.of()),
+                Arguments.of(valid().put("jiraSiteUrl", "https://169.254.169.254"), "jiraSiteUrl", "MSG61", Map.of()),
+                Arguments.of(
+                        valid().put("jiraSiteUrl", "https://fake.atlassian.net.evil.test"),
+                        "jiraSiteUrl",
+                        "MSG61",
+                        Map.of()),
+                Arguments.of(
+                        valid().put("jiraSiteUrl", "https://fake.atlassian.net/path"),
+                        "jiraSiteUrl",
+                        "MSG61",
+                        Map.of()));
     }
 
     @ParameterizedTest
-    @CsvSource({"companyName,Company name", "jiraSiteUrl,Jira site address"})
-    @DisplayName("AC-005.2 rejects missing, null, blank and non-string required fields before any call")
-    void requiresFields(String field, String label) {
-        ObjectNode input = valid();
-        input.remove(field);
-        error(input, field, "MSG01", Map.of("field_name", label));
-        input.putNull(field);
-        error(input, field, "MSG01", Map.of("field_name", label));
-        input.put(field, " \t\n ");
-        error(input, field, "MSG01", Map.of("field_name", label));
-        input.put(field, 42);
-        error(input, field, "MSG01", Map.of("field_name", label));
+    @MethodSource("invalidSetupInputs")
+    @DisplayName("AC-005.2 AC-005.3 AC-005.5 rejects invalid setup bodies and fields before any call")
+    void rejectsInvalidSetup(JsonNode input, String field, String code, Map<String, Object> params) {
+        error(input, field, code, params);
         verifyNoInteractions(repository, linker);
+    }
+
+    static Stream<Arguments> refusedLinkReasons() {
+        return Stream.of(
+                Arguments.of(Reason.LINKED_ELSEWHERE, "MSG153", Map.of("tracker_name", "Jira")),
+                Arguments.of(Reason.UNREADABLE, "MSG61", Map.of()));
     }
 
     @ParameterizedTest
-    @CsvSource({"companyName,Company name,100", "jiraSiteUrl,Jira site address,200"})
-    @DisplayName("AC-005.3 measures raw length and returns MSG02 with field_name and max_length")
-    void limitsFields(String field, String label, int limit) {
-        error(
-                valid().put(field, "x".repeat(limit + 1)),
-                field,
-                "MSG02",
-                Map.of("field_name", label, "max_length", limit));
-        verifyNoInteractions(repository, linker);
-    }
-
-    @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "https://localhost",
-                "http://fake.atlassian.net",
-                "https://169.254.169.254",
-                "https://fake.atlassian.net.evil.test",
-                "https://fake.atlassian.net/path"
-            })
-    @DisplayName("AC-005.5 rejects unsafe sites before checking the row or making outbound calls")
-    void rejectsSite(String site) {
-        error(valid().put("jiraSiteUrl", site), "jiraSiteUrl", "MSG61", Map.of());
-        verifyNoInteractions(repository, linker);
-    }
-
-    @Test
+    @MethodSource("refusedLinkReasons")
     @DisplayName(
-            "AC-005.6 AC-005.8 AC-005.12 reads the cloud id outside the transaction, then links, inserts and audits in it")
-    void readsCloudIdThenLinksInOneTransaction() {
+            "AC-005.8 AC-005.9 AC-005.10 refused link rolls back the setup transaction and returns its field error")
+    void rejectsRefusedLink(Reason reason, String code, Map<String, Object> params) {
         when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
-        service.setup(valid());
-        var order = inOrder(repository, linker, transactions, entities, audit);
-        order.verify(repository).count();
-        order.verify(linker).readCloudId(SITE);
-        order.verify(transactions).getTransaction(any());
-        order.verify(linker).linkJiraSite(SITE);
-        order.verify(entities).persist(any());
-        order.verify(entities).flush();
-        order.verify(audit)
-                .record(
-                        AuditAction.TRACKER_CONFIGURATION_CHANGE,
-                        "WORKSPACE",
-                        workspaceId,
-                        Map.of(
-                                "companyName",
-                                "Fake company",
-                                "jiraSiteUrl",
-                                SITE,
-                                "workingHours",
-                                Map.of(
-                                        "start",
-                                        "08:00",
-                                        "end",
-                                        "17:00",
-                                        "weekdays",
-                                        List.of("MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY"),
-                                        "timeZone",
-                                        "Asia/Ho_Chi_Minh")));
-        order.verify(transactions).commit(any());
-    }
-
-    @Test
-    @DisplayName("AC-005.8 a refused link rolls the setup transaction back")
-    void rollsBackRefusedLink() {
-        when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
-        when(linker.linkJiraSite(SITE)).thenThrow(new JiraSiteLinkRefusedException(Reason.LINKED_ELSEWHERE));
-        assertThatThrownBy(() -> service.setup(valid())).isInstanceOf(FieldMessageCodeException.class);
+        when(linker.linkJiraSite(SITE)).thenThrow(new JiraSiteLinkRefusedException(reason));
+        error(valid(), "jiraSiteUrl", code, params);
         verify(transactions).rollback(any());
         verify(transactions, never()).commit(any());
-    }
-
-    @Test
-    @DisplayName("AC-005.9 linker refusal for another Workspace returns MSG153 without inserting")
-    void rejectsLinkedElsewhere() {
-        when(linker.linkJiraSite(SITE)).thenThrow(new JiraSiteLinkRefusedException(Reason.LINKED_ELSEWHERE));
-        error(valid(), "jiraSiteUrl", "MSG153", Map.of("tracker_name", "Jira"));
-    }
-
-    @Test
-    @DisplayName("AC-005.10 unreadable tenant info at link time returns MSG61")
-    void rejectsUnreadableLink() {
-        when(linker.linkJiraSite(SITE)).thenThrow(new JiraSiteLinkRefusedException(Reason.UNREADABLE));
-        error(valid(), "jiraSiteUrl", "MSG61", Map.of());
     }
 
     @ParameterizedTest
@@ -271,55 +279,74 @@ class WorkspaceServiceImplTest {
         verifyNoInteractions(audit);
     }
 
-    @Test
+    @ParameterizedTest
+    @CsvSource({"23514,ck_workspace_singleton", "23505,uq_other"})
     @DisplayName("AC-005.11 unrelated integrity failures are not mislabeled as already set up")
-    void preservesOtherFailure() {
+    void preservesOtherFailure(String sqlState, String constraint) {
         var failure = new ConstraintViolationException(
-                "fake database error", new SQLException("check", "23514"), "ck_workspace_singleton");
+                "fake database error", new SQLException("check", sqlState), constraint);
         doThrow(failure).when(entities).flush();
         assertThatThrownBy(() -> service.setup(valid())).isSameAs(failure);
         verifyNoInteractions(audit);
     }
 
+    static Stream<ThrowingCallable> malformedBodies() {
+        List<String> bodies = List.of("null", "[]", "42", "{} {}", "{", "");
+        return Stream.concat(
+                Stream.concat(
+                        Stream.of((ThrowingCallable) () -> WorkspaceSetupRequest.parse(null, JSON)),
+                        bodies.stream().map(body -> (ThrowingCallable) () -> WorkspaceSetupRequest.parse(body, JSON))),
+                bodies.stream().map(body -> (ThrowingCallable) () -> WorkspaceUpdateRequest.parse(body, JSON)));
+    }
+
     @ParameterizedTest
-    @ValueSource(strings = {"null", "[]", "42", "{} {}", "{", ""})
-    @DisplayName("AC-005.2 malformed or non-object request bodies return safe MSG03")
-    void rejectsMalformedBody(String input) {
-        assertThatThrownBy(() -> WorkspaceSetupRequest.parse(input, json))
-                .isInstanceOfSatisfying(FieldMessageCodeException.class, e -> {
-                    assertThat(e.getCode()).isEqualTo("MSG03");
-                    assertThat(e.getCause()).isNull();
-                });
+    @MethodSource("malformedBodies")
+    @DisplayName("AC-005.2 AC-007.3 malformed or non-object setup and update bodies return safe MSG03")
+    void rejectsMalformedBody(ThrowingCallable parse) {
+        assertThatThrownBy(parse).isInstanceOfSatisfying(FieldMessageCodeException.class, e -> {
+            assertThat(e.getCode()).isEqualTo("MSG03");
+            assertThat(e.getCause()).isNull();
+        });
     }
 
-    @Test
+    static Stream<Arguments> workspaceReadCases() {
+        return Stream.of(
+                Arguments.of(
+                        Optional.of(new JiraAppToken(
+                                "obviously-fake-app-token", CLOUD_ID, RECEIVED, RECEIVED.plusSeconds(3600))),
+                        new WorkspaceInfoResponse("Fake company", SITE, true, RECEIVED, DEFAULT_HOURS)),
+                Arguments.of(
+                        Optional.empty(), new WorkspaceInfoResponse("Fake company", SITE, false, null, DEFAULT_HOURS)));
+    }
+
+    @ParameterizedTest
+    @MethodSource("workspaceReadCases")
     @DisplayName("AC-006.2 AC-006.6 AC-016.1 reads the public fields, the Jira App status and the hours, no token")
-    void readsWorkspaceWithJiraAppStatus() throws Exception {
+    void readsWorkspaceWithJiraAppStatus(Optional<JiraAppToken> token, WorkspaceInfoResponse expected)
+            throws Exception {
         when(repository.findById(workspaceId))
                 .thenReturn(Optional.of(new WorkspaceInfo(workspaceId, "Fake company", SITE, CLOUD_ID)));
-        when(tokens.current(workspaceId))
-                .thenReturn(Optional.of(
-                        new JiraAppToken("obviously-fake-app-token", CLOUD_ID, RECEIVED, RECEIVED.plusSeconds(3600))));
+        when(tokens.current(workspaceId)).thenReturn(token);
         WorkspaceInfoResponse response = service.get();
-        assertThat(response).isEqualTo(new WorkspaceInfoResponse("Fake company", SITE, true, RECEIVED, DEFAULT_HOURS));
-        assertThat(json.writeValueAsString(response)).doesNotContain("obviously-fake-app-token", CLOUD_ID);
+        assertThat(response).isEqualTo(expected);
+        assertThat(JSON.writeValueAsString(response)).doesNotContain("obviously-fake-app-token", CLOUD_ID);
     }
 
-    @Test
-    @DisplayName("AC-006.6 reports not connected while no app token is held")
-    void readsWorkspaceNotConnected() {
-        when(repository.findById(workspaceId))
-                .thenReturn(Optional.of(new WorkspaceInfo(workspaceId, "Fake company", SITE, CLOUD_ID)));
-        assertThat(service.get())
-                .isEqualTo(new WorkspaceInfoResponse("Fake company", SITE, false, null, DEFAULT_HOURS));
+    static Stream<Consumer<WorkspaceServiceImpl>> missingWorkspaceCalls() {
+        return Stream.of(
+                WorkspaceServiceImpl::get,
+                svc -> svc.update(JSON.createObjectNode().put("companyName", "Renamed")));
     }
 
-    @Test
-    @DisplayName("AC-006.3 absent Workspace information returns MSG60")
-    void rejectsMissingWorkspace() {
-        assertThatThrownBy(service::get).isInstanceOfSatisfying(NotFoundException.class, e -> assertThat(e.getCode())
-                .isEqualTo("MSG60"));
-        verifyNoInteractions(linker, entities, audit);
+    @ParameterizedTest
+    @MethodSource("missingWorkspaceCalls")
+    @DisplayName("AC-006.3 AC-007.9 absent Workspace information returns MSG60 without external calls or changes")
+    void rejectsMissingWorkspace(Consumer<WorkspaceServiceImpl> call) {
+        assertThatThrownBy(() -> call.accept(service))
+                .isInstanceOfSatisfying(
+                        NotFoundException.class, e -> assertThat(e.getCode()).isEqualTo("MSG60"));
+        verify(repository, never()).save(any());
+        verifyNoInteractions(linker, entities, audit, transactions);
     }
 
     private WorkspaceInfo storedWorkspace() {
@@ -342,112 +369,79 @@ class WorkspaceServiceImplTest {
         verifyNoInteractions(entities, audit, transactions);
     }
 
-    @Test
-    @DisplayName("AC-007.1 AC-007.6 AC-007.8 AC-016.9 renames without Jira, keeps the hours, audits only the name")
-    void renamesWithoutJira() {
+    static Stream<Arguments> renameOnlyInputs() {
+        ObjectNode withIgnored = JSON.createObjectNode().put("companyName", "Renamed");
+        withIgnored.putObject("jiraSiteUrl").put("ignored", "http://localhost");
+        withIgnored.putObject("serviceAccountEmail").put("ignored", "x");
+        withIgnored.put("serviceAccountToken", 42);
+        String maxName = "x".repeat(100);
+        return Stream.of(
+                Arguments.of(JSON.createObjectNode().put("companyName", " Renamed "), "Renamed"),
+                Arguments.of(JSON.createObjectNode().put("companyName", maxName), maxName),
+                Arguments.of(withIgnored, "Renamed"),
+                Arguments.of(
+                        withHours(
+                                JSON.createObjectNode().put("companyName", "Renamed"),
+                                "08:00",
+                                "17:00",
+                                "Asia/Ho_Chi_Minh",
+                                "FRIDAY",
+                                "THURSDAY",
+                                "WEDNESDAY",
+                                "TUESDAY",
+                                "MONDAY"),
+                        "Renamed"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("renameOnlyInputs")
+    @DisplayName(
+            "AC-007.1 AC-007.3 AC-007.6 AC-007.7 AC-007.8 AC-016.9 renames without Jira, keeps the hours, ignores extra fields and audits only the name")
+    void renamesWithoutJira_AC_007_8(ObjectNode input, String expectedName) {
         storedWorkspace();
-        WorkspaceInfoResponse response = service.update(json.createObjectNode().put("companyName", " Renamed "));
+        WorkspaceInfoResponse response = service.update(input);
         var saved = ArgumentCaptor.forClass(WorkspaceInfo.class);
         verify(repository).save(saved.capture());
-        assertThat(saved.getValue().getCompanyName()).isEqualTo("Renamed");
+        assertThat(saved.getValue().getCompanyName()).isEqualTo(expectedName);
+        assertThat(saved.getValue().getJiraSiteAddress()).isEqualTo(SITE);
         assertThat(saved.getValue().getJiraCloudId()).isEqualTo(CLOUD_ID);
         assertThat(saved.getValue().workingHours()).isEqualTo(WorkingHoursSettings.DEFAULT);
-        assertThat(response).isEqualTo(new WorkspaceInfoResponse("Renamed", SITE, false, null, DEFAULT_HOURS));
+        assertThat(response).isEqualTo(new WorkspaceInfoResponse(expectedName, SITE, false, null, DEFAULT_HOURS));
         verify(audit)
                 .record(
                         AuditAction.TRACKER_CONFIGURATION_CHANGE,
                         "WORKSPACE",
                         workspaceId,
-                        Map.of("companyName", Map.of("old", "Fake company", "new", "Renamed")));
+                        Map.of("companyName", Map.of("old", "Fake company", "new", expectedName)));
         verifyNoInteractions(linker);
         verify(transactions).commit(any());
     }
 
-    @Test
-    @DisplayName("AC-007.7 ignores jiraSiteUrl, serviceAccountEmail and serviceAccountToken, even non-strings")
-    void ignoresSiteAndServiceAccountFields() {
-        storedWorkspace();
-        ObjectNode input = json.createObjectNode().put("companyName", "Renamed");
-        input.putObject("jiraSiteUrl").put("ignored", "http://localhost");
-        input.putObject("serviceAccountEmail").put("ignored", "x");
-        input.put("serviceAccountToken", 42);
-        service.update(input);
-        var saved = ArgumentCaptor.forClass(WorkspaceInfo.class);
-        verify(repository).save(saved.capture());
-        assertThat(saved.getValue().getJiraSiteAddress()).isEqualTo(SITE);
-        verifyNoInteractions(linker);
-    }
-
-    @Test
-    @DisplayName("AC-007.3 rejects absent, null, blank and non-string company names")
-    void requiresCompanyName() {
-        ObjectNode input = json.createObjectNode();
-        updateError(input, "companyName", "MSG01", Map.of("field_name", "Company name"));
-        input.putNull("companyName");
-        updateError(input, "companyName", "MSG01", Map.of("field_name", "Company name"));
-        input.put("companyName", " \t\n ");
-        updateError(input, "companyName", "MSG01", Map.of("field_name", "Company name"));
-        input.put("companyName", 42);
-        updateError(input, "companyName", "MSG01", Map.of("field_name", "Company name"));
-    }
-
-    @Test
-    @DisplayName("AC-007.3 rejects a company name over 100 characters and accepts exactly 100")
-    void limitsCompanyName() {
-        updateError(
-                json.createObjectNode().put("companyName", "x".repeat(101)),
-                "companyName",
-                "MSG02",
-                Map.of("field_name", "Company name", "max_length", 100));
-        storedWorkspace();
-        service.update(json.createObjectNode().put("companyName", "x".repeat(100)));
-        verify(repository).save(any(WorkspaceInfo.class));
+    static Stream<Arguments> invalidUpdateInputs() {
+        Map<String, Object> companyRequired = Map.of("field_name", "Company name");
+        return Stream.of(
+                Arguments.of(null, null, "MSG03", Map.of()),
+                Arguments.of(JSON.createArrayNode(), null, "MSG03", Map.of()),
+                Arguments.of(JSON.createObjectNode(), "companyName", "MSG01", companyRequired),
+                Arguments.of(JSON.createObjectNode().putNull("companyName"), "companyName", "MSG01", companyRequired),
+                Arguments.of(
+                        JSON.createObjectNode().put("companyName", " \t\n "), "companyName", "MSG01", companyRequired),
+                Arguments.of(JSON.createObjectNode().put("companyName", 42), "companyName", "MSG01", companyRequired),
+                Arguments.of(
+                        JSON.createObjectNode().put("companyName", "x".repeat(101)),
+                        "companyName",
+                        "MSG02",
+                        Map.of("field_name", "Company name", "max_length", 100)));
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"null", "[]", "42", "{} {}", "{", ""})
-    @DisplayName("AC-007.3 malformed update bodies return safe MSG03 without input or cause")
-    void rejectsMalformedUpdateBody(String body) {
-        assertThatThrownBy(() -> WorkspaceUpdateRequest.parse(body, json))
-                .isInstanceOfSatisfying(FieldMessageCodeException.class, e -> {
-                    assertThat(e.getCode()).isEqualTo("MSG03");
-                    assertThat(e.getCause()).isNull();
-                });
-    }
-
-    @Test
-    @DisplayName("AC-007.9 update before setup returns MSG60 without external calls or changes")
-    void rejectsMissingUpdateWorkspace() {
-        assertThatThrownBy(() -> service.update(json.createObjectNode().put("companyName", "Renamed")))
-                .isInstanceOfSatisfying(
-                        NotFoundException.class, e -> assertThat(e.getCode()).isEqualTo("MSG60"));
-        verify(repository, never()).save(any());
-        verifyNoInteractions(linker, entities, audit, transactions);
+    @MethodSource("invalidUpdateInputs")
+    @DisplayName("AC-007.3 rejects invalid update bodies and company names")
+    void rejectsInvalidUpdate(JsonNode input, String field, String code, Map<String, Object> params) {
+        updateError(input, field, code, params);
     }
 
     // --- STORY-016 Working hours (KAN-507): one case per new branch of the service ---
-
-    private static final Map<String, Object> DEFAULT_AUDIT = Map.of(
-            "start",
-            "08:00",
-            "end",
-            "17:00",
-            "weekdays",
-            List.of("MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY"),
-            "timeZone",
-            "Asia/Ho_Chi_Minh");
-
-    private ObjectNode withHours(ObjectNode request, String start, String end, String zone, String... days) {
-        ObjectNode hours = request.putObject("workingHours")
-                .put("start", start)
-                .put("end", end)
-                .put("timeZone", zone);
-        var weekdays = hours.putArray("weekdays");
-        for (String day : days) {
-            weekdays.add(day);
-        }
-        return request;
-    }
 
     @Test
     @DisplayName("AC-016.1 AC-016.2 AC-016.10 Setup stores the given hours and answers the weekdays Monday first")
@@ -480,7 +474,7 @@ class WorkspaceServiceImplTest {
     void updateStoresChangedHours_AC_016_12() {
         WorkspaceInfo stored = storedWorkspace();
         service.update(withHours(
-                json.createObjectNode().put("companyName", "Fake company"), "09:30", "18:00", "UTC", "SATURDAY"));
+                JSON.createObjectNode().put("companyName", "Fake company"), "09:30", "18:00", "UTC", "SATURDAY"));
         assertThat(stored.workingHours().timeZone()).isEqualTo(ZoneId.of("UTC"));
         verify(audit)
                 .record(
@@ -507,25 +501,15 @@ class WorkspaceServiceImplTest {
         verifyNoInteractions(linker, entities);
     }
 
-    @Test
-    @DisplayName("AC-007.8 the same hours sent again leave the hours out of the audit")
-    void updateAuditsNoUnchangedHours_AC_007_8() {
-        storedWorkspace();
-        service.update(withHours(
-                json.createObjectNode().put("companyName", "Renamed"),
-                "08:00",
-                "17:00",
-                "Asia/Ho_Chi_Minh",
-                "FRIDAY",
-                "THURSDAY",
-                "WEDNESDAY",
-                "TUESDAY",
-                "MONDAY"));
-        verify(audit)
-                .record(
-                        AuditAction.TRACKER_CONFIGURATION_CHANGE,
-                        "WORKSPACE",
-                        workspaceId,
-                        Map.of("companyName", Map.of("old", "Fake company", "new", "Renamed")));
+    static Stream<Arguments> redactedRequests() {
+        return Stream.of(
+                Arguments.of(new WorkspaceSetupRequest(valid()), "WorkspaceSetupRequest[redacted]"),
+                Arguments.of(new WorkspaceUpdateRequest(valid()), "WorkspaceUpdateRequest[redacted]"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("redactedRequests")
+    void redactsRequestToString(Object request, String expected) {
+        assertThat(request.toString()).isEqualTo(expected).doesNotContain("Fake company", SITE);
     }
 }
