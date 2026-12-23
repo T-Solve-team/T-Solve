@@ -14,8 +14,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -53,18 +56,6 @@ class WikiFolderControllerTest {
     private static final UUID SPACE = UUID.randomUUID();
     private static final UUID FOLDER = UUID.randomUUID();
     private static final UUID USER = UUID.fromString("00000000-0000-0000-0000-000000000001");
-
-    @Test
-    @WithTSolveUser
-    void rejectsEmployeeBeforeCreatingFolder_AC_003_10() throws Exception {
-        mvc.perform(post("/api/v1/wiki/spaces/{id}/folders", UUID.randomUUID())
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"Guides\"}"))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("MSG08"));
-        verifyNoInteractions(service);
-    }
 
     @Test
     @WithTSolveUser(roles = Role.KNOWLEDGE_MANAGER)
@@ -128,33 +119,42 @@ class WikiFolderControllerTest {
         verifyNoInteractions(service);
     }
 
-    @Test
+    @ParameterizedTest
+    @MethodSource("serviceRefusals")
     @WithTSolveUser(roles = Role.KNOWLEDGE_MANAGER)
-    void mapsDuplicateNameToInlineConflict_AC_003_4() throws Exception {
-        when(service.create(any(), any(), any())).thenThrow(new BusinessRuleException("MSG85", Map.of(), "name"));
-        mvc.perform(write("POST").content("{\"name\":\"Guides\"}"))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("MSG85"))
-                .andExpect(jsonPath("$.fieldErrors[0].field").value("name"));
+    void mapsServiceRefusalsToContractErrors_AC_003_4_AC_003_5_AC_003_6_AC_003_7_AC_003_9_AC_003_10(
+            String method, RuntimeException refusal, int httpStatus, Map<String, Object> expected) throws Exception {
+        doThrow(refusal).when(service).create(any(), any(), any());
+        doThrow(refusal).when(service).update(any(), any(), any());
+        doThrow(refusal).when(service).delete(any(), any());
+
+        var response = mvc.perform(write(method).content("{\"name\":\"Guides\",\"parentId\":null}"))
+                .andExpect(status().is(httpStatus));
+
+        for (var entry : expected.entrySet()) {
+            response.andExpect(jsonPath(entry.getKey()).value(entry.getValue()));
+        }
     }
 
-    @Test
-    @WithTSolveUser(roles = Role.KNOWLEDGE_MANAGER)
-    void mapsDepthOrCycleToParentField_AC_003_5_AC_003_6() throws Exception {
-        when(service.update(any(), any(), any())).thenThrow(new WikiFolderInvalidParentException());
-        mvc.perform(write("PUT").content("{\"name\":\"Guides\",\"parentId\":null}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("MSG86"))
-                .andExpect(jsonPath("$.fieldErrors[0].field").value("parentId"));
-    }
-
-    @Test
-    @WithTSolveUser(roles = Role.KNOWLEDGE_MANAGER)
-    void mapsUnknownFolder_AC_003_7() throws Exception {
-        doThrow(new NotFoundException("MSG04", Map.of())).when(service).delete(any(), any());
-        mvc.perform(write("DELETE"))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").value("MSG04"));
+    private static Stream<Arguments> serviceRefusals() {
+        return Stream.of(
+                Arguments.of(
+                        "POST",
+                        new BusinessRuleException("MSG85", Map.of(), "name"),
+                        409,
+                        Map.of("$.code", "MSG85", "$.fieldErrors[0].field", "name")),
+                Arguments.of(
+                        "PUT",
+                        new WikiFolderInvalidParentException(),
+                        400,
+                        Map.of("$.code", "MSG86", "$.fieldErrors[0].field", "parentId")),
+                Arguments.of("DELETE", new NotFoundException("MSG04", Map.of()), 404, Map.of("$.code", "MSG04")),
+                Arguments.of(
+                        "DELETE",
+                        new BusinessRuleException("MSG87", Map.of("folder_count", 2, "document_count", 3)),
+                        409,
+                        Map.of("$.code", "MSG87", "$.params.folder_count", 2, "$.params.document_count", 3)),
+                Arguments.of("POST", new AccessDeniedException("MSG08"), 403, Map.of("$.code", "MSG08")));
     }
 
     @Test
@@ -164,36 +164,14 @@ class WikiFolderControllerTest {
         verify(service).delete(USER, FOLDER);
     }
 
-    @Test
-    @WithTSolveUser(roles = Role.KNOWLEDGE_MANAGER)
-    void mapsNonemptyCounts_AC_003_9() throws Exception {
-        doThrow(new BusinessRuleException("MSG87", Map.of("folder_count", 2, "document_count", 3)))
-                .when(service)
-                .delete(any(), any());
-        mvc.perform(write("DELETE"))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("MSG87"))
-                .andExpect(jsonPath("$.params.folder_count").value(2))
-                .andExpect(jsonPath("$.params.document_count").value(3));
-    }
-
     @ParameterizedTest
-    @ValueSource(strings = {"PUT", "DELETE"})
-    @WithTSolveUser(roles = Role.ADMIN)
+    @ValueSource(strings = {"POST", "PUT", "DELETE"})
+    @WithTSolveUser(roles = {Role.EMPLOYEE, Role.ADMIN})
     void rejectsOtherRolesBeforeService_AC_003_10(String method) throws Exception {
         mvc.perform(write(method).content("{\"name\":\"Guides\",\"parentId\":null}"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("MSG08"));
         verifyNoInteractions(service);
-    }
-
-    @Test
-    @WithTSolveUser(roles = Role.KNOWLEDGE_MANAGER)
-    void rejectsKnowledgeManagerOfAnotherSpace_AC_003_10() throws Exception {
-        when(service.create(any(), any(), any())).thenThrow(new AccessDeniedException("MSG08"));
-        mvc.perform(write("POST").content("{\"name\":\"Guides\"}"))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("MSG08"));
     }
 
     @ParameterizedTest
