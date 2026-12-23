@@ -22,11 +22,14 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
@@ -100,36 +103,51 @@ class CatalogJiraSiteLinkerTest {
                 .doesNotContain(SITE, CLOUD_ID);
     }
 
-    @Test
-    void translatesMsg153ToLinkedElsewhere_AC_005_9() {
-        when(catalog.linkJiraSite(SITE))
-                .thenThrow(new BusinessRuleException("MSG153", Map.of("tracker_name", "Jira"), "jiraSiteUrl"));
+    static Stream<Arguments> catalogRefusals() {
+        return Stream.of(
+                Arguments.of(
+                        new BusinessRuleException("MSG153", Map.of("tracker_name", "Jira"), "jiraSiteUrl"),
+                        JiraSiteLinkRefusedException.Reason.LINKED_ELSEWHERE),
+                Arguments.of(
+                        new WorkspaceCatalog.JiraSiteLinkRefusedException(),
+                        JiraSiteLinkRefusedException.Reason.UNREADABLE),
+                Arguments.of(
+                        new BusinessRuleException("MSG156", Map.of(), "jiraSiteUrl"),
+                        JiraSiteLinkRefusedException.Reason.UNREADABLE));
+    }
+
+    @ParameterizedTest
+    @MethodSource("catalogRefusals")
+    void translatesCatalogRefusals_AC_005_9_AC_005_10(
+            RuntimeException failure, JiraSiteLinkRefusedException.Reason expected) {
+        when(catalog.linkJiraSite(SITE)).thenThrow(failure);
 
         assertThatThrownBy(() -> linker.linkJiraSite(SITE))
                 .isInstanceOfSatisfying(JiraSiteLinkRefusedException.class, error -> assertThat(error.getReason())
-                        .isEqualTo(JiraSiteLinkRefusedException.Reason.LINKED_ELSEWHERE))
+                        .isEqualTo(expected))
                 .hasNoCause();
         jira.verify();
     }
 
     @Test
-    void translatesUnreadableCatalogLookup_AC_005_10() {
-        when(catalog.linkJiraSite(SITE)).thenThrow(new WorkspaceCatalog.JiraSiteLinkRefusedException());
+    void refusesEmptyCloudIdFromCatalog_AC_005_10() {
+        var configuredLinker = new CatalogJiraSiteLinker(
+                beans.getBeanProvider(WorkspaceCatalog.class), Duration.ofSeconds(1), Duration.ofSeconds(1));
+        when(catalog.linkJiraSite(SITE))
+                .thenReturn(new WorkspaceSummary(
+                        UUID.randomUUID(),
+                        "acme",
+                        "Acme Co",
+                        WorkspaceStatus.ACTIVE,
+                        "acme.test",
+                        Optional.empty(),
+                        Optional.of(SITE),
+                        Optional.empty()));
 
-        assertThatThrownBy(() -> linker.linkJiraSite(SITE))
+        assertThatThrownBy(() -> configuredLinker.linkJiraSite(SITE))
                 .isInstanceOfSatisfying(JiraSiteLinkRefusedException.class, error -> assertThat(error.getReason())
                         .isEqualTo(JiraSiteLinkRefusedException.Reason.UNREADABLE))
                 .hasNoCause();
-        jira.verify();
-    }
-
-    @Test
-    void translatesInvalidCatalogUrlToUnreadable_AC_005_10() {
-        when(catalog.linkJiraSite(SITE)).thenThrow(new BusinessRuleException("MSG156", Map.of(), "jiraSiteUrl"));
-
-        assertThatThrownBy(() -> linker.linkJiraSite(SITE))
-                .isInstanceOfSatisfying(JiraSiteLinkRefusedException.class, error -> assertThat(error.getReason())
-                        .isEqualTo(JiraSiteLinkRefusedException.Reason.UNREADABLE));
     }
 
     @Test
@@ -146,26 +164,29 @@ class CatalogJiraSiteLinkerTest {
         jira.verify();
     }
 
-    @DisplayName("AC-011.8 refuses a cloudId that is not a canonical UUID, so it can never change the gateway path")
-    @ParameterizedTest(name = "AC-011.8 refuses cloudId [{0}]")
+    @DisplayName(
+            "AC-011.4 AC-011.8 refuses missing, malformed or non-UUID tenant information without exposing the body")
+    @ParameterizedTest(name = "AC-011.4 AC-011.8 refuses tenant body [{0}]")
     @ValueSource(
             strings = {
-                "fake-cloud-id",
-                "../admin",
-                "1324a887-45db-1bf4-1e99-ef0ff456d421/../x",
-                "1324a887-45db-1bf4-1e99-ef0ff456d42",
-                "1324a887-45db-1bf4-1e99-ef0ff456d421?x=1",
-                "1324a88745db1bf41e99ef0ff456d421"
+                "{\"cloudId\":\"fake-cloud-id\"}",
+                "{\"cloudId\":\"../admin\"}",
+                "{\"cloudId\":\"1324a887-45db-1bf4-1e99-ef0ff456d421/../x\"}",
+                "{\"cloudId\":\"1324a887-45db-1bf4-1e99-ef0ff456d42\"}",
+                "{\"cloudId\":\"1324a887-45db-1bf4-1e99-ef0ff456d421?x=1\"}",
+                "{\"cloudId\":\"1324a88745db1bf41e99ef0ff456d421\"}",
+                "",
+                "{}",
+                "{\"cloudId\":null}",
+                "{\"cloudId\":\"\"}",
+                "{\"cloudId\":\"  \"}",
+                "fake-private-body fake-token"
             })
-    void refusesNonUuidCloudId(String cloudId) {
-        jira.expect(requestTo(TENANT_INFO))
-                .andRespond(withSuccess("{\"cloudId\":\"" + cloudId + "\"}", MediaType.APPLICATION_JSON));
+    void refusesUnusableTenantInfoBody(String body, CapturedOutput output) {
+        jira.expect(requestTo(TENANT_INFO)).andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
 
-        assertThatThrownBy(() -> linker.readCloudId(SITE))
-                .isInstanceOfSatisfying(JiraSiteLinkRefusedException.class, error -> assertThat(error.getReason())
-                        .isEqualTo(JiraSiteLinkRefusedException.Reason.UNREADABLE))
-                .hasNoCause();
-        jira.verify();
+        assertUnreadable();
+        assertThat(output).doesNotContain("fake-private-body", "fake-token");
     }
 
     @DisplayName("AC-011.4 refuses every non-200 status and logs only host and status")
@@ -230,15 +251,6 @@ class CatalogJiraSiteLinkerTest {
         }
     }
 
-    @DisplayName("AC-011.4 refuses absent or blank cloudId")
-    @ParameterizedTest(name = "AC-011.4 refuses tenant information [{0}]")
-    @ValueSource(strings = {"", "{}", "{\"cloudId\":null}", "{\"cloudId\":\"\"}", "{\"cloudId\":\"  \"}"})
-    void refusesMissingCloudId(String body) {
-        jira.expect(requestTo(TENANT_INFO)).andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
-
-        assertUnreadable();
-    }
-
     @Test
     @DisplayName("AC-011.4 refuses IO failures without exposing their messages or causes")
     void refusesIoFailure(CapturedOutput output) {
@@ -248,16 +260,6 @@ class CatalogJiraSiteLinkerTest {
 
         assertUnreadable();
         assertThat(output).contains("acme.atlassian.net", "status=0").doesNotContain("fake-private-body", "fake-token");
-    }
-
-    @Test
-    @DisplayName("AC-011.4 refuses malformed tenant information without exposing its body")
-    void refusesMalformedBody(CapturedOutput output) {
-        jira.expect(requestTo(TENANT_INFO))
-                .andRespond(withSuccess("fake-private-body fake-token", MediaType.APPLICATION_JSON));
-
-        assertUnreadable();
-        assertThat(output).doesNotContain("fake-private-body", "fake-token");
     }
 
     @DisplayName("AC-011.3 refuses unchecked or non-normalised input before any outbound call")

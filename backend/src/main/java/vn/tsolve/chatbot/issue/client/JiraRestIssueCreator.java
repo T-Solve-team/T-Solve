@@ -116,8 +116,8 @@ public class JiraRestIssueCreator implements JiraIssueCreator {
 
     private List<String> errorKeys(String body) {
         try {
-            JsonNode root = mapper.readTree(body);
-            JsonNode errors = root == null ? null : root.get("errors");
+            // readTree never returns null: empty content is a MissingNode and JSON null is a NullNode.
+            JsonNode errors = mapper.readTree(body).get("errors");
             if (errors != null && errors.isObject()) {
                 List<String> keys = new ArrayList<>();
                 errors.fieldNames().forEachRemaining(keys::add);

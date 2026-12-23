@@ -38,8 +38,9 @@ import vn.tsolve.common.tenant.TenantRoutingDataSource;
 /** The connection budget of the staging stack and the gate of tenant routing (Task 6-2). No database is needed. */
 class TenantPoolRegistryTest {
 
-    private static final int WORKSPACES = 25;
-    private static final int PROCESSES = 2; // backend and worker, routing on in both
+    private static final int WORKSPACES = 20;
+    // backend, worker and console, routing on in all three; the console has its own pool size per Workspace
+    private static final int PROCESSES = 3;
     private static final int REGISTRY_POOL = 5; // RegistryDataSourceConfig.java:51
     // outbox pool 1 + 2 (OutboxOnlyConfiguration.java:64-65) and web-jobs pool 1 + 2 (WebJobsConfiguration.java:36,
     // JobRunrRuntime.java:58)
@@ -54,7 +55,7 @@ class TenantPoolRegistryTest {
     private static final String DB_PASSWORD = "fake-db-password";
 
     @Test
-    @DisplayName("edge 15 25 Workspaces in backend and worker stay below max_connections")
+    @DisplayName("edge 15 20 Workspaces in backend, worker and console stay below max_connections")
     void connectionBudgetStaysBelowMaxConnections_edge_15() throws IOException {
         Map<String, Object> compose =
                 new Yaml().load(Files.readString(Path.of("../infra/compose.staging.yml"), StandardCharsets.UTF_8));
@@ -87,11 +88,20 @@ class TenantPoolRegistryTest {
                         StandardCharsets.UTF_8),
                 "\\$\\{TENANT_DB_POOL_MAX:(\\d+)}",
                 missing);
+        Map<?, ?> console = (Map<?, ?>) services.get("console");
+        Integer consolePool = number(
+                "TENANT_DB_POOL_MAX (infra/compose.staging.yml, console)",
+                console == null
+                        ? ""
+                        : String.valueOf(((Map<?, ?>) console.get("environment")).get("TENANT_DB_POOL_MAX")),
+                "^(\\d+)$",
+                missing);
         assertThat(missing).as("values the connection budget needs").isEmpty();
 
-        int total = WORKSPACES * tenantPool * PROCESSES
+        int total = WORKSPACES * tenantPool * (PROCESSES - 1)
+                + WORKSPACES * consolePool
                 + REGISTRY_POOL * PROCESSES
-                + WEB_JOBS
+                + WEB_JOBS * 2 // backend and console
                 + workers
                 + WORKER_JOBS_ON_TOP_OF_WORKERS
                 + keycloakPool
