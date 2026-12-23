@@ -28,6 +28,7 @@ import vn.tsolve.project.dto.ProjectSettingsResponse;
 import vn.tsolve.project.entity.ProjectStatus;
 import vn.tsolve.project.exception.InvalidProjectSettingsException;
 import vn.tsolve.project.exception.ProjectTrackerUnavailableException;
+import vn.tsolve.project.repository.ProjectAssistHistoryRepository;
 import vn.tsolve.project.repository.ProjectSettingsRepository;
 import vn.tsolve.project.repository.ProjectSettingsRepository.ProjectDetailRow;
 import vn.tsolve.project.repository.ProjectSettingsRepository.ProjectSettingsRow;
@@ -58,6 +59,7 @@ public class ProjectSettingsServiceImpl implements ProjectSettingsService {
 
     private final TenantScope scope;
     private final ProjectSettingsRepository repository;
+    private final ProjectAssistHistoryRepository assistHistory;
     private final ProjectPeople people;
     private final TrackerProjectService tracker;
     private final AuditService audit;
@@ -67,6 +69,7 @@ public class ProjectSettingsServiceImpl implements ProjectSettingsService {
     public ProjectSettingsServiceImpl(
             TenantScope scope,
             ProjectSettingsRepository repository,
+            ProjectAssistHistoryRepository assistHistory,
             ProjectPeople people,
             TrackerProjectService tracker,
             AuditService audit,
@@ -75,6 +78,7 @@ public class ProjectSettingsServiceImpl implements ProjectSettingsService {
             NeedsUpdateDefaultsReader needsUpdateDefaults) {
         this.scope = scope;
         this.repository = repository;
+        this.assistHistory = assistHistory;
         this.people = people;
         this.tracker = tracker;
         this.audit = audit;
@@ -129,6 +133,10 @@ public class ProjectSettingsServiceImpl implements ProjectSettingsService {
                     validated.wrongMarks(),
                     validated.wrongDays(),
                     validated.reviewRange());
+            if (changes.containsKey("confidenceThreshold")) {
+                assistHistory.recordThresholdChange(
+                        projectId, locked.settings().confidenceThreshold(), validated.confidenceThreshold());
+            }
             Map<String, Object> auditDetails = new LinkedHashMap<>();
             auditDetails.put("operation", "SETTINGS");
             auditDetails.put("changes", changes);
