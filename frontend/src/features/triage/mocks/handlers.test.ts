@@ -33,6 +33,13 @@ describe('suggestion history mock contract', () => {
     expect(secondDay.content.some((entry) => entry.issueKey === 'ITNET-2002')).toBe(true);
   });
 
+  it('AC-001.10 denies an unsigned or non-Project Manager caller', async () => {
+    setDevUser('employee');
+    await expect(getSuggestionResults()).rejects.toMatchObject({ status: 403, code: 'MSG08' });
+    setDevUser(null);
+    await expect(getSuggestionResults()).rejects.toMatchObject({ status: 401, code: 'MSG07' });
+  });
+
   it('AC-001.11 rejects unmanaged Projects and ignores a forged Workspace selector', async () => {
     await expect(getSuggestionResults({ projectId: HRHELP_ID })).rejects.toMatchObject({
       status: 403,

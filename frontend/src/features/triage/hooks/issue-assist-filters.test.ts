@@ -1,4 +1,9 @@
-import { readIssueAssistFilters, updateIssueAssistFilters } from './issue-assist-filters';
+import type { ProjectMembership } from '@/shared/api';
+import {
+  issueAssistProjects,
+  readIssueAssistFilters,
+  updateIssueAssistFilters,
+} from './issue-assist-filters';
 
 describe('Issue Assist URL filters', () => {
   it('AC-009.9 reads the URL with one-based paging, ignores unknown values, and resets the page on a change', () => {
@@ -35,5 +40,21 @@ describe('Issue Assist URL filters', () => {
     const next = updateIssueAssistFilters(original, { from: null, to: null });
     expect(next.toString()).toBe('classification=SIMPLE');
     expect(original.get('page')).toBe('2');
+  });
+
+  it('offers a Project only for a role the user holds in it', () => {
+    const project = (projectId: string, roleInProject: ProjectMembership['roleInProject']) => ({
+      projectId,
+      roleInProject,
+      jiraProjectKey: projectId,
+      departmentId: 'it',
+      departmentName: 'IT',
+    });
+    const managed = project('managed', 'PROJECT_MANAGER');
+    const member = project('member', 'MEMBER');
+
+    expect(issueAssistProjects([managed, member], ['PROJECT_MANAGER'])).toEqual([managed]);
+    expect(issueAssistProjects([managed, member], ['TICKET_RESOLVER'])).toEqual([member]);
+    expect(issueAssistProjects([managed, member], ['EMPLOYEE'])).toEqual([]);
   });
 });

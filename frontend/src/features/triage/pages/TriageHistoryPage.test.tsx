@@ -411,11 +411,12 @@ describe('TriageHistoryPage', () => {
     expect(requests).toHaveLength(0);
   });
 
-  it('AC-001.12 rejects Jira URLs that contain credentials or cannot be parsed', async () => {
+  it('AC-001.12 rejects Jira URLs that are not HTTPS, contain credentials or cannot be parsed', async () => {
     const urls = {
       'ITSUP-1': 'https://user@jira.example/browse/ITSUP-1',
       'ITSUP-2': 'https://:password@jira.example/browse/ITSUP-2',
       'ITSUP-3': 'not a url',
+      'ITSUP-4': 'http://jira.example/browse/ITSUP-4',
     };
     server.use(
       http.get(LIST, () =>

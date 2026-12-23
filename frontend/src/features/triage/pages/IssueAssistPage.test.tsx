@@ -346,6 +346,7 @@ describe('Issue Assist', () => {
   });
 
   it('AC-008.7 refreshes the detail and hides Mark as wrong after a 409 (BUG-451)', async () => {
+    let sent: unknown;
     let marked = false;
     const note = 'Already marked from another tab.';
     server.use(
@@ -368,7 +369,8 @@ describe('Issue Assist', () => {
             : detail,
         ),
       ),
-      http.post(`${DETAIL}/wrong-mark`, () => {
+      http.post(`${DETAIL}/wrong-mark`, async ({ request }) => {
+        sent = await request.json();
         marked = true;
         return problem(409, 'MSG06');
       }),
@@ -385,6 +387,7 @@ describe('Issue Assist', () => {
     await user.click(dialog.getByRole('button', { name: 'Mark as wrong' }));
 
     expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
+    expect(sent).toMatchObject({ reason: 'OUTDATED' });
     expect(await detailPane().findByText(note)).toBeVisible();
     expect(detailPane().queryByRole('button', { name: 'Mark as wrong' })).not.toBeInTheDocument();
   });
