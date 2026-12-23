@@ -28,6 +28,7 @@ import vn.tsolve.console.dto.SignupRejected;
 import vn.tsolve.console.dto.SignupReview;
 import vn.tsolve.console.entity.AuditTargetType;
 import vn.tsolve.console.exception.SignupProblem;
+import vn.tsolve.console.repository.WorkspaceActionRepository;
 import vn.tsolve.console.repository.WorkspaceSignupRepository;
 import vn.tsolve.console.repository.WorkspaceSignupRepository.Decision;
 import vn.tsolve.console.service.OperatorAuditService;
@@ -35,6 +36,7 @@ import vn.tsolve.console.service.SignupReviewService;
 import vn.tsolve.platform.dto.WorkspaceSummary;
 import vn.tsolve.platform.exception.WorkspaceCreationFailedException;
 import vn.tsolve.platform.exception.WorkspaceRuleException;
+import vn.tsolve.platform.service.SiteNameRule;
 import vn.tsolve.platform.service.WorkspaceCatalog;
 import vn.tsolve.platform.service.WorkspaceProvisioning;
 import vn.tsolve.worker.service.EmailOutboxService;
@@ -47,6 +49,7 @@ public class SignupReviewServiceImpl implements SignupReviewService {
 
     private final WorkspaceSignupRepository signups;
     private final WorkspaceCatalog catalog;
+    private final WorkspaceActionRepository workspaces;
     private final WorkspaceProvisioning provisioning;
     private final OperatorAuditService audit;
     private final SignupEmails emails;
@@ -56,6 +59,7 @@ public class SignupReviewServiceImpl implements SignupReviewService {
     public SignupReviewServiceImpl(
             WorkspaceSignupRepository signups,
             WorkspaceCatalog catalog,
+            WorkspaceActionRepository workspaces,
             @Lazy WorkspaceProvisioning provisioning,
             OperatorAuditService audit,
             @Lazy EmailOutboxService outbox,
@@ -64,6 +68,7 @@ public class SignupReviewServiceImpl implements SignupReviewService {
             BeanFactory beans) {
         this.signups = signups;
         this.catalog = catalog;
+        this.workspaces = workspaces;
         this.provisioning = provisioning;
         this.audit = audit;
         this.emails = new SignupEmails(outbox, origin);
@@ -115,13 +120,26 @@ public class SignupReviewServiceImpl implements SignupReviewService {
                                 .toList());
             }
             restore(claim, step);
-            throw SignupProblem.creationFailed(
-                    step, failure instanceof WorkspaceRuleException rule ? taken(claim, rule) : null);
+            throw failure instanceof WorkspaceRuleException rule
+                    ? refused(claim, step, rule)
+                    : SignupProblem.creationFailed(step);
         }
 
         // A failed audit here must leave the committed claim for the timeout job.
         approveClaim(claim, workspace.id(), true);
         return new SignupApproved(workspace.siteName());
+    }
+
+    private SignupProblem refused(SignupReview claim, String step, WorkspaceRuleException rule) {
+        String taken = taken(claim, rule);
+        String code = rule.getCode();
+        // platform gives a site name refusal no code (AC-004.6).
+        if (code == null && "siteName".equals(rule.getField())) {
+            if (taken != null) code = "MSG125";
+            else if (!SiteNameRule.isValid(claim.siteName())) code = "MSG126";
+            else if (SiteNameRule.isReserved(claim.siteName())) code = "MSG139";
+        }
+        return SignupProblem.fieldRefused(step, taken, rule.getField(), code, rule.getRule());
     }
 
     private String taken(SignupReview claim, WorkspaceRuleException rule) {
@@ -140,7 +158,22 @@ public class SignupReviewServiceImpl implements SignupReviewService {
     public void reconcile(SignupReview claim) {
         catalog.findBySiteName(claim.siteName())
                 .filter(w -> claim.googleDomain().equalsIgnoreCase(w.googleDomain()))
-                .ifPresentOrElse(w -> approveClaim(claim, w.id(), false), () -> restore(claim, "timeout"));
+                .ifPresentOrElse(w -> approveFinished(claim, w.id()), () -> restore(claim, "timeout"));
+    }
+
+    /** A Workspace without its first Admin is unfinished: operations clean it up (AC-004.7). */
+    private void approveFinished(SignupReview claim, UUID workspaceId) {
+        if (workspaces
+                .find(workspaceId)
+                .map(WorkspaceActionRepository.Found::firstAdminAccountId)
+                .isPresent()) {
+            approveClaim(claim, workspaceId, false);
+        } else {
+            LOG.error(
+                    "Sign-up {} stays PROVISIONING: Workspace {} has no first Admin recorded",
+                    claim.signupId(),
+                    workspaceId);
+        }
     }
 
     private void approveClaim(SignupReview claim, UUID workspaceId, boolean fromCreate) {
