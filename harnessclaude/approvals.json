@@ -446,8 +446,8 @@
     }
   },
   "identity": {
-    "specHash": "985519c396450b20528db2442167089e2b927f24b72213f8542e530ddf855991",
-    "approvedAt": "2026-12-15T14:51:16.100Z",
+    "specHash": "020a9030a67912b5c14ec7f5449722fc2eb0b8bf055bf6fbc52cd423b2f4abf3",
+    "approvedAt": "2026-12-23T16:38:53.713Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a browser opens  on a Workspace site whose Workspace passes AC-001.48, THE backend SHALL save an authorization request for the Workspace that the platform resolved from the host (AC-001.53) and answer 302 to the authorization endpoint of the Keycloak realm  ( + ;  in production), without a signed-in user.",
@@ -574,8 +574,11 @@
       "AC-005.13": "IF  names a Space that is not an Active Space of the Workspace, or the Roles include KNOWLEDGE_MANAGER with no Space, or Spaces are given without KNOWLEDGE_MANAGER, THEN THE backend SHALL answer 400 MSG01 (, field ); IF a requested Space already has three Knowledge Managers ( rows), THEN 409 MSG117 with  (field ); in each case THE backend SHALL create nothing, and two creations racing for the last free place of a Space SHALL never leave it with more than three.",
       "AC-005.14": "WHEN a signed-in Admin requests , THE backend SHALL return the Workspace's company domain and its Active Spaces as  (UUID public id, name), Spaces that already have Knowledge Managers included, ordered by name ignoring case.",
       "AC-005.15": "THE backend SHALL take the company domain from  for the bound Workspace; WHILE the  profile is active and the lookup gives no domain, THE backend SHALL use ; IF there is still no domain, THEN THE backend SHALL answer 500 MSG06 and create nothing.",
-      "AC-005.16": "WHEN an Account is created, THE backend SHALL claim its email through the  port before saving and release the claim IF saving fails; IF the registry refuses the email, THEN THE backend SHALL answer 409 MSG155 and create nothing. [Interim, KAN-108 Q2: the only implementation accepts every email until platform's  registry exists.]",
+      "AC-005.16": "WHEN an Account is created, THE backend SHALL claim its email through the  port before saving, and SHALL keep the claim IF saving fails, so the email stays reserved for that Workspace and a second try there succeeds; IF the registry refuses the email, THEN THE backend SHALL answer 409 MSG155 (field ) and create nothing.",
       "AC-005.17": "IF a creation or creation-options request is not signed in, THEN THE backend SHALL answer 401 MSG07; IF the caller lacks the Admin role, THEN 403 MSG08; WHEN an Account is created, THE backend SHALL record one audit event (, target the new Account, details: Roles, Department, Spaces) through .",
+      "AC-005.18": "WHEN the web process starts with the Registry configured and the profile not , THE backend SHALL claim for each Workspace, Active and Suspended, oldest first, the email of every one of its Accounts, Deactivated included, before it accepts requests; a second run with no new Account SHALL change nothing.",
+      "AC-005.19": "IF the email of an Account is already recorded for another Workspace during that run, THEN THE backend SHALL keep that claim (no claim is moved), log the id of the Workspace and of the Account that were refused and never the email, and go on starting.",
+      "AC-005.20": "IF the Accounts of one Workspace cannot be read or claimed during that run, THEN THE backend SHALL log an error with its Workspace id, go on with the other Workspaces and start; the next start SHALL claim the emails that are still missing; IF the Workspaces themselves cannot be listed, THEN the start SHALL fail.",
       "AC-006.1": "WHEN an Admin activates a Deactivated account, THE frontend SHALL submit the change and refresh its detail and affected list queries after success.",
       "AC-006.2": "WHEN an Admin deactivates an account that is the only Active Project Manager of no  Project and has no Space requiring handover (AC-006.14), THE frontend SHALL request confirmation using MSG57 before submitting the change.",
       "AC-006.3": "IF the target is the last Active Admin, THEN THE mock API SHALL reject deactivation and THE frontend SHALL display MSG56.",
@@ -661,7 +664,7 @@
       "AC-013.2": "WHEN a signed-in Admin sends  (\"Sync now\"), THE backend SHALL queue one run for the bound Workspace and answer 202; WHILE a run of that Workspace is queued or running, THE backend SHALL answer 202 and queue no second run.",
       "AC-013.3": "WHEN a run starts, THE backend SHALL read with the Workspace's Jira App token the site's users with their account type, active state and email, the members of every mapped group, and, for every  Project, the actors of each mapped Jira project role of its Jira project, expanding each group actor into its members (decision ID17).",
       "AC-013.4": "THE run SHALL put into the synchronised set only the users of account type  that are active in Jira and whose email Jira returns on the Workspace's company domain (ignoring case, the domain of AC-005.15), and SHALL list every other user it read as skipped with one reason: , ,  or .",
-      "AC-013.5": "WHEN a user of the synchronised set matches no Account of the Workspace by email (ignoring case), THE run SHALL claim the email through the  port and create an Active Account with source JIRA, the email in lower case and the full name of AC-013.6; IF the registry refuses the email, THEN THE run SHALL create no Account and list the user as skipped with the reason  (brief story 78).",
+      "AC-013.5": "WHEN a user of the synchronised set matches no Account of the Workspace by email (ignoring case), THE run SHALL claim the email through the  port and create an Active Account with source JIRA, the email in lower case and the full name of AC-013.6; IF the registry refuses the email, THEN THE run SHALL create no Account and list the user as skipped with the reason  (brief story 78). IF the Account is not saved after the claim, THEN THE run SHALL keep the claim (AC-005.16).",
       "AC-013.6": "WHEN a user of the synchronised set matches an Account, THE run SHALL set the Account's source to JIRA, its full name to the first 100 characters of the Jira display name, and record the Jira account link between the user's Jira account id and the Account under AC-001.79.",
       "AC-013.7": "WHEN a run computes an Account's mapped groups, THE run SHALL set its Department to the one Active Department its mapped groups name, clear it and set the mark \"Department conflict\" WHEN they name two or more Departments, and clear both WHEN they name none (decision ID5).",
       "AC-013.8": "WHILE at least one Jira project role is mapped, THE run SHALL make the  rows of each  Project equal to: a  row for every synchronised Account that is an actor of a role mapped to Project Manager, and a  row for every other synchronised Account that is an actor of a role mapped to Resolver (decision ID18), removing every other row of that Project; a Project may have several  rows (decision ID3), and the rows of a Project that is not  SHALL stay unchanged.",
@@ -709,8 +712,8 @@
     }
   },
   "platform": {
-    "specHash": "4df40a1f7e01146aeb9b3075934f14967323954e3e3f6b1c6d53b697e5c909bc",
-    "approvedAt": "2026-12-23T14:18:13.695Z",
+    "specHash": "e125d2a37e38d0121f69b0b9a7da2bfed3f889637d3362b1a04292010ae006eb",
+    "approvedAt": "2026-12-23T16:39:28.337Z",
     "by": "user",
     "acs": {
       "AC-001.15": "THE catalog database (the Platform / Tenant Registry of the HLA, named ) SHALL hold the table  with  (UUID, primary key),  (not null, unique),  ( or , not null),  (not null, unique),  (not null),  (not null, encrypted as AC-001.24 says),  (the tenant changelog version last applied to that database, not null),  (nullable),  (nullable, unique),  and  (, not null) (GBR-24, GBR-37).",
@@ -775,6 +778,7 @@
       "AC-004.28": "THE catalog service SHALL offer no REST endpoint to create, suspend, reactivate or delete a Workspace or to change its site name. The only such endpoint is the Platform Console's, in , on  for an allow-listed Platform Operator, and it calls the  service of STORY-013; no endpoint deletes a Workspace or changes its site name (GBR-38; decision Q5, 4/11).",
       "AC-004.29": "THE  SHALL list the Workspaces that are Active at the moment of the call, without connection data (AC-004.18), and SHALL bind no Workspace; it SHALL return an empty list when none is Active (used by , AC-003.1 there).",
       "AC-004.30": "THE  SHALL count the Workspaces by status and list every Workspace, Active and Suspended, ordered by company name ignoring case, without connection data (AC-004.18) and without binding a Workspace (used by , brief 86 and 87).",
+      "AC-004.31": "THE  SHALL list the ids of all Workspaces, Active and Suspended, in order of creation, without connection data (AC-004.18) and without binding a Workspace (used by , AC-005.18 there).",
       "AC-005.1": "WHEN a request comes to  (followed by the base domain) on a path under , THE backend SHALL require an  header and verify the token before any Workspace lookup or handler (GBR-14, GBR-19).",
       "AC-005.2": "THE  SHALL accept a token only when it is signed by one of the keys Atlassian publishes for Forge Invocation Tokens (key set from ), has not expired, has issuer , and has audience  followed by .",
       "AC-005.3": "IF the header is missing, the token is unsigned, signed by another key, expired, or has another issuer or audience, THEN THE backend SHALL answer 401 with a  without . It SHALL run no handler and look up no Workspace (TS-022, decision Q8).",
@@ -1193,8 +1197,8 @@
     }
   },
   "tracker": {
-    "specHash": "6be6cac003426510ac10d8d31af4cbb14945f05c95ef5ccce4889d29fbedc5d5",
-    "approvedAt": "2026-12-19T20:57:26.814Z",
+    "specHash": "55e64c511885a8a2682ff2263f2c700a5fc1096206229da39b2d6634094f590f",
+    "approvedAt": "2026-12-23T15:49:18.804Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a request to the Jira App API carries a FIT whose signature verifies against Atlassian's JWKS, whose issuer is , whose audience equals the configured app id, which is within its / window, and which has a , THE tracker SHALL pass the request to its handler with the cloudId and the principal (if any).",
@@ -1303,8 +1307,8 @@
       "AC-021.5": "IF Jira refuses the assignee (no assign permission, user not assignable), THEN THE tracker SHALL keep the Resolver in T-Solve (the newly chosen Resolver stays recorded; T-Solve does not roll back to the previous one, decided 11/12), add the reason to the timeline and tell the Project Manager.",
       "AC-021.6": "THE tracker SHALL expose  to triage: the outcome, the Resolver and the timeline (event type, time, actor, reason) of an issue key, newest last.",
       "AC-021.7": "THE tracker SHALL never store the Reporter's comment text beyond the one-line answer comment, and log only ids and event types.",
-      "AC-022.1": "WHEN  is called with the Workspace bound, THE tracker SHALL search Jira with the Workspace's Jira App account for the issues of that project created or resolved at or after , page by page ( 100), and return each one as ,  and  null when Jira has none.",
-      "AC-022.2": "THE read SHALL use the  gateway Bearer authentication and timeouts of AC-013.10, read at most 50 pages, and persist nothing.",
+      "AC-022.1": "WHEN  is called with the Workspace bound, THE tracker SHALL search Jira with the Workspace's Jira App account for the issues of that project created, resolved or moved to another status category at or after , page by page ( 100), newest created first, and return each one as ,  and  null when Jira has none.",
+      "AC-022.2": "THE read SHALL use the  gateway Bearer authentication and timeouts of AC-013.10, read at most 50 pages, and persist nothing. IF more pages remain, THEN THE tracker SHALL return the issues it read, leaving out the oldest created ones, and log a warning with the project key only.",
       "AC-022.3": "IF there is no Jira account, or a page answers an error, times out or has an unreadable body, THEN THE tracker SHALL throw  carrying no Jira body, so that the dashboard job records a failed run (dashboard-audit AC-007.8), and SHALL log only the project key, the page number and the HTTP status.",
       "AC-023.1": "WHERE  is true, WHEN the tracker hands over an Issue that has no Jira assignee (AC-021.1), THE tracker SHALL compute the score of every candidate before it considers the default Resolver.",
       "AC-023.2": "THE tracker SHALL read the Jira assignees of all neighbours in one Jira search by issue key, and the open Issues assigned to the candidates in one Jira search (status category not Done, Jira project of the Issue), both with the Jira App account and the  timeouts.",
@@ -1814,7 +1818,7 @@
   },
   "jira-app": {
     "specHash": "4eb4ff7d7ed33930f673727388746562f6a5661e9fb0051375288e145662bd6d",
-    "approvedAt": "2026-12-23T23:26:36.367Z",
+    "approvedAt": "2026-12-23T23:28:21.862Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN the issue being viewed changes to a status of the Done status category, THE Jira App SHALL ask the server whether the form may open and open the form when it may.",

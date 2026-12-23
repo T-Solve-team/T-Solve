@@ -295,3 +295,22 @@ neighbour from another Project or a MANUAL ticket ignored; AC-021.1 order assign
 AC-021.x tests stay green.
 **Dependencies:** Task 48
 **Estimated size:** medium
+
+---
+
+## Task 50: Issue history for the dashboard
+
+**Story:** STORY-022
+**Feature:** issue-history
+**Jira:** KAN-544
+**Description:** AC-022.1–AC-022.3. `TicketTrackerClient.issuesSince` reads one page (100) of `POST /rest/api/3/search/jql`;
+`TrackerIssueHistoryImpl` reads at most 50 pages, keeps each issue once and checks `since` exactly, because JQL reads a
+time in the Jira user's own zone (the search starts 14 hours earlier). Issues whose status category changed since then
+are read too: that is the resolved time when Jira has no resolution date, and how a reopened issue loses it
+(dashboard-audit AC-007.4). `integration.DashboardIssueHistoryAdapter` serves the dashboard's port.
+**Files:**
+- Create: `tracker/service/TrackerIssueHistory.java`, `tracker/service/impl/TrackerIssueHistoryImpl.java`, `tracker/dto/TrackerIssueRecord.java`, `tracker/dto/TrackerIssueRecordPage.java`, `tracker/exception/TrackerUnavailableException.java`, `backend/src/main/java/vn/tsolve/integration/DashboardIssueHistoryAdapter.java`
+- Modify: `tracker/client/TicketTrackerClient.java`, `tracker/client/JiraClient.java`
+- Test: `test/tracker/client/JiraClientIssueHistoryTest.java`, `test/tracker/service/impl/TrackerIssueHistoryImplTest.java`, `backend/src/test/java/vn/tsolve/integration/DashboardIssueHistoryAdapterTest.java`
+**Dependencies:** none
+**Estimated size:** small

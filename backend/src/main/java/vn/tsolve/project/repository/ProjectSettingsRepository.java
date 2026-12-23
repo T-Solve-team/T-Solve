@@ -207,8 +207,9 @@ public class ProjectSettingsRepository {
                                 assist_enabled, confidence_threshold, auto_close_enabled,
                                 auto_close_reminder_hours, auto_close_close_hours, default_resolver_id,
                                 needs_update_helpful_rate, needs_update_min_ratings,
-                                needs_update_wrong_marks, needs_update_wrong_days)
-                        VALUES (NULL, :key, 3, 'ACTIVE', TRUE, NULL, FALSE, 8, 16, NULL, NULL, NULL, NULL, NULL)
+                                needs_update_wrong_marks, needs_update_wrong_days, assist_first_enabled_at)
+                        VALUES (NULL, :key, 3, 'ACTIVE', TRUE, NULL, FALSE, 8, 16, NULL, NULL, NULL, NULL, NULL,
+                                now())
                         ON CONFLICT (jira_project_key) DO NOTHING
                         RETURNING public_id
                         """, Map.of("key", jiraProjectKey), (rs, rowNum) -> rs.getObject(1, UUID.class)).stream()
@@ -220,7 +221,9 @@ public class ProjectSettingsRepository {
         return jdbc.update("""
                 UPDATE project
                 SET status = 'ACTIVE',
-                    jira_project_key = :key
+                    jira_project_key = :key,
+                    assist_first_enabled_at = CASE WHEN assist_enabled
+                        THEN COALESCE(assist_first_enabled_at, now()) ELSE assist_first_enabled_at END
                 WHERE public_id = :projectId
                   AND status = 'REMOVED'
                 """, Map.of("projectId", projectId, "key", jiraProjectKey));
@@ -236,6 +239,7 @@ public class ProjectSettingsRepository {
                 """, Map.of("projectId", projectId));
     }
 
+    /** Saves the settings and, the first time Issue Assist is on, when that was (AC-022.9). */
     public int updateSettings(
             UUID projectId,
             boolean assistEnabled,
@@ -253,6 +257,8 @@ public class ProjectSettingsRepository {
                 """
                 UPDATE project
                 SET assist_enabled = :assistEnabled,
+                    assist_first_enabled_at = CASE WHEN :assistEnabled
+                        THEN COALESCE(assist_first_enabled_at, now()) ELSE assist_first_enabled_at END,
                     confidence_threshold = :confidenceThreshold,
                     auto_close_enabled = :autoCloseEnabled,
                     auto_close_reminder_hours = :autoCloseReminderHours,

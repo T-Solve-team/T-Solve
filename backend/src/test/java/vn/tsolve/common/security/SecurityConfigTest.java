@@ -9,8 +9,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import jakarta.servlet.http.Cookie;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -19,6 +23,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -62,14 +67,25 @@ class SecurityConfigTest {
         }
     }
 
-    @Test
-    void anonymousIsDeniedEvenWithoutAnnotation_AC_002_4_AC_002_6() throws Exception {
-        mvc.perform(get("/api/probe"))
+    static Stream<MockHttpServletRequestBuilder> anonymousRequests() {
+        return Stream.of(
+                get("/api/probe"),
+                post("/api/probe"),
+                get("/outside"),
+                // A valid cookie and header pair; csrf() would swap the shared token repository for the other tests.
+                post("/api/probe").cookie(new Cookie("XSRF-TOKEN", "token")).header("X-XSRF-TOKEN", "token"),
+                get("/api/probe").header("Authorization", "Basic dXNlcjpwYXNz"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("anonymousRequests")
+    void rejectsAnonymousRequestsWithoutBasicChallenge_AC_002_4_AC_002_6_AC_002_7_AC_002_10(
+            MockHttpServletRequestBuilder request) throws Exception {
+        mvc.perform(request)
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value("MSG07"));
-        mvc.perform(post("/api/probe"))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value("MSG07"));
+                .andExpect(jsonPath("$.code").value("MSG07"))
+                .andExpect(header().doesNotExist("WWW-Authenticate"))
+                .andExpect(header().doesNotExist("Location"));
     }
 
     @Test
@@ -78,24 +94,13 @@ class SecurityConfigTest {
         mvc.perform(get("/api/admin")).andExpect(status().isOk());
     }
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/admin", "/outside"})
     @WithTSolveUser
-    void rejectsInsufficientRoleAndOutsidePaths_AC_002_5_AC_002_7() throws Exception {
-        mvc.perform(get("/api/admin"))
+    void rejectsInsufficientRoleAndOutsidePaths_AC_002_5_AC_002_7(String path) throws Exception {
+        mvc.perform(get(path))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("MSG08"));
-        mvc.perform(get("/outside"))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("MSG08"));
-    }
-
-    @Test
-    void docsArePublicAndNoBasicChallenge_AC_002_8_AC_002_10() throws Exception {
-        mvc.perform(get("/v3/api-docs.yaml")).andExpect(status().isOk());
-        mvc.perform(get("/api/probe").header("Authorization", "Basic dXNlcjpwYXNz"))
-                .andExpect(status().isUnauthorized())
-                .andExpect(header().doesNotExist("WWW-Authenticate"))
-                .andExpect(header().doesNotExist("Location"));
     }
 
     @ParameterizedTest
@@ -111,21 +116,17 @@ class SecurityConfigTest {
         mvc.perform(get(path)).andExpect(status().isOk());
     }
 
-    @Test
-    void permitsConfiguredPreflight_AC_002_9() throws Exception {
-        mvc.perform(options("/api/probe")
-                        .header("Origin", "https://client.example.test")
-                        .header("Access-Control-Request-Method", "POST"))
-                .andExpect(status().isOk());
-        mvc.perform(options("/api/probe")
-                        .header("Origin", "https://untrusted.example.test")
-                        .header("Access-Control-Request-Method", "POST"))
-                .andExpect(status().isForbidden());
+    @ParameterizedTest
+    @CsvSource({"https://client.example.test, 200", "https://untrusted.example.test, 403"})
+    void permitsConfiguredPreflight_AC_002_9(String origin, int expectedStatus) throws Exception {
+        mvc.perform(options("/api/probe").header("Origin", origin).header("Access-Control-Request-Method", "POST"))
+                .andExpect(status().is(expectedStatus));
     }
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(strings = {"POST", "PUT", "PATCH", "DELETE"})
     @WithTSolveUser
-    void enforcesCsrfAndSetsReadableCookie_AC_002_11_AC_002_13() throws Exception {
+    void enforcesCsrfAndSetsReadableCookieOnEveryMutation_AC_002_11_AC_002_13(String method) throws Exception {
         var token = mvc.perform(get("/api/probe"))
                 .andExpect(status().isOk())
                 .andExpect(cookie().exists("XSRF-TOKEN"))
@@ -133,34 +134,6 @@ class SecurityConfigTest {
                 .andReturn()
                 .getResponse()
                 .getCookie("XSRF-TOKEN");
-        mvc.perform(post("/api/probe"))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("MSG07"));
-        mvc.perform(post("/api/probe").cookie(token).header("X-XSRF-TOKEN", "invalid"))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("MSG07"));
-        mvc.perform(post("/api/probe").cookie(token).header("X-XSRF-TOKEN", token.getValue()))
-                .andExpect(status().isOk());
-    }
-
-    @Test
-    void rejectsAnonymousOutsideAndValidCsrfMutation_AC_002_4_AC_002_7() throws Exception {
-        mvc.perform(get("/outside"))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value("MSG07"));
-        mvc.perform(
-                        post("/api/probe")
-                                .with(org.springframework.security.test.web.servlet.request
-                                        .SecurityMockMvcRequestPostProcessors.csrf()))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value("MSG07"));
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"PUT", "PATCH", "DELETE"})
-    @WithTSolveUser
-    void enforcesCsrfOnEveryMutation_AC_002_11_AC_002_13(String method) throws Exception {
-        var token = mvc.perform(get("/api/probe")).andReturn().getResponse().getCookie("XSRF-TOKEN");
         mvc.perform(request(HttpMethod.valueOf(method), "/api/probe"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("MSG07"));

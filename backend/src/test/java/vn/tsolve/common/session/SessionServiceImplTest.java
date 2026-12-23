@@ -9,10 +9,14 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
@@ -102,19 +106,7 @@ class SessionServiceImplTest {
     }
 
     @Test
-    void buildsUserAndRolesFromPrincipalWithEmployeeFirst_AC_003_1() {
-        allLookupsPresent();
-
-        CurrentUserResponse me = service.getMe();
-
-        assertThat(me.user().id()).isEqualTo(USER_ID);
-        assertThat(me.user().fullName()).isEqualTo("Ada Lovelace");
-        assertThat(me.user().email()).isEqualTo("ada@example.test");
-        assertThat(me.roles()).containsExactly(Role.EMPLOYEE, Role.TICKET_RESOLVER, Role.ADMIN);
-    }
-
-    @Test
-    void takesPartsFromTheFourLookups_AC_003_2() {
+    void buildsCurrentUserAndRolesFromPrincipalAndLookups_AC_003_1_AC_003_2() {
         allLookupsPresent();
         var projects = List.of(projectIn(D1, "KAN"));
         var spaces = List.of(new SpaceRef(UUID.randomUUID(), "Engineering wiki"));
@@ -125,6 +117,10 @@ class SessionServiceImplTest {
 
         CurrentUserResponse me = service.getMe();
 
+        assertThat(me.user().id()).isEqualTo(USER_ID);
+        assertThat(me.user().fullName()).isEqualTo("Ada Lovelace");
+        assertThat(me.user().email()).isEqualTo("ada@example.test");
+        assertThat(me.roles()).containsExactly(Role.EMPLOYEE, Role.TICKET_RESOLVER, Role.ADMIN);
         assertThat(me.department()).isEqualTo(D1);
         assertThat(me.projects()).isEqualTo(projects);
         assertThat(me.managedSpaces()).isEqualTo(spaces);
@@ -135,39 +131,34 @@ class SessionServiceImplTest {
         verify(workspaceLookup).isCompanyInformationEntered();
     }
 
-    @Test
-    void listsDepartmentThenProjectDepartmentsOnce_AC_003_3_edge15() {
-        allLookupsPresent();
-        when(departmentLookup.findDepartment(USER_ID)).thenReturn(Optional.of(D1));
-        when(projectLookup.findProjects(USER_ID))
-                .thenReturn(List.of(projectIn(D1, "A"), projectIn(D2, "B"), projectIn(D2, "C"), projectIn(D3, "D")));
-
-        CurrentUserResponse me = service.getMe();
-
-        assertThat(me.departments()).containsExactly(D1, D2, D3);
-    }
-
-    @Test
-    void listsOneDepartmentIdOnceEvenWithDifferentNames_AC_003_3() {
-        allLookupsPresent();
+    static Stream<Arguments> departmentCases() {
         var renamed = new DepartmentRef(D1.departmentId(), "Engineering (renamed)");
-        when(departmentLookup.findDepartment(USER_ID)).thenReturn(Optional.of(D1));
-        when(projectLookup.findProjects(USER_ID)).thenReturn(List.of(projectIn(renamed, "A"), projectIn(D2, "B")));
-
-        CurrentUserResponse me = service.getMe();
-
-        assertThat(me.departments()).containsExactly(D1, D2);
+        return Stream.of(
+                Arguments.of(
+                        Optional.of(D1),
+                        List.of(projectIn(D1, "A"), projectIn(D2, "B"), projectIn(D2, "C"), projectIn(D3, "D")),
+                        D1,
+                        List.of(D1, D2, D3)),
+                Arguments.of(
+                        Optional.of(D1), List.of(projectIn(renamed, "A"), projectIn(D2, "B")), D1, List.of(D1, D2)),
+                Arguments.of(Optional.empty(), List.of(projectIn(D2, "B"), projectIn(D3, "D")), null, List.of(D2, D3)));
     }
 
-    @Test
-    void listsProjectDepartmentsWhenNoDepartment_AC_003_3() {
+    @ParameterizedTest
+    @MethodSource("departmentCases")
+    void deduplicatesAndOrdersDepartments_AC_003_3_edge15(
+            Optional<DepartmentRef> department,
+            List<ProjectMembership> projects,
+            DepartmentRef expectedDepartment,
+            List<DepartmentRef> expectedDepartments) {
         allLookupsPresent();
-        when(projectLookup.findProjects(USER_ID)).thenReturn(List.of(projectIn(D2, "B"), projectIn(D3, "D")));
+        when(departmentLookup.findDepartment(USER_ID)).thenReturn(department);
+        when(projectLookup.findProjects(USER_ID)).thenReturn(projects);
 
         CurrentUserResponse me = service.getMe();
 
-        assertThat(me.department()).isNull();
-        assertThat(me.departments()).containsExactly(D2, D3);
+        assertThat(me.department()).isEqualTo(expectedDepartment);
+        assertThat(me.departments()).containsExactlyElementsOf(expectedDepartments);
     }
 
     @Test
