@@ -91,8 +91,9 @@ class AiReviewControllerTest {
 
     @ParameterizedTest
     @MethodSource("unauthorizedCallers")
-    void refusesUnauthorizedCallers_AC_015_7(RequestPostProcessor auth, int expectedStatus) throws Exception {
-        when(access.managedProjectIds(ACCOUNT)).thenReturn(Optional.empty());
+    void refusesUnauthorizedCallers_AC_015_7(RequestPostProcessor auth, Optional<Set<UUID>> managed, int expectedStatus)
+            throws Exception {
+        when(access.managedProjectIds(ACCOUNT)).thenReturn(managed);
 
         mvc.perform(post(PATH, TICKET).with(auth).with(csrf())).andExpect(status().is(expectedStatus));
 
@@ -101,11 +102,12 @@ class AiReviewControllerTest {
 
     private static Stream<Arguments> unauthorizedCallers() {
         RequestPostProcessor unauthenticated = request -> request;
+        // Only the last caller is refused by the access lookup; the others must fail on their sign-in or role.
         return Stream.of(
-                Arguments.of(unauthenticated, 401),
-                Arguments.of(authentication(token(Role.TICKET_RESOLVER)), 403),
-                Arguments.of(user("external").roles("PROJECT_MANAGER"), 403),
-                Arguments.of(authentication(token(Role.PROJECT_MANAGER)), 403));
+                Arguments.of(unauthenticated, Optional.of(MANAGED), 401),
+                Arguments.of(authentication(token(Role.TICKET_RESOLVER)), Optional.of(MANAGED), 403),
+                Arguments.of(user("external").roles("PROJECT_MANAGER"), Optional.of(MANAGED), 403),
+                Arguments.of(authentication(token(Role.PROJECT_MANAGER)), Optional.empty(), 403));
     }
 
     private static UsernamePasswordAuthenticationToken token(Role role) {

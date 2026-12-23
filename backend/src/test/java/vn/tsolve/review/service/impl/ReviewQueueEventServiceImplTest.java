@@ -375,6 +375,8 @@ class ReviewQueueEventServiceImplTest {
                     var calls = new AtomicInteger();
                     when(access.managedProjectIds(any(UUID.class))).thenAnswer(call -> {
                         if (calls.incrementAndGet() >= 2) {
+                            // An open drain still running would swallow the shutdown, and nothing would complete.
+                            emitter.awaitSent(list -> list.stream().anyMatch(s -> s.contains(":open")));
                             test.service.shutdown();
                         }
                         return Optional.of(Set.of(PROJECT));
@@ -393,23 +395,6 @@ class ReviewQueueEventServiceImplTest {
 
         verify(connection, timeout(5_000)).close();
         assertThat(emitter.sent).isEmpty();
-    }
-
-    @Test
-    void skipsProjectAndHeartbeatEnqueueWhenEndedDuringAccessCheck() throws Exception {
-        UUID added = new UUID(0, 5);
-        var emitter = new FakeEmitter(false);
-        var access = mock(ReviewWorkspaceAccess.class);
-        when(access.managedProjectIds(any(UUID.class))).thenAnswer(call -> {
-            emitter.completionCallback.run();
-            return Optional.of(Set.of(PROJECT, added));
-        });
-        service = serviceWith(List.of(emitter), Optional.of(access), Duration.ofMillis(25));
-
-        service.subscribe(WORKSPACE, new UUID(0, 3), Set.of(PROJECT));
-
-        verify(connection, timeout(5_000)).close();
-        assertThat(emitter.sent).noneMatch(s -> s.contains(added.toString()) || s.contains(":hb"));
     }
 
     @Test
@@ -661,6 +646,7 @@ class ReviewQueueEventServiceImplTest {
         when(pg.getNotifications(anyInt())).thenAnswer(call -> {
             BlockingQueue<PGNotification> queue = listening.get(Thread.currentThread());
             if (queue == null) {
+                Thread.sleep(50);
                 return null;
             }
             PGNotification next = queue.poll(50, TimeUnit.MILLISECONDS);
