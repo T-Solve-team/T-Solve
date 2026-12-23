@@ -30,7 +30,7 @@ import vn.tsolve.common.session.dto.SpaceRef;
 import vn.tsolve.identity.service.MyProfileService;
 
 /**
- * GET /api/v1/me/spaces and GET /api/v1/me/solutions. The per-request Role re-read is tested by
+ * GET /api/v1/me/spaces. The per-request Role re-read is tested by
  * RoleChangeIT, the cookie by WebSessionFilterIT and the Workspace binding by WorkspaceBindingIT
  * (aSessionReadsOnlyItsWorkspace_AC_001_76), all on main. They are not repeated here.
  */
@@ -38,11 +38,9 @@ import vn.tsolve.identity.service.MyProfileService;
 @Import({SecurityConfig.class, GlobalExceptionHandler.class})
 class MyProfileControllerTest {
     private static final String PATH = "/api/v1/me/spaces";
-    private static final String SOLUTIONS = "/api/v1/me/solutions";
     private static final String USER_A = "00000000-0000-0000-0000-0000000000a1";
     private static final UUID USER_B = UUID.fromString("00000000-0000-0000-0000-0000000000b2");
     private static final UUID WORKSPACE = UUID.fromString("00000000-0000-0000-0000-0000000000c3");
-    private static final UUID PROJECT = UUID.fromString("00000000-0000-0000-0000-0000000000d4");
 
     @Autowired
     private MockMvc mvc;
