@@ -230,9 +230,7 @@ describe('ImportPreviewPage', () => {
         queryClient.invalidateQueries({ queryKey: getGetImportPreviewRowsQueryKey(1) }),
       ]),
     );
-    await waitFor(() =>
-      expect(screen.queryByText(msg('MSG30', { count: 4 }))).not.toBeInTheDocument(),
-    );
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
     expect(screen.getByRole('button', { name: 'Confirm' })).toBeDisabled();
     expect(rowOf(2)).toHaveTextContent(msg('MSG06'));
 
@@ -287,11 +285,17 @@ describe('ImportPreviewPage', () => {
     await act(() => router.navigate('/import/preview?previewId=99'));
     expect(await screen.findByRole('alert')).toHaveTextContent(msg('MSG04'));
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
 
     server.use(http.get('*/api/v1/imports/previews/2', () => problem(403, 'MSG08')));
     await act(() => router.navigate('/import/preview?previewId=2'));
     expect(await screen.findByRole('alert')).toHaveTextContent(msg('MSG08'));
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+
+    // Nothing is shown, so leaving asks no MSG37.
+    await act(() => router.navigate('/my-profile'));
+    expect(router.state.location.pathname).toBe('/my-profile');
 
     // AC-009.11 (edge case 33): invalid previewId opens Import Tickets.
     for (const search of [
@@ -551,9 +555,10 @@ describe('ImportPreviewPage', () => {
         await act(() =>
           queryClient.invalidateQueries({ queryKey: getGetImportPreviewQueryKey(1) }),
         );
-        expect(
-          await screen.findByText(msg('MSG_NEW_4', { count: needsSolutionCount + errorCount })),
-        ).toBeInTheDocument();
+        const warning = await screen.findByText(
+          msg('MSG_NEW_4', { count: needsSolutionCount + errorCount }),
+        );
+        expect(warning.closest('[role="alert"]')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Confirm' })).toBeDisabled();
       }
 

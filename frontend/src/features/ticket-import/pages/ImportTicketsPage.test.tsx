@@ -307,7 +307,7 @@ describe('ImportTicketsPage', () => {
     }
   });
 
-  it('AC-008.8 BUG-125 shows Upload as loading and sends one upload for a double click (edge case 34)', async () => {
+  it('AC-008.8 shows Upload as loading and sends one upload for a double click (edge case 34)', async () => {
     let answer: () => void = () => {};
     const answered = new Promise<void>((resolve) => {
       answer = resolve;

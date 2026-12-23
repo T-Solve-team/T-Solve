@@ -143,21 +143,24 @@ describe('ManualEntryForm', () => {
       params: { field_name: 'Title', max_length: 200 },
     };
     for (const withKnownField of [false, true]) {
+      let requests = 0;
       server.use(
-        http.post('*/api/v1/imports/manual/drafts', () =>
-          problem(400, 'MSG06', {
+        http.post('*/api/v1/imports/manual/drafts', () => {
+          requests += 1;
+          return problem(400, 'MSG06', {
             fieldErrors: [
               { field: 'draftId', code: 'MSG04' },
               ...(withKnownField ? [titleError] : []),
             ],
-          }),
-        ),
+          });
+        }),
       );
       // A loading button drops the click; its name may keep antd's loading icon.
       const draft = screen.getByRole('button', { name: /Save as draft$/ });
       await waitFor(() => expect(draft).not.toHaveClass('ant-btn-loading'));
       expect(draft).toBeEnabled();
       fireEvent.click(draft);
+      await waitFor(() => expect(requests).toBe(1));
       expect(await screen.findByRole('alert')).toHaveTextContent(msg('MSG04'));
       if (withKnownField) {
         expect(
