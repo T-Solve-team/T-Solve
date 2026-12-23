@@ -8,7 +8,7 @@ import vn.tsolve.common.session.dto.DepartmentRef;
 import vn.tsolve.common.session.lookup.DepartmentLookup;
 import vn.tsolve.identity.repository.ScopeAccessRepository;
 
-/** The Department of {@code GET /api/v1/me} (be-foundation AC-003.2); without it /me had none (BUG-567). */
+/** The Department of {@code GET /api/v1/me} (be-foundation AC-003.2); without it /me had none (BUG-576). */
 @Service
 public class DepartmentLookupImpl implements DepartmentLookup {
     private final ScopeAccessRepository repository;

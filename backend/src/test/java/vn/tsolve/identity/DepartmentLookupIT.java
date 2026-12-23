@@ -21,7 +21,7 @@ import vn.tsolve.common.session.lookup.DepartmentLookup;
 import vn.tsolve.common.session.service.SessionService;
 import vn.tsolve.identity.signin.port.TenantScope;
 
-/** BUG-567: {@code /me} got no Department because no bean implemented the lookup (be-foundation AC-003.2). */
+/** BUG-576: {@code /me} got no Department because no bean implemented the lookup (be-foundation AC-003.2). */
 @SpringBootTest(
         properties = {
             "TSOLVE_LOGIN_ORIGIN=http://127.0.0.1:9",
@@ -62,8 +62,8 @@ class DepartmentLookupIT {
     @BeforeEach
     void seed() {
         clean();
-        department(IT, "BUG-567 IT", "ACTIVE");
-        department(CLOSED, "BUG-567 Closed", "INACTIVE");
+        department(IT, "BUG-576 IT", "ACTIVE");
+        department(CLOSED, "BUG-576 Closed", "INACTIVE");
         user(MANAGER, IT, "PROJECT_MANAGER");
         user(RESOLVER, IT, "TICKET_RESOLVER");
         user(MANAGER_OF_CLOSED, CLOSED, "PROJECT_MANAGER");
@@ -78,15 +78,15 @@ class DepartmentLookupIT {
     }
 
     @Test
-    void meCarriesTheDepartmentOfAProjectManager_BUG_567_AC_003_2() {
+    void meCarriesTheDepartmentOfAProjectManager_BUG_576_AC_003_2() {
         var user = new TSolveUser(MANAGER, "pm@bug567.test", "Manager", Set.of(Role.PROJECT_MANAGER));
         SecurityContextHolder.getContext()
                 .setAuthentication(UsernamePasswordAuthenticationToken.authenticated(user, null, user.authorities()));
 
         var me = scope.runIn(TwoTenantDatabases.ACME, session::getMe);
 
-        assertThat(me.department()).isEqualTo(new DepartmentRef(IT, "BUG-567 IT"));
-        assertThat(me.departments()).containsExactly(new DepartmentRef(IT, "BUG-567 IT"));
+        assertThat(me.department()).isEqualTo(new DepartmentRef(IT, "BUG-576 IT"));
+        assertThat(me.departments()).containsExactly(new DepartmentRef(IT, "BUG-576 IT"));
     }
 
     @Test
