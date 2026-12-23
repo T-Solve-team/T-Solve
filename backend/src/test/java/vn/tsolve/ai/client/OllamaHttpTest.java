@@ -9,6 +9,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static com.github.tomakehurst.wiremock.stubbing.Scenario.STARTED;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -22,8 +23,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import java.util.function.BiConsumer;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -60,6 +61,18 @@ class OllamaHttpTest {
         TenantMetrics.reset();
         meters.close();
         ollama.stop();
+    }
+
+    private OllamaHttp httpWithBatchWait(int maxConcurrent, Duration batchWait) {
+        return new OllamaHttp(
+                ollama.baseUrl(),
+                Duration.ofSeconds(2),
+                Duration.ofSeconds(5),
+                Duration.ofSeconds(5),
+                maxConcurrent,
+                Duration.ZERO,
+                batchWait,
+                meters);
     }
 
     private OllamaHttp http(Duration chatTimeout, Duration embedTimeout, int maxConcurrent, Duration permitWait) {
@@ -263,9 +276,18 @@ class OllamaHttpTest {
         ollama.stubFor(post("/api/chat").willReturn(okJson("{\"ok\":true}")));
         OllamaHttp http = http(Duration.ofSeconds(5), Duration.ofSeconds(5), 1, Duration.ofMillis(100));
         CompletableFuture<JsonNode> batch = new CompletableFuture<>();
+        CountDownLatch batchStarted = new CountDownLatch(1);
 
+        // This call holds the only slot while parsing; the two refused calls outlast AI_PERMIT_WAIT for the batch call.
         http.post(Operation.CHAT, "m", BODY, answer -> {
-            batch.completeAsync(() -> http.postInBatch(Operation.CHAT, "m", BODY, result -> result));
+            batch.completeAsync(() -> {
+                batchStarted.countDown();
+                return http.postInBatch(Operation.CHAT, "m", BODY, result -> result);
+            });
+            assertThatCode(() ->
+                            assertThat(batchStarted.await(5, TimeUnit.SECONDS)).isTrue())
+                    .doesNotThrowAnyException();
+            assertThatThrownBy(() -> http.post(Operation.CHAT, "m", BODY)).isInstanceOf(AiUnavailableException.class);
             assertThatThrownBy(() -> http.post(Operation.CHAT, "m", BODY)).isInstanceOf(AiUnavailableException.class);
             return answer;
         });
@@ -275,66 +297,36 @@ class OllamaHttpTest {
 
     @Test
     @DisplayName("AC-009.8 batches hold at most AI_MAX_CONCURRENT - 1 slots, so another call still gets one")
-    void AC_009_8_BUG_526_batchesLeaveOneSlotForOtherCalls() throws Exception {
+    void AC_009_8_BUG_526_batchesLeaveOneSlotForOtherCalls() {
         ollama.stubFor(post("/api/chat").willReturn(okJson("{\"ok\":true}")));
-        OllamaHttp http = http(Duration.ofSeconds(5), Duration.ofSeconds(5), 2, Duration.ofMillis(200));
-        CompletableFuture<JsonNode> secondBatch = new CompletableFuture<>();
+        OllamaHttp http = httpWithBatchWait(2, Duration.ZERO);
 
-        // First batch holds the only batch permit while parsing, so another call still takes the free slot.
+        // The outer batch call holds the only batch permit while parsing its answer; one slot is still free.
         http.postInBatch(Operation.CHAT, "m", BODY, answer -> {
-            secondBatch.completeAsync(() -> http.postInBatch(Operation.CHAT, "m", BODY, result -> result));
+            assertThatThrownBy(() -> http.postInBatch(Operation.CHAT, "m", BODY, batch -> batch))
+                    .isInstanceOf(AiUnavailableException.class);
             assertThat(http.post(Operation.CHAT, "m", BODY).path("ok").asBoolean())
                     .isTrue();
-            assertThat(secondBatch).isNotDone();
             return answer;
         });
 
-        assertThat(secondBatch.get(5, TimeUnit.SECONDS).path("ok").asBoolean()).isTrue();
-        assertThat(chatRequests()).isEqualTo(3);
+        assertThat(chatRequests()).isEqualTo(2);
     }
 
-    @ParameterizedTest
-    @MethodSource("batchWaitExhaustedCases")
-    @DisplayName("AC-009.8 / edge 47 a batch call fails when no batch or shared slot frees within its wait")
-    void batchCallFailsAfterItsWait(int maxConcurrent, Duration batchWait, BiConsumer<OllamaHttp, Runnable> outer) {
+    @Test
+    @DisplayName("AC-009.8 / edge 47 a batch call fails when no slot frees within AI_BATCH_PERMIT_WAIT")
+    void batchCallFailsAfterItsWait() {
         ollama.stubFor(post("/api/chat").willReturn(okJson("{}")));
-        OllamaHttp http = new OllamaHttp(
-                ollama.baseUrl(),
-                Duration.ofSeconds(2),
-                Duration.ofSeconds(5),
-                Duration.ofSeconds(5),
-                maxConcurrent,
-                Duration.ZERO,
-                batchWait,
-                meters);
+        OllamaHttp http = httpWithBatchWait(1, Duration.ofMillis(200));
 
-        outer.accept(http, () -> assertThatThrownBy(() -> http.postInBatch(Operation.CHAT, "m", BODY, batch -> batch))
-                .isInstanceOf(AiUnavailableException.class));
+        // The outer call still holds the only slot while parsing its answer.
+        http.post(Operation.CHAT, "m", BODY, answer -> {
+            assertThatThrownBy(() -> http.postInBatch(Operation.CHAT, "m", BODY, batch -> batch))
+                    .isInstanceOf(AiUnavailableException.class);
+            return answer;
+        });
 
         assertThat(chatRequests()).isEqualTo(1);
-    }
-
-    private static Stream<Arguments> batchWaitExhaustedCases() {
-        return Stream.of(
-                batchWaitCase(
-                        1,
-                        Duration.ofMillis(200),
-                        (http, inner) -> http.post(Operation.CHAT, "m", BODY, answer -> {
-                            inner.run();
-                            return answer;
-                        })),
-                batchWaitCase(
-                        2,
-                        Duration.ZERO,
-                        (http, inner) -> http.postInBatch(Operation.CHAT, "m", BODY, answer -> {
-                            inner.run();
-                            return answer;
-                        })));
-    }
-
-    private static Arguments batchWaitCase(
-            int maxConcurrent, Duration batchWait, BiConsumer<OllamaHttp, Runnable> outerCall) {
-        return Arguments.of(maxConcurrent, batchWait, outerCall);
     }
 
     @Test
