@@ -2,6 +2,7 @@ package vn.tsolve.triage.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -24,6 +25,7 @@ import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -542,6 +544,32 @@ class IssueAssistServiceImplTest {
                 new ObjectMapper());
     }
 
+    @ParameterizedTest
+    @CsvSource({
+        "CONFIRMED, CONFIRM, false",
+        "CONFIRMED, DISMISS, false",
+        "DISMISSED, CONFIRM, false",
+        "DISMISSED, DISMISS, true",
+    })
+    void AC_009_7_refusesADecidedDuplicateExceptARepeatedDismissal(String decided, String decision, boolean passed) {
+        var row = actionRow(DUPLICATE);
+        when(row.getDuplicateDecision()).thenReturn(decided);
+        when(roles.isResolver(ACCOUNT, PROJECT)).thenReturn(true);
+        var service = service(email -> Set.of());
+        var request = new IssueAssistDecision(decision);
+
+        if (passed) {
+            service.decideDuplicate(ACTING_RESOLVER, KEY, request);
+            verify(actions).dismissDuplicate(KEY);
+        } else {
+            assertThatThrownBy(() -> service.decideDuplicate(ACTING_RESOLVER, KEY, request))
+                    .isInstanceOfSatisfying(
+                            vn.tsolve.common.exception.BusinessRuleException.class,
+                            refusal -> assertThat(refusal.getCode()).isEqualTo("MSG06"));
+            org.mockito.Mockito.verifyNoInteractions(actions);
+        }
+    }
+
     private SuggestionResultRecord summaryRow() {
         var row = mock(SuggestionResultRecord.class);
         when(row.getProjectId()).thenReturn(PROJECT);
@@ -572,13 +600,14 @@ class IssueAssistServiceImplTest {
         return row;
     }
 
-    private void actionRow(String duplicateKey) {
+    private SuggestionResultRecord actionRow(String duplicateKey) {
         SuggestionResultRecord row = mock(SuggestionResultRecord.class);
         when(row.getProjectId()).thenReturn(PROJECT);
         if (duplicateKey != null) {
             when(row.getDuplicateIssueKey()).thenReturn(duplicateKey);
         }
         when(repository.findByJiraIssueKey(KEY)).thenReturn(Optional.of(row));
+        return row;
     }
 
     private static TSolveUser caller(Role... roles) {

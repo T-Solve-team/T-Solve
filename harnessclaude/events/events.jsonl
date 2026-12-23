@@ -3867,3 +3867,6 @@
 {"ts":"2026-12-23T16:38:53.717Z","type":"spec-approved","module":"identity","specHash":"020a9030a67912b5c14ec7f5449722fc2eb0b8bf055bf6fbc52cd423b2f4abf3"}
 {"ts":"2026-12-23T16:39:28.339Z","type":"spec-approved","module":"platform","specHash":"e125d2a37e38d0121f69b0b9a7da2bfed3f889637d3362b1a04292010ae006eb"}
 {"ts":"2026-12-23T23:28:21.865Z","type":"spec-approved","module":"jira-app","specHash":"4eb4ff7d7ed33930f673727388746562f6a5661e9fb0051375288e145662bd6d"}
+{"ts":"2026-12-23T23:34:25.765Z","type":"spec-approved","module":"triage","specHash":"3e8a03bceef375086c3c4c6ab86f9f0eeab957494141845858e99df300d7f2cd"}
+{"ts":"2026-12-23T23:34:25.864Z","type":"module-status","module":"triage","from":"completed","to":"planned"}
+{"ts":"2026-12-23T23:34:25.960Z","type":"module-status","module":"triage","from":"planned","to":"implementing"}

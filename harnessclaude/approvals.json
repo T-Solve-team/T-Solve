@@ -1522,8 +1522,8 @@
     }
   },
   "triage": {
-    "specHash": "4e1325c1279b2c39e0245239a9c5836201c118d4f9beb1dae479b27f6168f338",
-    "approvedAt": "2026-12-17T17:08:38.990Z",
+    "specHash": "3e8a03bceef375086c3c4c6ab86f9f0eeab957494141845858e99df300d7f2cd",
+    "approvedAt": "2026-12-23T23:34:25.762Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a Project Manager opens , THE frontend SHALL show screen 10.1 with columns Issue, Sources, Suggested solution and Reporter's answer, ordered by newest result first.",
@@ -1597,7 +1597,7 @@
       "AC-009.4": "WHEN a user may see an issue and calls , THE backend SHALL return the fields of AC-009.2 plus the full suggested solution, the sources the user may see with their similarity, the number of restricted sources (T9), the Possible duplicate with its similarity, the wrong marks, and the timeline from the tracker (T8).",
       "AC-009.5": "IF the user may not see the issue, or it has no result, THEN THE backend SHALL return 404 (MSG04) without saying whether it exists.",
       "AC-009.6": "IF the caller has no session, THEN THE backend SHALL return 401 (MSG07); IF a filter is malformed, THEN 400 (MSG06 or MSG39 as AC-003.4); IF  names a Project the user may not see, THEN 403 (MSG08).",
-      "AC-009.7": "WHEN a Resolver of the Project confirms the Possible duplicate on the detail, THE backend SHALL ask the tracker to link the two issues as Duplicate (port ); WHEN they choose \"Not a duplicate\", THE backend SHALL ask the tracker to send the Automatic comment as for a Simple issue () when the Confidence reaches the threshold (Q21).",
+      "AC-009.7": "WHEN a Resolver of the Project confirms the Possible duplicate on the detail, THE backend SHALL ask the tracker to link the two issues as Duplicate (port ); WHEN they choose \"Not a duplicate\", THE backend SHALL ask the tracker to send the Automatic comment as for a Simple issue () when the Confidence reaches the threshold (Q21). IF somebody has already decided the Possible duplicate, THEN THE backend SHALL answer 409 (MSG06) and change nothing, except that a repeated \"Not a duplicate\" SHALL be passed on so a failed Automatic comment can be sent again.",
       "AC-009.8": "IF the duplicate action is asked by someone who is not a Resolver of the Project (T6), or the issue has no Possible duplicate, THEN THE backend SHALL refuse with 403 (MSG08) or 409 (MSG06) and ask the tracker nothing.",
       "AC-009.9": "WHEN the web app opens Issue Assist, THE frontend SHALL show the list with the filters Outcome, Classification, Project (the Projects the user may see) and Date, keep them in the URL, and render every text as plain text.",
       "AC-009.10": "WHEN the user opens an issue, THE frontend SHALL show its detail with the classification reason in words, the Confidence as a percentage, the sources, \"N restricted sources\" when N > 0, the duplicate warning with Confirm and Not a duplicate for a Resolver, the wrong marks, and the timeline oldest first.",
