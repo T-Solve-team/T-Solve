@@ -3,3 +3,16 @@ tsolve:
   worker:
     web-jobs-enabled: true
     enabled: false
+    # Suspend and sign-up emails are queued in the Jobs outbox; the worker sends them (AC-008.3).
+    outbox-enabled: true
+  # The web process runs the Workspace jobs; the Console must not run them a second time (KAN-600).
+  ticket:
+    preview-cleanup:
+      enabled: false
+  search:
+    embedding:
+      catch-up-enabled: false
+
+# Setting either name in the server's env file turns that job on here too; running twice does no harm.
+TSOLVE_SESSION_SWEEP_CRON: "-"
+CHATBOT_CONVERSATION_CLEANUP_CRON: "-"
