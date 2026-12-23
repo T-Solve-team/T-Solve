@@ -123,7 +123,8 @@ class GapPortsBootIT {
             Optional<String> unknownWikiPage =
                     scope.runIn(TwoTenantDatabases.ACME, () -> ports.wikiPage(UUID.randomUUID(), UUID.randomUUID()));
             assertThat(unknownWikiPage).isEmpty();
-            assertThat(ports.workspaceZone()).isEqualTo(ZoneId.of("Asia/Ho_Chi_Minh"));
+            assertThat(scope.runIn(TwoTenantDatabases.ACME, ports::workspaceZone))
+                    .isEqualTo(ZoneId.of("Asia/Ho_Chi_Minh"));
         }
 
         @Test
@@ -193,7 +194,8 @@ class GapPortsBootIT {
             Optional<String> unknownWikiPage =
                     scope.runIn(TwoTenantDatabases.ACME, () -> ports.wikiPage(UUID.randomUUID(), UUID.randomUUID()));
             assertThat(unknownWikiPage).isEmpty();
-            assertThat(ports.workspaceZone()).isEqualTo(ZoneId.of("Asia/Ho_Chi_Minh"));
+            assertThat(scope.runIn(TwoTenantDatabases.ACME, ports::workspaceZone))
+                    .isEqualTo(ZoneId.of("Asia/Ho_Chi_Minh"));
         }
     }
 }

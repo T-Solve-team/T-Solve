@@ -6415,7 +6415,7 @@ components:
         for others. projects = the Projects the user belongs to with their role in each. managedSpaces = the
         Spaces a Knowledge Manager manages. workspaceReady = false until the Admin has entered the company
         information (2.1 Workspace Setup).
-      required: [user, roles, department, departments, projects, managedSpaces, workspaceReady]
+      required: [user, roles, department, departments, projects, managedSpaces, workspaceReady, timeZone]
       properties:
         user:
           $ref: '#/components/schemas/UserSummary'
@@ -6441,6 +6441,9 @@ components:
             $ref: '#/components/schemas/SpaceRef'
         workspaceReady:
           type: boolean
+        timeZone:
+          type: string
+          description: "IANA time zone of the Workspace: its days start at midnight there."
     ProjectRef:
       type: object
       required: [projectId, name]

@@ -222,8 +222,8 @@
     }
   },
   "be-foundation": {
-    "specHash": "c11bedeba95e6a426a0f12561ab1f63abc0edc2042b62575dd47c3405aaad96c",
-    "approvedAt": "2026-11-24T13:44:27.422Z",
+    "specHash": "3e6235970cf2a75d60b11339ce0bdbf388227b379aaabd625fefae8739ee9591",
+    "approvedAt": "2026-12-23T15:56:21.754Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a request fails with a , THE backend SHALL answer 404 with content type",
@@ -258,6 +258,7 @@
       "AC-003.4": "WHILE a lookup has no implementation yet (its module is not built), THE backend SHALL answer  with",
       "AC-003.5": "IF nobody is signed in, THEN THE backend SHALL answer  with 401 and  .",
       "AC-003.6": "THE response of  SHALL match the  schema of",
+      "AC-003.7": "WHEN  is answered, THE backend SHALL set  to the IANA time zone of the Workspace's Working hours (workspace AC-018.1), or  WHILE no Working hours are provided; THE web app SHALL use it for \"today\" wherever the backend checks a date against the Workspace's days.",
       "AC-004.1": "THE backend SHALL list the audited actions as : , , ,",
       "AC-004.2": "WHEN a module calls  inside its transaction, THE backend SHALL store one audit",
       "AC-004.3": "IF  is called outside a transaction, THEN THE backend SHALL throw and store nothing.",

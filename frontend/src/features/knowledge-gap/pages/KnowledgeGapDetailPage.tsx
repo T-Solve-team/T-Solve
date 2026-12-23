@@ -208,6 +208,7 @@ function KnowledgeGapDetailContent({ gap }: { gap: KnowledgeGapDetail }) {
       {canManage && (
         <>
           <AssignKnowledgeGapModal
+            timeZone={session?.timeZone}
             gap={gap}
             isOpen={isAssignOpen}
             onClose={() => setAssignOpen(false)}
