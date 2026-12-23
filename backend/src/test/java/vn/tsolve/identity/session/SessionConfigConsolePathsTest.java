@@ -8,6 +8,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.Cookie;
 import java.net.URI;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -99,6 +100,24 @@ class SessionConfigConsolePathsTest {
 
         assertThat(paths.allows("GET", "/api/v1/console/workspaces")).isTrue();
         assertThat(paths.allows("POST", "/api/v1/console/workspaces")).isFalse();
+    }
+
+    @Test
+    void letsAnOperatorSessionActOnOneWorkspace_BUG_539_AC_008_1_AC_008_2_AC_009_2() {
+        ConsolePaths paths = new SessionConfig().consolePaths();
+        String workspace = "/api/v1/console/workspaces/9e7d6c5b-4a3f-4e2d-8c1b-0a9f8e7d6c5b";
+
+        for (String action : List.of("suspend", "reactivate", "invitation")) {
+            assertThat(paths.allows("POST", workspace + "/" + action))
+                    .as(action)
+                    .isTrue();
+            assertThat(paths.allows("GET", workspace + "/" + action)).as(action).isFalse();
+            assertThat(paths.allows("POST", "/api/v1/console/workspaces//" + action))
+                    .as(action)
+                    .isFalse();
+        }
+        assertThat(paths.allows("POST", workspace)).isFalse();
+        assertThat(paths.allows("POST", workspace + "/delete")).isFalse();
     }
 
     @Test
