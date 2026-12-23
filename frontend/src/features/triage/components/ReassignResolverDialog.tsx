@@ -34,6 +34,7 @@ export function ReassignResolverDialog({ projectId, isSubmitting, onSubmit, onCl
       form={form}
       okText="Reassign"
       isSubmitting={isSubmitting}
+      isOkDisabled={!members.isSuccess}
       onSubmit={(data: ReassignRequest) => {
         if (isSubmitting) return;
         onSubmit(data, {
