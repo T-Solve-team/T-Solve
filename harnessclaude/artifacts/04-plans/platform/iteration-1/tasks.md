@@ -74,7 +74,7 @@ Items of one wave run in parallel; "after" names the items that must be on `main
 
 ---
 
-## Task 1: Local data plane: PostgreSQL roles and databases, Redis, Garage
+## Task 1: Local data plane: PostgreSQL roles and databases, Redis, Garage — KAN-249
 
 **Story:** STORY-008, STORY-001
 **Feature:** local-data-plane
@@ -245,7 +245,7 @@ it still opens.
 
 ---
 
-## Task 2: CI for the backend and images on GHCR
+## Task 2: CI for the backend and images on GHCR — KAN-250
 
 **Story:** STORY-010
 **Feature:** ci-images
@@ -271,7 +271,7 @@ merge (Hiếu): mark frontend, backend, PR title and gitleaks as required checks
 
 ---
 
-## Task 3a: Registry schema, password cipher and `registryDataSource`
+## Task 3a: Registry schema, password cipher and `registryDataSource` — KAN-251
 
 **Story:** STORY-001
 **Feature:** registry-db
@@ -326,7 +326,7 @@ startup naming the variable once `REGISTRY_DB_URL` is set.
 
 ---
 
-## Task 3b: Registry database on the existing staging volume
+## Task 3b: Registry database on the existing staging volume — KAN-386
 
 **Story:** STORY-001
 **Feature:** registry-staging-script
@@ -367,7 +367,7 @@ because the idempotent `10-tsolve-dbs.sh` now also runs on an existing volume. T
 
 ---
 
-## Task 4: The Workspace catalog, bluefin adopted, and every lookup reading the catalog (split into 4a-1, 4a-2, 4b and 4c)
+## Task 4: The Workspace catalog, bluefin adopted, and every lookup reading the catalog (split into 4a-1, 4a-2, 4b and 4c) — KAN-252
 
 Planned in two steps on 24/11 (KAN-252; step-1 questions Q1 to Q9 answered by Hiếu: Q1 to Q7 with the recommended
 option, Q8 replaced, Q9 = A). Done as one task it would be about 17 production files and 40 tests, so it is four tasks.
@@ -435,7 +435,7 @@ not in the adopt script: until the adapter is live `AcceptAllWorkspaceEmailRegis
 
 ---
 
-## Task 4a-1: `WorkspaceCatalog` over the Registry: lookups, the Active list and the email rule
+## Task 4a-1: `WorkspaceCatalog` over the Registry: lookups, the Active list and the email rule — KAN-252
 
 **Story:** STORY-004
 **Feature:** workspace-catalog
@@ -462,13 +462,17 @@ config fetches the client by name). The catalog only reads `TenantContext` and n
 planning: no cache; `ObjectFileStorage.signedUrl` already reads the catalog through an `ObjectProvider`.
 **Not covered:** `claimEmail` with a null or blank email: not validated here; identity Task 14 precondition (PR #324 review Minor 4).
 **Edge rows:** #26 (race), #76 (`claimEmail` with nothing bound).
+**KAN-551 Task 6 extension (AC-004.17, AC-004.18):** In `WorkspaceCatalogIT`, seed a nonzero version and verify
+that the id, site name and cloud id lookups, `findActive()` and `findAll()` return the stored status and version
+together. Change both in one SQL update and verify the next read reflects the pair. Keep the exact component
+check and the checks for connection data below.
 **Tests (13 new, 2 updated):**
 - `WorkspaceCatalogIT` (`PostgresTestBase`; fixture rows written with plain JDBC; the context has no business
   `DataSource`; a `TenantContext` fixture fails the test if the catalog calls `runIn`), 13 tests: (1) `findById` returns
-  id, site name, status, Google domain, org id and Jira URL and cloud id, NULL columns map to empty, an unknown id is
+  id, site name, company name, status, Google domain, org id, Jira URL, cloud id and version, NULL columns map to empty, an unknown id is
   empty (AC-004.17); (2) `findBySiteName("BlueFin")` finds the row, an unknown name is empty (AC-004.17); (3)
   `findByCloudId` finds the row, an unknown or null cloud id is empty (AC-004.17); (4) no lookup returns connection
-  data: `WorkspaceSummary` components are exactly the seven contract fields and no result's `toString()` holds the row's
+  data: `WorkspaceSummary` components are exactly the nine contract fields and no result's `toString()` holds the row's
   db name, user or password markers (AC-004.18); (5) `findActive` holds only ACTIVE rows and is empty for an empty
   Registry (AC-004.29); (6) `findActive` follows a status change (set by SQL) on the next call, no cache (AC-004.29);
   (7) the catalog never binds a Workspace: after each lookup, `findActive` and `claimEmail`, `currentWorkspaceId()` is
@@ -503,7 +507,7 @@ changes until 4a-2.
 
 ---
 
-## Task 4a-2: Adopt bluefin: its Registry row, and its wiki files open again
+## Task 4a-2: Adopt bluefin: its Registry row, and its wiki files open again — KAN-252
 
 **Story:** STORY-001
 **Feature:** registry-adopt-bluefin
@@ -557,7 +561,7 @@ row exists and a wiki file opens.
 
 ---
 
-## Task 4b: Sign-in, Jira App and `/me` read the catalog; the Workspace stand-ins go
+## Task 4b: Sign-in, Jira App and `/me` read the catalog; the Workspace stand-ins go — KAN-252
 
 **Story:** STORY-004
 **Feature:** catalog-lookups
@@ -641,7 +645,7 @@ smoke above passes after the deploy.
 
 ---
 
-## Task 4c: The worker reads the catalog; `worker-mock` goes
+## Task 4c: The worker reads the catalog; `worker-mock` goes — KAN-252
 
 **Story:** STORY-004
 **Feature:** catalog-worker-tenant
@@ -708,7 +712,7 @@ staging smoke above passes after the deploy.
 
 ---
 
-## Task 5: Tenant changelog: `tenant_identity`, the row guard and the convention guard test
+## Task 5: Tenant changelog: `tenant_identity`, the row guard and the convention guard test — KAN-253
 
 **Story:** STORY-001, STORY-003
 **Feature:** row-guard
@@ -760,7 +764,7 @@ bluefin on staging in wave 4, after routing (Task 6-2).
 
 ---
 
-## Task 6a-1: One Workspace holder: `ThreadLocalTenantContext` for requests, Jira App calls and jobs (no routing)
+## Task 6a-1: One Workspace holder: `ThreadLocalTenantContext` for requests, Jira App calls and jobs (no routing) — KAN-384
 
 **Story:** STORY-002
 **Feature:** one-tenant-holder
@@ -842,7 +846,7 @@ wiki upload, a tracker suggestion job).
 
 ---
 
-## Task 6a-2: Remove the Workspace fallbacks: stub context, outbox Workspace, tracker dev id
+## Task 6a-2: Remove the Workspace fallbacks: stub context, outbox Workspace, tracker dev id — KAN-385
 
 **Story:** STORY-002
 **Feature:** no-workspace-fallbacks
@@ -902,7 +906,7 @@ staging smoke on bluefin passes (sign-in, a review email queued, a tracker sugge
 
 ---
 
-## Task 6-1: Bind the background database work to a Workspace
+## Task 6-1: Bind the background database work to a Workspace — KAN-461
 
 **Story:** STORY-002
 **Feature:** background-work-bound
@@ -958,7 +962,7 @@ and the PR is merged and deployed on staging (Task 6-2 deploys only after this).
 
 ---
 
-## Task 6-2: Tenant routing: one pool per Workspace, the tenant setting
+## Task 6-2: Tenant routing: one pool per Workspace, the tenant setting — KAN-254
 
 **Story:** STORY-002, STORY-001
 **Feature:** tenant-routing
@@ -1072,7 +1076,7 @@ bluefin signs in and works as before.
 
 ---
 
-## Task 11a: Startup migrator: every Workspace database migrated at web startup
+## Task 11a: Startup migrator: every Workspace database migrated at web startup — KAN-475
 
 **Story:** STORY-008, STORY-001
 **Feature:** startup-migrator
@@ -1118,7 +1122,7 @@ a superuser.
 
 ---
 
-## Task 7a: Provisioning service: create a Workspace in one all-or-nothing saga
+## Task 7a: Provisioning service: create a Workspace in one all-or-nothing saga — KAN-255
 
 **Story:** STORY-013, STORY-001, STORY-004
 **Feature:** provisioning-core
@@ -1178,7 +1182,7 @@ and `seed` calls the service (AC-013.20, AC-004.28).
 
 ---
 
-## Task 7b: Provisioning rules: the refusals of `create`, with the field the Console needs
+## Task 7b: Provisioning rules: the refusals of `create`, with the field the Console needs — KAN-255
 
 **Story:** STORY-013
 **Feature:** provisioning-rules
@@ -1216,7 +1220,7 @@ another Workspace in another case → `MSG138` (AC_013_25), two Workspaces with 
 
 ---
 
-## Task 7c: New ownership on a fresh volume and in local development
+## Task 7c: New ownership on a fresh volume and in local development — KAN-255
 
 **Story:** STORY-001
 **Feature:** new-server-ownership
@@ -1255,7 +1259,7 @@ the datasource user is the owner; without it the datasource user is `DB_USER` an
 
 ---
 
-## Task 7d: New server: the first migration, `tenant_identity` and then the Registry row
+## Task 7d: New server: the first migration, `tenant_identity` and then the Registry row — KAN-255
 
 **Story:** STORY-001
 **Feature:** new-server-bootstrap
@@ -1292,7 +1296,7 @@ fresh database → bootstrap and Registry row (BUG-465); rerun → "already adop
 
 ---
 
-## Task 8a: Invitation job queue: `InvitationJobQueue` on the worker's web job queue
+## Task 8a: Invitation job queue: `InvitationJobQueue` on the worker's web job queue — KAN-256
 
 **Story:** STORY-013, STORY-001
 **Feature:** invitation-job-queue
@@ -1356,7 +1360,7 @@ the Workspace is undone).
 
 ---
 
-## Task 8b: The real first-Admin invitation email: subject, body and the worker's email outbox
+## Task 8b: The real first-Admin invitation email: subject, body and the worker's email outbox — KAN-256
 
 **Story:** STORY-013
 **Feature:** invitation-email
@@ -1446,7 +1450,7 @@ port, both before any code (spec edits are not part of this plan change). `worke
 
 ---
 
-## Task 9: Ops script: create, suspend and reactivate a Workspace by hand (split into 9a and 9b)
+## Task 9: Ops script: create, suspend and reactivate a Workspace by hand (split into 9a and 9b) — KAN-257
 
 Planned in two steps on 16/12 (KAN-257; plan check `prompts/handoffs/KAN-257-task-9-plan-check.md`, blocking gaps B1 to B4
 closed below; decisions by Hiếu, 16/12). One branch `feat/KAN-257-platform-ops-script` and one PR, two task steps, each one
@@ -1457,7 +1461,7 @@ the vertical slice is demonstrable only when 9b has landed. A dependency line of
 
 **Story:** STORY-013
 
-## Task 9a: Ops runner in Java: wiring, suspend and reactivate, events, `OpsRunner`
+## Task 9a: Ops runner in Java: wiring, suspend and reactivate, events, `OpsRunner` — KAN-257
 
 **Story:** STORY-013
 **Feature:** ops-runner
@@ -1540,7 +1544,7 @@ already on main, and `OpsRunnerIT` uses a test double either way, so KAN-247 is 
 **Done when:** `OpsRunnerIT` and `WorkspaceSuspendIT` pass and the host walkthrough above shows the address, the database
 and the Registry row.
 
-## Task 9b: Ops script: `workspace.sh`, the compose `ops` services and the runbook
+## Task 9b: Ops script: `workspace.sh`, the compose `ops` services and the runbook — KAN-257
 
 **Story:** STORY-013
 **Feature:** ops-script
@@ -1603,7 +1607,7 @@ with the three secrets set, and `ops-script-static.test.sh` and the four checks 
 
 ---
 
-## Task 10: Tenant Resolver of the web app and the isolation test (split into 10a and 10b)
+## Task 10: Tenant Resolver of the web app and the isolation test (split into 10a and 10b) — KAN-258
 
 Planned in two steps on 25/11 (KAN-258; step-1 questions Q1 to Q10 answered by Hiếu, all with the recommended option).
 Two PRs (Q1), each one QA card and one developer card: **10a** the resolver, on KAN-258 and branch
@@ -1616,7 +1620,7 @@ names 10b.
 of `TSOLVE_SITE_ORIGIN_TEMPLATE` (Q4). No `PlatformProperties`, no `TSOLVE_BASE_DOMAIN` and no `TSOLVE_ENVIRONMENT` in
 this task.
 
-## Task 10a: Tenant Resolver of the web app
+## Task 10a: Tenant Resolver of the web app — KAN-258
 
 **Story:** STORY-002, STORY-005
 **Feature:** web-tenant-resolver
@@ -1710,7 +1714,7 @@ task owns the resolver's answer). Medium: #22 (logs hold host and code only), #9
 **Done when:** the 12 tests and the existing ones pass (full suite on CI), `generate:api` leaves no diff, and the staging
 checks of item 4 pass.
 
-## Task 10b: Tenant isolation through the web resolver
+## Task 10b: Tenant isolation through the web resolver — KAN-460
 
 **Story:** STORY-002
 **Feature:** web-tenant-isolation
@@ -1739,7 +1743,7 @@ If Task 6-2 brings a two-Workspace test fixture, this test reuses it.
 
 ---
 
-## Task 11: Local stack: the whole application behind Caddy on `*.localhost`
+## Task 11: Local stack: the whole application behind Caddy on `*.localhost` — KAN-259
 
 **Story:** STORY-008, STORY-009
 **Feature:** local-compose
@@ -1771,7 +1775,7 @@ Ollama; Edge #43 and #45; `.env.example` has no value).
 
 ---
 
-## Task 12: Demo seed: the two Workspaces, created through provisioning
+## Task 12: Demo seed: the two Workspaces, created through provisioning — KAN-260
 
 **Story:** STORY-012
 **Feature:** demo-seed-workspaces
@@ -1800,7 +1804,7 @@ skips and says so (AC-012.5); a provisioning failure names the Workspace (AC-012
 
 ---
 
-## Task 13: Application VPS and the staging stack
+## Task 13: Application VPS and the staging stack — KAN-261
 
 **Story:** STORY-010, STORY-008
 **Feature:** staging-servers
@@ -1836,7 +1840,7 @@ process does not start healthy with Redis stopped).
 
 ---
 
-## Task 14: Main Caddy: Cloudflare DNS, wildcard certificates, routing and edge limits
+## Task 14: Main Caddy: Cloudflare DNS, wildcard certificates, routing and edge limits — KAN-262
 
 **Story:** STORY-009, STORY-014
 **Feature:** edge-caddy
@@ -1869,7 +1873,7 @@ a file between the two limits passes the edge, a failing check if `EDGE_MAX_BODY
 
 ---
 
-## Task 15: Deploy staging on every merge, with migrations, seed and the smoke test
+## Task 15: Deploy staging on every merge, with migrations, seed and the smoke test — KAN-263
 
 **Story:** STORY-010
 **Feature:** staging-cd
@@ -1900,7 +1904,7 @@ no trigger from pull requests (Edge #49).
 
 ---
 
-## Task 16: File storage per Workspace in object storage, with signed URLs
+## Task 16: File storage per Workspace in object storage, with signed URLs — KAN-264
 
 **Story:** STORY-007
 **Feature:** file-storage
@@ -1932,7 +1936,7 @@ Edge #36).
 
 ---
 
-## Task 17: Signed-URL route on a Workspace site
+## Task 17: Signed-URL route on a Workspace site — KAN-265
 
 **Story:** STORY-009, STORY-007
 **Feature:** signed-url-route
@@ -1968,7 +1972,7 @@ design R11); PUT/POST/DELETE 405; an altered signature and an unsigned request r
 
 ---
 
-## Task 18: Link a Jira site to a Workspace
+## Task 18: Link a Jira site to a Workspace — KAN-266
 
 **Story:** STORY-004
 **Feature:** jira-site-link
@@ -1994,7 +1998,7 @@ AC-004.22; second link refused, Edge #27); `WorkspaceCatalogIT` (race, Edge #24;
 
 ---
 
-## Task 19: Verify the Forge Invocation Token (the verifier)
+## Task 19: Verify the Forge Invocation Token (the verifier) — KAN-267
 
 **Story:** STORY-005
 **Feature:** forge-token
@@ -2023,7 +2027,7 @@ unreachable, unknown key id). Medium: #22 (logs hold no token).
 
 ---
 
-## Task 20: Forge security chain on `api.`: the filter, the call context, the 404s
+## Task 20: Forge security chain on `api.`: the filter, the call context, the 404s — KAN-268
 
 **Story:** STORY-005
 **Feature:** forge-security-chain
@@ -2054,7 +2058,7 @@ so this task keeps only the shared path-list constant.
 
 ---
 
-## Task 21: Tenant Resolver of the Jira App and the lifecycle endpoint
+## Task 21: Tenant Resolver of the Jira App and the lifecycle endpoint — KAN-269
 
 **Story:** STORY-006
 **Feature:** jira-tenant-resolver
@@ -2083,7 +2087,7 @@ AC-006.12, AC-006.15, AC-006.16); `TenantIsolationIT` Jira App case (AC-006.14, 
 
 ---
 
-## Task 22: AI VPS with Ollama behind WireGuard
+## Task 22: AI VPS with Ollama behind WireGuard — KAN-270
 
 **Story:** STORY-011
 **Feature:** ai-vps
@@ -2112,7 +2116,7 @@ The chat-model pull and the completion check wait for KAN-140; the `bge-m3` part
 
 ---
 
-## Task 23: Cross-module tenant-isolation IT
+## Task 23: Cross-module tenant-isolation IT — KAN-186
 
 **Story:** STORY-015
 **Feature:** cross-module-isolation
@@ -2135,7 +2139,7 @@ data in `tenant_a` and `tenant_b`; AI clients mocked; row counts in `tenant_b` b
 
 ---
 
-## Task 24: Playwright E2E smoke on the local stack
+## Task 24: Playwright E2E smoke on the local stack — KAN-186
 
 **Story:** STORY-015
 **Feature:** e2e-smoke

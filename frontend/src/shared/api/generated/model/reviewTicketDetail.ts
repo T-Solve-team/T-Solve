@@ -50,6 +50,11 @@ export interface ReviewTicketDetail {
   /** @nullable */
   lastReviewComment: string | null;
   /**
+   * Full name (else email) of the Project Manager whose newest Reject or Request Changes gave lastReviewComment; null when lastReviewComment is null (ticket-repository AC-013.18).
+   * @nullable
+   */
+  lastReviewerName?: string | null;
+  /**
    * Number of recorded uses of this Ticket, including automatic uses (STORY-014, AC-014.5).
    * @minimum 0
    */

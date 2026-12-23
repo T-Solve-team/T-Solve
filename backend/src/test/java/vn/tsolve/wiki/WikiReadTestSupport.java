@@ -115,6 +115,33 @@ abstract class WikiReadTestSupport {
         jdbc.update("INSERT INTO space_manager(space_id, user_id, assigned_at) VALUES (?, ?, now())", space, user);
     }
 
+    /** Links {@code space} to a Confluence space, which makes it read-only (AC-009.12). */
+    protected void link() {
+        jdbc.update("""
+                INSERT INTO wiki_confluence_link(space_id, space_key, account_email, api_token_encrypted, linked_by,
+                    linked_at, created_at, updated_at)
+                VALUES (?, 'SUP', 'bot@acme.test', 'v1:secret', ?, now(), now(), now())
+                """, space, user);
+    }
+
+    /** Turns an uploaded row into a synchronised Confluence page written by "Page Author". */
+    protected void confluence(UUID documentId) {
+        jdbc.update("""
+                UPDATE wiki_document SET source = 'CONFLUENCE', source_page_id = CAST(wiki_document_id AS text),
+                    source_url = 'https://acme.atlassian.net/wiki/pages/1', source_author = 'Page Author',
+                    owner_id = NULL, file_key = NULL, file_name = NULL, file_size = NULL, content_type = NULL
+                WHERE wiki_document_id = ?
+                """, documentId);
+    }
+
+    protected static void assertReadOnly(org.assertj.core.api.ThrowableAssert.ThrowingCallable action) {
+        org.assertj.core.api.Assertions.assertThatThrownBy(action)
+                .isInstanceOfSatisfying(
+                        vn.tsolve.common.exception.BusinessRuleException.class,
+                        error -> org.assertj.core.api.Assertions.assertThat(error.getCode())
+                                .isEqualTo("MSG06"));
+    }
+
     protected void chunk(UUID id, int position, float x, float y) {
         jdbc.update("""
                 INSERT INTO wiki_chunk(wiki_document_id, position, text, embedding, model, created_at)

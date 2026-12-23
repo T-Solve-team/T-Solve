@@ -1,0 +1,541 @@
+/*
+ * Base-domain "Service manual" style (platform-console decision C17, 04-plans/platform-console/landing-design.md).
+ * Only the landing page and the sign-up steps on the bare base domain use it; the Workspace app and the Console
+ * keep the app theme. The values are set once here, as custom properties on .root.
+ */
+@font-face {
+  font-family: 'Archivo';
+  font-style: normal;
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+  src: url('./fonts/archivo-wdth-latin.woff2') format('woff2');
+}
+
+.root {
+  --bd-paper: #ffffff;
+  --bd-plate: #f4f6fd;
+  --bd-ink: #0e1630;
+  --bd-ink-2: #3c4566;
+  --bd-ink-3: #5d6585;
+  --bd-rule: #c9cfe3;
+  --bd-rule-soft: #e4e8f4;
+  --bd-blue: #5577ff;
+  --bd-blue-deep: #2f4fe0;
+  --bd-blue-ink: #1f37b0;
+  --bd-blue-wash: #eef1ff;
+  --bd-caution: #f2c230;
+  --bd-caution-wash: #fff6d6;
+  --bd-caution-ink: #5c4300;
+  --bd-danger: #c4282d;
+  --bd-ok: #1f7a4a;
+  --bd-placeholder: #646b87;
+  --bd-head: 'Archivo', 'Arial Narrow', sans-serif;
+  --bd-body: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --bd-gutter: clamp(20px, 4vw, 56px);
+  --bd-ease: cubic-bezier(0.16, 1, 0.3, 1);
+
+  min-height: 100vh;
+  background: var(--bd-paper);
+  color: var(--bd-ink);
+  font: 400 17px/1.6 var(--bd-body);
+  caret-color: var(--bd-blue);
+  -webkit-font-smoothing: antialiased;
+}
+
+.root ::selection {
+  background: var(--bd-blue);
+  color: var(--bd-paper);
+}
+
+.root a {
+  color: var(--bd-blue-deep);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.root :focus-visible {
+  outline: 2px solid var(--bd-blue);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+.head {
+  font-family: var(--bd-head);
+  font-stretch: 72%;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 0.98;
+  margin: 0;
+  color: var(--bd-ink);
+  text-wrap: balance;
+}
+
+/* Running header */
+.runhead {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: color-mix(in srgb, var(--bd-paper) 94%, transparent);
+  backdrop-filter: saturate(140%) blur(8px);
+  border-bottom: 1.5px solid var(--bd-ink);
+}
+
+.runheadIn {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 24px;
+  padding: 14px var(--bd-gutter);
+}
+
+.mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+}
+
+.root .mark {
+  color: var(--bd-ink);
+}
+
+.markName {
+  font: 800 24px/1 var(--bd-head);
+  font-stretch: 78%;
+}
+
+.markTile {
+  fill: var(--bd-blue);
+}
+
+.markStroke {
+  stroke: var(--bd-paper);
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.runTitle {
+  margin: 0;
+  font: 600 12px/1.2 var(--bd-body);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--bd-ink-3);
+  border-left: 1px solid var(--bd-rule);
+  padding-left: 18px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.runTitle strong {
+  font-weight: 600;
+  color: var(--bd-ink);
+}
+
+.runNav {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+}
+
+.root .navLink {
+  color: var(--bd-ink-2);
+  text-decoration: none;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.root .navLink:hover {
+  color: var(--bd-blue-deep);
+}
+
+/* Actions and fields */
+.btn {
+  appearance: none;
+  border: 1.5px solid var(--bd-blue-deep);
+  background: var(--bd-blue-deep);
+  font: 600 16px/1 var(--bd-body);
+  padding: 15px 20px;
+  border-radius: 4px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    background 0.2s var(--bd-ease),
+    border-color 0.2s var(--bd-ease);
+}
+
+.root .btn {
+  color: var(--bd-paper);
+}
+
+.root .btn:hover {
+  background: var(--bd-blue-ink);
+  border-color: var(--bd-blue-ink);
+  color: var(--bd-paper);
+}
+
+.btnSm {
+  padding: 10px 14px;
+  font-size: 14px;
+}
+
+.label {
+  font: 600 12px/1 var(--bd-body);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--bd-ink-2);
+}
+
+.input {
+  width: 100%;
+  min-width: 0;
+  font: 500 17px/1.2 var(--bd-body);
+  color: var(--bd-ink);
+  background: var(--bd-paper);
+  border: 1.5px solid var(--bd-ink);
+  border-radius: 4px;
+  padding: 14px;
+  transition:
+    box-shadow 0.2s var(--bd-ease),
+    border-color 0.2s var(--bd-ease);
+}
+
+.input::placeholder {
+  color: var(--bd-placeholder);
+}
+
+.input:hover {
+  border-color: var(--bd-blue-deep);
+}
+
+.input:focus {
+  outline: none;
+  border-color: var(--bd-blue);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--bd-blue) 22%, transparent);
+}
+
+.input[aria-invalid='true'] {
+  border-color: var(--bd-danger);
+}
+
+.hint {
+  margin: 0;
+  font-size: 14px;
+  color: var(--bd-ink-3);
+  line-height: 1.45;
+}
+
+.err {
+  margin: 0;
+  font-size: 14px;
+  color: var(--bd-danger);
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.tag {
+  display: inline-block;
+  font: 600 11.5px/1 var(--bd-body);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  border: 1.5px solid currentColor;
+  padding: 4px 6px;
+  border-radius: 2px;
+  color: var(--bd-blue-deep);
+}
+
+/* Notes and cautions */
+.box {
+  border: 1.5px solid var(--bd-ink);
+  padding: 16px 18px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 14px;
+  align-items: start;
+  background: var(--bd-paper);
+}
+
+.box p {
+  margin: 0;
+  font-size: 15.5px;
+  line-height: 1.5;
+  color: var(--bd-ink-2);
+}
+
+.box strong {
+  color: var(--bd-ink);
+  font-weight: 600;
+}
+
+.boxTag {
+  font: 800 13px/1 var(--bd-head);
+  font-stretch: 85%;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 6px 8px;
+  border: 1.5px solid var(--bd-ink);
+}
+
+.caution {
+  background: var(--bd-caution-wash);
+}
+
+.caution .boxTag {
+  background: var(--bd-caution);
+  color: var(--bd-ink);
+}
+
+.note .boxTag {
+  background: var(--bd-blue-wash);
+  color: var(--bd-blue-deep);
+  border-color: var(--bd-blue-deep);
+}
+
+/* Figures and their drawing vocabulary */
+.fig {
+  margin: 0;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.fig svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.caption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: baseline;
+  font-size: 14px;
+  color: var(--bd-ink-3);
+  margin-top: 12px;
+  border-top: 1px solid var(--bd-rule);
+  padding-top: 10px;
+}
+
+.demo {
+  margin-left: auto;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.plate {
+  background: var(--bd-plate);
+  border: 1.5px solid var(--bd-ink);
+  padding: clamp(16px, 2vw, 28px);
+}
+
+.ln {
+  fill: none;
+  stroke: var(--bd-ink);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.lnThin {
+  fill: none;
+  stroke: var(--bd-ink);
+  stroke-width: 1;
+  stroke-linecap: round;
+}
+
+.lnSoft {
+  fill: none;
+  stroke: var(--bd-ink-3);
+  stroke-width: 1;
+}
+
+.lnDash {
+  fill: none;
+  stroke: var(--bd-ink-3);
+  stroke-width: 1;
+  stroke-dasharray: 4 5;
+}
+
+.leader {
+  fill: none;
+  stroke: var(--bd-blue-deep);
+  stroke-width: 1.25;
+}
+
+.face {
+  fill: var(--bd-paper);
+  stroke: var(--bd-ink);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.faceTint {
+  fill: var(--bd-blue-wash);
+  stroke: var(--bd-ink);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.faceInk {
+  fill: var(--bd-ink);
+}
+
+.faceCaution {
+  fill: var(--bd-caution-wash);
+  stroke: var(--bd-ink);
+  stroke-width: 2;
+}
+
+.blueFill {
+  fill: var(--bd-blue);
+}
+
+.hatchLine {
+  stroke: var(--bd-ink);
+}
+
+.hatchBlue {
+  stroke: var(--bd-blue);
+}
+
+.side {
+  stroke: var(--bd-ink);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.tick {
+  fill: none;
+  stroke: var(--bd-blue);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+.stamp {
+  fill: none;
+  stroke: var(--bd-blue-deep);
+  stroke-width: 2.4;
+}
+
+.stampInner {
+  fill: none;
+  stroke: var(--bd-blue-deep);
+  stroke-width: 0.9;
+}
+
+.stampText {
+  fill: var(--bd-blue-deep);
+  font: 800 16px var(--bd-head);
+  font-stretch: 80%;
+  letter-spacing: 0.08em;
+}
+
+.stampTextInk {
+  fill: var(--bd-ink);
+  font: 800 15px var(--bd-head);
+  font-stretch: 80%;
+  letter-spacing: 0.06em;
+}
+
+.dot {
+  fill: var(--bd-blue-deep);
+}
+
+.calloutNo {
+  fill: var(--bd-paper);
+  font: 800 13px var(--bd-head);
+  font-stretch: 85%;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+.calloutTitle {
+  fill: var(--bd-ink);
+  font: 600 14px var(--bd-body);
+}
+
+.calloutSub {
+  fill: var(--bd-ink-3);
+  font: 400 13px var(--bd-body);
+}
+
+.svgText {
+  fill: var(--bd-ink);
+  font: 600 12.5px var(--bd-body);
+}
+
+.svgTextInverse {
+  fill: var(--bd-paper);
+  font: 600 12.5px var(--bd-body);
+}
+
+.svgSmall {
+  fill: var(--bd-ink-3);
+  font: 400 12.5px var(--bd-body);
+}
+
+.svgHead {
+  fill: var(--bd-ink);
+  font: 800 15px var(--bd-head);
+  font-stretch: 78%;
+}
+
+.scroller {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.scrollHint {
+  display: none;
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--bd-ink-3);
+}
+
+@media (max-width: 700px) {
+  .wide svg {
+    min-width: 600px;
+  }
+
+  .wide .scrollHint {
+    display: block;
+  }
+}
+
+@media (max-width: 1080px) {
+  .runTitle {
+    display: none;
+  }
+
+  .runheadIn {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .runNav {
+    justify-self: end;
+  }
+}
+
+@media (max-width: 900px) {
+  .navLink {
+    display: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .markName {
+    font-size: 22px;
+  }
+}

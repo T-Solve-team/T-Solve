@@ -44,8 +44,9 @@ Two faces, one backend package `vn.tsolve.console`, both bound to **no Workspace
 2. Outside any transaction: `WorkspaceProvisioning.create(...)` — platform's saga with its own undo (AC-013.6).
 3. `settle`: one transaction, PROVISIONING → APPROVED (+ workspace id) or → PENDING_APPROVAL, and the Operator Audit
    entry in the same transaction (AC-010.1).
-4. `ProvisioningTimeoutJob` (every minute): PROVISIONING older than the timeout → reconcile against the catalog
-   (AC-004.7).
+4. `ProvisioningTimeoutJob` (every minute): PROVISIONING older than the timeout → reconcile against the catalog:
+   Workspace with first Admin recorded → APPROVED; without one → stays PROVISIONING, ERROR log; none →
+   PENDING_APPROVAL (AC-004.7).
 
 Reject, suspend and reactivate are single transactions with the same optimistic version check.
 
@@ -154,7 +155,7 @@ Risk review (inline, 06/12): module touches a public unauthenticated API, person
 | # | Story | Dimension | Scenario | Severity | Expected behavior | Test task |
 |---|-------|-----------|----------|----------|-------------------|-----------|
 | E1 | 004 | Concurrency | Two Operators approve the same Sign-up at once | Critical | One claim wins, the other 409, one `create` call | 13 |
-| E2 | 004 | Failure | App crashes after `create` succeeded, before settle | Critical | Timeout job finds the Workspace, marks APPROVED (AC-004.7) | 13 |
+| E2 | 004 | Failure | App crashes after `create` succeeded, before settle | Critical | Timeout job finds the Workspace with its first Admin, marks APPROVED (AC-004.7) | 13, 18 |
 | E3 | 002 | Concurrency | Two submits of the same site name at once | Critical | Partial unique index lets one in, the other 409 `MSG125` | 10 |
 | E4 | 001 | Security | Brute force of a 6-digit code | Critical | Locked after 5 wrong tries; constant-time compare | 9 |
 | E5 | 001 | Security | Account enumeration via code request | High | Identical 202 for every domain (AC-001.2) | 9 |
@@ -170,6 +171,8 @@ Risk review (inline, 06/12): module touches a public unauthenticated API, person
 | E16 | 011 | Security | Workspace session or anonymous call to `/api/v1/console/**` | Critical | 401/403, endpoint not run | 1 |
 | E17 | 011 | Host | `/api/v1/signups/**` called on a Workspace site or `admin.` | High | Not served (404) | 1 |
 | E18 | 007 | Scale | 200 Workspaces, users count per refresh | Medium | 60 s cache; one Prometheus query per column | 4 |
+| E19 | 004 | Failure | Process dies, or the creation is still running, after the catalog row is written and before the first Admin is recorded | Critical | Sign-up stays PROVISIONING, ERROR with ids each run; never APPROVED (AC-004.7) | 18 |
+| E20 | 004 | Timing | `create` succeeds after the check restored the Sign-up and it was decided again | High | Sign-up unchanged, ERROR with Sign-up and Workspace id, 409; if the check itself approved it with that Workspace, 200 (AC-004.10) | 18 |
 
 ## Decided in planning (builder check, 06/12)
 - Verification token sent as header `X-Signup-Token`; kept in `sessionStorage`, never a cookie.
@@ -200,3 +203,27 @@ Risk review (inline, 06/12): module touches a public unauthenticated API, person
   own site is refused 403 even before identity's Console list. The list (identity `SessionConfig.consolePaths`) gains
   each Console path as its endpoint lands.
 - **OpenAPI per task:** each task adds its own endpoints to the contract; bodies of later tasks are not guessed now.
+
+## Decided in implementation (KAN-586, Task 9, 19/12)
+- **Verification token (AC-001.6, AC-001.11, E14):** `base64url(HMAC-SHA256(SIGNUP_TOKEN_SECRET, attemptId + ":" +
+  verifiedUntil))`, so the link device and the polling device get the same token while the row stores only its
+  SHA-256 hash (`verification_token_hash`, NFR 4). `SIGNUP_TOKEN_SECRET` is a required secret (no default in
+  production; tests set one). Task 10 checks a presented token by hashing it and finding the row; its submit consumes it.
+- **Outbox:** this task adds `EmailOutboxService.queuePlatform` (worker AC-004.13); the code email uses a plain
+  stand-in English template, which Task 11 replaces.
+- **Defaults:** unknown attempt id on `GET /attempts/<id>` answers 200 `{verified:false}`; a correct code on a domain
+  with an existing Workspace consumes the code and issues no token; the cleanup job runs hourly.
+
+## Decided for KAN-601 (Q14–Q17, Hiếu 22/12)
+- **First Admin recorded** = `tenant_workspace.first_admin_account_id` is set. `reconcile` reads it through
+  `WorkspaceActionRepository.find(workspaceId)`; no change to `platform`'s `WorkspaceCatalog` port.
+- **No new state for an unfinished Workspace:** the row stays PROVISIONING, so every run logs it again until
+  operations clean up (remove the Workspace, and the next run restores the Sign-up).
+- **502 body of a field refusal (AC-004.6):** `params.step` and `params.taken` as before, plus `params.field` and
+  either `params.code` (`MSG125`, `MSG126`, `MSG138`, `MSG139`, `MSG155`) or `params.rule` (the refusal's sentence,
+  which never holds the refused value). Reserved and invalid site names carry no code in `platform`, so the Console
+  backend picks `MSG139` / `MSG126` with `SiteNameRule`.
+- **`MSG155` text** (SRS System Messages, not yet in the web catalog): "This email cannot be added because it is
+  already used in another T-Solve workspace."
+- **Go-live gate:** Task 18 is merged before the `console` service goes live on staging.
+

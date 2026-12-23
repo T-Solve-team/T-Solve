@@ -20,6 +20,7 @@ import type {
   SuggestionAccuracy,
   SuggestionResultDetail,
   SuggestionResultPage,
+  SuggestionResultProject,
   WrongMarkRequest,
 } from '../model';
 
@@ -55,6 +56,12 @@ export const getGetSuggestionResultsResponseMock = (
   },
   ...overrideResponse,
 });
+
+export const getGetSuggestionResultProjectsResponseMock = (): SuggestionResultProject[] =>
+  Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
+    projectId: faker.string.uuid(),
+    key: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  }));
 
 export const getGetSuggestionResultResponseMock = (
   overrideResponse: Partial<Extract<SuggestionResultDetail, object>> = {},
@@ -299,6 +306,30 @@ export const getGetSuggestionResultsMockHandler = (
   );
 };
 
+export const getGetSuggestionResultProjectsMockHandler = (
+  overrideResponse?:
+    | SuggestionResultProject[]
+    | ((
+        info: Parameters<HttpResponseResolver>[0],
+      ) => Promise<SuggestionResultProject[]> | SuggestionResultProject[]),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    '*/api/v1/suggestion-results/projects',
+    async (info: Parameters<HttpResponseResolver>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === 'function'
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetSuggestionResultProjectsResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getGetSuggestionResultMockHandler = (
   overrideResponse?:
     | SuggestionResultDetail
@@ -438,6 +469,7 @@ export const getMarkSuggestionWrongMockHandler = (
 };
 export const getTriageMock = () => [
   getGetSuggestionResultsMockHandler(),
+  getGetSuggestionResultProjectsMockHandler(),
   getGetSuggestionResultMockHandler(),
   getGetSuggestionAccuracyMockHandler(),
   getListIssueAssistMockHandler(),

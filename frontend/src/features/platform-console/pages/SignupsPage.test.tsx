@@ -151,6 +151,72 @@ describe('SignupsPage', () => {
     );
   });
 
+  it('AC-004.5 AC-004.6 sends the refreshed version on retry and on the offered Reject (BUG-541)', async () => {
+    const content = seedSignups().slice(0, 2);
+    const approvals: unknown[] = [];
+    let rejection: unknown;
+    server.use(
+      http.get('*/api/v1/console/signups', () =>
+        HttpResponse.json<SignupReviewPage>({
+          content,
+          page: { number: 0, size: 20, totalElements: 2, totalPages: 1 },
+        }),
+      ),
+      http.post(APPROVE_URL, async ({ params, request }) => {
+        const signup = content.find((row) => row.signupId === params.id);
+        if (!signup) return problem(404, 'MSG04');
+        approvals.push(await request.json());
+        signup.version += 2; // Claim and restore.
+        return approvals.length === 1
+          ? problem(502, undefined, { params: { step: 'migrate' } })
+          : problem(502, undefined, { params: { step: 'create', taken: 'SITE_NAME' } });
+      }),
+      http.post(REJECT_URL, async ({ request }) => {
+        rejection = await request.json();
+        return HttpResponse.json({ emailQueued: true });
+      }),
+    );
+    const { user } = await open();
+    await user.click(rowOf('Initech').getByRole('button', { name: 'Approve' }));
+    await screen.findByText(REVIEW_TEXTS.failed('migrate'));
+    // The spinner icon can still be leaving, and it adds "loading" to the button's name.
+    await user.click(rowOf('Initech').getByRole('button', { name: /Approve/ }));
+    await user.click(await offeredReject());
+    expect(approvals).toEqual([{ version: 1 }, { version: 3 }]);
+    const dialog = within(await screen.findByRole('dialog', { name: 'Reject Sign-up' }));
+    await user.click(dialog.getByRole('button', { name: 'Reject' }));
+    await waitFor(() => expect(rejection).toMatchObject({ version: 5 }));
+  });
+
+  it('AC-004.5 shows MSG06 and reloads when a 502 carries no step', async () => {
+    let lists = 0;
+    server.use(
+      http.get('*/api/v1/console/signups', () => {
+        lists += 1;
+        return HttpResponse.json<SignupReviewPage>({
+          content: seedSignups().slice(0, 1),
+          page: { number: 0, size: 20, totalElements: 1, totalPages: 1 },
+        });
+      }),
+      http.post(APPROVE_URL, () => new HttpResponse(null, { status: 502 })),
+    );
+    const { user } = await open();
+    await user.click(rowOf('Hooli').getByRole('button', { name: 'Approve' }));
+    expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
+    await waitFor(() => expect(lists).toBe(2));
+    expect(screen.queryByText(REVIEW_TEXTS.failed('undefined'))).not.toBeInTheDocument();
+  });
+
+  it('AC-003.4 warns when the Sign-up was rejected but the email could not be queued', async () => {
+    server.use(http.post(REJECT_URL, () => HttpResponse.json({ emailQueued: false })));
+    const { user } = await open();
+    await user.click(rowOf('Initech').getByRole('button', { name: 'Reject' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Reject Sign-up' }));
+    await user.click(dialog.getByRole('button', { name: 'Reject' }));
+    expect(await screen.findByText('The email could not be queued.')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
   it('AC-005.1 AC-004.9 rejects a non-Google Sign-up with its reason prefilled', async () => {
     const { user } = await open();
     await user.click(rowOf('Initech').getByRole('button', { name: 'Reject' }));
@@ -165,7 +231,7 @@ describe('SignupsPage', () => {
     await waitFor(() => expect(screen.queryByText('Initech')).not.toBeInTheDocument());
   });
 
-  it('AC-005.2 AC-005.3 checks the reason, shows the server refusals and tells who decided first', async () => {
+  it('AC-005.2 AC-005.3 checks the reason, shows the server refusals and tells who decided first (BUG-543)', async () => {
     server.use(
       http.post(
         REJECT_URL,
@@ -192,20 +258,23 @@ describe('SignupsPage', () => {
     await user.click(rowOf('Hooli').getByRole('button', { name: 'Reject' }));
     const dialog = within(await screen.findByRole('dialog', { name: 'Reject Sign-up' }));
     const reason = dialog.getByRole('textbox', { name: 'Reason' });
+    // The form redraws its error, so a found element can be gone before it is checked (BUG-543).
+    const shown = (text: string) =>
+      waitFor(() => expect(dialog.getByText(text)).toBeInTheDocument());
     const send = () => user.click(dialog.getByRole('button', { name: 'Reject' }));
     await send();
-    expect(await dialog.findByText(msg('MSG01', { field_name: 'Reason' }))).toBeInTheDocument();
+    await shown(msg('MSG01', { field_name: 'Reason' }));
     await user.click(reason);
     await user.paste('x'.repeat(501));
     await send();
-    expect(await dialog.findByText(REVIEW_TEXTS.reasonTooLong)).toBeInTheDocument();
+    await shown(REVIEW_TEXTS.reasonTooLong);
     await user.clear(reason);
     await user.type(reason, 'Duplicate company');
     await send();
-    expect(await dialog.findByText(REVIEW_TEXTS.reasonTooLong)).toBeInTheDocument();
+    await shown(REVIEW_TEXTS.reasonTooLong);
     await user.type(reason, '.');
     await send();
-    expect(await dialog.findByText(msg('MSG01', { field_name: 'Reason' }))).toBeInTheDocument();
+    await shown(msg('MSG01', { field_name: 'Reason' }));
     await user.type(reason, '.');
     await send();
     expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();

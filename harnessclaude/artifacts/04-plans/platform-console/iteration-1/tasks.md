@@ -166,19 +166,40 @@ the attempt (AC-001.14, AC-001.19); cleanup job. Tests E4, E5, E6, E8, E14.
 
 ---
 
-## Task 10: Sign-up — site name, submit, hold
+## Task 10a: Sign-up — site-name check
+
+**Story:** STORY-002
+**Feature:** signup-site-check
+**Description:** `GET /site-names/<n>` with `X-Signup-Token` and the 30 / min / token limit (window keyed by the token's
+hash), rule and reserved checks, catalog and open-Sign-up check, up to 3 free suggestions (`<n>-vn`, `<n><year>`,
+`<n without hyphens>`; year from the injected `Clock` in `Asia/Ho_Chi_Minh`; forms that break the rule, are reserved,
+are taken or equal the name are left out). The rule and the reserved list move into a public
+`vn.tsolve.platform.service.SiteNameRule` used by platform `WorkspaceRules` and by console. Tests 1, 2, 3, 13 and the
+real-window test. Jira KAN-590.
+**Files:**
+- Create: `console/service/SignupService.java`, `console/service/impl/SignupServiceImpl.java`, `console/service/impl/SiteNameSuggester.java`, `console/service/impl/SignupSiteNameCheck.java`, `platform/service/SiteNameRule.java`
+- Modify: `console/controller/SignupController.java`, `console/service/impl/SignupRateLimiter.java`, `console/config/SignupCodeConfig.java`, `console/exception/SignupProblem.java`, `platform/service/impl/WorkspaceRules.java`, `console/repository/WorkspaceSignupRepository.java`, `console/repository/SignupEmailCodeRepository.java` (the two repositories and the problem factories are also used by Task 10b; they are listed here, the earlier task)
+- Test: `console/SignupSiteCheckIT.java`, `console/service/impl/SiteNameSuggesterTest.java`, `console/service/impl/SignupRateLimiterIT.java` (add `siteCheckAllowsThirtyPerTokenPerMinute_AC_002_4`, no new container)
+**Dependencies:** Task 9
+**Estimated size:** medium
+
+---
+
+## Task 10b: Sign-up — submit and hold
 
 **Story:** STORY-002
 **Feature:** signup-submit
-**Description:** `GET /site-names/<n>` with token and 30 / min / token limit, rule and reserved checks, catalog and
-open-Sign-up check, suggestions; `POST /` with hold, replacement of the same email's pending Sign-up, PROVISIONING
-refusal, races (E3), expired token (E13). Suggest-from-name helper
-shared with the frontend rules (AC-002.1) as test vectors.
+**Description:** `POST /` with `X-Signup-Token` and `{companyName, siteName}`: company name trimmed and counted in code
+points, upper-case site name refused with MSG126, hold, replacement of the same email's pending Sign-up (serialised per
+email with `pg_advisory_xact_lock(hashtextextended(lower(email),0))`), PROVISIONING refusal before the domain check,
+unique-index violations mapped to 409, races (E3), expired token (E13). Queues a plain stand-in "received" email through
+`outbox.queuePlatform` after commit; Task 11 swaps in its template with a one-line change in `SignupServiceImpl`.
+Tests 4-12 and the same-email race test.
 **Files:**
-- Create: `console/service/SignupService.java`, `console/service/impl/SignupServiceImpl.java`, `console/service/impl/SiteNameSuggester.java`
-- Modify: `console/controller/SignupController.java`
-- Test: `console/SignupSubmitIT.java`, `console/SignupHoldRaceIT.java`, `console/service/impl/SiteNameSuggesterTest.java`
-**Dependencies:** Task 9
+- Create: `console/service/impl/SignupSubmit.java`, `console/service/impl/SignupReceived.java`
+- Modify: `console/service/SignupService.java`, `console/service/impl/SignupServiceImpl.java`, `console/controller/SignupController.java` (all created or listed in Task 10a)
+- Test: `console/SignupSubmitIT.java`, `console/SignupHoldRaceIT.java`
+**Dependencies:** Task 10a
 **Estimated size:** medium
 
 ---
@@ -209,7 +230,7 @@ no MX warning here), done page; values kept on 401 and 409. MSW handlers.
 **Files:**
 - Create: `frontend/src/features/signup/routes.ts`, `pages/*`, `components/CodeInput.tsx`, `components/SiteNameField.tsx`, `hooks/*`, `lib/suggestSiteName.ts`, `mocks/handlers.ts`, `index.ts`
 - Test: `pages/*.test.tsx`, `lib/suggestSiteName.test.ts`
-**Dependencies:** Task 9, Task 10
+**Dependencies:** Task 9, Task 10a, Task 10b
 **Estimated size:** medium
 
 ---
@@ -220,12 +241,18 @@ no MX warning here), done page; values kept on 401 and 409. MSW handlers.
 **Feature:** signup-review-api
 **Description:** List (open first, history tab); approve = claim → `create` → settle; 409 with actor (E1); failure
 back to PENDING_APPROVAL with step; taken-name failure with prefilled reject reason; reject with reason and email;
-`ProvisioningTimeoutJob` with catalog reconcile (E2).
+`ProvisioningTimeoutJob` with catalog reconcile (E2). Platform Task 36 owns the Console port check.
 **Files:**
 - Create: `console/service/SignupReviewService.java`, `console/service/impl/SignupReviewServiceImpl.java`, `console/service/impl/ProvisioningTimeoutJob.java`, `console/controller/SignupReviewController.java`, `console/exception/ConflictException.java`
 - Test: `console/SignupApproveIT.java`, `console/SignupApproveRaceIT.java`, `console/SignupRejectIT.java`, `console/ProvisioningTimeoutJobIT.java`
-**Dependencies:** Task 2, Task 10, Task 11
+**Dependencies:** Task 2, Task 10a, Task 10b, Task 11, platform Task 36
 **Estimated size:** medium
+**Done when:** Approve claims the pending Sign-up at the expected version and calls `create` outside the claim
+transaction (AC-004.2). On failure, restore PENDING_APPROVAL and keep the hold. Record `SIGNUP_APPROVE_FAILED`
+and return 502 with the same step from `WorkspaceCreationFailedException.step()` (AC-004.5). Identify a taken site
+name or Google domain so the Console can prefill the Reject reason (AC-004.6). On timeout, if both site and
+domain match, approve with the Workspace id and record `SIGNUP_APPROVED`. Otherwise restore PENDING_APPROVAL
+and record `SIGNUP_APPROVE_FAILED` with step `timeout` (AC-004.7). See `platform-console/spec.md:146,149-151`.
 
 ---
 
@@ -265,3 +292,63 @@ the variable and yields no link (`ConsoleProperties.grafanaDashboardFor(siteName
 - Test: `console/service/impl/CatalogOperatorAuditTrailTest.java`, `console/OperatorAuditTrailIT.java`, `console/config/ConsolePropertiesTest.java`
 **Dependencies:** Task 2
 **Estimated size:** small
+
+---
+
+## Task 16: Landing page on the base domain (KAN-589)
+
+**Story:** STORY-012, STORY-011
+**Feature:** landing-page
+**Description:** Port the approved preview (`tsolve-landing/index.html`, design in `04-plans/platform-console/landing-design.md`) to React inside the `signup` feature (`frontend/src/features/signup`), which owns the base domain, so the landing page and the sign-up steps share the base-domain tokens, fonts and header without a cross-feature import (guideline 01 §4). `/` on the base domain renders `LandingPage` instead of `<Navigate to="/signup">` (AC-011.3). Running header with the chapter links and "Create your workspace"; thumb-index chapter tabs from 1180px; the hero with the headline, the one-line lead, the email form and the "Available now: Jira Cloud" line (AC-012.1, AC-012.5); four chapters in the order of AC-012.4 with their line-art SVG figures and "Demo data" / "Illustration" captions (AC-012.6); the closing band with a second email form (AC-012.7). The email forms check the format only (AC-012.3), then `signupSession.setEmail(lower-cased, trimmed)` and navigate to `/signup` (AC-012.2). Styles in CSS modules with the base-domain tokens; Archivo (width axis) self-hosted under `frontend/src/features/signup/components/fonts/`. One authored motion (Fig. 1 plates settle), off under prefers-reduced-motion.
+**Files:**
+- Create (in `frontend/src/features/signup/`): `pages/LandingPage.tsx`, `pages/LandingPage.module.css`, `components/BaseDomainHeader.tsx`, `components/baseDomain.module.css`, `components/StartForm.tsx`, `components/figures/*.tsx`, `components/fonts/archivo-wdth-latin.woff2`
+- Modify: `frontend/src/features/signup/routes.ts`, `index.ts` (`landingRoutes`), `frontend/src/app/router/routes.tsx` (base-domain index route), its route test
+- Test: `pages/LandingPage.test.tsx` (AC-012.1–AC-012.7, AC-011.3)
+**Dependencies:** none
+**Estimated size:** medium
+
+## Task 17: Sign-up steps in the base-domain style (KAN-589)
+
+**Story:** STORY-001, STORY-002 (no criterion changed; decision C17)
+**Feature:** signup-restyle
+**Description:** Restyle `SignupLayout` and the step pages in the "Service manual" style of `landing-design.md`: a running header ("Service manual · Registration", link back to the landing page), a plate aside with "Start your team's manual", the four steps with a Now / Done word (never colour alone) and the Workspace-address figure; the form column top-aligned, condensed headings, ink-bordered fields and the deep-blue action. Behaviour, texts quoted by the spec, API calls and validation stay as they are; existing tests keep passing.
+**Files:**
+- Modify: `frontend/src/features/signup/components/SignupLayout.tsx`, `SignupLayout.module.css`, `pages/*.tsx` (class names only where needed)
+- Test: existing `pages/*.test.tsx`
+**Dependencies:** Task 16 (shared base-domain tokens and fonts)
+**Estimated size:** medium
+
+---
+
+## Task 18: Sign-up review — unfinished Workspaces, field refusals and 409 texts (KAN-601 decisions, BUG-542)
+
+**Story:** STORY-004
+**Feature:** signup-review-fixes
+**Description:** Code of the 23/12 spec change; merged before the `console` service goes live on staging (design
+"Decided for KAN-601"). `reconcile` approves only a Workspace with its first Admin recorded; a field refusal of
+`create` answers with the field and its message and the screen offers Reject without "Try again"; the 409 texts for
+REPLACED and PENDING_APPROVAL; the contract lists what the server answers (review finding 6) and the mock stops
+sending `create-catalog`. The late-success ERROR log is already in the code and only needs its test. Set the BUG-542
+row in `docs/bug-log.md` to Fixed.
+**Files:**
+- Modify: `console/service/impl/SignupReviewServiceImpl.java`, `console/exception/SignupProblem.java`, `frontend/openapi/tsolve-api.yaml` (then `npm run generate:api`), `frontend/src/features/platform-console/hooks/signup-review.ts`, `pages/SignupsPage.tsx`, `mocks/handlers.ts`, `frontend/src/shared/messages/catalog.ts` (`MSG155`)
+- Test: `console/ProvisioningTimeoutJobIT.java`
+  - `workspaceWithoutFirstAdminStaysProvisioningAndLogsIds_AC_004_7_E19`
+  - `workspaceWithFirstAdminIsApproved_AC_004_7_E2` (replaces the green `matchingWorkspaceApprovesOnce_AC_004_7_E2`, which seeds a Workspace without a first Admin)
+- Test: `console/SignupApproveIT.java`
+  - `emailOfAnotherWorkspaceNamesMsg155_AC_004_6`
+  - `reservedAndInvalidSiteNamesNameTheirMessage_AC_004_6`
+  - `takenSiteNameAndDomainNameTheirMessage_AC_004_6`
+  - `refusalWithoutMessageIdSendsItsSentence_AC_004_6`
+- Test: `console/SignupApproveRaceIT.java`
+  - `lateSuccessAfterNewDecisionChangesNothingAndLogsIds_AC_004_10_E20`
+  - change `lateSuccessKeepsWorkspaceWhetherJobFoundItOrRestoredPending_AC_004_7_E2`: its `visible=true` case needs a Workspace with its first Admin
+- Test: `pages/SignupsPage.test.tsx`
+  - change "AC-004.4 AC-004.5 AC-004.6 tells who acted first, ...": its `taken` mocks get `params.field` and a code, the field message shows and Reject is offered without "Try again"; its `migrate` mock keeps "Try again" (AC-004.5)
+  - change "... (BUG-541)": its `taken` mock gets `params.field` and a code, so no "Try again" is expected there
+  - "says a replaced Sign-up was replaced (AC-004.4, BUG-542)"
+  - "says a pending Sign-up is pending again (AC-004.4, BUG-542)"
+- Test fixtures: `console/SignupReviewTestSupport.java` (helper for a Workspace with its first Admin; no new `@Import`, `ConsoleCatalogConfig` already gives `WorkspaceActionRepository`), `console/service/impl/SignupReviewServiceImplTest.java` (constructor gets `WorkspaceActionRepository`)
+**Dependencies:** Task 13, Task 14
+**Estimated size:** medium
+

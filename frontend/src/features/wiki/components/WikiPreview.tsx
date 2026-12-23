@@ -8,6 +8,7 @@ import { documentTypeLabels } from '../documentTypes';
 import { useWikiDocument, wikiDocumentFileUrl } from '../hooks/useWikiDocument';
 import { WikiIndexState } from './WikiIndexState';
 import styles from '../pages/WikiHomePage.module.css';
+import { ConfluenceTags } from './ConfluenceSource';
 import { WikiFileView } from './WikiFileView';
 
 type WikiPreviewProps = {
@@ -35,9 +36,12 @@ export function WikiPreview({ documentId, isListPending }: WikiPreviewProps) {
         <Typography.Title level={3} className={styles.previewTitle}>
           {data.title}
         </Typography.Title>
-        <Typography.Text type="secondary">
-          {data.visibility === 'COMPANY_WIDE' ? 'Company-wide' : 'Department'}
-        </Typography.Text>
+        <Flex gap="small" wrap align="center">
+          <Typography.Text type="secondary">
+            {data.visibility === 'COMPANY_WIDE' ? 'Company-wide' : 'Department'}
+          </Typography.Text>
+          <ConfluenceTags document={data} />
+        </Flex>
       </Flex>
       <dl className={styles.details}>
         <dt>Type</dt>
@@ -50,23 +54,31 @@ export function WikiPreview({ documentId, isListPending }: WikiPreviewProps) {
         <dd>{data.owner}</dd>
         <dt>Updated</dt>
         <dd>{formatDateTime(data.updatedAt)}</dd>
-        <dt>File</dt>
-        <dd>{data.fileName}</dd>
-        <dt>Size</dt>
-        <dd>{`${Math.max(1, Math.round(data.fileSize / 1024))} KB`}</dd>
+        {data.fileName !== null && data.fileSize !== null && (
+          <>
+            <dt>File</dt>
+            <dd>{data.fileName}</dd>
+            <dt>Size</dt>
+            <dd>{`${Math.max(1, Math.round(data.fileSize / 1024))} KB`}</dd>
+          </>
+        )}
         <dt>Index</dt>
         <dd>
           <WikiIndexState status={data.indexStatus} error={data.indexError} />
         </dd>
       </dl>
-      <WikiFileView
-        key={data.documentId}
-        documentId={data.documentId}
-        fileName={data.fileName}
-        title={data.title}
-        variant="preview"
-        fallback={<div className={styles.excerpt}>{data.content.slice(0, 420)}</div>}
-      />
+      {data.fileName === null ? (
+        <div className={styles.excerpt}>{data.content.slice(0, 420)}</div>
+      ) : (
+        <WikiFileView
+          key={data.documentId}
+          documentId={data.documentId}
+          fileName={data.fileName}
+          title={data.title}
+          variant="preview"
+          fallback={<div className={styles.excerpt}>{data.content.slice(0, 420)}</div>}
+        />
+      )}
       <Flex gap="small">
         <Button
           type="primary"
@@ -75,14 +87,20 @@ export function WikiPreview({ documentId, isListPending }: WikiPreviewProps) {
         >
           Open
         </Button>
-        <Button
-          block
-          icon={<DownloadOutlined aria-hidden />}
-          href={wikiDocumentFileUrl(data.documentId)}
-          download={data.fileName}
-        >
-          Download
-        </Button>
+        {data.sourceUrl !== null ? (
+          <Button block href={data.sourceUrl} target="_blank" rel="noopener noreferrer">
+            Open in Confluence
+          </Button>
+        ) : (
+          <Button
+            block
+            icon={<DownloadOutlined aria-hidden />}
+            href={wikiDocumentFileUrl(data.documentId)}
+            download={data.fileName ?? undefined}
+          >
+            Download
+          </Button>
+        )}
       </Flex>
     </Flex>
   );

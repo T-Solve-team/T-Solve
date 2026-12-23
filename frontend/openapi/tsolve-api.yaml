@@ -122,6 +122,107 @@ paths:
           $ref: '#/components/responses/Problem'
         '404':
           $ref: '#/components/responses/Problem'
+  /api/v1/wiki/spaces/{spaceId}/confluence-link:
+    put:
+      tags: [wiki]
+      operationId: linkWikiSpaceToConfluence
+      summary: Link an empty managed Space to one Confluence space (STORY-009).
+      description: >
+        Checks that the account can read the Confluence space on the Workspace's Atlassian site, stores the link with the
+        API token encrypted, and queues a first synchronisation. 400 MSG01 or MSG02 on a field; 409 MSG06 when the Space
+        is not empty or already linked, or another Space is linked to that Confluence space; 502 MSG50 when no site is
+        bound, Confluence does not answer, rejects the account or the space cannot be read. The token is never returned.
+      parameters:
+        - { name: spaceId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LinkWikiConfluenceRequest' }
+      responses:
+        '200':
+          description: The stored link.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WikiConfluenceLink' }
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '502':
+          $ref: '#/components/responses/Problem'
+    delete:
+      tags: [wiki]
+      operationId: unlinkWikiSpaceFromConfluence
+      summary: Unlink a Space; every document of the Space and its passages are deleted (no trash).
+      description: 404 MSG04 when the Space is not linked.
+      parameters:
+        - { name: spaceId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204':
+          description: Unlinked; no response body.
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+  /api/v1/wiki/spaces/{spaceId}/confluence-sync:
+    post:
+      tags: [wiki]
+      operationId: syncWikiSpaceFromConfluence
+      summary: Queue one synchronisation of a linked Space ("Sync now", AC-009.5).
+      description: >
+        Answers 202 and queues no second synchronisation when one is already queued or running (AC-009.6). 404 MSG04
+        when the Space is not linked.
+      parameters:
+        - { name: spaceId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '202':
+          description: Queued; no response body.
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+  /api/v1/wiki/spaces/{spaceId}/confluence-link/credential:
+    put:
+      tags: [wiki]
+      operationId: replaceWikiConfluenceCredential
+      summary: Replace the email and API token of a linked Space.
+      description: >
+        Validated as for linking (400 MSG01 or MSG02, 502 MSG50); on failure the stored account is kept. 404 MSG04 when
+        the Space is not linked.
+      parameters:
+        - { name: spaceId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReplaceWikiConfluenceCredentialRequest' }
+      responses:
+        '200':
+          description: The link with the new account email.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WikiConfluenceLink' }
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '502':
+          $ref: '#/components/responses/Problem'
   /api/v1/wiki/permissions/{permissionId}:
     delete:
       tags: [wiki]
@@ -200,7 +301,7 @@ paths:
             application/problem+json:
               schema: { $ref: '#/components/schemas/ProblemDetail' }
         '409':
-          description: MSG85 on name when another sibling has the same stripped name ignoring case.
+          description: MSG85 on name when another sibling has the same stripped name ignoring case. MSG06 when the Space is linked to Confluence (AC-009.12).
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/ProblemDetail' }
@@ -261,7 +362,7 @@ paths:
             application/problem+json:
               schema: { $ref: '#/components/schemas/ProblemDetail' }
         '409':
-          description: MSG85 on name when another sibling has the same stripped name ignoring case.
+          description: MSG85 on name when another sibling has the same stripped name ignoring case. MSG06 when the Space is linked to Confluence (AC-009.12).
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/ProblemDetail' }
@@ -281,7 +382,7 @@ paths:
         '404':
           $ref: '#/components/responses/Problem'
         '409':
-          description: MSG87 with direct folder_count and document_count including trashed documents; nothing deleted.
+          description: MSG87 with direct folder_count and document_count including trashed documents; nothing deleted. MSG06 when the Space is linked to Confluence (AC-009.12).
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/ProblemDetail' }
@@ -331,7 +432,7 @@ paths:
             application/problem+json:
               schema: { $ref: '#/components/schemas/ProblemDetail' }
         '409':
-          description: MSG84 on documents[i].title for a duplicate Published title in the folder or this request. Nothing stored.
+          description: MSG84 on documents[i].title for a duplicate Published title in the folder or this request. Nothing stored. MSG06 when the Space is linked to Confluence (AC-009.12).
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/ProblemDetail' }
@@ -404,6 +505,11 @@ paths:
           $ref: '#/components/responses/Problem'
         '413':
           $ref: '#/components/responses/Problem'
+        '409':
+          description: MSG06 when the Space is linked to Confluence (AC-009.12).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetail' }
   /api/v1/wiki/documents/{documentId}/file:
     get:
       tags: [wiki]
@@ -425,7 +531,7 @@ paths:
         '401':
           $ref: '#/components/responses/Problem'
         '404':
-          description: MSG110 for unknown, trashed or non-viewable documents.
+          description: MSG110 for unknown, trashed or non-viewable documents, and for a Confluence document (AC-009.18).
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/ProblemDetail' }
@@ -476,6 +582,11 @@ paths:
               schema: { $ref: '#/components/schemas/ProblemDetail' }
         '404':
           description: MSG110 for unknown, non-viewable or non-Published documents.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetail' }
+        '409':
+          description: MSG06 when the Space is linked to Confluence (AC-009.12).
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/ProblemDetail' }
@@ -547,7 +658,7 @@ paths:
             application/problem+json:
               schema: { $ref: '#/components/schemas/ProblemDetail' }
         '409':
-          description: MSG84 if another upload or restore takes the chosen title; document stays in trash.
+          description: MSG84 if another upload or restore takes the chosen title; document stays in trash. MSG06 when the Space is linked to Confluence (AC-009.12).
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/ProblemDetail' }
@@ -567,6 +678,11 @@ paths:
           $ref: '#/components/responses/Problem'
         '404':
           description: MSG110 for unknown, non-viewable or non-trashed documents.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetail' }
+        '409':
+          description: MSG06 when the Space is linked to Confluence (AC-009.12).
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/ProblemDetail' }
@@ -1038,8 +1154,11 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/SignupRejectRequest' }
       responses:
-        '204':
-          description: Rejected; the company is emailed (AC-003.3).
+        '200':
+          description: Rejected, with the outcome of queueing the email (AC-003.3, AC-003.4).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignupRejected' }
         '400':
           description: >
             fieldErrors on reason: MSG01, or params.reason REASON_TOO_LONG over 500 characters (AC-005.2).
@@ -1249,8 +1368,15 @@ paths:
           $ref: '#/components/responses/Problem'
         '403':
           $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
         '409':
-          description: An Admin of the Workspace has already signed in (code MSG140); nothing is sent.
+          description: Code MSG140 (an Admin of the Workspace has signed in) or MSG06 (no first Admin is recorded for the Workspace); nothing is sent either way.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetail' }
+        '502':
+          description: The invitation could not be queued (code MSG06); no audit entry is kept.
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/ProblemDetail' }
@@ -3162,6 +3288,50 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
+  /api/v1/jira-app/issues/{issueKey}/suggestion-answer:
+    parameters:
+      - $ref: '#/components/parameters/IssueKey'
+    post:
+      tags: [jira-app]
+      operationId: answerSuggestion
+      summary: Record the Reporter's answer to the Automatic comment in the Issue Panel.
+      security:
+        - forgeInvocationToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SuggestionAnswerRequest'
+      responses:
+        '200':
+          description: MSG82 for Solved or MSG83 for Not solved. Both answer links are invalidated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuggestionAnswerResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          description: MSG08 — unregistered Workspace, missing principal or caller other than the Reporter.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '409':
+          description: MSG06 — no available suggestion or already answered through either channel.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '503':
+          description: MSG06 — Forge token verification or Jira issue read unavailable.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
   /api/v1/imports/csv/template:
     get:
       tags: [import]
@@ -3413,6 +3583,58 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ImportResultResponse'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+  /api/v1/imports/previews/{previewId}/ai-fill:
+    post:
+      tags: [import]
+      operationId: startImportPreviewAiFill
+      summary: >
+        Starts AI fill on a WITHOUT_SOLUTION preview (a file without Solutions or a Jira preview): marks Drafting the
+        first 100 Needs Solution rows that are neither Drafting nor AI drafted and queues one background job
+        (STORY-018). A WITH_SOLUTION or manual preview, no such row, or AI fill already RUNNING = MSG06 (409); the
+        job of an earlier AI fill of the Workspace has not ended, also after a stop = MSG_NEW_IMPORT_2 (409); preview
+        not found, of another user, confirmed or finished = MSG04 (404); Project not managed or not Active = MSG08 (403).
+      parameters:
+        - $ref: '#/components/parameters/PreviewId'
+      responses:
+        '202':
+          description: AI fill started.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportPreviewResponse'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+  /api/v1/imports/previews/{previewId}/ai-fill/stop:
+    post:
+      tags: [import]
+      operationId: stopImportPreviewAiFill
+      summary: >
+        Stops a RUNNING AI fill: the rows not drafted yet lose their Drafting mark and the AI fill becomes STOPPED
+        (STORY-018, AC-018.8). Not RUNNING = MSG06 (409); preview not found, of another user, confirmed or finished =
+        MSG04 (404); Project not managed or not Active = MSG08 (403).
+      parameters:
+        - $ref: '#/components/parameters/PreviewId'
+      responses:
+        '202':
+          description: AI fill stopped.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportPreviewResponse'
         '401':
           $ref: '#/components/responses/Problem'
         '403':
@@ -4152,6 +4374,23 @@ paths:
           $ref: '#/components/responses/Problem'
         '403':
           $ref: '#/components/responses/Problem'
+  /api/v1/suggestion-results/projects:
+    get:
+      tags: [triage]
+      operationId: getSuggestionResultProjects
+      summary: Managed Projects available in Suggestion History, ordered by Jira project key.
+      responses:
+        '200':
+          description: Project options for the signed-in Project Manager.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/SuggestionResultProject' }
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
   /api/v1/suggestion-results/{issueKey}:
     parameters:
       - name: issueKey
@@ -4760,7 +4999,7 @@ components:
   schemas:
     WikiSpaceSettings:
       type: object
-      required: [spaceId, name, departmentName, knowledgeManagers, ownDepartment, departments, users]
+      required: [spaceId, name, departmentName, knowledgeManagers, ownDepartment, departments, users, confluence]
       properties:
         spaceId: { type: string, format: uuid }
         name: { type: string }
@@ -4801,6 +5040,39 @@ components:
               active: { type: boolean }
               grantedBy: { type: string, description: Granting user's full name. }
               grantedAt: { type: string, format: date-time }
+        confluence:
+          description: The Confluence link; null when the Space is not linked (AC-009.13).
+          anyOf:
+            - $ref: '#/components/schemas/WikiConfluenceLink'
+            - type: 'null'
+    WikiConfluenceLink:
+      type: object
+      required: [spaceKey, email, linkedAt, linkedBy, lastSyncAt, lastSyncResult, lastSyncErrorCode]
+      properties:
+        spaceKey: { type: string }
+        email: { type: string, description: The Confluence account email; the API token is never returned. }
+        linkedAt: { type: string, format: date-time }
+        linkedBy: { type: string, description: Full name of the Knowledge Manager who linked the Space. }
+        lastSyncAt: { type: [string, 'null'], format: date-time }
+        lastSyncResult: { type: [string, 'null'], enum: [SUCCEEDED, FAILED, null] }
+        lastSyncErrorCode:
+          type: [string, 'null']
+          description: >
+            For a failed synchronisation only: NO_SITE, UNAUTHORIZED, FORBIDDEN, UNREACHABLE, PAGE_UNREADABLE or
+            TOO_MANY_PAGES.
+    LinkWikiConfluenceRequest:
+      type: object
+      required: [spaceKey, email, apiToken]
+      properties:
+        spaceKey: { type: string, maxLength: 255 }
+        email: { type: string, maxLength: 255 }
+        apiToken: { type: string, maxLength: 1000, writeOnly: true }
+    ReplaceWikiConfluenceCredentialRequest:
+      type: object
+      required: [email, apiToken]
+      properties:
+        email: { type: string, maxLength: 255 }
+        apiToken: { type: string, maxLength: 1000, writeOnly: true }
     WikiPermissionCandidates:
       type: object
       required: [departments, users]
@@ -4921,7 +5193,7 @@ components:
         level: { type: integer, minimum: 1, maximum: 3 }
     WikiDocumentSummary:
       type: object
-      required: [documentId, title, spaceId, spaceName, folderId, folderName, visibility, documentType, owner, updatedAt, indexStatus]
+      required: [documentId, title, spaceId, spaceName, folderId, folderName, visibility, documentType, owner, updatedAt, indexStatus, source, sourceUrl, notAtSource]
       properties:
         documentId: { type: string, format: uuid }
         title: { type: string }
@@ -4931,12 +5203,15 @@ components:
         folderName: { type: [string, 'null'] }
         visibility: { type: string, enum: [DEPARTMENT, COMPANY_WIDE] }
         documentType: { $ref: '#/components/schemas/WikiDocumentType' }
-        owner: { type: string, description: Owner's full name. }
+        owner: { type: string, description: "Owner's full name; for a Confluence document, its author's display name at the source." }
         updatedAt: { type: string, format: date-time }
         indexStatus: { $ref: '#/components/schemas/WikiIndexStatus' }
         indexError:
           type: [string, 'null']
           description: Why the last indexing run failed, when indexStatus is FAILED; the worker retries on its own.
+        source: { type: string, enum: [UPLOAD, CONFLUENCE], description: Where the document comes from (AC-009.18). }
+        sourceUrl: { type: [string, 'null'], description: The page at Confluence; null for an upload. }
+        notAtSource: { type: boolean, description: The last synchronisation no longer found the page; always false for an upload. }
     WikiIndexStatus:
       type: string
       description: Search and Chatbot indexing of the document; the worker sets INDEXED or FAILED after upload.
@@ -4948,9 +5223,9 @@ components:
           required: [content, fileName, fileSize, canDelete, inTrash]
           properties:
             content: { type: string, description: Extracted plain text. }
-            fileName: { type: string }
-            fileSize: { type: integer, format: int64 }
-            canDelete: { type: boolean }
+            fileName: { type: [string, 'null'], description: Null for a Confluence document. }
+            fileSize: { type: [integer, 'null'], format: int64, description: Null for a Confluence document. }
+            canDelete: { type: boolean, description: Always false for a Confluence document. }
             inTrash: { type: boolean, description: True only on the Knowledge Manager's read of a trashed document. }
     WorkspaceSetupRequest:
       type: object
@@ -5448,6 +5723,11 @@ components:
       properties:
         reason: { type: string, maxLength: 500 }
         version: { type: integer }
+    SignupRejected:
+      type: object
+      required: [emailQueued]
+      properties:
+        emailQueued: { type: boolean }
     WorkspaceActionRequest:
       type: object
       description: >
@@ -6688,6 +6968,12 @@ components:
                 minimum: 0
                 maximum: 1
                 description: Share of those results answered Solved, rounded to three decimals, or null when answered is zero.
+    SuggestionResultProject:
+      type: object
+      required: [projectId, key]
+      properties:
+        projectId: { type: string, format: uuid }
+        key: { type: string }
     SuggestionResultSummary:
       type: object
       required: [issueKey, jiraIssueUrl, project, createdAt, ticketSourceCount, wikiSourceCount, suggestedSolutionExcerpt, reporterAnswer]
@@ -7045,6 +7331,9 @@ components:
           type: array
           items: { $ref: '#/components/schemas/ReviewEvidence' }
         lastReviewComment: { type: [string, 'null'] }
+        lastReviewerName:
+          type: [string, 'null']
+          description: Full name (else email) of the Project Manager whose newest Reject or Request Changes gave lastReviewComment; null when lastReviewComment is null (ticket-repository AC-013.18).
         useCount:
           type: integer
           format: int64
@@ -7346,7 +7635,7 @@ components:
       properties:
         linked:
           type: boolean
-          description: False = the Jira account is not linked to an active T-Solve Account (MSG62); the other fields are false/null.
+          description: False = the Jira account is not linked to an active T-Solve Account (MSG62). The Reporter can still receive suggestionQuestion.
         ticketStatus:
           anyOf:
             - $ref: '#/components/schemas/TicketStatus'
@@ -7380,6 +7669,30 @@ components:
           description: >
             What T-Solve's AI told the Reporter, for a member of the issue's Project (STORY-015); null when the viewer is
             not a member or the issue has neither an AI reply nor was asked first (AC-015.13).
+        suggestionQuestion:
+          description: Only for the Reporter of an unanswered Automatic comment, including an unlinked Reporter.
+          $ref: '#/components/schemas/SuggestionQuestion'
+    SuggestionQuestion:
+      type: object
+      required: [code, answers]
+      properties:
+        code: { type: string, enum: [MSG81] }
+        answers:
+          type: array
+          description: Solved and Not solved, in that order.
+          items:
+            $ref: '#/components/schemas/AnswerKind'
+    SuggestionAnswerRequest:
+      type: object
+      required: [answer]
+      properties:
+        answer:
+          $ref: '#/components/schemas/AnswerKind'
+    SuggestionAnswerResponse:
+      type: object
+      required: [code]
+      properties:
+        code: { type: string, enum: [MSG82, MSG83] }
     IssueAssistPart:
       type: object
       required: [unavailable, askedFirst, hasAskLog]
@@ -7504,6 +7817,17 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/RowError'
+        aiFillStatus:
+          $ref: '#/components/schemas/ImportRowAiFillStatus'
+        aiDrafted:
+          type: boolean
+          description: The Solution was drafted by AI fill and not saved by the Project Manager since (AC-018.5, AC-018.12).
+        opened:
+          type: boolean
+          description: The row's popup was opened after AI drafted it (AC-018.13).
+        findingCount:
+          type: integer
+          description: Number of possible sensitive data found in the AI draft.
     ImportPreviewRowResponse:
       type: object
       description: One preview row in full.
@@ -7546,6 +7870,66 @@ components:
           description: Jira only — the comments at pull time; empty for CSV.
           items:
             $ref: '#/components/schemas/IssueComment'
+        aiFillStatus:
+          $ref: '#/components/schemas/ImportRowAiFillStatus'
+        aiDrafted:
+          type: boolean
+        opened:
+          type: boolean
+        findingCount:
+          type: integer
+        findings:
+          type: array
+          description: Possible sensitive data in the AI draft; warnings only (AC-018.5, AC-019.6).
+          items:
+            $ref: '#/components/schemas/AiFinding'
+        aiChecked:
+          type: [boolean, 'null']
+          description: False when only the patterns checked the draft; null when the row has no AI draft.
+    ImportRowAiFillStatus:
+      description: DRAFTING while AI fill works on the row; FAILED when AI could not draft it; null otherwise.
+      oneOf:
+        - type: string
+          enum: [DRAFTING, FAILED]
+        - type: 'null'
+    AiFinding:
+      type: object
+      required: [kind, section, maskedExcerpt]
+      properties:
+        kind:
+          type: string
+          enum:
+            [
+              PASSWORD,
+              API_KEY_OR_TOKEN,
+              PRIVATE_KEY,
+              CONNECTION_STRING,
+              EMAIL,
+              PHONE_NUMBER,
+              NATIONAL_ID,
+              CARD_NUMBER,
+              INTERNAL_IP,
+              HOST_NAME,
+              OTHER,
+            ]
+        section:
+          type: string
+          enum: [SYMPTOMS, ROOT_CAUSE, RESOLUTION_STEPS, WORKAROUND, SCOPE_OF_APPLICABILITY]
+        maskedExcerpt:
+          type: string
+        label:
+          type: [string, 'null']
+    AiFillState:
+      type: object
+      required: [status, done, total]
+      properties:
+        status:
+          type: string
+          enum: [RUNNING, DONE, STOPPED]
+        done:
+          type: integer
+        total:
+          type: integer
     ImportPreviewRowPage:
       type: object
       required: [content, page]
@@ -7605,6 +7989,17 @@ components:
             - type: 'null'
         rows:
           $ref: '#/components/schemas/ImportPreviewRowPage'
+        aiFill:
+          description: Null until AI fill is first started on this preview (AC-018.14).
+          oneOf:
+            - $ref: '#/components/schemas/AiFillState'
+            - type: 'null'
+        aiDraftedNotOpenedCount:
+          type: integer
+          description: Rows AI drafted, not Removed and not opened (AC-019.7, AC-019.8).
+        aiFillEligibleCount:
+          type: integer
+          description: Rows the next AI fill would mark (Needs Solution, neither Drafting nor AI drafted) (AC-019.1).
     RemoveRowsRequest:
       type: object
       required: [rowNumbers]

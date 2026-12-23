@@ -31,7 +31,7 @@ public class EmailOutboxRepository {
                 values (:id, :workspace, :recipient, :subject, :text, :html, 'PENDING', 0, :now, :now)
                 """)
                 .param("id", id)
-                .param("workspace", workspace)
+                .param("workspace", workspace, Types.OTHER)
                 .param("recipient", email.recipient())
                 .param("subject", email.subject())
                 .param("text", email.bodyText())

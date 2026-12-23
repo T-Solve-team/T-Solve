@@ -3,6 +3,7 @@ package vn.tsolve.triage.controller;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import java.util.List;
 import org.springframework.data.web.PagedModel;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -13,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import vn.tsolve.triage.dto.HistoryQuery;
+import vn.tsolve.triage.dto.SuggestionProject;
 import vn.tsolve.triage.dto.SuggestionResultDetail;
 import vn.tsolve.triage.dto.SuggestionResultSummary;
 import vn.tsolve.triage.service.SuggestionResultService;
@@ -48,6 +50,16 @@ public class SuggestionResultController {
             Authentication user) {
         HistoryQuery query = new HistoryQuery(projectId, answer, from, to, page, size, sort);
         return ResponseEntity.ok(new PagedModel<>(results.history(user.getName(), query)));
+    }
+
+    @GetMapping("/projects")
+    @PreAuthorize(PROJECT_MANAGER)
+    @Operation(
+            operationId = "getSuggestionResultProjects",
+            summary = "Managed Projects available in Suggestion History")
+    @ApiResponse(responseCode = "403", description = "MSG08")
+    public ResponseEntity<List<SuggestionProject>> getSuggestionResultProjects(Authentication user) {
+        return ResponseEntity.ok(results.projects(user.getName()));
     }
 
     // Any signed-in caller reaches the service: a non-Project Manager gets the same 404 as a missing result (AC-004.2).

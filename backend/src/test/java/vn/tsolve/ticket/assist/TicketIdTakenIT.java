@@ -100,6 +100,7 @@ class TicketIdTakenIT {
                         "Steps",
                         null,
                         null,
+                        "DEPARTMENT",
                         LocalDate.of(2026, 12, 7)));
         assertThat(rejected).isEmpty();
 
@@ -116,6 +117,7 @@ class TicketIdTakenIT {
                         "Steps",
                         null,
                         null,
+                        "DEPARTMENT",
                         LocalDate.of(2026, 12, 7)));
         assertThat(inserted).isPresent();
     }

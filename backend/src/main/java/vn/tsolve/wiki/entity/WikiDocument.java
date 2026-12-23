@@ -43,16 +43,16 @@ public class WikiDocument {
     @Column(name = "content", nullable = false)
     private String content;
 
-    @Column(name = "file_key", nullable = false, length = 255)
+    @Column(name = "file_key", length = 255)
     private String fileKey;
 
-    @Column(name = "file_name", nullable = false, length = 255)
+    @Column(name = "file_name", length = 255)
     private String fileName;
 
-    @Column(name = "file_size", nullable = false)
-    private long fileSize;
+    @Column(name = "file_size")
+    private Long fileSize;
 
-    @Column(name = "content_type", nullable = false, length = 100)
+    @Column(name = "content_type", length = 100)
     private String contentType;
 
     @Column(name = "word_count", nullable = false)
@@ -65,8 +65,30 @@ public class WikiDocument {
     @Column(name = "index_error", length = 200)
     private String indexError;
 
-    @Column(name = "owner_id", nullable = false)
+    @Column(name = "owner_id")
     private UUID ownerId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "source", nullable = false, length = 20)
+    private WikiDocumentSource source = WikiDocumentSource.UPLOAD;
+
+    @Column(name = "source_page_id", length = 64)
+    private String sourcePageId;
+
+    @Column(name = "source_url", length = 2048)
+    private String sourceUrl;
+
+    @Column(name = "source_modified_at")
+    private Instant sourceModifiedAt;
+
+    @Column(name = "source_author", length = 255)
+    private String sourceAuthor;
+
+    @Column(name = "not_at_source", nullable = false)
+    private boolean notAtSource;
+
+    @Column(name = "access_unmapped", nullable = false)
+    private boolean accessUnmapped;
 
     @Column(name = "deleted_by")
     private UUID deletedBy;
@@ -111,6 +133,60 @@ public class WikiDocument {
         this.indexStatus = IndexStatus.PENDING;
         this.ownerId = ownerId;
         this.createdAt = now;
+        this.updatedAt = now;
+    }
+
+    /** A page of a linked Confluence space (AC-009.7): top level, Department, type OTHER, no Owner or file. */
+    public static WikiDocument fromConfluence(
+            long spaceId,
+            String pageId,
+            String title,
+            String sourceUrl,
+            Instant sourceModifiedAt,
+            String sourceAuthor,
+            String content,
+            int wordCount,
+            Instant now) {
+        var document = new WikiDocument();
+        document.spaceId = spaceId;
+        document.visibility = Visibility.DEPARTMENT;
+        document.documentType = WikiDocumentType.OTHER;
+        document.status = Status.PUBLISHED;
+        document.indexStatus = IndexStatus.PENDING;
+        document.source = WikiDocumentSource.CONFLUENCE;
+        document.sourcePageId = pageId;
+        document.createdAt = now;
+        document.updateFromConfluence(title, sourceUrl, sourceModifiedAt, sourceAuthor, content, wordCount, now);
+        return document;
+    }
+
+    /** AC-009.8: the page changed at the source; it is indexed again. */
+    public void updateFromConfluence(
+            String title,
+            String sourceUrl,
+            Instant sourceModifiedAt,
+            String sourceAuthor,
+            String content,
+            int wordCount,
+            Instant now) {
+        this.title = title;
+        this.sourceUrl = sourceUrl;
+        this.sourceModifiedAt = sourceModifiedAt;
+        this.sourceAuthor = sourceAuthor;
+        this.content = content;
+        this.wordCount = wordCount;
+        this.indexStatus = IndexStatus.PENDING;
+        this.indexError = null;
+        this.updatedAt = now;
+    }
+
+    public void markNotAtSource(boolean notAtSource, Instant now) {
+        this.notAtSource = notAtSource;
+        this.updatedAt = now;
+    }
+
+    public void markAccessUnmapped(boolean accessUnmapped, Instant now) {
+        this.accessUnmapped = accessUnmapped;
         this.updatedAt = now;
     }
 
@@ -169,7 +245,7 @@ public class WikiDocument {
         return fileName;
     }
 
-    public long getFileSize() {
+    public Long getFileSize() {
         return fileSize;
     }
 
@@ -187,6 +263,34 @@ public class WikiDocument {
 
     public UUID getOwnerId() {
         return ownerId;
+    }
+
+    public WikiDocumentSource getSource() {
+        return source;
+    }
+
+    public String getSourcePageId() {
+        return sourcePageId;
+    }
+
+    public String getSourceUrl() {
+        return sourceUrl;
+    }
+
+    public Instant getSourceModifiedAt() {
+        return sourceModifiedAt;
+    }
+
+    public String getSourceAuthor() {
+        return sourceAuthor;
+    }
+
+    public boolean isNotAtSource() {
+        return notAtSource;
+    }
+
+    public boolean isAccessUnmapped() {
+        return accessUnmapped;
     }
 
     public UUID getDeletedBy() {

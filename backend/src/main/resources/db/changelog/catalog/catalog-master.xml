@@ -10,4 +10,6 @@
     <include file="C002-registry-workspace-email.sql" relativeToChangelogFile="true"/>
     <include file="C003-registry-company-name.sql" relativeToChangelogFile="true"/>
     <include file="C004-console-signup-audit.sql" relativeToChangelogFile="true"/>
+    <include file="C005-workspace-version.sql" relativeToChangelogFile="true"/>
+    <include file="C006-signup-token-hash-index.sql" relativeToChangelogFile="true"/>
 </databaseChangeLog>

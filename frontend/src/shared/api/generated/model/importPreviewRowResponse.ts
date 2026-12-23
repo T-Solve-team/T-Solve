@@ -6,7 +6,9 @@
  *
  * OpenAPI spec version: 0.1.0-stub
  */
+import type { AiFinding } from './aiFinding';
 import type { ImportPreviewRowStatus } from './importPreviewRowStatus';
+import type { ImportRowAiFillStatus } from './importRowAiFillStatus';
 import type { IssueComment } from './issueComment';
 import type { RowError } from './rowError';
 
@@ -44,4 +46,15 @@ export interface ImportPreviewRowResponse {
   sourceUrl?: string | null;
   /** Jira only — the comments at pull time; empty for CSV. */
   comments?: IssueComment[];
+  aiFillStatus?: ImportRowAiFillStatus;
+  aiDrafted?: boolean;
+  opened?: boolean;
+  findingCount?: number;
+  /** Possible sensitive data in the AI draft; warnings only (AC-018.5, AC-019.6). */
+  findings?: AiFinding[];
+  /**
+   * False when only the patterns checked the draft; null when the row has no AI draft.
+   * @nullable
+   */
+  aiChecked?: boolean | null;
 }

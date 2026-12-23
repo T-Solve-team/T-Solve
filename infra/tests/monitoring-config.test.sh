@@ -308,6 +308,42 @@ else
 fi
 
 # --------------------------------------------------------------------------------------------------------------------
+NAME="BUG-537 KAN-572 the jobs exporter runs without the wal and database collectors; the server exporter keeps the defaults"
+if [[ ! -f "$ALLOY" ]]; then
+  bad "$NAME: $ALLOY does not exist"
+else
+  DETAIL=""
+  # pg_block NAME: the block `prometheus.exporter.postgres "NAME" { ... }` without its comment lines
+  pg_block() {
+    tr -d '\r' <"$ALLOY" | grep -vE '^[[:space:]]*//' |
+      awk -v head="prometheus.exporter.postgres \"$1\" {" '$0 == head {on=1} on {print} on && /^\}/ {exit}'
+  }
+  BLOCK="$(pg_block jobs)"
+  if [[ -z "$BLOCK" ]]; then
+    DETAIL+=" [no block 'prometheus.exporter.postgres \"jobs\"' in $ALLOY]"
+  else
+    LIST="$(tr '\n' ' ' <<<"$BLOCK" | grep -oE 'enabled_collectors[[:space:]]*=[[:space:]]*\[[^]]*\]' || true)"
+    if [[ -z "$LIST" ]]; then
+      DETAIL+=" [the jobs exporter has no enabled_collectors]"
+    else
+      # the defaults of the Alloy v1.10.0 exporter minus `database` and `wal`, which need pg_monitor
+      WANT="locks replication replication_slot roles stat_bgwriter stat_database stat_user_tables statio_user_tables"
+      GOT="$(grep -oE '"[^"]*"' <<<"$LIST" | tr -d '"' | LC_ALL=C sort | tr '\n' ' ' || true)"
+      [[ "${GOT% }" == "$WANT" ]] || DETAIL+=" [jobs enabled_collectors: expected '$WANT', got '${GOT% }']"
+      ! grep -qE '"(wal|database)"' <<<"$LIST" || DETAIL+=" [jobs enabled_collectors still has wal or database]"
+    fi
+    ! grep -qE '^[[:space:]]*autodiscovery[[:space:]]*\{' <<<"$BLOCK" || DETAIL+=" [the jobs exporter has an autodiscovery block]"
+  fi
+  SERVER_BLOCK="$(pg_block server)"
+  if [[ -z "$SERVER_BLOCK" ]]; then
+    DETAIL+=" [no block 'prometheus.exporter.postgres \"server\"' in $ALLOY]"
+  else
+    ! grep -q 'enabled_collectors' <<<"$SERVER_BLOCK" || DETAIL+=" [the server exporter sets enabled_collectors, so it loses the defaults]"
+  fi
+  if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
+fi
+
+# --------------------------------------------------------------------------------------------------------------------
 NAME='review2 S1 AC-016.15 alerts.yml has no "$$": Grafana keeps annotations raw, so "$$labels" is printed literally'
 if [[ ! -f "$ALERTS" ]]; then
   bad "$NAME: $ALERTS does not exist"

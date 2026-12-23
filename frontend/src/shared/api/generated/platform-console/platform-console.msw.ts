@@ -18,6 +18,7 @@ import type {
   SignupApproveRequest,
   SignupApproved,
   SignupRejectRequest,
+  SignupRejected,
   SignupReviewPage,
   WorkspaceActionRequest,
   WorkspaceActionResult,
@@ -72,6 +73,10 @@ export const getApproveSignupResponseMock = (
   siteName: faker.string.alpha({ length: { min: 10, max: 20 } }),
   ...overrideResponse,
 });
+
+export const getRejectSignupResponseMock = (
+  overrideResponse: Partial<Extract<SignupRejected, object>> = {},
+): SignupRejected => ({ emailQueued: faker.datatype.boolean(), ...overrideResponse });
 
 export const getListOperatorAuditResponseMock = (
   overrideResponse: Partial<Extract<OperatorAuditEntryPage, object>> = {},
@@ -266,10 +271,10 @@ export const getApproveSignupMockHandler = (
 
 export const getRejectSignupMockHandler = (
   overrideResponse?:
-    | void
+    | SignupRejected
     | ((
         info: Parameters<HttpResponseResolver<{ signupId: string }, SignupRejectRequest>>[0],
-      ) => Promise<void> | void),
+      ) => Promise<SignupRejected> | SignupRejected),
   options?: RequestHandlerOptions,
 ) => {
   return http.post<{ signupId: string }, SignupRejectRequest>(
@@ -277,11 +282,14 @@ export const getRejectSignupMockHandler = (
     async (
       info: Parameters<HttpResponseResolver<{ signupId: string }, SignupRejectRequest>>[0],
     ) => {
-      if (typeof overrideResponse === 'function') {
-        await overrideResponse(info);
-      }
-
-      return new HttpResponse(null, { status: 204 });
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === 'function'
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getRejectSignupResponseMock(),
+        { status: 200 },
+      );
     },
     options,
   );

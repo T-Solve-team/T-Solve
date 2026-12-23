@@ -46,6 +46,7 @@ class OllamaEmbeddingClientTest {
                 Duration.ofSeconds(5),
                 2,
                 Duration.ofSeconds(1),
+                Duration.ofSeconds(5),
                 new SimpleMeterRegistry());
         client = new OllamaEmbeddingClient(http, "bge-m3");
     }

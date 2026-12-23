@@ -247,7 +247,8 @@ public class CountdownServiceImpl implements CountdownService {
             pause.clearAll();
             pauseRepository.save(pause);
 
-            if (pausedSince == null || !now.isAfter(pausedSince)) {
+            // isPaused() above guarantees a cause, so effectivePausedSince() is never null.
+            if (!now.isAfter(pausedSince)) {
                 return;
             }
             Duration pauseWorkingTime = workingHours.between(pausedSince, now);
