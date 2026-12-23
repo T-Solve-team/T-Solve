@@ -435,3 +435,6 @@ Master registry of all artifacts in this workspace.
 | — | test-report | jira-app | pass | artifacts/06-evaluation/jira-app/task-42-panel-reporter-answer-test-report.md |
 | — | review | ai | pass | artifacts/06-evaluation/ai/task-12-batch-slot-limit-review.md |
 | — | test-report | ai | pass | artifacts/06-evaluation/ai/task-12-batch-slot-limit-test-report.md |
+| — | session-log | platform-console | in-progress | artifacts/05-implementation/platform-console/task-18-signup-review-fixes.md |
+| — | review | platform-console | pass | artifacts/06-evaluation/platform-console/task-18-signup-review-fixes-review.md |
+| — | test-report | platform-console | pass | artifacts/06-evaluation/platform-console/task-18-signup-review-fixes-test-report.md |

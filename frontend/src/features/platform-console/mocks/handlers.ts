@@ -157,7 +157,9 @@ export const handlers: HttpHandler[] = [
       if (row.status !== 'PENDING_APPROVAL' || row.version !== version) return decided(row);
       // The site name of an existing Workspace: create fails and is undone (AC-004.5, AC-004.6).
       if (WORKSPACE_LOAD.some((workspace) => workspace.siteName === row.siteName)) {
-        return problem(502, undefined, { params: { step: 'create-catalog', taken: 'SITE_NAME' } });
+        return problem(502, undefined, {
+          params: { step: '0', taken: 'SITE_NAME', field: 'siteName', code: 'MSG125' },
+        });
       }
       Object.assign(row, {
         status: 'APPROVED',
