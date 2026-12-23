@@ -11,6 +11,7 @@ import vn.tsolve.project.service.ProjectPeople;
 import vn.tsolve.review.service.NeedsUpdateThresholds;
 import vn.tsolve.tracker.service.AutoCloseSettings;
 import vn.tsolve.tracker.service.ProjectResolvers;
+import vn.tsolve.triage.service.AssistSettings;
 
 class ProjectAssistPortsContextTest {
 
@@ -22,6 +23,8 @@ class ProjectAssistPortsContextTest {
                 .withBean(ProjectStateResolver.class, () -> mock(ProjectStateResolver.class))
                 .withBean(ProjectPeople.class, () -> mock(ProjectPeople.class))
                 .withUserConfiguration(ProjectAssistPorts.class, ProjectNeedsUpdateThresholds.class)
+                // Scanned services register before any @Bean method, as in the application.
+                .withUserConfiguration(ProjectAssistSettings.class, ProjectConfidenceThreshold.class)
                 .run(context -> {
                     assertThat(context.getBeansOfType(AutoCloseSettings.class).values())
                             .singleElement()
@@ -33,6 +36,13 @@ class ProjectAssistPortsContextTest {
                                     .values())
                             .singleElement()
                             .isInstanceOf(ProjectNeedsUpdateThresholds.class);
+                    assertThat(context.getBeansOfType(AssistSettings.class).values())
+                            .singleElement()
+                            .isInstanceOf(ProjectAssistSettings.class);
+                    assertThat(context.getBeansOfType(vn.tsolve.analytics.service.port.AssistSettings.class)
+                                    .values())
+                            .singleElement()
+                            .isInstanceOf(ProjectConfidenceThreshold.class);
                 });
     }
 }

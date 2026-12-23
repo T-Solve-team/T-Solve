@@ -30,6 +30,8 @@ import vn.tsolve.common.workspace.WorkspaceSuspension;
 import vn.tsolve.identity.signin.SignInTestFixtures;
 import vn.tsolve.integration.IssueAssistNotificationBridge;
 import vn.tsolve.project.service.impl.ProjectAssistPorts;
+import vn.tsolve.project.service.impl.ProjectAssistSettings;
+import vn.tsolve.project.service.impl.ProjectConfidenceThreshold;
 import vn.tsolve.project.service.impl.ProjectNeedsUpdateThresholds;
 import vn.tsolve.review.dto.ProjectThresholds;
 import vn.tsolve.review.service.NeedsUpdateThresholds;
@@ -44,6 +46,8 @@ import vn.tsolve.tracker.service.IssueHandover;
 import vn.tsolve.tracker.service.ProjectResolvers;
 import vn.tsolve.tracker.service.ResolverJiraAccounts;
 import vn.tsolve.tracker.service.impl.AutomaticCommentPosterImpl;
+import vn.tsolve.triage.dto.AssistSetting;
+import vn.tsolve.triage.service.AssistSettings;
 import vn.tsolve.workspace.hours.WorkspaceSuspensionImpl;
 import vn.tsolve.workspace.hours.WorkspaceWorkingHours;
 
@@ -221,6 +225,69 @@ class IssueAssistContextIT {
             if (resolverId != null) {
                 jdbc.update("DELETE FROM app_user WHERE id = ?", resolverId);
             }
+            if (pmId != null) {
+                jdbc.update("DELETE FROM app_user WHERE id = ?", pmId);
+            }
+        }
+    }
+
+    @Test
+    void assistSwitchAndThresholdOfTheProjectReplaceTheStandIn_BUG_559_AC_022_1_AC_022_7_AC_015_7() {
+        assertThat(context.getBeansOfType(AssistSettings.class).values())
+                .singleElement()
+                .isInstanceOf(ProjectAssistSettings.class);
+        assertThat(context.getBeansOfType(vn.tsolve.analytics.service.port.AssistSettings.class)
+                        .values())
+                .singleElement()
+                .isInstanceOf(ProjectConfidenceThreshold.class);
+        AssistSettings assist = context.getBean(AssistSettings.class);
+        var dashboard = context.getBean(vn.tsolve.analytics.service.port.AssistSettings.class);
+
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        Long departmentId = jdbc.queryForObject(
+                "INSERT INTO department (name) VALUES (?) RETURNING department_id",
+                Long.class,
+                "AssistSettings_" + suffix);
+        UUID projectId = null;
+        UUID pmId = null;
+        try {
+            projectId = jdbc.queryForObject(
+                    "INSERT INTO project (department_id, jira_project_key) VALUES (?, ?) RETURNING public_id",
+                    UUID.class,
+                    departmentId,
+                    "AST" + suffix.toUpperCase());
+            pmId = jdbc.queryForObject(
+                    "INSERT INTO app_user (email, full_name, status, created_at) VALUES (?, ?, 'ACTIVE', now())"
+                            + " RETURNING id",
+                    UUID.class,
+                    "assist-pm-" + suffix + "@acme.test",
+                    "Assist Manager");
+            UUID project = projectId;
+            UUID manager = pmId;
+            tenantContext.runIn(WORKSPACE_ID, () -> {
+                // No Project Manager yet: waiting to complete, so Assist is off.
+                assertThat(assist.of(project)).isEqualTo(new AssistSetting(false, null));
+
+                jdbc.update(
+                        "INSERT INTO project_membership (user_id, project_id, role_in_project)"
+                                + " VALUES (?, ?, 'PROJECT_MANAGER')",
+                        manager,
+                        project);
+                assertThat(assist.of(project)).isEqualTo(new AssistSetting(true, null));
+                assertThat(dashboard.confidenceThreshold(project)).isEmpty();
+
+                jdbc.update(
+                        "UPDATE project SET assist_enabled = false, confidence_threshold = 0.85 WHERE public_id = ?",
+                        project);
+                assertThat(assist.of(project)).isEqualTo(new AssistSetting(false, 0.85));
+                assertThat(dashboard.confidenceThreshold(project)).hasValue(0.85);
+            });
+        } finally {
+            if (projectId != null) {
+                jdbc.update("DELETE FROM project_membership WHERE project_id = ?", projectId);
+                jdbc.update("DELETE FROM project WHERE public_id = ?", projectId);
+            }
+            jdbc.update("DELETE FROM department WHERE department_id = ?", departmentId);
             if (pmId != null) {
                 jdbc.update("DELETE FROM app_user WHERE id = ?", pmId);
             }
