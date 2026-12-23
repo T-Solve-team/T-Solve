@@ -248,6 +248,9 @@ describe('8.1 Give Feedback popup', () => {
     expect(screen.getByRole('dialog', { name: 'Give Feedback' })).toBeInTheDocument();
     expect(notHelpful(dialog)).toHaveAttribute('aria-pressed', 'true');
     expect(comment(dialog)).toHaveValue('Still broken');
-    expect(requests).toHaveLength(4);
+
+    // Only an open popup can send again: jsdom keeps a closing one in the document.
+    await resend();
+    expect(requests).toHaveLength(5);
   });
 });

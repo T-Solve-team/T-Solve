@@ -165,6 +165,42 @@ describe('useNotificationStream', () => {
     expect(screen.getByText('count 6')).toBeInTheDocument();
   });
 
+  it('AC-002.3 keeps a stream count that arrives before the first REST answer', async () => {
+    const stream = openStream();
+    stubStream([stream.response]);
+    let release: () => void = () => undefined;
+    let asked = false;
+    let answered = false;
+    server.use(
+      http.get('*/api/v1/notifications/unread-count', async () => {
+        asked = true;
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        answered = true;
+        return HttpResponse.json({ count: 3 });
+      }),
+    );
+    const client = testClient();
+    mount(
+      client,
+      <>
+        <CountOnly />
+        <Streamer />
+      </>,
+    );
+    await waitFor(() => expect(asked).toBe(true));
+    expect(screen.getByText('no count')).toBeInTheDocument();
+
+    act(() => stream.count(6));
+    expect(await screen.findByText('count 6')).toBeInTheDocument();
+
+    release();
+    await waitFor(() => expect(answered).toBe(true));
+    await waitFor(() => expect(client.isFetching({ queryKey: COUNT_KEY })).toBe(0));
+    expect(screen.getByText('count 6')).toBeInTheDocument();
+  });
+
   it('AC-002.5 retains count and retries failed REST on connect', async () => {
     let calls = 0;
     server.use(

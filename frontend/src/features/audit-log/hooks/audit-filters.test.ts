@@ -36,5 +36,6 @@ describe('audit filters', () => {
     );
     expect(vietnamToday(new Date('2026-10-30T17:01:00Z'))).toBe('2026-10-31');
     expect(dateRange('2024-02-29', '2024-02-29', '2026-10-31').valid).toBe(true);
+    expect(dateRange('2026-10-31', '2026-10-31', '2026-10-31').valid).toBe(true);
   });
 });
