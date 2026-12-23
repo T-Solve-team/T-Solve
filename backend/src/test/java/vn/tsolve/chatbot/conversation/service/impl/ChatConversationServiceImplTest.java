@@ -36,7 +36,8 @@ class ChatConversationServiceImplTest {
     private static final UUID USER_ID = new UUID(0, 1);
     private static final UUID SESSION_ID = new UUID(0, 2);
     private static final UUID ANSWER_ID = new UUID(0, 3);
-    private static final List<ChatbotCitation> CITATIONS = List.of(new WikiDocumentCitation(1, new UUID(0, 4), "Guide"));
+    private static final List<ChatbotCitation> CITATIONS =
+            List.of(new WikiDocumentCitation(1, new UUID(0, 4), "Guide"));
 
     private final ChatSessionRepository sessions = mock(ChatSessionRepository.class);
     private final ChatMessageRepository messages = mock(ChatMessageRepository.class);
@@ -106,8 +107,7 @@ class ChatConversationServiceImplTest {
     void rollsBackWhenTheConversationWasDeletedMeanwhile_AC_013_3_BUG_374() {
         when(sessions.touch(SESSION_ID)).thenReturn(0);
 
-        assertThatThrownBy(() ->
-                        service.record(USER_ID, SESSION_ID, null, ANSWER_ID, "Q", "ANSWERED", "A", CITATIONS))
+        assertThatThrownBy(() -> service.record(USER_ID, SESSION_ID, null, ANSWER_ID, "Q", "ANSWERED", "A", CITATIONS))
                 .isInstanceOf(ChatbotConversationNotFoundException.class);
         verify(messages, never()).saveAndFlush(any());
     }
@@ -121,8 +121,7 @@ class ChatConversationServiceImplTest {
         var failing = new ChatConversationServiceImpl(sessions, messages, mapper);
         when(sessions.touch(SESSION_ID)).thenReturn(1);
 
-        assertThatThrownBy(() ->
-                        failing.record(USER_ID, SESSION_ID, null, ANSWER_ID, "Q", "ANSWERED", "A", CITATIONS))
+        assertThatThrownBy(() -> failing.record(USER_ID, SESSION_ID, null, ANSWER_ID, "Q", "ANSWERED", "A", CITATIONS))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Citations not serializable")
                 .hasNoCause();

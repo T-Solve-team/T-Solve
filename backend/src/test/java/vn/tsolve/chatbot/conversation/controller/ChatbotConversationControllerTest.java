@@ -60,8 +60,8 @@ class ChatbotConversationControllerTest {
         "size above 100 read as 100 and the client sort ignored,'?page=2&size=500&sort=title,asc',2,100,5"
     })
     @WithTSolveUser(roles = {})
-    void listsOwnConversationsPaged_AC_013_5_AC_013_10(
-            String name, String query, int number, int size, int totalPages) throws Exception {
+    void listsOwnConversationsPaged_AC_013_5_AC_013_10(String name, String query, int number, int size, int totalPages)
+            throws Exception {
         var summary = new ChatbotConversationSummaryResponse(
                 UUID.randomUUID(), "Title", Instant.parse("2026-11-18T00:00:00Z"));
         when(conversations.list(any(), any()))
