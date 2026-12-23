@@ -211,7 +211,7 @@ public class SignupCodeServiceImpl implements SignupCodeService {
         return email.strip().toLowerCase(Locale.ROOT);
     }
 
-    private static String mask(String email) {
+    static String mask(String email) {
         return email.substring(0, email.offsetByCodePoints(0, 1)) + "***@" + domain(email);
     }
 }

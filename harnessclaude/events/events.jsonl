@@ -3756,12 +3756,16 @@
 {"ts":"2026-12-20T04:45:38.543Z","type":"feature-status","module":"platform-console","feature":"landing-page","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-20T04:45:38.999Z","type":"feature-status","module":"platform-console","feature":"signup-restyle","from":"pending","to":"in-progress"}
 {"ts":"2026-12-20T04:45:39.463Z","type":"feature-status","module":"platform-console","feature":"signup-restyle","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-20T06:58:36.678Z","type":"quick-opened","what":"Label the AUTO_ASSIGNED timeline event on Issue Assist (BUG-532)","files":["frontend/src/features/triage/lib/issue-assist-labels.ts","frontend/src/features/triage/pages/IssueAssistPage.test.tsx","docs/bug-log.md"]}
+{"ts":"2026-12-20T07:06:04.536Z","type":"quick-closed","what":"Label the AUTO_ASSIGNED timeline event on Issue Assist (BUG-532)","files":["frontend/src/features/triage/lib/issue-assist-labels.ts","frontend/src/features/triage/pages/IssueAssistPage.test.tsx","docs/bug-log.md"]}
 {"ts":"2026-12-20T19:58:21.668Z","type":"feature-status","module":"platform-console","feature":"signup-site-check","from":null,"to":"pending"}
 {"ts":"2026-12-20T19:58:25.225Z","type":"feature-status","module":"platform-console","feature":"signup-site-check","from":"pending","to":"in-progress"}
 {"ts":"2026-12-20T19:58:25.555Z","type":"feature-status","module":"platform-console","feature":"signup-site-check","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-20T19:58:25.890Z","type":"feature-status","module":"platform-console","feature":"signup-site-check","from":"evaluating","to":"passing"}
 {"ts":"2026-12-20T19:49:22.395Z","type":"spec-approved","module":"platform-console","specHash":"8ecc221fe6a94ea70951ac526c7d27d3fb73a9651e8f3ca41fb4198ea5a253f6"}
 {"ts":"2026-12-20T19:50:02.941Z","type":"feature-status","module":"platform-console","feature":"workspace-actions-screen","from":"evaluating","to":"passing"}
+{"ts":"2026-12-21T11:06:29.909Z","type":"feature-status","module":"platform","feature":"console-workspace-create","from":null,"to":"pending"}
+{"ts":"2026-12-21T12:24:46.111Z","type":"quick-opened","what":"KAN-572: jobs exporter stops collecting wal and database metrics","files":["infra/monitoring/alloy.river","infra/tests/monitoring-config.test.sh","docs/bug-log.md"]}
 {"ts":"2026-12-20T21:51:00.087Z","type":"feature-status","module":"platform-console","feature":"signup-submit","from":"pending","to":"in-progress"}
 {"ts":"2026-12-20T21:59:51.460Z","type":"feature-status","module":"platform-console","feature":"signup-submit","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-20T22:45:31.131Z","type":"feature-status","module":"platform-console","feature":"signup-submit","from":"evaluating","to":"passing"}
@@ -3770,3 +3774,75 @@
 {"ts":"2026-12-21T13:25:54.450Z","type":"feature-status","module":"platform-console","feature":"signup-submit","from":"pending","to":"in-progress"}
 {"ts":"2026-12-21T13:25:54.818Z","type":"feature-status","module":"platform-console","feature":"signup-submit","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-21T13:25:55.199Z","type":"feature-status","module":"platform-console","feature":"signup-submit","from":"evaluating","to":"passing"}
+{"ts":"2026-12-21T13:57:46.203Z","type":"feature-status","module":"platform","feature":"backup-restore","from":"pending","to":"in-progress"}
+{"ts":"2026-12-22T04:00:00.442Z","type":"commit-recorded","module":"platform","repo":"default","sha":"bca5dbf3edd45ff4aaa9d21ebd23cf24d607a9ea"}
+{"ts":"2026-12-22T03:57:20.358Z","type":"feature-status","module":"platform","feature":"console-workspace-create","from":"pending","to":"in-progress"}
+{"ts":"2026-12-22T04:22:35.873Z","type":"commit-recorded","module":"platform","repo":"default","sha":"0ce68d0870dcb3b434f62de362ef9486c7970a28"}
+{"ts":"2026-12-22T04:58:16.429Z","type":"feature-status","module":"platform-console","feature":"signup-review-api","from":"pending","to":"in-progress"}
+{"ts":"2026-12-22T07:28:59.336Z","type":"feature-status","module":"triage","feature":"history-project-options","from":"evaluating","to":"passing"}
+{"ts":"2026-12-22T07:28:59.822Z","type":"feature-status","module":"triage","feature":"restricted-sources","from":"evaluating","to":"passing"}
+{"ts":"2026-12-22T07:19:18.636Z","type":"feature-status","module":"platform-console","feature":"signup-email-code","from":"evaluating","to":"passing"}
+{"ts":"2026-12-22T04:52:33.924Z","type":"feature-status","module":"tracker","feature":"suggestion-answer","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-22T04:52:34.458Z","type":"feature-status","module":"jira-app","feature":"panel-reporter-answer","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-22T04:52:35.117Z","type":"feature-status","module":"tracker","feature":"suggestion-answer","from":"evaluating","to":"passing"}
+{"ts":"2026-12-22T04:52:35.704Z","type":"feature-status","module":"jira-app","feature":"panel-reporter-answer","from":"evaluating","to":"passing"}
+{"ts":"2026-12-22T08:08:41.050Z","type":"quick-opened","what":"KAN-21: onboarding checklist for a new developer","files":["docs/runbooks/onboard-developer.md","README.md","infra/README.md"]}
+{"ts":"2026-12-22T08:45:49.280Z","type":"quick-closed","what":"KAN-21: onboarding checklist for a new developer","files":["docs/runbooks/onboard-developer.md","README.md","infra/README.md"]}
+{"ts":"2026-12-22T04:41:59.526Z","type":"feature-status","module":"ai","feature":"batch-slot-limit","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-22T04:42:00.168Z","type":"feature-status","module":"ai","feature":"batch-slot-limit","from":"evaluating","to":"passing"}
+{"ts":"2026-12-22T08:47:38.939Z","type":"quick-opened","what":"KAN-561: user guides for knowledge managers, project managers and admins","files":["docs/user-guides/knowledge-manager.md","docs/user-guides/project-manager.md","docs/user-guides/admin.md"]}
+{"ts":"2026-12-22T09:04:47.958Z","type":"quick-closed","what":"KAN-561: user guides for knowledge managers, project managers and admins","files":["docs/user-guides/knowledge-manager.md","docs/user-guides/project-manager.md","docs/user-guides/admin.md"]}
+{"ts":"2026-12-22T08:08:43.610Z","type":"quick-opened","what":"KAN-560: user guides for employees and resolvers","files":["docs/user-guides/README.md","docs/user-guides/employee.md","docs/user-guides/resolver.md"]}
+{"ts":"2026-12-22T08:45:52.068Z","type":"quick-closed","what":"KAN-560: user guides for employees and resolvers","files":["docs/user-guides/README.md","docs/user-guides/employee.md","docs/user-guides/resolver.md"]}
+{"ts":"2026-12-22T08:20:49.322Z","type":"quick-opened","what":"KAN-459: record why BUG-397 stays as it is","files":["docs/bug-log.md"]}
+{"ts":"2026-12-22T08:27:32.582Z","type":"quick-closed","what":"KAN-459: record why BUG-397 stays as it is","files":["docs/bug-log.md"]}
+{"ts":"2026-12-22T08:01:17.521Z","type":"quick-opened","what":"KAN-444: record the re-check of ten frontend test bugs","files":["docs/bug-log.md"]}
+{"ts":"2026-12-22T08:03:03.262Z","type":"quick-closed","what":"KAN-444: record the re-check of ten frontend test bugs","files":["docs/bug-log.md"]}
+{"ts":"2026-12-22T08:01:14.444Z","type":"quick-opened","what":"BUG-009: tests start without an open session dialog","files":["frontend/src/test/setup.ts","frontend/src/app/providers/global-errors.test.tsx","docs/bug-log.md"]}
+{"ts":"2026-12-22T08:09:38.370Z","type":"quick-closed","what":"BUG-009: tests start without an open session dialog","files":["frontend/src/test/setup.ts","frontend/src/app/providers/global-errors.test.tsx","docs/bug-log.md"]}
+{"ts":"2026-12-22T07:54:05.758Z","type":"quick-opened","what":"BUG-196: MockSignedInCallerIT ignores the local .env account email","files":["backend/src/test/java/vn/tsolve/identity/mock/MockSignedInCallerIT.java","docs/bug-log.md"]}
+{"ts":"2026-12-22T08:00:11.366Z","type":"quick-closed","what":"BUG-196: MockSignedInCallerIT ignores the local .env account email","files":["backend/src/test/java/vn/tsolve/identity/mock/MockSignedInCallerIT.java","docs/bug-log.md"]}
+{"ts":"2026-12-22T07:54:08.078Z","type":"quick-opened","what":"BUG-105: raise the Vitest hook timeout to the test timeout","files":["frontend/vite.config.ts","docs/bug-log.md"]}
+{"ts":"2026-12-22T08:00:13.745Z","type":"quick-closed","what":"BUG-105: raise the Vitest hook timeout to the test timeout","files":["frontend/vite.config.ts","docs/bug-log.md"]}
+{"ts":"2026-12-22T08:31:48.677Z","type":"feature-status","module":"platform","feature":"jira-tenant-resolver","from":"pending","to":"in-progress"}
+{"ts":"2026-12-22T07:51:07.355Z","type":"quick-opened","what":"BUG-201: show MSG07 once when a popup request answers 401","files":["frontend/src/shared/messages/show.ts","frontend/src/shared/messages/show.test.tsx","docs/bug-log.md"]}
+{"ts":"2026-12-22T08:17:24.860Z","type":"quick-closed","what":"BUG-201: show MSG07 once when a popup request answers 401","files":["frontend/src/shared/messages/show.ts","frontend/src/shared/messages/show.test.tsx","docs/bug-log.md"]}
+{"ts":"2026-12-22T08:29:51.779Z","type":"quick-opened","what":"BUG-201: count the MSG07 texts before and after in the test","files":["frontend/src/shared/messages/show.test.tsx"]}
+{"ts":"2026-12-22T08:30:29.446Z","type":"quick-closed","what":"BUG-201: count the MSG07 texts before and after in the test","files":["frontend/src/shared/messages/show.test.tsx"]}
+{"ts":"2026-12-22T07:51:01.264Z","type":"quick-opened","what":"BUG-068: FormModal submits once on a double click","files":["frontend/src/shared/ui/FormModal/FormModal.tsx","frontend/src/shared/ui/FormModal/FormModal.test.tsx","frontend/src/features/feedback/components/GiveFeedbackModal.tsx","docs/bug-log.md"]}
+{"ts":"2026-12-22T08:17:22.286Z","type":"quick-closed","what":"BUG-068: FormModal submits once on a double click","files":["frontend/src/shared/ui/FormModal/FormModal.tsx","frontend/src/shared/ui/FormModal/FormModal.test.tsx","frontend/src/features/feedback/components/GiveFeedbackModal.tsx","docs/bug-log.md"]}
+{"ts":"2026-12-22T07:35:18.413Z","type":"quick-opened","what":"BUG-545: check the Suggestion History projectId against the filter's own Projects","files":["frontend/src/features/triage/pages/TriageHistoryPage.tsx","frontend/src/features/triage/pages/TriageHistoryPage.test.tsx","docs/bug-log.md"]}
+{"ts":"2026-12-22T07:57:41.952Z","type":"quick-closed","what":"BUG-545: check the Suggestion History projectId against the filter's own Projects","files":["frontend/src/features/triage/pages/TriageHistoryPage.tsx","frontend/src/features/triage/pages/TriageHistoryPage.test.tsx","docs/bug-log.md"]}
+{"ts":"2026-12-22T07:54:02.717Z","type":"quick-opened","what":"BUG-368: the health endpoint does not log in to SMTP","files":["backend/src/main/resources/application.yml","backend/src/test/java/vn/tsolve/identity/RedisWiringIT.java","docs/bug-log.md"]}
+{"ts":"2026-12-22T08:00:09.157Z","type":"quick-closed","what":"BUG-368: the health endpoint does not log in to SMTP","files":["backend/src/main/resources/application.yml","backend/src/test/java/vn/tsolve/identity/RedisWiringIT.java","docs/bug-log.md"]}
+{"ts":"2026-12-22T07:51:19.826Z","type":"quick-opened","what":"BUG-388: a failed enqueue does not fail a committed Wiki restore","files":["backend/src/main/java/vn/tsolve/wiki/service/impl/WikiTrashServiceImpl.java","backend/src/test/java/vn/tsolve/wiki/service/impl/WikiTrashServiceImplTest.java","docs/bug-log.md"]}
+{"ts":"2026-12-22T08:17:27.304Z","type":"quick-closed","what":"BUG-388: a failed enqueue does not fail a committed Wiki restore","files":["backend/src/main/java/vn/tsolve/wiki/service/impl/WikiTrashServiceImpl.java","backend/src/test/java/vn/tsolve/wiki/service/impl/WikiTrashServiceImplTest.java","docs/bug-log.md"]}
+{"ts":"2026-12-22T09:29:28.433Z","type":"quick-opened","what":"Rename the timeline label test from BUG-532 to BUG-547","files":["frontend/src/features/triage/pages/IssueAssistPage.test.tsx"]}
+{"ts":"2026-12-22T09:32:01.702Z","type":"quick-closed","what":"Rename the timeline label test from BUG-532 to BUG-547","files":["frontend/src/features/triage/pages/IssueAssistPage.test.tsx"]}
+{"ts":"2026-12-22T12:10:16.197Z","type":"feature-status","module":"identity","feature":"operator-sign-in","from":"pending","to":"in-progress"}
+{"ts":"2026-12-22T12:10:16.366Z","type":"feature-status","module":"identity","feature":"operator-sign-in","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-22T12:10:16.503Z","type":"feature-status","module":"identity","feature":"operator-sign-in","from":"evaluating","to":"passing"}
+{"ts":"2026-12-22T12:10:16.641Z","type":"feature-status","module":"identity","feature":"first-admin-creator","from":"evaluating","to":"passing"}
+{"ts":"2026-12-22T12:10:16.795Z","type":"feature-status","module":"identity","feature":"profile-account","from":"pending","to":"in-progress"}
+{"ts":"2026-12-22T12:10:16.967Z","type":"feature-status","module":"identity","feature":"profile-account","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-22T12:10:17.127Z","type":"feature-status","module":"identity","feature":"profile-viewable-spaces","from":"pending","to":"in-progress"}
+{"ts":"2026-12-22T12:10:17.302Z","type":"feature-status","module":"identity","feature":"profile-viewable-spaces","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-22T12:10:17.441Z","type":"feature-status","module":"identity","feature":"my-solutions-contract","from":"pending","to":"in-progress"}
+{"ts":"2026-12-22T12:10:17.586Z","type":"feature-status","module":"identity","feature":"my-solutions-contract","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-22T12:10:17.760Z","type":"feature-status","module":"identity","feature":"my-solutions-table","from":"pending","to":"in-progress"}
+{"ts":"2026-12-22T12:10:17.895Z","type":"feature-status","module":"identity","feature":"my-solutions-table","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-22T12:10:18.033Z","type":"feature-status","module":"identity","feature":"my-solutions-counters","from":"pending","to":"in-progress"}
+{"ts":"2026-12-22T12:10:18.187Z","type":"feature-status","module":"identity","feature":"my-solutions-counters","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-22T12:10:18.371Z","type":"feature-status","module":"identity","feature":"my-solutions-filters","from":"pending","to":"in-progress"}
+{"ts":"2026-12-22T12:10:18.539Z","type":"feature-status","module":"identity","feature":"my-solutions-filters","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-22T12:10:18.689Z","type":"feature-status","module":"identity","feature":"account-sub-binding","from":"pending","to":"in-progress"}
+{"ts":"2026-12-22T12:10:18.840Z","type":"feature-status","module":"identity","feature":"account-sub-binding","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-22T12:10:18.997Z","type":"feature-status","module":"platform","feature":"local-data-plane","from":"pending","to":"in-progress"}
+{"ts":"2026-12-22T12:10:19.152Z","type":"feature-status","module":"platform","feature":"local-data-plane","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-22T12:10:19.301Z","type":"feature-status","module":"platform","feature":"local-data-plane","from":"evaluating","to":"passing"}
+{"ts":"2026-12-22T12:10:19.444Z","type":"feature-status","module":"platform","feature":"monitoring","from":"pending","to":"in-progress"}
+{"ts":"2026-12-22T12:10:19.571Z","type":"feature-status","module":"platform","feature":"monitoring","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-22T16:09:53.902Z","type":"feature-status","module":"platform","feature":"local-compose","from":"pending","to":"in-progress"}
+{"ts":"2026-12-22T18:32:18.371Z","type":"spec-approved","module":"platform-console","specHash":"12b7860c3278c5a1210ad76936a89f25af54145b64c81dc6c2ca57a092f15334"}
+{"ts":"2026-12-22T18:32:39.657Z","type":"feature-status","module":"platform-console","feature":"signup-review-fixes","from":null,"to":"pending"}
+{"ts":"2026-12-22T19:03:12.251Z","type":"feature-status","module":"platform","feature":"workspace-restore","from":"pending","to":"in-progress"}

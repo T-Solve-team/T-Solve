@@ -1,6 +1,7 @@
 package vn.tsolve.identity.mock;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.hasItems;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -33,6 +34,8 @@ import vn.tsolve.identity.TwoTenantDatabases;
             "DB_NAME=unused",
             "DB_USER=unused",
             "DB_PASSWORD=unused",
+            "tsolve.identity.mock.account-email=admin@acme.test",
+            "tsolve.identity.mock.company-domain=acme.test",
             "tsolve.identity.mock.workspace-id=00000000-0000-4000-8000-00000000000a"
         })
 @AutoConfigureMockMvc
@@ -47,6 +50,12 @@ class MockSignedInCallerIT {
 
     @Autowired
     private MockIdentityProperties properties;
+
+    @Test
+    void usesAcmeIdentityRegardlessOfLocalEnvironment_BUG_196() {
+        assertThat(properties.accountEmail()).isEqualTo("admin@acme.test");
+        assertThat(properties.companyDomain()).isEqualTo("acme.test");
+    }
 
     @Test
     void seedsKnowledgeManagersWithTheTwoColumnKey_BUG_333() {
@@ -132,12 +141,22 @@ class MockSignedInCallerIT {
     @Test
     void signsInFromSeededTenantThroughDefaultSecurityChain_AC_004_17_AC_004_18() throws Exception {
         assertThat(properties.workspaceId()).isEqualTo(TwoTenantDatabases.ACME);
-        mvc.perform(get("/api/v1/users").param("q", "@acme.test"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.page.totalElements").value(7));
+        assertSeededAcmeAccountsListed();
         assertThat(TwoTenantDatabases.tenantB()
                         .queryForObject("SELECT count(*) FROM app_user WHERE email = 'admin@acme.test'", Integer.class))
                 .isZero();
+    }
+
+    @Test
+    void listsSeededAccountsWhenAnotherAcmeAccountIsLeftInTenantA_BUG_558() throws Exception {
+        JdbcTemplate db = TwoTenantDatabases.tenantA();
+        db.update(
+                "INSERT INTO app_user (id, email, status, created_at) VALUES (gen_random_uuid(), 'leftover@acme.test', 'ACTIVE', now())");
+        try {
+            assertSeededAcmeAccountsListed();
+        } finally {
+            db.update("DELETE FROM app_user WHERE email = 'leftover@acme.test'");
+        }
     }
 
     @Test
@@ -209,5 +228,26 @@ class MockSignedInCallerIT {
                         db.queryForList(
                                 "SELECT m.* FROM project_membership m JOIN project p ON p.public_id = m.project_id WHERE p.jira_project_key IN ('SUP', 'OPS', 'OLD') ORDER BY m.user_id, m.project_id"))
                 .isEqualTo(memberships);
+    }
+
+    // The default chain lists tenant A's accounts (AC-004.17, AC-004.18). Other ITs can leave @acme.test rows in
+    // the shared tenant A database, so this checks the seeded accounts and tenant A's own count, not a fixed 7
+    // (BUG-558).
+    private void assertSeededAcmeAccountsListed() throws Exception {
+        int inTenantA = TwoTenantDatabases.tenantA()
+                .queryForObject("SELECT count(*) FROM app_user WHERE email LIKE '%@acme.test'", Integer.class);
+        mvc.perform(get("/api/v1/users").param("q", "@acme.test").param("size", "100"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(inTenantA))
+                .andExpect(jsonPath(
+                        "$.content[*].email",
+                        hasItems(
+                                "admin@acme.test",
+                                "deactivated@acme.test",
+                                "employee@acme.test",
+                                "knowledge@acme.test",
+                                "manager@acme.test",
+                                "nameless@acme.test",
+                                "resolver@acme.test")));
     }
 }

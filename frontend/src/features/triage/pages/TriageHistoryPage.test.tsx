@@ -15,6 +15,8 @@ import { renderApp } from '@/test/render';
 vi.mock('../lib/triageHistoryEnabled', () => ({ TRIAGE_HISTORY_ENABLED: true }));
 
 const ITSUP_ID = '00000000-0000-4000-8000-000000000101';
+const ITNET_ID = '00000000-0000-4000-8000-000000000102';
+const OPS_ID = '00000000-0000-4000-8000-000000000105';
 const VPN_SUGGESTION = 'Check the VPN configuration, then retry the connection.';
 const SCRIPT_SUGGESTION = '<script>alert(1)</script> Follow the documented VPN reset steps.';
 
@@ -217,6 +219,93 @@ describe('TriageHistoryPage', () => {
     expect(params.get('projectId')).toBe(ITSUP_ID);
     expect(params.get('answer')).toBe('NO');
     expect(params.has('page')).toBe(false);
+  });
+
+  it('AC-001.4 keeps a newly managed Project missing from the session (BUG-545)', async () => {
+    const user = userEvent.setup();
+    const requests: URL[] = [];
+    server.use(
+      http.get('*/api/v1/suggestion-results/projects', () =>
+        HttpResponse.json<SuggestionResultProject[]>([{ projectId: OPS_ID, key: 'OPS' }]),
+      ),
+      http.get('*/api/v1/suggestion-results', ({ request }) => {
+        requests.push(new URL(request.url));
+        return HttpResponse.json(emptyPage);
+      }),
+    );
+    const { router } = renderApp('/triage-history', { user: 'pm' });
+    await screen.findByText(msg('MSG04'), {}, { timeout: 5000 });
+    await user.click(screen.getByRole('combobox', { name: 'Project' }));
+    await user.click(await screen.findByRole('option', { name: 'OPS' }));
+    await waitFor(() => expect(requests.at(-1)?.searchParams.get('projectId')).toBe(OPS_ID));
+    expect(new URLSearchParams(router.state.location.search).get('projectId')).toBe(OPS_ID);
+  });
+
+  it('AC-001.3/AC-003.3 replaces a link to the Removed Project ITNET (BUG-545)', async () => {
+    const requests: URL[] = [];
+    server.use(
+      http.get('*/api/v1/suggestion-results', ({ request }) => {
+        requests.push(new URL(request.url));
+        return HttpResponse.json(emptyPage);
+      }),
+    );
+    const { router } = renderApp(`/triage-history?projectId=${ITNET_ID}`, { user: 'pm' });
+    await screen.findByText(msg('MSG04'), {}, { timeout: 5000 });
+    expect(router.state.historyAction).toBe('REPLACE');
+    expect(new URLSearchParams(router.state.location.search).has('projectId')).toBe(false);
+    expect(screen.getByText('All managed Projects')).toBeInTheDocument();
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.searchParams.has('projectId')).toBe(false);
+  });
+
+  it('AC-001.4 waits for Project options before loading linked history (BUG-545)', async () => {
+    const requests: URL[] = [];
+    let finish = () => {};
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    let started = false;
+    server.use(
+      http.get('*/api/v1/suggestion-results/projects', async () => {
+        started = true;
+        await pending;
+        return HttpResponse.json<SuggestionResultProject[]>([
+          { projectId: ITSUP_ID, key: 'ITSUP' },
+        ]);
+      }),
+      http.get('*/api/v1/suggestion-results', ({ request }) => {
+        requests.push(new URL(request.url));
+        return HttpResponse.json(emptyPage);
+      }),
+    );
+    const { router } = renderApp(`/triage-history?projectId=${ITSUP_ID}`);
+    try {
+      await waitFor(() => expect(started).toBe(true));
+      expect(screen.getByText('Loading ...')).toBeInTheDocument();
+      expect(new URLSearchParams(router.state.location.search).get('projectId')).toBe(ITSUP_ID);
+      expect(requests).toHaveLength(0);
+    } finally {
+      finish();
+    }
+    await screen.findByText(msg('MSG04'), {}, { timeout: 5000 });
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.searchParams.get('projectId')).toBe(ITSUP_ID);
+  });
+
+  it('AC-003.3 shows MSG08 from history when Project options fail (BUG-545)', async () => {
+    const requests: URL[] = [];
+    server.use(
+      http.get('*/api/v1/suggestion-results/projects', () => problem(500, 'MSG06')),
+      http.get('*/api/v1/suggestion-results', ({ request }) => {
+        requests.push(new URL(request.url));
+        return problem(403, 'MSG08');
+      }),
+    );
+    const { router } = renderApp(`/triage-history?projectId=${OPS_ID}`);
+    expect(await screen.findByText(msg('MSG08'), {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(new URLSearchParams(router.state.location.search).get('projectId')).toBe(OPS_ID);
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.searchParams.get('projectId')).toBe(OPS_ID);
   });
 
   it.each([

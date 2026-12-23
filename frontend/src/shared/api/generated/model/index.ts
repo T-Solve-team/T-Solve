@@ -280,6 +280,7 @@ export * from './signupCodeSent';
 export * from './signupDecisionConflictResponse';
 export * from './signupEmailCheck';
 export * from './signupReceived';
+export * from './signupRejected';
 export * from './signupRejectRequest';
 export * from './signupReview';
 export * from './signupReviewPage';
