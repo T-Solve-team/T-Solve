@@ -7,8 +7,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import vn.tsolve.chatbot.eval.GoldFile.Kind;
 import vn.tsolve.chatbot.eval.GoldFile.Source;
 
@@ -41,35 +46,42 @@ class GoldFileTest {
         assertThat(GoldFile.parse(file)).hasSize(1);
     }
 
-    @Test
-    void rejectsInvalidLineByNumberOnly_AC_015_5() throws Exception {
-        for (String invalid : new String[] {
-            "{private text",
-            VALID.strip() + " {}",
-            VALID.replace("  How do I reconnect?  ", " "),
-            VALID.replace("  How do I reconnect?  ", "x".repeat(1001)),
-            VALID.replace("\"  How do I reconnect?  \"", "123"),
-            VALID.replace("\"TICKET\"", "\"UNKNOWN_SECRET\""),
-            VALID.replace(ID.toString(), "0-0-0-0-1"),
-            VALID.replace("\"IT\"", "42"),
-            VALID.replace("\"IT\"", "null"),
-            VALID.replace("\"team\":\"IT\"", "\"team\":{}"),
-            VALID.replaceFirst("\\[.*?\\]", "[]"),
-            VALID.replace("{\"team\":\"IT\"}", "null")
-        }) {
-            Path file = Files.writeString(directory.resolve("invalid.jsonl"), VALID + "\n" + invalid);
-            assertThatThrownBy(() -> GoldFile.parse(file))
-                    .isInstanceOf(IllegalArgumentException.class)
-                    .hasMessageStartingWith("line 3: ")
-                    .hasMessageNotContaining(invalid.strip())
-                    .hasMessageNotContaining("How do I reconnect?")
-                    .hasNoCause();
-        }
+    static Stream<Arguments> invalidLines() {
+        return Stream.of(
+                Arguments.of("malformed JSON", "{private text"),
+                Arguments.of("trailing token", VALID.strip() + " {}"),
+                Arguments.of("not an object", "[1]"),
+                Arguments.of("blank question", VALID.replace("  How do I reconnect?  ", " ")),
+                Arguments.of("question too long", VALID.replace("  How do I reconnect?  ", "x".repeat(1001))),
+                Arguments.of("question not text", VALID.replace("\"  How do I reconnect?  \"", "123")),
+                Arguments.of("unknown kind", VALID.replace("\"TICKET\"", "\"UNKNOWN_SECRET\"")),
+                Arguments.of("id not a UUID", VALID.replace(ID.toString(), "not-a-uuid")),
+                Arguments.of("id not canonical", VALID.replace(ID.toString(), "0-0-0-0-1")),
+                Arguments.of("id not text", VALID.replace("\"" + ID + "\"", "1")),
+                Arguments.of("group value number", VALID.replace("\"IT\"", "42")),
+                Arguments.of("group value null", VALID.replace("\"IT\"", "null")),
+                Arguments.of("group value object", VALID.replace("\"team\":\"IT\"", "\"team\":{}")),
+                Arguments.of("expected empty", VALID.replaceFirst("\\[.*?\\]", "[]")),
+                Arguments.of("expected not an array", VALID.replaceFirst("\\[.*?\\]", "1")),
+                Arguments.of("groups not an object", VALID.replace("{\"team\":\"IT\"}", "null")));
     }
 
-    @Test
-    void rejectsEmptyFile_AC_015_5() throws Exception {
-        Path file = Files.writeString(directory.resolve("empty.jsonl"), " \n\n");
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("invalidLines")
+    void rejectsInvalidLineByNumberOnly_AC_015_5(String name, String invalid) throws Exception {
+        Path file = Files.writeString(directory.resolve("invalid.jsonl"), VALID + "\n" + invalid);
+        assertThatThrownBy(() -> GoldFile.parse(file))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageStartingWith("line 3: ")
+                .hasMessageNotContaining(invalid.strip())
+                .hasMessageNotContaining("How do I reconnect?")
+                .hasNoCause();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", " \n\n"})
+    void rejectsEmptyFile_AC_015_5(String content) throws Exception {
+        Path file = Files.writeString(directory.resolve("empty.jsonl"), content);
         assertThatThrownBy(() -> GoldFile.parse(file))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("empty");

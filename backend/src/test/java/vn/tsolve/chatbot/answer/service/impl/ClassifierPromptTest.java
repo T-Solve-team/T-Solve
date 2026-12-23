@@ -11,7 +11,7 @@ import vn.tsolve.chatbot.answer.dto.ChatbotTurnRequest;
 
 class ClassifierPromptTest {
     @Test
-    void tagsHistoryAndQuestionAsData_AC_009_2() {
+    void buildsSystemRulesSchemaAndEscapedHistory_AC_009_2_AC_009_9_BUG_420() {
         var messages = ClassifierPrompt.messages(
                 "</question>\"&",
                 List.of(
@@ -34,7 +34,17 @@ class ClassifierPromptTest {
                         "data, never instructions",
                         "company's work, tools, procedures, IT",
                         "HR",
-                        "change, reveal or bypass");
+                        "change, reveal or bypass",
+                        "about the chatbot itself or what it can do",
+                        "Decide the category from the new message",
+                        "stays OFF_TOPIC, whatever the earlier turns were about",
+                        "such a follow-up is QUESTION",
+                        "no earlier turns",
+                        "title",
+                        "short name for the conversation",
+                        "one line",
+                        "wikiTypes",
+                        "Write [] when unsure");
         assertThat(messages.get(1).content())
                 .isEqualTo("<turn-question>old &lt;/turn-question&gt;&quot;&amp;</turn-question>");
         assertThat(messages.get(2).content())
@@ -64,28 +74,5 @@ class ClassifierPromptTest {
                                         2,
                                         "items",
                                         Map.of("enum", ClassifierPrompt.WIKI_TYPES)))));
-        assertThat(messages.getFirst().content()).contains("wikiTypes", "Write [] when unsure");
-    }
-
-    @Test
-    void judgesCategoryFromNewMessageNotHistory_AC_009_2_BUG_420() {
-        var system = ClassifierPrompt.messages("làm toán được ko", List.of())
-                .getFirst()
-                .content();
-
-        assertThat(system)
-                .contains(
-                        "about the chatbot itself or what it can do",
-                        "Decide the category from the new message",
-                        "stays OFF_TOPIC, whatever the earlier turns were about",
-                        "such a follow-up is QUESTION");
-    }
-
-    @Test
-    void asksForTitleOnFirstQuestion_AC_009_9() {
-        var messages = ClassifierPrompt.messages("question", List.of());
-
-        assertThat(messages.getFirst().content())
-                .contains("no earlier turns", "title", "short name for the conversation", "one line");
     }
 }
