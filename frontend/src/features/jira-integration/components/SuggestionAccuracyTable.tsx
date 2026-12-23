@@ -26,7 +26,8 @@ export function SuggestionAccuracyTable({ projectId }: { projectId: string }) {
       {accuracy.isPending ? (
         <LoadingState />
       ) : accuracy.isError ? (
-        <ErrorState error={accuracy.error} />
+        // Always MSG06 (AC-018.12), also for the 403 of a Removed Project.
+        <ErrorState error={null} />
       ) : accuracy.data.enoughData ? (
         <DataTable
           label="Accuracy by threshold"
