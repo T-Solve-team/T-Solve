@@ -180,13 +180,13 @@ public class WorkspaceServiceImpl implements WorkspaceService {
                 "timeZone", shown.timeZone());
     }
 
-    private static String field(JsonNode input, String field, String label, Integer maxLength) {
+    private static String field(JsonNode input, String field, String label, int maxLength) {
         JsonNode value = input.path(field);
         if (!value.isTextual() || value.textValue().isBlank()) {
             throw error(field, "MSG01", Map.of("field_name", label));
         }
         String text = value.textValue();
-        if (maxLength != null && text.length() > maxLength) {
+        if (text.length() > maxLength) {
             throw error(field, "MSG02", Map.of("field_name", label, "max_length", maxLength));
         }
         return text;
