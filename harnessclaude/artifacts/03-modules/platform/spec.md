@@ -39,6 +39,7 @@ owner: BA
 | 2026-12-17 | STORY-013 | AC-013.30: a run that does not reach the Workspace command because its input is incomplete (a usage error, or a `create` with no site name) records no entry. No criterion added or removed | KAN-522 Task 29: such a run has no command or site name to record; Hiếu, 17/12 (Q3 = A) |
 | 2026-12-19 | STORY-004 | AC-004.17 and Interface Contracts add the current catalog `version` to every `WorkspaceSummary`, read together with its status. | KAN-551 Task 6 uses the version shown with the status to reject stale suspend and reactivate requests (platform-console AC-008.6). |
 | 2026-12-23 | STORY-009 | AC-009.11 reworded: on `admin.`, `/api/*` goes to the Console process (the backend image with the `console` profile), not to the backend web process; a stack without a Console process (the local stack) still sends it to the backend web process | KAN-600: identity AC-001.61 keeps the provisioning credentials out of the Workspace web process, so the Console runs as its own service (Hiếu, 23/12) |
+| 2026-12-23 | STORY-004 | New AC-004.31: `WorkspaceCatalog` lists all Workspace ids, oldest first (new method `findAllIdsOldestFirst()` in Interface Contracts) | KAN-247 Task 14b (Hiếu, 23/12): identity's email backfill needs the creation order, which no catalog method gave |
 ## Requirements
 
 ### Functional
@@ -218,6 +219,7 @@ owner: BA
   - AC-004.28: THE catalog service SHALL offer no REST endpoint to create, suspend, reactivate or delete a Workspace or to change its site name. The only such endpoint is the Platform Console's, in `platform-console`, on `admin.` for an allow-listed Platform Operator, and it calls the `WorkspaceProvisioning` service of STORY-013; no endpoint deletes a Workspace or changes its site name (GBR-38; decision Q5, 4/11).
   - AC-004.29: THE `WorkspaceCatalog` SHALL list the Workspaces that are Active at the moment of the call, without connection data (AC-004.18), and SHALL bind no Workspace; it SHALL return an empty list when none is Active (used by `worker`, AC-003.1 there).
   - AC-004.30: THE `WorkspaceCatalog` SHALL count the Workspaces by status and list every Workspace, Active and Suspended, ordered by company name ignoring case, without connection data (AC-004.18) and without binding a Workspace (used by `platform-console`, brief 86 and 87).
+  - AC-004.31: THE `WorkspaceCatalog` SHALL list the ids of all Workspaces, Active and Suspended, in order of creation, without connection data (AC-004.18) and without binding a Workspace (used by `identity`, AC-005.18 there).
 
 ### STORY-005: Verify the Forge Invocation Token (KAN-105)
 - Owner: Trần Trung Hiếu. Sprint S2.
@@ -559,6 +561,7 @@ public interface WorkspaceCatalog {                             // STORY-004
     List<WorkspaceSummary> findActive();                        // the Active Workspaces now; AC-004.29
     List<WorkspaceSummary> findAll();                           // Active and Suspended, by company name; AC-004.30
     Map<WorkspaceStatus, Long> countByStatus();                 // AC-004.30
+    List<UUID> findAllIdsOldestFirst();                         // Active and Suspended, by creation; AC-004.31
     WorkspaceSummary linkJiraSite(String siteUrl);              // bound Workspace; AC-004.19 – AC-004.24
     void claimEmail(String email);                              // bound Workspace; AC-004.25, AC-004.26
 }

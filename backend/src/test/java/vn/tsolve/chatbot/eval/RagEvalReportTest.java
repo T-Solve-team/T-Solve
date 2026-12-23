@@ -5,7 +5,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import vn.tsolve.chatbot.answer.dto.TicketSolutionCitation;
 import vn.tsolve.chatbot.answer.dto.WikiDocumentCitation;
 import vn.tsolve.chatbot.answer.service.impl.ChatbotSource;
@@ -41,52 +45,55 @@ class RagEvalReportTest {
                         new RagEvalReport.Line(7, null, null, null));
     }
 
-    @Test
-    void scoresRecallWithinKeptSources_AC_015_4() {
-        var report = RagEvalReport.of(
-                List.of(line(1, Map.of()), line(2, Map.of()), line(3, Map.of())),
-                List.of(
-                        List.of(wiki(OTHER, 0.9), ticket(ID, 0.7)),
-                        List.of(wiki(OTHER, 0.9), wiki(ID, 0.8), ticket(ID, 0.75)),
-                        List.of(ticket(ID, 0.69999))),
-                0.7,
-                2,
-                10);
-
-        assertThat(report.overall().recall()).isEqualTo(0.3333);
+    static Stream<Arguments> scoringCases() {
+        return Stream.of(
+                Arguments.of(
+                        List.of(line(1, Map.of()), line(2, Map.of()), line(3, Map.of())),
+                        List.of(
+                                List.of(wiki(OTHER, 0.9), ticket(ID, 0.7)),
+                                List.of(wiki(OTHER, 0.9), wiki(ID, 0.8), ticket(ID, 0.75)),
+                                List.of(ticket(ID, 0.69999))),
+                        2,
+                        new RagEvalReport.Scores(3, 0.3333, 0.6111, 0.3333),
+                        Map.of()),
+                Arguments.of(
+                        List.of(line(1, Map.of()), line(2, Map.of()), line(3, Map.of())),
+                        List.of(List.of(wiki(OTHER, 0.695), ticket(ID, 0.6)), List.of(), List.of(wiki(OTHER, 0.7))),
+                        1,
+                        new RagEvalReport.Scores(3, 0, 0.1667, 0.6667),
+                        Map.of()),
+                Arguments.of(
+                        List.of(line(1, Map.of())),
+                        List.of(List.of()),
+                        1,
+                        new RagEvalReport.Scores(1, 0, 0, 1),
+                        Map.of()),
+                Arguments.of(
+                        List.of(
+                                line(1, Map.of("team", "IT", "source", "ticket")),
+                                line(2, Map.of("team", "IT")),
+                                line(3, Map.of("team", "Support", "source", "ticket"))),
+                        List.of(List.of(ticket(ID, 0.8)), List.of(), List.of(wiki(OTHER, 0.7), ticket(ID, 0.65))),
+                        1,
+                        new RagEvalReport.Scores(3, 0.3333, 0.5, 0.3333),
+                        Map.of(
+                                "team=IT", new RagEvalReport.Scores(2, 0.5, 0.5, 0.5),
+                                "team=Support", new RagEvalReport.Scores(1, 0, 0.5, 0),
+                                "source=ticket", new RagEvalReport.Scores(2, 0.5, 0.75, 0))));
     }
 
-    @Test
-    void scoresMrrAndNoSourceRate_AC_015_4() {
-        var report = RagEvalReport.of(
-                List.of(line(1, Map.of()), line(2, Map.of()), line(3, Map.of())),
-                List.of(List.of(wiki(OTHER, 0.695), ticket(ID, 0.6)), List.of(), List.of(wiki(OTHER, 0.7))),
-                0.7,
-                1,
-                10);
+    @ParameterizedTest
+    @MethodSource("scoringCases")
+    void scoresOverallAndGroups_AC_015_4(
+            List<GoldLine> lines,
+            List<List<ChatbotSource>> results,
+            int sourceLimit,
+            RagEvalReport.Scores expectedOverall,
+            Map<String, RagEvalReport.Scores> expectedGroups) {
+        var report = RagEvalReport.of(lines, results, 0.7, sourceLimit, 10);
 
-        assertThat(report.overall()).isEqualTo(new RagEvalReport.Scores(3, 0, 0.1667, 0.6667));
-        var emptyWorkspace = RagEvalReport.of(List.of(line(1, Map.of())), List.of(List.of()), 0.7, 1, 10);
-        assertThat(emptyWorkspace.overall()).isEqualTo(new RagEvalReport.Scores(1, 0, 0, 1));
-    }
-
-    @Test
-    void scoresEachGroupValue_AC_015_4() {
-        var report = RagEvalReport.of(
-                List.of(
-                        line(1, Map.of("team", "IT", "source", "ticket")),
-                        line(2, Map.of("team", "IT")),
-                        line(3, Map.of("team", "Support", "source", "ticket"))),
-                List.of(List.of(ticket(ID, 0.8)), List.of(), List.of(wiki(OTHER, 0.7), ticket(ID, 0.65))),
-                0.7,
-                1,
-                10);
-
-        assertThat(report.groups())
-                .containsExactlyInAnyOrderEntriesOf(Map.of(
-                        "team=IT", new RagEvalReport.Scores(2, 0.5, 0.5, 0.5),
-                        "team=Support", new RagEvalReport.Scores(1, 0, 0.5, 0),
-                        "source=ticket", new RagEvalReport.Scores(2, 0.5, 0.75, 0)));
+        assertThat(report.overall()).isEqualTo(expectedOverall);
+        assertThat(report.groups()).containsExactlyInAnyOrderEntriesOf(expectedGroups);
     }
 
     private static GoldLine line(int number, Map<String, String> groups) {

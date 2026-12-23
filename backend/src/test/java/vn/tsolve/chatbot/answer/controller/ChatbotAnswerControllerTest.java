@@ -1,6 +1,5 @@
 package vn.tsolve.chatbot.answer.controller;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
@@ -15,11 +14,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.ArgumentCaptor;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
@@ -29,6 +29,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import vn.tsolve.ai.exception.AiUnavailableException;
 import vn.tsolve.chatbot.answer.dto.ChatbotAnswerResponse;
 import vn.tsolve.chatbot.answer.dto.ChatbotAnswerResponse.Outcome;
@@ -52,6 +53,8 @@ import vn.tsolve.common.security.WithTSolveUser;
 class ChatbotAnswerControllerTest {
     private static final String PATH = "/api/v1/chatbot/answers";
     private static final UUID ANSWER_ID = UUID.fromString("70000000-0000-0000-0000-000000000001");
+    private static final UUID DOCUMENT_ID = UUID.fromString("80000000-0000-0000-0000-000000000001");
+    private static final UUID SESSION_ID = UUID.fromString("90000000-0000-0000-0000-000000000001");
 
     @Autowired
     private MockMvc mvc;
@@ -59,62 +62,85 @@ class ChatbotAnswerControllerTest {
     @MockBean
     private ChatbotAnswerService answers;
 
+    static Stream<Arguments> invalidQuestions() {
+        return Stream.of(
+                Arguments.of("{}", "MSG01"),
+                Arguments.of("{\"question\":null}", "MSG01"),
+                Arguments.of("{\"question\":\"  \"}", "MSG01"),
+                Arguments.of("{\"question\":\"" + "x".repeat(1001) + "\"}", "MSG02"));
+    }
+
     @ParameterizedTest
-    @ValueSource(strings = {"{}", "{\"question\":null}", "{\"question\":\"  \"}"})
+    @MethodSource("invalidQuestions")
     @WithTSolveUser
-    void rejectsBlankQuestion_AC_005_8(String body) throws Exception {
+    void rejectsInvalidQuestion_AC_005_8(String body, String code) throws Exception {
         mvc.perform(post(PATH)
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors[0].field").value("question"))
-                .andExpect(jsonPath("$.fieldErrors[0].code").value("MSG01"));
+                .andExpect(jsonPath("$.fieldErrors[0].code").value(code));
         verifyNoInteractions(answers);
     }
 
-    @Test
-    @WithTSolveUser
-    void rejectsLongQuestion_AC_005_8() throws Exception {
-        mvc.perform(post(PATH)
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"question\":\"" + "x".repeat(1001) + "\"}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fieldErrors[0].field").value("question"))
-                .andExpect(jsonPath("$.fieldErrors[0].code").value("MSG02"));
-        verifyNoInteractions(answers);
+    static Stream<Arguments> ignoredFieldRequests() {
+        return Stream.of(
+                Arguments.of(
+                        post(PATH)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"question\":\"question\",\"chatSessionId\":\"" + SESSION_ID
+                                        + "\",\"history\":[null]}"),
+                        new ChatbotAskRequest("question", SESSION_ID.toString())),
+                Arguments.of(
+                        post(PATH)
+                                .param("workspaceId", "other")
+                                .header("X-Workspace-Id", "other")
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"question\":\"question\",\"workspaceId\":\"other\"}"),
+                        new ChatbotAskRequest("question", null)));
     }
 
-    @Test
+    @ParameterizedTest
+    @MethodSource("ignoredFieldRequests")
     @WithTSolveUser
-    void returnsWebAnswerWithItsConversationAndNoJiraIssue_AC_007_3_AC_013_2_AC_017_3() throws Exception {
-        UUID session = UUID.randomUUID();
+    void ignoresUnknownInputsAndReturnsSessionWithoutJiraIssue_AC_005_10_AC_007_3_AC_013_2_AC_017_3(
+            MockHttpServletRequestBuilder request, ChatbotAskRequest expected) throws Exception {
         when(answers.ask(any(), any()))
-                .thenReturn(new ChatbotAnswerResponse(ANSWER_ID, Outcome.NO_SOURCE, "", List.of(), session, null));
+                .thenReturn(new ChatbotAnswerResponse(ANSWER_ID, Outcome.NO_SOURCE, "", List.of(), SESSION_ID, null));
 
-        mvc.perform(post(PATH)
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(
-                                "{\"question\":\"question\",\"chatSessionId\":\"" + session + "\",\"history\":[null]}"))
+        mvc.perform(request)
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.chatSessionId").value(session.toString()))
+                .andExpect(jsonPath("$.chatSessionId").value(SESSION_ID.toString()))
                 .andExpect(jsonPath("$.jiraIssue").doesNotHaveJsonPath());
-        verify(answers).ask(any(), eq(new ChatbotAskRequest("question", session.toString())));
+        verify(answers).ask(any(), eq(expected));
     }
 
-    @Test
+    static Stream<Arguments> serviceErrors() {
+        return Stream.of(
+                Arguments.of(
+                        new ChatbotConversationNotFoundException(),
+                        "{\"question\":\"question\",\"chatSessionId\":\"not-a-uuid\"}",
+                        404,
+                        "MSG04"),
+                Arguments.of(new AiUnavailableException(), "{\"question\":\"question\"}", 503, "MSG06"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("serviceErrors")
     @WithTSolveUser
-    void answers404ForAnUnknownConversation_AC_013_4() throws Exception {
-        when(answers.ask(any(), any())).thenThrow(new ChatbotConversationNotFoundException());
+    void mapsServiceErrors_AC_005_7_AC_013_4(RuntimeException failure, String body, int status, String code)
+            throws Exception {
+        when(answers.ask(any(), any())).thenThrow(failure);
 
         mvc.perform(post(PATH)
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"question\":\"question\",\"chatSessionId\":\"not-a-uuid\"}"))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").value("MSG04"));
+                        .content(body))
+                .andExpect(status().is(status))
+                .andExpect(jsonPath("$.code").value(code));
     }
 
     @Test
@@ -131,17 +157,22 @@ class ChatbotAnswerControllerTest {
     @ParameterizedTest
     @EnumSource(Role.class)
     @WithTSolveUser
-    void letsAnySignedInUserAsk_AC_005_9(Role role) throws Exception {
+    void letsAnySignedInUserAskWithTypedCitations_AC_005_9_AC_006_1(Role role) throws Exception {
         TSolveUser user = new TSolveUser(ANSWER_ID, "asker@example.test", "Asker", Set.of(role));
         when(answers.ask(any(), any()))
                 .thenReturn(new ChatbotAnswerResponse(
                         ANSWER_ID,
                         Outcome.ANSWERED,
-                        "Answer [1]",
+                        "Policy [1] and fixes [2][3]",
                         List.of(
+                                new WikiDocumentCitation(1, DOCUMENT_ID, "Policy"),
                                 new TicketSolutionCitation(
-                                        1, new CitedSolution("symptoms", "cause", "steps", null, "scope", "PUBLISHED")),
-                                new WikiDocumentCitation(2, ANSWER_ID, "Policy"))));
+                                        2, new CitedSolution("symptoms", "cause", "steps", null, "scope", "PUBLISHED")),
+                                new TicketSolutionCitation(
+                                        3,
+                                        new CitedSolution(
+                                                "symptoms", "cause", "steps", "workaround", "scope", "PUBLISHED")))));
+
         mvc.perform(post(PATH)
                         .with(authentication(new UsernamePasswordAuthenticationToken(user, null, user.authorities())))
                         .with(csrf())
@@ -150,71 +181,19 @@ class ChatbotAnswerControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.answerId").value(ANSWER_ID.toString()))
                 .andExpect(jsonPath("$.outcome").value("ANSWERED"))
-                .andExpect(jsonPath("$.text").value("Answer [1]"))
-                .andExpect(jsonPath("$.citations[0].type").value("TICKET_SOLUTION"))
-                .andExpect(jsonPath("$.citations[0].solution.workaround").isEmpty())
-                .andExpect(jsonPath("$.citations[1].type").value("WIKI_DOCUMENT"));
-        verify(answers).ask(eq(user), any());
-    }
-
-    @Test
-    @WithTSolveUser
-    void writesCitationTypeDiscriminator_AC_006_1() throws Exception {
-        UUID document = UUID.fromString("80000000-0000-0000-0000-000000000001");
-        when(answers.ask(any(), any()))
-                .thenReturn(new ChatbotAnswerResponse(
-                        ANSWER_ID,
-                        Outcome.ANSWERED,
-                        "Policy [1] and fix [3]",
-                        List.of(
-                                new WikiDocumentCitation(1, document, "Policy"),
-                                new TicketSolutionCitation(
-                                        3,
-                                        new CitedSolution(
-                                                "symptoms", "cause", "steps", "workaround", "scope", "PUBLISHED")))));
-        mvc.perform(post(PATH)
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"question\":\"question\"}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.citations.length()").value(2))
+                .andExpect(jsonPath("$.text").value("Policy [1] and fixes [2][3]"))
+                .andExpect(jsonPath("$.citations.length()").value(3))
                 .andExpect(jsonPath("$.citations[0].type").value("WIKI_DOCUMENT"))
                 .andExpect(jsonPath("$.citations[0].number").value(1))
-                .andExpect(jsonPath("$.citations[0].wikiDocumentId").value(document.toString()))
+                .andExpect(jsonPath("$.citations[0].wikiDocumentId").value(DOCUMENT_ID.toString()))
                 .andExpect(jsonPath("$.citations[0].title").value("Policy"))
                 .andExpect(jsonPath("$.citations[1].type").value("TICKET_SOLUTION"))
-                .andExpect(jsonPath("$.citations[1].number").value(3))
-                .andExpect(jsonPath("$.citations[1].solution.workaround").value("workaround"))
-                .andExpect(jsonPath("$.citations[1].ticketId").doesNotExist())
-                .andExpect(jsonPath("$.citations[1].title").doesNotExist());
-    }
-
-    @Test
-    @WithTSolveUser
-    void ignoresWorkspaceParameter_AC_005_10() throws Exception {
-        when(answers.ask(any(), any()))
-                .thenReturn(new ChatbotAnswerResponse(ANSWER_ID, Outcome.NO_SOURCE, "", List.of()));
-        mvc.perform(post(PATH)
-                        .param("workspaceId", "other")
-                        .header("X-Workspace-Id", "other")
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"question\":\"question\",\"workspaceId\":\"other\"}"))
-                .andExpect(status().isOk());
-        ArgumentCaptor<ChatbotAskRequest> request = ArgumentCaptor.forClass(ChatbotAskRequest.class);
-        verify(answers).ask(any(), request.capture());
-        assertThat(request.getValue()).isEqualTo(new ChatbotAskRequest("question", null));
-    }
-
-    @Test
-    @WithTSolveUser
-    void answers503AndStoresNothing_AC_005_7() throws Exception {
-        when(answers.ask(any(), any())).thenThrow(new AiUnavailableException());
-        mvc.perform(post(PATH)
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"question\":\"question\"}"))
-                .andExpect(status().isServiceUnavailable())
-                .andExpect(jsonPath("$.code").value("MSG06"));
+                .andExpect(jsonPath("$.citations[1].solution.workaround").isEmpty())
+                .andExpect(jsonPath("$.citations[2].type").value("TICKET_SOLUTION"))
+                .andExpect(jsonPath("$.citations[2].number").value(3))
+                .andExpect(jsonPath("$.citations[2].solution.workaround").value("workaround"))
+                .andExpect(jsonPath("$.citations[2].ticketId").doesNotExist())
+                .andExpect(jsonPath("$.citations[2].title").doesNotExist());
+        verify(answers).ask(eq(user), any());
     }
 }

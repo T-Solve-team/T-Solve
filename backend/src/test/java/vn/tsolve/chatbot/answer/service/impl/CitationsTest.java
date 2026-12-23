@@ -9,6 +9,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import vn.tsolve.chatbot.answer.dto.ChatbotCitation;
 import vn.tsolve.chatbot.answer.dto.CitedSolution;
 import vn.tsolve.chatbot.answer.dto.TicketSolutionCitation;
@@ -55,14 +57,6 @@ class CitationsTest {
         assertThat(Citations.of(text, kept).answers()).isEqualTo(answers);
     }
 
-    @Test
-    void listsAdjacentMarkersAndIgnoresOtherForms_AC_006_1() {
-        var citations = Citations.of("Both [1][2]; not [01], [ 3 ], [0] or [n=3].", kept);
-
-        assertThat(citations.citations()).extracting(ChatbotCitation::number).containsExactly(1, 2);
-        assertThat(citations.text()).isEqualTo("Both [1][2]; not [01], [ 3 ], [0] or [n=3].");
-    }
-
     @ParameterizedTest
     @CsvSource(
             delimiter = '|',
@@ -86,24 +80,21 @@ class CitationsTest {
     @CsvSource(
             delimiter = '|',
             value = {
-                "Restart [9] the service [1].|Restart the service [1].",
-                "Restart the service [1] [42].|Restart the service [1].",
-                "Restart [4][1] now.|Restart [1] now.",
-                "Restart [99]|Restart",
-                "Keep [n=9] as text [1].|Keep [n=9] as text [1]."
+                "Restart [9] the service [1].|Restart the service [1].|1",
+                "Restart the service [1] [42].|Restart the service [1].|1",
+                "Restart [4][1] now.|Restart [1] now.|1",
+                "Restart [99]|Restart|''",
+                "[9]. Restart [1].|. Restart [1].|1",
+                "Keep [n=9] as text [1].|Keep [n=9] as text [1].|1",
+                "Unknown [9] only.|Unknown only.|''"
             })
-    void removesUnknownMarkers_AC_006_2(String text, String expected) {
+    void removesUnknownMarkers_AC_006_2(String text, String expected, String numbers) {
         var citations = Citations.of(text, kept);
 
         assertThat(citations.text()).isEqualTo(expected);
-    }
-
-    @Test
-    void citesNothingWhenOnlyUnknownMarkers_AC_006_2() {
-        var citations = Citations.of("Unknown [9] only.", kept);
-
-        assertThat(citations.citations()).isEmpty();
-        assertThat(citations.text()).isEqualTo("Unknown only.");
+        assertThat(citations.citations())
+                .extracting(citation -> String.valueOf(citation.number()))
+                .containsExactly(numbers.isEmpty() ? new String[0] : numbers.split(" "));
     }
 
     @ParameterizedTest
@@ -113,9 +104,10 @@ class CitationsTest {
                 "Read args[1] first.|Read args[1] first.|''",
                 "Use args[9] here [1].|Use args[9] here [1].|1",
                 "Set list_[2] and map2[3], see [3].|Set list_[2] and map2[3], see [3].|3",
-                "Both [1][2] and (see [3]).|Both [1][2] and (see [3]).|1 2 3"
+                "Both [1][2] and (see [3]).|Both [1][2] and (see [3]).|1 2 3",
+                "Both [1][2]; not [01], [ 3 ], [0] or [n=3].|Both [1][2]; not [01], [ 3 ], [0] or [n=3].|1 2"
             })
-    void leavesIndexingAfterAWordAsText_BUG_185(String text, String expected, String numbers) {
+    void leavesIndexingAfterAWordAndOtherFormsAsText_AC_006_1_BUG_185(String text, String expected, String numbers) {
         var citations = Citations.of(text, kept);
 
         assertThat(citations.text()).isEqualTo(expected);
@@ -162,9 +154,11 @@ class CitationsTest {
                 .isEqualTo("PUBLISHED");
     }
 
-    @Test
-    void defaultsMissingStatusToPublished_AC_019_4() {
-        assertThat(new CitedSolution("symptoms", "cause", "steps", null, "scope", null).status())
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = " ")
+    void defaultsMissingStatusToPublished_AC_019_4(String status) {
+        assertThat(new CitedSolution("symptoms", "cause", "steps", null, "scope", status).status())
                 .isEqualTo("PUBLISHED");
     }
 

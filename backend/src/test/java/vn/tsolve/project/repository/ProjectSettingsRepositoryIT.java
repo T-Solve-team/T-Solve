@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
@@ -15,6 +16,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import vn.tsolve.analytics.service.port.AssistSettingsHistory.ThresholdChange;
 import vn.tsolve.identity.TwoTenantDatabases;
 import vn.tsolve.project.entity.ProjectStatus;
 import vn.tsolve.project.repository.ProjectSettingsRepository.ProjectSettingsRow;
@@ -267,6 +269,62 @@ class ProjectSettingsRepositoryIT {
         assertThat(settingsRepository.findByProjectId(EXISTING_PROJECT))
                 .map(ProjectSettingsRow::departmentId)
                 .contains(DEPARTMENT);
+    }
+
+    @Test
+    void recordsWhenAssistIsFirstOnAndKeepsIt_AC_022_8_AC_022_9() {
+        var history = new ProjectAssistHistoryRepository(namedJdbc);
+        saveAssist(false);
+        assertThat(history.findFirstEnabledAt(EXISTING_PROJECT)).isEmpty();
+
+        saveAssist(true);
+        var first = history.findFirstEnabledAt(EXISTING_PROJECT);
+        assertThat(first).isPresent();
+
+        saveAssist(false);
+        saveAssist(true);
+        assertThat(history.findFirstEnabledAt(EXISTING_PROJECT)).isEqualTo(first);
+        assertThat(history.findFirstEnabledAt(UUID.randomUUID())).isEmpty();
+
+        assertThat(settingsRepository.insertActivatedProject("PSTNEW"))
+                .hasValueSatisfying(created ->
+                        assertThat(history.findFirstEnabledAt(created)).isPresent());
+    }
+
+    @Test
+    void answersThresholdChangesOfThePeriodOldestFirst_AC_022_8_AC_022_9() {
+        var history = new ProjectAssistHistoryRepository(namedJdbc);
+        Instant from = Instant.parse("2026-12-01T00:00:00Z");
+        Instant to = Instant.parse("2026-12-10T00:00:00Z");
+        change(to, "0.90", "0.95");
+        change(from.plusSeconds(60), "0.80", null);
+        change(from, null, "0.80");
+        change(from.minusSeconds(1), null, "0.50");
+
+        assertThat(history.findThresholdChanges(EXISTING_PROJECT, from, to))
+                .containsExactly(
+                        new ThresholdChange(from, null, new BigDecimal("0.80")),
+                        new ThresholdChange(from.plusSeconds(60), new BigDecimal("0.80"), null));
+
+        history.recordThresholdChange(EXISTING_PROJECT, null, new BigDecimal("0.85"));
+        Instant now = Instant.now();
+        assertThat(history.findThresholdChanges(EXISTING_PROJECT, now.minusSeconds(300), now.plusSeconds(300)))
+                .singleElement()
+                .satisfies(stored -> assertThat(stored.newValue()).isEqualByComparingTo("0.85"));
+    }
+
+    private void saveAssist(boolean on) {
+        settingsRepository.updateSettings(EXISTING_PROJECT, on, null, false, 8, 16, null, null, null, null, null, 3);
+    }
+
+    private void change(Instant at, String oldValue, String newValue) {
+        db.update(
+                "INSERT INTO project_threshold_change (project_id, changed_at, old_value, new_value)"
+                        + " VALUES (?, ?, CAST(? AS numeric), CAST(? AS numeric))",
+                EXISTING_PROJECT,
+                java.sql.Timestamp.from(at),
+                oldValue,
+                newValue);
     }
 
     private static Stream<InvalidCase> invalidSettings() {
