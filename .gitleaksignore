@@ -10,3 +10,6 @@ e6e55baeb8ff6806e7d379b09eab10e0cd069341:infra/tests/monitoring-config.test.sh:g
 # KAN-555: the column key jobsFailed24h of the Workspaces table, not a secret (commit c6b77087 of PR #580), and the first wording of this comment, which quoted it (043fcaef).
 c6b77087ec71e4d707de33cca0ab9b349e6f7f84:frontend/src/features/platform-console/components/WorkspaceTable.tsx:generic-api-key:72
 043fcaef4032331fa3f642a75fba2748aa8d95a6:.gitleaksignore:generic-api-key:6
+# KAN-576: the same fake markers of KAN-241 in an earlier commit of #693; the variable is renamed since, so the squash commit is clean.
+9a22c2bfdcc704300ed1dd4b2d04386e06644400:backend/src/test/java/vn/tsolve/chatbot/issue/service/impl/ChatbotIssueServiceImplTest.java:generic-api-key:263
+9a22c2bfdcc704300ed1dd4b2d04386e06644400:backend/src/test/java/vn/tsolve/chatbot/issue/service/impl/ChatbotIssueServiceImplTest.java:generic-api-key:325

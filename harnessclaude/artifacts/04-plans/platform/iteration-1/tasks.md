@@ -433,6 +433,10 @@ refusal and returns false; it also needs `release` (`UserCreationServiceImpl.jav
 `INSERT … ON CONFLICT (email) DO NOTHING` for bluefin's id) is done at Task 14 time, in the same deploy as the adapter,
 not in the adopt script: until the adapter is live `AcceptAllWorkspaceEmailRegistry` records nothing.
 
+> **Changed 2026-12-23 (identity Task 14b, Hiếu).** The note above is history. No `release` is added to the contract:
+> identity removes it from its port. The backfill covers every Workspace at each start of the web process, not bluefin
+> once, and needs `WorkspaceCatalog.findAllIdsOldestFirst()` (AC-004.31), which identity Task 14b delivers.
+
 ---
 
 ## Task 4a-1: `WorkspaceCatalog` over the Registry: lookups, the Active list and the email rule — KAN-252

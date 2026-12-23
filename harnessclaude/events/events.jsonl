@@ -3846,6 +3846,9 @@
 {"ts":"2026-12-22T18:32:18.371Z","type":"spec-approved","module":"platform-console","specHash":"12b7860c3278c5a1210ad76936a89f25af54145b64c81dc6c2ca57a092f15334"}
 {"ts":"2026-12-22T18:32:39.657Z","type":"feature-status","module":"platform-console","feature":"signup-review-fixes","from":null,"to":"pending"}
 {"ts":"2026-12-22T19:03:12.251Z","type":"feature-status","module":"platform","feature":"workspace-restore","from":"pending","to":"in-progress"}
+{"ts":"2026-12-23T15:31:08.224Z","type":"feature-status","module":"project-integration","feature":"project-assist-history","from":null,"to":"pending"}
+{"ts":"2026-12-23T15:31:08.288Z","type":"feature-status","module":"project-integration","feature":"project-assist-history","from":"pending","to":"in-progress"}
+{"ts":"2026-12-23T15:31:08.368Z","type":"feature-status","module":"project-integration","feature":"project-assist-history","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-23T15:26:12.108Z","type":"feature-status","module":"tracker","feature":"issue-history","from":null,"to":"pending"}
 {"ts":"2026-12-23T15:26:12.158Z","type":"feature-status","module":"tracker","feature":"issue-history","from":"pending","to":"in-progress"}
 {"ts":"2026-12-23T15:26:12.216Z","type":"feature-status","module":"tracker","feature":"issue-history","from":"in-progress","to":"evaluating"}
@@ -3858,3 +3861,5 @@
 {"ts":"2026-12-23T14:43:24.504Z","type":"feature-status","module":"platform-console","feature":"signup-review-fixes","from":"pending","to":"in-progress"}
 {"ts":"2026-12-23T14:55:05.156Z","type":"feature-status","module":"platform-console","feature":"signup-review-fixes","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-23T14:55:05.757Z","type":"feature-status","module":"platform-console","feature":"signup-review-fixes","from":"evaluating","to":"passing"}
+{"ts":"2026-12-23T16:38:53.717Z","type":"spec-approved","module":"identity","specHash":"020a9030a67912b5c14ec7f5449722fc2eb0b8bf055bf6fbc52cd423b2f4abf3"}
+{"ts":"2026-12-23T16:39:28.339Z","type":"spec-approved","module":"platform","specHash":"e125d2a37e38d0121f69b0b9a7da2bfed3f889637d3362b1a04292010ae006eb"}

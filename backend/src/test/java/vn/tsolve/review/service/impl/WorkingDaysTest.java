@@ -3,34 +3,20 @@ package vn.tsolve.review.service.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.LocalDate;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class WorkingDaysTest {
-    // 2026-12-11 is a Friday.
-    private static final LocalDate FRIDAY = LocalDate.of(2026, 12, 11);
 
-    @Test
-    void AC_020_4_oneWorkingDayFromFridayIsMonday() {
-        assertThat(WorkingDays.plus(FRIDAY, 1)).isEqualTo(LocalDate.of(2026, 12, 14));
-    }
-
-    @Test
-    void AC_020_4_oneWorkingDayFromMidWeekIsTheNextDay() {
-        assertThat(WorkingDays.plus(LocalDate.of(2026, 12, 9), 1)).isEqualTo(LocalDate.of(2026, 12, 10));
-    }
-
-    @Test
-    void AC_020_4_twoWorkingDaysFromThursdayIsMonday() {
-        assertThat(WorkingDays.plus(LocalDate.of(2026, 12, 10), 2)).isEqualTo(LocalDate.of(2026, 12, 14));
-    }
-
-    @Test
-    void AC_020_4_twoWorkingDaysFromFridayIsTuesday() {
-        assertThat(WorkingDays.plus(FRIDAY, 2)).isEqualTo(LocalDate.of(2026, 12, 15));
-    }
-
-    @Test
-    void AC_020_4_fromASaturdayCountingStartsOnMonday() {
-        assertThat(WorkingDays.plus(LocalDate.of(2026, 12, 12), 1)).isEqualTo(LocalDate.of(2026, 12, 14));
+    @ParameterizedTest
+    @CsvSource({
+        "2026-12-11, 1, 2026-12-14",
+        "2026-12-09, 1, 2026-12-10",
+        "2026-12-10, 2, 2026-12-14",
+        "2026-12-11, 2, 2026-12-15",
+        "2026-12-12, 1, 2026-12-14"
+    })
+    void AC_020_4_addsWorkingDaysSkippingWeekends(LocalDate from, int days, LocalDate expected) {
+        assertThat(WorkingDays.plus(from, days)).isEqualTo(expected);
     }
 }
