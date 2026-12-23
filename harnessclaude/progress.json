@@ -698,9 +698,9 @@
         "landing-page": "evaluating",
         "signup-restyle": "evaluating",
         "signup-site-check": "passing",
-        "signup-review-fixes": "pending"
+        "signup-review-fixes": "passing"
       },
-      "lastUpdated": "2026-12-22T18:32:39.655Z",
+      "lastUpdated": "2026-12-23T14:55:05.754Z",
       "branch": "feat/platform-console",
       "repos": [
         "default"
