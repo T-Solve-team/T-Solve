@@ -519,17 +519,20 @@ another's; no such use exists yet (see Out of Scope of the spec).
 |-------------|------|-------|
 | Local (Docker Compose) | PostgreSQL 16 + pgvector (Registry, Jobs and Workspace databases), Redis, Garage (+ one-shot bucket init), `db-init` (one-shot), backend, worker, web app, Ollama (+ one-shot model pull), Caddy (HTTP only, site address `http://*.localhost`) | `docker-compose.yml`, `compose.host-dev.yml`, `infra/caddy/Caddyfile.local` |
 | Application VPS — edge | Caddy (custom image: Cloudflare DNS module for wildcard certificates by DNS-01, and a rate-limit module), PostgreSQL (one instance, shared by both environments); Redis and Garage are **not** here | `infra/compose.edge.yml`, `infra/caddy/Caddyfile`, `infra/postgres/init/` |
-| Application VPS — staging (production the same, later) | backend, worker, web app (images `:staging`), **its own Redis and its own Garage** (+ one-shot `garage-init`), its own one-shot `db-init`; migrate, seed and ops as one-off runs | `infra/compose.staging.yml` (`compose.prod.yml` later) |
+| Application VPS — staging (production the same, later) | backend, console, worker, web app (images `:staging`), **its own Redis and its own Garage** (+ one-shot `garage-init`), its own one-shot `db-init`; migrate, seed and ops as one-off runs | `infra/compose.staging.yml` (`compose.prod.yml` later) |
 | AI VPS | Ollama as a native systemd service bound to the WireGuard address (decision P11) | `infra/scripts/ollama-setup.sh`, `infra/scripts/wireguard-setup.sh` |
 
-- PostgreSQL: `max_connections = 300` in the compose file (decision R2: Workspaces in use × `TENANT_DB_POOL_MAX` × 2
-  (backend and worker) + 2 × 5 Registry + Jobs (web 2 × 3, worker `TSOLVE_WORKER_COUNT` + 2) + Keycloak
-  (`KC_DB_POOL_MAX_SIZE` 15) + migration (1 per process) must stay within `max_connections` − 3 reserved: 289 ≤ 297),
+- PostgreSQL: `max_connections = 300` in the compose file (decision R2, three processes since KAN-600: Workspaces in
+  use × (`TENANT_DB_POOL_MAX` × 2 (backend and worker) + 2 (the Console, its `TENANT_DB_POOL_MAX` is 2)) + 3 × 5
+  Registry + Jobs (web 2 × 3, Console 2 × 3, worker `TSOLVE_WORKER_COUNT` + 2) + Keycloak (`KC_DB_POOL_MAX_SIZE` 15)
+  + migration (1 per process) must stay within `max_connections` − 3 reserved. At the default pool 5 that is room for
+  20 Workspaces; at staging's 10, for 11. The sizing target is 20 Workspaces at pool size 5 (Q7, Hiếu, 23/12;
+  was 25); `max_connections` stays 300.
   `shared_buffers` and memory limit as the staging VPS allows.
   `infra/compose.staging.yml` still has 100; Task 6-2 raises it to 300, and the `db` container is recreated (restarts)
   by hand right after that deploy, because CD does not apply it.
 - `db-init` runs per environment (each environment's compose file, with its own owner role), also after PostgreSQL
-  moves to `compose.edge.yml` (Task 13). On staging it arrives with Task 1 PR 1. CD starts only backend, worker and web
+  moves to `compose.edge.yml` (Task 13). On staging it arrives with Task 1 PR 1. CD starts only backend, console, worker and web
   (`--no-deps`) and lists `compose.staging.yml` and `postgres/init/` as "Manual step needed", so a person runs
   `dc up -d --wait` after a deploy that changes either; no hand-written script is needed.
 - Staging Garage arrives with Task 1 PR 2 (G1). Until then the server runs it from a server-only file,
@@ -839,7 +842,7 @@ High row into a task.
 | 12 | STORY-001 | Data integrity | A table is added to the legacy allow-list, or one meeting AC-001.20 stays on it | High | Guard test fails ("the allow-list only shrinks"); so does an entry naming a table that does not exist | ConventionGuardIT (AC-001.22) |
 | 13 | STORY-001 | Error cascades | `CATALOG_SECRET_KEY` missing or wrong | High | Missing: startup refuses; wrong: that Workspace's pool refuses, logs the site name without the password, others keep working | PasswordCipherTest, TenantRoutingIT |
 | 14 | STORY-001 | Compliance | A connection URL or exception with the database password reaches the log | High | No password in any log line | TenantRoutingIT (log capture) |
-| 15 | STORY-002 | Scale | 25 Workspaces open their pools at once in both routing processes (25 × 5 × 2 + 10 Registry + 12 Jobs + 15 Keycloak + 2 migration = 289) | High | Stays within `max_connections` 300 − 3 reserved; idle pools release their connections | TenantPoolRegistryTest (reads compose, staging env example, application.yml), TenantRoutingIT |
+| 15 | STORY-002 | Scale | 20 Workspaces open their pools at once in the three routing processes (20 × (5 × 2 + 2 Console) + 15 Registry + 18 Jobs + 15 Keycloak + 3 migration = 291) | High | Must stay within `max_connections` − 3 reserved: 291 ≤ 297 (target 20, Q7); idle pools release their connections | TenantPoolRegistryTest (reads compose, staging env example, application.yml), TenantRoutingIT |
 | 16 | STORY-002 | Timing | Two first requests for the same Workspace | Medium | One pool is opened | TenantRoutingIT |
 | 17 | STORY-002 | Error cascades | One Workspace database is down; the Registry is down | High | That Workspace answers 500 `MSG06`, the others work; Registry down fails every resolution closed, logged | TenantRoutingIT |
 | 18 | STORY-002 | Authorization | Unknown site or Suspended Workspace with no session | High | 404 `MSG151` / 403 `MSG150`, not 401 | TenantResolverFilterTest |
