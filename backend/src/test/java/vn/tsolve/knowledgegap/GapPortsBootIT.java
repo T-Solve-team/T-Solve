@@ -27,6 +27,7 @@ import vn.tsolve.integration.KnowledgeGapAssigneesAdapter;
 import vn.tsolve.integration.KnowledgeGapDepartmentNamesAdapter;
 import vn.tsolve.integration.KnowledgeGapSolutionLinksAdapter;
 import vn.tsolve.integration.KnowledgeGapWikiLinksAdapter;
+import vn.tsolve.integration.KnowledgeGapWorkspaceZoneAdapter;
 import vn.tsolve.knowledgegap.service.AssigneeOption;
 import vn.tsolve.knowledgegap.service.GapDepartmentNames;
 import vn.tsolve.knowledgegap.service.GapSolutionLinks;
@@ -115,7 +116,9 @@ class GapPortsBootIT {
             assertThat(context.getBeansOfType(GapWikiLinks.class).values())
                     .singleElement()
                     .isInstanceOf(KnowledgeGapWikiLinksAdapter.class);
-            assertThat(context.getBeansOfType(GapWorkspaceZone.class)).isEmpty();
+            assertThat(context.getBeansOfType(GapWorkspaceZone.class).values())
+                    .singleElement()
+                    .isInstanceOf(KnowledgeGapWorkspaceZoneAdapter.class);
 
             Optional<String> unknownWikiPage =
                     scope.runIn(TwoTenantDatabases.ACME, () -> ports.wikiPage(UUID.randomUUID(), UUID.randomUUID()));
