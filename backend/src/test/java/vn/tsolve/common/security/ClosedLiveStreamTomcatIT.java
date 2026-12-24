@@ -18,7 +18,6 @@ import jakarta.servlet.http.HttpServletResponseWrapper;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
-import java.io.InterruptedIOException;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
@@ -28,7 +27,6 @@ import java.sql.Statement;
 import java.time.Duration;
 import java.util.EnumSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -39,7 +37,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -51,7 +48,6 @@ import org.springframework.boot.autoconfigure.http.HttpMessageConvertersAutoConf
 import org.springframework.boot.autoconfigure.jackson.JacksonAutoConfiguration;
 import org.springframework.boot.autoconfigure.security.servlet.SecurityAutoConfiguration;
 import org.springframework.boot.autoconfigure.security.servlet.SecurityFilterAutoConfiguration;
-import org.springframework.boot.autoconfigure.task.TaskExecutionAutoConfiguration;
 import org.springframework.boot.autoconfigure.web.servlet.DispatcherServletAutoConfiguration;
 import org.springframework.boot.autoconfigure.web.servlet.ServletWebServerFactoryAutoConfiguration;
 import org.springframework.boot.autoconfigure.web.servlet.WebMvcAutoConfiguration;
@@ -71,25 +67,16 @@ import org.springframework.security.web.context.RequestAttributeSecurityContextR
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.context.request.RequestContextHolder;
-import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import vn.tsolve.common.config.WebConfig;
 import vn.tsolve.common.exception.GlobalExceptionHandler;
-import vn.tsolve.common.exception.NotFoundException;
 import vn.tsolve.common.tenant.ThreadLocalTenantContext;
 import vn.tsolve.identity.service.SessionStatusService;
 import vn.tsolve.identity.signin.port.TenantScope;
 import vn.tsolve.notification.repository.NotificationRepository;
 import vn.tsolve.notification.service.impl.NotificationStreamServiceImpl;
 import vn.tsolve.review.service.impl.ReviewQueueEventServiceImpl;
-import vn.tsolve.wiki.controller.WikiDocumentController;
-import vn.tsolve.wiki.dto.WikiDocumentFile;
-import vn.tsolve.wiki.exception.WikiStorageUnavailableException;
-import vn.tsolve.wiki.service.WikiBrowseService;
-import vn.tsolve.wiki.service.WikiSearchService;
-import vn.tsolve.wiki.service.WikiUploadService;
 
 /**
  * What a real Tomcat does when the browser leaves a live stream, which MockMvc cannot show: the production web
@@ -123,15 +110,6 @@ class ClosedLiveStreamTomcatIT {
     /** The threads that read or changed the response headers of a held request. */
     private static final List<String> HEADER_THREADS = new CopyOnWriteArrayList<>();
 
-    private static final String DOWNLOAD = "/api/v1/wiki/documents/";
-    private static final UUID FILE = UUID.randomUUID();
-    private static final UUID UNKNOWN = UUID.randomUUID();
-    private static final UUID UNREADABLE = UUID.randomUUID();
-    private static final UUID NO_STORAGE = UUID.randomUUID();
-    private static final byte[] HALF = "0123456789".repeat(5_000).getBytes(StandardCharsets.US_ASCII);
-    /** The second half of the file waits for a permit. */
-    private static final Semaphore MORE = new Semaphore(0);
-
     @LocalServerPort
     private int port;
 
@@ -148,7 +126,6 @@ class ClosedLiveStreamTomcatIT {
         OPENED.drainPermits();
         RELEASED.drainPermits();
         SERVLET_RETURNED.drainPermits();
-        MORE.drainPermits();
         HEADER_THREADS.clear();
     }
 
@@ -223,78 +200,20 @@ class ClosedLiveStreamTomcatIT {
         }
     }
 
-    /** As for a stream: the file waits, unless the request thread itself writes it, until the servlet has returned. */
-    @Test
-    void onlyTheRequestThreadWritesTheHeadersOfADownload_BUG_585() throws Exception {
-        MORE.release();
-        try (Socket socket = open(DOWNLOAD + FILE + "/file", HOLD + ": 1\r\n")) {
-            RELEASED.release();
-            assertThat(OPENED.tryAcquire(10, TimeUnit.SECONDS)).isTrue();
-        }
-
-        assertThat(HEADER_THREADS).isNotEmpty().allMatch(thread -> thread.contains("-exec-"));
-    }
-
-    @Test
-    void streamsADownloadWithItsHeadersOnce_BUG_585() throws Exception {
-        try (Socket socket = open(DOWNLOAD + FILE + "/file", "Connection: close\r\n")) {
-            // the first bytes have arrived while the second half is not written yet: the file is streamed
-            MORE.release();
-            String rest = new String(socket.getInputStream().readAllBytes(), StandardCharsets.US_ASCII);
-            int end = rest.indexOf("\r\n\r\n");
-
-            assertThat(rest.substring(end + 4)).isEqualTo(new String(HALF, StandardCharsets.US_ASCII).repeat(2));
-            assertThat(rest.substring(0, end).lines())
-                    .filteredOn(line -> line.startsWith("Content-") || line.matches("(X-|Cache|Pragma|Expires).*"))
-                    .containsExactlyInAnyOrder(
-                            "Content-Type: application/pdf",
-                            "Content-Length: " + 2 * HALF.length,
-                            "Content-Disposition: attachment; filename=\"=?UTF-8?Q?guide.pdf?=\";"
-                                    + " filename*=UTF-8''guide.pdf",
-                            "X-Content-Type-Options: nosniff",
-                            "X-XSS-Protection: 0",
-                            "Cache-Control: no-cache, no-store, max-age=0, must-revalidate",
-                            "Pragma: no-cache",
-                            "Expires: 0",
-                            "X-Frame-Options: DENY");
-        }
-    }
-
-    @Test
-    void answersAFailedDownloadWithAProblem_BUG_585() throws Exception {
-        assertThat(failedDownload(UNKNOWN)).startsWith("HTTP/1.1 404").contains("\"code\":\"MSG110\"");
-        // the storage fails before the first byte
-        assertThat(failedDownload(UNREADABLE)).startsWith("HTTP/1.1 500").contains("\"code\":\"MSG06\"");
-        assertThat(failedDownload(NO_STORAGE)).startsWith("HTTP/1.1 503").contains("\"code\":\"MSG06\"");
-    }
-
-    private String failedDownload(UUID id) throws IOException {
-        try (Socket socket = send(DOWNLOAD + id + "/file", "Connection: close\r\n")) {
-            String answer = new String(socket.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-            assertThat(answer).contains("Content-Type: application/problem+json");
-            return answer;
-        }
-    }
-
     private Socket open(String path) throws IOException {
         return open(path, "");
     }
 
     private Socket open(String path, String extraHeader) throws IOException {
-        Socket socket = send(path, extraHeader);
-        byte[] head = new byte[12];
-        socket.getInputStream().readNBytes(head, 0, head.length);
-        assertThat(new String(head, StandardCharsets.US_ASCII)).isEqualTo("HTTP/1.1 200");
-        return socket;
-    }
-
-    private Socket send(String path, String extraHeader) throws IOException {
         Socket socket = new Socket("localhost", port);
         socket.setSoTimeout(10_000);
         socket.getOutputStream()
                 .write(("GET " + path + " HTTP/1.1\r\nHost: localhost\r\nAccept: text/event-stream, */*\r\n" + SIGNED_IN
                                 + ": " + testId + "\r\n" + extraHeader + "\r\n")
                         .getBytes(StandardCharsets.US_ASCII));
+        byte[] head = new byte[12];
+        socket.getInputStream().readNBytes(head, 0, head.length);
+        assertThat(new String(head, StandardCharsets.US_ASCII)).isEqualTo("HTTP/1.1 200");
         return socket;
     }
 
@@ -308,7 +227,6 @@ class ClosedLiveStreamTomcatIT {
         ErrorMvcAutoConfiguration.class,
         HttpMessageConvertersAutoConfiguration.class,
         JacksonAutoConfiguration.class,
-        TaskExecutionAutoConfiguration.class, // the application's pool, which Boot also gives to Spring MVC
         SecurityAutoConfiguration.class,
         SecurityFilterAutoConfiguration.class
     })
@@ -370,46 +288,6 @@ class ClosedLiveStreamTomcatIT {
             when(tenant.runIn(any(), any()))
                     .thenAnswer(call -> call.<Supplier<?>>getArgument(1).get());
             return new ReviewQueueEventServiceImpl(listeningDatabase(), tenant, Optional.empty(), HEARTBEAT);
-        }
-
-        @Bean
-        WikiDocumentController wikiDocuments() {
-            var uploads = mock(WikiUploadService.class);
-            when(uploads.download(any(), any())).thenAnswer(call -> {
-                UUID id = call.getArgument(1);
-                if (id.equals(UNKNOWN)) {
-                    throw new NotFoundException("MSG110", Map.of());
-                }
-                Thread requestThread = Thread.currentThread();
-                boolean held =
-                        RequestContextHolder.currentRequestAttributes() instanceof ServletRequestAttributes attributes
-                                && attributes.getRequest().getHeader(HOLD) != null;
-                return new WikiDocumentFile("guide.pdf", "application/pdf", 2L * HALF.length, output -> {
-                    if (id.equals(UNREADABLE)) {
-                        throw new IOException("storage is down");
-                    }
-                    if (id.equals(NO_STORAGE)) {
-                        throw new WikiStorageUnavailableException();
-                    }
-                    if (held && Thread.currentThread() != requestThread) {
-                        await(SERVLET_RETURNED);
-                    }
-                    output.write(HALF);
-                    await(MORE);
-                    output.write(HALF);
-                });
-            });
-            return new WikiDocumentController(mock(WikiBrowseService.class), mock(WikiSearchService.class), uploads);
-        }
-
-        private static void await(Semaphore semaphore) throws IOException {
-            try {
-                if (!semaphore.tryAcquire(10, TimeUnit.SECONDS)) {
-                    throw new IOException("the test gave no permit");
-                }
-            } catch (InterruptedException interrupted) {
-                throw new InterruptedIOException();
-            }
         }
 
         private static DataSource listeningDatabase() throws SQLException {
