@@ -40,4 +40,10 @@ public class JiraAccountLinkLookupImpl implements JiraAccountLinkLookup {
         }
         return Map.copyOf(links.accountIds(trackerAccountIds));
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<String> trackerAccountId(UUID accountId) {
+        return accountId == null ? Optional.empty() : links.trackerAccountId(accountId);
+    }
 }

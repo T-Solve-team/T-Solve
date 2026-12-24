@@ -4,8 +4,8 @@ import { renderWithProviders } from '@/test/render';
 import { CoverageSection } from './CoverageSection';
 
 describe('CoverageSection', () => {
-  it('AC-005.6 shows the totals and the Published share overall and per Department', () => {
-    renderWithProviders(
+  it('AC-005.6 AC-005.8 shows totals and Published shares, a dash without a share and MSG04 without a ticket', () => {
+    const view = renderWithProviders(
       <CoverageSection
         coverage={{
           publishedTickets: 24,
@@ -19,6 +19,13 @@ describe('CoverageSection', () => {
               allTickets: 40,
               publishedShare: 0.6,
             },
+            {
+              departmentId: '00000000-0000-4000-8000-0000000000d2',
+              name: 'HR',
+              publishedTickets: 0,
+              allTickets: 0,
+              publishedShare: null,
+            },
           ],
         }}
       />,
@@ -29,10 +36,14 @@ describe('CoverageSection', () => {
       '60',
     );
     expect(screen.getByRole('progressbar', { name: 'IT: 24 of 40 Published' })).toBeInTheDocument();
-  });
+    // A Department with no ticket has nothing to divide: a dash, not 0 %.
+    expect(screen.getByText('HR: 0 of 0 Published')).toBeInTheDocument();
+    expect(screen.getByText('—')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('progressbar', { name: 'HR: 0 of 0 Published' }),
+    ).not.toBeInTheDocument();
 
-  it('AC-005.8 shows MSG04 when the scope has no ticket', () => {
-    renderWithProviders(
+    view.rerender(
       <CoverageSection
         coverage={{ publishedTickets: 0, allTickets: 0, publishedShare: null, perDepartment: [] }}
       />,

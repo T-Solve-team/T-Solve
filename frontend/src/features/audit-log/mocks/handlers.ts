@@ -14,7 +14,7 @@ export const handlers: HttpHandler[] = [
   http.get('*/api/v1/audit-events', async ({ request }) => {
     await delay(MOCK_DELAY_MS);
     const site = getDevSite();
-    if (site) return site === 'unknown-site' ? problem(404, 'MSG119') : problem(403, 'MSG120');
+    if (site) return site === 'unknown-site' ? problem(404, 'MSG151') : problem(403, 'MSG150');
     const user = getDevUser();
     if (!user) return problem(401, 'MSG07');
     if (user !== 'admin' && user !== 'admin-tr') return problem(403, 'MSG08');

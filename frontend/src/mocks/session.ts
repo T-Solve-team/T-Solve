@@ -61,6 +61,7 @@ export const MOCK_USERS: Record<DevUserId, CurrentUser> = {
     roles: ['EMPLOYEE'],
     ...NOBODY_ELSE,
     workspaceReady: true,
+    timeZone: 'Asia/Ho_Chi_Minh',
   },
   tr: {
     user: {
@@ -73,6 +74,7 @@ export const MOCK_USERS: Record<DevUserId, CurrentUser> = {
     departments: [IT],
     projects: [member(ITSUP)],
     workspaceReady: true,
+    timeZone: 'Asia/Ho_Chi_Minh',
   },
   'tr-two-departments': {
     user: {
@@ -85,6 +87,7 @@ export const MOCK_USERS: Record<DevUserId, CurrentUser> = {
     departments: [IT, HR],
     projects: [member(ITSUP), member(HRHELP)],
     workspaceReady: true,
+    timeZone: 'Asia/Ho_Chi_Minh',
   },
   pm: {
     user: {
@@ -98,6 +101,7 @@ export const MOCK_USERS: Record<DevUserId, CurrentUser> = {
     departments: [IT],
     projects: [managed(ITSUP), managed(ITNET)],
     workspaceReady: true,
+    timeZone: 'Asia/Ho_Chi_Minh',
   },
   km: {
     user: {
@@ -109,6 +113,7 @@ export const MOCK_USERS: Record<DevUserId, CurrentUser> = {
     ...NOBODY_ELSE,
     managedSpaces: [{ spaceId: IT_SPACE_ID, name: 'IT Space' }],
     workspaceReady: true,
+    timeZone: 'Asia/Ho_Chi_Minh',
   },
   admin: {
     user: {
@@ -119,6 +124,7 @@ export const MOCK_USERS: Record<DevUserId, CurrentUser> = {
     roles: ['EMPLOYEE', 'ADMIN'],
     ...NOBODY_ELSE,
     workspaceReady: true,
+    timeZone: 'Asia/Ho_Chi_Minh',
   },
   'pm-km': {
     user: {
@@ -133,6 +139,7 @@ export const MOCK_USERS: Record<DevUserId, CurrentUser> = {
     projects: [managed(HRHELP)],
     managedSpaces: [{ spaceId: HR_SPACE_ID, name: 'HR Space' }],
     workspaceReady: true,
+    timeZone: 'Asia/Ho_Chi_Minh',
   },
   'admin-tr': {
     user: {
@@ -145,6 +152,7 @@ export const MOCK_USERS: Record<DevUserId, CurrentUser> = {
     departments: [IT],
     projects: [member(ITSUP)],
     workspaceReady: true,
+    timeZone: 'Asia/Ho_Chi_Minh',
   },
 };
 
@@ -154,8 +162,8 @@ export const MOCK_USERS: Record<DevUserId, CurrentUser> = {
  */
 const siteHandler = http.all('*/api/v1/*', () => {
   const site = getDevSite();
-  if (site === 'unknown-site') return problem(404, 'MSG119');
-  if (site === 'suspended-workspace') return problem(403, 'MSG120');
+  if (site === 'unknown-site') return problem(404, 'MSG151');
+  if (site === 'suspended-workspace') return problem(403, 'MSG150');
   return undefined; // a normal site: the next handler answers
 });
 

@@ -3,7 +3,8 @@ import { delay, http, HttpResponse, type HttpHandler } from 'msw';
 import type { DashboardOptions, KnowledgeDashboard, Rate } from '@/shared/api';
 import { MOCK_DELAY_MS, problem } from '@/shared/api/mocks';
 import { getDevUser } from '@/shared/auth';
-import { dashboardRange, dashboardToday, presetRange } from '../hooks/useDashboardFilters';
+import { todayIn } from '@/shared/lib';
+import { dashboardRange, presetRange } from '../hooks/useDashboardFilters';
 
 const IT = '00000000-0000-4000-8000-0000000000d1';
 const HR = '00000000-0000-4000-8000-0000000000d2';
@@ -101,7 +102,7 @@ export const handlers: HttpHandler[] = [
     // Exercise the three nightly states through the existing scope filters.
     const hasRun = departmentId !== HR;
     const lastRunFailed = departmentId === IT;
-    const today = dashboardToday();
+    const today = todayIn();
     const ranTonight = dayjs().isAfter(dayjs(`${today}T02:10:00+07:00`));
     const runDay = dayjs(today).subtract(Number(!ranTonight) + Number(lastRunFailed), 'day');
     const lastSuccessAt = hasRun ? `${runDay.format('YYYY-MM-DD')}T02:10:00+07:00` : null;

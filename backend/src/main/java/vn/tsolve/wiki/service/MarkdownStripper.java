@@ -23,10 +23,12 @@ public class MarkdownStripper {
             Map.of("&amp;", '&', "&lt;", '<', "&gt;", '>', "&quot;", '"', "&#39;", '\'', "&nbsp;", ' ');
     private static final Pattern TRAILING_SPACE = Pattern.compile("(?m)[ \\t\\x00]+$");
     private static final String WORD = "\\p{L}\\p{M}\\p{N}_";
+    // A `*` after a letter, a digit, `/` or a word's own `_` is a product or a glob, not emphasis (AC-008.7, BUG-517).
+    private static final String NOT_LITERAL = "(?<![\\p{L}\\p{M}\\p{N}*/])(?<![\\p{L}\\p{M}\\p{N}]_)";
     private static final Pattern[] EMPHASIS = {
-        paired("***", "(?<!\\*)", "(?!\\*)"),
-        paired("**", "(?<!\\*)", "(?!\\*)"),
-        paired("*", "(?<!\\*)", "(?!\\*)"),
+        paired("***", NOT_LITERAL, "(?!\\*)"),
+        paired("**", NOT_LITERAL, "(?!\\*)"),
+        paired("*", NOT_LITERAL, "(?!\\*)"),
         paired("___", "(?<![" + WORD + "])", "(?![" + WORD + "])"),
         paired("__", "(?<![" + WORD + "])", "(?![" + WORD + "])"),
         paired("_", "(?<![" + WORD + "])", "(?![" + WORD + "])"),

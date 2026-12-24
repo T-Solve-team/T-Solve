@@ -5,6 +5,7 @@ import { Button, Inline, Lozenge, SectionMessage, Stack, Text } from '@forge/rea
 import { router } from '@forge/bridge';
 import { message } from '../messages';
 import { formatTime, ISSUE_ASSIST_TEXTS } from './panelTexts';
+import { PossibleDuplicate } from './PossibleDuplicate';
 
 function SourceLine({ reply }) {
   const { source, confidence } = reply;
@@ -39,6 +40,9 @@ export function IssueAssistPart({ issueKey, part, timeZone, onViewLog }) {
   const { reply } = part;
   return (
     <Stack space="space.100">
+      {part.duplicate && (
+        <PossibleDuplicate key={part.duplicate.issueKey} issueKey={issueKey} duplicate={part.duplicate} />
+      )}
       {reply && (
         <Inline space="space.100" alignBlock="center" shouldWrap>
           <Text>{`AI replied · ${formatTime(reply.commentedAt, timeZone)}`}</Text>

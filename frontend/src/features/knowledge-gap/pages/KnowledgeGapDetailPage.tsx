@@ -49,10 +49,13 @@ function linkDestination(link: KnowledgeGapLink): string {
 }
 
 function KnowledgeGapLinkValue({ link }: { link: KnowledgeGapLink }) {
+  const { hasAnyRole } = useSession();
+  // Ticket Detail refuses a user who is only a Knowledge Manager (AC-010.4).
+  const mayOpen = link.type !== 'SOLUTION' || hasAnyRole(['TICKET_RESOLVER', 'PROJECT_MANAGER']);
   return (
     <Flex gap="small" align="center" wrap>
       <Badge>{LINK_TYPE_LABELS[link.type]}</Badge>
-      <Link to={linkDestination(link)}>{link.title}</Link>
+      {mayOpen ? <Link to={linkDestination(link)}>{link.title}</Link> : <span>{link.title}</span>}
     </Flex>
   );
 }
@@ -208,6 +211,7 @@ function KnowledgeGapDetailContent({ gap }: { gap: KnowledgeGapDetail }) {
       {canManage && (
         <>
           <AssignKnowledgeGapModal
+            timeZone={session?.timeZone}
             gap={gap}
             isOpen={isAssignOpen}
             onClose={() => setAssignOpen(false)}

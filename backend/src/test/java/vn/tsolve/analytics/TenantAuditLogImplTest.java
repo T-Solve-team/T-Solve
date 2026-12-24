@@ -7,11 +7,11 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.NullAndEmptySource;
-import org.junit.jupiter.params.provider.NullSource;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import vn.tsolve.common.audit.impl.TenantAuditLogImpl;
@@ -35,28 +35,22 @@ class TenantAuditLogImplTest {
     }
 
     @ParameterizedTest
-    @NullSource
-    @ValueSource(strings = {"RESTORED", "workspace_restored"})
-    void AC_002_13_refusesUnknownOrNullActionBeforeWriting(String action) {
-        assertThatThrownBy(() -> tenant.runIn(workspace, () -> audit.record(action, ACTOR, Map.of())))
+    @MethodSource("invalidArguments")
+    void AC_002_13_refusesInvalidActionActorOrDetailBeforeWriting(
+            String action, String actor, Map<String, Object> detail) {
+        assertThatThrownBy(() -> tenant.runIn(workspace, () -> audit.record(action, actor, detail)))
                 .isInstanceOf(IllegalArgumentException.class);
         verifyNoInteractions(jdbc, transactions);
     }
 
-    @ParameterizedTest
-    @NullAndEmptySource
-    @ValueSource(strings = {" \t"})
-    void AC_002_13_refusesNullOrBlankActorBeforeWriting(String actor) {
-        assertThatThrownBy(() -> tenant.runIn(workspace, () -> audit.record(ACTION, actor, Map.of())))
-                .isInstanceOf(IllegalArgumentException.class);
-        verifyNoInteractions(jdbc, transactions);
-    }
-
-    @Test
-    void AC_002_13_refusesUnserializableDetailBeforeWriting() {
-        assertThatThrownBy(
-                        () -> tenant.runIn(workspace, () -> audit.record(ACTION, ACTOR, Map.of("value", new Object()))))
-                .isInstanceOf(IllegalArgumentException.class);
-        verifyNoInteractions(jdbc, transactions);
+    private static Stream<Arguments> invalidArguments() {
+        return Stream.of(
+                Arguments.of(null, ACTOR, Map.of()),
+                Arguments.of("RESTORED", ACTOR, Map.of()),
+                Arguments.of("workspace_restored", ACTOR, Map.of()),
+                Arguments.of(ACTION, null, Map.of()),
+                Arguments.of(ACTION, "", Map.of()),
+                Arguments.of(ACTION, " \t", Map.of()),
+                Arguments.of(ACTION, ACTOR, Map.of("value", new Object())));
     }
 }

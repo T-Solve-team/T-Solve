@@ -4,26 +4,36 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.Page;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import vn.tsolve.analytics.controller.AuditLogController;
 import vn.tsolve.analytics.exception.InvalidAuditFilterException;
 import vn.tsolve.analytics.service.AuditLogService;
 import vn.tsolve.common.exception.GlobalExceptionHandler;
 import vn.tsolve.common.security.Role;
 import vn.tsolve.common.security.SecurityConfig;
+import vn.tsolve.common.security.TSolveUser;
 import vn.tsolve.common.security.WithTSolveUser;
 
 @WebMvcTest(AuditLogController.class)
@@ -44,20 +54,13 @@ class AuditLogControllerTest {
                 .andExpect(jsonPath("$.content").isArray());
     }
 
-    @Test
-    @WithTSolveUser
-    void refusesNonAdmin_AC_003_8() throws Exception {
-        mvc.perform(get("/api/v1/audit-events"))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("MSG08"));
-        verifyNoInteractions(service);
-    }
-
-    @Test
-    void refusesAnonymous_AC_003_8() throws Exception {
-        mvc.perform(get("/api/v1/audit-events"))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value("MSG07"));
+    @ParameterizedTest
+    @MethodSource("unauthorizedCallers")
+    void refusesNonAdminAndAnonymous_AC_003_8(RequestPostProcessor caller, HttpStatus expectedStatus, String code)
+            throws Exception {
+        mvc.perform(get("/api/v1/audit-events").with(caller))
+                .andExpect(status().is(expectedStatus.value()))
+                .andExpect(jsonPath("$.code").value(code));
         verifyNoInteractions(service);
     }
 
@@ -70,5 +73,16 @@ class AuditLogControllerTest {
         mvc.perform(get("/api/v1/audit-events"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(code));
+    }
+
+    private static Stream<Arguments> unauthorizedCallers() {
+        var employee = new TSolveUser(
+                UUID.fromString("00000000-0000-0000-0000-000000000001"), "user@example.test", "Test User", Set.of());
+        var token = UsernamePasswordAuthenticationToken.authenticated(employee, null, employee.authorities());
+        RequestPostProcessor authenticated = authentication(token);
+        RequestPostProcessor anonymous = request -> request;
+        return Stream.of(
+                Arguments.of(authenticated, HttpStatus.FORBIDDEN, "MSG08"),
+                Arguments.of(anonymous, HttpStatus.UNAUTHORIZED, "MSG07"));
     }
 }

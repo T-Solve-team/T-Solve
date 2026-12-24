@@ -358,7 +358,11 @@ public class ReviewQueueEventServiceImpl implements ReviewQueueEventService {
             try {
                 emitter.send(event);
                 return true;
-            } catch (IOException | RuntimeException e) {
+            } catch (IOException clientGone) {
+                // Tomcat reports the lost connection itself; completing here too races with it (BUG-583)
+                end(false);
+                return false;
+            } catch (RuntimeException failure) {
                 end(true);
                 return false;
             }
@@ -366,10 +370,7 @@ public class ReviewQueueEventServiceImpl implements ReviewQueueEventService {
 
         /** Re-reads the managed Projects once per heartbeat; false when nothing is left or the Account is unverified. */
         private boolean stillManaged() {
-            ReviewWorkspaceAccess access = workspaceAccess.orElse(null);
-            if (access == null) {
-                return true;
-            }
+            ReviewWorkspaceAccess access = workspaceAccess.orElseThrow();
             Optional<Set<UUID>> managed;
             try {
                 managed = tenant.runIn(workspaceId, () -> access.managedProjectIds(accountId));

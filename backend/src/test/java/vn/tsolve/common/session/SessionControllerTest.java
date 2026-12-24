@@ -5,6 +5,8 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.anonymous;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -12,15 +14,19 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
-import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import vn.tsolve.common.config.MethodSecurityConfig;
 import vn.tsolve.common.config.WebConfig;
 import vn.tsolve.common.exception.GlobalExceptionHandler;
@@ -64,7 +70,8 @@ class SessionControllerTest {
                         List.of(new ProjectMembership(
                                 PROJECT_ID, "KAN", DEPARTMENT_ID, "Engineering", ProjectRole.PROJECT_MANAGER)),
                         List.of(new SpaceRef(SPACE_ID, "Engineering wiki")),
-                        true));
+                        true,
+                        "Asia/Tokyo"));
 
         mvc.perform(get("/api/v1/me"))
                 .andExpect(status().isOk())
@@ -85,7 +92,8 @@ class SessionControllerTest {
                 .andExpect(jsonPath("$.projects[0].roleInProject").value("PROJECT_MANAGER"))
                 .andExpect(jsonPath("$.managedSpaces[0].spaceId").value(SPACE_ID.toString()))
                 .andExpect(jsonPath("$.managedSpaces[0].name").value("Engineering wiki"))
-                .andExpect(jsonPath("$.workspaceReady").value(true));
+                .andExpect(jsonPath("$.workspaceReady").value(true))
+                .andExpect(jsonPath("$.timeZone").value("Asia/Tokyo"));
     }
 
     @Test
@@ -99,7 +107,8 @@ class SessionControllerTest {
                         List.of(),
                         List.of(),
                         List.of(),
-                        false));
+                        false,
+                        "Asia/Tokyo"));
 
         mvc.perform(get("/api/v1/me"))
                 .andExpect(status().isOk())
@@ -111,12 +120,21 @@ class SessionControllerTest {
                 .andExpect(jsonPath("$.workspaceReady").value(false));
     }
 
-    @Test
-    void answers401Msg07WhenNobodyIsSignedIn_AC_003_5() throws Exception {
-        mvc.perform(get("/api/v1/me"))
-                .andExpect(status().isUnauthorized())
+    static Stream<Arguments> rejectedAuths() {
+        // An Operator is stood in for by a plain principal holding only ROLE_OPERATOR (no EMPLOYEE authority).
+        return Stream.of(
+                Arguments.of(anonymous(), 401, "MSG07"),
+                Arguments.of(user("operator").roles("OPERATOR"), 403, "MSG08"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("rejectedAuths")
+    void rejectsMissingOrInsufficientAuth_AC_003_5_edge28(
+            RequestPostProcessor auth, int expectedStatus, String expectedCode) throws Exception {
+        mvc.perform(get("/api/v1/me").with(auth))
+                .andExpect(status().is(expectedStatus))
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
-                .andExpect(jsonPath("$.code").value("MSG07"));
+                .andExpect(jsonPath("$.code").value(expectedCode));
 
         verifyNoInteractions(sessionService);
     }
@@ -130,17 +148,5 @@ class SessionControllerTest {
                 .andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.code").value("MSG06"))
                 .andExpect(jsonPath("$.detail").doesNotExist());
-    }
-
-    // @WithTSolveUser always adds EMPLOYEE (TSolveUser constructor), so an Operator is stood in for by a plain
-    // principal that holds only ROLE_OPERATOR (the OperatorPrincipal has no EMPLOYEE authority either).
-    @Test
-    @WithMockUser(roles = "OPERATOR")
-    void edge28_answers403Msg08ForAPrincipalWithoutEmployee() throws Exception {
-        mvc.perform(get("/api/v1/me"))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("MSG08"));
-
-        verifyNoInteractions(sessionService);
     }
 }

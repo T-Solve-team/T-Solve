@@ -7,6 +7,7 @@
  * OpenAPI spec version: 0.1.0-stub
  */
 import type { AiReply } from './aiReply';
+import type { PossibleDuplicate } from './possibleDuplicate';
 
 export interface IssueAssistPart {
   /** Reading the Issue Assist result failed; the panel shows MSG06 in place of this part (AC-015.13). */
@@ -22,4 +23,6 @@ export interface IssueAssistPart {
   askedFirst: boolean;
   /** The issue has a conversation log ("View conversation log", AC-015.15). */
   hasAskLog: boolean;
+  /** The open issue this one may repeat; null when none is left to decide (AC-015.20). */
+  duplicate?: PossibleDuplicate | null;
 }
