@@ -96,7 +96,7 @@ describe('Expired Ticket mock contract', () => {
     ticket.workspaceId = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
     expect((await getExpiredTicketIds()).ticketIds).not.toContain(ticket.ticketId);
   });
-  it('AC-007.4 recalculates due dates by Vietnam calendar and current Project range, preserving content/history', async () => {
+  it('AC-007.4 recalculates due dates in working days (BUG-581) from the current Project range, preserving content/history', async () => {
     const tickets = reviewStore.tickets.filter((t) => t.status === 'EXPIRED').slice(0, 3);
     const before = structuredClone(tickets);
     vi.useFakeTimers({ toFake: ['Date'] });
@@ -109,7 +109,7 @@ describe('Expired Ticket mock contract', () => {
         const days = MOCK_PROJECTS.find(
           (p) => p.projectId === ticket.project.projectId,
         )?.reviewRangeDays;
-        const expected = days === 5 ? '2026-11-06T17:00:00.000Z' : '2026-11-04T17:00:00.000Z';
+        const expected = days === 5 ? '2026-11-08T17:00:00.000Z' : '2026-11-04T17:00:00.000Z';
         expect(ticket.reviewDueDate).toBe(expected);
         expect(ticket.status).toBe('PENDING_REVIEW');
         expect(ticket.enteredQueueAt).toBe('2026-11-01T18:30:00.000Z');

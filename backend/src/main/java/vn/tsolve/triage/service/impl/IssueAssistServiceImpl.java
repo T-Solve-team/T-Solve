@@ -216,6 +216,12 @@ public class IssueAssistServiceImpl implements IssueAssistService, IssueAssistLo
         if (duplicateKey == null || duplicateKey.isBlank()) {
             throw new BusinessRuleException("MSG06", Map.of());
         }
+        // A page opened earlier must not reverse a colleague's decision; only a dismissal may be repeated, because its
+        // Automatic comment can fail after the decision is stored (AC-009.7).
+        String decided = row.getDuplicateDecision();
+        if (decided != null && !("DISMISSED".equals(decided) && "DISMISS".equals(decision))) {
+            throw new BusinessRuleException("MSG06", Map.of());
+        }
         // The tracker owns Jira side effects, the dismissal threshold, and the failure timeline.
         try {
             if ("CONFIRM".equals(decision)) {

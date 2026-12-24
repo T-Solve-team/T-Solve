@@ -89,6 +89,17 @@ public class JiraAccountLinkRepository {
         return linked;
     }
 
+    /** The tracker account the Account is linked to; an Account has at most one link (AC-001.79, AC-001.83). */
+    public Optional<String> trackerAccountId(UUID accountId) {
+        return jdbc
+                .queryForList(
+                        "SELECT tracker_account_id FROM jira_account_links WHERE account_id = ?",
+                        String.class,
+                        accountId)
+                .stream()
+                .findFirst();
+    }
+
     /** The link of the tracker account, whatever the status of its Account (AC-001.77). */
     public Optional<JiraAccountLink> find(String trackerAccountId) {
         return jdbc

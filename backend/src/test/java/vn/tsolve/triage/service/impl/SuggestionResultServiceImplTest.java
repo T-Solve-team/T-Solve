@@ -16,21 +16,27 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
-import vn.tsolve.common.exception.MessageCodeException;
 import vn.tsolve.common.exception.NotFoundException;
 import vn.tsolve.triage.dto.HistoryQuery;
 import vn.tsolve.triage.dto.ManagedProject;
 import vn.tsolve.triage.dto.SuggestionProject;
 import vn.tsolve.triage.dto.SuggestionResultDetail;
 import vn.tsolve.triage.dto.SuggestionResultSummary;
+import vn.tsolve.triage.dto.SuggestionWikiSource;
 import vn.tsolve.triage.entity.SuggestionResultRecord;
 import vn.tsolve.triage.exception.InvalidHistoryFilterException;
 import vn.tsolve.triage.exception.ProjectNotManagedException;
@@ -122,33 +128,23 @@ class SuggestionResultServiceImplTest {
         return filter.getValue();
     }
 
-    private static String code(Runnable call) {
-        try {
-            call.run();
-        } catch (MessageCodeException e) {
-            return e.getCode();
-        } catch (NotFoundException e) {
-            return e.getCode();
-        }
-        throw new AssertionError("no error was thrown");
-    }
+    @ParameterizedTest
+    @MethodSource("managedProjectOptions")
+    void AC_003_7_returnsManagedProjectsSortedByKey(List<ManagedProject> managed, List<SuggestionProject> expected) {
+        given(managedProjects.of(PM)).willReturn(managed);
 
-    @Test
-    void AC_003_7_returnsManagedProjectsByKeyWithPublicIds() {
-        given(managedProjects.of(PM)).willReturn(List.of(ITSUP, ITNET));
-
-        assertThat(service().projects(PM))
-                .containsExactly(
-                        new SuggestionProject(ITNET.publicId(), "ITNET"),
-                        new SuggestionProject(ITSUP.publicId(), "ITSUP"));
+        assertThat(service().projects(PM)).containsExactlyElementsOf(expected);
         verifyNoInteractions(repository);
     }
 
-    @Test
-    void AC_003_7_returnsEmptyOptionsWhenNoProjectsAreManaged() {
-        given(managedProjects.of(PM)).willReturn(List.of());
-
-        assertThat(service().projects(PM)).isEmpty();
+    private static Stream<Arguments> managedProjectOptions() {
+        return Stream.of(
+                Arguments.of(
+                        List.of(ITSUP, ITNET),
+                        List.of(
+                                new SuggestionProject(ITNET.publicId(), "ITNET"),
+                                new SuggestionProject(ITSUP.publicId(), "ITSUP"))),
+                Arguments.of(List.of(), List.of()));
     }
 
     @Test
@@ -181,197 +177,216 @@ class SuggestionResultServiceImplTest {
     }
 
     @Test
-    void combinesProjectAnswerAndVietnamDays_AC_003_2() {
+    void combinesProjectAnswerSortAndVietnamDays_AC_003_2() {
         given(managedProjects.of(PM)).willReturn(List.of(ITSUP, ITNET));
         given(repository.search(any(), any())).willReturn(Page.empty());
 
-        service().history(PM, new HistoryQuery(ITNET.publicId(), "NONE", "2026-11-01", "2026-11-02", null, null, null));
+        HistoryQuery query =
+                new HistoryQuery(ITNET.publicId(), "NONE", "2026-11-01", "2026-11-02", null, null, "createdAt,desc");
+        service().history(PM, query);
 
-        HistoryFilter filter = searched();
+        ArgumentCaptor<HistoryFilter> filterCaptor = ArgumentCaptor.forClass(HistoryFilter.class);
+        ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
+        verify(repository).search(filterCaptor.capture(), pageableCaptor.capture());
+        HistoryFilter filter = filterCaptor.getValue();
         assertThat(filter.projectIds()).containsExactly(ITNET_ID);
         assertThat(filter.answer()).isEqualTo("NONE");
         assertThat(filter.start()).isEqualTo(Instant.parse("2026-10-31T17:00:00Z"));
         assertThat(filter.end()).isEqualTo(Instant.parse("2026-11-02T17:00:00Z"));
+        assertThat(pageableCaptor.getValue().getSort()).isEqualTo(SuggestionResultServiceImpl.ORDER);
     }
 
-    @Test
-    void refusesAProjectTheUserDoesNotManage_AC_003_3() {
+    @ParameterizedTest
+    @ValueSource(strings = {"00000000-0000-4000-8000-000000000102", "forged"})
+    void refusesAProjectTheUserDoesNotManage_AC_003_3(String projectId) {
         given(managedProjects.of(PM)).willReturn(List.of(ITSUP));
 
-        assertThatThrownBy(() ->
-                        service().history(PM, new HistoryQuery(ITNET.publicId(), null, null, null, null, null, null)))
-                .isInstanceOf(ProjectNotManagedException.class);
-        assertThat(code(() -> service().history(PM, new HistoryQuery("forged", null, null, null, null, null, null))))
-                .isEqualTo("MSG08");
+        assertThatThrownBy(() -> service().history(PM, new HistoryQuery(projectId, null, null, null, null, null, null)))
+                .isInstanceOfSatisfying(ProjectNotManagedException.class, e -> assertThat(e.getCode())
+                        .isEqualTo("MSG08"));
         verifyNoInteractions(repository);
     }
 
-    @Test
-    void rejectsAnInvalidAnswerPageSizeOrSortWithMsg06_AC_003_4() {
-        for (HistoryQuery query : List.of(
-                new HistoryQuery(null, "MAYBE", null, null, null, null, null),
-                new HistoryQuery(null, null, null, null, -1, null, null),
-                new HistoryQuery(null, null, null, null, null, 0, null),
-                new HistoryQuery(null, null, null, null, null, 101, null),
-                new HistoryQuery(null, null, null, null, null, null, "createdAt,asc"))) {
-            assertThat(code(() -> service().history(PM, query)))
-                    .as(query.toString())
-                    .isEqualTo("MSG06");
-        }
-        verifyNoInteractions(repository);
+    @ParameterizedTest
+    @MethodSource("invalidFilters")
+    void rejectsInvalidFiltersWithTheirMessageCode_AC_003_4_BUG_106(HistoryQuery query, String expectedCode) {
+        assertThatThrownBy(() -> service().history(PM, query))
+                .isInstanceOfSatisfying(InvalidHistoryFilterException.class, e -> assertThat(e.getCode())
+                        .isEqualTo(expectedCode));
+        verifyNoInteractions(managedProjects, repository);
     }
 
-    @Test
-    void rejectsAnIncompleteImpossibleOrReversedDateRangeWithMsg39_AC_003_4() {
-        for (HistoryQuery query : List.of(
-                new HistoryQuery(null, null, "2026-11-01", null, null, null, null),
-                new HistoryQuery(null, null, null, "2026-11-01", null, null, null),
-                new HistoryQuery(null, null, "2026-02-30", "2026-03-01", null, null, null),
-                new HistoryQuery(null, null, "01/11/2026", "2026-11-02", null, null, null),
-                new HistoryQuery(null, null, "2026-11-02", "2026-11-01", null, null, null))) {
-            assertThatThrownBy(() -> service().history(PM, query))
-                    .as(query.toString())
-                    .isInstanceOf(InvalidHistoryFilterException.class);
-            assertThat(code(() -> service().history(PM, query))).isEqualTo("MSG39");
-        }
-        verifyNoInteractions(repository);
+    private static Stream<Arguments> invalidFilters() {
+        return Stream.of(
+                Arguments.of(new HistoryQuery(null, "MAYBE", null, null, null, null, null), "MSG06"),
+                Arguments.of(new HistoryQuery(null, null, null, null, -1, null, null), "MSG06"),
+                Arguments.of(new HistoryQuery(null, null, null, null, null, 0, null), "MSG06"),
+                Arguments.of(new HistoryQuery(null, null, null, null, null, 101, null), "MSG06"),
+                Arguments.of(new HistoryQuery(null, null, null, null, null, null, "createdAt,asc"), "MSG06"),
+                Arguments.of(new HistoryQuery(null, null, "2026-11-01", null, null, null, null), "MSG39"),
+                Arguments.of(new HistoryQuery(null, null, null, "2026-11-01", null, null, null), "MSG39"),
+                Arguments.of(new HistoryQuery(null, null, "2026-02-30", "2026-03-01", null, null, null), "MSG39"),
+                Arguments.of(new HistoryQuery(null, null, "01/11/2026", "2026-11-02", null, null, null), "MSG39"),
+                Arguments.of(new HistoryQuery(null, null, "2026-11-02", "2026-11-01", null, null, null), "MSG39"),
+                Arguments.of(new HistoryQuery(null, null, "2026-11-01", "+999999999-12-31", null, null, null), "MSG39"),
+                Arguments.of(new HistoryQuery(null, null, "+10000-01-01", "+10000-01-02", null, null, null), "MSG39"),
+                Arguments.of(new HistoryQuery(null, null, "-0001-01-01", "2026-11-01", null, null, null), "MSG39"));
     }
 
-    @Test
-    void rejectsADateOutsideFourDigitYearsWithMsg39_AC_003_4_BUG_106() {
-        for (HistoryQuery query : List.of(
-                new HistoryQuery(null, null, "2026-11-01", "+999999999-12-31", null, null, null),
-                new HistoryQuery(null, null, "+10000-01-01", "+10000-01-02", null, null, null),
-                new HistoryQuery(null, null, "-0001-01-01", "2026-11-01", null, null, null))) {
-            assertThat(code(() -> service().history(PM, query)))
-                    .as(query.toString())
-                    .isEqualTo("MSG39");
-        }
-        verifyNoInteractions(repository);
-    }
-
-    @Test
-    void returnsTheRowFieldsWithCountsExcerptAndJiraLink_AC_003_5() {
+    @ParameterizedTest
+    @MethodSource("historyRows")
+    void returnsRowFieldsExcerptAndHttpsJiraLink_AC_003_5_AC_003_6(
+            Optional<String> siteUrl,
+            String sources,
+            String solution,
+            String answer,
+            String expectedUrl,
+            int expectedTickets,
+            int expectedWiki,
+            String expectedExcerpt) {
         given(managedProjects.of(PM)).willReturn(List.of(ITSUP));
-        given(jiraSite.url()).willReturn(Optional.of("https://acme.atlassian.net/"));
-        String solution = "  Check   the VPN\nconfiguration. " + "x".repeat(300);
+        given(jiraSite.url()).willReturn(siteUrl);
         given(repository.search(any(), any()))
-                .willReturn(new PageImpl<>(List.of(record(ITSUP_ID, "ITSUP-1", SOURCES, solution, "YES"))));
+                .willReturn(new PageImpl<>(List.of(record(ITSUP_ID, "ITSUP-1", sources, solution, answer))));
 
         SuggestionResultSummary row = service().history(PM, ALL).getContent().getFirst();
 
-        assertThat(row.jiraIssueUrl()).isEqualTo("https://acme.atlassian.net/browse/ITSUP-1");
+        assertThat(row.jiraIssueUrl()).isEqualTo(expectedUrl);
         assertThat(row.createdAt()).isEqualTo(Instant.parse("2026-11-01T10:00:00Z"));
-        assertThat(row.ticketSourceCount()).isEqualTo(2);
-        assertThat(row.wikiSourceCount()).isEqualTo(2);
-        assertThat(row.reporterAnswer()).isEqualTo("YES");
-        assertThat(row.suggestedSolutionExcerpt())
-                .startsWith("Check the VPN configuration. xxx")
-                .hasSize(200);
+        assertThat(row.ticketSourceCount()).isEqualTo(expectedTickets);
+        assertThat(row.wikiSourceCount()).isEqualTo(expectedWiki);
+        assertThat(row.reporterAnswer()).isEqualTo(answer);
+        assertThat(row.suggestedSolutionExcerpt()).isEqualTo(expectedExcerpt);
     }
 
-    @Test
-    void returnsANullExcerptWhenNothingWasPosted_AC_003_5() {
-        given(managedProjects.of(PM)).willReturn(List.of(ITSUP));
-        given(repository.search(any(), any()))
-                .willReturn(new PageImpl<>(List.of(record(ITSUP_ID, "ITSUP-2", "[]", null, null))));
-
-        SuggestionResultSummary row = service().history(PM, ALL).getContent().getFirst();
-
-        assertThat(row.suggestedSolutionExcerpt()).isNull();
-        assertThat(row.reporterAnswer()).isNull();
+    private static Stream<Arguments> historyRows() {
+        String longSolution = "  Check   the VPN\nconfiguration. " + "x".repeat(300);
+        String expectedExcerpt = ("Check the VPN configuration. " + "x".repeat(300)).substring(0, 200);
+        return Stream.of(
+                Arguments.of(
+                        Optional.of("https://acme.atlassian.net/"),
+                        SOURCES,
+                        longSolution,
+                        "YES",
+                        "https://acme.atlassian.net/browse/ITSUP-1",
+                        2,
+                        2,
+                        expectedExcerpt),
+                Arguments.of(Optional.empty(), "[]", null, null, null, 0, 0, null),
+                Arguments.of(Optional.of("http://acme.atlassian.net"), "[]", null, null, null, 0, 0, null));
     }
 
-    @Test
-    void returnsNoJiraLinkWithoutAnHttpsSite_AC_003_6() {
-        given(managedProjects.of(PM)).willReturn(List.of(ITSUP));
-        given(repository.search(any(), any()))
-                .willReturn(new PageImpl<>(List.of(record(ITSUP_ID, "ITSUP-1", "[]", null, null))));
-
-        given(jiraSite.url()).willReturn(Optional.empty());
-        assertThat(service().history(PM, ALL).getContent().getFirst().jiraIssueUrl())
-                .isNull();
-
-        given(jiraSite.url()).willReturn(Optional.of("http://acme.atlassian.net"));
-        assertThat(service().history(PM, ALL).getContent().getFirst().jiraIssueUrl())
-                .isNull();
-    }
-
-    @Test
-    void returnsTheFullSuggestionAndWikiSourcesButNoTicketDetails_AC_004_1() {
+    @ParameterizedTest
+    @MethodSource("detailCases")
+    void returnsFullSuggestionAndWikiAvailability_AC_004_1_AC_004_3(
+            String solution,
+            String answer,
+            Optional<String> siteUrl,
+            Set<String> availableWiki,
+            String expectedUrl,
+            List<String> expectedWikiSources) {
         given(managedProjects.of(PM)).willReturn(List.of(ITSUP));
         given(repository.findByJiraIssueKeyAndProjectIdIn(eq("ITSUP-1"), anyCollection()))
-                .willReturn(Optional.of(record(ITSUP_ID, "ITSUP-1", SOURCES, "Check the VPN configuration.", "NO")));
-        given(wikiDocuments.available(eq(PM), anyCollection())).willReturn(Set.of("a01"));
-        given(jiraSite.url()).willReturn(Optional.of("https://acme.atlassian.net"));
+                .willReturn(Optional.of(record(ITSUP_ID, "ITSUP-1", SOURCES, solution, answer)));
+        given(wikiDocuments.available(eq(PM), anyCollection())).willReturn(availableWiki);
+        given(jiraSite.url()).willReturn(siteUrl);
 
         SuggestionResultDetail detail = service().detail(PM, true, "ITSUP-1");
 
-        assertThat(detail.suggestedSolution()).isEqualTo("Check the VPN configuration.");
+        assertThat(detail.suggestedSolution()).isEqualTo(solution);
+        assertThat(detail.reporterAnswer()).isEqualTo(answer);
         assertThat(detail.ticketSourceCount()).isEqualTo(2);
         assertThat(detail.wikiSourceCount()).isEqualTo(2);
         assertThat(detail.wikiSources())
                 .extracting(source -> source.documentId() + ":" + source.title() + ":" + source.isAvailable())
-                .containsExactly("a01:VPN troubleshooting:true", "a02:Archived network guide:false");
+                .containsExactlyElementsOf(expectedWikiSources);
         assertThat(detail.project().key()).isEqualTo("ITSUP");
-        assertThat(detail.jiraIssueUrl()).isEqualTo("https://acme.atlassian.net/browse/ITSUP-1");
+        assertThat(detail.jiraIssueUrl()).isEqualTo(expectedUrl);
     }
 
-    @Test
-    void hidesWhetherAResultExistsFromEveryoneItIsNotFor_AC_004_2() {
-        assertThat(code(() -> service().detail(PM, false, "ITSUP-1"))).isEqualTo("MSG04");
-        verifyNoInteractions(managedProjects, repository);
-
-        given(managedProjects.of(PM)).willReturn(List.of());
-        assertThat(code(() -> service().detail(PM, true, "ITSUP-1"))).isEqualTo("MSG04");
-
-        given(managedProjects.of(PM)).willReturn(List.of(ITSUP));
-        given(repository.findByJiraIssueKeyAndProjectIdIn(anyString(), anyCollection()))
-                .willReturn(Optional.empty());
-        assertThat(code(() -> service().detail(PM, true, "ITNET-9"))).isEqualTo("MSG04");
-        verify(repository).findByJiraIssueKeyAndProjectIdIn("ITNET-9", Set.of(ITSUP_ID));
+    private static Stream<Arguments> detailCases() {
+        return Stream.of(
+                Arguments.of(
+                        "Check the VPN configuration.",
+                        "NO",
+                        Optional.of("https://acme.atlassian.net"),
+                        Set.of("a01"),
+                        "https://acme.atlassian.net/browse/ITSUP-1",
+                        List.of("a01:VPN troubleshooting:true", "a02:Archived network guide:false")),
+                Arguments.of(
+                        null,
+                        null,
+                        Optional.empty(),
+                        Set.of(),
+                        null,
+                        List.of("a01:VPN troubleshooting:false", "a02:Archived network guide:false")));
     }
 
-    @Test
-    void marksEveryWikiDocumentUnavailableWhenTheWikiPortDeniesAccess_AC_004_3() {
-        given(managedProjects.of(PM)).willReturn(List.of(ITSUP));
-        given(repository.findByJiraIssueKeyAndProjectIdIn(anyString(), anyCollection()))
-                .willReturn(Optional.of(record(ITSUP_ID, "ITSUP-1", SOURCES, null, null)));
-        given(wikiDocuments.available(eq(PM), anyCollection())).willReturn(Set.of());
-        SuggestionResultServiceImpl service = new SuggestionResultServiceImpl(
-                repository,
-                managedProjects,
-                () -> Optional.empty(),
-                wikiDocuments,
-                new SuggestionResultMapperImpl(),
-                new ObjectMapper());
+    @ParameterizedTest
+    @MethodSource("hiddenDetailCases")
+    void hidesWhetherAResultExistsFromEveryoneItIsNotFor_AC_004_2(
+            boolean projectManager,
+            String issueKey,
+            Consumer<SuggestionResultServiceImplTest> stub,
+            Consumer<SuggestionResultServiceImplTest> verifyAfter) {
+        stub.accept(this);
 
-        SuggestionResultDetail detail = service.detail(PM, true, "ITSUP-1");
-
-        assertThat(detail.wikiSources()).hasSize(2).noneMatch(source -> source.isAvailable());
-        assertThat(detail.jiraIssueUrl()).isNull();
+        assertThatThrownBy(() -> service().detail(PM, projectManager, issueKey))
+                .isInstanceOfSatisfying(
+                        NotFoundException.class, e -> assertThat(e.getCode()).isEqualTo("MSG04"));
+        verifyAfter.accept(this);
     }
 
-    @Test
-    void skipsSourceItemsItCannotRead_AC_004_4() {
-        String messy = """
-                [{"type": "TICKET", "id": 1}, {"type": "TICKET"}, {"type": "PDF", "id": 2},
-                 {"type": "WIKI", "id": "a01"}, {"type": "WIKI", "id": {"x": 1}, "title": "Odd"},
-                 "text", {"type": "WIKI", "id": "a03", "title": "Kept"}]
-                """;
+    private static Stream<Arguments> hiddenDetailCases() {
+        return Stream.of(
+                Arguments.of(false, "ITSUP-1", (Consumer<SuggestionResultServiceImplTest>) t -> {}, (Consumer<
+                                SuggestionResultServiceImplTest>)
+                        t -> verifyNoInteractions(t.managedProjects, t.repository)),
+                Arguments.of(
+                        true,
+                        "ITSUP-1",
+                        (Consumer<SuggestionResultServiceImplTest>)
+                                t -> given(t.managedProjects.of(PM)).willReturn(List.of()),
+                        (Consumer<SuggestionResultServiceImplTest>) t -> verifyNoInteractions(t.repository)),
+                Arguments.of(
+                        true,
+                        "ITNET-9",
+                        (Consumer<SuggestionResultServiceImplTest>) t -> {
+                            given(t.managedProjects.of(PM)).willReturn(List.of(ITSUP));
+                            given(t.repository.findByJiraIssueKeyAndProjectIdIn(anyString(), anyCollection()))
+                                    .willReturn(Optional.empty());
+                        },
+                        (Consumer<SuggestionResultServiceImplTest>) t ->
+                                verify(t.repository).findByJiraIssueKeyAndProjectIdIn("ITNET-9", Set.of(ITSUP_ID))));
+    }
+
+    @ParameterizedTest
+    @MethodSource("messySources")
+    void skipsSourceItemsItCannotRead_AC_004_4(String sources, int expectedTickets, List<String> expectedWikiIds) {
         given(managedProjects.of(PM)).willReturn(List.of(ITSUP));
         given(repository.findByJiraIssueKeyAndProjectIdIn(anyString(), anyCollection()))
-                .willReturn(Optional.of(record(ITSUP_ID, "ITSUP-1", messy, null, null)))
-                .willReturn(Optional.of(record(ITSUP_ID, "ITSUP-1", "{not json", null, null)));
+                .willReturn(Optional.of(record(ITSUP_ID, "ITSUP-1", sources, null, null)));
 
         SuggestionResultDetail detail = service().detail(PM, true, "ITSUP-1");
-        assertThat(detail.ticketSourceCount()).isEqualTo(1);
-        assertThat(detail.wikiSources())
-                .extracting(source -> source.documentId())
-                .containsExactly("a03");
 
-        SuggestionResultDetail unreadable = service().detail(PM, true, "ITSUP-1");
-        assertThat(unreadable.ticketSourceCount()).isZero();
-        assertThat(unreadable.wikiSources()).isEmpty();
+        assertThat(detail.ticketSourceCount()).isEqualTo(expectedTickets);
+        assertThat(detail.wikiSources())
+                .extracting(SuggestionWikiSource::documentId)
+                .containsExactlyElementsOf(expectedWikiIds);
+    }
+
+    private static Stream<Arguments> messySources() {
+        String messy = """
+                [{"type": "TICKET", "id": 1}, {"type": "TICKET"}, {"type": "TICKET", "id": "   "},
+                 {"type": "PDF", "id": 2}, {"type": "WIKI", "id": "a01"},
+                 {"type": "WIKI", "id": "a02", "title": "   "},
+                 {"type": "WIKI", "id": {"x": 1}, "title": "Odd"},
+                 "text", {"type": "WIKI", "id": "a03", "title": "Kept"}]
+                """;
+        return Stream.of(
+                Arguments.of(messy, 1, List.of("a03")),
+                Arguments.of("{not json", 0, List.of()),
+                Arguments.of(null, 0, List.of()),
+                Arguments.of("{}", 0, List.of()));
     }
 }

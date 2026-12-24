@@ -3,14 +3,23 @@ package vn.tsolve.jiraapp.service.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.autoconfigure.task.TaskExecutionAutoConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -56,6 +65,31 @@ class JiraAppJobCompletionsTest {
         completions.stop();
 
         assertThat(written).hasValue(2);
+    }
+
+    @Test
+    void dropsTheWritesStillQueuedWhenTheyDoNotFinishInTimeAndSaysHowMany_AC_010_17() throws Exception {
+        Logger logger = (Logger) LoggerFactory.getLogger(JiraAppJobCompletions.class);
+        ListAppender<ILoggingEvent> logs = new ListAppender<>();
+        logs.start();
+        logger.addAppender(logs);
+        try (var construction = mockConstruction(ThreadPoolExecutor.class, (pool, context) -> {
+            when(pool.awaitTermination(10, TimeUnit.SECONDS)).thenReturn(false);
+            when(pool.shutdownNow()).thenReturn(List.of(() -> {}, () -> {}));
+        })) {
+            new JiraAppJobCompletions().stop();
+
+            ThreadPoolExecutor pool = construction.constructed().get(0);
+            verify(pool).shutdown();
+            verify(pool).shutdownNow();
+            assertThat(logs.list)
+                    .singleElement()
+                    .extracting(ILoggingEvent::getFormattedMessage)
+                    .isEqualTo("Jira App job completions: 2 writes dropped at shutdown");
+        } finally {
+            logger.detachAppender(logs);
+            logs.stop();
+        }
     }
 
     @Test

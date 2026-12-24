@@ -17,12 +17,14 @@ import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 import vn.tsolve.common.audit.AuditService;
+import vn.tsolve.support.FixedWorkingHours;
 import vn.tsolve.ticket.entity.Ticket;
 import vn.tsolve.ticket.entity.TicketSource;
 import vn.tsolve.ticket.entity.TicketStatus;
 import vn.tsolve.ticket.event.TicketsNeedUpdateEvent;
 import vn.tsolve.ticket.repository.TicketDecisionRepository;
 import vn.tsolve.ticket.repository.TicketRepository;
+import vn.tsolve.ticket.service.impl.ReviewCalendar;
 import vn.tsolve.ticket.service.impl.TicketTransitions;
 import vn.tsolve.ticket.service.impl.UpdateSolutionServiceImpl;
 
@@ -36,7 +38,12 @@ class UpdateSolutionServiceTest {
     private final AuditService audit = mock(AuditService.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final UpdateSolutionServiceImpl service = new UpdateSolutionServiceImpl(
-            tickets, decisions, new TicketTransitions(events), audit, Clock.fixed(NOW, ZoneOffset.UTC));
+            tickets,
+            decisions,
+            new TicketTransitions(events),
+            audit,
+            Clock.fixed(NOW, ZoneOffset.UTC),
+            new ReviewCalendar(FixedWorkingHours.DEFAULT));
 
     @Test
     void movesTheReplacedTicketFromUnpublishedToNeedsUpdateWhenItsVersionIsRejected_AC_013_8() {
