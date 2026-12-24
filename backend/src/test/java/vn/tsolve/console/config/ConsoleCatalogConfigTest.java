@@ -6,11 +6,14 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.time.Clock;
+import java.time.Duration;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.mapstruct.factory.Mappers;
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import vn.tsolve.console.controller.SignupController;
@@ -70,5 +73,38 @@ class ConsoleCatalogConfigTest {
                 .isInstanceOf(OperatorAuditServiceImpl.class);
         assertThat(config.operatorAuditTrail(repository, mock(WorkspaceCatalog.class), beans, clocks))
                 .isInstanceOf(CatalogOperatorAuditTrail.class);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void wiresDefaultMxLookupAndRateLimiter_AC_001_1_AC_001_14() {
+        var settings = new ConsoleProperties(
+                List.of("gmail.com"),
+                10,
+                5,
+                60,
+                5,
+                10,
+                30,
+                30,
+                30,
+                10,
+                0.05,
+                24,
+                300,
+                100,
+                30,
+                null,
+                null,
+                "secret",
+                Duration.ofSeconds(3),
+                Duration.ofHours(24));
+        ObjectProvider<Clock> clocks = mock(ObjectProvider.class);
+        when(clocks.getIfAvailable(any())).thenReturn(Clock.systemUTC());
+        var config = new SignupCodeConfig();
+
+        assertThat(config.mxLookup(settings)).isInstanceOf(MxLookup.class);
+        assertThat(config.signupRateLimiter(mock(StringRedisTemplate.class), settings, clocks))
+                .isInstanceOf(SignupRateLimiter.class);
     }
 }
