@@ -16,6 +16,8 @@ export async function runGlobalSetup(
   launch = () => chromium.launch({ channel: process.env.E2E_BROWSER_CHANNEL || undefined }),
 ): Promise<void> {
   await checkLocalStack(probedServices);
+  // The test workers inherit it: they look for the Solution seeded for this run.
+  process.env.E2E_RUN_ID ??= Date.now().toString(36);
   await seed();
   const browser = await launch();
   try {

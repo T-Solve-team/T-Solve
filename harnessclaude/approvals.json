@@ -1,7 +1,7 @@
 {
   "fe-foundation": {
     "specHash": "897849e7163263545dcc5fb9416b0771fb7d7176110c2be516b0fe196465ca64",
-    "approvedAt": "2026-12-24T14:50:47.335Z",
+    "approvedAt": "2026-12-24T14:57:48.343Z",
     "by": "user",
     "acs": {
       "AC-001.1": "THE web app SHALL know exactly five roles — , , ,",
@@ -711,8 +711,8 @@
     }
   },
   "platform": {
-    "specHash": "3be3ef8d0a41e76f3799b8da3c20a5e1ff9f6aeccab8ab374f43294acd497268",
-    "approvedAt": "2026-12-24T14:32:11.217Z",
+    "specHash": "ca59064324c0581ea34806e0abbab70cd03c661b044683487b041acfe9f2d777",
+    "approvedAt": "2026-12-24T14:55:16.892Z",
     "by": "user",
     "acs": {
       "AC-001.15": "THE catalog database (the Platform / Tenant Registry of the HLA, named ) SHALL hold the table  with  (UUID, primary key),  (not null, unique),  ( or , not null),  (not null, unique),  (not null),  (not null, encrypted as AC-001.24 says),  (the tenant changelog version last applied to that database, not null),  (nullable),  (nullable, unique),  and  (, not null) (GBR-24, GBR-37).",
@@ -911,10 +911,12 @@
       "AC-015.6": "WHEN a Project Manager of ACME sends  while BETA's database holds a ticket waiting for review, THE queue SHALL list only ACME's tickets.",
       "AC-015.7": "IF a request to an endpoint of AC-015.2 – AC-015.6 carries no Workspace session, THEN THE backend SHALL answer 401 and SHALL write no row in either Workspace database.",
       "AC-015.8": "THE repository SHALL hold a Playwright suite under  with its own , run by  against the local stack (Docker Compose , , , ; the backend in the  profile; the web app dev server), and  SHALL give the commands that start that stack and the suite.",
-      "AC-015.9": "WHEN the suite signs in as  through Keycloak and the fake Google on the ACME site, THE suite SHALL reach the home page and open the Ticket List, Search, Chatbot and User List pages, and each page SHALL show its content and no error message.",
+      "AC-015.9": "WHEN the suite signs in as  through Keycloak and the fake Google on the ACME site, THE suite SHALL reach the home page and open the Solutions, Chatbot and User List pages, and each page SHALL show its content and no error message.",
       "AC-015.10": "IF the suite, signed in on the ACME site, sends a request with ACME's session cookie to the BETA site, THEN THE backend SHALL treat it as a request with no session (identity AC-001.20) and return no BETA data.",
       "AC-015.11": "IF the local stack is not running when  starts, THEN THE suite SHALL stop before any test and name the service it could not reach.",
       "AC-015.12": "WHEN the suite has run, THE suite SHALL write an HTML report under  (not committed) and THE result of the run of 14/11 SHALL be recorded in  with the date, the commit and the pass or fail of each test.",
+      "AC-015.13": "WHEN the suite runs, THE suite SHALL take a Solution in Needs update through the main flow in the browser: submit a new version, approve it from the Review Queue, find only the new version by search, rate it Helpful and see the rating on the Solutions screen.",
+      "AC-015.14": "WHERE the AI server is available (), THE suite SHALL ask the Chatbot about that Solution and see its answer; otherwise the test SHALL be skipped.",
       "AC-016.1": "WHILE a Workspace is bound to a web request or a job, THE backend and the worker SHALL label every metric they record per request or per job with  = that Workspace's site name, and with  =  when no Workspace is bound;  can never be a site name, because it is not an RFC 1123 label (AC-002.4; user decision 3A, 06/12).",
       "AC-016.2": "THE platform SHALL offer  in , which returns the  tag of AC-016.1 for the bound Workspace, so that every module labels its own metrics the same way.",
       "AC-016.3": "THE backend SHALL publish the HTTP server metrics of each request (count, duration, status) with the  label, so that requests per minute and the share of 5xx answers of one Workspace over the last 5 minutes can be computed in Prometheus (brief 87).",
