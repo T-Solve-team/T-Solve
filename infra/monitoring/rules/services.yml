@@ -31,3 +31,11 @@ groups:
           or (absent_over_time(probe_success{job="keycloak"}[2m]) and on() count(up offset 2m))
         labels:
           service: keycloak
+
+      # Platform AC-016.16: the AI server may answer its health check and still fail every call (no GPU memory, a model
+      # that was not pulled, a queue that is always full). Three failures keep one unlucky question from raising it.
+      - record: tsolve:ai_failing
+        expr: >-
+          sum(increase(tsolve_ai_calls_total{status="failure"}[10m])) >= 3
+          and sum(increase(tsolve_ai_calls_total{status="failure"}[10m]))
+          > 0.5 * sum(increase(tsolve_ai_calls_total[10m]))

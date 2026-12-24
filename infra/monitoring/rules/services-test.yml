@@ -337,3 +337,50 @@ tests:
             value: 1
           - labels: '{service="postgresql"}'
             value: 1
+
+  - name: AC-016.16 most AI calls fail, then the AI answers again
+    interval: 15s
+    input_series:
+      # one call every 15 s: all fail from the start to 10 minutes, all succeed after it
+      - series: 'tsolve_ai_calls_total{job="backend", workspace="acme", status="failure"}'
+        values: '0+1x40 40x80'
+      - series: 'tsolve_ai_calls_total{job="worker", workspace="acme", status="success"}'
+        values: '0x40 1+1x80'
+    promql_expr_test:
+      - expr: count(tsolve:ai_failing)
+        eval_time: 5m
+        exp_samples:
+          - labels: '{}'
+            value: 1
+      # 10 minutes after the last failure nothing is left of it
+      - expr: count(tsolve:ai_failing)
+        eval_time: 21m
+        exp_samples: []
+
+  - name: AC-016.16 a few failures among many answers, or two failures alone, record nothing (then a real failure)
+    interval: 15s
+    input_series:
+      # 10 failures and 40 answers in 10 minutes
+      - series: 'tsolve_ai_calls_total{job="backend", workspace="acme", status="failure"}'
+        values: '0+0.25x40 10+4x40'
+      - series: 'tsolve_ai_calls_total{job="backend", workspace="acme", status="success"}'
+        values: '0+1x40 40x40'
+    promql_expr_test:
+      - expr: count(tsolve:ai_failing)
+        eval_time: 10m
+        exp_samples: []
+      - expr: count(tsolve:ai_failing)
+        eval_time: 19m
+        exp_samples:
+          - labels: '{}'
+            value: 1
+
+  - name: AC-016.16 two failures alone record nothing
+    interval: 15s
+    input_series:
+      - series: 'tsolve_ai_calls_total{job="backend", workspace="acme", status="failure"}'
+        values: '0x4 1x4 2x40'
+    promql_expr_test:
+      - expr: count(tsolve:ai_failing)
+        eval_time: 5m
+        exp_samples: []
