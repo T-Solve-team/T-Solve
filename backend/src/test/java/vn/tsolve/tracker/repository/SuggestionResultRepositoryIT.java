@@ -977,9 +977,22 @@ class SuggestionResultRepositoryIT {
         assertThat(repository.claimDuplicateDecision(id, afterExpiry, afterExpiry.plusSeconds(120)))
                 .isEqualTo(1);
 
+        assertThat(repository.claimDuplicateDismissal(id, afterExpiry, afterExpiry.plusSeconds(120)))
+                .isZero();
+
+        // A stored dismissal refuses a confirmation, but may be repeated by one caller at a time.
         repository.markDuplicateDismissed(id);
         repository.releaseDuplicateClaim(id);
         assertThat(repository.claimDuplicateDecision(id, afterExpiry, afterExpiry.plusSeconds(120)))
+                .isZero();
+        assertThat(repository.claimDuplicateDismissal(id, afterExpiry, afterExpiry.plusSeconds(120)))
+                .isEqualTo(1);
+        assertThat(repository.claimDuplicateDismissal(id, afterExpiry, afterExpiry.plusSeconds(120)))
+                .isZero();
+
+        repository.markDuplicateConfirmed(id);
+        repository.releaseDuplicateClaim(id);
+        assertThat(repository.claimDuplicateDismissal(id, afterExpiry, afterExpiry.plusSeconds(120)))
                 .isZero();
     }
 

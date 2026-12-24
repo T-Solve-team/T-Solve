@@ -39,8 +39,8 @@ public class IssueAssistActionsImpl implements IssueAssistActions {
     private static final Pattern ISSUE_KEY_PATTERN = Pattern.compile("^[A-Z][A-Z0-9_]+-[0-9]+$");
     private static final String DUPLICATE_LINK_TYPE = "Duplicate";
     private static final String DUPLICATE_DISMISSED = "DISMISSED";
-    /** Longer than the two Jira calls of a confirmation can take with their timeouts. */
-    private static final Duration DUPLICATE_CLAIM = Duration.ofMinutes(2);
+    /** Longer than the Jira calls of one decision, the Automatic comment included, take with their timeouts. */
+    private static final Duration DUPLICATE_CLAIM = Duration.ofMinutes(5);
 
     private static final String DEDUPE_DUPLICATE_LINKED = "duplicate-linked";
     private static final String DEDUPE_DUPLICATE_DISMISSED = "duplicate-dismissed";
@@ -162,7 +162,13 @@ public class IssueAssistActionsImpl implements IssueAssistActions {
         SuggestionResult row = suggestionResultRepository
                 .findByJiraIssueKey(issueKey)
                 .orElseThrow(() -> new IssueAssistActionException(Failure.NOT_FOUND, issueKey));
-        claimDuplicateDecision(row, issueKey);
+        Instant claimedAt = clock.instant();
+        if (row.getDuplicateDecision() != null
+                || suggestionResultRepository.claimDuplicateDecision(
+                                row.getId(), claimedAt, claimedAt.plus(DUPLICATE_CLAIM))
+                        == 0) {
+            throw new IssueAssistActionException(Failure.ALREADY_DECIDED, issueKey);
+        }
         try {
             linkDuplicate(issueKey, duplicateOfKey);
         } finally {
@@ -239,8 +245,20 @@ public class IssueAssistActionsImpl implements IssueAssistActions {
         SuggestionResult row = suggestionResultRepository
                 .findByJiraIssueKey(issueKey)
                 .orElseThrow(() -> new IssueAssistActionException(Failure.NOT_FOUND, issueKey));
+        Instant claimedAt = clock.instant();
+        if (suggestionResultRepository.claimDuplicateDismissal(row.getId(), claimedAt, claimedAt.plus(DUPLICATE_CLAIM))
+                == 0) {
+            throw new IssueAssistActionException(Failure.ALREADY_DECIDED, issueKey);
+        }
+        try {
+            dismissAndComment(row, issueKey);
+        } finally {
+            releaseDuplicateClaim(row, issueKey);
+        }
+    }
+
+    private void dismissAndComment(SuggestionResult row, String issueKey) {
         if (!DUPLICATE_DISMISSED.equals(row.getDuplicateDecision())) {
-            claimDuplicateDecision(row, issueKey);
             Instant now = clock.instant();
             TimelineEvent dismissed = new TimelineEvent(
                     TimelineEventType.DUPLICATE_DISMISSED,
@@ -252,11 +270,7 @@ public class IssueAssistActionsImpl implements IssueAssistActions {
                     null,
                     null,
                     DEDUPE_DUPLICATE_DISMISSED);
-            try {
-                recorder.record(issueKey, null, null, List.of(dismissed));
-            } finally {
-                releaseDuplicateClaim(row, issueKey);
-            }
+            recorder.record(issueKey, null, null, List.of(dismissed));
         }
 
         if (!isEligibleForAutomaticComment(row)) {
@@ -278,16 +292,6 @@ public class IssueAssistActionsImpl implements IssueAssistActions {
                     e.getStatus() == 0 ? "none" : e.getStatus());
             recordDuplicateActionFailed(issueKey, REASON_JIRA_UNAVAILABLE);
             throw new IssueAssistActionException(Failure.JIRA_UNAVAILABLE, issueKey);
-        }
-    }
-
-    /** The first decision wins: a colleague's decision, stored or still on its way to Jira, refuses this one. */
-    private void claimDuplicateDecision(SuggestionResult row, String issueKey) {
-        Instant now = clock.instant();
-        if (row.getDuplicateDecision() != null
-                || suggestionResultRepository.claimDuplicateDecision(row.getId(), now, now.plus(DUPLICATE_CLAIM))
-                        == 0) {
-            throw new IssueAssistActionException(Failure.ALREADY_DECIDED, issueKey);
         }
     }
 

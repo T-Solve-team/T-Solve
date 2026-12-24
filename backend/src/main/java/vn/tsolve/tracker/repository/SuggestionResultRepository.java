@@ -173,7 +173,23 @@ public interface SuggestionResultRepository extends JpaRepository<SuggestionResu
     int claimDuplicateDecision(
             @Param("id") UUID id, @Param("now") Instant now, @Param("claimedUntil") Instant claimedUntil);
 
-    /** Ends the claim of {@link #claimDuplicateDecision}, whether the decision was stored or not. */
+    /**
+     * The same claim for a dismissal. It may be repeated to send a missing Automatic comment, so only a confirmed
+     * duplicate or another caller's claim refuses it; two overlapping dismissals never post two comments (AC-016.3).
+     */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            update SuggestionResult r
+               set r.duplicateClaimedUntil = :claimedUntil
+             where r.id = :id
+               and (r.duplicateDecision is null or r.duplicateDecision <> 'CONFIRMED')
+               and (r.duplicateClaimedUntil is null or r.duplicateClaimedUntil < :now)
+            """)
+    int claimDuplicateDismissal(
+            @Param("id") UUID id, @Param("now") Instant now, @Param("claimedUntil") Instant claimedUntil);
+
+    /** Ends the claim of a duplicate decision, whether the decision was stored or not. */
     @Transactional
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("update SuggestionResult r set r.duplicateClaimedUntil = null where r.id = :id")

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
@@ -100,7 +101,7 @@ class IssueAssistDuplicateDismissTest {
     @BeforeEach
     void duplicateDecisionIsFree() {
         lenient()
-                .when(suggestionResultRepository.claimDuplicateDecision(any(), any(), any()))
+                .when(suggestionResultRepository.claimDuplicateDismissal(any(), any(), any()))
                 .thenReturn(1);
     }
 
@@ -157,12 +158,40 @@ class IssueAssistDuplicateDismissTest {
     @Test
     void refusesAndPostsNothingAfterConfirm_E84_AC_020_2_BUG_582() {
         givenIssueRow(ISSUE_KEY, SUMMARY, "CONFIRMED", "POSSIBLE_DUPLICATE", SUGGESTED_SOLUTION, false);
+        given(suggestionResultRepository.claimDuplicateDismissal(SUGGESTION_ID, NOW, NOW.plusSeconds(300)))
+                .willReturn(0);
 
         assertThatThrownBy(() -> serviceWithPoster().dismissDuplicate(ISSUE_KEY))
                 .isInstanceOfSatisfying(IssueAssistActionException.class, e -> assertThat(e.getFailure())
                         .isEqualTo(Failure.ALREADY_DECIDED));
 
         verifyNoInteractions(recorder, automaticCommentPoster, serviceAccount, jira, notifier);
+    }
+
+    @Test
+    void refusesASecondDismissalWhileTheCommentIsBeingPosted_AC_016_3_BUG_582() {
+        SuggestionResult pending = issueRow(ISSUE_KEY, SUMMARY, null, "POSSIBLE_DUPLICATE", SUGGESTED_SOLUTION, false);
+        SuggestionResult dismissed =
+                issueRow(ISSUE_KEY, SUMMARY, "DISMISSED", "POSSIBLE_DUPLICATE", SUGGESTED_SOLUTION, false);
+        given(suggestionResultRepository.findByJiraIssueKey(ISSUE_KEY))
+                .willReturn(Optional.of(pending), Optional.of(dismissed));
+        given(suggestionResultRepository.claimDuplicateDismissal(any(), any(), any()))
+                .willReturn(1, 0);
+        IssueAssistActionsImpl actions = serviceWithPoster();
+        doAnswer(posting -> {
+                    verify(suggestionResultRepository, never()).releaseDuplicateClaim(any());
+                    assertThatThrownBy(() -> actions.dismissDuplicate(ISSUE_KEY))
+                            .isInstanceOfSatisfying(IssueAssistActionException.class, e -> assertThat(e.getFailure())
+                                    .isEqualTo(Failure.ALREADY_DECIDED));
+                    return null;
+                })
+                .when(automaticCommentPoster)
+                .post(SUGGESTION_ID);
+
+        actions.dismissDuplicate(ISSUE_KEY);
+
+        verify(automaticCommentPoster, times(1)).post(SUGGESTION_ID);
+        verify(suggestionResultRepository, times(1)).releaseDuplicateClaim(SUGGESTION_ID);
     }
 
     @Test

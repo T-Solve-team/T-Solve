@@ -87,6 +87,10 @@ class IssueAssistDuplicateConfirmTest {
         lenient()
                 .when(suggestionResultRepository.claimDuplicateDecision(any(), any(), any()))
                 .thenReturn(1);
+        // While the test's confirmation runs, a dismissal finds the claim taken.
+        lenient()
+                .when(suggestionResultRepository.claimDuplicateDismissal(any(), any(), any()))
+                .thenReturn(0);
     }
 
     @Test
@@ -316,7 +320,7 @@ class IssueAssistDuplicateConfirmTest {
         givenIssueRow(ISSUE_KEY, SUMMARY, null);
         given(serviceAccount.current()).willReturn(Optional.of(JIRA_ACCOUNT));
         given(jira.issueLinkType(JIRA_ACCOUNT, "Duplicate")).willReturn(Optional.of("Duplicate"));
-        given(suggestionResultRepository.claimDuplicateDecision(any(), eq(NOW), eq(NOW.plusSeconds(120))))
+        given(suggestionResultRepository.claimDuplicateDecision(any(), eq(NOW), eq(NOW.plusSeconds(300))))
                 .willReturn(1, 0);
         IssueAssistActionsImpl actions = service();
         doAnswer(linking -> {

@@ -229,10 +229,11 @@ catalogue names AC-021.1/021.2 only for ISSUE_HANDED_OVER). Endpoint of OD9:
 ### STORY-020: Possible duplicate
 
 The first decision wins (triage AC-009.7, BUG-582). Before any Jira call or event, both actions claim the decision with
-one conditional update: `duplicate_claimed_until = now + 2 min … WHERE duplicate_decision IS NULL AND
+one conditional update: `duplicate_claimed_until = now + 5 min … WHERE duplicate_decision IS NULL AND
 (duplicate_claimed_until IS NULL OR duplicate_claimed_until < now)` (changeset `093-tracker-duplicate-claim.sql`). Zero
-rows → `ALREADY_DECIDED` (409 MSG06). The claim is released when the action ends, and runs out by itself when the server
-stops in the middle.
+rows → `ALREADY_DECIDED` (409 MSG06). A dismissal may be repeated, so it is refused only by `CONFIRMED`
+or another claim, and it holds the claim until the Automatic comment is posted: two overlapping dismissals never post
+twice (AC-016.3). The claim is released when the action ends, and runs out by itself when the server stops in the middle.
 
 `confirmDuplicate(issueKey, duplicateOfKey)` (AC-020.1, 020.3): both keys valid and different, row exists (else
 `NOT_FOUND`); already decided or claimed → `ALREADY_DECIDED` (no second link); `client.issueLinkType(account,
