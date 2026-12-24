@@ -19,6 +19,9 @@ public interface WorkspaceCatalog { // STORY-004
     /** Active and Suspended Workspaces ordered by lower(company name), then site name; reads the Registry only. */
     List<WorkspaceSummary> findAll(); // AC-004.30
 
+    /** Active and Suspended, in order of creation; reads the Registry only and binds nothing. */
+    List<UUID> findAllIdsOldestFirst(); // AC-004.31
+
     /** Both statuses are always keys, 0 when none; reads the Registry only. */
     Map<WorkspaceStatus, Long> countByStatus(); // AC-004.30
 

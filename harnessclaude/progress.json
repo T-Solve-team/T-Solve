@@ -125,7 +125,7 @@
         "project-handover": "passing",
         "space-handover": "passing",
         "account-checks": "passing",
-        "platform-adapters": "pending",
+        "platform-adapters": "evaluating",
         "profile-account": "passing",
         "profile-viewable-spaces": "passing",
         "my-solutions-contract": "evaluating",

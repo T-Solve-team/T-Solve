@@ -300,6 +300,11 @@ class PlatformWorkspaceLookupTest {
         }
 
         @Override
+        public List<UUID> findAllIdsOldestFirst() {
+            return List.of(BLUEFIN.id());
+        }
+
+        @Override
         public List<WorkspaceSummary> findAll() {
             return List.of(BLUEFIN);
         }
