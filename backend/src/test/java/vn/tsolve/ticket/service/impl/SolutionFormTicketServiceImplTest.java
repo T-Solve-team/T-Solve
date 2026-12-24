@@ -17,18 +17,24 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import vn.tsolve.common.exception.CodedException;
+import vn.tsolve.support.FixedWorkingHours;
 import vn.tsolve.ticket.dto.OpenableSolution;
 import vn.tsolve.ticket.dto.SolutionFormSubmission;
 import vn.tsolve.ticket.dto.SolutionSections;
 import vn.tsolve.ticket.dto.SubmittedSolutionTicket;
 import vn.tsolve.ticket.entity.SolutionScope;
 import vn.tsolve.ticket.entity.Ticket;
+import vn.tsolve.ticket.entity.TicketSource;
 import vn.tsolve.ticket.entity.TicketStatus;
 import vn.tsolve.ticket.exception.ProjectNotActiveException;
 import vn.tsolve.ticket.exception.TicketAlreadyExistsException;
@@ -51,8 +57,8 @@ class SolutionFormTicketServiceImplTest {
     private final SolutionDraftRepository drafts = mock(SolutionDraftRepository.class);
     private final SolutionNotifier notifier = mock(SolutionNotifier.class);
     private final TicketOpenAccess openAccess = mock(TicketOpenAccess.class);
-    private final SolutionFormTicketServiceImpl service =
-            new SolutionFormTicketServiceImpl(tickets, drafts, CLOCK, notifier, openAccess);
+    private final SolutionFormTicketServiceImpl service = new SolutionFormTicketServiceImpl(
+            tickets, drafts, CLOCK, new ReviewCalendar(FixedWorkingHours.DEFAULT), notifier, openAccess);
 
     @ParameterizedTest
     @CsvSource(
@@ -87,50 +93,7 @@ class SolutionFormTicketServiceImplTest {
     }
 
     @Test
-    void AC_001_1_aSubmissionTellsTheProjectManagersTheSolutionIsWaitingForReview() {
-        givenInserted();
-
-        service.submit(submission("VPN drops", full()));
-
-        verify(notifier).waitingReview(PROJECT, TICKET, ISSUE, "VPN drops");
-    }
-
-    @Test
-    void AC_001_1_aRefusedSubmissionTellsNobody() {
-        givenNothingInserted();
-
-        assertThatThrownBy(() -> service.submit(submission("VPN drops", full())))
-                .isInstanceOf(RuntimeException.class);
-
-        verifyNoInteractions(notifier);
-    }
-
-    @Test
-    void AC_001_1_aResubmissionTellsTheProjectManagersWithTheStoredTitle() {
-        given(tickets.resubmitSolutionFormTicket(any(), any(), any(), any(), any(), any(), any(), any(), any()))
-                .willReturn(Optional.of(TICKET));
-        given(tickets.findById(TICKET)).willReturn(Optional.of(stored("Stored title")));
-
-        service.resubmit(submission("VPN drops", full()));
-
-        verify(notifier).waitingReview(PROJECT, TICKET, ISSUE, "Stored title");
-    }
-
-    private static vn.tsolve.ticket.entity.Ticket stored(String title) {
-        return vn.tsolve.ticket.entity.Ticket.imported(
-                ISSUE,
-                PROJECT,
-                vn.tsolve.ticket.entity.TicketSource.SOLUTION_FORM,
-                null,
-                title,
-                null,
-                null,
-                null,
-                new vn.tsolve.ticket.entity.Ticket.Solution("s", "r", "steps", null, "scope"));
-    }
-
-    @Test
-    void createsAPendingReviewTicketAndDeletesTheDraft_AC_004_1() {
+    void createsAPendingReviewTicketDeletesDraftAndNotifiesManagers_AC_001_1_AC_004_1() {
         givenInserted();
 
         SubmittedSolutionTicket ticket = service.submit(submission("VPN drops", full()));
@@ -149,8 +112,36 @@ class SolutionFormTicketServiceImplTest {
                         null,
                         "Windows laptops",
                         "PROJECT",
-                        VIETNAM_TODAY);
+                        VIETNAM_TODAY,
+                        "1,2,3,4,5");
         verify(drafts).deleteDraft(WRITER, PROJECT, ISSUE);
+        verify(notifier).waitingReview(PROJECT, TICKET, ISSUE, "VPN drops");
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"   "})
+    void fallsBackToIssueKeyWhenSummaryIsNullOrBlank_AC_004_1(String summary) {
+        givenInserted();
+
+        service.submit(submission(summary, full()));
+
+        verify(tickets)
+                .insertSolutionFormTicket(
+                        eq(PROJECT),
+                        eq(ISSUE),
+                        eq(ISSUE),
+                        any(),
+                        any(),
+                        any(),
+                        any(),
+                        any(),
+                        any(),
+                        any(),
+                        any(),
+                        any(),
+                        any());
+        verify(notifier).waitingReview(PROJECT, TICKET, ISSUE, ISSUE);
     }
 
     @Test
@@ -173,20 +164,30 @@ class SolutionFormTicketServiceImplTest {
                         any(),
                         any(),
                         any(),
+                        any(),
                         any());
     }
 
-    @Test
-    void refusesAnEmptyRequiredSectionWithMsg01OnThatSection_AC_002_5() {
-        SolutionSections missingRootCause = new SolutionSections("Drops hourly", "  ", "Update", "", "Laptops");
-
-        assertThatThrownBy(() -> service.submit(submission("VPN", missingRootCause)))
+    @ParameterizedTest
+    @MethodSource("missingRequiredSections")
+    void refusesAnEmptyRequiredSectionWithMsg01_AC_002_5_AC_005_5(
+            SolutionSections sections, String field, String fieldName) {
+        assertThatThrownBy(() -> service.submit(submission("VPN", sections)))
                 .isInstanceOfSatisfying(CodedException.class, e -> {
                     assertThat(e.getCode()).isEqualTo("MSG01");
-                    assertThat(e.getField()).isEqualTo("rootCause");
-                    assertThat(e.getParams()).containsEntry("field_name", "Root cause");
+                    assertThat(e.getField()).isEqualTo(field);
+                    assertThat(e.getParams()).containsEntry("field_name", fieldName);
                 });
-        verifyNoInteractions(tickets, drafts);
+        verifyNoInteractions(tickets, drafts, notifier);
+    }
+
+    static Stream<Arguments> missingRequiredSections() {
+        return Stream.of(
+                Arguments.of(
+                        new SolutionSections("Drops hourly", "  ", "Update", "", "Laptops"), "rootCause", "Root cause"),
+                Arguments.of(new SolutionSections(null, "", " ", null, ""), "rootCause", "Root cause"),
+                Arguments.of(
+                        new SolutionSections("Drops", "Cause", "   ", "", ""), "resolutionSteps", "Resolution steps"));
     }
 
     @Test
@@ -208,7 +209,8 @@ class SolutionFormTicketServiceImplTest {
                         null,
                         null,
                         "PROJECT",
-                        VIETNAM_TODAY);
+                        VIETNAM_TODAY,
+                        "1,2,3,4,5");
     }
 
     @Test
@@ -225,35 +227,22 @@ class SolutionFormTicketServiceImplTest {
                         CodedException.class, e -> assertThat(e.getCode()).isEqualTo("MSG02"));
     }
 
-    @Test
-    void refusesAnAllEmptySolutionSoItNeverReachesTheReviewQueue_AC_005_5() {
-        assertThatThrownBy(() -> service.submit(submission("VPN", new SolutionSections(null, "", " ", null, ""))))
-                .isInstanceOfSatisfying(
-                        CodedException.class, e -> assertThat(e.getCode()).isEqualTo("MSG01"));
+    @ParameterizedTest
+    @MethodSource("uninsertedSubmissions")
+    void refusesUninsertedSubmissionWithoutDeletingDraftOrNotifying_AC_001_1_AC_004_1_AC_004_3(
+            Optional<TicketStatus> existingStatus, Class<? extends RuntimeException> expectedType) {
+        givenNothingInserted();
+        given(tickets.findStatusByTicketId(ISSUE)).willReturn(existingStatus);
 
-        verify(tickets, never())
-                .insertSolutionFormTicket(
-                        any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+        assertThatThrownBy(() -> service.submit(submission("VPN", full()))).isInstanceOf(expectedType);
         verify(drafts, never()).deleteDraft(any(), any(), any());
+        verifyNoInteractions(notifier);
     }
 
-    @Test
-    void answers409WhenTheIssueAlreadyHasATicket_AC_004_3() {
-        givenNothingInserted();
-        given(tickets.findStatusByTicketId(ISSUE)).willReturn(Optional.of(TicketStatus.PENDING_REVIEW));
-
-        assertThatThrownBy(() -> service.submit(submission("VPN", full())))
-                .isInstanceOf(TicketAlreadyExistsException.class);
-        verify(drafts, never()).deleteDraft(any(), any(), any());
-    }
-
-    @Test
-    void refusesWhenTheProjectIsNoLongerActive_AC_004_1() {
-        givenNothingInserted();
-        given(tickets.findStatusByTicketId(ISSUE)).willReturn(Optional.empty());
-
-        assertThatThrownBy(() -> service.submit(submission("VPN", full())))
-                .isInstanceOf(ProjectNotActiveException.class);
+    static Stream<Arguments> uninsertedSubmissions() {
+        return Stream.of(
+                Arguments.of(Optional.of(TicketStatus.PENDING_REVIEW), TicketAlreadyExistsException.class),
+                Arguments.of(Optional.empty(), ProjectNotActiveException.class));
     }
 
     @Test
@@ -263,10 +252,16 @@ class SolutionFormTicketServiceImplTest {
         assertThat(service.findStatus(ISSUE)).contains(TicketStatus.CHANGES_REQUESTED);
     }
 
-    @Test
-    void resubmitsTheSameTicketWithANewDueDateAndDeletesTheDraft_AC_012_4() {
-        given(tickets.resubmitSolutionFormTicket(any(), any(), any(), any(), any(), any(), any(), any(), any()))
+    @ParameterizedTest
+    @CsvSource(
+            nullValues = "NULL",
+            value = {"NULL,ITSUP-12", "Stored title,Stored title"})
+    void resubmitsTheSameTicketDeletesDraftAndNotifiesManagers_AC_001_1_AC_012_4(
+            String storedTitle, String expectedTitle) {
+        given(tickets.resubmitSolutionFormTicket(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .willReturn(Optional.of(TICKET));
+        given(tickets.findById(TICKET))
+                .willReturn(Optional.ofNullable(storedTitle).map(SolutionFormTicketServiceImplTest::stored));
 
         SubmittedSolutionTicket ticket = service.resubmit(submission("VPN drops", full()));
 
@@ -281,13 +276,15 @@ class SolutionFormTicketServiceImplTest {
                         null,
                         "Windows laptops",
                         "PROJECT",
-                        VIETNAM_TODAY);
+                        VIETNAM_TODAY,
+                        "1,2,3,4,5");
         verify(drafts).deleteDraft(WRITER, PROJECT, ISSUE);
+        verify(notifier).waitingReview(PROJECT, TICKET, ISSUE, expectedTitle);
     }
 
     @Test
     void refusesAResubmissionThatIsNoLongerInChangesRequestedWithMsg06_AC_012_5() {
-        given(tickets.resubmitSolutionFormTicket(any(), any(), any(), any(), any(), any(), any(), any(), any()))
+        given(tickets.resubmitSolutionFormTicket(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .willReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.resubmit(submission("VPN drops", full())))
@@ -298,6 +295,7 @@ class SolutionFormTicketServiceImplTest {
                     assertThat(coded.getStatus().value()).isEqualTo(409);
                 });
         verify(drafts, never()).deleteDraft(any(), any(), any());
+        verifyNoInteractions(notifier);
     }
 
     @Test
@@ -307,7 +305,7 @@ class SolutionFormTicketServiceImplTest {
         assertThatThrownBy(() -> service.resubmit(submission("VPN drops", noRootCause)))
                 .isInstanceOf(CodedException.class)
                 .satisfies(e -> assertThat(((CodedException) e).getCode()).isEqualTo("MSG01"));
-        verifyNoInteractions(tickets);
+        verifyNoInteractions(tickets, drafts, notifier);
     }
 
     @Test
@@ -326,15 +324,28 @@ class SolutionFormTicketServiceImplTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
+    private static Ticket stored(String title) {
+        return Ticket.imported(
+                ISSUE,
+                PROJECT,
+                TicketSource.SOLUTION_FORM,
+                null,
+                title,
+                null,
+                null,
+                null,
+                new Ticket.Solution("s", "r", "steps", null, "scope"));
+    }
+
     private void givenInserted() {
         given(tickets.insertSolutionFormTicket(
-                        any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+                        any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .willReturn(Optional.of(TICKET));
     }
 
     private void givenNothingInserted() {
         given(tickets.insertSolutionFormTicket(
-                        any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+                        any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .willReturn(Optional.empty());
     }
 

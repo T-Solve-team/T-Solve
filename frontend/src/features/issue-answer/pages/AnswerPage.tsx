@@ -1,11 +1,18 @@
 /**
- * The Reporter's answer page (tracker STORY-017, design "Web answer page"): opening a Solved or Not solved link
- * records the answer once; Not solved may then add a one-line reason (AC-017.3).
+ * The Reporter's answer page (tracker STORY-017, design "Web answer page"): a Solved or Not solved link shows the Issue
+ * and records the answer only when the Reporter confirms it, so a link opened by mistake or by a mail scanner changes
+ * nothing; Not solved may then add a one-line reason (AC-017.3).
  */
 import { Alert, Button, Flex, Form, Input, Typography } from 'antd';
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
 import { useParams } from 'react-router';
-import { useAddIssueAnswerReason, useAnswerIssue, type IssueAnswerView } from '@/shared/api';
+import {
+  useAddIssueAnswerReason,
+  useAnswerIssue,
+  useGetIssueAnswer,
+  type IssueAnswerPreview,
+  type IssueAnswerView,
+} from '@/shared/api';
 import { applyApiErrors, rules } from '@/shared/forms';
 import { msg, showMessage } from '@/shared/messages';
 import { AppForm, FormField, LoadingState, SectionCard } from '@/shared/ui';
@@ -16,43 +23,79 @@ type ReasonValues = { text: string };
 
 export default function AnswerPage() {
   const { token = '' } = useParams();
+  const link = useGetIssueAnswer(token);
   const answer = useAnswerIssue({ mutation: { meta: { handlesOwnErrors: true } } });
-  const { mutate } = answer;
-  // The answer is recorded once per opening, also under StrictMode's double effect (AC-017.1, AC-017.2).
-  const sent = useRef(false);
-  useEffect(() => {
-    if (sent.current) return;
-    sent.current = true;
-    mutate({ token });
-  }, [mutate, token]);
+  // A double click must not send twice: the second reply would say "You already answered".
+  const sending = useRef(false);
+
+  function confirm() {
+    if (sending.current) return;
+    sending.current = true;
+    answer.mutate({ token }, { onSettled: () => (sending.current = false) });
+  }
 
   return (
     <Flex justify="center" className={styles.page}>
       <div className={styles.card}>
         <SectionCard>
-          {answer.isSuccess ? (
-            <AnswerResult view={answer.data} token={token} />
-          ) : answer.isError ? (
-            <Flex vertical gap="small">
-              <Alert type="error" showIcon title={msg('MSG06')} />
-              {answer.error.status === 503 && <Typography.Text>{TEXTS.tryLater}</Typography.Text>}
-            </Flex>
-          ) : (
-            <LoadingState />
-          )}
+          <div aria-live="polite">
+            {answer.isSuccess ? (
+              <AnswerResult view={answer.data} token={token} />
+            ) : link.isPending ? (
+              <LoadingState />
+            ) : link.isError ? (
+              <Alert
+                type="error"
+                showIcon
+                title={link.error.status === 404 ? TEXTS.invalidLink : msg('MSG06')}
+              />
+            ) : link.data.confirmable ? (
+              <Flex vertical gap="middle" align="start">
+                <Confirmation link={link.data} />
+                <Button type="primary" size="large" loading={answer.isPending} onClick={confirm}>
+                  {link.data.answer === 'SOLVED' ? TEXTS.solvedButton : TEXTS.notSolvedButton}
+                </Button>
+                {answer.isError && (
+                  <Flex vertical gap="small">
+                    <Alert type="error" showIcon title={msg('MSG06')} />
+                    {answer.error.status === 503 && (
+                      <Typography.Text>{TEXTS.tryLater}</Typography.Text>
+                    )}
+                  </Flex>
+                )}
+              </Flex>
+            ) : (
+              <AnswerResult view={{ ...link.data, recorded: false }} token={token} />
+            )}
+          </div>
         </SectionCard>
       </div>
     </Flex>
   );
 }
 
-function AnswerResult({ view, token }: { view: IssueAnswerView; token: string }) {
-  const heading = (
+function IssueHeading({ issue }: { issue: Pick<IssueAnswerView, 'issueKey' | 'summary'> }) {
+  return (
     <Typography.Title level={1}>
-      {view.issueKey}
-      {view.summary ? ` · ${view.summary}` : ''}
+      {issue.issueKey}
+      {issue.summary ? ` · ${issue.summary}` : ''}
     </Typography.Title>
   );
+}
+
+function Confirmation({ link }: { link: IssueAnswerPreview }) {
+  return (
+    <Flex vertical gap="small">
+      <IssueHeading issue={link} />
+      <Typography.Text>
+        {link.answer === 'SOLVED' ? TEXTS.confirmSolved : TEXTS.confirmNotSolved}
+      </Typography.Text>
+    </Flex>
+  );
+}
+
+function AnswerResult({ view, token }: { view: IssueAnswerView; token: string }) {
+  const heading = <IssueHeading issue={view} />;
   if (!view.recorded) {
     return (
       <Flex vertical gap="small">

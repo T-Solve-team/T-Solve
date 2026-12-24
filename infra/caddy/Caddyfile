@@ -10,7 +10,7 @@
 #   EDGE_*              limits (platform AC-014.9 to AC-014.11): body size, timeouts, request rates. The defaults here and
 #                       in compose.staging.yml are the same; infra/README.md, "Edge limits", says how to choose them.
 #
-# Compose upstreams: backend:8080, web:8080, keycloak:8080, grafana:3000.
+# Compose upstreams: backend:8080, console:8080, web:8080, keycloak:8080, grafana:3000.
 #
 # COMPOSE NOTE: the backend calls https://login.{$TSOLVE_DOMAIN} for token/JWKS and the issuer must match,
 # so the caddy service needs a network alias `login.<TSOLVE_DOMAIN>` on the internal network (set in compose).
@@ -99,9 +99,9 @@
 	header_up -X-Forwarded-Prefix
 }
 
-# ---- company sites + admin: /api -> backend, everything else -> web ----------
+# ---- company sites + admin: /api -> {args[0]}, everything else -> web --------
 
-{$TSOLVE_SITE_HOSTS}, admin.{$TSOLVE_DOMAIN} {
+(app) {
 	import common
 
 	# AC-014.11: all clients of one site together.
@@ -118,7 +118,7 @@
 		path_regexp ^/api/v1/.+/events$
 	}
 	handle @sse {
-		reverse_proxy backend:8080 {
+		reverse_proxy {args[0]}:8080 {
 			import proxy_headers
 			flush_interval -1
 			lb_try_duration 30s
@@ -130,7 +130,7 @@
 	}
 
 	handle /api/* {
-		reverse_proxy backend:8080 {
+		reverse_proxy {args[0]}:8080 {
 			import proxy_headers
 			lb_try_duration 30s
 			lb_try_interval 1s
@@ -144,6 +144,15 @@
 			lb_try_interval 1s
 		}
 	}
+}
+
+{$TSOLVE_SITE_HOSTS} {
+	import app backend
+}
+
+# The Platform Console's API is served by its own process (platform AC-009.11).
+admin.{$TSOLVE_DOMAIN} {
+	import app console
 }
 
 # ---- login: Keycloak (allow-list; admin console and master realm blocked) ---------------

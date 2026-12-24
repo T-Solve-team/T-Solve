@@ -24,21 +24,16 @@ describe('route tree by host', () => {
     expect(router.state.location.pathname).toBe('/');
   });
 
-  it.each([
-    '/login',
-    '/profile',
-    '/users',
-    '/review-queue',
-    '/dashboard',
-    '/search',
-    '/workspace-setup',
-  ])('AC-013.1 opens no Workspace path on the Platform Console host (%s)', async (path) => {
-    const { router } = renderApp(path, { host: 'admin.localhost', role: null });
-    expect(await screen.findByText(NOT_FOUND, {}, slow)).toBeInTheDocument();
-    expect(screen.getByText('404')).toBeInTheDocument();
-    expect(screen.queryByText(msg('MSG08'))).not.toBeInTheDocument();
-    expect(router.state.location.pathname).toBe(path);
-  });
+  it.each(['/profile', '/users', '/review-queue', '/dashboard', '/search', '/workspace-setup'])(
+    'AC-013.1 opens no Workspace path on the Platform Console host (%s)',
+    async (path) => {
+      const { router } = renderApp(path, { host: 'admin.localhost', role: null });
+      expect(await screen.findByText(NOT_FOUND, {}, slow)).toBeInTheDocument();
+      expect(screen.getByText('404')).toBeInTheDocument();
+      expect(screen.queryByText(msg('MSG08'))).not.toBeInTheDocument();
+      expect(router.state.location.pathname).toBe(path);
+    },
+  );
 
   it('AC-013.2 uses the Workspace routes on a Workspace host and shows no Console screen', async () => {
     const { router } = renderApp('/', { host: 'acme.localhost', role: 'PROJECT_MANAGER' });

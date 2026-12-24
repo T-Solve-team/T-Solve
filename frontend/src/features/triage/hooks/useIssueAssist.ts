@@ -6,6 +6,7 @@ import {
   useGetIssueAssist,
   useListIssueAssist,
   useMarkSuggestionWrong,
+  useReassignIssueResolver,
   type ApiError,
   type ListIssueAssistParams,
 } from '@/shared/api';
@@ -23,14 +24,15 @@ export function useIssueAssistActions(issueKey: string) {
   const refreshDetail = () =>
     client.invalidateQueries({ queryKey: getGetIssueAssistQueryKey(issueKey), exact: true });
 
-  const duplicate = useDecideDuplicate<ApiError>({
-    mutation: {
-      onSuccess: () =>
-        Promise.all([
-          refreshDetail(),
-          client.invalidateQueries({ queryKey: getListIssueAssistQueryKey() }),
-        ]),
-    },
+  const refreshAll = () =>
+    Promise.all([
+      refreshDetail(),
+      client.invalidateQueries({ queryKey: getListIssueAssistQueryKey() }),
+    ]);
+
+  const duplicate = useDecideDuplicate<ApiError>({ mutation: { onSuccess: refreshAll } });
+  const reassign = useReassignIssueResolver<ApiError>({
+    mutation: { onSuccess: refreshAll, meta: { handlesOwnErrors: true } },
   });
   const wrongMark = useMarkSuggestionWrong<ApiError>({
     mutation: {
@@ -39,5 +41,5 @@ export function useIssueAssistActions(issueKey: string) {
       meta: { handlesOwnErrors: true },
     },
   });
-  return { duplicate, wrongMark };
+  return { duplicate, reassign, wrongMark };
 }

@@ -216,6 +216,12 @@ public class IssueAssistServiceImpl implements IssueAssistService, IssueAssistLo
         if (duplicateKey == null || duplicateKey.isBlank()) {
             throw new BusinessRuleException("MSG06", Map.of());
         }
+        // A page opened earlier must not reverse a colleague's decision; only a dismissal may be repeated, because its
+        // Automatic comment can fail after the decision is stored (AC-009.7).
+        String decided = row.getDuplicateDecision();
+        if (decided != null && !("DISMISSED".equals(decided) && "DISMISS".equals(decision))) {
+            throw new BusinessRuleException("MSG06", Map.of());
+        }
         // The tracker owns Jira side effects, the dismissal threshold, and the failure timeline.
         try {
             if ("CONFIRM".equals(decision)) {
@@ -227,6 +233,7 @@ public class IssueAssistServiceImpl implements IssueAssistService, IssueAssistLo
             throw switch (failure.getFailure()) {
                 case NOT_FOUND -> notFound();
                 case REFUSED -> forbidden();
+                case ALREADY_DECIDED -> new BusinessRuleException("MSG06", Map.of());
                 case LINK_TYPE_MISSING, JIRA_REFUSED, JIRA_UNAVAILABLE ->
                     new FieldMessageCodeException(HttpStatus.BAD_GATEWAY, "MSG06", Map.of(), null);
             };
@@ -279,6 +286,7 @@ public class IssueAssistServiceImpl implements IssueAssistService, IssueAssistLo
         DirectoryAccount resolver = row.getResolverId() == null ? null : resolvers.get(row.getResolverId());
         return new IssueAssistSummary(
                 row.getJiraIssueKey(),
+                row.getIssueSummary(),
                 SuggestionResultServiceImpl.issueUrl(site, row.getJiraIssueKey()),
                 new SuggestionProject(projectId.toString(), projects.get(projectId)),
                 row.getCreatedAt(),
@@ -390,7 +398,11 @@ public class IssueAssistServiceImpl implements IssueAssistService, IssueAssistLo
 
     private static IssueOutcome outcomeFilter(String value) {
         try {
-            return value == null ? null : IssueOutcome.valueOf(value);
+            IssueOutcome outcome = value == null ? null : IssueOutcome.valueOf(value);
+            if (outcome == IssueOutcome.CLOSED_IN_JIRA) {
+                throw invalidFilter();
+            }
+            return outcome;
         } catch (IllegalArgumentException malformed) {
             throw invalidFilter();
         }

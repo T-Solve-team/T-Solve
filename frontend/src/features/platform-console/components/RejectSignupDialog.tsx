@@ -1,6 +1,11 @@
 import { Alert, Flex, Form, Input } from 'antd';
 import { useState } from 'react';
-import { isUnauthorizedError, useRejectSignup, type SignupReview } from '@/shared/api';
+import {
+  isUnauthorizedError,
+  useRejectSignup,
+  type SignupRejected,
+  type SignupReview,
+} from '@/shared/api';
 import { applyApiErrors, rules } from '@/shared/forms';
 import { showMessage } from '@/shared/messages';
 import { FormField, FormModal } from '@/shared/ui';
@@ -16,7 +21,7 @@ type RejectSignupDialogProps = {
   reason: string;
   onClose: () => void;
   /** After the reject or a 409: the list is out of date. */
-  onChanged: () => void;
+  onChanged: (result?: SignupRejected) => void;
 };
 
 /** Reject a Sign-up with a reason of 1–500 characters (STORY-005); a 409 tells who decided first (AC-005.3). */
@@ -34,8 +39,8 @@ export function RejectSignupDialog({
     reject.mutate(
       { signupId: signup.signupId, data: { reason: text.trim(), version: signup.version } },
       {
-        onSuccess: () => {
-          onChanged();
+        onSuccess: (result) => {
+          onChanged(result);
           onClose();
         },
         onError: (error) => {

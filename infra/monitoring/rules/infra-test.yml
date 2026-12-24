@@ -109,7 +109,8 @@ tests:
   #   tsolve:jobs_db_down      pg_up{instance="jobs"} is 0 for 1 minute, or the series vanished (same anchor as Redis)
   #   tsolve:garage_down       up{job="garage"} is 0 for 1 minute (the Alloy scrape of garage:3903/metrics fails);
   #                            a missing series raises nothing (edge 134)
-  #   tsolve:backup_failed     tsolve_backup_last_run_success is 0; a missing series raises nothing (edge 134)
+  #   tsolve:backup_failed     tsolve_backup_last_run_success is 0, or the last run is older than 26 hours; a missing
+  #                            series raises nothing (edge 134)
   #   tsolve:redis_memory_high redis_memory_used_bytes / redis_memory_max_bytes above 0.8 for 30 s; max 0 raises nothing
   # -------------------------------------------------------------------------------------------------------------------
 
@@ -315,6 +316,24 @@ tests:
       - expr: count(tsolve:backup_failed)
         eval_time: 5m
         exp_samples: []
+
+  - name: AC-014.8 nightly backup stopped running (success 1, last run older than 26 hours)
+    interval: 1m
+    input_series:
+      # one successful run at time 0, then nothing: the file, and so both series, stay as they are
+      - series: 'tsolve_backup_last_run_success{job="backup"}'
+        values: '1x1700'
+      - series: 'tsolve_backup_last_run_timestamp_seconds{job="backup"}'
+        values: '0x1700'
+    promql_expr_test:
+      - expr: count(tsolve:backup_failed)
+        eval_time: 25h
+        exp_samples: []
+      - expr: count(tsolve:backup_failed)
+        eval_time: 27h
+        exp_samples:
+          - labels: '{}'
+            value: 1
 
   - name: edge 134 no backup or garage series raises nothing (a missing jobs database series still does)
     interval: 15s

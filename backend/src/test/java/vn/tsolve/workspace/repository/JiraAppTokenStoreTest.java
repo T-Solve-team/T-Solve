@@ -19,8 +19,13 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -34,19 +39,19 @@ class JiraAppTokenStoreTest {
     private static final String CLOUD = "1324a887-45db-1bf4-1e99-ef0ff456d421";
     private static final Instant NOW = Instant.parse("2026-11-17T03:00:00Z");
     private static final String KEY = JiraAppTokenStore.KEY_PREFIX + WORKSPACE;
+    private static final TokenCipher CIPHER = cipher(new byte[32]);
 
     private final StringRedisTemplate redis = mock(StringRedisTemplate.class);
 
     @SuppressWarnings("unchecked")
     private final ValueOperations<String, String> values = mock(ValueOperations.class);
 
-    private final TokenCipher cipher = cipher(new byte[32]);
     private JiraAppTokenStore store;
 
     @BeforeEach
     void setUp() {
         when(redis.opsForValue()).thenReturn(values);
-        store = new JiraAppTokenStore(redis, cipher, new ObjectMapper(), Clock.fixed(NOW, ZoneOffset.UTC));
+        store = new JiraAppTokenStore(redis, CIPHER, new ObjectMapper(), Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     private static TokenCipher cipher(byte[] key) {
@@ -58,27 +63,43 @@ class JiraAppTokenStoreTest {
         return new JiraAppToken(value, CLOUD, NOW, expiresAt);
     }
 
-    @Test
-    void holdsTheTokenEncryptedUntilItExpires_AC_014_1() {
-        store.hold(WORKSPACE, token("app-token-1", NOW.plus(Duration.ofHours(3))));
+    private static String encrypted(JiraAppToken token) {
+        String payload = "{\"token\":\"" + token.token() + "\",\"cloudId\":\"" + token.cloudId()
+                + "\",\"receivedAt\":\"" + token.receivedAt() + "\",\"expiresAt\":\"" + token.expiresAt() + "\"}";
+        return CIPHER.encrypt(WORKSPACE, payload);
+    }
+
+    static Stream<Arguments> holdCases() {
+        return Stream.of(
+                Arguments.of(null, token("app-token-1", NOW.plus(Duration.ofHours(3))), Duration.ofHours(3)),
+                Arguments.of(
+                        encrypted(token("earlier", NOW.plus(Duration.ofHours(2)))),
+                        token("later", NOW.plus(Duration.ofHours(4))),
+                        Duration.ofHours(4)));
+    }
+
+    @ParameterizedTest
+    @MethodSource("holdCases")
+    void holdsOrReplacesEarlierTokenEncryptedUntilItExpires_AC_014_1_AC_014_5(
+            String existing, JiraAppToken incoming, Duration expectedTtl) {
+        when(values.get(KEY)).thenReturn(existing);
+
+        store.hold(WORKSPACE, incoming);
 
         ArgumentCaptor<String> stored = ArgumentCaptor.forClass(String.class);
-        verify(values).set(eq(KEY), stored.capture(), eq(Duration.ofHours(3)));
-        assertThat(stored.getValue()).doesNotContain("app-token-1", CLOUD);
+        verify(values).set(eq(KEY), stored.capture(), eq(expectedTtl));
+        assertThat(stored.getValue()).doesNotContain(incoming.token(), CLOUD);
         when(values.get(KEY)).thenReturn(stored.getValue());
-        assertThat(store.current(WORKSPACE)).contains(token("app-token-1", NOW.plus(Duration.ofHours(3))));
+        assertThat(store.current(WORKSPACE)).contains(incoming);
     }
 
     @Test
     void keepsAHeldTokenThatExpiresLater_AC_014_5() {
-        store.hold(WORKSPACE, token("later", NOW.plus(Duration.ofHours(4))));
-        ArgumentCaptor<String> stored = ArgumentCaptor.forClass(String.class);
-        verify(values).set(eq(KEY), stored.capture(), any(Duration.class));
-        when(values.get(KEY)).thenReturn(stored.getValue());
+        when(values.get(KEY)).thenReturn(encrypted(token("later", NOW.plus(Duration.ofHours(4)))));
 
         store.hold(WORKSPACE, token("earlier", NOW.plus(Duration.ofHours(2))));
 
-        verify(values, never()).set(eq(KEY), anyString(), eq(Duration.ofHours(2)));
+        verify(values, never()).set(anyString(), anyString(), any(Duration.class));
         assertThat(store.current(WORKSPACE)).map(JiraAppToken::token).contains("later");
     }
 
@@ -106,15 +127,24 @@ class JiraAppTokenStoreTest {
         });
     }
 
-    @Test
-    void neverWritesAnExpiredToken_AC_014_3() {
-        store.hold(WORKSPACE, token("old", NOW.minusSeconds(1)));
+    @ParameterizedTest
+    @ValueSource(longs = {-1, 0})
+    void neverWritesAnExpiredToken_AC_014_3(long offsetSeconds) {
+        store.hold(WORKSPACE, token("old", NOW.plusSeconds(offsetSeconds)));
 
         verify(values, never()).set(anyString(), anyString(), any(Duration.class));
     }
 
-    @Test
-    void answersEmptyWhenNothingIsHeld_AC_014_1() {
+    static Stream<String> emptyCurrentValues() {
+        return Stream.of(null, encrypted(token("expired", NOW)));
+    }
+
+    @ParameterizedTest
+    @MethodSource("emptyCurrentValues")
+    void answersEmptyWhenNothingOrExpiredIsHeld_AC_014_1(String storedValue) {
+        when(values.get(KEY)).thenReturn(storedValue);
+
         assertThat(store.current(WORKSPACE)).isEmpty();
+        verify(redis, never()).delete(anyString());
     }
 }

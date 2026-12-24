@@ -196,8 +196,9 @@ class SendBackApiIT {
                     "select status, review_due_date, review_queue_entered_at, updated_at from ticket where ticket_id = ?",
                     id);
             assertThat(ticket).containsEntry("status", "PENDING_REVIEW");
+            // Working days from Monday 9 November (D-R8, BUG-581): 5 is the next Monday, 7 is Wednesday, 3 is Thursday.
             assertThat(db.queryForObject("select review_due_date from ticket where ticket_id = ?", LocalDate.class, id))
-                    .isEqualTo(LocalDate.of(2026, 11, id.equals(first) ? 14 : id.equals(longer) ? 16 : 12));
+                    .isEqualTo(LocalDate.of(2026, 11, id.equals(first) ? 16 : id.equals(longer) ? 18 : 12));
             assertThat(db.queryForObject(
                                     "select review_queue_entered_at from ticket where ticket_id = ?",
                                     OffsetDateTime.class,

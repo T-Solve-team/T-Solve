@@ -3,6 +3,7 @@ import { Form, Input } from 'antd';
 import { useState } from 'react';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { AppProviders } from '@/app/providers/AppProviders';
 import { rules } from '@/shared/forms';
 import { renderWithProviders } from '@/test/render';
 import { FormField } from '../AppForm';
@@ -77,6 +78,7 @@ function PendingForm({ action }: { action: string }) {
   const [isSubmitting, setSubmitting] = useState(true);
   return (
     <>
+      <button onClick={() => setSubmitting(true)}>Start request</button>
       <button onClick={() => setSubmitting(false)}>Finish request</button>
       <FormModal
         isOpen
@@ -94,11 +96,19 @@ function PendingForm({ action }: { action: string }) {
 }
 
 describe('FormModal action accessibility', () => {
-  it.each(['Save', 'Deactivate'])(
-    'keeps %s as its accessible name during submission and spinner exit (BUG-075, BUG-076, BUG-077, BUG-078, BUG-079)',
-    async (action) => {
-      const user = userEvent.setup();
-      renderWithProviders(<PendingForm action={action} />);
+  it('keeps Save and Deactivate as their accessible names during submission and spinner exit (BUG-075, BUG-076, BUG-077, BUG-078, BUG-079)', async () => {
+    const user = userEvent.setup();
+    const { rerender, queryClient } = renderWithProviders(<PendingForm action="Save" />);
+
+    for (const [index, action] of (['Save', 'Deactivate'] as const).entries()) {
+      if (index > 0) {
+        rerender(
+          <AppProviders queryClient={queryClient}>
+            <PendingForm action={action} />
+          </AppProviders>,
+        );
+        await user.click(screen.getByRole('button', { name: 'Start request' }));
+      }
       const submit = screen.getByRole('button', { name: action });
       expect(submit).toBeDisabled();
       expect(submit).toHaveAttribute('aria-busy', 'true');
@@ -107,6 +117,6 @@ describe('FormModal action accessibility', () => {
       expect(submit).toBeEnabled();
       expect(submit).toHaveAttribute('aria-busy', 'false');
       expect(screen.getByRole('textbox', { name: 'Recipient' })).toHaveValue('Selected manager');
-    },
-  );
+    }
+  });
 });

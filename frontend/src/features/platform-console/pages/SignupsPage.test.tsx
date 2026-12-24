@@ -33,6 +33,17 @@ const offeredReject = () =>
     return button as HTMLElement;
   });
 
+/** A field refusal: the field's message in the failure alert, without "Try again" (AC-004.6). */
+async function refused(text: string) {
+  // A toast still on screen is an alert too, so look for the one that holds the message.
+  const alert = await waitFor(() => {
+    const found = screen.getAllByRole('alert').find((el) => within(el).queryByText(text));
+    expect(found, `an alert that says "${text}"`).toBeDefined();
+    return found as HTMLElement;
+  });
+  expect(alert).not.toHaveTextContent('Try again');
+}
+
 async function open(path = '/signups') {
   const user = userEvent.setup();
   const view = renderApp(path, CONSOLE);
@@ -99,6 +110,16 @@ describe('SignupsPage', () => {
     await waitFor(() => expect(screen.queryByText('Hooli')).not.toBeInTheDocument());
   });
 
+  it('AC-011.8 opens the sign-in page, with no message of this page, when Approve answers 401', async () => {
+    server.use(http.post(APPROVE_URL, () => problem(401, 'MSG07'), { once: true }));
+    const { user } = await open();
+    await user.click(rowOf('Hooli').getByRole('button', { name: 'Approve' }));
+    expect(
+      await screen.findByRole('heading', { name: 'Sign in to T-Solve Console' }),
+    ).toBeVisible();
+    expect(screen.queryByText(msg('MSG06'))).not.toBeInTheDocument();
+  });
+
   it('AC-004.4 AC-004.5 AC-004.6 tells who acted first, why the create failed, and offers Reject with the taken name prefilled', async () => {
     server.use(
       http.post(
@@ -111,11 +132,13 @@ describe('SignupsPage', () => {
       }),
       http.post(
         APPROVE_URL,
-        () => problem(502, undefined, { params: { step: 'create', taken: 'GOOGLE_DOMAIN' } }),
+        () =>
+          problem(502, undefined, {
+            params: { step: '0', taken: 'GOOGLE_DOMAIN', field: 'googleDomain', code: 'MSG138' },
+          }),
         { once: true },
       ),
       http.post(APPROVE_URL, () => problem(500, 'MSG06'), { once: true }),
-      http.post(APPROVE_URL, () => problem(401, 'MSG07'), { once: true }),
     );
     const { user } = await open();
     const approve = async () => {
@@ -133,6 +156,8 @@ describe('SignupsPage', () => {
     expect(await screen.findByText(REVIEW_TEXTS.failed('migrate'))).toBeInTheDocument();
     expect(screen.queryByRole('alert')?.querySelector('button')).toBeFalsy();
     await approve();
+    await refused(msg('MSG138'));
+    expect(rowOf('Hooli').getByRole('button', { name: /Approve/ })).toBeEnabled();
     await user.click(await offeredReject());
     expect(await screen.findByRole('textbox', { name: 'Reason' })).toHaveValue(
       REVIEW_TEXTS.domainTaken('hooli.com'),
@@ -143,12 +168,139 @@ describe('SignupsPage', () => {
     );
     await approve();
     expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
-    await approve(); // 401: the session dialog takes it, no toast of the page
     await user.click(rowOf('Acme Again').getByRole('button', { name: /Approve/ }));
+    await refused(msg('MSG125'));
     await user.click(await offeredReject());
     expect(await screen.findByRole('textbox', { name: 'Reason' })).toHaveValue(
       REVIEW_TEXTS.siteTaken('acme'),
     );
+  });
+
+  it('AC-004.5 AC-004.6 sends the refreshed version on retry and on the offered Reject (BUG-541)', async () => {
+    const content = seedSignups().slice(0, 2);
+    const approvals: unknown[] = [];
+    let rejection: unknown;
+    server.use(
+      http.get('*/api/v1/console/signups', () =>
+        HttpResponse.json<SignupReviewPage>({
+          content,
+          page: { number: 0, size: 20, totalElements: 2, totalPages: 1 },
+        }),
+      ),
+      http.post(APPROVE_URL, async ({ params, request }) => {
+        const signup = content.find((row) => row.signupId === params.id);
+        if (!signup) return problem(404, 'MSG04');
+        approvals.push(await request.json());
+        signup.version += 2; // Claim and restore.
+        return approvals.length === 1
+          ? problem(502, undefined, { params: { step: 'migrate' } })
+          : problem(502, undefined, {
+              params: { step: '0', taken: 'SITE_NAME', field: 'siteName', code: 'MSG125' },
+            });
+      }),
+      http.post(REJECT_URL, async ({ request }) => {
+        rejection = await request.json();
+        return HttpResponse.json({ emailQueued: true });
+      }),
+    );
+    const { user } = await open();
+    await user.click(rowOf('Initech').getByRole('button', { name: 'Approve' }));
+    await screen.findByText(REVIEW_TEXTS.failed('migrate'));
+    // The spinner icon can still be leaving, and it adds "loading" to the button's name.
+    await user.click(rowOf('Initech').getByRole('button', { name: /Approve/ }));
+    await refused(msg('MSG125'));
+    await user.click(await offeredReject());
+    expect(approvals).toEqual([{ version: 1 }, { version: 3 }]);
+    const dialog = within(await screen.findByRole('dialog', { name: 'Reject Sign-up' }));
+    await user.click(dialog.getByRole('button', { name: 'Reject' }));
+    await waitFor(() => expect(rejection).toMatchObject({ version: 5 }));
+  });
+
+  it.each([
+    { status: 'REPLACED', text: 'This Sign-up was replaced by a newer one.' },
+    { status: 'PENDING_APPROVAL', text: 'This Sign-up is pending again. Review it once more.' },
+    {
+      status: 'PROVISIONING',
+      text: 'This sign-up was already being approved by minh.operator@tsolve.io.vn at 14/12/2026 16:30.',
+    },
+  ])(
+    'AC-004.4 says what happened to a $status Sign-up and reloads the list (BUG-542)',
+    async ({ status, text }) => {
+      let lists = 0;
+      server.use(
+        http.get('*/api/v1/console/signups', () => {
+          lists += 1;
+          return HttpResponse.json<SignupReviewPage>({
+            content: seedSignups().slice(0, 1),
+            page: { number: 0, size: 20, totalElements: 1, totalPages: 1 },
+          });
+        }),
+        http.post(APPROVE_URL, () => problem(409, undefined, { params: { status, ...CONFLICT } })),
+      );
+      const { user } = await open();
+      await user.click(rowOf('Hooli').getByRole('button', { name: 'Approve' }));
+      expect(await screen.findByText(text)).toBeInTheDocument();
+      await waitFor(() => expect(lists).toBe(2));
+      expect(document.body).not.toHaveTextContent('undefined');
+    },
+  );
+
+  it.each<{ field: string; why: Record<string, string>; text: string }>([
+    {
+      field: 'email',
+      why: { code: 'MSG155' },
+      text: 'This email cannot be added because it is already used in another T-Solve workspace.',
+    },
+    { field: 'siteName', why: { code: 'MSG139' }, text: msg('MSG139') },
+    {
+      field: 'companyName',
+      why: { rule: 'The company name must have 1 to 200 characters after trimming.' },
+      text: 'The company name must have 1 to 200 characters after trimming.',
+    },
+  ])(
+    'AC-004.6 shows the message of a refused $field with Reject and without Try again',
+    async ({ field, why, text }) => {
+      server.use(
+        http.post(APPROVE_URL, () =>
+          problem(502, undefined, { params: { step: '0', field, ...why } }),
+        ),
+      );
+      const { user } = await open();
+      await user.click(rowOf('Hooli').getByRole('button', { name: 'Approve' }));
+      await refused(text);
+      expect(rowOf('Hooli').getByRole('button', { name: /Approve/ })).toBeEnabled();
+      await user.click(await offeredReject());
+      expect(await screen.findByRole('textbox', { name: 'Reason' })).toHaveValue('');
+    },
+  );
+
+  it('AC-004.5 shows MSG06 and reloads when a 502 carries no step', async () => {
+    let lists = 0;
+    server.use(
+      http.get('*/api/v1/console/signups', () => {
+        lists += 1;
+        return HttpResponse.json<SignupReviewPage>({
+          content: seedSignups().slice(0, 1),
+          page: { number: 0, size: 20, totalElements: 1, totalPages: 1 },
+        });
+      }),
+      http.post(APPROVE_URL, () => new HttpResponse(null, { status: 502 })),
+    );
+    const { user } = await open();
+    await user.click(rowOf('Hooli').getByRole('button', { name: 'Approve' }));
+    expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
+    await waitFor(() => expect(lists).toBe(2));
+    expect(screen.queryByText(REVIEW_TEXTS.failed('undefined'))).not.toBeInTheDocument();
+  });
+
+  it('AC-003.4 warns when the Sign-up was rejected but the email could not be queued', async () => {
+    server.use(http.post(REJECT_URL, () => HttpResponse.json({ emailQueued: false })));
+    const { user } = await open();
+    await user.click(rowOf('Initech').getByRole('button', { name: 'Reject' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Reject Sign-up' }));
+    await user.click(dialog.getByRole('button', { name: 'Reject' }));
+    expect(await screen.findByText('The email could not be queued.')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
   it('AC-005.1 AC-004.9 rejects a non-Google Sign-up with its reason prefilled', async () => {
@@ -165,7 +317,7 @@ describe('SignupsPage', () => {
     await waitFor(() => expect(screen.queryByText('Initech')).not.toBeInTheDocument());
   });
 
-  it('AC-005.2 AC-005.3 checks the reason, shows the server refusals and tells who decided first', async () => {
+  it('AC-005.2 AC-005.3 checks the reason, shows the server refusals and tells who decided first (BUG-543)', async () => {
     server.use(
       http.post(
         REJECT_URL,
@@ -181,7 +333,6 @@ describe('SignupsPage', () => {
         { once: true },
       ),
       http.post(REJECT_URL, () => problem(500, 'MSG06'), { once: true }),
-      http.post(REJECT_URL, () => problem(401, 'MSG07'), { once: true }),
       http.post(
         REJECT_URL,
         () => problem(409, undefined, { params: { status: 'APPROVED', ...CONFLICT } }),
@@ -192,24 +343,26 @@ describe('SignupsPage', () => {
     await user.click(rowOf('Hooli').getByRole('button', { name: 'Reject' }));
     const dialog = within(await screen.findByRole('dialog', { name: 'Reject Sign-up' }));
     const reason = dialog.getByRole('textbox', { name: 'Reason' });
+    // The form redraws its error, so a found element can be gone before it is checked (BUG-543).
+    const shown = (text: string) =>
+      waitFor(() => expect(dialog.getByText(text)).toBeInTheDocument());
     const send = () => user.click(dialog.getByRole('button', { name: 'Reject' }));
     await send();
-    expect(await dialog.findByText(msg('MSG01', { field_name: 'Reason' }))).toBeInTheDocument();
+    await shown(msg('MSG01', { field_name: 'Reason' }));
     await user.click(reason);
     await user.paste('x'.repeat(501));
     await send();
-    expect(await dialog.findByText(REVIEW_TEXTS.reasonTooLong)).toBeInTheDocument();
+    await shown(REVIEW_TEXTS.reasonTooLong);
     await user.clear(reason);
     await user.type(reason, 'Duplicate company');
     await send();
-    expect(await dialog.findByText(REVIEW_TEXTS.reasonTooLong)).toBeInTheDocument();
+    await shown(REVIEW_TEXTS.reasonTooLong);
     await user.type(reason, '.');
     await send();
-    expect(await dialog.findByText(msg('MSG01', { field_name: 'Reason' }))).toBeInTheDocument();
+    await shown(msg('MSG01', { field_name: 'Reason' }));
     await user.type(reason, '.');
     await send();
     expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
-    await send(); // 401: left to the session dialog
     await send();
     expect(
       await dialog.findByText(

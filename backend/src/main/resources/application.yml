@@ -123,7 +123,7 @@ tsolve:
     # migrator connects as each Workspace's own user.
     owner-user: ${DB_MIGRATION_USER:}
     owner-password: ${DB_MIGRATION_PASSWORD:}
-    # What the ops runner creates Workspace databases from and names them with (non-secret defaults).
+    # What provisioning creates Workspace databases from and names them with (non-secret defaults).
     name-prefix: ${TENANT_DB_NAME_PREFIX:tsolve_local_ws_}
     template: ${TENANT_DB_TEMPLATE:tsolve_template}
   # File storage (STORY-007) on Garage through the S3 API. Empty endpoint = no storage beans (see StorageConfig).
@@ -206,14 +206,14 @@ tsolve:
     reopen-days: ${KNOWLEDGE_GAP_REOPEN_DAYS:14}
 
 ---
-# Keycloak provisioning of a Workspace's sign-in (AC-001.58, .60, .61). This document is active only in the `ops`
-# profile, so the keys do not exist in a Workspace web process, whatever its environment holds. Empty defaults (a
+# Keycloak provisioning of a Workspace's sign-in (AC-001.58, .60, .61). Only ops and Console load these keys.
+# They do not exist in a Workspace web process, whatever its environment holds. Empty defaults (a
 # deviation from "no default", AC-001.60): with one of the three secrets empty the no-op bean is wired and one WARN
 # names the missing variable; with all three set, TSOLVE_LOGIN_ORIGIN and TSOLVE_SITE_ORIGIN_TEMPLATE are validated.
 spring:
   config:
     activate:
-      on-profile: ops
+      on-profile: "ops | console"
 tsolve:
   keycloak-provisioning:
     base-url: ${TSOLVE_LOGIN_ORIGIN:}

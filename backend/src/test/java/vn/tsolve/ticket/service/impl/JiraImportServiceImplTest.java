@@ -28,6 +28,8 @@ import java.util.UUID;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -41,6 +43,7 @@ import org.springframework.transaction.support.SimpleTransactionStatus;
 import vn.tsolve.common.exception.MessageCodeException;
 import vn.tsolve.common.exception.NotFoundException;
 import vn.tsolve.ticket.dto.ImportPreviewResponse;
+import vn.tsolve.ticket.dto.MessageRef;
 import vn.tsolve.ticket.entity.ImportPreview;
 import vn.tsolve.ticket.entity.ImportPreviewRow;
 import vn.tsolve.ticket.entity.IssueComment;
@@ -183,28 +186,22 @@ class JiraImportServiceImplTest {
         verify(pages, times(1)).resolvedIssues(anyString(), any(), any(), any(), any());
     }
 
-    @Test
-    void keepsAtMost100AndReturnsMsg35WhenMoreMatch_AC_001_3() {
+    @ParameterizedTest
+    @CsvSource({"p2, MSG35, true", ", , false"})
+    void keepsAtMost100AndReturnsMsg35OnlyWhenMoreMatch_AC_001_3(String nextToken, String code, boolean more) {
         when(pages.resolvedIssues(eq(KEY), eq(FROM), eq(TO), isNull(), any()))
-                .thenReturn(new JiraIssuePage(issues(1, 100), "p2"));
+                .thenReturn(new JiraIssuePage(issues(1, 100), nextToken));
         when(pages.resolvedIssues(eq(KEY), eq(FROM), eq(TO), eq("p2"), any()))
                 .thenReturn(new JiraIssuePage(issues(101, 101), null));
 
         ImportPreviewResponse response = service.pull(PM, PROJECT, FROM, TO);
 
         assertThat(savedRows()).hasSize(100);
-        assertThat(response.message().code()).isEqualTo("MSG35");
+        assertThat(Optional.ofNullable(response.message()).map(MessageRef::code))
+                .isEqualTo(Optional.ofNullable(code));
         ArgumentCaptor<ImportPreview> preview = ArgumentCaptor.forClass(ImportPreview.class);
         verify(previews).save(preview.capture());
-        assertThat(preview.getValue().isMoreAvailable()).isTrue();
-    }
-
-    @Test
-    void exactly100IssuesIsNotMsg35_AC_001_3() {
-        when(pages.resolvedIssues(eq(KEY), eq(FROM), eq(TO), isNull(), any()))
-                .thenReturn(new JiraIssuePage(issues(1, 100), null));
-
-        assertThat(service.pull(PM, PROJECT, FROM, TO).message()).isNull();
+        assertThat(preview.getValue().isMoreAvailable()).isEqualTo(more);
     }
 
     @Test
@@ -228,18 +225,18 @@ class JiraImportServiceImplTest {
         assertThat(response.message().code()).isEqualTo("MSG35");
     }
 
-    @Test
-    void missingDateIsMsg01WithoutCallingJira_AC_001_4() {
-        assertCode(() -> service.pull(PM, PROJECT, null, TO), HttpStatus.BAD_REQUEST, "MSG01");
-        assertCode(() -> service.pull(PM, PROJECT, FROM, null), HttpStatus.BAD_REQUEST, "MSG01");
-        verifyNoInteractions(jira, previews, recorder);
-    }
-
-    @Test
-    void reversedOrFutureRangeIsMsg39WithoutCallingJira_AC_001_5() {
-        assertCode(() -> service.pull(PM, PROJECT, TO, FROM), HttpStatus.BAD_REQUEST, "MSG39");
-        assertCode(() -> service.pull(PM, PROJECT, FROM, TO.plusDays(1)), HttpStatus.BAD_REQUEST, "MSG39");
-        assertCode(() -> service.pull(PM, PROJECT, TO.plusDays(1), TO.plusDays(2)), HttpStatus.BAD_REQUEST, "MSG39");
+    /** Today is 2026-11-07 in Vietnam. */
+    @ParameterizedTest
+    @CsvSource({
+        ", 2026-11-07, MSG01",
+        "2026-11-01, , MSG01",
+        "2026-11-07, 2026-11-01, MSG39",
+        "2026-11-01, 2026-11-08, MSG39",
+        "2026-11-08, 2026-11-09, MSG39"
+    })
+    void aMissingReversedOrFutureRangeIsRefusedWithoutCallingJira_AC_001_4_AC_001_5(
+            LocalDate from, LocalDate to, String code) {
+        assertCode(() -> service.pull(PM, PROJECT, from, to), HttpStatus.BAD_REQUEST, code);
         verifyNoInteractions(jira, previews, recorder);
     }
 

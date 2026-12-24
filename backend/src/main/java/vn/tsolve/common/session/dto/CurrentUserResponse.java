@@ -17,4 +17,9 @@ public record CurrentUserResponse(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<DepartmentRef> departments,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ProjectMembership> projects,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<SpaceRef> managedSpaces,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean workspaceReady) {}
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean workspaceReady,
+
+        @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                description = "IANA time zone of the Workspace: its days start at midnight there.")
+        String timeZone) {}

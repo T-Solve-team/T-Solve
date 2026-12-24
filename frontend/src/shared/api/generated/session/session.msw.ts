@@ -52,6 +52,7 @@ export const getGetMeResponseMock = (
     }),
   ),
   workspaceReady: faker.datatype.boolean(),
+  timeZone: faker.string.alpha({ length: { min: 10, max: 20 } }),
   ...overrideResponse,
 });
 

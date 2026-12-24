@@ -84,15 +84,15 @@ head -c 2001 /dev/zero | tr '\0' a >/tmp/large
 FITS="$(call 127.0.1.1 "$SITE" /api/v1/files -H 'Expect:' --data-binary @/tmp/fits)"
 BEFORE="$(reached)"
 LARGE=""
-for host in "$SITE" "$BARE" "api.$BARE"; do
+for host in "$SITE" "$BARE" "api.$BARE" "admin.$BARE"; do
   LARGE+="$(call 127.0.1.1 "$host" /api/v1/jira-app/files -H 'Expect:' --data-binary @/tmp/large) "
 done
 AFTER="$(reached)"
 CHUNKED="$(call 127.0.1.1 "$SITE" /api/v1/files -H 'Expect:' -H 'Transfer-Encoding: chunked' --http1.1 --data-binary @/tmp/large)"
-if [[ "$FITS" == 200 && "$LARGE" == "413 413 413 " && "$BEFORE" == "$AFTER" && "$CHUNKED" == 413 ]]; then
+if [[ "$FITS" == 200 && "$LARGE" == "413 413 413 413 " && "$BEFORE" == "$AFTER" && "$CHUNKED" == 413 ]]; then
   pass "BUG-369 AC-014.9 edge 69 a body over EDGE_MAX_BODY_BYTES gets 413 on every host, with or without a length; one at the limit passes"
 else
-  bad "BUG-369 AC-014.9 edge 69 expected 200, 413 413 413 (nothing at the backend) and 413; got $FITS, $LARGE(backend $BEFORE -> $AFTER) and $CHUNKED"
+  bad "BUG-369 AC-014.9 edge 69 expected 200, 413 413 413 413 (nothing at the backend) and 413; got $FITS, $LARGE(backend $BEFORE -> $AFTER) and $CHUNKED"
 fi
 
 # AC-014.10: an unfinished header, a stalled body and an idle connection are closed after EDGE_TIMEOUT_SECONDS (2).

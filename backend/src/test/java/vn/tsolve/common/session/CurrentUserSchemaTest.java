@@ -20,13 +20,27 @@ class CurrentUserSchemaTest {
     void schemasMatchTheContract_AC_003_6_edge17() {
         // Names: the records are CurrentUserResponse / UserSummaryResponse, the contract names are different.
         assertThat(schemas.keySet())
-                .contains("CurrentUser", "UserSummary", "DepartmentRef", "ProjectMembership", "SpaceRef")
+                .contains(
+                        "CurrentUser",
+                        "UserSummary",
+                        "DepartmentRef",
+                        "ProjectMembership",
+                        "SpaceRef",
+                        "Role",
+                        "ProjectRole")
                 .doesNotContain("CurrentUserResponse", "UserSummaryResponse");
 
         // Every field is required in the contract; department is required and nullable.
         assertThat(required("CurrentUser"))
                 .containsExactlyInAnyOrder(
-                        "user", "roles", "department", "departments", "projects", "managedSpaces", "workspaceReady");
+                        "user",
+                        "roles",
+                        "department",
+                        "departments",
+                        "projects",
+                        "managedSpaces",
+                        "workspaceReady",
+                        "timeZone");
         assertThat(required("UserSummary")).containsExactlyInAnyOrder("id", "fullName", "email");
         assertThat(required("ProjectMembership"))
                 .containsExactlyInAnyOrder(
@@ -47,19 +61,14 @@ class CurrentUserSchemaTest {
         assertUuid("ProjectMembership", "departmentId");
         assertUuid("SpaceRef", "spaceId");
 
-        // Enum values: the converter may inline an enum or register it as its own schema.
+        // Enum values and written references.
         assertThat(enumValues(((ArraySchema) property("CurrentUser", "roles")).getItems(), "Role"))
                 .containsExactlyInAnyOrder(
                         "EMPLOYEE", "TICKET_RESOLVER", "PROJECT_MANAGER", "KNOWLEDGE_MANAGER", "ADMIN");
         assertThat(enumValues(property("ProjectMembership", "roleInProject"), "ProjectRole"))
                 .containsExactlyInAnyOrder("PROJECT_MANAGER", "MEMBER");
-    }
-
-    @Test
-    void writtenSchemasMatchTheContract_AC_003_6() {
         assertThat(written("UserSummary").at("/properties/email/format").asText())
                 .isEqualTo("email");
-        assertThat(schemas.keySet()).contains("Role", "ProjectRole");
         assertThat(written("CurrentUser").at("/properties/roles/items/$ref").asText())
                 .isEqualTo("#/components/schemas/Role");
         assertThat(written("ProjectMembership")

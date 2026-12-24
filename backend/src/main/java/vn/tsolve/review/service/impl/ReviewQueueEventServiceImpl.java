@@ -38,6 +38,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+import vn.tsolve.common.util.LiveStreamEmitters;
 import vn.tsolve.identity.signin.port.TenantScope;
 import vn.tsolve.review.service.ReviewQueueEventService;
 import vn.tsolve.review.service.ReviewWorkspaceAccess;
@@ -92,7 +93,7 @@ public class ReviewQueueEventServiceImpl implements ReviewQueueEventService {
             TenantScope tenant,
             Optional<ReviewWorkspaceAccess> workspaceAccess,
             @Value("${tsolve.review.events.heartbeat:PT25S}") Duration heartbeat) {
-        this(dataSource, tenant, workspaceAccess, heartbeat, SseEmitter::new);
+        this(dataSource, tenant, workspaceAccess, heartbeat, LiveStreamEmitters::open);
     }
 
     ReviewQueueEventServiceImpl(
@@ -137,7 +138,7 @@ public class ReviewQueueEventServiceImpl implements ReviewQueueEventService {
             subscription.emitter.onError(error -> subscription.end(false));
             subscription.heartbeat = heartbeats.scheduleWithFixedDelay(
                     subscription::checkAccess, heartbeat.toMillis(), heartbeat.toMillis(), TimeUnit.MILLISECONDS);
-            // commits the response headers (text/event-stream) as soon as the stream opens
+            // the emitter's own opening comment commits the headers; this one finds a client that left meanwhile
             subscription.enqueueOpen();
             return subscription.emitter;
         } catch (RuntimeException | Error failure) {
@@ -358,7 +359,11 @@ public class ReviewQueueEventServiceImpl implements ReviewQueueEventService {
             try {
                 emitter.send(event);
                 return true;
-            } catch (IOException | RuntimeException e) {
+            } catch (IOException clientGone) {
+                // Tomcat reports the lost connection itself; completing here too races with it (BUG-583)
+                end(false);
+                return false;
+            } catch (RuntimeException failure) {
                 end(true);
                 return false;
             }
@@ -366,10 +371,7 @@ public class ReviewQueueEventServiceImpl implements ReviewQueueEventService {
 
         /** Re-reads the managed Projects once per heartbeat; false when nothing is left or the Account is unverified. */
         private boolean stillManaged() {
-            ReviewWorkspaceAccess access = workspaceAccess.orElse(null);
-            if (access == null) {
-                return true;
-            }
+            ReviewWorkspaceAccess access = workspaceAccess.orElseThrow();
             Optional<Set<UUID>> managed;
             try {
                 managed = tenant.runIn(workspaceId, () -> access.managedProjectIds(accountId));

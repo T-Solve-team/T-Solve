@@ -294,6 +294,21 @@ export async function answerSuggestion(issueKey, answer) {
   }
 }
 
+/** Decides the Possible duplicate; null when done, else the message code to show (AC-015.22 to AC-015.24). */
+export async function decideDuplicate(issueKey, decision) {
+  try {
+    await call({
+      path: `${JIRA_APP}/issues/${encodeURIComponent(issueKey)}/duplicate`,
+      method: 'POST',
+      headers: JSON_HEADERS,
+      body: { decision },
+    });
+    return null;
+  } catch (failure) {
+    return failure.code === 'MSG08' ? 'MSG08' : 'MSG06';
+  }
+}
+
 /** A Project Manager's change request on the viewer's ticket as `{code, params}` (MSG64), or null (AC-008.7). */
 export async function getReviewFeedback(issueKey) {
   const response = await call({

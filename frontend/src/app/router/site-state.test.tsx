@@ -73,6 +73,20 @@ describe('site state (unknown site, Suspended Workspace)', () => {
     expectNoShell();
   });
 
+  it.each([
+    [404, 'MSG151', 'MSG119'],
+    [403, 'MSG150', 'MSG120'],
+  ] as const)(
+    'AC-011.3 AC-011.4 shows the site page for the backend answer %i %s (BUG-567)',
+    async (status, sent, shown) => {
+      server.use(mock.all('*/api/v1/*', () => problem(status, sent)));
+      renderApp('/solutions', { role: 'TICKET_RESOLVER' });
+      expect(await screen.findByText(msg(shown), {}, { timeout: 5000 })).toBeInTheDocument();
+      expect(screen.queryByText(msg('MSG06'))).not.toBeInTheDocument();
+      expect(screen.queryByRole('menu', { name: 'Main menu' })).not.toBeInTheDocument();
+    },
+  );
+
   it('AC-011.3 shows MSG119 in place of Login too', async () => {
     renderApp('/login', { role: null, site: 'unknown' });
 

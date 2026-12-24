@@ -7,14 +7,20 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.connection.RedisConnection;
@@ -25,6 +31,7 @@ import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.data.redis.core.types.Expiration;
 import vn.tsolve.chatbot.answer.dto.ChatbotAnswerResponse;
 import vn.tsolve.chatbot.answer.dto.WikiDocumentCitation;
+import vn.tsolve.common.security.JiraAppPrincipal;
 import vn.tsolve.jiraapp.dto.JiraAppJobStatus;
 import vn.tsolve.jiraapp.service.impl.RedisAskJobStore.Job;
 
@@ -168,5 +175,37 @@ class RedisAskJobStoreTest {
         assertThat(store.find("jira-app:ask:", id, ChatbotAnswerResponse.class)).isEmpty();
         store.delete("jira-app:ask:", id);
         verify(redis).delete("jira-app:ask:" + id);
+    }
+
+    @Test
+    void failsLoudlyAndStoresNothingWhenAJobCannotBeWritten_AC_010_17() {
+        when(redis.opsForValue()).thenReturn(values);
+        Job<Object> unwritable = new Job<>("cloud", "account", "DP", JiraAppJobStatus.DONE, new Object());
+
+        assertThatThrownBy(() -> store.create("jira-app:ask:", UUID.randomUUID(), unwritable))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Cannot write Jira App job")
+                .hasCauseInstanceOf(JsonProcessingException.class);
+        verifyNoInteractions(values);
+    }
+
+    static Stream<Arguments> readers() {
+        return Stream.of(
+                Arguments.of(new JiraAppPrincipal("cloud", "account", null, "DP"), "DP", true),
+                Arguments.of(new JiraAppPrincipal("cloud", "account", null, "OTHER"), "DP", false),
+                Arguments.of(new JiraAppPrincipal("cloud", "account", null), "DP", false),
+                Arguments.of(new JiraAppPrincipal("cloud", "account", null, "OTHER"), null, true),
+                Arguments.of(new JiraAppPrincipal("other", "account", null, "DP"), "DP", false),
+                Arguments.of(new JiraAppPrincipal("cloud", "other", null, "DP"), "DP", false),
+                Arguments.of(null, "DP", false));
+    }
+
+    @ParameterizedTest
+    @MethodSource("readers")
+    void letsOnlyTheStartingAccountOfTheSameSiteAndJiraProjectReadAJob_AC_010_16_AC_007_6(
+            JiraAppPrincipal caller, String jobProjectKey, boolean owned) {
+        Job<ChatbotAnswerResponse> job = new Job<>("cloud", "account", jobProjectKey, JiraAppJobStatus.PENDING, null);
+
+        assertThat(job.ownedBy(caller)).isEqualTo(owned);
     }
 }

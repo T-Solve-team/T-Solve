@@ -5,6 +5,7 @@ import { readEventStream, type StreamEvent } from './event-stream';
 import { getSiteStatus } from './site-state';
 
 const encoder = new TextEncoder();
+const STREAM_INIT = { status: 200, headers: { 'Content-Type': 'text/event-stream' } };
 
 function serve(chunks: string[], status = 200) {
   server.use(
@@ -26,43 +27,77 @@ beforeEach(() => {
   seen = [];
 });
 
-async function read(chunks: string[]): Promise<StreamEvent[]> {
-  serve(chunks);
-  const events: StreamEvent[] = [];
-  await readEventStream('/api/v1/test-stream', {
-    signal: new AbortController().signal,
-    onEvent: (event) => events.push(event),
-  });
-  return events;
-}
-
 describe('readEventStream', () => {
-  it('AC-002.10 sends the background header and asks for an event stream', async () => {
-    await read([]);
+  it('AC-002.7 AC-002.10 sends stream headers, calls onOpen once, parses named, unnamed, chunked, CRLF, no-colon and compact events and skips comments and unknown fields', async () => {
+    serve([
+      ': hello\n\nid: 7\nretry: 1000\nevent: unread-count\ndata: {"count":3}\n\n',
+      'data: a\ndata:b\ndata\n\n',
+      'event: unread-co',
+      'unt\r\nda',
+      'ta: {"count":1}\r',
+      '\n\r\n',
+      ': 25 s\n\n',
+    ]);
+    const order: string[] = [];
+    const events: StreamEvent[] = [];
+
+    await readEventStream('/api/v1/test-stream', {
+      signal: new AbortController().signal,
+      onOpen: () => order.push('open'),
+      onEvent: (event) => {
+        order.push(event.event);
+        events.push(event);
+      },
+    });
+
     expect(seen[0]?.get('X-TSolve-Background')).toBe('1');
     expect(seen[0]?.get('Accept')).toBe('text/event-stream');
-  });
-
-  it('AC-002.7 reads named events, joins data lines and skips comment lines', async () => {
-    expect(
-      await read([
-        ': hello\n\nevent: unread-count\ndata: {"count":3}\n\n',
-        'data: a\ndata: b\n\n',
-        ': 25 s\n\n',
-      ]),
-    ).toEqual([
+    expect(order[0]).toBe('open');
+    expect(order.filter((item) => item === 'open')).toHaveLength(1);
+    expect(events).toEqual([
       { event: 'unread-count', data: '{"count":3}' },
-      { event: 'message', data: 'a\nb' },
-    ]);
-  });
-
-  it('AC-002.7 reads an event cut into pieces and CRLF line ends', async () => {
-    expect(await read(['event: unread-co', 'unt\r\nda', 'ta: {"count":1}\r', '\n\r\n'])).toEqual([
+      { event: 'message', data: 'a\nb\n' },
       { event: 'unread-count', data: '{"count":1}' },
     ]);
   });
 
-  it('AC-002.10 rejects with the ApiError of a non-2xx answer', async () => {
+  it('AC-002.7 resolves cleanly on an empty body or when aborted while streaming', async () => {
+    const onOpenEmpty = vi.fn();
+    server.use(http.get('*/api/v1/test-stream', () => new HttpResponse(null, STREAM_INIT)));
+    await expect(
+      readEventStream('/api/v1/test-stream', {
+        signal: new AbortController().signal,
+        onOpen: onOpenEmpty,
+        onEvent: () => undefined,
+      }),
+    ).resolves.toBeUndefined();
+    expect(onOpenEmpty).toHaveBeenCalledOnce();
+
+    const controller = new AbortController();
+    const received: StreamEvent[] = [];
+    server.use(
+      http.get('*/api/v1/test-stream', () => {
+        const body = new ReadableStream<Uint8Array>({
+          start(stream) {
+            stream.enqueue(encoder.encode('data: first\n\n'));
+          },
+        });
+        return new HttpResponse(body, STREAM_INIT);
+      }),
+    );
+    await expect(
+      readEventStream('/api/v1/test-stream', {
+        signal: controller.signal,
+        onEvent: (event) => {
+          received.push(event);
+          controller.abort();
+        },
+      }),
+    ).resolves.toBeUndefined();
+    expect(received).toEqual([{ event: 'message', data: 'first' }]);
+  });
+
+  it('AC-002.9 AC-002.10 rejects with ApiError on a non-2xx answer or a network failure', async () => {
     server.use(
       http.get(
         '*/api/v1/test-stream',
@@ -73,20 +108,18 @@ describe('readEventStream', () => {
           }),
       ),
     );
-    const error = await readEventStream('/api/v1/test-stream', {
+    const httpError = await readEventStream('/api/v1/test-stream', {
       signal: new AbortController().signal,
       onEvent: () => undefined,
     }).catch((caught: unknown) => caught);
-    expect(isApiError(error) && [error.status, error.code]).toEqual([401, 'MSG123']);
+    expect(isApiError(httpError) && [httpError.status, httpError.code]).toEqual([401, 'MSG123']);
     expect(getSiteStatus().foreignSession).toBe(true);
-  });
 
-  it('AC-002.9 rejects with a network ApiError when the request fails', async () => {
     server.use(http.get('*/api/v1/test-stream', () => HttpResponse.error()));
-    const error = await readEventStream('/api/v1/test-stream', {
+    const networkError = await readEventStream('/api/v1/test-stream', {
       signal: new AbortController().signal,
       onEvent: () => undefined,
     }).catch((caught: unknown) => caught);
-    expect(isApiError(error) && error.status).toBe(0);
+    expect(isApiError(networkError) && networkError.status).toBe(0);
   });
 });

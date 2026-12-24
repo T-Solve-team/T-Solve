@@ -67,13 +67,20 @@ function toFieldErrors(value: unknown): ApiFieldError[] {
   });
 }
 
+/**
+ * The backend names a Suspended and an unknown Workspace with its own codes (platform AC-002.4 to AC-002.7); the web
+ * app shows them with the SRS texts of the site page (AC-011.3, AC-011.4).
+ */
+const SITE_CODES: Record<string, MsgCode> = { MSG150: 'MSG120', MSG151: 'MSG119' };
+
+/** The codes only the backend sends, for the mocks that answer like it. */
+export type ServerSiteCode = 'MSG150' | 'MSG151';
+
 /** Builds an ApiError from a non-2xx status and its (possibly missing or non-JSON) body. */
 export function apiErrorFromResponse(status: number, body: unknown): ApiError {
   const problem = isRecord(body) ? body : {};
-  const code =
-    typeof problem.code === 'string' && isMsgCode(problem.code)
-      ? problem.code
-      : fallbackCode(status);
+  const sent = typeof problem.code === 'string' ? (SITE_CODES[problem.code] ?? problem.code) : '';
+  const code = isMsgCode(sent) ? sent : fallbackCode(status);
   return new ApiError({
     status,
     code,

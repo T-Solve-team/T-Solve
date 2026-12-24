@@ -23,8 +23,14 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -45,6 +51,7 @@ import vn.tsolve.ticket.entity.ImportPreview;
 import vn.tsolve.ticket.entity.ImportPreviewRow;
 import vn.tsolve.ticket.entity.ImportType;
 import vn.tsolve.ticket.entity.PreviewRowStatus;
+import vn.tsolve.ticket.entity.SolutionScope;
 import vn.tsolve.ticket.entity.Ticket;
 import vn.tsolve.ticket.entity.TicketDecision;
 import vn.tsolve.ticket.entity.TicketSource;
@@ -168,8 +175,9 @@ class JiraFinishTest {
     }
 
     @Test
-    void savesEachValidIssueAsAPublishedJiraTicket_AC_003_1() {
-        service.confirm(PM, PREVIEW);
+    @SuppressWarnings("unchecked")
+    void savesPublishedJiraTicketsDecisionsBatchAndReturnsMsg32_AC_003_1_AC_010_3() {
+        ImportResultResponse result = service.confirm(PM, PREVIEW);
 
         List<Ticket> saved = savedTickets();
         assertThat(saved).extracting(Ticket::getTicketId).containsExactly("KAN-1", "KAN-2", "KAN-4");
@@ -184,13 +192,6 @@ class JiraFinishTest {
         assertThat(first.getSolution())
                 .isEqualTo(new Ticket.Solution("Error 500", "Bad token", "Restart", null, "All users"));
         assertThat(saved.get(1).getWriter()).isNull();
-        assertThat(transactions).containsExactly("commit");
-    }
-
-    @Test
-    @SuppressWarnings("unchecked")
-    void recordsAnApproveDecisionByTheCallerPerTicket_AC_003_1_AC_010_3() {
-        service.confirm(PM, PREVIEW);
 
         ArgumentCaptor<List<TicketDecision>> captor = ArgumentCaptor.forClass(List.class);
         verify(decisions).saveAll(captor.capture());
@@ -199,11 +200,6 @@ class JiraFinishTest {
                 .containsExactly(new UUID(0, 101), new UUID(0, 102), new UUID(0, 103));
         assertThat(captor.getValue())
                 .allMatch(d -> d.getReviewer().equals(PM) && d.getDecision() == TicketDecision.Decision.APPROVED);
-    }
-
-    @Test
-    void recordsOneCompletedJiraBatchAndReturnsMsg32_AC_003_1() {
-        ImportResultResponse result = service.confirm(PM, PREVIEW);
 
         ImportBatch b = savedBatch();
         assertThat(b.getStatus()).isEqualTo(ImportBatchStatus.COMPLETED);
@@ -218,6 +214,37 @@ class JiraFinishTest {
         assertThat(result.message()).isEqualTo(new MessageRef("MSG32", Map.of("created", 3, "skipped", 0L)));
         assertThat(result.notice()).isNull();
         verify(previews).deleteById(PREVIEW);
+        assertThat(transactions).containsExactly("commit");
+    }
+
+    @Test
+    void setsProjectScopeForRestrictedJiraIssueAndDepartmentOtherwise_AC_011_2() {
+        ImportPreviewRow restricted = ImportPreviewRow.jiraIssue(
+                PREVIEW,
+                1,
+                new ImportPreviewRow.Values(
+                        "KAN-1", "Restricted", null, null, null, null, "Cause", "Steps", null, null),
+                "https://example.atlassian.net/browse/KAN-1",
+                List.of(),
+                true);
+        restricted.fillSolution(null, "Cause", "Steps", null, null);
+        ImportPreviewRow open = ImportPreviewRow.jiraIssue(
+                PREVIEW,
+                2,
+                new ImportPreviewRow.Values("KAN-2", "Open", null, null, null, null, "Cause", "Steps", null, null),
+                "https://example.atlassian.net/browse/KAN-2",
+                List.of(),
+                false);
+        open.fillSolution(null, "Cause", "Steps", null, null);
+        when(rows.findByIdPreviewIdAndStatus(PREVIEW, PreviewRowStatus.VALID)).thenReturn(List.of(restricted, open));
+
+        service.confirm(PM, PREVIEW);
+
+        assertThat(savedTickets())
+                .extracting(Ticket::getTicketId, Ticket::getSolutionScope)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple("KAN-1", SolutionScope.PROJECT),
+                        org.assertj.core.groups.Tuple.tuple("KAN-2", SolutionScope.DEPARTMENT));
     }
 
     @Test
@@ -248,18 +275,36 @@ class JiraFinishTest {
         assertThat(writer).endsWith("😀");
     }
 
-    @Test
-    void aFailedBatchNamesTheRealReasonWhenItIsNotATakenTicketId_AC_003_7_BUG_190() {
-        when(tickets.saveAll(anyCollection()))
-                .thenThrow(new DataIntegrityViolationException(
-                        "value too long", new SQLException("value too long for type character varying(100)", "22001")));
+    static Stream<Arguments> saveFailures() {
+        return Stream.of(
+                Arguments.of(
+                        new DataIntegrityViolationException(
+                                "value too long",
+                                new SQLException("value too long for type character varying(100)", "22001")),
+                        "DataIntegrityViolationException: MSG33",
+                        // an integrity error is tried once more without the taken keys
+                        List.of("rollback", "rollback")),
+                Arguments.of(
+                        new QueryTimeoutException("statement timeout"),
+                        "QueryTimeoutException: MSG33",
+                        List.of("rollback")));
+    }
+
+    @ParameterizedTest
+    @MethodSource("saveFailures")
+    void aFailedBatchNamesTheRealReasonWhenItIsNotATakenTicketId_AC_003_7_BUG_190(
+            RuntimeException failure, String recorded, List<String> rollbacks) {
+        when(tickets.saveAll(anyCollection())).thenThrow(failure);
 
         MessageCodeException e = catchThrowableOfType(() -> service.confirm(PM, PREVIEW), MessageCodeException.class);
 
+        assertThat(e.getStatus()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
         assertThat(e.getCode()).isEqualTo("MSG33");
+        assertThat(transactions).isEqualTo(rollbacks);
         ArgumentCaptor<String> error = ArgumentCaptor.forClass(String.class);
         verify(recorder).recordFailed(any(ImportPreview.class), any(), error.capture());
-        assertThat(error.getValue()).isEqualTo("DataIntegrityViolationException: MSG33");
+        assertThat(error.getValue()).isEqualTo(recorded);
+        verify(previews, never()).deleteById(any());
     }
 
     @Test
@@ -297,84 +342,53 @@ class JiraFinishTest {
         verify(events, never()).publishEvent(any(Object.class));
     }
 
-    @Test
-    void inactiveProjectIsRejectedWithMsg40AndKeepsThePreview_AC_003_4() {
-        when(projects.isActive(PROJECT)).thenReturn(false);
-        when(projects.managesActive(PM, PROJECT)).thenReturn(false);
+    @ParameterizedTest
+    @CsvSource({"false, false, CONFLICT, MSG40", "true, false, FORBIDDEN, MSG08"})
+    void finishIsRejectedForAnInactiveProjectOrALostManager_AC_003_4_AC_003_5(
+            boolean active, boolean managed, HttpStatus status, String code) {
+        when(projects.isActive(PROJECT)).thenReturn(active);
+        when(projects.managesActive(PM, PROJECT)).thenReturn(managed);
 
         MessageCodeException e = catchThrowableOfType(() -> service.confirm(PM, PREVIEW), MessageCodeException.class);
 
-        assertThat(e.getStatus()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(e.getCode()).isEqualTo("MSG40");
+        assertThat(e.getStatus()).isEqualTo(status);
+        assertThat(e.getCode()).isEqualTo(code);
         verify(tickets, never()).saveAll(anyCollection());
         verify(batches, never()).save(any());
         verify(recorder, never()).recordFailed(any(), any(), anyString());
         verify(previews, never()).deleteById(any());
     }
 
-    @Test
-    void callerWhoNoLongerManagesTheProjectGets403_AC_003_5() {
-        when(projects.managesActive(PM, PROJECT)).thenReturn(false);
-
-        MessageCodeException e = catchThrowableOfType(() -> service.confirm(PM, PREVIEW), MessageCodeException.class);
-
-        assertThat(e.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(e.getCode()).isEqualTo("MSG08");
-        verify(batches, never()).save(any());
-        verify(recorder, never()).recordFailed(any(), any(), anyString());
-    }
-
-    @Test
-    void anIssueThatStillNeedsASolutionBlocksFinish_AC_003_6() {
-        when(rows.countByIdPreviewIdAndStatus(PREVIEW, PreviewRowStatus.NEEDS_SOLUTION))
-                .thenReturn(2L);
-
-        MessageCodeException e = catchThrowableOfType(() -> service.confirm(PM, PREVIEW), MessageCodeException.class);
-
-        assertThat(e.getStatus()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(e.getCode()).isEqualTo("MSG_NEW_4");
-        assertThat(e.getParams()).isEqualTo(Map.of("count", 2L));
-        verify(tickets, never()).saveAll(anyCollection());
-        verify(batches, never()).save(any());
-        verify(recorder, never()).recordFailed(any(), any(), anyString());
-    }
-
-    @Test
-    void aPreviewWithoutAValidIssueGivesMsgNew4_AC_003_6() {
-        when(rows.findByIdPreviewIdAndStatus(PREVIEW, PreviewRowStatus.VALID)).thenReturn(List.of());
-
-        MessageCodeException e = catchThrowableOfType(() -> service.confirm(PM, PREVIEW), MessageCodeException.class);
-
-        assertThat(e.getCode()).isEqualTo("MSG_NEW_4");
-        verify(batches, never()).save(any());
-    }
-
-    @Test
-    void isCheckedAgainUnderTheLock_AC_003_6() {
+    static Stream<Arguments> previewsNotReady() {
+        Consumer<JiraFinishTest> needsSolution =
+                t -> when(t.rows.countByIdPreviewIdAndStatus(PREVIEW, PreviewRowStatus.NEEDS_SOLUTION))
+                        .thenReturn(2L);
+        Consumer<JiraFinishTest> noValidRow =
+                t -> when(t.rows.findByIdPreviewIdAndStatus(PREVIEW, PreviewRowStatus.VALID))
+                        .thenReturn(List.of());
         // a remove-rows that finished while this Finish waited for the lock leaves no Valid row
-        when(rows.findByIdPreviewIdAndStatus(PREVIEW, PreviewRowStatus.VALID))
-                .thenReturn(List.of(issue(1, "KAN-1", "Login fails", null)))
-                .thenReturn(List.of());
-
-        MessageCodeException e = catchThrowableOfType(() -> service.confirm(PM, PREVIEW), MessageCodeException.class);
-
-        assertThat(e.getCode()).isEqualTo("MSG_NEW_4");
-        verify(recorder, never()).recordFailed(any(), any(), anyString());
+        Consumer<JiraFinishTest> emptiedUnderTheLock =
+                t -> when(t.rows.findByIdPreviewIdAndStatus(PREVIEW, PreviewRowStatus.VALID))
+                        .thenReturn(List.of(issue(1, "KAN-1", "Login fails", null)))
+                        .thenReturn(List.of());
+        return Stream.of(
+                Arguments.of(needsSolution, 2L), Arguments.of(noValidRow, 0L), Arguments.of(emptiedUnderTheLock, 0L));
     }
 
-    @Test
-    void savingFailureImportsNothingAndRecordsAFailedJiraBatch_AC_003_7() {
-        when(tickets.saveAll(anyCollection())).thenThrow(new QueryTimeoutException("statement timeout"));
+    @ParameterizedTest
+    @MethodSource("previewsNotReady")
+    void aPreviewWithAnIssueWithoutASolutionOrNoValidOneGivesMsgNew4_AC_003_6(
+            Consumer<JiraFinishTest> arrange, long count) {
+        arrange.accept(this);
 
         MessageCodeException e = catchThrowableOfType(() -> service.confirm(PM, PREVIEW), MessageCodeException.class);
 
-        assertThat(e.getStatus()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
-        assertThat(e.getCode()).isEqualTo("MSG33");
-        assertThat(transactions).containsExactly("rollback");
-        ArgumentCaptor<String> error = ArgumentCaptor.forClass(String.class);
-        verify(recorder).recordFailed(any(ImportPreview.class), any(), error.capture());
-        assertThat(error.getValue()).isEqualTo("QueryTimeoutException: MSG33");
-        verify(previews, never()).deleteById(any());
+        assertThat(e.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(e.getCode()).isEqualTo("MSG_NEW_4");
+        assertThat(e.getParams()).isEqualTo(Map.of("count", count));
+        verify(tickets, never()).saveAll(anyCollection());
+        verify(batches, never()).save(any());
+        verify(recorder, never()).recordFailed(any(), any(), anyString());
     }
 
     @Test

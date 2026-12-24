@@ -17,10 +17,12 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mapstruct.factory.Mappers;
 import org.mockito.ArgumentCaptor;
 import vn.tsolve.common.exception.MessageCodeException;
@@ -36,29 +38,29 @@ class OperatorAuditServiceImplTest {
     private static final Instant NOW = Instant.parse("2026-12-15T03:00:00Z");
 
     private final OperatorAuditEntryRepository repository = mock(OperatorAuditEntryRepository.class);
-    private final OperatorAuditServiceImpl service = new OperatorAuditServiceImpl(
-            repository, Mappers.getMapper(OperatorAuditMapper.class), Clock.fixed(NOW, ZoneOffset.UTC));
+    private final OperatorAuditMapper mapper = Mappers.getMapper(OperatorAuditMapper.class);
+    private final OperatorAuditServiceImpl service =
+            new OperatorAuditServiceImpl(repository, mapper, Clock.fixed(NOW, ZoneOffset.UTC));
 
-    @ParameterizedTest
-    @ValueSource(ints = {51, 0})
-    void answers400OnTheSizeAndListsNothing_AC_010_7(int size) {
-        assertThatThrownBy(() -> service.list(null, null, null, null, null, null, 0, size))
-                .isInstanceOfSatisfying(MessageCodeException.class, e -> {
-                    assertThat(e.getStatus().value()).isEqualTo(400);
-                    assertThat(e.getField()).isEqualTo("size");
-                });
-        verifyNoInteractions(repository);
+    static Stream<Arguments> invalidListParameters() {
+        UUID id = UUID.randomUUID();
+        return Stream.of(
+                Arguments.of(null, null, null, null, 0, 51, OperatorAuditServiceImpl.MSG_BAD_PARAMETER, "size"),
+                Arguments.of(null, null, null, null, 0, 0, OperatorAuditServiceImpl.MSG_BAD_PARAMETER, "size"),
+                Arguments.of(null, null, null, null, -1, 50, OperatorAuditServiceImpl.MSG_BAD_PARAMETER, "page"),
+                Arguments.of(null, null, NOW, NOW.minusSeconds(1), 0, 50, OperatorAuditServiceImpl.MSG_BAD_RANGE, "to"),
+                Arguments.of(id, id, null, null, 0, 50, OperatorAuditServiceImpl.MSG_BAD_PARAMETER, "signupId"));
     }
 
-    @Test
-    void answers400OnTheRangeEndingBeforeItStarts_AC_010_7() {
-        Instant from = NOW;
-        Instant to = NOW.minusSeconds(1);
-
-        assertThatThrownBy(() -> service.list(null, null, null, null, from, to, 0, 50))
+    @ParameterizedTest
+    @MethodSource("invalidListParameters")
+    void answers400OnInvalidListParametersAndListsNothing_AC_010_7(
+            UUID workspaceId, UUID signupId, Instant from, Instant to, int page, int size, String code, String field) {
+        assertThatThrownBy(() -> service.list(null, null, workspaceId, signupId, from, to, page, size))
                 .isInstanceOfSatisfying(MessageCodeException.class, e -> {
-                    assertThat(e.getCode()).isEqualTo(OperatorAuditServiceImpl.MSG_BAD_RANGE);
-                    assertThat(e.getField()).isEqualTo("to");
+                    assertThat(e.getStatus().value()).isEqualTo(400);
+                    assertThat(e.getCode()).isEqualTo(code);
+                    assertThat(e.getField()).isEqualTo(field);
                 });
         verifyNoInteractions(repository);
     }
@@ -105,6 +107,35 @@ class OperatorAuditServiceImplTest {
     }
 
     @Test
+    void filtersByOpenEndedFromAndMapsNullTargetType_AC_010_4() {
+        var entry = new OperatorAuditEntry(
+                UUID.randomUUID(),
+                NOW,
+                "ops-script:deploy",
+                "restore",
+                null,
+                null,
+                null,
+                "gone",
+                null,
+                null,
+                null,
+                null,
+                "DONE",
+                null);
+        when(repository.count(any())).thenReturn(1L);
+        when(repository.find(any(), eq(0L), eq(50))).thenReturn(List.of(entry));
+
+        var page = service.list(null, null, null, null, NOW.minusSeconds(60), null, 0, 50);
+
+        verify(repository).count(new OperatorAuditQuery(null, null, null, null, NOW.minusSeconds(60), null));
+        assertThat(page.getContent()).singleElement().satisfies(row -> {
+            assertThat(row.targetType()).isNull();
+            assertThat(row.siteName()).isEqualTo("gone");
+        });
+    }
+
+    @Test
     void recordsAConsoleActionWithTheTimeOfTheCall_AC_010_1() {
         UUID workspaceId = UUID.randomUUID();
         service.record(new OperatorAuditRecord(
@@ -126,19 +157,6 @@ class OperatorAuditServiceImplTest {
         assertThat(stored.getValue().at()).isEqualTo(NOW);
         assertThat(stored.getValue().actor()).isEqualTo("operator@tsolve.io.vn");
         assertThat(stored.getValue().targetId()).isEqualTo(workspaceId);
-    }
-
-    @Test
-    void answers400OnANegativePageOrOnBothWorkspaceAndSignup_AC_010_7() {
-        UUID id = UUID.randomUUID();
-
-        assertThatThrownBy(() -> service.list(null, null, null, null, null, null, -1, 50))
-                .isInstanceOfSatisfying(MessageCodeException.class, e -> assertThat(e.getField())
-                        .isEqualTo("page"));
-        assertThatThrownBy(() -> service.list(null, null, id, id, null, null, 0, 50))
-                .isInstanceOfSatisfying(MessageCodeException.class, e -> assertThat(e.getField())
-                        .isEqualTo("signupId"));
-        verifyNoInteractions(repository);
     }
 
     @Test

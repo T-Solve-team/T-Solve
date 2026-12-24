@@ -21,9 +21,10 @@ x-backend-env: &backend-env
     - ${TSOLVE_ENV_FILE:-/srv/tsolve/staging/.env}
 
 # The env file also holds secrets the backend never uses (the Postgres superuser, the Keycloak database, the Google
-# client, the provisioner client, Grafana, Garage and the Postgres monitoring role). `environment:` wins over
-# `env_file:`, so blank them here. Blank KEYCLOAK_ADMIN_CLIENT_SECRET / GOOGLE_* keep Keycloak provisioning off in the
-# long-running processes; only the one-off `ops` service gets them, to set up a company's sign-in.
+# client, the provisioner client, Grafana, Garage, backups and the Postgres monitoring role). `environment:` wins over
+# `env_file:`, so blank them here. Blank KEYCLOAK_ADMIN_CLIENT_SECRET / GOOGLE_* keep Keycloak provisioning off in
+# `backend` and `worker`; only the `console` service and the one-off `ops` service get them, to set up a company's
+# sign-in.
 x-no-unrelated-secrets-ops: &no-unrelated-secrets-ops
   POSTGRES_PASSWORD: ""
   KEYCLOAK_DB_PASSWORD: ""
@@ -33,6 +34,9 @@ x-no-unrelated-secrets-ops: &no-unrelated-secrets-ops
   GARAGE_RPC_SECRET: ""
   GARAGE_ADMIN_TOKEN: ""
   GARAGE_METRICS_TOKEN: ""
+  RESTIC_PASSWORD: ""
+  BACKUP_R2_ACCESS_KEY: ""
+  BACKUP_R2_SECRET_KEY: ""
   PG_MONITOR_USER: ""
   PG_MONITOR_PASSWORD: ""
 
@@ -100,7 +104,8 @@ services:
       - -c
       - maintenance_work_mem=128MB
       - -c
-      # Budget (platform edge #15): 25 Workspace pools of 5 in two processes, the Registry, Jobs, Keycloak and migrations
+      # Budget (platform edge #15): 20 Workspace pools (5 in backend and worker, 2 in console), the Registry, Jobs,
+      # Keycloak and migrations
       - max_connections=300
     environment:
       POSTGRES_USER: postgres
@@ -380,6 +385,48 @@ services:
       start_period: 60s
     logging: *logging
 
+  # The Platform Console: the backend image with the console profile. Caddy sends /api/* on admin. here. It creates,
+  # suspends and reactivates Workspaces, so it gets the Keycloak provisioning and Google credentials.
+  console:
+    image: tsolve-backend:staging
+    restart: unless-stopped
+    mem_limit: ${CONSOLE_MEM_LIMIT:-1g}
+    <<: *backend-env
+    environment:
+      SPRING_PROFILES_ACTIVE: console
+      <<: *no-unrelated-secrets-ops
+      # Caddy answers 404 to /admin on login.<domain>, so the Admin API is called on the stack network
+      KEYCLOAK_ADMIN_BASE_URL: http://keycloak:8080
+      REGISTRY_DB_URL: ${REGISTRY_DB_URL:?set REGISTRY_DB_URL in the env file}
+      CATALOG_SECRET_KEY: ${CATALOG_SECRET_KEY:?set CATALOG_SECRET_KEY in the env file}
+      # The Console's link to Grafana's "Tenant load" dashboard; {siteName} is replaced by the backend.
+      GRAFANA_TENANT_DASHBOARD_URL: "${GRAFANA_TENANT_DASHBOARD_URL:-https://grafana.${TSOLVE_DOMAIN}/d/tenant-load?var-workspace={siteName}}"
+      DB_HOST: db
+      DB_PORT: "5432"
+      TENANT_DB_HOST: db
+      TENANT_DB_PORT: "5432"
+      # Small pools: a third process shares max_connections (platform edge #15)
+      TENANT_DB_POOL_MAX: "2"
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      SERVER_PORT: "8080"
+      JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=65"
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+      garage-init:
+        condition: service_completed_successfully
+      backend:
+        condition: service_healthy
+    networks: [tsolve]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:8080/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 60s
+    logging: *logging
+
   # One-off Workspace operations (create, suspend, reactivate): run through infra/ops/workspace.sh, never by `up` or CD.
   # It uses the image CD built for the backend.
   ops:
@@ -442,6 +489,7 @@ services:
   # SSH tunnel to the GPU server: gpu.internal:11434 is its Ollama, gpu.internal:5001 its docling-serve (KAN-376).
   # Both listen only on the GPU server's loopback and have no auth, so this tunnel is the only way in. No port is
   # published here: only the tsolve network reaches it. The key and known_hosts come from GPU_TUNNEL_DIR (README §5).
+  # On the GPU server Ollama listens on 11435, not its default 11434.
   gpu-tunnel:
     image: alpine:3.22
     profiles: ["gpu"]
@@ -468,7 +516,7 @@ services:
         apk add --no-cache openssh-client >/dev/null
         exec ssh -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 \
           -o StrictHostKeyChecking=yes -p "$$GPU_SSH_PORT" \
-          -L 0.0.0.0:11434:127.0.0.1:11434 -L 0.0.0.0:5001:127.0.0.1:5001 "$$GPU_SSH_USER@$$GPU_SSH_HOST"
+          -L 0.0.0.0:11434:127.0.0.1:11435 -L 0.0.0.0:5001:127.0.0.1:5001 "$$GPU_SSH_USER@$$GPU_SSH_HOST"
     networks:
       tsolve:
         aliases: [gpu.internal]

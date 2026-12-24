@@ -13,9 +13,15 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
@@ -24,7 +30,10 @@ import org.springframework.http.MediaType;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultMatcher;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import vn.tsolve.ai.exception.AiRewriteUnavailableException;
+import vn.tsolve.chatbot.answer.dto.AskLogEntry;
 import vn.tsolve.common.security.JiraAppAuthentication;
 import vn.tsolve.common.security.JiraAppPrincipal;
 import vn.tsolve.common.security.JiraAppSecurityConfig;
@@ -32,19 +41,22 @@ import vn.tsolve.common.security.Roles;
 import vn.tsolve.common.security.SecurityConfig;
 import vn.tsolve.jiraapp.dto.IssuePanelResponse;
 import vn.tsolve.jiraapp.dto.JiraAppJobStatus;
+import vn.tsolve.jiraapp.dto.SolutionFormRequest;
+import vn.tsolve.jiraapp.dto.SolutionFormResponse;
 import vn.tsolve.jiraapp.dto.SolutionRewriteJob;
 import vn.tsolve.jiraapp.dto.SolutionRewriteJobResult;
 import vn.tsolve.jiraapp.dto.SubmitSolutionRequest;
 import vn.tsolve.jiraapp.dto.SubmittedTicketResponse;
 import vn.tsolve.jiraapp.exception.JiraIssueAccessDeniedException;
 import vn.tsolve.jiraapp.exception.SolutionRewriteJobNotFoundException;
+import vn.tsolve.jiraapp.service.JiraAppAskLogService;
 import vn.tsolve.jiraapp.service.JiraAppSolutionService;
 import vn.tsolve.ticket.dto.SolutionSections;
 import vn.tsolve.ticket.entity.TicketStatus;
 import vn.tsolve.ticket.exception.SolutionSectionRequiredException;
 import vn.tsolve.ticket.exception.TicketAlreadyExistsException;
 
-@WebMvcTest({JiraAppSolutionController.class, JiraAppPanelController.class})
+@WebMvcTest({JiraAppSolutionController.class, JiraAppPanelController.class, JiraAppAskLogController.class})
 @Import({JiraAppSecurityConfig.class, SecurityConfig.class})
 class JiraAppSolutionControllerTest {
 
@@ -61,82 +73,95 @@ class JiraAppSolutionControllerTest {
     private JiraAppSolutionService solutions;
 
     @MockBean
+    private JiraAppAskLogService askLogs;
+
+    @MockBean
     private JwtDecoder fitJwtDecoder;
 
     @Test
-    void passesTheResubmitFlagOfFinishToTheService_AC_012_4() throws Exception {
-        when(solutions.submit(eq(CALLER), eq("ITSUP-12"), any()))
-                .thenReturn(new SubmittedTicketResponse(TICKET, "ITSUP-12", TicketStatus.PENDING_REVIEW));
+    void opensTheSolutionFormWithTheIssueTextOfTheRequest_AC_002_1() throws Exception {
+        var sections = new SolutionSections("Drops", "Old", "Update", "", "Laptops");
+        when(solutions.openForm(eq(CALLER), eq("ITSUP-12"), any()))
+                .thenReturn(new SolutionFormResponse(true, SolutionFormResponse.Origin.ISSUE, sections, null));
 
-        mvc.perform(post("/api/v1/jira-app/issues/ITSUP-12/solution")
+        mvc.perform(post("/api/v1/jira-app/issues/ITSUP-12/solution-form")
                         .with(authentication(fit()))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"summary\":\"VPN drops\",\"sections\":" + SECTIONS + ",\"resubmit\":true}"))
-                .andExpect(status().isCreated());
-        verify(solutions)
-                .submit(
-                        CALLER,
-                        "ITSUP-12",
-                        new SubmitSolutionRequest(
-                                "VPN drops", new SolutionSections("Drops", "Old", "Update", "", "Laptops"), true));
+                        .content("{\"summary\":\"VPN drops\",\"description\":\"It drops\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.mayOpen").value(true))
+                .andExpect(jsonPath("$.origin").value("ISSUE"))
+                .andExpect(jsonPath("$.sections.symptoms").value("Drops"));
+        verify(solutions).openForm(CALLER, "ITSUP-12", new SolutionFormRequest("VPN drops", "It drops"));
     }
 
     @Test
-    void createsTheTicketAndAnswers201_AC_004_1() throws Exception {
+    void linksTheConversationToTheIssuesAndAnswers204_AC_010_20() throws Exception {
+        UUID conversation = UUID.fromString("80000000-0000-0000-0000-000000000001");
+
+        mvc.perform(post("/api/v1/jira-app/questions/conversations/" + conversation + "/issues")
+                        .with(authentication(fit()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"issueIds\":[\"12002\",\"12003\"]}"))
+                .andExpect(status().isNoContent());
+        verify(askLogs).linkIssues(CALLER, conversation, List.of("12002", "12003"));
+    }
+
+    @Test
+    void returnsTheAskLogOfTheIssue_AC_015_16() throws Exception {
+        when(askLogs.logOf(CALLER, "ITSUP-12"))
+                .thenReturn(List.of(new AskLogEntry(
+                        "How do I fix VPN?",
+                        Instant.parse("2026-05-01T03:00:00Z"),
+                        "ANSWERED",
+                        "Restart it",
+                        List.of())));
+
+        mvc.perform(get("/api/v1/jira-app/issues/ITSUP-12/ask-log").with(authentication(fit())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].question").value("How do I fix VPN?"))
+                .andExpect(jsonPath("$[0].outcome").value("ANSWERED"))
+                .andExpect(jsonPath("$[0].answerText").value("Restart it"));
+    }
+
+    static Stream<Arguments> finishes() {
+        SolutionSections sections = new SolutionSections("Drops", "Old", "Update", "", "Laptops");
+        return Stream.of(
+                Arguments.of("", new SubmitSolutionRequest("VPN drops", sections)),
+                Arguments.of(",\"resubmit\":true", new SubmitSolutionRequest("VPN drops", sections, true)));
+    }
+
+    @ParameterizedTest
+    @MethodSource("finishes")
+    void createsTheTicketAndAnswers201PassingTheResubmitFlag_AC_004_1_AC_012_4(
+            String flag, SubmitSolutionRequest expected) throws Exception {
         when(solutions.submit(eq(CALLER), eq("ITSUP-12"), any()))
                 .thenReturn(new SubmittedTicketResponse(TICKET, "ITSUP-12", TicketStatus.PENDING_REVIEW));
 
-        mvc.perform(post("/api/v1/jira-app/issues/ITSUP-12/solution")
-                        .with(authentication(fit()))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"summary\":\"VPN drops\",\"sections\":" + SECTIONS + "}"))
+        mvc.perform(finish("{\"summary\":\"VPN drops\",\"sections\":" + SECTIONS + flag + "}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.ticketId").value("ITSUP-12"))
                 .andExpect(jsonPath("$.status").value("PENDING_REVIEW"));
-        verify(solutions)
-                .submit(
-                        CALLER,
-                        "ITSUP-12",
-                        new SubmitSolutionRequest(
-                                "VPN drops", new SolutionSections("Drops", "Old", "Update", "", "Laptops")));
+        verify(solutions).submit(CALLER, "ITSUP-12", expected);
     }
 
-    @Test
-    void answersMsg01ForAnEmptyRequiredSection_AC_002_5() throws Exception {
-        when(solutions.submit(eq(CALLER), eq("ITSUP-12"), any()))
-                .thenThrow(new SolutionSectionRequiredException("Root cause", "rootCause"));
-
-        mvc.perform(post("/api/v1/jira-app/issues/ITSUP-12/solution")
-                        .with(authentication(fit()))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"summary\":\"VPN drops\",\"sections\":" + SECTIONS + "}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("MSG01"));
+    static Stream<Arguments> refusedSubmissions() {
+        return Stream.of(
+                Arguments.of(new SolutionSectionRequiredException("Root cause", "rootCause"), 400, "MSG01"),
+                Arguments.of(new TicketAlreadyExistsException("ITSUP-12"), 409, "MSG31"),
+                Arguments.of(new JiraIssueAccessDeniedException(), 403, "MSG08"));
     }
 
-    @Test
-    void answers409WhenTheIssueAlreadyHasATicket_AC_004_3() throws Exception {
-        when(solutions.submit(eq(CALLER), eq("ITSUP-12"), any()))
-                .thenThrow(new TicketAlreadyExistsException("ITSUP-12"));
+    @ParameterizedTest
+    @MethodSource("refusedSubmissions")
+    void answersTheMessageCodeWhenFinishIsRefused_AC_001_2_AC_002_5_AC_004_3(
+            RuntimeException refusal, int httpStatus, String code) throws Exception {
+        when(solutions.submit(eq(CALLER), eq("ITSUP-12"), any())).thenThrow(refusal);
 
-        mvc.perform(post("/api/v1/jira-app/issues/ITSUP-12/solution")
-                        .with(authentication(fit()))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"summary\":\"VPN drops\",\"sections\":" + SECTIONS + "}"))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("MSG31"));
-    }
-
-    @Test
-    void answers403Msg08ForANonMember_AC_001_2() throws Exception {
-        when(solutions.submit(eq(CALLER), eq("ITSUP-12"), any())).thenThrow(new JiraIssueAccessDeniedException());
-
-        mvc.perform(post("/api/v1/jira-app/issues/ITSUP-12/solution")
-                        .with(authentication(fit()))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"summary\":\"VPN drops\",\"sections\":" + SECTIONS + "}"))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("MSG08"));
+        mvc.perform(finish("{\"summary\":\"VPN drops\",\"sections\":" + SECTIONS + "}"))
+                .andExpect(status().is(httpStatus))
+                .andExpect(jsonPath("$.code").value(code));
     }
 
     @Test
@@ -149,9 +174,20 @@ class JiraAppSolutionControllerTest {
         verifyNoInteractions(solutions);
     }
 
-    @Test
-    void refusesACallWithoutFit() throws Exception {
-        mvc.perform(get("/api/v1/jira-app/issues/ITSUP-12/panel")).andExpect(status().isUnauthorized());
+    static Stream<Arguments> unauthorisedCalls() {
+        return Stream.of(
+                Arguments.of(get("/api/v1/jira-app/issues/ITSUP-12/panel"), 401),
+                Arguments.of(
+                        get("/api/v1/jira-app/solution-rewrites/" + TICKET)
+                                .with(user("resolver").roles(Roles.TICKET_RESOLVER)),
+                        403));
+    }
+
+    @ParameterizedTest
+    @MethodSource("unauthorisedCalls")
+    void refusesACallWithoutFitOrTheJiraAppRole_AC_007_6(MockHttpServletRequestBuilder call, int httpStatus)
+            throws Exception {
+        mvc.perform(call).andExpect(status().is(httpStatus));
         verifyNoInteractions(solutions);
     }
 
@@ -176,61 +212,56 @@ class JiraAppSolutionControllerTest {
                 .andExpect(jsonPath("$.jobId").value(TICKET.toString()));
     }
 
-    @Test
-    void answersMsg68WhenTheRewriteFails_AC_007_4() throws Exception {
-        when(solutions.startRewrite(eq(CALLER), any())).thenThrow(new AiRewriteUnavailableException());
+    static Stream<Arguments> rewriteFailures() {
+        Function<JiraAppSolutionService, Object> start = service -> service.startRewrite(eq(CALLER), any());
+        Function<JiraAppSolutionService, Object> poll = service -> service.rewriteResult(CALLER, TICKET);
+        MockHttpServletRequestBuilder started = post("/api/v1/jira-app/solution-rewrites")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(SECTIONS);
+        MockHttpServletRequestBuilder polled = get("/api/v1/jira-app/solution-rewrites/" + TICKET);
+        return Stream.of(
+                Arguments.of(start, new AiRewriteUnavailableException(), started, 503),
+                Arguments.of(poll, new SolutionRewriteJobNotFoundException(), polled, 404),
+                Arguments.of(poll, new AiRewriteUnavailableException(), polled, 503));
+    }
 
-        mvc.perform(post("/api/v1/jira-app/solution-rewrites")
-                        .with(authentication(fit()))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(SECTIONS))
-                .andExpect(status().isServiceUnavailable())
+    @ParameterizedTest
+    @MethodSource("rewriteFailures")
+    void answersMsg68ForAFailedUnknownOrUnreadableRewrite_AC_007_4_AC_007_6_AC_007_8(
+            Function<JiraAppSolutionService, Object> call,
+            RuntimeException failure,
+            MockHttpServletRequestBuilder request,
+            int httpStatus)
+            throws Exception {
+        when(call.apply(solutions)).thenThrow(failure);
+
+        mvc.perform(request.with(authentication(fit())))
+                .andExpect(status().is(httpStatus))
                 .andExpect(jsonPath("$.code").value("MSG68"));
     }
 
-    @Test
-    void returnsDoneRewriteSections_AC_007_5() throws Exception {
-        when(solutions.rewriteResult(CALLER, TICKET))
-                .thenReturn(new SolutionRewriteJobResult(
-                        JiraAppJobStatus.DONE, new SolutionSections("Drops.", "Old.", "Update.", "", "Laptops.")));
+    static Stream<Arguments> rewriteResults() {
+        ResultMatcher noSections = jsonPath("$.sections").doesNotExist();
+        return Stream.of(
+                Arguments.of(
+                        new SolutionRewriteJobResult(
+                                JiraAppJobStatus.DONE,
+                                new SolutionSections("Drops.", "Old.", "Update.", "", "Laptops.")),
+                        jsonPath("$.sections.symptoms").value("Drops.")),
+                Arguments.of(new SolutionRewriteJobResult(JiraAppJobStatus.PENDING, null), noSections),
+                Arguments.of(new SolutionRewriteJobResult(JiraAppJobStatus.FAILED, null), noSections));
+    }
+
+    @ParameterizedTest
+    @MethodSource("rewriteResults")
+    void returnsTheSectionsOnlyForADoneRewrite_AC_007_5(SolutionRewriteJobResult result, ResultMatcher sections)
+            throws Exception {
+        when(solutions.rewriteResult(CALLER, TICKET)).thenReturn(result);
+
         mvc.perform(get("/api/v1/jira-app/solution-rewrites/" + TICKET).with(authentication(fit())))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("DONE"))
-                .andExpect(jsonPath("$.sections.symptoms").value("Drops."));
-    }
-
-    @Test
-    void omitsSectionsForPendingAndFailed_AC_007_5() throws Exception {
-        for (var state : List.of(JiraAppJobStatus.PENDING, JiraAppJobStatus.FAILED)) {
-            when(solutions.rewriteResult(CALLER, TICKET)).thenReturn(new SolutionRewriteJobResult(state, null));
-            mvc.perform(get("/api/v1/jira-app/solution-rewrites/" + TICKET).with(authentication(fit())))
-                    .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.status").value(state.name()))
-                    .andExpect(jsonPath("$.sections").doesNotExist());
-        }
-    }
-
-    @Test
-    void hidesUnknownRewriteWithMsg68_AC_007_6() throws Exception {
-        when(solutions.rewriteResult(CALLER, TICKET)).thenThrow(new SolutionRewriteJobNotFoundException());
-        mvc.perform(get("/api/v1/jira-app/solution-rewrites/" + TICKET).with(authentication(fit())))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").value("MSG68"));
-    }
-
-    @Test
-    void mapsRewriteStoreUnavailableToMsg68_AC_007_8() throws Exception {
-        when(solutions.rewriteResult(CALLER, TICKET)).thenThrow(new AiRewriteUnavailableException());
-        mvc.perform(get("/api/v1/jira-app/solution-rewrites/" + TICKET).with(authentication(fit())))
-                .andExpect(status().isServiceUnavailable())
-                .andExpect(jsonPath("$.code").value("MSG68"));
-    }
-
-    @Test
-    void rejectsRewritePollWithoutJiraAppRole_AC_007_6() throws Exception {
-        mvc.perform(get("/api/v1/jira-app/solution-rewrites/" + TICKET)
-                        .with(user("resolver").roles(Roles.TICKET_RESOLVER)))
-                .andExpect(status().isForbidden());
+                .andExpect(jsonPath("$.status").value(result.status().name()))
+                .andExpect(sections);
     }
 
     @Test
@@ -245,7 +276,37 @@ class JiraAppSolutionControllerTest {
                 .andExpect(jsonPath("$.canSearch").doesNotExist());
     }
 
+    private static MockHttpServletRequestBuilder finish(String body) {
+        return post("/api/v1/jira-app/issues/ITSUP-12/solution")
+                .with(authentication(fit()))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body);
+    }
+
     private static JiraAppAuthentication fit() {
         return new JiraAppAuthentication(CALLER, List.of(new SimpleGrantedAuthority("ROLE_" + Roles.JIRA_APP)));
+    }
+
+    @Test
+    void decidesADuplicateAndRefusesAnyOtherDecision_AC_015_22_AC_015_23() throws Exception {
+        String url = "/api/v1/jira-app/issues/ITSUP-12/duplicate";
+        for (String decision : java.util.List.of("CONFIRM", "DISMISS")) {
+            mvc.perform(post(url)
+                            .with(authentication(fit()))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"decision\":\"" + decision + "\"}"))
+                    .andExpect(status().isNoContent());
+            org.mockito.Mockito.verify(solutions).decideDuplicate(CALLER, "ITSUP-12", decision);
+        }
+        for (String body : java.util.List.of("{}", "{\"decision\":\"LINK\"}")) {
+            mvc.perform(post(url)
+                            .with(authentication(fit()))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body))
+                    .andExpect(status().isBadRequest());
+        }
+        mvc.perform(post(url).contentType(MediaType.APPLICATION_JSON).content("{\"decision\":\"CONFIRM\"}"))
+                .andExpect(status().isUnauthorized());
+        org.mockito.Mockito.verifyNoMoreInteractions(solutions);
     }
 }

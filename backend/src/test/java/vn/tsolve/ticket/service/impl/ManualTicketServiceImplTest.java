@@ -22,6 +22,8 @@ import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.context.ApplicationEventPublisher;
@@ -189,7 +191,7 @@ class ManualTicketServiceImplTest {
     }
 
     @Test
-    void AC_006_1_savesPublishedTicketWithApproveDecisionAndBatch() {
+    void AC_006_1_AC_006_2_savesPublishedTicketDecisionBatchEventAndAudit() {
         ImportResultResponse result = service.create(PM, valid());
 
         ArgumentCaptor<Ticket> ticket = ArgumentCaptor.forClass(Ticket.class);
@@ -225,6 +227,7 @@ class ManualTicketServiceImplTest {
         assertThat(decision.getValue())
                 .extracting("ticketId", "reviewer", "decision")
                 .containsExactly(TICKET, PM.getName(), TicketDecision.Decision.APPROVED);
+        verify(events).publishEvent(new TicketsPublishedEvent(List.of(TICKET)));
         verify(audit).record(AuditAction.IMPORT, "PROJECT", PROJECT, Map.of("importBatchId", 7L, "created", 1));
 
         assertThat(result)
@@ -242,13 +245,6 @@ class ManualTicketServiceImplTest {
         ArgumentCaptor<Ticket> ticket = ArgumentCaptor.forClass(Ticket.class);
         verify(tickets).saveAndFlush(ticket.capture());
         assertThat(ticket.getValue().getWriter()).isEqualTo("A".repeat(99) + "😀");
-    }
-
-    @Test
-    void AC_006_2_publishesOneTicketsPublishedEventWithTheNewTicket() {
-        service.create(PM, valid());
-
-        verify(events).publishEvent(new TicketsPublishedEvent(List.of(TICKET)));
     }
 
     @Test
@@ -353,9 +349,12 @@ class ManualTicketServiceImplTest {
                         org.assertj.core.groups.Tuple.tuple("rootCause", "MSG01"));
     }
 
-    @Test
-    void AC_006_7_rejectsATakenTicketIdWithMsg31AndSavesNothing() {
-        when(tickets.findExistingTicketIds(List.of("ITSUP-1"))).thenReturn(Set.of("ITSUP-1"));
+    /** Taken before the pre-check, or between it and the check inside the transaction. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void AC_006_7_rejectsATakenTicketIdWithMsg31AndSavesNothing(boolean takenAtPreCheck) {
+        Set<String> atPreCheck = takenAtPreCheck ? Set.of("ITSUP-1") : Set.of();
+        when(tickets.findExistingTicketIds(List.of("ITSUP-1"))).thenReturn(atPreCheck, Set.of("ITSUP-1"));
 
         BusinessRuleException e = catchThrowableOfType(() -> service.create(PM, valid()), BusinessRuleException.class);
 
