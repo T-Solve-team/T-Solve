@@ -96,6 +96,8 @@ class ImportPreviewRowTest {
 
             row.storeAiDraft(new ImportPreviewRow.Sections(null, rootCause, steps, null, null), List.of(), true);
 
+            assertThat(row.getValues().rootCause()).isEqualTo("".equals(rootCause) ? null : rootCause);
+            assertThat(row.getValues().resolutionSteps()).isEqualTo("".equals(steps) ? null : steps);
             assertThat(row.getStatus()).isEqualTo(PreviewRowStatus.NEEDS_SOLUTION);
             assertThat(row.isAiDrafted()).isTrue();
             assertThat(row.isAiFillEligible()).isFalse();

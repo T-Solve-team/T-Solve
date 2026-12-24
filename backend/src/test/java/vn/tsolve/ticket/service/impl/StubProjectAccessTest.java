@@ -43,15 +43,14 @@ class StubProjectAccessTest {
 
     @ParameterizedTest
     @CsvSource({"'', alice, " + P1, "alice:" + P1 + ", mallory, " + P1, "alice:1, alice, " + P1})
-    void failsClosedForNothingConfiguredAnUnlistedUserOrANumericId_BUG_140(
-            String configured, String user, String target) {
+    void failsClosedForNothingConfiguredAnUnlistedUserOrANumericId(String configured, String user, String target) {
         StubProjectAccess access = new StubProjectAccess(configured, "");
 
         assertThat(access.managesActive(user, id(target))).isFalse();
     }
 
     @Test
-    void aShortFormIdGrantsNothing_BUG_114() {
+    void aShortFormIdGrantsNothing_BUG_114_BUG_140() {
         StubProjectAccess access = new StubProjectAccess("alice:1-1-1-1-1", "");
 
         assertThat(access.managesActive("alice", id("00000001-0001-0001-0001-000000000001")))

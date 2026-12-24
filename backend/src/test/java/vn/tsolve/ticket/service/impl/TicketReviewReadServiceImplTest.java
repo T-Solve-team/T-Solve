@@ -31,6 +31,7 @@ import org.mapstruct.factory.Mappers;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.projection.SpelAwareProxyProjectionFactory;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
@@ -219,7 +220,7 @@ class TicketReviewReadServiceImplTest {
 
     @ParameterizedTest
     @MethodSource("queueSortCases")
-    void queueSortsPagesAndFiltersManagedProjects(List<String> sort, List<String> expectedOrder) {
+    void queueSortsPagesAndFiltersManagedProjects(Pageable paging, List<String> sort, List<String> expectedOrder) {
         QueueRow r1 = new QueueRow(
                 new UUID(5, 1),
                 "B-1",
@@ -240,28 +241,42 @@ class TicketReviewReadServiceImplTest {
                 "Alpha title",
                 "An",
                 Instant.parse("2026-11-01T00:00:00Z"),
-                null,
+                LocalDate.of(2026, 11, 9),
                 SolutionScope.PROJECT,
                 2,
                 new UUID(5, 99));
-        when(tickets.findReviewQueue(any())).thenReturn(List.of(r1, r2));
+        QueueRow noDueDate = new QueueRow(
+                new UUID(5, 3),
+                "C-1",
+                PROJ_B,
+                TicketSource.SOLUTION_FORM,
+                "Gamma title",
+                "Zoe",
+                Instant.parse("2026-11-03T00:00:00Z"),
+                null,
+                SolutionScope.DEPARTMENT,
+                1,
+                null);
+        when(tickets.findReviewQueue(any())).thenReturn(List.of(r1, r2, noDueDate));
 
-        Page<QueueItem> page = service.queue(PROJECTS, null, PageRequest.of(0, 10), sort);
+        Page<QueueItem> page = service.queue(PROJECTS, null, paging, sort);
 
         assertThat(page.getContent()).extracting(QueueItem::sourceTicketId).containsExactlyElementsOf(expectedOrder);
-        assertThat(page.getTotalElements()).isEqualTo(2);
+        assertThat(page.getTotalElements()).isEqualTo(3);
     }
 
     static Stream<Arguments> queueSortCases() {
+        Pageable all = PageRequest.of(0, 10);
         return Stream.of(
-                Arguments.of(List.of(), List.of("B-1", "A-1")),
-                Arguments.of(List.of("sourceTicketId,asc"), List.of("A-1", "B-1")),
-                Arguments.of(List.of("sourceTicketId,desc"), List.of("B-1", "A-1")),
-                Arguments.of(List.of("title"), List.of("A-1", "B-1")),
-                Arguments.of(List.of("project,desc"), List.of("B-1", "A-1")),
-                Arguments.of(List.of("authorName,asc"), List.of("A-1", "B-1")),
-                Arguments.of(List.of("enteredQueueAt,asc"), List.of("A-1", "B-1")),
-                Arguments.of(List.of("reviewDueDate,desc"), List.of("B-1", "A-1")));
+                Arguments.of(all, List.of(), List.of("B-1", "A-1", "C-1")),
+                Arguments.of(all, List.of("sourceTicketId,asc"), List.of("A-1", "B-1", "C-1")),
+                Arguments.of(all, List.of("sourceTicketId,desc"), List.of("C-1", "B-1", "A-1")),
+                Arguments.of(all, List.of("title"), List.of("A-1", "B-1", "C-1")),
+                Arguments.of(all, List.of("project,desc"), List.of("B-1", "C-1", "A-1")),
+                Arguments.of(all, List.of("authorName,asc"), List.of("A-1", "B-1", "C-1")),
+                Arguments.of(all, List.of("enteredQueueAt,asc"), List.of("A-1", "B-1", "C-1")),
+                Arguments.of(all, List.of("reviewDueDate,desc"), List.of("A-1", "B-1", "C-1")),
+                Arguments.of(PageRequest.of(1, 1), List.of("sourceTicketId,asc"), List.of("B-1")));
     }
 
     @Test

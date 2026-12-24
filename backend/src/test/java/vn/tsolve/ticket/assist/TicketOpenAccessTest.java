@@ -12,6 +12,7 @@ import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -132,14 +133,17 @@ class TicketOpenAccessTest {
         verifyNoInteractions(tickets, scopeAccess, projectRoles);
     }
 
-    static Stream<Optional<Placement>> unusablePlacements() {
-        return Stream.of(Optional.of(placement(DEPARTMENT, false)), Optional.empty());
+    static Stream<Arguments> unusablePlacements() {
+        return Stream.of(
+                Arguments.of(TicketStatus.DRAFT, Optional.of(placement(DEPARTMENT, false))),
+                Arguments.of(TicketStatus.PUBLISHED, Optional.of(placement(DEPARTMENT, false))),
+                Arguments.of(TicketStatus.PUBLISHED, Optional.empty()));
     }
 
     @ParameterizedTest
     @MethodSource("unusablePlacements")
-    void anInactiveOrMissingDepartmentOpensForNobody_AC_008_3(Optional<Placement> placement) {
-        Ticket ticket = ticket(TicketStatus.PUBLISHED, SolutionScope.COMPANY, CALLER);
+    void anInactiveOrMissingDepartmentOpensForNobody_AC_008_3(TicketStatus status, Optional<Placement> placement) {
+        Ticket ticket = ticket(status, SolutionScope.COMPANY, CALLER);
         when(tickets.findPlacement(PROJECT)).thenReturn(placement);
         when(tickets.isActiveResolverOrManager(CALLER)).thenReturn(true);
 

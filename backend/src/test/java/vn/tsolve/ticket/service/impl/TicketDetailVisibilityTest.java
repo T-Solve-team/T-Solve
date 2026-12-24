@@ -16,6 +16,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -188,16 +189,25 @@ class TicketDetailVisibilityTest {
                 .isInstanceOf(AccessDeniedException.class);
     }
 
-    static Stream<Optional<Placement>> unusablePlacements() {
+    @Test
+    void theWriterWhoDoesNotManageTheProjectCannotDecide_AC_008_2() {
+        ticket(TicketStatus.PENDING_REVIEW, CALLER);
+
+        assertThat(reads.detail(projects(false), CALLER, true, ID).canDecide()).isFalse();
+    }
+
+    static Stream<Arguments> unusablePlacements() {
         // the bare mock answers "Department not active"
-        return Stream.of(Optional.of(mock(Placement.class)), Optional.empty());
+        return Stream.of(
+                Arguments.of(TicketStatus.PENDING_REVIEW, Optional.of(mock(Placement.class))),
+                Arguments.of(TicketStatus.PUBLISHED, Optional.empty()));
     }
 
     @ParameterizedTest(
-            name = "AC-008.3 denies an inactive, deleted or missing Department to writer and Project Manager: {0}")
+            name = "AC-008.3 denies an inactive, deleted or missing Department to writer and Project Manager: {0} {1}")
     @MethodSource("unusablePlacements")
-    void unusableDepartment(Optional<Placement> placement) {
-        ticket(TicketStatus.PENDING_REVIEW, CALLER);
+    void unusableDepartment(TicketStatus status, Optional<Placement> placement) {
+        ticket(status, CALLER);
         when(tickets.findPlacement(PROJECT)).thenReturn(placement);
         assertThatThrownBy(() -> reads.detail(projects(true), CALLER, true, ID))
                 .isInstanceOf(AccessDeniedException.class);

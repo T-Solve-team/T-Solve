@@ -626,6 +626,7 @@ class ImportConfirmServiceImplTest {
         ReflectionTestUtils.setField(manual, "id", 88L);
         when(previews.findByIdAndOwner(88L, PM)).thenReturn(Optional.of(manual));
         assertThatThrownBy(() -> service.publishRow(PM, 88L, 1)).isInstanceOf(NotFoundException.class);
+        verify(previews, never()).lockByIdAndOwner(88L, PM);
         verify(tickets, never()).saveAll(anyCollection());
     }
 
