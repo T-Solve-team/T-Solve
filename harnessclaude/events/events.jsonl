@@ -3583,6 +3583,8 @@
 {"ts":"2026-12-16T14:16:06.732Z","type":"feature-status","module":"platform","feature":"ops-script","from":"pending","to":"in-progress"}
 {"ts":"2026-12-16T14:16:07.037Z","type":"feature-status","module":"platform","feature":"ops-script","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-16T14:16:07.430Z","type":"feature-status","module":"platform","feature":"ops-script","from":"evaluating","to":"passing"}
+{"ts":"2026-12-16T18:40:22.264Z","type":"quick-opened","what":"BUG-371: name the Draft-at-Done test with the bug id and mark the bug Fixed by #297","files":["backend/src/test/java/vn/tsolve/jiraapp/service/impl/IssueUpdatedServiceImplTest.java","docs/bug-log.md"]}
+{"ts":"2026-12-16T18:41:05.994Z","type":"quick-closed","what":"BUG-371: name the Draft-at-Done test with the bug id and mark the bug Fixed by #297","files":["backend/src/test/java/vn/tsolve/jiraapp/service/impl/IssueUpdatedServiceImplTest.java","docs/bug-log.md"]}
 {"ts":"2026-12-16T18:51:59.233Z","type":"spec-approved","module":"fe-foundation","specHash":"b8f385e7c875c4550af2443ecf9f06c5abdacf984e93774684433a7b1e998f15"}
 {"ts":"2026-12-16T19:02:13.211Z","type":"feature-status","module":"tracker","feature":"answer-page","from":"pending","to":"in-progress"}
 {"ts":"2026-12-16T19:14:53.757Z","type":"feature-status","module":"tracker","feature":"answer-page","from":"in-progress","to":"evaluating"}

@@ -120,7 +120,7 @@ class IssueUpdatedServiceImplTest {
     }
 
     @Test
-    void createsTheAssigneesDraftWithTheIssueTextOnAMoveIntoDone_AC_005_7() throws Exception {
+    void createsTheAssigneesDraftWithTheIssueTextOnAMoveIntoDone_AC_005_7_BUG_371() throws Exception {
         service.receive(SITE, event("done", "jira-assignee"));
 
         assertThat(recorded()).isEqualTo(new IssueStatusChange(PROJECT, ISSUE, true, ASSIGNEE.id(), ISSUE_TEXT));
