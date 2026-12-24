@@ -53,6 +53,8 @@ pick() {
 }
 pick BACKUP_TEXTFILE_DIR
 pick BACKUP_DIR
+pick KEYCLOAK_DB_NAME
+: "${KEYCLOAK_DB_NAME:=keycloak}" # the default of the Compose file
 : "${BACKUP_DIR:=/srv/tsolve/staging/backups}"
 for key in REGISTRY_DB_NAME REGISTRY_DB_USER JOBS_DB_NAME FILE_STORAGE_ENDPOINT FILE_STORAGE_BUCKET \
     FILE_STORAGE_ACCESS_KEY FILE_STORAGE_SECRET_KEY RESTIC_PASSWORD BACKUP_R2_ENDPOINT BACKUP_R2_BUCKET \
@@ -108,6 +110,8 @@ copy_prefix() {
 
 dump "$REGISTRY_DB_NAME"
 dump "$JOBS_DB_NAME"
+# Accounts, Organizations and the Google clients. Without it nobody can sign in after the server is lost.
+dump "$KEYCLOAK_DB_NAME"
 if rows="$("${compose[@]}" exec -T db psql -X -v ON_ERROR_STOP=1 -U "$REGISTRY_DB_USER" \
     -d "$REGISTRY_DB_NAME" -Atq -F '|' -c 'SELECT workspace_id, db_name FROM tenant_workspace ORDER BY workspace_id')"; then
     # Garage is attached only to the project's tsolve network.
@@ -152,7 +156,7 @@ if (( ${#failures[@]} )); then tag=partial; fi
 uploaded=0
 if restic backup --tag "$tag" /backup; then
     uploaded=1
-    restic forget --tag "$tag" --keep-daily 7 --prune || failed "restic forget"
+    restic forget --tag "$tag" --keep-daily 7 --keep-weekly 4 --prune || failed "restic forget"
 else
     failed "restic backup"
 fi
