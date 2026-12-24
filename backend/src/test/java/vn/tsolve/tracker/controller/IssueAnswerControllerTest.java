@@ -1,8 +1,10 @@
 package vn.tsolve.tracker.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -22,6 +24,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import vn.tsolve.common.exception.GlobalExceptionHandler;
 import vn.tsolve.common.security.SecurityConfig;
 import vn.tsolve.tracker.dto.AnswerKind;
+import vn.tsolve.tracker.dto.IssueAnswerPreview;
 import vn.tsolve.tracker.dto.IssueAnswerReason;
 import vn.tsolve.tracker.dto.IssueAnswerView;
 import vn.tsolve.tracker.exception.IssueAnswerException;
@@ -65,6 +68,19 @@ class IssueAnswerControllerTest {
     }
 
     @Test
+    void showsTheLinkWithNoSessionAndRecordsNothing_AC_017_3() throws Exception {
+        given(answers.preview(TOKEN))
+                .willReturn(new IssueAnswerPreview("ITSUP-1", "VPN drops", AnswerKind.SOLVED, true, false));
+
+        mvc.perform(get("/api/v1/issue-answers/{token}", TOKEN))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.answer").value("SOLVED"))
+                .andExpect(jsonPath("$.confirmable").value(true));
+
+        verify(answers, never()).answer(any());
+    }
+
+    @Test
     void storesTheReasonWithNoSessionAndNoCsrfTokenAndAnswers400ForAnEmptyOrTooLongReason_AC_017_3() throws Exception {
         mvc.perform(post("/api/v1/issue-answers/{token}/reason", TOKEN)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -85,7 +101,7 @@ class IssueAnswerControllerTest {
 
     @Test
     void opensNothingElseWithoutASession_AC_017_5() throws Exception {
-        mvc.perform(get("/api/v1/issue-answers/{token}", TOKEN)).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/issue-answers/{token}/reason", TOKEN)).andExpect(status().isUnauthorized());
         mvc.perform(post("/api/v1/issue-answers/{token}/other", TOKEN)).andExpect(status().isUnauthorized());
         mvc.perform(post("/api/v1/issue-assist/ITSUP-1/duplicate")).andExpect(status().isUnauthorized());
 

@@ -2,7 +2,7 @@
 module: tracker
 date: 2026-12-14
 iteration: 3
-total_tasks: 11
+total_tasks: 14
 owner: Dev
 ---
 
@@ -298,6 +298,24 @@ AC-021.x tests stay green.
 
 ---
 
+## Task 50: Publish "issue closed" and "issue reopened" for every move into or out of Done
+
+**Story:** STORY-019
+**Feature:** jira-done-events
+**Description:** KAN-587, open point A4. New value `IssueOutcome.CLOSED_IN_JIRA`, used only in `IssueClosedEvent`.
+`movedIntoDone` expires the tokens as today, then publishes `IssueClosedEvent(key, CLOSED_IN_JIRA, null)` whether or
+not the Issue has a suggestion row and even if the expiry failed. `movedOutOfDone` publishes
+`IssueReopenedEvent(key, false)` in every case AC-019.2 does not handle. Both go through `CountdownTransactions`.
+Nothing is stored. Triage's `outcomeFilter` keeps refusing the new value (quick change: triage is `completed` and no
+triage criterion changes).
+**Files:**
+- Modify: `tracker/dto/IssueOutcome.java`, `tracker/service/IssueStatusChanges.java` (Javadoc), `tracker/service/impl/IssueStatusChangesImpl.java`, `tracker/event/IssueClosedEvent.java`, `tracker/event/IssueReopenedEvent.java` (Javadoc), `backend/src/main/java/vn/tsolve/triage/service/impl/IssueAssistServiceImpl.java`
+- Test: `test/tracker/service/impl/IssueStatusChangesImplTest.java`, `backend/src/test/java/vn/tsolve/triage/service/impl/IssueAssistServiceImplTest.java`
+**Tests:** AC-019.7 with a row, with no row, and after a failed expiry (E127), no recorder or hand-over call; AC-019.6
+after Z, not closed by T-Solve, already REOPENED, no row → event with `false`, nothing recorded; AC-019.2/019.3 publish
+exactly one event; a Jira-unavailable hand-over publishes nothing until the follow-up (E125); the filter answers 400
+MSG06 (E128).
+**Dependencies:** Task 47
 ## Task 50: Issue history for the dashboard
 
 **Story:** STORY-022

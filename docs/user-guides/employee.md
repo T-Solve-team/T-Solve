@@ -233,9 +233,10 @@ Screenshot: Issue Assist, selected issue with its outcome, sources and timeline
 
 The issue reporter with an answer link in Jira. You can answer without signing in to T-Solve.
 
-1. Read the suggestion in the Jira comment. Opening an answer link records your choice immediately.
-2. Select **Solved** if the suggestion worked. Select **Not solved** if you need help from a person.
-3. After **Not solved**, you can enter one line in **Reason (optional)**. Select **Send** to share it.
+1. Read the suggestion in the Jira comment.
+2. Select **Solved** if the suggestion worked. Select **Not solved** if you need help from a person. A page opens; nothing is recorded yet.
+3. Confirm with **Yes, close my issue** or **Send it to a person**.
+4. After **Not solved**, you can enter one line in **Reason (optional)**. Select **Send** to share it.
 
 **Result**
 
