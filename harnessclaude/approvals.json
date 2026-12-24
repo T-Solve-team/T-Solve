@@ -1,7 +1,7 @@
 {
   "fe-foundation": {
-    "specHash": "8845af345999b153ee20dca4efc8c1172ac4b080f1e060d1e432878bd75a24b3",
-    "approvedAt": "2026-12-24T14:37:14.497Z",
+    "specHash": "897849e7163263545dcc5fb9416b0771fb7d7176110c2be516b0fe196465ca64",
+    "approvedAt": "2026-12-24T14:48:15.548Z",
     "by": "user",
     "acs": {
       "AC-001.1": "THE web app SHALL know exactly five roles — , , ,",
@@ -81,7 +81,7 @@
       "AC-013.3": "WHILE  has built no screen, THE web app SHALL show a placeholder titled",
       "AC-013.4": "IF a path on the Platform Console host matches no Platform Console route, THEN THE web app SHALL show",
       "AC-014.1": "THE user menu SHALL have the item Help, for every Role, which opens  on the guide of the user's strongest Role (Admin, Project Manager, Knowledge Manager, Ticket Resolver, Employee).",
-      "AC-014.2": "THE Help screen SHALL offer one tab for each guide of the user's Roles and one for Getting started, and keep the open guide in the address ().",
+      "AC-014.2": "THE Help screen SHALL offer one tab for each guide of the user's Roles, one for Getting started and one for the open guide when a link led to the guide of another Role, and keep the open guide in the address ().",
       "AC-014.3": "WHEN the user follows a link inside a guide, THE web app SHALL open that guide at that section; every link SHALL lead to a section that exists; IF the address names no guide, THEN THE Help screen SHALL show MSG04.",
       "AC-014.4": "THE web app SHALL show the guides as headings, lists, tables, bold text and links, and any HTML in them as text."
     }

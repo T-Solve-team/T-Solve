@@ -47,6 +47,26 @@ describe('HelpPage', () => {
 
     renderApp('/help/nothing', { role: 'EMPLOYEE' });
     expect(await screen.findByText(msg('MSG04'), {}, slow)).toBeInTheDocument();
+    screen.getByRole('tab', { name: 'Employee' }).focus();
+    await user.keyboard('{Enter}');
+    expect(await screen.findByRole('heading', { name: 'Employee guide' })).toBeInTheDocument();
+  });
+
+  it('AC-014.2 AC-014.3 gives the guide of another role its own tab, and a section link works twice', async () => {
+    const user = userEvent.setup();
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    renderApp('/help/resolver', { role: 'EMPLOYEE' });
+    const tab = await screen.findByRole('tab', { name: 'Ticket Resolver', selected: true }, slow);
+    expect(tab).toHaveAttribute('tabindex', '0');
+    const link = within(screen.getByRole('article'))
+      .getAllByRole('link')
+      .find((item) => item.getAttribute('href')?.startsWith('/help/resolver#'));
+    if (!link) throw new Error('the guide has no link to one of its own sections');
+    await user.click(link);
+    await waitFor(() => expect(scroll).toHaveBeenCalledTimes(1));
+    await user.click(link);
+    await waitFor(() => expect(scroll).toHaveBeenCalledTimes(2));
   });
 });
 

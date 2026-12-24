@@ -96,25 +96,26 @@ function GuideBlock({ block, guideId }: { block: Block; guideId: string }) {
 export function HelpPage() {
   const { session } = useSession();
   const { guide } = useParams();
-  const { hash } = useLocation();
+  const { hash, key } = useLocation();
   const navigate = useNavigate();
-  const guides = guidesFor(session?.roles ?? []);
-  const guideId = guide ?? guides[0]?.id ?? 'getting-started';
+  const roles = session?.roles ?? [];
+  const guideId = guide ?? guidesFor(roles)[0]?.id ?? 'getting-started';
+  const guides = guidesFor(roles, guideId);
   const text = guideText(guideId);
-  // A link may lead to the guide of another role: it opens, with no tab selected.
 
   useEffect(() => {
     if (!hash) return;
     const target = document.getElementById(decodeURIComponent(hash.slice(1)));
     target?.scrollIntoView();
     target?.focus({ preventScroll: true });
-  }, [hash, guideId]);
+  }, [hash, key, guideId]);
 
   return (
     <Flex vertical className={styles.page}>
       <Tabs
-        activeKey={guideId}
-        onChange={(id) => void navigate(paths.help(id))}
+        // An unknown guide still needs one tab the keyboard can reach; onTabClick also fires on that tab.
+        activeKey={text === undefined ? guides[0]?.id : guideId}
+        onTabClick={(id) => void navigate(paths.help(id))}
         items={guides.map(({ id, label }) => ({ key: id, label }))}
       />
       <SectionCard>

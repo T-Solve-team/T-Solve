@@ -17,9 +17,13 @@ const ROLE_GUIDES: readonly Guide[] = [
   { id: 'employee', label: 'Employee', role: 'EMPLOYEE' },
 ];
 
-export function guidesFor(roles: readonly Role[]): { id: string; label: string }[] {
+/** The guides of the user's roles, and the open one when a link led to the guide of another role. */
+export function guidesFor(
+  roles: readonly Role[],
+  openId?: string,
+): { id: string; label: string }[] {
   return [
-    ...ROLE_GUIDES.filter(({ role }) => roles.includes(role)),
+    ...ROLE_GUIDES.filter(({ id, role }) => roles.includes(role) || id === openId),
     { id: 'getting-started', label: 'Getting started' },
   ];
 }

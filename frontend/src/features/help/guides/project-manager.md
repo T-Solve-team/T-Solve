@@ -19,7 +19,7 @@ Your **Project Manager** role comes from Jira. You see tickets and settings only
 
 Project Managers of the ticket's project. You can also approve a solution you wrote.
 
-1. Open **Review**. **Waiting for review** lists the earliest **Review due date** first. Use **Department** to narrow the list.
+1. Open **Review**. **Waiting for review** lists the earliest **Review due** first. Use **Department** to narrow the list.
 2. Select a **Ticket ID** to read the ticket. Check **Solution** and **Evidence**.
 3. Optionally select **AI check**. It lists possible problems under **High**, **Medium** and **Low**.
    The findings only advise you. T-Solve does not save them or show them to the author.
@@ -187,7 +187,7 @@ Project Managers, for active projects they manage.
 2. Under **Import type**, choose **Tickets with a Solution** or **Tickets without a Solution**.
 3. Select **Download template**. Fill in the file and save it as a UTF-8 CSV file of up to 10 MB.
    The template follows the import type you chose.
-4. Under **CSV file**, add one `.csv` file. Select **Upload**.
+4. Under **CSV file**, add one .csv file. Select **Upload**.
 5. [Check and finish the import](#check-and-finish-an-import) in **Import Preview**.
 
 **Result**

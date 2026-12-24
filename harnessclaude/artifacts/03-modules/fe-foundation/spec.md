@@ -10,6 +10,7 @@ owner: BA
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-24 | STORY-014 | AC-014.2: the open guide of another Role has a tab too | Independent review of #752: without it no tab could be reached with the keyboard |
 | 2026-12-24 | new STORY-014, STORY-005 | Help inside the app: the user guides by Role, opened from the user menu | Roadmap review of 24/12: the guides were only in the repository, where no customer can read them. User decision 24/12 |
 | 2026-12-24 | STORY-004 | AC-004.1: one menu item Import instead of Import Tickets and Import History | UI review of 24/12: one job, one menu item. User decision 24/12 |
 | 2026-12-24 | STORY-011 | AC-011.3 to AC-011.5 name the codes the backend sends (MSG151 unknown, MSG150 suspended); the page keeps the texts of MSG119 and MSG120 | BUG-567: the backend never sends MSG119 or MSG120, so the site page never appeared. System audit, under the user's delegation of 23/12 |
@@ -362,7 +363,7 @@ owner: BA
 - As any signed-in user, I want the guide for my roles inside T-Solve, so that I can look something up without asking a colleague.
 - Acceptance:
   - AC-014.1: THE user menu SHALL have the item Help, for every Role, which opens `/help` on the guide of the user's strongest Role (Admin, Project Manager, Knowledge Manager, Ticket Resolver, Employee).
-  - AC-014.2: THE Help screen SHALL offer one tab for each guide of the user's Roles and one for Getting started, and keep the open guide in the address (`/help/<guide>`).
+  - AC-014.2: THE Help screen SHALL offer one tab for each guide of the user's Roles, one for Getting started and one for the open guide when a link led to the guide of another Role, and keep the open guide in the address (`/help/<guide>`).
   - AC-014.3: WHEN the user follows a link inside a guide, THE web app SHALL open that guide at that section; every link SHALL lead to a section that exists; IF the address names no guide, THEN THE Help screen SHALL show MSG04.
   - AC-014.4: THE web app SHALL show the guides as headings, lists, tables, bold text and links, and any HTML in them as text.
 
