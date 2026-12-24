@@ -595,7 +595,6 @@ services:
   # SSH tunnel to the GPU server: gpu.internal:11434 is its Ollama, gpu.internal:5001 its docling-serve (KAN-376).
   # Both listen only on the GPU server's loopback and have no auth, so this tunnel is the only way in. No port is
   # published here: only the tsolve network reaches it. The key and known_hosts come from GPU_TUNNEL_DIR (README §5).
-  # On the GPU server Ollama listens on 11435, not its default 11434.
   gpu-tunnel:
     image: alpine:3.22
     profiles: ["gpu"]
@@ -622,7 +621,7 @@ services:
         apk add --no-cache openssh-client >/dev/null
         exec ssh -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 \
           -o StrictHostKeyChecking=yes -p "$$GPU_SSH_PORT" \
-          -L 0.0.0.0:11434:127.0.0.1:11435 -L 0.0.0.0:5001:127.0.0.1:5001 "$$GPU_SSH_USER@$$GPU_SSH_HOST"
+          -L 0.0.0.0:11434:127.0.0.1:11434 -L 0.0.0.0:5001:127.0.0.1:5001 "$$GPU_SSH_USER@$$GPU_SSH_HOST"
     networks:
       tsolve:
         aliases: [gpu.internal]
