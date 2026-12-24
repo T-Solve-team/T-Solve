@@ -242,7 +242,7 @@ Admins, for any account except their own.
 
 1. In **User List**, open the user. Check **Projects** and **Managed Spaces**.
 2. **Warning. The user loses access to T-Solve.** Their tickets, decisions and history stay.
-3. Select **Deactivate** and select **OK** to confirm.
+3. Select **Deactivate**, then **Deactivate** again to confirm.
 4. If **Hand Over Responsibilities** opens, choose a new Knowledge Manager for each Space. Select **Deactivate**.
 
 **Result**

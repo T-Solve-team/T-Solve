@@ -44,7 +44,7 @@ function deferred() {
 
 const okButton = async () =>
   within(await screen.findByRole('dialog')).getByRole('button', {
-    name: /^(?:loading\s+)?OK$/,
+    name: /^(?:loading\s+)?Approve (?:ticket|\d+ tickets)$/,
   });
 
 describe('Review Queue decision recovery', () => {
