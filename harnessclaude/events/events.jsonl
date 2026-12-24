@@ -3865,8 +3865,15 @@
 {"ts":"2026-12-23T14:43:24.504Z","type":"feature-status","module":"platform-console","feature":"signup-review-fixes","from":"pending","to":"in-progress"}
 {"ts":"2026-12-23T14:55:05.156Z","type":"feature-status","module":"platform-console","feature":"signup-review-fixes","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-23T14:55:05.757Z","type":"feature-status","module":"platform-console","feature":"signup-review-fixes","from":"evaluating","to":"passing"}
+{"ts":"2026-12-23T23:26:36.376Z","type":"spec-approved","module":"jira-app","specHash":"4eb4ff7d7ed33930f673727388746562f6a5661e9fb0051375288e145662bd6d"}
+{"ts":"2026-12-23T23:26:36.451Z","type":"feature-status","module":"jira-app","feature":"issue-assist-actions-backend","from":"pending","to":"in-progress"}
+{"ts":"2026-12-23T23:26:36.520Z","type":"feature-status","module":"jira-app","feature":"issue-assist-actions-backend","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-23T16:38:53.717Z","type":"spec-approved","module":"identity","specHash":"020a9030a67912b5c14ec7f5449722fc2eb0b8bf055bf6fbc52cd423b2f4abf3"}
 {"ts":"2026-12-23T16:39:28.339Z","type":"spec-approved","module":"platform","specHash":"e125d2a37e38d0121f69b0b9a7da2bfed3f889637d3362b1a04292010ae006eb"}
+{"ts":"2026-12-23T23:28:21.865Z","type":"spec-approved","module":"jira-app","specHash":"4eb4ff7d7ed33930f673727388746562f6a5661e9fb0051375288e145662bd6d"}
+{"ts":"2026-12-23T23:34:25.765Z","type":"spec-approved","module":"triage","specHash":"3e8a03bceef375086c3c4c6ab86f9f0eeab957494141845858e99df300d7f2cd"}
+{"ts":"2026-12-23T23:34:25.864Z","type":"module-status","module":"triage","from":"completed","to":"planned"}
+{"ts":"2026-12-23T23:34:25.960Z","type":"module-status","module":"triage","from":"planned","to":"implementing"}
 {"ts":"2026-12-24T00:00:30.360Z","type":"spec-approved","module":"knowledge-gap","specHash":"542ef3fa8c3641c2a9d3fa576387fabc05dc6e717c4c12ce96ac2a50eb169dbf"}
 {"ts":"2026-12-23T23:53:29.113Z","type":"spec-approved","module":"fe-foundation","specHash":"2e395c9251ff3c03da3487c6451b1ad1e35e135b3d4a7c6d5708b8f7bba0ba1f"}
 {"ts":"2026-12-24T00:00:33.858Z","type":"spec-approved","module":"fe-foundation","specHash":"9a88d4ae5e26898e6d710eecc00903619a27c36c92ca5a987f265d230b95e964"}
@@ -3880,3 +3887,5 @@
 {"ts":"2026-12-24T00:40:01.890Z","type":"spec-approved","module":"fe-foundation","specHash":"9a88d4ae5e26898e6d710eecc00903619a27c36c92ca5a987f265d230b95e964"}
 {"ts":"2026-12-24T01:37:15.579Z","type":"spec-approved","module":"project-integration","specHash":"fe0a58221e1db0eb95a0e3f6a75166b16db8dafa27a9affc935f34e673e02384"}
 {"ts":"2026-12-24T01:57:04.363Z","type":"spec-approved","module":"knowledge-gap","specHash":"542ef3fa8c3641c2a9d3fa576387fabc05dc6e717c4c12ce96ac2a50eb169dbf"}
+{"ts":"2026-12-24T02:16:51.073Z","type":"spec-approved","module":"jira-app","specHash":"4eb4ff7d7ed33930f673727388746562f6a5661e9fb0051375288e145662bd6d"}
+{"ts":"2026-12-24T02:16:51.248Z","type":"spec-approved","module":"triage","specHash":"3e8a03bceef375086c3c4c6ab86f9f0eeab957494141845858e99df300d7f2cd"}

@@ -1523,8 +1523,8 @@
     }
   },
   "triage": {
-    "specHash": "4e1325c1279b2c39e0245239a9c5836201c118d4f9beb1dae479b27f6168f338",
-    "approvedAt": "2026-12-17T17:08:38.990Z",
+    "specHash": "3e8a03bceef375086c3c4c6ab86f9f0eeab957494141845858e99df300d7f2cd",
+    "approvedAt": "2026-12-24T02:16:51.246Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a Project Manager opens , THE frontend SHALL show screen 10.1 with columns Issue, Sources, Suggested solution and Reporter's answer, ordered by newest result first.",
@@ -1598,7 +1598,7 @@
       "AC-009.4": "WHEN a user may see an issue and calls , THE backend SHALL return the fields of AC-009.2 plus the full suggested solution, the sources the user may see with their similarity, the number of restricted sources (T9), the Possible duplicate with its similarity, the wrong marks, and the timeline from the tracker (T8).",
       "AC-009.5": "IF the user may not see the issue, or it has no result, THEN THE backend SHALL return 404 (MSG04) without saying whether it exists.",
       "AC-009.6": "IF the caller has no session, THEN THE backend SHALL return 401 (MSG07); IF a filter is malformed, THEN 400 (MSG06 or MSG39 as AC-003.4); IF  names a Project the user may not see, THEN 403 (MSG08).",
-      "AC-009.7": "WHEN a Resolver of the Project confirms the Possible duplicate on the detail, THE backend SHALL ask the tracker to link the two issues as Duplicate (port ); WHEN they choose \"Not a duplicate\", THE backend SHALL ask the tracker to send the Automatic comment as for a Simple issue () when the Confidence reaches the threshold (Q21).",
+      "AC-009.7": "WHEN a Resolver of the Project confirms the Possible duplicate on the detail, THE backend SHALL ask the tracker to link the two issues as Duplicate (port ); WHEN they choose \"Not a duplicate\", THE backend SHALL ask the tracker to send the Automatic comment as for a Simple issue () when the Confidence reaches the threshold (Q21). IF somebody has already decided the Possible duplicate, THEN THE backend SHALL answer 409 (MSG06) and change nothing, except that a repeated \"Not a duplicate\" SHALL be passed on so a failed Automatic comment can be sent again.",
       "AC-009.8": "IF the duplicate action is asked by someone who is not a Resolver of the Project (T6), or the issue has no Possible duplicate, THEN THE backend SHALL refuse with 403 (MSG08) or 409 (MSG06) and ask the tracker nothing.",
       "AC-009.9": "WHEN the web app opens Issue Assist, THE frontend SHALL show the list with the filters Outcome, Classification, Project (the Projects the user may see) and Date, keep them in the URL, and render every text as plain text.",
       "AC-009.10": "WHEN the user opens an issue, THE frontend SHALL show its detail with the classification reason in words, the Confidence as a percentage, the sources, \"N restricted sources\" when N > 0, the duplicate warning with Confirm and Not a duplicate for a Resolver, the wrong marks, and the timeline oldest first.",
@@ -1818,8 +1818,8 @@
     }
   },
   "jira-app": {
-    "specHash": "10e06957535c049bfdc3c5dc599f72cb458d305b83fd36c5e1947e49d2af61c9",
-    "approvedAt": "2026-12-19T04:17:04.835Z",
+    "specHash": "4eb4ff7d7ed33930f673727388746562f6a5661e9fb0051375288e145662bd6d",
+    "approvedAt": "2026-12-24T02:16:51.071Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN the issue being viewed changes to a status of the Done status category, THE Jira App SHALL ask the server whether the form may open and open the form when it may.",
@@ -1910,7 +1910,7 @@
       "AC-013.2": "THE manifest SHALL request the scopes , ,  and",
       "AC-013.3": "WHEN the backend answers the token call with an error, THE Jira App SHALL do nothing else; the next run",
       "AC-013.4": "THE manifest SHALL request the scope  and no other scope for identity's Jira",
-      "AC-015.1": "WHILE the user is a member and the issue has an AI reply or was asked first, THE panel SHALL show the Issue Assist part with a link \"Open in T-Solve\" that opens the issue's Issue Assist detail on the Workspace site (triage AC-009.10); THE panel SHALL show neither the outcome nor the Resolver's name (user, 2026-12-14).",
+      "AC-015.1": "WHILE the user is a member and the issue has an AI reply, was asked first or has an open Possible duplicate (AC-015.20), THE panel SHALL show the Issue Assist part with a link \"Open in T-Solve\" that opens the issue's Issue Assist detail on the Workspace site (triage AC-009.10); THE panel SHALL show neither the outcome nor the Resolver's name (user, 2026-12-14).",
       "AC-015.2": "WHILE the issue has an AI reply, THE panel SHALL show  with a link \"View comment\" that opens the issue at that comment (), and below it  — the Confidence as a whole percentage, the title opening the source Solution's Ticket Detail on the Workspace site; THE panel SHALL not repeat the reply text or show the Solution's sections (user, 2026-12-14).",
       "AC-015.3": "WHILE the source Solution of AC-015.2 is in Needs update, THE panel SHALL show the label \"May be outdated\" on the Source line (as ticket-repository AC-012.6).",
       "AC-015.4": "IF the user may not open the source Solution (ticket-repository AC-008.1), THEN THE server SHALL return none of its title or id and THE panel SHALL show the Source line as , with no link.",
@@ -1918,8 +1918,13 @@
       "AC-015.16": "WHEN the user clicks \"View conversation log\", THE Jira App SHALL call  and show a modal \"Conversation log\" listing, oldest first, each question with its time, then its answer — the answer text for  with its sources labelled as in AC-010.6, otherwise the page's message for that outcome (MSG109, MSG_NEW_5, MSG_NEW_6, MSG_NEW_7, AC-010.7, AC-010.19).",
       "AC-015.17": "IF the conversation log cannot be read (the call fails or answers 5xx), THEN THE modal SHALL show MSG06 and THE rest of the panel SHALL stay as it is.",
       "AC-015.18": "THE server SHALL answer  only for a member of the issue's Project, with only the answers linked to that issue key, and SHALL answer 403 MSG08 to anyone else and 404 MSG04 when the issue has no log.",
-      "AC-015.13": "IF the user is not a member, or the issue has neither an AI reply nor was asked first (no Issue Assist result, created before Issue Assist, not in a Project, or a result with no Automatic comment), THEN THE panel SHALL show no Issue Assist part; IF reading the Issue Assist result fails, THEN THE panel SHALL show the rest of the panel and, in place of the Issue Assist part, MSG06.",
+      "AC-015.13": "IF the user is not a member, or the issue has no AI reply, was not asked first and has no open Possible duplicate (no Issue Assist result, created before Issue Assist, not in a Project, or a result with no Automatic comment), THEN THE panel SHALL show no Issue Assist part; IF reading the Issue Assist result fails, THEN THE panel SHALL show the rest of the panel and, in place of the Issue Assist part, MSG06.",
       "AC-015.19": "THE server SHALL send questions, answers and titles as plain text and THE panel and the modal SHALL show them as text, never as markup.",
+      "AC-015.20": "WHILE the Issue Assist result has a Possible duplicate that nobody has confirmed or dismissed, THE panel SHALL show a warning , the key opening that issue in Jira.",
+      "AC-015.21": "WHILE AC-015.20 applies and the user is a Resolver of the Project (triage AC-009.7), THE panel SHALL show the buttons \"Link as duplicate\" and \"Not a duplicate\"; otherwise it SHALL show neither.",
+      "AC-015.22": "WHEN the user clicks \"Link as duplicate\", THE Jira App SHALL call  with  , THE server SHALL ask triage to confirm the Possible duplicate (triage AC-009.7, tracker AC-020.1), and on success THE panel SHALL show  in place of the warning.",
+      "AC-015.23": "WHEN the user clicks \"Not a duplicate\", THE Jira App SHALL call the same endpoint with  , THE server SHALL ask triage to dismiss it (triage AC-009.7, tracker AC-020.2), and on success THE panel SHALL show \"Marked as not a duplicate.\" in place of the warning.",
+      "AC-015.24": "IF the decision is refused — not a member or not a Resolver of the Project (403 MSG08), no Issue Assist result (404 MSG04), no Possible duplicate (409 MSG06) — or Jira refuses or does not answer (502 MSG06, tracker AC-020.3), THEN THE panel SHALL show MSG08 for a 403 and MSG06 otherwise and SHALL keep the warning and the buttons; WHILE a decision is being sent, both buttons SHALL be disabled.",
       "AC-015.14": "THE server SHALL take the Jira account from the verified FIT and the issue only from the path, SHALL refuse with 403 MSG08 an issue whose project key is no Project's, and SHALL log only ids, issue keys, outcome codes and error types — never a question, an answer, Solution text or the Jira account of an asker.",
       "AC-016.1": "WHILE the panel data has a Reporter question, THE panel SHALL show at its top an information section message with the title MSG81, a primary button \"Solved\" and a default button \"Not solved\" — also for a Jira account not linked to T-Solve (AC-008.1).",
       "AC-016.2": "WHEN the user clicks \"Solved\" or \"Not solved\", THE Jira App SHALL call  with  or , disable both buttons while the call runs, and on success replace the question with a success section message MSG82 (Solved) or an information section message MSG83 (Not solved).",
