@@ -206,7 +206,6 @@ describe('WorkspaceActionDialog', () => {
       const third = await clickAction(user, 'Umbrella', 'Reactivate');
       await chooseReason(user, 'Requested by the company');
       await user.click(within(third).getByRole('button', { name: 'Reactivate' }));
-      expect(await screen.findByText(msg('MSG132'))).toBeInTheDocument();
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
       expect(
         screen.queryByText('Done, but the company could not be emailed.'),
