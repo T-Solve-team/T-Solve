@@ -13,11 +13,6 @@ import { renderApp } from '@/test/render';
  * Request changes, the chatbot's ask and rate). The site page, the dropped session / cache and the single text
  * (AC-011.5, edges 23 and 24) must be the same as for any other request.
  */
-const SITE_ANSWERS = [
-  ['MSG119', 404],
-  ['MSG120', 403],
-] as const;
-
 async function openReviewQueue() {
   const rendered = renderApp('/review-queue');
   // The first findBy also loads the lazy page module: give it more time (guideline 10 §6).
@@ -40,38 +35,38 @@ function ownErrorsMutation(client: QueryClient) {
     .catch(() => undefined);
 }
 
+async function expectDroppedSessionAndCache(queryClient: QueryClient, code: 'MSG119' | 'MSG120') {
+  expect(await screen.findByText(msg(code))).toBeInTheDocument();
+  await waitFor(() => expect(queryClient.getQueryData(SESSION_QUERY_KEY)).toBeNull());
+  const queues = queryClient.getQueriesData({ queryKey: ['/api/v1/review-queue'] });
+  expect(queues.every(([, data]) => data === undefined)).toBe(true);
+  expect(queryClient.getMutationCache().getAll()).toHaveLength(0);
+  // The page only: no toast from the screen's own showMessage, no dialog.
+  expect(screen.getAllByText(msg(code))).toHaveLength(1);
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+}
+
 describe('site state when a mutation that handles its own errors is answered first', () => {
-  it.each(SITE_ANSWERS)(
-    'BUG-019 drops the session and the cache when the first %s answers a mutation that handles its own errors',
-    async (code, status) => {
-      const { queryClient } = await openReviewQueue();
-      expect(queryClient.getQueryData(SESSION_QUERY_KEY)).not.toBeNull();
-
-      server.use(mock.post('*/api/v1/reviews/approve', () => problem(status, code)));
-      await ownErrorsMutation(queryClient);
-
-      expect(await screen.findByText(msg(code))).toBeInTheDocument();
-      await waitFor(() => expect(queryClient.getQueryData(SESSION_QUERY_KEY)).toBeNull());
-      const queues = queryClient.getQueriesData({ queryKey: ['/api/v1/review-queue'] });
-      expect(queues.every(([, data]) => data === undefined)).toBe(true);
-      expect(queryClient.getMutationCache().getAll()).toHaveLength(0);
-      // The page only: no toast from the screen's own showMessage, no dialog.
-      expect(screen.getAllByText(msg(code))).toHaveLength(1);
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    },
-  );
-
-  it('BUG-019 resets the session once when several such mutations answer MSG120 together', async () => {
+  it('BUG-019 drops the session and the cache when the first MSG119 answers a mutation that handles its own errors', async () => {
     const { queryClient } = await openReviewQueue();
+    expect(queryClient.getQueryData(SESSION_QUERY_KEY)).not.toBeNull();
+
+    server.use(mock.post('*/api/v1/reviews/approve', () => problem(404, 'MSG119')));
+    await ownErrorsMutation(queryClient);
+
+    await expectDroppedSessionAndCache(queryClient, 'MSG119');
+  });
+
+  it('BUG-019 drops the session and the cache once when several mutations that handle their own errors answer MSG120 together', async () => {
+    const { queryClient } = await openReviewQueue();
+    expect(queryClient.getQueryData(SESSION_QUERY_KEY)).not.toBeNull();
     const clear = vi.spyOn(queryClient.getMutationCache(), 'clear');
 
     server.use(mock.post('*/api/v1/reviews/approve', () => problem(403, 'MSG120')));
     await Promise.all([1, 2, 3].map(() => ownErrorsMutation(queryClient)));
 
-    expect(await screen.findAllByText(msg('MSG120'))).toHaveLength(1);
-    await waitFor(() => expect(clear).toHaveBeenCalled());
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await expectDroppedSessionAndCache(queryClient, 'MSG120');
+    await Promise.resolve();
     expect(clear).toHaveBeenCalledTimes(1);
-    expect(screen.getAllByText(msg('MSG120'))).toHaveLength(1);
   });
 });
