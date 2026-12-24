@@ -32,7 +32,9 @@ import vn.tsolve.common.security.TSolveUser;
 import vn.tsolve.ticket.dto.ImportHistoryItem;
 import vn.tsolve.ticket.dto.ImportHistoryQuery;
 import vn.tsolve.ticket.entity.ImportBatch;
+import vn.tsolve.ticket.entity.ImportBatchStatus;
 import vn.tsolve.ticket.entity.ImportPreview;
+import vn.tsolve.ticket.entity.TicketSource;
 import vn.tsolve.ticket.repository.ImportBatchRepository;
 import vn.tsolve.ticket.repository.ImportBatchRepository.HistoryRow;
 
@@ -85,16 +87,27 @@ class ImportHistoryServiceImplTest {
     }
 
     @Test
-    @DisplayName("AC-007.5 date bounds include both calendar days in Vietnam")
+    @DisplayName("AC-007.5 date bounds include both calendar days in Vietnam and pass source filter")
     void vietnamBounds_AC_007_5() {
         Instant start = Instant.parse("2026-11-13T17:00:00Z");
         Instant end = Instant.parse("2026-11-14T17:00:00Z");
-        when(batches.findHistory(PM.id(), null, null, start, end, PageRequest.of(0, 20)))
+        when(batches.findHistory(PM.id(), null, "JIRA_IMPORT", start, end, PageRequest.of(0, 20)))
                 .thenReturn(new PageImpl<>(List.of()));
         service.list(
                 PM,
-                new ImportHistoryQuery(null, null, LocalDate.of(2026, 11, 14), LocalDate.of(2026, 11, 14), null, null));
-        verify(batches).findHistory(PM.id(), null, null, start, end, PageRequest.of(0, 20));
+                new ImportHistoryQuery(
+                        null,
+                        TicketSource.JIRA_IMPORT,
+                        LocalDate.of(2026, 11, 14),
+                        LocalDate.of(2026, 11, 14),
+                        null,
+                        null));
+        verify(batches).findHistory(PM.id(), null, "JIRA_IMPORT", start, end, PageRequest.of(0, 20));
+
+        when(batches.findHistory(PM.id(), null, null, start, null, PageRequest.of(1, 10)))
+                .thenReturn(new PageImpl<>(List.of()));
+        service.list(PM, new ImportHistoryQuery(null, null, LocalDate.of(2026, 11, 14), null, 1, 10));
+        verify(batches).findHistory(PM.id(), null, null, start, null, PageRequest.of(1, 10));
     }
 
     @Test
@@ -134,6 +147,15 @@ class ImportHistoryServiceImplTest {
 
         ArgumentCaptor<ImportBatch> saved = ArgumentCaptor.forClass(ImportBatch.class);
         verify(batches).save(saved.capture());
-        assertThat(saved.getValue()).extracting("dateFrom", "dateTo").containsExactly(from, to);
+        assertThat(saved.getValue()).extracting("dateFrom", "dateTo", "error").containsExactly(from, to, "MSG33");
+
+        ImportBatchRepository jiraBatches = mock(ImportBatchRepository.class);
+        UUID projectId = UUID.randomUUID();
+        new ImportBatchRecorder(jiraBatches).recordJiraFailed(projectId, "pm-a", from, to, "MSG50");
+        ArgumentCaptor<ImportBatch> jiraSaved = ArgumentCaptor.forClass(ImportBatch.class);
+        verify(jiraBatches).save(jiraSaved.capture());
+        assertThat(jiraSaved.getValue())
+                .extracting("projectId", "source", "status", "dateFrom", "dateTo", "publishedCount", "error")
+                .containsExactly(projectId, TicketSource.JIRA_IMPORT, ImportBatchStatus.FAILED, from, to, 0, "MSG50");
     }
 }
