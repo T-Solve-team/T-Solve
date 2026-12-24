@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -13,12 +14,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.lang.reflect.Method;
 import java.math.BigDecimal;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -28,13 +33,17 @@ import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import vn.tsolve.common.exception.BusinessRuleException;
 import vn.tsolve.common.exception.GlobalExceptionHandler;
 import vn.tsolve.common.security.Role;
 import vn.tsolve.common.security.Roles;
 import vn.tsolve.common.security.SecurityConfig;
+import vn.tsolve.common.security.TSolveUser;
 import vn.tsolve.common.security.WithTSolveUser;
 import vn.tsolve.project.dto.MyProjectRow;
 import vn.tsolve.project.dto.ProjectSettingsRequest;
@@ -53,6 +62,7 @@ import vn.tsolve.project.service.ProjectSettingsService;
 @Import({SecurityConfig.class, GlobalExceptionHandler.class})
 class ProjectControllerTest {
     private static final UUID PROJECT = new UUID(127, 10);
+    private static final UUID TEST_USER_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
 
     @Autowired
     private MockMvc mvc;
@@ -125,69 +135,73 @@ class ProjectControllerTest {
         listRequest().andExpect(status().isOk()).andExpect(content().json("[]", true));
     }
 
-    @Test
-    void declaresListMyProjectsProjectManagerAccess_AC_017_2() {
-        Method method = Arrays.stream(ProjectController.class.getMethods())
-                .filter(candidate -> candidate.getName().equals("listMyProjects") && candidate.getParameterCount() == 0)
-                .findFirst()
-                .orElse(null);
-        assertThat(method).as("public listMyProjects() handler").isNotNull();
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("endpointRoleAnnotations")
+    void declaresEndpointRoleAccess_AC_017_2_AC_018_10(
+            String methodName, Class<?>[] parameterTypes, String expectedExpression) throws Exception {
+        Method method = ProjectController.class.getMethod(methodName, parameterTypes);
         PreAuthorize access = method.getAnnotation(PreAuthorize.class);
         assertThat(access).isNotNull();
-        assertThat(access.value()).contains(Roles.PROJECT_MANAGER).isEqualTo("hasRole('PROJECT_MANAGER')");
+        assertThat(access.value()).isEqualTo(expectedExpression);
     }
 
-    @Test
-    void refusesAnonymousListMyProjects_AC_017_2() throws Exception {
-        assertNoFieldProblem(listRequest(), 401, "MSG07");
-        verifyNoInteractions(memberService);
+    private static Stream<Arguments> endpointRoleAnnotations() {
+        String pmOrAdmin = "hasAnyRole('" + Roles.PROJECT_MANAGER + "', '" + Roles.ADMIN + "')";
+        return Stream.of(
+                Arguments.of("listMyProjects", new Class<?>[0], "hasRole('" + Roles.PROJECT_MANAGER + "')"),
+                Arguments.of("getProjectSettings", new Class<?>[] {UUID.class}, pmOrAdmin),
+                Arguments.of(
+                        "updateProjectSettings", new Class<?>[] {UUID.class, ProjectSettingsRequest.class}, pmOrAdmin));
     }
 
-    @Test
-    @WithTSolveUser
-    void refusesEmployeeListMyProjects_AC_017_2() throws Exception {
-        assertNoFieldProblem(listRequest(), 403, "MSG08");
-        verifyNoInteractions(memberService);
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("disallowedRequests")
+    void refusesUnauthorizedAndDisallowedRoleRequests_AC_017_2_AC_018_10(
+            String scenario,
+            Supplier<MockHttpServletRequestBuilder> request,
+            RequestPostProcessor auth,
+            int expectedStatus,
+            String expectedCode)
+            throws Exception {
+        assertNoFieldProblem(mvc.perform(request.get().with(auth)), expectedStatus, expectedCode);
+        verifyNoInteractions(memberService, settingsService);
     }
 
-    @Test
-    @WithTSolveUser(roles = Role.ADMIN)
-    void refusesAdminOnlyListMyProjects_AC_017_2() throws Exception {
-        assertNoFieldProblem(listRequest(), 403, "MSG08");
-        verifyNoInteractions(memberService);
+    private static Stream<Arguments> disallowedRequests() {
+        Supplier<MockHttpServletRequestBuilder> listMy = () -> get("/api/v1/projects");
+        Supplier<MockHttpServletRequestBuilder> getSettings = () -> get("/api/v1/projects/" + PROJECT + "/settings");
+        Supplier<MockHttpServletRequestBuilder> putSettings = () -> put("/api/v1/projects/" + PROJECT + "/settings")
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{}");
+        return Stream.of(
+                Arguments.of("anonymous listMyProjects", listMy, anonymousRequest(), 401, "MSG07"),
+                Arguments.of("employee listMyProjects", listMy, asUser(), 403, "MSG08"),
+                Arguments.of("admin-only listMyProjects", listMy, asUser(Role.ADMIN), 403, "MSG08"),
+                Arguments.of("anonymous getProjectSettings", getSettings, anonymousRequest(), 401, "MSG07"),
+                Arguments.of("anonymous updateProjectSettings", putSettings, anonymousRequest(), 401, "MSG07"),
+                Arguments.of("resolver getProjectSettings", getSettings, asUser(Role.TICKET_RESOLVER), 403, "MSG08"),
+                Arguments.of(
+                        "resolver updateProjectSettings", putSettings, asUser(Role.TICKET_RESOLVER), 403, "MSG08"));
     }
 
-    @Test
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("listMyProjectsServiceErrors")
     @WithTSolveUser(roles = Role.PROJECT_MANAGER)
-    void rendersIneligibleListMyProjectsCaller_AC_017_2() throws Exception {
-        when(memberService.listMyProjects()).thenThrow(new ProjectAccessDeniedException());
-        assertNoFieldProblem(listRequest(), 403, "MSG08");
+    void rendersListMyProjectsServiceError_AC_017_1_AC_017_2(
+            String scenario, RuntimeException failure, int expectedStatus, String expectedCode) throws Exception {
+        when(memberService.listMyProjects()).thenThrow(failure);
+        assertNoFieldProblem(listRequest(), expectedStatus, expectedCode);
     }
 
-    @Test
-    @WithTSolveUser(roles = Role.PROJECT_MANAGER)
-    void rendersUnboundListMyProjectsWorkspace_AC_017_1() throws Exception {
-        when(memberService.listMyProjects()).thenThrow(new IllegalStateException("no Workspace is bound"));
-        assertNoFieldProblem(listRequest(), 500, "MSG06");
+    private static Stream<Arguments> listMyProjectsServiceErrors() {
+        return Stream.of(
+                Arguments.of("ineligible caller", new ProjectAccessDeniedException(), 403, "MSG08"),
+                Arguments.of("unbound workspace", new IllegalStateException("no Workspace is bound"), 500, "MSG06"));
     }
 
     private ResultActions listRequest() throws Exception {
         return mvc.perform(get("/api/v1/projects"));
-    }
-
-    @Test
-    void declaresProjectManagerOrAdminAccessOnSettingsEndpoints_AC_018_10() throws Exception {
-        PreAuthorize getAccess = ProjectController.class
-                .getMethod("getProjectSettings", UUID.class)
-                .getAnnotation(PreAuthorize.class);
-        PreAuthorize putAccess = ProjectController.class
-                .getMethod("updateProjectSettings", UUID.class, ProjectSettingsRequest.class)
-                .getAnnotation(PreAuthorize.class);
-        String expected = "hasAnyRole('" + Roles.PROJECT_MANAGER + "', '" + Roles.ADMIN + "')";
-        assertThat(getAccess).isNotNull();
-        assertThat(getAccess.value()).isEqualTo(expected);
-        assertThat(putAccess).isNotNull();
-        assertThat(putAccess.value()).isEqualTo(expected);
     }
 
     @Test
@@ -258,33 +272,6 @@ class ProjectControllerTest {
     }
 
     @Test
-    void refusesAnonymousOnSettingsEndpoints_AC_018_10() throws Exception {
-        assertNoFieldProblem(mvc.perform(get("/api/v1/projects/" + PROJECT + "/settings")), 401, "MSG07");
-        assertNoFieldProblem(
-                mvc.perform(put("/api/v1/projects/" + PROJECT + "/settings")
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{}")),
-                401,
-                "MSG07");
-        verifyNoInteractions(settingsService);
-    }
-
-    @Test
-    @WithTSolveUser(roles = Role.TICKET_RESOLVER)
-    void refusesNonManagerNonAdminOnSettingsEndpoints_AC_018_10() throws Exception {
-        assertNoFieldProblem(mvc.perform(get("/api/v1/projects/" + PROJECT + "/settings")), 403, "MSG08");
-        assertNoFieldProblem(
-                mvc.perform(put("/api/v1/projects/" + PROJECT + "/settings")
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{}")),
-                403,
-                "MSG08");
-        verifyNoInteractions(settingsService);
-    }
-
-    @Test
     @WithTSolveUser(roles = Role.PROJECT_MANAGER)
     void rendersAutoCloseMissingDoneStatusConflict_AC_019_3() throws Exception {
         when(settingsService.updateSettings(any(), any()))
@@ -298,6 +285,15 @@ class ProjectControllerTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("MSG_NEW_PI_5"))
                 .andExpect(jsonPath("$.params.project_key").value("OPS"));
+    }
+
+    private static RequestPostProcessor anonymousRequest() {
+        return request -> request;
+    }
+
+    private static RequestPostProcessor asUser(Role... roles) {
+        TSolveUser user = new TSolveUser(TEST_USER_ID, "user@example.test", "Test User", Set.of(roles));
+        return authentication(UsernamePasswordAuthenticationToken.authenticated(user, null, user.authorities()));
     }
 
     private ProjectSettingsResponse sampleSettings() {
