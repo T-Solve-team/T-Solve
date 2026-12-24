@@ -7,7 +7,6 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 import java.util.List;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -24,36 +23,27 @@ class HostClassifierTest {
     private static final HostKind LOGIN = new HostKind.Login();
     private static final HostKind API = new HostKind.Api();
     private static final HostKind ADMIN = new HostKind.Admin();
+    private static final HostKind BASE_DOMAIN = new HostKind.BaseDomain();
 
     private static HostKind site(String label) {
         return new HostKind.Site(label);
     }
 
-    static Stream<Arguments> hostVariants() {
+    static Stream<Arguments> classifiedHosts() {
         String longest = "a".repeat(63);
-        return Stream.of(
-                arguments("ACME.tsolve.io.vn:443", site("acme")),
-                arguments("Acme.TSOLVE.IO.VN", site("acme")),
-                arguments("acme.tsolve.io.vn:8080", site("acme")),
-                arguments("xn--bcher-kva.tsolve.io.vn", site("xn--bcher-kva")),
-                arguments(longest + ".tsolve.io.vn", site(longest)),
-                arguments("a".repeat(64) + ".tsolve.io.vn", NOT_A_SITE),
-                arguments("-acme.tsolve.io.vn", NOT_A_SITE),
-                arguments("acme-.tsolve.io.vn", NOT_A_SITE),
-                arguments("a_b.tsolve.io.vn", NOT_A_SITE),
-                arguments("ac%6De.tsolve.io.vn", NOT_A_SITE),
-                arguments(".tsolve.io.vn", NOT_A_SITE),
-                arguments("acme.tsolve.io.vn.", NOT_A_SITE));
-    }
-
-    @ParameterizedTest(name = "{0} is {1}")
-    @MethodSource("hostVariants")
-    @DisplayName("AC-002.3 AC-002.4 edge 19 reads the host without case and port, and only an RFC 1123 label is a site")
-    void classifiesHostVariants_AC_002_3_AC_002_4(String host, HostKind expected) {
-        assertThat(HostClassifier.fromTemplate(TEMPLATE).classify(host)).isEqualTo(expected);
-    }
-
-    static Stream<Arguments> nonSiteHosts() {
+        Stream<Arguments> siteAndBadLabels = Stream.of(
+                arguments(TEMPLATE, "ACME.tsolve.io.vn:443", site("acme")),
+                arguments(TEMPLATE, "Acme.TSOLVE.IO.VN", site("acme")),
+                arguments(TEMPLATE, "acme.tsolve.io.vn:8080", site("acme")),
+                arguments(TEMPLATE, "xn--bcher-kva.tsolve.io.vn", site("xn--bcher-kva")),
+                arguments(TEMPLATE, longest + ".tsolve.io.vn", site(longest)),
+                arguments(TEMPLATE, "a".repeat(64) + ".tsolve.io.vn", NOT_A_SITE),
+                arguments(TEMPLATE, "-acme.tsolve.io.vn", NOT_A_SITE),
+                arguments(TEMPLATE, "acme-.tsolve.io.vn", NOT_A_SITE),
+                arguments(TEMPLATE, "a_b.tsolve.io.vn", NOT_A_SITE),
+                arguments(TEMPLATE, "ac%6De.tsolve.io.vn", NOT_A_SITE),
+                arguments(TEMPLATE, ".tsolve.io.vn", NOT_A_SITE),
+                arguments(TEMPLATE, "acme.tsolve.io.vn.", NOT_A_SITE));
         Stream<Arguments> noSite = Stream.of(
                         "tsolve.io.vn.",
                         "www.tsolve.io.vn",
@@ -76,59 +66,40 @@ class HostClassifierTest {
                 arguments(TEMPLATE, "Api.tsolve.io.vn:8080", API),
                 arguments(TEMPLATE, "admin.tsolve.io.vn", ADMIN),
                 arguments(TEMPLATE, "ADMIN.tsolve.io.vn:443", ADMIN));
-        Stream<Arguments> local = Stream.of(
-                arguments(LOCAL_TEMPLATE, "acme.localhost", site("acme")),
-                arguments(LOCAL_TEMPLATE, "acme.localhost:5173", site("acme")),
-                arguments(LOCAL_TEMPLATE, "acme.localhost:80", site("acme")),
-                arguments(LOCAL_TEMPLATE, "login.localhost:80", LOGIN));
-        // The bare hosts moved to the base domain (AC-002.26); a prefix or suffix of one is still no site.
-        Stream<Arguments> staging = Stream.of(
+        Stream<Arguments> baseDomain = Stream.of(
+                arguments(TEMPLATE, "tsolve.io.vn", BASE_DOMAIN),
+                arguments(TEMPLATE, "tsolve.io.vn:443", BASE_DOMAIN),
+                arguments(TEMPLATE, "TSOLVE.IO.VN", BASE_DOMAIN),
+                arguments(TEMPLATE, "Tsolve.Io.Vn:8080", BASE_DOMAIN),
+                arguments(STAGING_TEMPLATE, "staging.tsolve.io.vn", BASE_DOMAIN),
+                arguments(STAGING_TEMPLATE, "STAGING.tsolve.io.vn:443", BASE_DOMAIN),
                 arguments(STAGING_TEMPLATE, "www.staging.tsolve.io.vn", NOT_A_SITE),
                 arguments(STAGING_TEMPLATE, "staging.tsolve.io.vn.", NOT_A_SITE),
                 arguments(STAGING_TEMPLATE, "tsolve.io.vn", NOT_A_SITE));
-        return Stream.concat(noSite, Stream.concat(reserved, Stream.concat(local, staging)));
+        Stream<Arguments> local = Stream.of(
+                arguments(LOCAL_TEMPLATE, "localhost", BASE_DOMAIN),
+                arguments(LOCAL_TEMPLATE, "localhost:5173", BASE_DOMAIN),
+                arguments(LOCAL_TEMPLATE, "LOCALHOST:8080", BASE_DOMAIN),
+                arguments(LOCAL_TEMPLATE, "acme.localhost", site("acme")),
+                arguments(LOCAL_TEMPLATE, "acme.localhost:5173", site("acme")),
+                arguments(LOCAL_TEMPLATE, "acme.localhost:80", site("acme")),
+                arguments(LOCAL_TEMPLATE, "login.localhost:80", LOGIN),
+                arguments(LOCAL_TEMPLATE, "127.0.0.1:8080", NOT_A_SITE),
+                arguments(LOCAL_TEMPLATE, "[::1]:8080", NOT_A_SITE));
+        return Stream.of(siteAndBadLabels, noSite, reserved, baseDomain, local).flatMap(stream -> stream);
     }
 
     @ParameterizedTest(name = "{0}: {1} is {2}")
-    @MethodSource("nonSiteHosts")
-    @DisplayName(
-            "AC-002.6 AC-002.10 AC-002.17 edge 19 tells the hosts that are no Workspace site, login, api and admin")
-    void classifiesNonSiteHosts_AC_002_6_AC_002_10_AC_002_17(String template, String host, HostKind expected) {
+    @MethodSource("classifiedHosts")
+    @DisplayName("AC-002.3 AC-002.4 AC-002.6 AC-002.10 AC-002.17 AC-002.26 edge 19 edge 99 edge 101 classifies hosts "
+            + "without case or port into site, reserved, base domain or not-a-site")
+    void classifiesHosts_AC_002_3_AC_002_4_AC_002_6_AC_002_10_AC_002_17_AC_002_26_edge_101(
+            String template, String host, HostKind expected) {
         assertThat(HostClassifier.fromTemplate(template).classify(host)).isEqualTo(expected);
     }
 
-    static Stream<Arguments> baseDomainHosts() {
+    static Stream<Arguments> validTemplates() {
         return Stream.of(
-                arguments(TEMPLATE, "tsolve.io.vn"),
-                arguments(TEMPLATE, "tsolve.io.vn:443"),
-                arguments(TEMPLATE, "TSOLVE.IO.VN"),
-                arguments(TEMPLATE, "Tsolve.Io.Vn:8080"),
-                arguments(STAGING_TEMPLATE, "staging.tsolve.io.vn"),
-                arguments(STAGING_TEMPLATE, "STAGING.tsolve.io.vn:443"));
-    }
-
-    @ParameterizedTest(name = "{0}: {1} is the base domain")
-    @MethodSource("baseDomainHosts")
-    @DisplayName("AC-002.26 edge 99 the bare base domain is its own kind, read without case and port")
-    void classifiesTheBareBaseDomain_AC_002_26(String template, String host) {
-        assertThat(HostClassifier.fromTemplate(template).classify(host)).isEqualTo(new HostKind.BaseDomain());
-    }
-
-    @Test
-    @DisplayName("AC-002.17 edge 101 localhost is the base domain of a local template, acme.localhost still a site")
-    void classifiesLocalhostAsTheBaseDomain_edge_101_AC_002_17() {
-        HostClassifier classifier = HostClassifier.fromTemplate(LOCAL_TEMPLATE);
-
-        assertThat(List.of("localhost", "localhost:5173", "LOCALHOST:8080"))
-                .allSatisfy(host -> assertThat(classifier.classify(host)).isEqualTo(new HostKind.BaseDomain()));
-        assertThat(classifier.classify("acme.localhost:5173")).isEqualTo(site("acme"));
-        assertThat(List.of("127.0.0.1:8080", "[::1]:8080"))
-                .allSatisfy(host -> assertThat(classifier.classify(host)).isEqualTo(NOT_A_SITE));
-    }
-
-    /** A null base domain means the template is refused. */
-    static Stream<Arguments> templates() {
-        Stream<Arguments> accepted = Stream.of(
                 arguments(TEMPLATE, "tsolve.io.vn", List.of()),
                 arguments(
                         STAGING_TEMPLATE,
@@ -136,39 +107,40 @@ class HostClassifierTest {
                         List.of("staging.staging.tsolve.io.vn", "acme.tsolve.io.vn")),
                 arguments(LOCAL_TEMPLATE, "localhost", List.of()),
                 arguments("https://{slug}.TSolve.io.vn/", "tsolve.io.vn", List.of()));
-        Stream<Arguments> refused = Stream.of(
-                        null,
-                        "",
-                        "   ",
-                        "https://tsolve.io.vn",
-                        "https://{slug}.{slug}.tsolve.io.vn",
-                        "https://{slug}.tsolve .io.vn",
-                        "https://app-{slug}.tsolve.io.vn",
-                        "https://x.{slug}.tsolve.io.vn",
-                        "https://{slug}.tsolve.io.vn/%zz")
-                .map(template -> arguments(template, null, List.of()));
-        return Stream.concat(accepted, refused);
     }
 
     @ParameterizedTest(name = "template {0} gives {1}")
-    @MethodSource("templates")
+    @MethodSource("validTemplates")
     @DisplayName("AC-002.2 edge 86 the base domain is the host part of TSOLVE_SITE_ORIGIN_TEMPLATE after {slug}.")
-    void readsTheBaseDomainFromTheTemplate_AC_002_2(String template, String baseDomain, List<String> noSiteHosts) {
-        if (baseDomain == null) {
-            assertThatThrownBy(() -> HostClassifier.fromTemplate(template))
-                    .isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining(VARIABLE)
-                    .satisfies(failure -> {
-                        if (template != null && !template.isBlank()) {
-                            assertThat(failure.getMessage()).doesNotContain(template);
-                        }
-                    });
-            return;
-        }
+    void readsTheBaseDomainFromValidTemplates_AC_002_2(String template, String baseDomain, List<String> noSiteHosts) {
         HostClassifier classifier = HostClassifier.fromTemplate(template);
 
         assertThat(classifier.baseDomain()).isEqualTo(baseDomain);
         assertThat(noSiteHosts)
                 .allSatisfy(host -> assertThat(classifier.classify(host)).isEqualTo(NOT_A_SITE));
+    }
+
+    static Stream<String> invalidTemplates() {
+        return Stream.of(
+                null,
+                "",
+                "   ",
+                "https://tsolve.io.vn",
+                "https://{slug}.",
+                "https://{slug}.{slug}.tsolve.io.vn",
+                "https://{slug}.tsolve .io.vn",
+                "https://app-{slug}.tsolve.io.vn",
+                "https://x.{slug}.tsolve.io.vn",
+                "https://{slug}.tsolve.io.vn/%zz");
+    }
+
+    @ParameterizedTest(name = "refuses template [{0}]")
+    @MethodSource("invalidTemplates")
+    @DisplayName("AC-002.2 edge 86 refuses invalid TSOLVE_SITE_ORIGIN_TEMPLATE without echoing the value")
+    void refusesInvalidTemplatesWithoutEchoingThem_AC_002_2(String template) {
+        assertThatThrownBy(() -> HostClassifier.fromTemplate(template))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("TSOLVE_SITE_ORIGIN_TEMPLATE must be an origin URL whose first host label is {slug}")
+                .hasMessageContaining(VARIABLE);
     }
 }

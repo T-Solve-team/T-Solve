@@ -72,7 +72,7 @@ class RegistryPasswordCliTest {
         ByteArrayOutputStream secondOutBytes = new ByteArrayOutputStream();
         ByteArrayOutputStream secondErrBytes = new ByteArrayOutputStream();
         int secondExit = RegistryPasswordCli.run(
-                new String[0],
+                new String[] {"encrypt"},
                 env,
                 new PrintStream(secondOutBytes, true, StandardCharsets.UTF_8),
                 new PrintStream(secondErrBytes, true, StandardCharsets.UTF_8));
@@ -116,6 +116,7 @@ class RegistryPasswordCliTest {
         String shortKey = Base64.getEncoder().encodeToString(new byte[16]);
 
         return Stream.of(
+                Arguments.of("environment is missing", new String[0], null, null, null),
                 envCase("CATALOG_SECRET_KEY", null, WORKSPACE_ID.toString(), validPassword, null, validPassword),
                 envCase("CATALOG_SECRET_KEY", "   ", WORKSPACE_ID.toString(), validPassword, null, validPassword),
                 envCase(
@@ -131,6 +132,7 @@ class RegistryPasswordCliTest {
                 envCase("DB_PASSWORD", validKey, WORKSPACE_ID.toString(), null, validKey, null),
                 envCase("DB_PASSWORD", validKey, WORKSPACE_ID.toString(), "  ", validKey, null),
                 verifyCase("STORED_DB_PASSWORD", validKey, null, validPassword),
+                verifyCase("STORED_DB_PASSWORD", validKey, "   ", validPassword),
                 verifyCase("CATALOG_SECRET_KEY", shortKey, "v1:AAAA", validPassword));
     }
 
