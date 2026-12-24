@@ -1187,7 +1187,7 @@
   },
   "tracker": {
     "specHash": "a8fc2c7a6d736d955ac1626a704f5ccd44416d6901a75201b437ccfa148cfb59",
-    "approvedAt": "2026-12-24T09:38:16.190Z",
+    "approvedAt": "2026-12-24T09:41:04.231Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a request to the Jira App API carries a FIT whose signature verifies against Atlassian's JWKS, whose issuer is , whose audience equals the configured app id, which is within its / window, and which has a , THE tracker SHALL pass the request to its handler with the cloudId and the principal (if any).",
@@ -1513,7 +1513,7 @@
   },
   "triage": {
     "specHash": "ea5de5e46414b23e38d148f824b8b054ee8107981b20ba3f82138a33508322a5",
-    "approvedAt": "2026-12-24T09:38:16.343Z",
+    "approvedAt": "2026-12-24T09:41:04.383Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a Project Manager opens , THE frontend SHALL show screen 10.1 with columns Issue, Sources, Suggested solution and Reporter's answer, ordered by newest result first.",

@@ -517,6 +517,21 @@ class IssueAssistServiceImplTest {
                 .containsExactly("JIRA_REFUSED");
     }
 
+    @Test
+    void answersAConflictWhenAColleagueDecidesAtTheSameMoment_BUG_582() {
+        actionRow(DUPLICATE);
+        when(roles.isResolver(ACCOUNT, PROJECT)).thenReturn(true);
+        doThrow(new IssueAssistActionException(IssueAssistActionException.Failure.ALREADY_DECIDED, KEY))
+                .when(actions)
+                .dismissDuplicate(KEY);
+
+        assertThatThrownBy(() -> service(email -> Set.of())
+                        .decideDuplicate(ACTING_RESOLVER, KEY, new IssueAssistDecision("DISMISS")))
+                .isInstanceOfSatisfying(
+                        vn.tsolve.common.exception.BusinessRuleException.class,
+                        refusal -> assertThat(refusal.getCode()).isEqualTo("MSG06"));
+    }
+
     private ApplicationContextRunner issueAssistContext() {
         return new ApplicationContextRunner()
                 .withUserConfiguration(IssueAssistServiceImpl.class)
