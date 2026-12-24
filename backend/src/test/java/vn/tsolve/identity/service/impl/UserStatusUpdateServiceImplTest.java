@@ -24,6 +24,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
@@ -226,30 +227,19 @@ class UserStatusUpdateServiceImplTest {
         verify(write, never()).lockActiveAdmins();
     }
 
-    @Test
-    void lastAdminBeforeSelfAndHandovers_AC_006_13_AC_006_16() {
+    @ParameterizedTest
+    @CsvSource({"1, MSG56", "2, MSG112"})
+    void lastAdminThenSelfBeforeHandoverChecks_AC_006_13_AC_006_16(long activeAdmins, String code) {
         account(AccountStatus.ACTIVE, Role.ADMIN);
-        when(write.activeAdminCount()).thenReturn(1L);
+        when(write.activeAdminCount()).thenReturn(activeAdmins);
         failure(
                 body("DEACTIVATED"),
-                "MSG56",
+                code,
                 Map.of(),
                 new TSolveUser(target, "self@example.test", "Self", Set.of(Role.ADMIN)));
         var order = inOrder(write);
         order.verify(write).lockActiveAdmins();
         order.verify(write).activeAdminCount();
-        verify(read, never()).spaceHandoverOptions(any());
-    }
-
-    @Test
-    void selfBeforeHandoverChecks_AC_006_13_AC_006_16() {
-        account(AccountStatus.ACTIVE, Role.ADMIN);
-        when(write.activeAdminCount()).thenReturn(2L);
-        failure(
-                body("DEACTIVATED"),
-                "MSG112",
-                Map.of(),
-                new TSolveUser(target, "self@example.test", "Self", Set.of(Role.ADMIN)));
         verify(read, never()).spaceHandoverOptions(any());
     }
 

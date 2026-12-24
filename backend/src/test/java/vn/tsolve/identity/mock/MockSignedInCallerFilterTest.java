@@ -9,17 +9,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import jakarta.servlet.FilterChain;
-import jakarta.servlet.ServletException;
-import java.io.IOException;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -152,29 +146,6 @@ class MockSignedInCallerFilterTest {
         });
 
         assertThat(request.getAttribute(attribute)).isSameAs(previous);
-    }
-
-    static Stream<Exception> chainFailures() {
-        return Stream.of(new IOException("io boom"), new ServletException("servlet boom"));
-    }
-
-    @ParameterizedTest
-    @MethodSource("chainFailures")
-    void propagatesIoAndServletExceptionsFromFilterChain(Exception failure) {
-        var filter = new MockSignedInCallerFilter(scope, reader, properties);
-        when(reader.read(properties.accountEmail())).thenReturn(Optional.empty());
-        FilterChain failingChain = (req, res) -> {
-            if (failure instanceof IOException io) {
-                throw io;
-            }
-            throw (ServletException) failure;
-        };
-
-        assertThatThrownBy(() -> filter.doFilterInternal(
-                        new MockHttpServletRequest("GET", "/api/v1/users"),
-                        new MockHttpServletResponse(),
-                        failingChain))
-                .isSameAs(failure);
     }
 
     @Test

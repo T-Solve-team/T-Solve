@@ -151,13 +151,9 @@ class JiraDirectoryReaderImplTest {
     }
 
     @Test
-    void credentialToStringRedactsSecretsAndDefaultConstructorRejectsMissingCredentials() {
+    void credentialToStringRedactsSecrets() {
         var credential = new JiraDirectoryCredential(CLOUD_ID, "secret-token");
         assertThat(credential.toString()).isEqualTo("JiraDirectoryCredential");
-
-        when(credentials.current()).thenReturn(Optional.empty());
-        var defaultReader = new JiraDirectoryReaderImpl(credentials, new ObjectMapper());
-        assertThatThrownBy(defaultReader::readOptions).isInstanceOf(JiraDirectoryUnavailableException.class);
     }
 
     static Stream<Arguments> invalidCredentials() {

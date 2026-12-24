@@ -23,7 +23,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.util.ReflectionTestUtils;
 import vn.tsolve.common.exception.BusinessRuleException;
@@ -209,26 +208,30 @@ class AccountFirstAdminCreatorTest {
         verifyNoInteractions(accounts, roles);
     }
 
-    @Test
-    void hasSignedInThrowsWhenAccountIsMissing() {
-        UUID accountId = UUID.randomUUID();
-        when(accounts.findById(accountId)).thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> creator.hasSignedIn(ACME, accountId))
-                .isExactlyInstanceOf(IllegalStateException.class)
-                .hasMessage("no such Account in the Workspace");
+    static Stream<Arguments> foundAccounts() {
+        Account never = new Account(LOWER, "", AccountStatus.ACTIVE, Instant.now());
+        Account signedIn = new Account(LOWER, "", AccountStatus.ACTIVE, Instant.now());
+        signedIn.recordSignIn(Instant.now());
+        return Stream.of(
+                Arguments.of(Optional.empty(), "IllegalStateException: no such Account in the Workspace"),
+                Arguments.of(Optional.of(never), "false"),
+                Arguments.of(Optional.of(signedIn), "true"));
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void hasSignedInReflectsFirstSignInTimestamp(boolean signedIn) {
+    @ParameterizedTest(name = "[{index}] {1}")
+    @MethodSource("foundAccounts")
+    void hasSignedInReflectsTheFirstSignInAndRefusesAMissingAccount(Optional<Account> found, String expected) {
         UUID accountId = UUID.randomUUID();
-        Account account = new Account(LOWER, "", AccountStatus.ACTIVE, Instant.now());
-        if (signedIn) {
-            account.recordSignIn(Instant.now());
-        }
-        when(accounts.findById(accountId)).thenReturn(Optional.of(account));
+        when(accounts.findById(accountId)).thenReturn(found);
 
-        assertThat(creator.hasSignedIn(ACME, accountId)).isEqualTo(signedIn);
+        assertThat(outcomeOfHasSignedIn(accountId)).isEqualTo(expected);
+    }
+
+    private String outcomeOfHasSignedIn(UUID accountId) {
+        try {
+            return String.valueOf(creator.hasSignedIn(ACME, accountId));
+        } catch (RuntimeException e) {
+            return e.getClass().getSimpleName() + ": " + e.getMessage();
+        }
     }
 }

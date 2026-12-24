@@ -28,6 +28,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -35,6 +36,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
@@ -287,7 +290,10 @@ class KeycloakAdminClientTest {
         keycloak.verify(
                 1,
                 com.github.tomakehurst.wiremock.client.WireMock.putRequestedFor(
-                        urlPathEqualTo(ADMIN + "/clients/web-uuid")));
+                                urlPathEqualTo(ADMIN + "/clients/web-uuid"))
+                        .withRequestBody(matchingJsonPath("$.redirectUris[0]", equalTo("http://a/cb")))
+                        .withRequestBody(matchingJsonPath(
+                                "$.attributes['post.logout.redirect.uris']", equalTo("http://a/out"))));
     }
 
     @ParameterizedTest
@@ -359,32 +365,30 @@ class KeycloakAdminClientTest {
                 .isEmpty();
     }
 
-    @Test
-    void findsTaggedIdpOnSecondScanPageWhenNoOrganizationAliasIsGiven() {
-        stubToken();
+    static Stream<Arguments> idpScans() {
         String hundredOther = IntStream.range(0, 100)
                 .mapToObj(i -> "{\"alias\":\"google-x" + i + "\",\"config\":{\"tsolve.workspace-id\":\"other\"}}")
                 .collect(Collectors.joining(",", "[", "]"));
+        String oneOther = "[{\"alias\":\"google-other\",\"config\":{\"tsolve.workspace-id\":\"other\"}}]";
+        return Stream.of(
+                Arguments.of("match on the second page", hundredOther, Optional.of("google-acme")),
+                Arguments.of("no match on a short page", oneOther, Optional.empty()));
+    }
+
+    @ParameterizedTest(name = "[{index}] {0}")
+    @MethodSource("idpScans")
+    void scansIdpPagesForTheWorkspaceTagWhenNoOrganizationAliasIsGiven(
+            String scenario, String firstPage, Optional<String> expected) {
+        stubToken();
         stubJson(
                 get(urlPathEqualTo(ADMIN + "/identity-provider/instances")).withQueryParam("first", equalTo("0")),
-                hundredOther);
+                firstPage);
         stubJson(
                 get(urlPathEqualTo(ADMIN + "/identity-provider/instances")).withQueryParam("first", equalTo("100")),
                 "[" + IDP_JSON + "]");
 
         assertThat(client().findIdentityProviderAlias(WORKSPACE, Optional.empty()))
-                .contains("google-acme");
-    }
-
-    @Test
-    void returnsEmptyWhenIdpScanEndsWithoutMatchingWorkspaceTag() {
-        stubToken();
-        stubJson(
-                get(urlPathEqualTo(ADMIN + "/identity-provider/instances")).withQueryParam("first", equalTo("0")),
-                "[{\"alias\":\"google-other\",\"config\":{\"tsolve.workspace-id\":\"other\"}}]");
-
-        assertThat(client().findIdentityProviderAlias(WORKSPACE, Optional.empty()))
-                .isEmpty();
+                .isEqualTo(expected);
     }
 
     @Test

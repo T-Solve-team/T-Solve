@@ -17,9 +17,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpStatus;
@@ -91,26 +95,28 @@ class UserCreationServiceImplTest {
         verifyNoInteractions(repository, registry, audit);
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"{}", "{\"email\":null}", "{\"email\":42}", "{\"email\":\"  \"}"})
-    void rejectsMissingEmailBeforeRoles_AC_005_10(String input) throws Exception {
-        error(input, "email", "MSG01", HttpStatus.BAD_REQUEST, Map.of("field_name", "Email"));
+    static Stream<Arguments> badEmails() {
+        Map<String, Object> missing = Map.of("field_name", "Email");
+        return Stream.of(
+                Arguments.of("{}", "MSG01", missing),
+                Arguments.of("{\"email\":null}", "MSG01", missing),
+                Arguments.of("{\"email\":42}", "MSG01", missing),
+                Arguments.of("{\"email\":\"  \"}", "MSG01", missing),
+                // the raw length is measured before the format
+                Arguments.of(
+                        "{\"email\":\"" + " ".repeat(100) + "x\"}",
+                        "MSG02",
+                        Map.of("field_name", "Email", "max_length", 100)),
+                Arguments.of("{\"email\":\"bad\"}", "MSG03", Map.of()),
+                Arguments.of("{\"email\":\"a@other.test\"}", "MSG03", Map.of()),
+                Arguments.of("{\"email\":\"a b@acme.test\"}", "MSG03", Map.of()),
+                Arguments.of("{\"email\":\"a@@acme.test\"}", "MSG03", Map.of()));
     }
 
-    @Test
-    void measuresRawLengthBeforeFormat_AC_005_10() throws Exception {
-        error(
-                mapper.writeValueAsString(Map.of("email", " ".repeat(100) + "x")),
-                "email",
-                "MSG02",
-                HttpStatus.BAD_REQUEST,
-                Map.of("field_name", "Email", "max_length", 100));
-    }
-
     @ParameterizedTest
-    @ValueSource(strings = {"bad", "a@other.test", "a b@acme.test", "a@@acme.test"})
-    void rejectsFormatAndDomainBeforeRoles_AC_005_10(String email) throws Exception {
-        error(mapper.writeValueAsString(Map.of("email", email)), "email", "MSG03", HttpStatus.BAD_REQUEST, Map.of());
+    @MethodSource("badEmails")
+    void rejectsBadEmailBeforeRoles_AC_005_10(String input, String code, Map<String, Object> params) throws Exception {
+        error(input, "email", code, HttpStatus.BAD_REQUEST, params);
     }
 
     @ParameterizedTest
@@ -126,55 +132,35 @@ class UserCreationServiceImplTest {
     }
 
     @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "{\"email\":\"a@acme.test\"}",
-                "{\"email\":\"a@acme.test\",\"roles\":null,\"departmentId\":\"bad\"}",
-                "{\"email\":\"a@acme.test\",\"roles\":42,\"departmentId\":\"bad\"}",
-                "{\"email\":\"a@acme.test\",\"roles\":\"ADMIN\",\"departmentId\":\"bad\"}",
-                "{\"email\":\"a@acme.test\",\"roles\":[\"UNKNOWN\"],\"departmentId\":\"bad\"}",
-                "{\"email\":\"a@acme.test\",\"roles\":[\"PROJECT_MANAGER\"],\"departmentId\":\"bad\"}",
-                "{\"email\":\"a@acme.test\",\"roles\":[\"TICKET_RESOLVER\"],\"departmentId\":\"bad\"}",
-                "{\"email\":\"a@acme.test\",\"roles\":[1],\"departmentId\":\"bad\"}"
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "{\"email\":\"a@acme.test\"} | roles | Roles",
+                "{\"email\":\"a@acme.test\",\"roles\":null,\"departmentId\":\"bad\"} | roles | Roles",
+                "{\"email\":\"a@acme.test\",\"roles\":42,\"departmentId\":\"bad\"} | roles | Roles",
+                "{\"email\":\"a@acme.test\",\"roles\":\"ADMIN\",\"departmentId\":\"bad\"} | roles | Roles",
+                "{\"email\":\"a@acme.test\",\"roles\":[\"UNKNOWN\"],\"departmentId\":\"bad\"} | roles | Roles",
+                "{\"email\":\"a@acme.test\",\"roles\":[\"PROJECT_MANAGER\"],\"departmentId\":\"bad\"} | roles | Roles",
+                "{\"email\":\"a@acme.test\",\"roles\":[\"TICKET_RESOLVER\"],\"departmentId\":\"bad\"} | roles | Roles",
+                "{\"email\":\"a@acme.test\",\"roles\":[1],\"departmentId\":\"bad\"} | roles | Roles",
+                "{\"email\":\"a@acme.test\",\"roles\":[],\"departmentId\":\"bad\"} | departmentId | Department",
+                "{\"email\":\"a@acme.test\",\"roles\":[],\"departmentId\":\"1-2-3-4-5\"} | departmentId | Department",
+                "{\"email\":\"a@acme.test\",\"roles\":[],\"departmentId\":42} | departmentId | Department",
+                "{\"email\":\"a@acme.test\",\"roles\":[],\"departmentId\":\"00000000-0000-4000-8000-000000000001\"}"
+                        + " | departmentId | Department",
+                "{\"email\":\"a@acme.test\",\"roles\":[\"KNOWLEDGE_MANAGER\"]} | spaceIds | Spaces",
+                "{\"email\":\"a@acme.test\",\"roles\":[],\"spaceIds\":[\"00000000-0000-4000-8000-000000000001\"]}"
+                        + " | spaceIds | Spaces",
+                "{\"email\":\"a@acme.test\",\"roles\":[\"KNOWLEDGE_MANAGER\"],\"spaceIds\":42} | spaceIds | Spaces",
+                "{\"email\":\"a@acme.test\",\"roles\":[\"KNOWLEDGE_MANAGER\"],\"spaceIds\":[1]} | spaceIds | Spaces",
+                "{\"email\":\"a@acme.test\",\"roles\":[\"KNOWLEDGE_MANAGER\"],\"spaceIds\":[\"bad\"]}"
+                        + " | spaceIds | Spaces",
+                "{\"email\":\"a@acme.test\",\"roles\":[\"KNOWLEDGE_MANAGER\"],"
+                        + "\"spaceIds\":[\"00000000-0000-4000-8000-000000000001\"]} | spaceIds | Spaces"
             })
-    void rejectsRolesBeforeDepartment_AC_005_12(String body) throws Exception {
-        error(body, "roles", "MSG01", HttpStatus.BAD_REQUEST, Map.of("field_name", "Roles"));
-    }
-
-    @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "{\"roles\":[],\"departmentId\":\"bad\"}",
-                "{\"roles\":[],\"departmentId\":\"1-2-3-4-5\"}",
-                "{\"roles\":[],\"departmentId\":42}",
-                "{\"roles\":[],\"departmentId\":\"00000000-0000-4000-8000-000000000001\"}"
-            })
-    void rejectsDepartmentBeforeSpaces_AC_005_12(String fields) throws Exception {
-        error(
-                "{\"email\":\"a@acme.test\"," + fields.substring(1),
-                "departmentId",
-                "MSG01",
-                HttpStatus.BAD_REQUEST,
-                Map.of("field_name", "Department"));
-    }
-
-    @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "{\"roles\":[\"KNOWLEDGE_MANAGER\"]}",
-                "{\"roles\":[],\"spaceIds\":[\"00000000-0000-4000-8000-000000000001\"]}",
-                "{\"roles\":[\"KNOWLEDGE_MANAGER\"],\"spaceIds\":42}",
-                "{\"roles\":[\"KNOWLEDGE_MANAGER\"],\"spaceIds\":[1]}",
-                "{\"roles\":[\"KNOWLEDGE_MANAGER\"],\"spaceIds\":[\"bad\"]}",
-                "{\"roles\":[\"KNOWLEDGE_MANAGER\"],\"spaceIds\":[\"00000000-0000-4000-8000-000000000001\"]}"
-            })
-    void rejectsSpaces_AC_005_13(String fields) throws Exception {
-        error(
-                "{\"email\":\"a@acme.test\"," + fields.substring(1),
-                "spaceIds",
-                "MSG01",
-                HttpStatus.BAD_REQUEST,
-                Map.of("field_name", "Spaces"));
+    void rejectsRolesThenDepartmentThenSpaces_AC_005_12_AC_005_13(String body, String field, String label)
+            throws Exception {
+        error(body, field, "MSG01", HttpStatus.BAD_REQUEST, Map.of("field_name", label));
     }
 
     @Test

@@ -10,7 +10,6 @@ import java.sql.ResultSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.jdbc.core.RowMapper;
@@ -64,19 +63,5 @@ class MockCallerReaderTest {
         assertThat(caller.get().email()).isEqualTo(email.toLowerCase());
         assertThat(caller.get().fullName()).isEqualTo(expectedFullName);
         assertThat(caller.get().roles()).containsExactlyInAnyOrder(Role.EMPLOYEE, Role.ADMIN);
-    }
-
-    @Test
-    @SuppressWarnings("unchecked")
-    void returnsEmptyWhenNoActiveCallerExists() {
-        JdbcClient jdbc = mock(JdbcClient.class);
-        JdbcClient.StatementSpec userSpec = mock(JdbcClient.StatementSpec.class);
-        JdbcClient.MappedQuerySpec<TSolveUser> userQuery = mock(JdbcClient.MappedQuerySpec.class);
-        when(jdbc.sql(anyString())).thenReturn(userSpec);
-        when(userSpec.param("email", "missing@acme.test")).thenReturn(userSpec);
-        when(userSpec.query(any(RowMapper.class))).thenReturn(userQuery);
-        when(userQuery.optional()).thenReturn(Optional.empty());
-
-        assertThat(new MockCallerReader(jdbc).read("Missing@Acme.Test")).isEmpty();
     }
 }

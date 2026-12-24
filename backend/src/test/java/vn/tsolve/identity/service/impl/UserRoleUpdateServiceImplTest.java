@@ -199,7 +199,8 @@ class UserRoleUpdateServiceImplTest {
                 "{\"roles\":\"ADMIN\"}",
                 "{\"roles\":[\"INVALID\"]}",
                 "{\"roles\":[123]}",
-                "{\"roles\":[\"PROJECT_MANAGER\"],\"departmentId\":null}"
+                "{\"roles\":[\"PROJECT_MANAGER\"],\"departmentId\":null}",
+                "{\"roles\":[\"TICKET_RESOLVER\"],\"departmentId\":null,\"spaceIds\":[]}"
             })
     void rejectsInvalidRolesBeforeDepartment_AC_007_13(String body) throws Exception {
         failure(body, "MSG01", "roles", Map.of("field_name", "Roles"));

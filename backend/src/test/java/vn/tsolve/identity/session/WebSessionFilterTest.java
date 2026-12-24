@@ -6,8 +6,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -41,6 +43,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.context.RequestAttributeSecurityContextRepository;
 import org.springframework.test.util.ReflectionTestUtils;
 import vn.tsolve.common.security.Role;
 import vn.tsolve.common.security.SecurityProblemWriter;
@@ -68,6 +71,7 @@ class WebSessionFilterTest {
     private AccountRoleRepository roleRows;
     private ApplicationEventPublisher events;
     private WebSessionFilter filter;
+    private UUID bound;
     private final ObjectMapper mapper = Jackson2ObjectMapperBuilder.json().build();
 
     @BeforeEach
@@ -85,7 +89,13 @@ class WebSessionFilterTest {
 
             @Override
             public <T> T runIn(UUID workspaceId, Supplier<T> work) {
-                return work.get();
+                UUID previous = bound;
+                bound = workspaceId;
+                try {
+                    return work.get();
+                } finally {
+                    bound = previous;
+                }
             }
         };
         filter = new WebSessionFilter(
@@ -201,27 +211,18 @@ class WebSessionFilterTest {
         assertThat(response.getStatus()).isEqualTo(401);
         assertThat(mapper.readTree(response.getContentAsString()).path("code").asText())
                 .isEqualTo("MSG123");
-    }
-
-    @Test
-    void publishesExpiredEventWhenClaimingAnIdleExpiredWorkspaceSession() throws Exception {
-        Instant expired = NOW.minus(Duration.ofMinutes(61));
-        when(store.find("c")).thenReturn(Optional.of(workspaceSession(ACME, ACCOUNT_ID, expired, expired)));
-        when(store.end("c")).thenReturn(true);
-        MockHttpServletResponse response = new MockHttpServletResponse();
-        AtomicBoolean called = new AtomicBoolean();
-
-        filter.doFilterInternal(request("acme.localhost", "/api/v1/me", "c"), response, (req, res) -> called.set(true));
-
-        assertThat(called).isTrue();
-        assertThat(response.getHeader(HttpHeaders.SET_COOKIE)).contains("Max-Age=0");
-        verify(events).publishEvent(new SessionEnded(ACCOUNT_ID, ACME, "session-hash", SessionEnded.Reason.EXPIRED));
+        verify(store, never()).end(any());
     }
 
     @ParameterizedTest
-    @CsvSource({"WORKSPACE, acme.localhost, 481, 5, false", "OPERATOR, admin.localhost, 61, 61, true"})
-    void publishesNoEventWhenExpiredSessionIsUnclaimedOrOperator(
-            WebSession.Kind kind, String host, long ageMin, long idleMin, boolean claimed) throws Exception {
+    @CsvSource({
+        "WORKSPACE, acme.localhost, 61, 61, true, 1",
+        "WORKSPACE, acme.localhost, 481, 5, false, 0",
+        "OPERATOR, admin.localhost, 61, 61, true, 0"
+    })
+    void endsExpiredSessionAndPublishesExpiredOnlyForAClaimedWorkspaceSession(
+            WebSession.Kind kind, String host, long ageMin, long idleMin, boolean claimed, int published)
+            throws Exception {
         Instant created = NOW.minus(Duration.ofMinutes(ageMin));
         Instant lastActive = NOW.minus(Duration.ofMinutes(idleMin));
         WebSession session = kind == WebSession.Kind.OPERATOR
@@ -237,16 +238,19 @@ class WebSessionFilterTest {
 
         assertThat(called).isTrue();
         assertThat(response.getHeader(HttpHeaders.SET_COOKIE)).contains("Max-Age=0");
-        verifyNoInteractions(events);
+        verify(store).end("c");
+        verify(events, times(published))
+                .publishEvent(new SessionEnded(ACCOUNT_ID, ACME, "session-hash", SessionEnded.Reason.EXPIRED));
+        verifyNoMoreInteractions(events);
     }
 
     @ParameterizedTest
     @CsvSource({
-        "removed@example.test, /api/v1/console/overview, 401, MSG135",
-        "ops@example.test, /api/v1/users, 403, MSG08"
+        "removed@example.test, /api/v1/console/overview, 401, MSG135, 1",
+        "ops@example.test, /api/v1/users, 403, MSG08, 0"
     })
-    void refusesDisallowedOperatorOrNonConsolePath(String email, String path, int expectedStatus, String expectedCode)
-            throws Exception {
+    void refusesDisallowedOperatorOrNonConsolePath(
+            String email, String path, int expectedStatus, String expectedCode, int ends) throws Exception {
         when(store.find("c")).thenReturn(Optional.of(operatorSession(email, NOW, NOW)));
         when(store.end("c")).thenReturn(true);
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -258,6 +262,7 @@ class WebSessionFilterTest {
         assertThat(response.getStatus()).isEqualTo(expectedStatus);
         assertThat(mapper.readTree(response.getContentAsString()).path("code").asText())
                 .isEqualTo(expectedCode);
+        verify(store, times(ends)).end("c");
         verifyNoInteractions(events);
     }
 
@@ -271,43 +276,37 @@ class WebSessionFilterTest {
             request.addHeader(WebSessionFilter.BACKGROUND_HEADER, backgroundHeader);
         }
         AtomicReference<Authentication> auth = new AtomicReference<>();
+        AtomicReference<Object> stored = new AtomicReference<>();
+        AtomicReference<Object> held = new AtomicReference<>();
 
-        filter.doFilterInternal(
-                request,
-                new MockHttpServletResponse(),
-                (req, res) -> auth.set(SecurityContextHolder.getContext().getAuthentication()));
+        filter.doFilterInternal(request, new MockHttpServletResponse(), (req, res) -> {
+            auth.set(SecurityContextHolder.getContext().getAuthentication());
+            held.set(SecurityContextHolder.getContext());
+            stored.set(req.getAttribute(RequestAttributeSecurityContextRepository.DEFAULT_REQUEST_ATTR_NAME));
+        });
 
         assertThat(auth.get().getPrincipal()).isEqualTo(new OperatorPrincipal("ops@example.test"));
-        verify(store, org.mockito.Mockito.times(expectedTouches)).touch("c", NOW);
+        assertThat(stored.get()).isSameAs(held.get());
+        verify(store, times(expectedTouches)).touch("c", NOW);
     }
 
-    @Test
-    void endsAccountlessWorkspaceSessionWithoutReadingAccountRepository() throws Exception {
-        when(store.find("c")).thenReturn(Optional.of(workspaceSession(ACME, null, NOW, NOW)));
-        when(store.end("c")).thenReturn(false);
-        AtomicBoolean called = new AtomicBoolean();
-
-        filter.doFilterInternal(
-                request("acme.localhost", "/api/v1/me", "c"),
-                new MockHttpServletResponse(),
-                (req, res) -> called.set(true));
-
-        assertThat(called).isTrue();
-        verifyNoInteractions(accounts, roleRows);
-    }
-
-    @Test
-    void endsSessionWhenAccountNoLongerExists() throws Exception {
-        when(store.find("c")).thenReturn(Optional.of(workspaceSession(ACME, ACCOUNT_ID, NOW, NOW)));
+    @ParameterizedTest
+    @CsvSource(
+            value = {"NULL, 0", "00000000-0000-4000-8000-000000000033, 1"},
+            nullValues = "NULL")
+    void endsSessionWithoutAnAccountAndClearsItsCookie(UUID accountId, int accountReads) throws Exception {
+        when(store.find("c")).thenReturn(Optional.of(workspaceSession(ACME, accountId, NOW, NOW)));
         when(accounts.findById(ACCOUNT_ID)).thenReturn(Optional.empty());
+        MockHttpServletResponse response = new MockHttpServletResponse();
         AtomicBoolean called = new AtomicBoolean();
 
-        filter.doFilterInternal(
-                request("acme.localhost", "/api/v1/me", "c"),
-                new MockHttpServletResponse(),
-                (req, res) -> called.set(true));
+        filter.doFilterInternal(request("acme.localhost", "/api/v1/me", "c"), response, (req, res) -> called.set(true));
 
         assertThat(called).isTrue();
+        assertThat(response.getHeader(HttpHeaders.SET_COOKIE)).contains("Max-Age=0");
+        verify(store).end("c");
+        verify(accounts, times(accountReads)).findById(any());
+        verifyNoMoreInteractions(accounts);
         verifyNoInteractions(roleRows);
     }
 
@@ -344,16 +343,20 @@ class WebSessionFilterTest {
             request.addHeader(WebSessionFilter.BACKGROUND_HEADER, backgroundHeader);
         }
         AtomicReference<TSolveUser> principal = new AtomicReference<>();
+        AtomicReference<Object> stored = new AtomicReference<>();
+        AtomicReference<Object> held = new AtomicReference<>();
 
-        filter.doFilterInternal(
-                request,
-                new MockHttpServletResponse(),
-                (req, res) -> principal.set((TSolveUser)
-                        SecurityContextHolder.getContext().getAuthentication().getPrincipal()));
+        filter.doFilterInternal(request, new MockHttpServletResponse(), (req, res) -> {
+            principal.set((TSolveUser)
+                    SecurityContextHolder.getContext().getAuthentication().getPrincipal());
+            held.set(SecurityContextHolder.getContext());
+            stored.set(req.getAttribute(RequestAttributeSecurityContextRepository.DEFAULT_REQUEST_ATTR_NAME));
+        });
 
         assertThat(principal.get().fullName()).isEqualTo(expectedName);
         assertThat(principal.get().roles()).contains(Role.ADMIN);
-        verify(store, org.mockito.Mockito.times(expectedTouches)).touch("c", NOW);
+        assertThat(stored.get()).isSameAs(held.get());
+        verify(store, times(expectedTouches)).touch("c", NOW);
     }
 
     static Stream<Exception> chainFailures() {
@@ -364,9 +367,15 @@ class WebSessionFilterTest {
     @MethodSource("chainFailures")
     void rethrowsIoAndServletExceptionsFromChainInsideTenantScope(Exception failure) {
         when(store.find("c")).thenReturn(Optional.of(workspaceSession(ACME, ACCOUNT_ID, NOW, NOW)));
-        when(accounts.findById(ACCOUNT_ID)).thenReturn(Optional.of(account("Alice", AccountStatus.ACTIVE)));
+        AtomicReference<UUID> boundAtRead = new AtomicReference<>();
+        AtomicReference<UUID> boundInChain = new AtomicReference<>();
+        when(accounts.findById(ACCOUNT_ID)).thenAnswer(invocation -> {
+            boundAtRead.set(bound);
+            return Optional.of(account("Alice", AccountStatus.ACTIVE));
+        });
         when(roleRows.findByUserId(ACCOUNT_ID)).thenReturn(List.of());
         FilterChain failing = (req, res) -> {
+            boundInChain.set(bound);
             if (failure instanceof IOException io) {
                 throw io;
             }
@@ -376,5 +385,7 @@ class WebSessionFilterTest {
         assertThatThrownBy(() -> filter.doFilterInternal(
                         request("acme.localhost", "/api/v1/me", "c"), new MockHttpServletResponse(), failing))
                 .isSameAs(failure);
+        assertThat(boundAtRead).hasValue(ACME);
+        assertThat(boundInChain).hasValue(ACME);
     }
 }

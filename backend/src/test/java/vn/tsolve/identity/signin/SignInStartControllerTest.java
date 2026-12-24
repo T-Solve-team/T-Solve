@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -233,10 +234,11 @@ class SignInStartControllerTest {
         assertThat(response.getHeaders(HttpHeaders.SET_COOKIE)).isEmpty();
     }
 
-    @Test
+    @ParameterizedTest(name = "[{index}] {0} -> {1}")
+    @CsvSource({"/console/audit, /console/audit", "//evil.example, /"})
     @DisplayName("AC-001.28 starts Platform Console sign-in on admin. against tsolve-ops with filtered returnTo")
-    void startsConsoleSignInOnAdminHost_AC_001_28() throws Exception {
-        MockHttpServletResponse response = perform(start("admin.localhost").param("returnTo", "/console/audit"));
+    void startsConsoleSignInOnAdminHost_AC_001_28(String returnTo, String expected) throws Exception {
+        MockHttpServletResponse response = perform(start("admin.localhost").param("returnTo", returnTo));
 
         assertThat(response.getStatus()).isEqualTo(302);
         String location = response.getHeader(HttpHeaders.LOCATION);
@@ -246,7 +248,7 @@ class SignInStartControllerTest {
         assertThat(location).isEqualTo(saved.getAuthorizationRequestUri());
         assertThat(saved.getAttributes())
                 .containsEntry(KeycloakAuthorizationRequestResolver.TARGET, "PLATFORM_CONSOLE")
-                .containsEntry(KeycloakAuthorizationRequestResolver.RETURN_TO, "/console/audit")
+                .containsEntry(KeycloakAuthorizationRequestResolver.RETURN_TO, expected)
                 .doesNotContainKey(KeycloakAuthorizationRequestResolver.WORKSPACE_ID);
     }
 

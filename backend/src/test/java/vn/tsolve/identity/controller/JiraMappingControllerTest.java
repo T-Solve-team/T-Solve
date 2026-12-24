@@ -13,9 +13,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
@@ -24,6 +28,7 @@ import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultMatcher;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import vn.tsolve.common.exception.GlobalExceptionHandler;
 import vn.tsolve.common.security.Role;
@@ -97,51 +102,65 @@ class JiraMappingControllerTest {
         verifyNoInteractions(service);
     }
 
-    @Test
-    @WithTSolveUser(roles = Role.ADMIN)
-    void returnsStoredMappingForAdmin_AC_012_1() throws Exception {
+    static Stream<Arguments> adminCalls() {
+        UUID departmentId = UUID.randomUUID();
         var mapping = new JiraMappingResponse(
                 List.of(new ProjectRoleMapping("10001", "Managers", ProjectRole.PROJECT_MANAGER)),
                 List.of(),
                 List.of());
-        when(service.getMapping()).thenReturn(mapping);
-
-        mvc.perform(get(PATH))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.projectRoles[0].jiraRoleId").value("10001"));
-        verify(service).getMapping();
-    }
-
-    @Test
-    @WithTSolveUser(roles = Role.ADMIN)
-    void returnsMappingOptionsForAdmin_AC_012_2() throws Exception {
-        UUID departmentId = UUID.randomUUID();
         var options = new JiraMappingOptionsResponse(
                 List.of(new JiraMappingOptionsResponse.Option("10001", "Managers")),
                 List.of(new JiraMappingOptionsResponse.Option("g-1", "Support")),
                 List.of(new JiraMappingOptionsResponse.Option("c-1", "Ops")),
                 List.of(new DepartmentRefResponse(departmentId, "Support")));
-        when(service.getOptions()).thenReturn(options);
-
-        mvc.perform(get(PATH + "/options"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.projectRoles[0].id").value("10001"))
-                .andExpect(jsonPath("$.departments[0].departmentId").value(departmentId.toString()));
-        verify(service).getOptions();
+        var empty = new JiraMappingResponse(List.of(), List.of(), List.of());
+        return Stream.of(
+                adminCall(
+                        "GET",
+                        get(PATH),
+                        service -> when(service.getMapping()).thenReturn(mapping),
+                        service -> verify(service).getMapping(),
+                        jsonPath("$.projectRoles[0].jiraRoleId").value("10001")),
+                adminCall(
+                        "GET options",
+                        get(PATH + "/options"),
+                        service -> when(service.getOptions()).thenReturn(options),
+                        service -> verify(service).getOptions(),
+                        jsonPath("$.projectRoles[0].id").value("10001"),
+                        jsonPath("$.departments[0].departmentId").value(departmentId.toString())),
+                adminCall(
+                        "PUT",
+                        put(PATH)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"projectRoles\":[],\"groups\":[],\"categories\":[]}"),
+                        service -> when(service.replaceMapping(any())).thenReturn(empty),
+                        service -> verify(service).replaceMapping(any()),
+                        jsonPath("$.projectRoles").isEmpty()));
     }
 
-    @Test
-    @WithTSolveUser(roles = Role.ADMIN)
-    void updatesMappingForAdminWithCsrf_AC_012_4() throws Exception {
-        var response = new JiraMappingResponse(List.of(), List.of(), List.of());
-        when(service.replaceMapping(any())).thenReturn(response);
+    private static Arguments adminCall(
+            String name,
+            MockHttpServletRequestBuilder request,
+            Consumer<JiraMappingService> stub,
+            Consumer<JiraMappingService> verified,
+            ResultMatcher... expected) {
+        return Arguments.of(name, request, stub, verified, expected);
+    }
 
-        mvc.perform(put(PATH)
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"projectRoles\":[],\"groups\":[],\"categories\":[]}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.projectRoles").isEmpty());
-        verify(service).replaceMapping(any());
+    @ParameterizedTest(name = "[{index}] {0}")
+    @MethodSource("adminCalls")
+    @WithTSolveUser(roles = Role.ADMIN)
+    void servesMappingReadsAndWritesToAdmin_AC_012_1_AC_012_2_AC_012_4(
+            String name,
+            MockHttpServletRequestBuilder request,
+            Consumer<JiraMappingService> stub,
+            Consumer<JiraMappingService> verified,
+            ResultMatcher[] expected)
+            throws Exception {
+        stub.accept(service);
+
+        mvc.perform(request).andExpect(status().isOk()).andExpectAll(expected);
+        verified.accept(service);
     }
 }

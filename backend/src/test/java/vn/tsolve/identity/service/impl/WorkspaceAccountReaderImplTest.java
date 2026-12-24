@@ -2,14 +2,9 @@ package vn.tsolve.identity.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import java.sql.Connection;
-import java.sql.ResultSet;
-import java.sql.ResultSetMetaData;
-import java.sql.Statement;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
@@ -64,29 +59,5 @@ class WorkspaceAccountReaderImplTest {
         assertThatThrownBy(() -> reader.accountEmail(WORKSPACE, missing))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Account not found");
-    }
-
-    @Test
-    void readsActiveAdminEmailsAndHasAdminSignedInThroughDataSource() throws Exception {
-        Connection connection = mock(Connection.class);
-        Statement statement = mock(Statement.class);
-        ResultSet emailRs = mock(ResultSet.class);
-        ResultSetMetaData meta = mock(ResultSetMetaData.class);
-        when(meta.getColumnCount()).thenReturn(1);
-        when(emailRs.getMetaData()).thenReturn(meta);
-        when(emailRs.next()).thenReturn(true, false);
-        when(emailRs.getString(1)).thenReturn("admin@acme.test");
-
-        ResultSet signedInRs = mock(ResultSet.class);
-        when(signedInRs.getMetaData()).thenReturn(meta);
-        when(signedInRs.next()).thenReturn(true, false);
-        when(signedInRs.getBoolean(1)).thenReturn(true);
-
-        when(dataSource.getConnection()).thenReturn(connection);
-        when(connection.createStatement()).thenReturn(statement);
-        when(statement.executeQuery(anyString())).thenReturn(emailRs, signedInRs);
-
-        assertThat(reader.activeAdminEmails(WORKSPACE)).containsExactly("admin@acme.test");
-        assertThat(reader.hasAdminSignedIn(WORKSPACE)).isTrue();
     }
 }

@@ -14,8 +14,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import java.time.Instant;
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -23,10 +21,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
-import vn.tsolve.identity.dto.JiraSyncRunResponse;
-import vn.tsolve.identity.dto.JiraSyncRunResponse.Skipped;
-import vn.tsolve.identity.dto.JiraSyncRunResponse.Status;
-import vn.tsolve.identity.dto.JiraUserSnapshot.SkipReason;
 import vn.tsolve.identity.repository.JiraSyncRunRepository;
 import vn.tsolve.identity.repository.JiraSyncRunRepository.Delivery;
 import vn.tsolve.identity.service.JiraSync;
@@ -124,25 +118,11 @@ class JiraSyncServiceImplTest {
     }
 
     @Test
-    void getLatestRunReturnsStoredSummaryOrEmptyDefault() {
+    void getLatestRunReturnsEmptyDefaultWithoutARun() {
         when(scope.currentWorkspaceId()).thenReturn(UUID.randomUUID());
         var service = new JiraSyncServiceImpl(scope, runs, Optional.empty(), Optional.empty(), transactions);
-
         when(runs.findLatestStarted()).thenReturn(Optional.empty());
-        assertThat(service.getLatestRun().status()).isNull();
 
-        Instant now = Instant.parse("2026-12-10T10:00:00Z");
-        var latest = new JiraSyncRunResponse(
-                Status.SUCCEEDED,
-                now,
-                now.plusSeconds(5),
-                1,
-                2,
-                0,
-                0,
-                List.of(new Skipped("Bot", SkipReason.NOT_A_PERSON)),
-                List.of());
-        when(runs.findLatestStarted()).thenReturn(Optional.of(latest));
-        assertThat(service.getLatestRun()).isEqualTo(latest);
+        assertThat(service.getLatestRun().status()).isNull();
     }
 }

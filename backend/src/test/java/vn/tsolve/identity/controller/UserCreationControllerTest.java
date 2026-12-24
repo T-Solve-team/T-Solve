@@ -13,8 +13,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -25,6 +29,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultMatcher;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import vn.tsolve.common.exception.FieldMessageCodeException;
 import vn.tsolve.common.exception.GlobalExceptionHandler;
 import vn.tsolve.common.security.Role;
@@ -125,43 +131,65 @@ class UserCreationControllerTest {
                 .andExpect(jsonPath("$.code").value("MSG06"));
     }
 
-    @Test
-    @WithTSolveUser(roles = Role.ADMIN)
-    void createsAccountAndReturnsCreated_AC_005_9() throws Exception {
+    static Stream<Arguments> successes() {
         UUID id = UUID.randomUUID();
-        when(service.create(any()))
-                .thenReturn(new UserAccountResponse(
-                        id,
-                        null,
-                        "a@acme.test",
-                        List.of(Role.EMPLOYEE),
-                        null,
-                        AccountStatus.ACTIVE,
-                        null,
-                        AccountSource.T_SOLVE,
-                        null,
-                        false,
-                        false));
-        mvc.perform(post("/api/v1/users")
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"a@acme.test\",\"roles\":[]}"))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.id").value(id.toString()))
-                .andExpect(jsonPath("$.email").value("a@acme.test"));
-        verify(service).create(any());
+        UUID spaceId = UUID.randomUUID();
+        var account = new UserAccountResponse(
+                id,
+                null,
+                "a@acme.test",
+                List.of(Role.EMPLOYEE),
+                null,
+                AccountStatus.ACTIVE,
+                null,
+                AccountSource.T_SOLVE,
+                null,
+                false,
+                false);
+        var options = new UserCreationOptionsResponse("acme.test", List.of(new SpaceRefResponse(spaceId, "IT")));
+        return Stream.of(
+                success(
+                        "create",
+                        post("/api/v1/users")
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"email\":\"a@acme.test\",\"roles\":[]}"),
+                        service -> when(service.create(any())).thenReturn(account),
+                        service -> verify(service).create(any()),
+                        status().isCreated(),
+                        jsonPath("$.id").value(id.toString()),
+                        jsonPath("$.email").value("a@acme.test")),
+                success(
+                        "creation options",
+                        get("/api/v1/users/creation-options"),
+                        service -> when(service.creationOptions()).thenReturn(options),
+                        service -> verify(service).creationOptions(),
+                        status().isOk(),
+                        jsonPath("$.companyDomain").value("acme.test"),
+                        jsonPath("$.spaces[0].spaceId").value(spaceId.toString())));
     }
 
-    @Test
+    private static Arguments success(
+            String name,
+            MockHttpServletRequestBuilder request,
+            Consumer<UserCreationService> stub,
+            Consumer<UserCreationService> verified,
+            ResultMatcher... expected) {
+        return Arguments.of(name, request, stub, verified, expected);
+    }
+
+    @ParameterizedTest(name = "[{index}] {0}")
+    @MethodSource("successes")
     @WithTSolveUser(roles = Role.ADMIN)
-    void returnsCreationOptions_AC_005_15() throws Exception {
-        UUID spaceId = UUID.randomUUID();
-        when(service.creationOptions())
-                .thenReturn(new UserCreationOptionsResponse("acme.test", List.of(new SpaceRefResponse(spaceId, "IT"))));
-        mvc.perform(get("/api/v1/users/creation-options"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.companyDomain").value("acme.test"))
-                .andExpect(jsonPath("$.spaces[0].spaceId").value(spaceId.toString()));
-        verify(service).creationOptions();
+    void servesCreationAndItsOptionsToAdmin_AC_005_9_AC_005_15(
+            String name,
+            MockHttpServletRequestBuilder request,
+            Consumer<UserCreationService> stub,
+            Consumer<UserCreationService> verified,
+            ResultMatcher[] expected)
+            throws Exception {
+        stub.accept(service);
+        mvc.perform(request).andExpectAll(expected);
+        verified.accept(service);
     }
 }

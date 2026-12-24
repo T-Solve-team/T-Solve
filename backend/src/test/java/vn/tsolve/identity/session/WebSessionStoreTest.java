@@ -83,6 +83,7 @@ class WebSessionStoreTest {
         String key = store.keyOf(value);
         String expectedMember = store.sessionIdOf(value) + "|" + WORKSPACE + "|" + ACCOUNT;
         assertThat(value).isEqualTo("cookie-val");
+        assertThat(key).doesNotContain(value);
         verify(ops).multi();
         verify(hashes).putAll(eq(key), any(Map.class));
         verify(ops).expire(key, Duration.ofMinutes(15));

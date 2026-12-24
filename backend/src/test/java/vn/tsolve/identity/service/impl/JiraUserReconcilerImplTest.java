@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -358,6 +359,10 @@ class JiraUserReconcilerImplTest {
                 .trackerAccountId()
                 .equals("j-new-fail"));
         when(updates.activeAdminCount()).thenReturn(2L);
+        UUID pendingSpace = UUID.randomUUID();
+        UUID managedSpace = UUID.randomUUID();
+        when(handovers.pendingSpaceIds()).thenReturn(List.of(pendingSpace));
+        when(handovers.managedSpaceIds(List.of(removedKm))).thenReturn(List.of(managedSpace));
 
         List<UUID> insertedIds = new ArrayList<>();
         doAnswer(invocation -> {
@@ -463,6 +468,11 @@ class JiraUserReconcilerImplTest {
         verify(repository, never()).deactivate(tsolveMissing);
         verify(repository, never()).deactivate(alreadyDeactivated);
         verify(handovers).managedSpaceIds(List.of(removedKm));
+        var order = inOrder(updates, repository, handovers);
+        order.verify(updates).lockSpaces(Set.of(pendingSpace, managedSpace));
+        order.verify(repository).deactivate(removedKm);
+        order.verify(handovers).openForRemovedManagers(List.of(removedKm), Set.of(pendingSpace, managedSpace));
+        order.verify(handovers).closeCoveredSpaces(Set.of(pendingSpace, managedSpace));
         verify(auditLog, never()).recordRoleChange(eq(unchangedId), anyMap());
         verify(auditLog, never()).recordRoleChange(eq(unrelatedNew), anyMap());
         verify(auditLog).recordRoleChange(eq(lastAdmin), eq(Map.of("warning", "LAST_ADMIN_REMOVED_FROM_JIRA")));
@@ -609,8 +619,15 @@ class JiraUserReconcilerImplTest {
         when(repository.accounts()).thenReturn(before, before);
         when(links.replaceForSync(any(JiraAccountLink.class))).thenReturn(false);
 
-        Result result = reconciler.reconcile(UUID.randomUUID(), snapshot);
+        UUID runId = UUID.randomUUID();
+        Result result = reconciler.reconcile(runId, snapshot);
 
+        var order = inOrder(updates, repository, projectHandovers);
+        order.verify(updates).serializeUpdates();
+        order.verify(updates).lockActiveAdmins();
+        order.verify(repository).lockAccounts();
+        order.verify(repository).accounts();
+        order.verify(projectHandovers).stage(runId, before, before);
         assertThat(result.warnings()).isEmpty();
         assertThat(result.skipped()).extracting(SkippedUser::reason).containsOnly(SkipReason.IDENTITY_CONFLICT);
         assertThat(result.skipped()).hasSize(8);

@@ -16,9 +16,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -146,43 +150,65 @@ class UserDetailControllerTest {
         verifyNoInteractions(detailService, updateService, statusService);
     }
 
-    @Test
-    @WithTSolveUser(roles = Role.ADMIN)
-    void delegatesDetailAndReturnsResponse_AC_007_11() throws Exception {
-        when(detailService.getDetail(eq(USER), any())).thenReturn(detailResponse(AccountStatus.ACTIVE, null));
-        mvc.perform(get(PATH))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.id").value(USER.toString()))
-                .andExpect(jsonPath("$.status").value("ACTIVE"));
-        verify(detailService).getDetail(eq(USER), any());
+    static Stream<Arguments> delegations() {
+        var mapper = new ObjectMapper();
+        var roles = mapper.valueToTree(Map.of("roles", List.of()));
+        var deactivated = mapper.valueToTree(Map.of("status", "DEACTIVATED"));
+        return Stream.of(
+                delegation(
+                        "detail",
+                        get(PATH),
+                        "ACTIVE",
+                        test -> when(test.detailService.getDetail(eq(USER), any()))
+                                .thenReturn(detailResponse(AccountStatus.ACTIVE, null)),
+                        test -> verify(test.detailService).getDetail(eq(USER), any())),
+                delegation(
+                        "update",
+                        put(PATH)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"roles\":[]}"),
+                        "ACTIVE",
+                        test -> when(test.updateService.update(eq(USER), any(), any()))
+                                .thenReturn(detailResponse(AccountStatus.ACTIVE, null)),
+                        test -> verify(test.updateService).update(eq(USER), eq(roles), any())),
+                delegation(
+                        "status",
+                        put(PATH + "/status")
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"status\":\"DEACTIVATED\"}"),
+                        "DEACTIVATED",
+                        test -> when(test.statusService.update(eq(USER), any(), any()))
+                                .thenReturn(detailResponse(AccountStatus.DEACTIVATED, DeactivationReason.ADMIN)),
+                        test -> verify(test.statusService).update(eq(USER), eq(deactivated), any())));
     }
 
-    @Test
-    @WithTSolveUser(roles = Role.ADMIN)
-    void delegatesUpdateAndReturnsDetail_AC_007_12() throws Exception {
-        when(updateService.update(eq(USER), any(), any())).thenReturn(detailResponse(AccountStatus.ACTIVE, null));
-        mvc.perform(put(PATH)
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"roles\":[]}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.id").value(USER.toString()));
-        verify(updateService).update(eq(USER), eq(new ObjectMapper().readTree("{\"roles\":[]}")), any());
+    private static Arguments delegation(
+            String name,
+            MockHttpServletRequestBuilder request,
+            String status,
+            Consumer<UserDetailControllerTest> stub,
+            Consumer<UserDetailControllerTest> verified) {
+        return Arguments.of(name, request, status, stub, verified);
     }
 
-    @Test
+    @ParameterizedTest(name = "[{index}] {0}")
+    @MethodSource("delegations")
     @WithTSolveUser(roles = Role.ADMIN)
-    void delegatesStatusAndReturnsDetail_AC_006_11() throws Exception {
-        when(statusService.update(eq(USER), any(), any()))
-                .thenReturn(detailResponse(AccountStatus.DEACTIVATED, DeactivationReason.ADMIN));
-        mvc.perform(put(PATH + "/status")
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"status\":\"DEACTIVATED\"}"))
+    void delegatesDetailUpdateAndStatus_AC_006_11_AC_007_11_AC_007_12(
+            String name,
+            MockHttpServletRequestBuilder request,
+            String expectedStatus,
+            Consumer<UserDetailControllerTest> stub,
+            Consumer<UserDetailControllerTest> verified)
+            throws Exception {
+        stub.accept(this);
+        mvc.perform(request)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(USER.toString()))
-                .andExpect(jsonPath("$.status").value("DEACTIVATED"));
-        verify(statusService).update(eq(USER), eq(new ObjectMapper().readTree("{\"status\":\"DEACTIVATED\"}")), any());
+                .andExpect(jsonPath("$.status").value(expectedStatus));
+        verified.accept(this);
     }
 
     @Test

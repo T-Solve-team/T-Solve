@@ -100,7 +100,7 @@ class ProjectHandoverServiceImplTest {
                         "stayed@acme.test",
                         "Stayed Manager",
                         AccountStatus.ACTIVE,
-                        Map.of(PROJECT_EXISTING, "PROJECT_MANAGER")),
+                        Map.of(PROJECT_EXISTING, "PROJECT_MANAGER", PROJECT_ADDED, "PROJECT_MANAGER")),
                 account(newPmBlankName, "blank@acme.test", "   ", AccountStatus.ACTIVE, Map.of()),
                 account(newPmNullName, "null@acme.test", null, AccountStatus.ACTIVE, Map.of()),
                 account(
@@ -123,7 +123,7 @@ class ProjectHandoverServiceImplTest {
                         "stayed@acme.test",
                         "Stayed Manager",
                         AccountStatus.ACTIVE,
-                        Map.of(PROJECT_EXISTING, "PROJECT_MANAGER")),
+                        Map.of(PROJECT_EXISTING, "PROJECT_MANAGER", PROJECT_ADDED, "PROJECT_MANAGER")),
                 account(
                         newPmBlankName,
                         "blank@acme.test",
