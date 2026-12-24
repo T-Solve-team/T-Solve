@@ -15,6 +15,7 @@ const fromServer: CurrentUser = {
   projects: [],
   managedSpaces: [],
   workspaceReady: true,
+  timeZone: 'Asia/Ho_Chi_Minh',
 };
 
 describe('session roles', () => {

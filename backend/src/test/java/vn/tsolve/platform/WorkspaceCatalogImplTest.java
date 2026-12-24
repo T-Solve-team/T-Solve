@@ -2,6 +2,7 @@ package vn.tsolve.platform;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -9,12 +10,16 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import java.net.URI;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -46,13 +51,32 @@ class WorkspaceCatalogImplTest {
     }
 
     @Test
-    void normalisesSiteAndStoresBothValuesOnBoundWorkspace_AC_004_19() {
-        when(registry.findById(workspaceId)).thenReturn(Optional.of(summary(null, null)));
-        when(tenantInfo.readCloudId(SITE)).thenReturn(CLOUD_ID);
-        var updated = summary(SITE.toString(), CLOUD_ID);
-        when(registry.linkJiraSite(workspaceId, SITE.toString(), CLOUD_ID)).thenReturn(Optional.of(updated));
+    void findActiveAsksTheRegistryForActiveWorkspacesOnly() {
+        List<WorkspaceSummary> active = List.of(summary(workspaceId, null, null));
+        when(registry.findByStatus(WorkspaceStatus.ACTIVE)).thenReturn(active);
 
-        assertThat(catalog.linkJiraSite(" HTTPS://ACME.Atlassian.Net/ ")).isEqualTo(updated);
+        assertThat(catalog.findActive()).isEqualTo(active);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("successfulLinkCases")
+    void normalisesAndLinksJiraSiteOrReturnsConcurrentWinner_AC_004_19_AC_004_23_AC_005_11(
+            String label, String inputSite, boolean directWrite) {
+        var updated = summary(workspaceId, SITE.toString(), CLOUD_ID);
+        when(registry.findById(workspaceId))
+                .thenReturn(Optional.of(summary(workspaceId, null, null)), Optional.of(updated));
+        when(tenantInfo.readCloudId(SITE)).thenReturn(CLOUD_ID);
+        when(registry.linkJiraSite(workspaceId, SITE.toString(), CLOUD_ID))
+                .thenReturn(directWrite ? Optional.of(updated) : Optional.empty());
+
+        assertThat(catalog.linkJiraSite(inputSite)).isEqualTo(updated);
+        verify(registry).linkJiraSite(workspaceId, SITE.toString(), CLOUD_ID);
+    }
+
+    static Stream<Arguments> successfulLinkCases() {
+        return Stream.of(
+                arguments("direct link with normalisation", " HTTPS://ACME.Atlassian.Net/ ", true),
+                arguments("concurrent same-site winner", SITE.toString(), false));
     }
 
     @ParameterizedTest
@@ -68,7 +92,8 @@ class WorkspaceCatalogImplTest {
                 "https://acme.atlassian.net?",
                 "https://acme.atlassian.net#",
                 "https://127.0.0.1",
-                "https://[::1]"
+                "https://[::1]",
+                "https://acme .atlassian.net"
             })
     void refusesInvalidSiteUrl_AC_004_21(String site) {
         assertThatThrownBy(() -> catalog.linkJiraSite(site))
@@ -81,7 +106,7 @@ class WorkspaceCatalogImplTest {
 
     @Test
     void translatesNonPublicDnsAnswerToInvalidSite_AC_004_21() {
-        when(registry.findById(workspaceId)).thenReturn(Optional.of(summary(null, null)));
+        when(registry.findById(workspaceId)).thenReturn(Optional.of(summary(workspaceId, null, null)));
         when(tenantInfo.readCloudId(SITE)).thenThrow(new TenantInfoClient.InvalidHostException());
 
         assertThatThrownBy(() -> catalog.linkJiraSite(SITE.toString()))
@@ -95,7 +120,7 @@ class WorkspaceCatalogImplTest {
 
     @Test
     void unreadableTenantInfoLogsAndStoresNothing_AC_004_22(CapturedOutput output) {
-        when(registry.findById(workspaceId)).thenReturn(Optional.of(summary(null, null)));
+        when(registry.findById(workspaceId)).thenReturn(Optional.of(summary(workspaceId, null, null)));
         when(tenantInfo.readCloudId(SITE)).thenThrow(new TenantInfoClient.UnreadableException());
 
         assertThatThrownBy(() -> catalog.linkJiraSite(SITE.toString()))
@@ -108,7 +133,7 @@ class WorkspaceCatalogImplTest {
 
     @Test
     void relinkingTheSameSiteChangesNothing_AC_004_23() {
-        var linked = summary(SITE.toString(), CLOUD_ID);
+        var linked = summary(workspaceId, SITE.toString(), CLOUD_ID);
         when(registry.findById(workspaceId)).thenReturn(Optional.of(linked));
 
         assertThat(catalog.linkJiraSite(" HTTPS://ACME.Atlassian.Net/ ")).isEqualTo(linked);
@@ -117,9 +142,11 @@ class WorkspaceCatalogImplTest {
         verifyNoMoreInteractions(registry);
     }
 
-    @Test
-    void refusesADifferentSiteOnALinkedWorkspace_AC_004_23() {
-        when(registry.findById(workspaceId)).thenReturn(Optional.of(summary(SITE.toString(), CLOUD_ID)));
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("refusedInitialWorkspaceStates")
+    void refusesLinkingDifferentSiteOrMissingWorkspace_AC_004_23(
+            String label, Optional<WorkspaceSummary> initialWorkspace) {
+        when(registry.findById(workspaceId)).thenReturn(initialWorkspace);
 
         assertThatThrownBy(() -> catalog.linkJiraSite("https://other.atlassian.net"))
                 .isInstanceOf(WorkspaceCatalog.JiraSiteLinkRefusedException.class);
@@ -128,23 +155,20 @@ class WorkspaceCatalogImplTest {
         verifyNoMoreInteractions(registry);
     }
 
-    @Test
-    void returnsTheWinningLinkWhenTheSameSiteWasLinkedConcurrently_AC_004_23_AC_005_11() {
-        var linked = summary(SITE.toString(), CLOUD_ID);
-        when(registry.findById(workspaceId)).thenReturn(Optional.of(summary(null, null)), Optional.of(linked));
-        when(tenantInfo.readCloudId(SITE)).thenReturn(CLOUD_ID);
-        when(registry.linkJiraSite(workspaceId, SITE.toString(), CLOUD_ID)).thenReturn(Optional.empty());
-
-        assertThat(catalog.linkJiraSite(SITE.toString())).isEqualTo(linked);
-        verify(registry).linkJiraSite(workspaceId, SITE.toString(), CLOUD_ID);
+    static Stream<Arguments> refusedInitialWorkspaceStates() {
+        UUID id = UUID.randomUUID();
+        return Stream.of(
+                arguments("linked with cloudId and site", Optional.of(summary(id, SITE.toString(), CLOUD_ID))),
+                arguments("linked with site only", Optional.of(summary(id, SITE.toString(), null))),
+                arguments("missing Workspace", Optional.empty()));
     }
 
     @Test
     void refusesWhenAnotherRequestLinkedADifferentSiteFirst_AC_004_23() {
         when(registry.findById(workspaceId))
                 .thenReturn(
-                        Optional.of(summary(null, null)),
-                        Optional.of(summary("https://other.atlassian.net", CLOUD_ID)));
+                        Optional.of(summary(workspaceId, null, null)),
+                        Optional.of(summary(workspaceId, "https://other.atlassian.net", CLOUD_ID)));
         when(tenantInfo.readCloudId(SITE)).thenReturn(CLOUD_ID);
         when(registry.linkJiraSite(workspaceId, SITE.toString(), CLOUD_ID)).thenReturn(Optional.empty());
 
@@ -154,7 +178,7 @@ class WorkspaceCatalogImplTest {
 
     @Test
     void translatesDatabaseUniqueViolation_AC_004_24() {
-        when(registry.findById(workspaceId)).thenReturn(Optional.of(summary(null, null)));
+        when(registry.findById(workspaceId)).thenReturn(Optional.of(summary(workspaceId, null, null)));
         when(tenantInfo.readCloudId(SITE)).thenReturn(CLOUD_ID);
         when(registry.linkJiraSite(workspaceId, SITE.toString(), CLOUD_ID))
                 .thenThrow(new DuplicateKeyException("database detail"));
@@ -165,9 +189,33 @@ class WorkspaceCatalogImplTest {
                 .hasNoCause();
     }
 
-    private WorkspaceSummary summary(String site, String cloudId) {
+    @Test
+    void claimsNormalizedEmailForBoundWorkspace_AC_004_25() {
+        when(registry.emailOwner("admin@acme.test")).thenReturn(Optional.of(workspaceId));
+
+        catalog.claimEmail("  Admin@ACME.Test ");
+
+        verify(registry).insertEmailIfAbsent("admin@acme.test", workspaceId);
+        verify(registry).emailOwner("admin@acme.test");
+        verifyNoMoreInteractions(registry);
+    }
+
+    @Test
+    void refusesEmailClaimedByAnotherWorkspace_AC_004_26() {
+        when(registry.emailOwner("admin@acme.test")).thenReturn(Optional.of(UUID.randomUUID()));
+
+        assertThatThrownBy(() -> catalog.claimEmail("Admin@acme.test"))
+                .isInstanceOfSatisfying(BusinessRuleException.class, error -> {
+                    assertThat(error.getCode()).isEqualTo("MSG155");
+                    assertThat(error.getField()).isEqualTo("email");
+                });
+        verify(registry).insertEmailIfAbsent("admin@acme.test", workspaceId);
+        verify(registry).emailOwner("admin@acme.test");
+    }
+
+    private static WorkspaceSummary summary(UUID id, String site, String cloudId) {
         return new WorkspaceSummary(
-                workspaceId,
+                id,
                 "acme",
                 "Acme Co",
                 WorkspaceStatus.ACTIVE,

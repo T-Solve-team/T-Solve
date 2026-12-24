@@ -2,6 +2,7 @@ package vn.tsolve.jiraapp.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
@@ -9,8 +10,11 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import vn.tsolve.chatbot.answer.service.AskConversationLinks;
 import vn.tsolve.common.security.TSolveUser;
 import vn.tsolve.jiraapp.dto.AiReply;
@@ -19,6 +23,7 @@ import vn.tsolve.jiraapp.dto.PossibleDuplicate;
 import vn.tsolve.jiraapp.dto.SourceSolution;
 import vn.tsolve.ticket.dto.OpenableSolution;
 import vn.tsolve.ticket.service.SolutionFormTicketService;
+import vn.tsolve.triage.dto.IssueAssistDecision;
 import vn.tsolve.triage.dto.PanelDetail;
 import vn.tsolve.triage.service.IssueAssistPanel;
 
@@ -50,9 +55,15 @@ class IssueAssistPanelReaderTest {
                 .thenReturn(Optional.of(new PanelDetail(at, commentId, confidence, best, asked, null, false)));
     }
 
-    @Test
-    void showsNoPartWithoutAResult_AC_015_13() {
-        when(issueAssist.detail(KEY, USER)).thenReturn(Optional.empty());
+    static Stream<Optional<PanelDetail>> nothingToShow() {
+        return Stream.of(
+                Optional.empty(), Optional.of(new PanelDetail(AT, null, CONFIDENCE, BEST, false, null, false)));
+    }
+
+    @ParameterizedTest
+    @MethodSource("nothingToShow")
+    void showsNoPartWithoutAResultOrWithoutACommentIdAndNotAskedFirst_AC_015_13_E5(Optional<PanelDetail> detail) {
+        when(issueAssist.detail(KEY, USER)).thenReturn(detail);
 
         assertThat(reader.read(USER, KEY, CLOUD)).isNull();
     }
@@ -110,13 +121,6 @@ class IssueAssistPanelReaderTest {
     }
 
     @Test
-    void showsNoPartWithoutACommentIdAndNotAskedFirst_AC_015_13_E5() {
-        detail(AT, null, CONFIDENCE, BEST, false);
-
-        assertThat(reader.read(USER, KEY, CLOUD)).isNull();
-    }
-
-    @Test
     void givesASourceWithoutTicketUrlAndZeroPercentWithoutSiteOrConfidence_AC_015_2() {
         detail(AT, "10042", null, BEST, false);
         when(origins.of(CLOUD)).thenReturn(Optional.empty());
@@ -132,6 +136,13 @@ class IssueAssistPanelReaderTest {
         detail(AT, "10042", CONFIDENCE, null, false);
 
         assertThat(reader.read(USER, KEY, CLOUD).reply().source()).isNull();
+    }
+
+    @Test
+    void handsTheDuplicateDecisionOfTheAccountToTriage_AC_015_22() {
+        reader.decideDuplicate(USER, KEY, "CONFIRM");
+
+        verify(issueAssist).decideDuplicate(KEY, USER, new IssueAssistDecision("CONFIRM"));
     }
 
     @Test
