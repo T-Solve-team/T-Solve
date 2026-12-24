@@ -1,5 +1,5 @@
 import { delay, http, HttpResponse, type HttpHandler } from 'msw';
-import type { IssueAnswerView } from '@/shared/api';
+import type { IssueAnswerPreview, IssueAnswerView } from '@/shared/api';
 import { MOCK_DELAY_MS, problem } from '@/shared/api/mocks';
 
 /** Mock answer links (dev): open `/answer/<token>` with one of these tokens; any other token is unknown (404). */
@@ -18,10 +18,27 @@ const VIEWS: Record<string, IssueAnswerView> = {
   [MOCK_TOKENS.answered]: { ...ISSUE, answer: 'SOLVED', recorded: false, reasonAllowed: false },
 };
 
+const LINKS: Record<string, IssueAnswerPreview> = {
+  [MOCK_TOKENS.solved]: { ...ISSUE, answer: 'SOLVED', confirmable: true, reasonAllowed: false },
+  [MOCK_TOKENS.notSolved]: {
+    ...ISSUE,
+    answer: 'NOT_SOLVED',
+    confirmable: true,
+    reasonAllowed: false,
+  },
+  [MOCK_TOKENS.answered]: { ...ISSUE, answer: 'SOLVED', confirmable: false, reasonAllowed: false },
+  [MOCK_TOKENS.jiraDown]: { ...ISSUE, answer: 'SOLVED', confirmable: true, reasonAllowed: false },
+};
+
 /** The mocks keep no state. */
 export function resetMockData(): void {}
 
 export const handlers: HttpHandler[] = [
+  http.get('*/api/v1/issue-answers/:token', async ({ params }) => {
+    await delay(MOCK_DELAY_MS);
+    const link = LINKS[String(params.token)];
+    return link ? HttpResponse.json(link) : problem(404, 'MSG06');
+  }),
   http.post('*/api/v1/issue-answers/:token', async ({ params }) => {
     await delay(MOCK_DELAY_MS);
     const token = String(params.token);
