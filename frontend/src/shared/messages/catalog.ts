@@ -404,6 +404,7 @@ export const MESSAGES = {
     type: 'inline',
     text: 'Choose a Published Solution or a Wiki page you can open.',
   },
+  MSG_NEW_SEARCH_1: { type: 'inline', text: 'No Solution matches "{query}".' },
   MSG_NEW_KG_4: { type: 'inline', text: 'No Knowledge gaps here.' },
   /** Provisional keys (workspace STORY-016, STORY-017, KAN-507) until System_Messages numbers them. */
   MSG_NEW_WS_1: { type: 'field', text: 'Choose a time on the hour or the half hour.' },

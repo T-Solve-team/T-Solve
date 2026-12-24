@@ -24,7 +24,7 @@ type DepartmentFilterValue = typeof ALL | (string & {});
 
 /**
  * Figma 7.1 toolbar: Department filter (callout 1) and the selection count on the left; Request Changes (6),
- * Reject (5) and Approve (4) on the right, enabled once a ticket is selected.
+ * Reject (5) and Approve (4) on the right, shown once a ticket is selected (AC-001.8).
  */
 export function ReviewQueueToolbar({
   departments,
@@ -67,17 +67,19 @@ export function ReviewQueueToolbar({
           />
         </div>
       </Flex>
-      <Flex gap="middle">
-        <Button disabled={!hasSelection} onClick={onRequestChanges}>
-          Request Changes
-        </Button>
-        <Button disabled={!hasSelection} onClick={onReject}>
-          Reject
-        </Button>
-        <Button type="primary" disabled={!hasSelection} onClick={onApprove}>
-          Approve
-        </Button>
-      </Flex>
+      {selectedCount > 0 && (
+        <Flex gap="middle">
+          <Button disabled={!hasSelection} onClick={onRequestChanges}>
+            Request Changes
+          </Button>
+          <Button disabled={!hasSelection} onClick={onReject}>
+            Reject
+          </Button>
+          <Button type="primary" disabled={!hasSelection} onClick={onApprove}>
+            Approve
+          </Button>
+        </Flex>
+      )}
     </Flex>
   );
 }

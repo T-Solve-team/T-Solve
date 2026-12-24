@@ -3994,3 +3994,6 @@
 {"ts":"2026-12-24T10:53:31.693Z","type":"spec-approved","module":"ticket-review","specHash":"2d3603ea8ab5060076fd0a38e994fa8efd41f2a5ab66de019e3e8c9cbbd210bb"}
 {"ts":"2026-12-24T10:53:31.767Z","type":"spec-approved","module":"ticket-repository","specHash":"ebc050fc4368a3e11cd32c2597a303e4b2a4c36f1dccae2854efce02795c6584"}
 {"ts":"2026-12-24T10:53:31.848Z","type":"spec-approved","module":"fe-foundation","specHash":"53b8ad8f67280d8981550d5182ff00f9cdbfe0c7b8a80659274c198446484204"}
+{"ts":"2026-12-24T11:04:21.389Z","type":"spec-approved","module":"search","specHash":"bd94b39c7f27c2eeea7130fb88405e970feda987c51ef022d96a9efdadc0c72e"}
+{"ts":"2026-12-24T11:04:21.664Z","type":"spec-approved","module":"ticket-review","specHash":"138b24c90fbbe733904a1b8bb5274057ac492bd71496a11d5b657e55389f0bdd"}
+{"ts":"2026-12-24T11:04:21.907Z","type":"spec-approved","module":"knowledge-gap","specHash":"73b08e4c36f9de413e203e763e01ba60d0d0fa9093b00fa46da39aef7767133c"}

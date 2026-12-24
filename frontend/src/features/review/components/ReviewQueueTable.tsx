@@ -1,11 +1,11 @@
 import { Flex } from 'antd';
 import type { ApiError, ReviewQueueItem } from '@/shared/api';
-import { TICKET_SOURCE_LABELS, type TableSort } from '@/shared/lib';
+import type { TableSort } from '@/shared/lib';
 import { paths } from '@/shared/routing';
 import { cells, DataTable, type DataTableColumn } from '@/shared/ui';
 import { VersionTag } from './VersionTag';
 
-/** Figma 7.1 columns and widths (SRS 7.1 Ticket table). Sort keys are the API field names. */
+/** The columns a Project Manager decides by; the rest is on Ticket Detail (AC-001.7). Sort keys are the API field names. */
 const COLUMNS: DataTableColumn<ReviewQueueItem>[] = [
   {
     key: 'sourceTicketId',
@@ -24,9 +24,17 @@ const COLUMNS: DataTableColumn<ReviewQueueItem>[] = [
   {
     key: 'title',
     title: 'Title',
-    width: 242,
+    width: 280,
+    ellipsis: false,
     sortable: true,
-    render: (_, t) => cells.text(t.title),
+    render: (_, t) => t.title,
+  },
+  {
+    key: 'reviewDueDate',
+    title: 'Review due',
+    width: 150,
+    sortable: true,
+    render: (_, t) => cells.dateTime(t.reviewDueDate),
   },
   {
     key: 'project',
@@ -36,34 +44,14 @@ const COLUMNS: DataTableColumn<ReviewQueueItem>[] = [
     render: (_, t) => cells.text(t.project.name),
   },
   {
-    key: 'source',
-    title: 'Source',
-    width: 120,
-    render: (_, t) => TICKET_SOURCE_LABELS[t.source],
-  },
-  {
     key: 'authorName',
     title: 'Author',
     width: 150,
     sortable: true,
     render: (_, t) => cells.text(t.authorName),
   },
-  {
-    key: 'enteredQueueAt',
-    title: 'Entered queue',
-    width: 146,
-    sortable: true,
-    render: (_, t) => cells.dateTime(t.enteredQueueAt) || '—',
-  },
-  {
-    key: 'reviewDueDate',
-    title: 'Review due date',
-    width: 146,
-    sortable: true,
-    render: (_, t) => cells.dateTime(t.reviewDueDate),
-  },
 ];
-const TABLE_WIDTH = 48 + 150 + 242 + 120 + 120 + 150 + 146 + 146; // Figma: 1092 + version tag
+const TABLE_WIDTH = 48 + 150 + 280 + 150 + 120 + 150;
 
 type ReviewQueueTableProps = {
   rows: ReviewQueueItem[] | undefined;

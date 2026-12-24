@@ -147,7 +147,7 @@ Project Managers. The list covers the projects you manage.
 1. Open **Review** and select **History**. The newest decisions come first.
 2. Choose **Department** or **Decision** to narrow the list.
 3. Choose both **From date** and **To date** for a period. Select **Clear date range** to remove it.
-4. Read **Reason / comment**. Select a **Ticket ID** to open the ticket.
+4. Read **Reason / comment**. Select a **Title** to open the ticket.
 
 **Result**
 

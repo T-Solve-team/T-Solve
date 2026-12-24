@@ -381,7 +381,9 @@ describe('Ticket Detail review', () => {
     expect(await screen.findByText('1 of 58 waiting for review')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Approve' }));
-    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'OK' }));
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Approve ticket' }),
+    );
     await waitFor(() => expect(router.state.location.pathname).toBe(second));
     expect(await screen.findByText('1 of 57 waiting for review')).toBeInTheDocument();
     expect(reviewStore.history).toHaveLength(1);

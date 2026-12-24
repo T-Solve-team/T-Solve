@@ -13,17 +13,12 @@ import {
 import { useSession } from '@/shared/auth';
 import { formatDate, formatDateTime } from '@/shared/lib';
 import { paths } from '@/shared/routing';
-import { EmptyState, ErrorState, LoadingState, SectionCard } from '@/shared/ui';
+import { EmptyState, ErrorState, LoadingState, SectionCard, StatusTag } from '@/shared/ui';
 import { AssignKnowledgeGapModal } from '../components/AssignKnowledgeGapModal';
 import { CloseKnowledgeGapModal } from '../components/CloseKnowledgeGapModal';
 import { RenameKnowledgeGapModal } from '../components/RenameKnowledgeGapModal';
 import { useKnowledgeGapDetail } from '../hooks/useKnowledgeGapDetail';
 import styles from './KnowledgeGapDetailPage.module.css';
-
-const STATUS_LABELS: Record<KnowledgeGapStatus, string> = {
-  OPEN: 'Open',
-  CLOSED: 'Closed',
-};
 
 const EXAMPLE_KIND_LABELS: Record<KnowledgeGapExampleKind, string> = {
   CHATBOT_WEB: 'Chatbot (Web)',
@@ -36,12 +31,8 @@ const LINK_TYPE_LABELS: Record<KnowledgeGapLinkType, string> = {
   WIKI_PAGE: 'Wiki page',
 };
 
-function classNames(...values: (string | undefined)[]): string {
-  return values.filter(Boolean).join(' ');
-}
-
-function Badge({ variant, children }: { variant?: string; children: string }) {
-  return <span className={classNames(styles.badge, variant)}>{children}</span>;
+function Badge({ children }: { children: string }) {
+  return <span className={styles.badge}>{children}</span>;
 }
 
 function linkDestination(link: KnowledgeGapLink): string {
@@ -61,15 +52,14 @@ function KnowledgeGapLinkValue({ link }: { link: KnowledgeGapLink }) {
 }
 
 function detailItems(gap: KnowledgeGapDetail): NonNullable<DescriptionsProps['items']> {
-  const statusClass = gap.status === 'OPEN' ? styles.open : styles.closed;
   return [
     {
       key: 'status',
       label: 'Status',
       children: (
         <Flex gap="small" align="center" wrap>
-          <Badge variant={statusClass}>{STATUS_LABELS[gap.status]}</Badge>
-          {gap.reopened && <Badge variant={styles.reopened}>Reopened</Badge>}
+          <StatusTag status={gap.status} />
+          {gap.reopened && <StatusTag status="REOPENED" />}
         </Flex>
       ),
     },
@@ -109,7 +99,7 @@ function detailItems(gap: KnowledgeGapDetail): NonNullable<DescriptionsProps['it
       children: gap.dueDate ? (
         <Flex gap="small" align="center" wrap>
           <span>{formatDate(gap.dueDate)}</span>
-          {gap.overdue && <Badge variant={styles.overdue}>Overdue</Badge>}
+          {gap.overdue && <StatusTag status="OVERDUE" />}
         </Flex>
       ) : (
         '—'

@@ -43,7 +43,7 @@ describe('ReviewPage', () => {
     expect(await screen.findByRole('link', { name: 'ITSUP-1031' })).toBeInTheDocument();
     const menu = screen.getByRole('menu', { name: 'Main menu' });
     expect(menu.querySelector('.ant-menu-item-selected')?.textContent).toBe('Review');
-    const tab = (name: string) => screen.getByRole('tab', { name });
+    const tab = (name: string) => screen.getByRole('tab', { name: new RegExp(`^${name}`) });
     expect(tab('Waiting for review')).toHaveAttribute('aria-selected', 'true');
     expect(FakeEventSource.instances).toHaveLength(1);
     expect(FakeEventSource.instances[0]?.url).toBe('/api/v1/review-queue/events');
@@ -81,6 +81,28 @@ describe('ReviewPage', () => {
     });
     expect(await screen.findByRole('link', { name: 'EXP-323' })).toBeInTheDocument();
     expect(FakeEventSource.instances[1]?.closed).toBe(true);
+  });
+
+  it('AC-019.4 counts the waiting work on the tabs, leaves a zero or failed count out, and counts again after a decision', async () => {
+    FakeEventSource.install();
+    trimReviewStore({ pending: 2 });
+    server.use(http.get('*/api/v1/expired-tickets', () => problem(500)));
+    openReview('/review?tab=history');
+    expect(
+      await screen.findByRole('tab', { name: 'Waiting for review 2' }, { timeout: 5000 }),
+    ).toBeInTheDocument();
+    expect(await screen.findByRole('tab', { name: /^Needs update \d+$/ })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Expired' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'History' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Waiting for review 2' }));
+    expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Select ITSUP-1031' }));
+    const approve = screen.getByRole('button', { name: 'Approve' });
+    await waitFor(() => expect(approve).toBeEnabled());
+    fireEvent.click(approve);
+    fireEvent.click(await screen.findByRole('button', { name: 'Approve ticket' }));
+    expect(await screen.findByRole('tab', { name: 'Waiting for review 1' })).toBeInTheDocument();
   });
 
   it('AC-019.1 denies /review to a Ticket Resolver, an Admin and an Employee without loading queue data', async () => {
@@ -146,7 +168,10 @@ describe('ReviewPage', () => {
       );
       const params = new URLSearchParams(router.state.location.search);
       for (const [key, value] of expectedParams) expect(params.get(key)).toBe(value);
-      expect(screen.getByRole('tab', { name: tabLabel })).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByRole('tab', { name: new RegExp(`^${tabLabel}`) })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      );
       if (expectedTab === 'expired') {
         fireEvent.click(screen.getByRole('tab', { name: 'History' }));
         await waitFor(() => expect(router.state.location.search).toBe('?tab=history'));

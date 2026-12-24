@@ -162,7 +162,7 @@ describe('ReviewQueuePage', () => {
     expect(await screen.findByRole('link', { name: 'ITSUP-1031' })).toBeInTheDocument();
   });
 
-  it('AC-001.4 AC-009.10 AC-009.12 shows MSG13 when no tickets are waiting, the error in place with Try again, and a dash when the API returns no entry time', async () => {
+  it('AC-001.4 AC-009.10 AC-009.12 shows MSG13 when no tickets are waiting, the error in place with Try again, and the ticket after a retry even without an entry time', async () => {
     trimReviewStore();
     const { queryClient } = await openQueue();
     const refresh = () =>
@@ -192,7 +192,7 @@ describe('ReviewQueuePage', () => {
       }),
     );
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(await screen.findByRole('row', { name: /ITSUP-1031/ })).toHaveTextContent('—');
+    expect(await screen.findByRole('row', { name: /ITSUP-1031/ })).toBeInTheDocument();
   });
 
   it('AC-002.1 AC-002.2 AC-002.3 AC-002.5 BUG-100 asks MSG19, cancels without writes, approves one ticket and then two with MSG14', async () => {

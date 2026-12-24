@@ -1,10 +1,10 @@
 /** Solutions screen — merges 6.1 Search, 6.2 Ticket List and My Solutions (KAN-503, STORY-001, STORY-002). */
-import { Flex } from 'antd';
+import { Button, Flex } from 'antd';
 import { useCallback } from 'react';
-import { useSearchParams } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import { SearchTicketsStatus, SolutionScope, TicketSource, TicketStatus } from '@/shared/api';
 import { PAGE_SIZE, type TableSort } from '@/shared/lib';
-import { useListSearchParams } from '@/shared/routing';
+import { paths, useListSearchParams } from '@/shared/routing';
 import { SearchResultList } from '../components/SearchResultList';
 import { SolutionFilters } from '../components/SolutionFilters';
 import { SolutionsTable } from '../components/SolutionsTable';
@@ -26,7 +26,10 @@ function uuidOrUndefined(value: string | null): string | undefined {
   return value && UUID.test(value) ? value : undefined;
 }
 
+const FILTERS = ['projectId', 'departmentId', 'status', 'scope', 'source', 'mine'] as const;
+
 export function SolutionsPage() {
+  const navigate = useNavigate();
   const list = useListSearchParams(DEFAULT_SORT);
   const [, setSearchParams] = useSearchParams();
   const q = list.getFilter('q')?.trim().slice(0, SOLUTIONS_QUERY_MAX) ?? '';
@@ -89,6 +92,24 @@ export function SolutionsPage() {
     [list, setSearchParams],
   );
 
+  const hasFilter =
+    [projectId, departmentId, hasQuery ? searchStatus : status, scope, source].some(Boolean) ||
+    mine;
+  // What to do when nothing matches (AC-001.12, AC-002.12); the query and the sort stay.
+  const clearFilters = hasFilter && (
+    <Button
+      onClick={() =>
+        setSearchParams((current) => {
+          const next = new URLSearchParams(current);
+          for (const name of [...FILTERS, 'page']) next.delete(name);
+          return next;
+        })
+      }
+    >
+      Clear filters
+    </Button>
+  );
+
   return (
     <Flex vertical gap="large">
       <div className={hasQuery ? styles.top : styles.browse}>
@@ -109,6 +130,7 @@ export function SolutionsPage() {
       {hasQuery ? (
         <section aria-label="Results" className={styles.results}>
           <SearchResultList
+            query={q}
             results={searchResults.data?.content}
             total={searchResults.data?.page.totalElements ?? 0}
             isLoading={searchResults.isPending}
@@ -116,6 +138,12 @@ export function SolutionsPage() {
             onRetry={() => void searchResults.refetch()}
             page={list.page}
             onPageChange={list.setPage}
+            emptyAction={
+              <Flex gap="small" wrap justify="center">
+                {clearFilters}
+                <Button onClick={() => void navigate(paths.chatbot)}>Ask the Chatbot</Button>
+              </Flex>
+            }
           />
         </section>
       ) : (
@@ -130,6 +158,7 @@ export function SolutionsPage() {
             onPageChange={list.setPage}
             sort={sort}
             onSortChange={list.setSort}
+            emptyAction={clearFilters || undefined}
           />
         </div>
       )}
