@@ -1,7 +1,8 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { delay, http, HttpResponse } from 'msw';
+import { http, HttpResponse } from 'msw';
 import { server } from '@/mocks/server';
+import { msg } from '@/shared/messages';
 import { renderApp } from '@/test/render';
 import { makeNotification } from '../mocks/data';
 import { setNotifications } from '../mocks/state';
@@ -19,6 +20,7 @@ function recordPosts(): string[] {
 
 const open = (url = '/notifications') => renderApp(url, { role: 'EMPLOYEE' });
 const headline = (title: string) => new RegExp(`: ${title}$`);
+const unreadDots = () => screen.queryAllByRole('img', { name: 'Unread' });
 
 function seed() {
   const now = Date.now();
@@ -36,15 +38,25 @@ function seed() {
 }
 
 describe('NotificationsPage', () => {
-  it('AC-003.3 preserves filter and history with All default', async () => {
-    seed();
+  it('AC-003.3 AC-003.4 preserves filter and history with All default, and renders sender text and age safely', async () => {
+    const hostile = makeNotification({
+      targetTitle: '<img src=x onerror=alert(1)>',
+      text: '<script>alert(1)</script>',
+      createdAt: new Date(Date.now() - 2 * 3_600_000).toISOString(),
+      readAt: new Date().toISOString(),
+    });
+    setNotifications([...seed(), hostile]);
     const user = userEvent.setup();
     const { router, unmount } = open();
     expect(await screen.findByText(headline('First'))).toBeInTheDocument();
     expect(screen.getByText(headline('Second'))).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: 'All' })).toBeChecked();
-    expect(screen.getAllByRole('img', { name: 'Unread' })).toHaveLength(2);
+    expect(unreadDots()).toHaveLength(2);
     expect(screen.getByRole('button', { name: 'Mark all as read' })).toBeInTheDocument();
+    expect(screen.getByText('<script>alert(1)</script>')).toBeInTheDocument();
+    expect(screen.getByText(/<img src=x onerror=alert\(1\)>$/)).toBeInTheDocument();
+    expect(screen.getByText('2 hours ago')).toBeInTheDocument();
+    expect(document.querySelector('script, img[src="x"]')).toBeNull();
 
     await user.click(screen.getByText('Unread'));
     await waitFor(() => expect(screen.queryByText(headline('Second'))).not.toBeInTheDocument());
@@ -81,65 +93,42 @@ describe('NotificationsPage', () => {
     expect(router.state.location.search).toBe('?page=2');
   });
 
-  it('AC-003.4 renders sender text and age safely', async () => {
-    const now = Date.now();
-    setNotifications([
-      makeNotification({
-        targetTitle: '<img src=x onerror=alert(1)>',
-        text: '<script>alert(1)</script>',
-        createdAt: new Date(now - 2 * 3_600_000).toISOString(),
-      }),
-    ]);
-    open();
-    expect(await screen.findByText('<script>alert(1)</script>')).toBeInTheDocument();
-    expect(screen.getByText(/<img src=x onerror=alert\(1\)>$/)).toBeInTheDocument();
-    expect(screen.getByText('2 hours ago')).toBeInTheDocument();
-    expect(document.querySelector('script, img[src="x"]')).toBeNull();
-  });
-
-  it('AC-003.5 posts the selected UUID', async () => {
+  it('AC-003.5 AC-003.6 AC-003.9 shows the error of a failed mark and keeps the row unread, then posts the selected UUID and mark-all and refreshes', async () => {
     const [first, , third] = seed();
+    server.use(
+      http.post('*/api/v1/notifications/:id/read', () => new HttpResponse(null, { status: 500 }), {
+        once: true,
+      }),
+    );
     const posts = recordPosts();
     const user = userEvent.setup();
     open();
     await screen.findByText(headline('Third'));
-    await user.click(screen.getByRole('button', { name: 'Mark as read: Third' }));
-    await waitFor(() => expect(screen.getAllByRole('img', { name: 'Unread' })).toHaveLength(1));
-    expect(posts).toEqual([`/api/v1/notifications/${third?.id}/read`]);
+    const mark = screen.getByRole('button', { name: 'Mark as read: Third' });
+    await user.click(mark);
+    expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
+    expect(unreadDots()).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'Mark as read: Third' })).toBeInTheDocument();
+
+    await waitFor(() => expect(mark).not.toHaveClass('ant-btn-loading'));
+    await user.click(mark);
+    await waitFor(() => expect(unreadDots()).toHaveLength(1));
+    const path = `/api/v1/notifications/${third?.id}/read`;
+    expect(posts).toEqual([path, path]);
     expect(posts).not.toContain(`/api/v1/notifications/${first?.id}/read`);
     expect(screen.queryByRole('button', { name: 'Mark as read: Second' })).not.toBeInTheDocument();
-  });
 
-  it('AC-003.6 posts mark-all and refreshes', async () => {
-    seed();
-    const posts = recordPosts();
-    const user = userEvent.setup();
-    open();
-    await screen.findByText(headline('First'));
     await user.click(screen.getByRole('button', { name: 'Mark all as read' }));
-    await waitFor(() => expect(screen.queryAllByRole('img', { name: 'Unread' })).toHaveLength(0));
-    expect(posts).toEqual(['/api/v1/notifications/read-all']);
+    await waitFor(() => expect(unreadDots()).toHaveLength(0));
+    expect(posts).toEqual([path, path, '/api/v1/notifications/read-all']);
   });
 
-  it('AC-003.9 shows loading, then the empty state MSG04', async () => {
-    setNotifications([]);
-    server.use(
-      http.get('*/api/v1/notifications', async () => {
-        await delay(50);
-        return HttpResponse.json({
-          content: [],
-          page: { size: 20, number: 0, totalElements: 0, totalPages: 0 },
-        });
-      }),
-    );
-    open();
-    expect(await screen.findByText('Loading ...')).toBeInTheDocument();
-    expect(await screen.findByText('No results found.')).toBeInTheDocument();
-  });
-
-  it('AC-003.9 shows an error state with retry', async () => {
+  it('AC-003.9 shows loading, then an error state with retry, and the empty state MSG04', async () => {
     seed();
-    let calls = 0;
+    let release: () => void = () => undefined;
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     server.use(
       // A silent stream: its first count would reload the list and replace the error shown here.
       http.get(
@@ -149,32 +138,26 @@ describe('NotificationsPage', () => {
             headers: { 'Content-Type': 'text/event-stream' },
           }),
       ),
-      http.get('*/api/v1/notifications', () => {
-        calls += 1;
-        return calls === 1 ? new HttpResponse(null, { status: 500 }) : undefined;
-      }),
+      http.get(
+        '*/api/v1/notifications',
+        async () => {
+          await pending;
+          return new HttpResponse(null, { status: 500 });
+        },
+        { once: true },
+      ),
     );
     const user = userEvent.setup();
     open();
+    expect(await screen.findByText('Loading ...')).toBeInTheDocument();
+    release();
     const alert = await screen.findByRole('alert');
-    expect(within(alert).getByText('Something went wrong. Please try again later.')).toBeVisible();
+    expect(within(alert).getByText(msg('MSG06'))).toBeVisible();
     await user.click(within(alert).getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText(headline('First'))).toBeInTheDocument();
-  });
 
-  it('AC-003.9 shows the error message of a failed mark and keeps the row unread', async () => {
-    seed();
-    server.use(
-      http.post('*/api/v1/notifications/:id/read', () => new HttpResponse(null, { status: 500 })),
-    );
-    const user = userEvent.setup();
-    open();
-    await screen.findByText(headline('Third'));
-    await user.click(screen.getByRole('button', { name: 'Mark as read: Third' }));
-    expect(
-      await screen.findByText('Something went wrong. Please try again later.'),
-    ).toBeInTheDocument();
-    expect(screen.getAllByRole('img', { name: 'Unread' })).toHaveLength(2);
-    expect(screen.getByRole('button', { name: 'Mark as read: Third' })).toBeInTheDocument();
+    setNotifications([]);
+    await user.click(screen.getByText('Unread'));
+    expect(await screen.findByText(msg('MSG04'))).toBeInTheDocument();
   });
 });
