@@ -101,6 +101,28 @@ describe('ReviewQueuePage', () => {
     await import('./ReviewPage');
   });
 
+  it('AC-001.7 AC-001.8 shows the five columns a decision needs, and the decision buttons only while a ticket is selected', async () => {
+    trimReviewStore();
+    await openQueue();
+    const table = screen.getByRole('table');
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((header) => header.textContent)
+        .filter(Boolean),
+    ).toEqual(['Ticket ID', 'Title', 'Review due', 'Project', 'Author']);
+
+    const names = ['Request Changes', 'Reject', 'Approve'];
+    for (const name of names) expect(screen.queryByRole('button', { name })).toBeNull();
+    const row = screen.getByRole('checkbox', { name: 'Select ITSUP-1031' });
+    fireEvent.click(row);
+    for (const name of names) {
+      await waitFor(() => expect(screen.getByRole('button', { name })).toBeEnabled());
+    }
+    fireEvent.click(row);
+    for (const name of names) expect(screen.queryByRole('button', { name })).toBeNull();
+  });
+
   it('AC-001.1 AC-001.3 BUG-004 BUG-017 lists the pending tickets of my Projects, earliest review due date first, 20 per page, ignores a departmentId that is not a UUID and selects the page shown, then every ticket of the queue as a separate step, and clears it', async () => {
     const queueUrls: URL[] = [];
     const onRequest = ({ request }: { request: Request }) => {

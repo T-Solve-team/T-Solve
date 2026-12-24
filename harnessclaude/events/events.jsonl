@@ -3997,3 +3997,5 @@
 {"ts":"2026-12-24T11:04:21.389Z","type":"spec-approved","module":"search","specHash":"bd94b39c7f27c2eeea7130fb88405e970feda987c51ef022d96a9efdadc0c72e"}
 {"ts":"2026-12-24T11:04:21.664Z","type":"spec-approved","module":"ticket-review","specHash":"138b24c90fbbe733904a1b8bb5274057ac492bd71496a11d5b657e55389f0bdd"}
 {"ts":"2026-12-24T11:04:21.907Z","type":"spec-approved","module":"knowledge-gap","specHash":"73b08e4c36f9de413e203e763e01ba60d0d0fa9093b00fa46da39aef7767133c"}
+{"ts":"2026-12-24T11:18:55.309Z","type":"spec-approved","module":"chatbot","specHash":"f4edd1ce77843aeaced4009f816c9b3584ce6713f733177ff9008341a87ebc1e"}
+{"ts":"2026-12-24T11:19:48.641Z","type":"spec-approved","module":"chatbot","specHash":"ff9d7250f702e8f0bea600b505b7bf1873a662721dd408b6d44746c908749222"}

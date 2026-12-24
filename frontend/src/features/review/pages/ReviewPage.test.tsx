@@ -86,7 +86,13 @@ describe('ReviewPage', () => {
   it('AC-019.4 counts the waiting work on the tabs, leaves a zero or failed count out, and counts again after a decision', async () => {
     FakeEventSource.install();
     trimReviewStore({ pending: 2 });
-    server.use(http.get('*/api/v1/expired-tickets', () => problem(500)));
+    let needsUpdateReads = 0;
+    server.use(
+      http.get('*/api/v1/expired-tickets', () => problem(500)),
+      http.get('*/api/v1/needs-update-tickets', () => {
+        needsUpdateReads += 1;
+      }),
+    );
     openReview('/review?tab=history');
     expect(
       await screen.findByRole('tab', { name: 'Waiting for review 2' }, { timeout: 5000 }),
@@ -101,8 +107,11 @@ describe('ReviewPage', () => {
     const approve = screen.getByRole('button', { name: 'Approve' });
     await waitFor(() => expect(approve).toBeEnabled());
     fireEvent.click(approve);
+    const readsBefore = needsUpdateReads;
     fireEvent.click(await screen.findByRole('button', { name: 'Approve ticket' }));
     expect(await screen.findByRole('tab', { name: 'Waiting for review 1' })).toBeInTheDocument();
+    // Approving a new version takes its older one out of Needs update.
+    await waitFor(() => expect(needsUpdateReads).toBeGreaterThan(readsBefore));
   });
 
   it('AC-019.1 denies /review to a Ticket Resolver, an Admin and an Employee without loading queue data', async () => {
