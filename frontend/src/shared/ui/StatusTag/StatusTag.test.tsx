@@ -30,7 +30,7 @@ describe('StatusTag', () => {
     // One at a time, so a tag that shows the label of another status fails.
     for (const [status, { label }] of entries) {
       const { container, unmount } = render(<StatusTag status={status as StatusTagStatus} />);
-      expect(container, status).toHaveTextContent(label);
+      expect(container.textContent, status).toBe(label);
       unmount();
     }
   });
