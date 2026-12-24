@@ -394,6 +394,11 @@ class IssueAssistServiceImplTest {
         assertMessage(
                 HttpStatus.BAD_REQUEST,
                 "MSG06",
+                () -> service.list(
+                        EMPLOYEE, new IssueAssistQuery("CLOSED_IN_JIRA", null, null, null, null, null, null)));
+        assertMessage(
+                HttpStatus.BAD_REQUEST,
+                "MSG06",
                 () -> service.list(EMPLOYEE, new IssueAssistQuery(null, "unknown", null, null, null, null, null)));
         assertMessage(
                 HttpStatus.BAD_REQUEST,
