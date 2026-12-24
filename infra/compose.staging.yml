@@ -131,7 +131,10 @@ x-db-owner-env: &db-owner-env
 
 services:
   caddy:
-    image: caddy:2.11.7-alpine
+    # Built when the server has no image with this tag: a new version in caddy/Dockerfile needs a new tag here.
+    build:
+      context: ./caddy
+    image: tsolve-caddy:2.11.9-ratelimit-5625512
     restart: unless-stopped
     mem_limit: ${CADDY_MEM_LIMIT:-128m}
     ports:
@@ -142,6 +145,12 @@ services:
       TSOLVE_DOMAIN: ${TSOLVE_DOMAIN:?set TSOLVE_DOMAIN in the env file}
       TSOLVE_SITE_HOSTS: ${TSOLVE_SITE_HOSTS:?set TSOLVE_SITE_HOSTS in the env file}
       ACME_EMAIL: ${ACME_EMAIL:-}
+      # Edge limits (platform AC-014.9 to AC-014.11; infra/README.md, "Edge limits")
+      EDGE_MAX_BODY_BYTES: ${EDGE_MAX_BODY_BYTES:-105906176}
+      EDGE_TIMEOUT_SECONDS: ${EDGE_TIMEOUT_SECONDS:-60}
+      EDGE_RATE_WINDOW_SECONDS: ${EDGE_RATE_WINDOW_SECONDS:-10}
+      EDGE_RATE_PER_IP: ${EDGE_RATE_PER_IP:-300}
+      EDGE_RATE_PER_SITE: ${EDGE_RATE_PER_SITE:-3000}
     volumes:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data

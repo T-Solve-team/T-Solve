@@ -8,7 +8,7 @@ backend (web), the Platform Console (`console`, the backend image), the worker a
 |---|---|
 | `compose.staging.yml` | the stack |
 | `staging.env.example` | template of the one env file |
-| `caddy/Caddyfile` | hosts and routing |
+| `caddy/Caddyfile`, `caddy/Dockerfile` | hosts, routing and edge limits; Caddy with the rate-limit module |
 | `keycloak/staging/` | realm files and the Google redirect URIs (`README.md`) |
 | `postgres/init/10-tsolve-dbs.sh` | idempotently creates the roles, databases, `tsolve_template` and `CONNECT` revokes (initdb and `db-init`) |
 | `garage/garage.toml` | Garage settings, local and staging (no secret in it) |
@@ -957,6 +957,28 @@ with `[Service]` and `Environment=TSOLVE_ENV_FILE=/srv/tsolve/production/.env`, 
    and `tsolve_backup_last_run_timestamp_seconds` is recent in Grafana Explore. Fix any named failure and rerun
    the service. See [RESTORE.md](RESTORE.md) for the staging drill, its timing record and server recovery,
    and [restore-workspace.md](../docs/runbooks/restore-workspace.md) to restore one Workspace in place.
+
+---
+
+## Edge limits
+
+Caddy refuses a request before it reaches the backend (platform AC-014.9 to AC-014.11). The values are optional names in
+`/srv/tsolve/staging/.env`; after a change run `dc up -d --no-deps --force-recreate --wait caddy`.
+
+| Name | Default | Effect |
+|---|---|---|
+| `EDGE_MAX_BODY_BYTES` | 105906176 (101 MiB) | a larger body gets 413. One Wiki upload holds up to ten files of `FILE_STORAGE_MAX_BYTES` (10 MB) in one request: keep it above their sum |
+| `EDGE_TIMEOUT_SECONDS` | 60 | closes a connection that sends no complete header, stalls in a body or a response, or stays idle that long. A transfer that keeps moving and the event stream are not cut |
+| `EDGE_RATE_PER_IP` | 300 | requests of one client address (one /64 for IPv6) on all hosts together per window; above it 429 with `Retry-After` |
+| `EDGE_RATE_PER_SITE` | 3000 | requests of all clients to one site per window; above it 429 with `Retry-After` |
+| `EDGE_RATE_WINDOW_SECONDS` | 10 | length of the sliding window |
+
+- An office behind one address shares one `EDGE_RATE_PER_IP`: raise it when real users get 429.
+- The load test sends about 1 request per second per virtual user, so 90 users on one runner pass the default. Raise both
+  rates before the run, put them back after it, and name the values in the report.
+- The first start builds the image on the server (the Go compiler, a few minutes); later deploys reuse it. When
+  `caddy/Dockerfile` changes, change the image tag in `compose.staging.yml` in the same commit.
+- Tests: `bash infra/tests/edge-limits.test.sh` and `bash infra/tests/caddy-hosts.test.sh` (Docker must be running).
 
 ---
 
