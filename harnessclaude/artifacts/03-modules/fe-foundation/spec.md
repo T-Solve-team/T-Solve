@@ -295,7 +295,7 @@ owner: BA
   - AC-011.5: WHEN one of those codes arrives while a user is signed in, THE web app SHALL drop every cached query
     and mutation and SHALL show no toast or dialog for that error, only the page of AC-011.3 or AC-011.4.
   - AC-011.6: WHERE mock mode is on, THE dev user switcher SHALL offer "Unknown site" and "Suspended Workspace",
-    which make every mock API request answer MSG119 or MSG120, and THE test helpers SHALL accept
+    which make every mock API request answer MSG151 or MSG150, and THE test helpers SHALL accept
     `{ site: 'unknown' }` and `{ site: 'suspended' }` for the same answers.
 
 ### STORY-012: Sign in through the central sign-in
