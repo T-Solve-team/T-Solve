@@ -192,7 +192,8 @@ describe('FolderModal', () => {
       await attempt();
       if (code === 'MSG06')
         expect((await screen.findAllByText(msg(code))).length).toBeGreaterThan(0);
-      else expect(await within(dialog).findByText(msg(code))).toBeInTheDocument();
+      // antd may draw the error again right after it appears, so look it up on every try (BUG-593).
+      else await waitFor(() => expect(within(dialog).getByText(msg(code))).toBeInTheDocument());
       expect(name).toHaveValue('New guide');
       expect(screen.getByRole('dialog')).toBe(dialog);
     }
