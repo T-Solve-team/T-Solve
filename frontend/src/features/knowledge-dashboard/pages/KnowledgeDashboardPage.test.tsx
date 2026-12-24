@@ -1,8 +1,10 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { http } from 'msw';
+import { http, HttpResponse } from 'msw';
 import { server } from '@/mocks/server';
+import { MOCK_USERS } from '@/mocks/session';
 import { problem } from '@/shared/api/mocks';
+import { todayIn } from '@/shared/lib';
 import { msg } from '@/shared/messages';
 import { paths } from '@/shared/routing';
 import { renderApp } from '@/test/render';
@@ -71,6 +73,19 @@ describe('KnowledgeDashboardPage', () => {
     renderApp(`${paths.knowledgeDashboard}?period=custom${dates}`, { role: 'ADMIN' });
     expect(await screen.findByText(msg('MSG39'), {}, { timeout: 5000 })).toBeInTheDocument();
     expect(requests).toBe(0);
+  });
+
+  it("AC-005.2 ends a preset today in the Workspace's own time zone (BUG-575)", async () => {
+    server.use(
+      http.get('*/api/v1/me', () =>
+        HttpResponse.json({ ...MOCK_USERS.admin, timeZone: 'Pacific/Pago_Pago' }),
+      ),
+    );
+    const requests = recordRequests();
+    renderApp(paths.knowledgeDashboard, { role: 'ADMIN' });
+    await ready();
+    // UTC-11: 18 hours behind Vietnam, so a Vietnam date would be a future day there most of the time.
+    expect(requests[0]?.searchParams.get('to')).toBe(todayIn('Pacific/Pago_Pago'));
   });
 
   it('AC-005.2 requests each preset once and records its dates in the URL', async () => {

@@ -16,6 +16,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -25,6 +26,7 @@ import vn.tsolve.identity.account.Account;
 import vn.tsolve.identity.account.AccountRepository;
 import vn.tsolve.identity.account.AccountStatus;
 import vn.tsolve.identity.dto.DirectoryAccount;
+import vn.tsolve.identity.service.AccountDirectory;
 import vn.tsolve.identity.signin.port.TenantScope;
 
 class AccountDirectoryImplTest {
@@ -90,6 +92,31 @@ class AccountDirectoryImplTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("no Workspace is bound");
         verifyNoInteractions(accounts);
+    }
+
+    @Test
+    void findByIdHandlesNullAndDelegatesPresentOrMissingAccount_AC_015_5() {
+        when(tenantScope.currentWorkspaceId()).thenReturn(WORKSPACE_ID);
+        Account active = account(ACTIVE_ID, "active@example.test", "Active User", AccountStatus.ACTIVE);
+        when(accounts.findById(ACTIVE_ID)).thenReturn(Optional.of(active));
+        when(accounts.findById(MISSING_ID)).thenReturn(Optional.empty());
+
+        assertThat(directory.findById(null)).isEmpty();
+        assertThat(directory.findById(ACTIVE_ID))
+                .contains(new DirectoryAccount(ACTIVE_ID, "active@example.test", "Active User", true));
+        assertThat(directory.findById(MISSING_ID)).isEmpty();
+        verify(accounts, never()).findById(null);
+    }
+
+    @Test
+    void defaultFindByIdsDeduplicatesAndSkipsNullAndMissingIds_AC_015_5() {
+        DirectoryAccount active = new DirectoryAccount(ACTIVE_ID, "active@example.test", "Active User", true);
+        AccountDirectory defaultImpl = id -> ACTIVE_ID.equals(id) ? Optional.of(active) : Optional.empty();
+
+        assertThat(defaultImpl.findByIds(null)).isEmpty();
+        assertThat(defaultImpl.findByIds(List.of())).isEmpty();
+        assertThat(defaultImpl.findByIds(Arrays.asList(ACTIVE_ID, ACTIVE_ID, MISSING_ID, null)))
+                .isEqualTo(Map.of(ACTIVE_ID, active));
     }
 
     private static Account account(UUID id, String email, String fullName, AccountStatus status) {

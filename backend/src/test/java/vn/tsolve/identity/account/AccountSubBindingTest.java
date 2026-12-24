@@ -3,6 +3,7 @@ package vn.tsolve.identity.account;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -13,6 +14,9 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import jakarta.persistence.Column;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -20,16 +24,21 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionOperations;
 import vn.tsolve.identity.signin.IdentityClock;
 
 /** AC-001.12/.13/.16/.56: the Account of a sign-in is matched by the token's sub, or bound on its first sign-in. */
@@ -67,10 +76,8 @@ class AccountSubBindingTest {
 
     private final AccountRepository accounts = mock(AccountRepository.class);
     private final MutableClock clock = new MutableClock();
-    private final AccountSignInService service = new AccountSignInService(
-            accounts,
-            new IdentityClock(clock),
-            org.springframework.transaction.support.TransactionOperations.withoutTransaction());
+    private final AccountSignInService service =
+            new AccountSignInService(accounts, new IdentityClock(clock), TransactionOperations.withoutTransaction());
 
     private final Logger serviceLogger = (Logger) LoggerFactory.getLogger(AccountSignInService.class);
     private ListAppender<ILoggingEvent> logs;
@@ -103,19 +110,28 @@ class AccountSubBindingTest {
         return logs.list.stream().filter(e -> e.getLevel() == Level.WARN).toList();
     }
 
-    @Test
+    static Stream<Arguments> firstSignInCases() {
+        return Stream.of(
+                Arguments.of("normal sub ignoring email case", SUB_1, "LAN@Acme.Example"),
+                Arguments.of("64-character sub at column limit", "s".repeat(64), LAN));
+    }
+
+    @ParameterizedTest(name = "[{index}] {0}")
+    @MethodSource("firstSignInCases")
     @DisplayName(
-            "AC-001.12 a first sign-in binds the token sub to the sub-less Account whose email matches ignoring case")
-    void aFirstSignInBindsTheSub_AC_001_12() {
+            "AC-001.12 / AC-001.56 / edge 134 a first sign-in binds the sub up to 64 chars without saving the whole row")
+    void aFirstSignInBindsTheSubWithoutSavingWholeRow_AC_001_12_AC_001_56_edge134(
+            String label, String sub, String email) {
         Account lan = account(LAN, AccountStatus.ACTIVE, null);
         when(accounts.findByEmail(LAN)).thenReturn(Optional.of(lan));
 
-        AccountSignInService.Result result = service.signIn(SUB_1, "LAN@Acme.Example", "Lan Tran");
+        AccountSignInService.Result result = service.signIn(sub, email, "Lan Tran");
 
         assertThat(result.status()).isEqualTo(AccountSignInService.Status.SIGNED_IN);
         assertThat(result.accountId()).isEqualTo(lan.getId());
         verify(accounts).findByEmail(LAN);
-        verify(accounts).bindKeycloakSub(lan.getId(), SUB_1);
+        verify(accounts).bindKeycloakSub(lan.getId(), sub);
+        verify(accounts, never()).save(any());
     }
 
     @Test
@@ -147,9 +163,37 @@ class AccountSubBindingTest {
 
     @Test
     @DisplayName(
-            "AC-001.56 / edge 113 an Account matched by email that holds a different sub is refused, unchanged, with one WARN naming only its id")
-    void anAccountHoldingAnotherSubIsRefused_AC_001_56_edge113() {
+            "AC-001.56 an email-matched Active Account that already holds the same sub signs in without re-binding")
+    void skipsBindWhenEmailMatchAlreadyHoldsSameSub_AC_001_56() {
         Account lan = account(LAN, AccountStatus.ACTIVE, SUB_1);
+        when(accounts.findByEmail(LAN)).thenReturn(Optional.of(lan));
+
+        AccountSignInService.Result result = service.signIn(SUB_1, LAN, "Lan Tran");
+
+        assertThat(result.status()).isEqualTo(AccountSignInService.Status.SIGNED_IN);
+        assertThat(result.accountId()).isEqualTo(lan.getId());
+        verify(accounts, never()).bindKeycloakSub(any(UUID.class), anyString());
+    }
+
+    @Test
+    @DisplayName("AC-001.16 keeps the existing full name in memory when the Account source is JIRA")
+    void keepsExistingFullNameForJiraSourceAccount_AC_001_16() {
+        Account lan = account(LAN, AccountStatus.ACTIVE, SUB_1);
+        ReflectionTestUtils.setField(lan, "source", AccountSource.JIRA);
+        when(accounts.findByKeycloakSub(SUB_1)).thenReturn(Optional.of(lan));
+
+        AccountSignInService.Result result = service.signIn(SUB_1, LAN, "New Name");
+
+        assertThat(result.status()).isEqualTo(AccountSignInService.Status.SIGNED_IN);
+        assertThat(lan.getFullName()).isEqualTo("Old Name");
+    }
+
+    @ParameterizedTest
+    @EnumSource(AccountStatus.class)
+    @DisplayName(
+            "AC-001.56 / edge 113 an Active or Deactivated Account matched by email that holds a different sub is refused with one WARN naming only its id")
+    void anAccountHoldingAnotherSubIsRefused_AC_001_56_edge113(AccountStatus status) {
+        Account lan = account(LAN, status, SUB_1);
         when(accounts.findByEmail(LAN)).thenReturn(Optional.of(lan));
 
         AccountSignInService.Result result = service.signIn(SUB_2, LAN, "Someone Else");
@@ -184,12 +228,8 @@ class AccountSubBindingTest {
         assertThat(y.getFirstSignInAt()).isNull();
         assertThat(y.getLastSignInAt()).isNull();
         assertThat(y.getFullName()).isEqualTo("Old Name");
-        verify(accounts, never()).bindKeycloakSub(eqId(y), anyString());
+        verify(accounts, never()).bindKeycloakSub(eq(y.getId()), anyString());
         assertThat(warnings()).isEmpty();
-    }
-
-    private static UUID eqId(Account account) {
-        return org.mockito.ArgumentMatchers.eq(account.getId());
     }
 
     @ParameterizedTest(name = "[{index}] matched by {0}")
@@ -216,26 +256,7 @@ class AccountSubBindingTest {
         assertThat(lan.getLastSignInAt()).isNull();
         verify(accounts, never()).save(any());
         verify(accounts, never()).bindKeycloakSub(any(UUID.class), anyString());
-        if (matchedBy.equals("sub")) {
-            assertThat(lan.getKeycloakSub()).isEqualTo(SUB_1);
-        } else {
-            assertThat(lan.getKeycloakSub()).isNull();
-        }
-    }
-
-    @Test
-    @DisplayName(
-            "AC-001.56 a Deactivated Account whose email matches but holds a different sub is a match failure (MSG09), not MSG10")
-    void aDeactivatedAccountWithAnotherSubIsAMatchFailure_AC_001_56() {
-        Account lan = account(LAN, AccountStatus.DEACTIVATED, SUB_1);
-        when(accounts.findByEmail(LAN)).thenReturn(Optional.of(lan));
-
-        AccountSignInService.Result result = service.signIn(SUB_2, LAN, "Lan Tran");
-
-        assertThat(result.status()).isEqualTo(AccountSignInService.Status.SUB_CONFLICT);
-        assertThat(result.accountId()).isEqualTo(lan.getId());
-        assertThat(warnings()).hasSize(1);
-        verify(accounts, never()).save(any());
+        assertThat(lan.getKeycloakSub()).isEqualTo(matchedBy.equals("sub") ? SUB_1 : null);
     }
 
     @Test
@@ -261,76 +282,34 @@ class AccountSubBindingTest {
         assertThat(lan.getLastSignInAt()).isEqualTo(T1);
     }
 
-    @Test
+    @ParameterizedTest(name = "[{index}] {0}")
+    @ValueSource(strings = {"zeroRowsNoReload", "zeroRowsStillActive", "uniqueIndexViolation", "nullTransactionResult"})
     @DisplayName(
-            "edge 131 when the conditional bind changes no row the result is SUB_CONFLICT with one WARN naming only the id")
-    void aLostBindIsASubConflict_edge131() {
+            "AC-001.56 / edge 131 when the conditional bind fails or loses a race the result is SUB_CONFLICT with one WARN naming only the id")
+    void aFailedBindIsASubConflict_AC_001_56_edge131(String reason) {
         Account lan = account(LAN, AccountStatus.ACTIVE, null);
         when(accounts.findByEmail(LAN)).thenReturn(Optional.of(lan));
-        when(accounts.bindKeycloakSub(lan.getId(), SUB_2)).thenReturn(0);
+        AccountSignInService target = service;
+        switch (reason) {
+            case "zeroRowsNoReload" ->
+                when(accounts.bindKeycloakSub(lan.getId(), SUB_2)).thenReturn(0);
+            case "zeroRowsStillActive" -> {
+                when(accounts.bindKeycloakSub(lan.getId(), SUB_2)).thenReturn(0);
+                when(accounts.findById(lan.getId())).thenReturn(Optional.of(lan));
+            }
+            case "uniqueIndexViolation" ->
+                when(accounts.bindKeycloakSub(lan.getId(), SUB_2))
+                        .thenThrow(new DataIntegrityViolationException(
+                                "duplicate key value violates unique constraint \"uq_app_user_keycloak_sub\""));
+            case "nullTransactionResult" -> {
+                TransactionOperations nullTx = mock(TransactionOperations.class);
+                when(nullTx.execute(any(TransactionCallback.class))).thenReturn(null);
+                target = new AccountSignInService(accounts, new IdentityClock(clock), nullTx);
+            }
+            default -> throw new AssertionError(reason);
+        }
 
-        AccountSignInService.Result result = service.signIn(SUB_2, LAN, "Lan Tran");
-
-        assertThat(result.status()).isEqualTo(AccountSignInService.Status.SUB_CONFLICT);
-        assertThat(result.accountId()).isEqualTo(lan.getId());
-        assertThat(lan.getLastSignInAt()).isNull();
-        verify(accounts, never()).save(any());
-        assertThat(warnings()).hasSize(1);
-        String message = warnings().get(0).getFormattedMessage();
-        assertThat(message).contains(lan.getId().toString()).doesNotContain(LAN, SUB_1, SUB_2);
-    }
-
-    @ParameterizedTest(name = "[{index}] sub = \"{0}\"")
-    @NullAndEmptySource
-    @ValueSource(strings = {" ", "   ", "\t", " "})
-    @DisplayName("AC-001.56 / I1 a null or blank sub is refused before any lookup: NO_ACCOUNT, nothing read or saved")
-    void aNullOrBlankSubIsRefusedBeforeAnyLookup_AC_001_56(String sub) {
-        AccountSignInService.Result result = service.signIn(sub, LAN, "Lan Tran");
-
-        assertThat(result.status()).isEqualTo(AccountSignInService.Status.NO_ACCOUNT);
-        assertThat(result.accountId()).isNull();
-        verifyNoInteractions(accounts);
-        assertThat(warnings()).isEmpty();
-    }
-
-    @Test
-    @DisplayName(
-            "edge 133 a sub of 65 characters is refused before any lookup: NO_ACCOUNT, nothing read, saved or logged")
-    void aSubLongerThanTheColumnIsRefusedBeforeAnyLookup_edge133() {
-        String tooLong = "s".repeat(65);
-
-        AccountSignInService.Result result = service.signIn(tooLong, LAN, "Lan Tran");
-
-        assertThat(result.status()).isEqualTo(AccountSignInService.Status.NO_ACCOUNT);
-        assertThat(result.accountId()).isNull();
-        verifyNoInteractions(accounts);
-        assertThat(logs.list).extracting(ILoggingEvent::getFormattedMessage).noneMatch(m -> m.contains(tooLong));
-    }
-
-    @Test
-    @DisplayName("edge 134 a sub of exactly 64 characters is still looked up and bound")
-    void aSubOfExactlyTheColumnLengthIsAccepted_edge134() {
-        String longest = "s".repeat(64);
-        Account lan = account(LAN, AccountStatus.ACTIVE, null);
-        when(accounts.findByEmail(LAN)).thenReturn(Optional.of(lan));
-
-        AccountSignInService.Result result = service.signIn(longest, LAN, "Lan Tran");
-
-        assertThat(result.status()).isEqualTo(AccountSignInService.Status.SIGNED_IN);
-        verify(accounts).bindKeycloakSub(lan.getId(), longest);
-    }
-
-    @Test
-    @DisplayName(
-            "AC-001.56 / I3 when the unique index refuses the bind (the sub is held by another row) the result is SUB_CONFLICT with one WARN naming only the id")
-    void aUniqueIndexViolationIsASubConflict_AC_001_56() {
-        Account lan = account(LAN, AccountStatus.ACTIVE, null);
-        when(accounts.findByEmail(LAN)).thenReturn(Optional.of(lan));
-        when(accounts.bindKeycloakSub(lan.getId(), SUB_2))
-                .thenThrow(new DataIntegrityViolationException(
-                        "duplicate key value violates unique constraint \"uq_app_user_keycloak_sub\""));
-
-        AccountSignInService.Result result = service.signIn(SUB_2, LAN, "Lan Tran");
+        AccountSignInService.Result result = target.signIn(SUB_2, LAN, "Lan Tran");
 
         assertThat(result.status()).isEqualTo(AccountSignInService.Status.SUB_CONFLICT);
         assertThat(result.accountId()).isEqualTo(lan.getId());
@@ -342,6 +321,24 @@ class AccountSubBindingTest {
         assertThat(message).contains(lan.getId().toString()).doesNotContain(LAN, SUB_1, SUB_2);
     }
 
+    static Stream<String> unusableSubs() {
+        return Stream.of(null, "", " ", "   ", "\t", "\u00A0", "s".repeat(65));
+    }
+
+    @ParameterizedTest(name = "[{index}] sub = \"{0}\"")
+    @MethodSource("unusableSubs")
+    @DisplayName(
+            "AC-001.56 / edge 133 / I1 a null, blank or over-long sub is refused before any lookup: NO_ACCOUNT, nothing read, saved or logged")
+    void unusableSubIsRefusedBeforeAnyLookup_AC_001_56_edge133(String sub) {
+        AccountSignInService.Result result = service.signIn(sub, LAN, "Lan Tran");
+
+        assertThat(result.status()).isEqualTo(AccountSignInService.Status.NO_ACCOUNT);
+        assertThat(result.accountId()).isNull();
+        verifyNoInteractions(accounts);
+        assertThat(warnings()).isEmpty();
+        assertThat(logs.list).isEmpty();
+    }
+
     @Test
     @DisplayName(
             "AC-001.13 / I2 when the bind changes no row because the Account was deactivated meanwhile the result is DEACTIVATED, not SUB_CONFLICT, and nothing is saved")
@@ -349,7 +346,6 @@ class AccountSubBindingTest {
         Account stale = account(LAN, AccountStatus.ACTIVE, null);
         Account reloaded = account(LAN, AccountStatus.DEACTIVATED, null);
         ReflectionTestUtils.setField(reloaded, "id", stale.getId());
-        // whichever way the service re-reads the row, it now sees the Deactivated state
         when(accounts.findByEmail(LAN)).thenReturn(Optional.of(stale), Optional.of(reloaded));
         when(accounts.findById(stale.getId())).thenReturn(Optional.of(reloaded));
         when(accounts.bindKeycloakSub(stale.getId(), SUB_1)).thenReturn(0);
@@ -366,43 +362,24 @@ class AccountSubBindingTest {
     }
 
     @Test
-    @DisplayName("AC-001.56 / I2 a successful sign-in never writes the whole Account row back with save")
-    void aSignInDoesNotSaveTheWholeRow_AC_001_56() {
-        Account lan = account(LAN, AccountStatus.ACTIVE, null);
-        when(accounts.findByEmail(LAN)).thenReturn(Optional.of(lan));
-
-        AccountSignInService.Result result = service.signIn(SUB_1, LAN, "Lan Tran");
-
-        assertThat(result.status()).isEqualTo(AccountSignInService.Status.SIGNED_IN);
-        verify(accounts, never()).save(any());
-    }
-
-    @Test
     @DisplayName("M1 the TransactionOperations is a required constructor argument, not an optional setter")
     void theTransactionOperationsIsAConstructorArgument_M1() {
-        assertThat(AccountSignInService.class.getConstructors()).singleElement().satisfies(c -> assertThat(
-                        c.getParameterTypes())
-                .contains(org.springframework.transaction.support.TransactionOperations.class));
+        assertThat(AccountSignInService.class.getConstructors())
+                .singleElement()
+                .satisfies(c -> assertThat(c.getParameterTypes()).contains(TransactionOperations.class));
         assertThat(AccountSignInService.class.getDeclaredMethods())
-                .extracting(java.lang.reflect.Method::getName)
+                .extracting(Method::getName)
                 .doesNotContain("setTransactions");
     }
 
     @Test
-    @DisplayName("M2 the keycloak_sub column is not updatable through the entity")
-    void theSubColumnIsNotUpdatable_M2() throws Exception {
-        jakarta.persistence.Column column =
-                Account.class.getDeclaredField("keycloakSub").getAnnotation(jakarta.persistence.Column.class);
-
-        assertThat(column.updatable()).isFalse();
-    }
-
-    @Test
-    @DisplayName("M2 bindKeycloakSub on the entity is not public")
-    void theEntityBindIsNotPublic_M2() throws Exception {
+    @DisplayName("M2 the keycloak_sub column is not updatable and bindKeycloakSub is not public")
+    void entitySubColumnAndBindAreRestricted_M2() throws Exception {
+        Column column = Account.class.getDeclaredField("keycloakSub").getAnnotation(Column.class);
         int modifiers =
                 Account.class.getDeclaredMethod("bindKeycloakSub", String.class).getModifiers();
 
-        assertThat(java.lang.reflect.Modifier.isPublic(modifiers)).isFalse();
+        assertThat(column.updatable()).isFalse();
+        assertThat(Modifier.isPublic(modifiers)).isFalse();
     }
 }

@@ -13,6 +13,9 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -217,6 +220,42 @@ class PlatformWorkspaceLookupTest {
                             .map(WorkspaceRef::id)
                             .contains(BLUEFIN_ID);
                 });
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(
+            strings = {
+                "https://{slug}.tsolve.test /x",
+                "https://{slug}.{slug}.tsolve.test",
+                "https://{slug}.tsolve.test/bad[uri",
+                "mailto:{slug}@tsolve.test",
+                "https://tsolve.test/{slug}"
+            })
+    void rejectsInvalidSiteOriginTemplatesAndReturnsEmptyForBothLookups(String badTemplate) {
+        WorkspaceCatalog catalog = mock(WorkspaceCatalog.class);
+        PlatformWorkspaceLookup lookup = new PlatformWorkspaceLookup(providerWith(catalog), badTemplate);
+
+        assertThat(lookup.findBySiteHost("bluefin.tsolve.test")).isEmpty();
+        assertThat(lookup.findById(BLUEFIN_ID)).isEmpty();
+        assertThatThrownBy(lookup::afterSingletonsInstantiated)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("TSOLVE_SITE_ORIGIN_TEMPLATE");
+        verifyNoInteractions(catalog);
+    }
+
+    @Test
+    void returnsEmptyForNullIdMultiColonHostAndPrefixOrEmptySlugMismatch() {
+        WorkspaceCatalog catalog = mock(WorkspaceCatalog.class);
+        PlatformWorkspaceLookup prefixed =
+                new PlatformWorkspaceLookup(providerWith(catalog), "https://app-{slug}-site.tsolve.test");
+
+        assertThat(prefixed.findById(null)).isEmpty();
+        assertThat(prefixed.findBySiteHost("other-site.tsolve.test")).isEmpty();
+        assertThat(prefixed.findBySiteHost("app-site.tsolve.test")).isEmpty();
+        assertThat(prefixed.findBySiteHost("[::1]:8080")).isEmpty();
+        assertThat(prefixed.findBySiteHost(":8080")).isEmpty();
+        verifyNoInteractions(catalog);
     }
 
     /** Not annotated: a component scan in another test must not pick this class up; the runner registers it. */

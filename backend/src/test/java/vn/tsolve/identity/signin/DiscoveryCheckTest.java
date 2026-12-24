@@ -6,12 +6,14 @@ import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.ServerSocket;
+import java.net.URI;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -19,10 +21,12 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.InitializingBean;
 import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -269,5 +273,29 @@ class DiscoveryCheckTest {
                 assertThat(warns).as("WARN lines naming " + expectedOps).isEqualTo(1);
             }
         });
+    }
+
+    @Test
+    @DisplayName("edge 110 preserves the interrupt flag and fails when interrupted while checking discovery")
+    void failsWhenInterruptedDuringDiscovery_edge110() {
+        keycloak.stubFor(get(urlEqualTo(DISCOVERY_PATH))
+                .willReturn(aResponse().withFixedDelay(5_000).withStatus(200)));
+        SignInProperties properties = new SignInProperties(
+                URI.create(baseUrl()),
+                URI.create(SignInTestFixtures.ADMIN_ORIGIN),
+                "ops@example.test",
+                "test-keycloak-secret",
+                "test-keycloak-console-secret");
+        InitializingBean check = new SignInConfig().keycloakDiscoveryCheck(properties);
+
+        Thread.currentThread().interrupt();
+        try {
+            assertThatThrownBy(check::afterPropertiesSet)
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("Interrupted while checking");
+            assertThat(Thread.currentThread().isInterrupted()).isTrue();
+        } finally {
+            Thread.interrupted();
+        }
     }
 }

@@ -1,7 +1,7 @@
 {
   "fe-foundation": {
-    "specHash": "9a88d4ae5e26898e6d710eecc00903619a27c36c92ca5a987f265d230b95e964",
-    "approvedAt": "2026-12-24T00:40:01.879Z",
+    "specHash": "9c2b264988908d234c501de888e3861efc8637aee418faf974a00d20b005667f",
+    "approvedAt": "2026-12-24T05:42:13.511Z",
     "by": "user",
     "acs": {
       "AC-001.1": "THE web app SHALL know exactly five roles — , , ,",
@@ -222,8 +222,8 @@
     }
   },
   "be-foundation": {
-    "specHash": "c11bedeba95e6a426a0f12561ab1f63abc0edc2042b62575dd47c3405aaad96c",
-    "approvedAt": "2026-11-24T13:44:27.422Z",
+    "specHash": "984f31de8064a80466bbd667077822b81af908f7e5e8a0fa907cfc55c8c54d2f",
+    "approvedAt": "2026-12-24T05:26:14.701Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a request fails with a , THE backend SHALL answer 404 with content type",
@@ -258,6 +258,7 @@
       "AC-003.4": "WHILE a lookup has no implementation yet (its module is not built), THE backend SHALL answer  with",
       "AC-003.5": "IF nobody is signed in, THEN THE backend SHALL answer  with 401 and  .",
       "AC-003.6": "THE response of  SHALL match the  schema of",
+      "AC-003.8": "WHEN  is answered, THE backend SHALL set  to the IANA time zone of the Workspace's Working hours (workspace AC-018.1), or  WHILE no Working hours are provided; THE web app SHALL use it for \"today\" wherever the backend checks a date against the Workspace's days.",
       "AC-004.1": "THE backend SHALL list the audited actions as : , , ,",
       "AC-004.2": "WHEN a module calls  inside its transaction, THE backend SHALL store one audit",
       "AC-004.3": "IF  is called outside a transaction, THEN THE backend SHALL throw and store nothing.",
@@ -1510,8 +1511,8 @@
     }
   },
   "triage": {
-    "specHash": "3e8a03bceef375086c3c4c6ab86f9f0eeab957494141845858e99df300d7f2cd",
-    "approvedAt": "2026-12-24T02:16:51.246Z",
+    "specHash": "ffe920b42a63968c23d5044c58e60f5eee5eca9023de98536e69d5f8b16d3835",
+    "approvedAt": "2026-12-24T04:46:43.728Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a Project Manager opens , THE frontend SHALL show screen 10.1 with columns Issue, Sources, Suggested solution and Reporter's answer, ordered by newest result first.",
@@ -1591,6 +1592,8 @@
       "AC-009.10": "WHEN the user opens an issue, THE frontend SHALL show its detail with the classification reason in words, the Confidence as a percentage, the sources, \"N restricted sources\" when N > 0, the duplicate warning with Confirm and Not a duplicate for a Resolver, the wrong marks, and the timeline oldest first.",
       "AC-009.11": "WHILE the list or detail loads, THE frontend SHALL show LoadingState; IF none match, THEN MSG04; IF a request fails, THEN ErrorState with retry.",
       "AC-009.12": "IF a Ticket of scope PROJECT is among the sources of the suggested solution and the viewer is neither a Resolver nor a Project Manager of the issue's Project, THEN THE backend SHALL return the detail of AC-009.4 with a null suggested solution and that Ticket counted as a restricted source; every other viewer of AC-009.4 SHALL get the full suggested solution.",
+      "AC-009.13": "WHILE the Issue Assist detail shows a classified issue to a Project Manager of its Project, THE web app SHALL show a button \"Reassign\" beside the Resolver; to anyone else it SHALL show none.",
+      "AC-009.14": "WHEN the user clicks \"Reassign\", THE web app SHALL open the dialog \"Reassign Resolver\" with a required Resolver list (the Project's Resolvers, by name, else email), and on \"Reassign\" SHALL call  (tracker AC-021.3); on success it SHALL show MSG05, close the dialog and reload the detail and the list; IF the call fails, THEN it SHALL keep the dialog open and show the message the server answered.",
       "AC-010.1": "WHEN a Project Manager calls  for a Project they manage, THE backend SHALL return, for each threshold from 0.50 to 0.95 in steps of 0.05, the number of issues with a Reporter answer whose Confidence reached it, and the share of them answered Solved.",
       "AC-010.2": "IF the Project has fewer than 30 issues with a Reporter answer, THEN THE backend SHALL return  false and no figures.",
       "AC-010.3": "IF the caller does not manage the Project, THEN THE backend SHALL return 403 (MSG08).",
@@ -1805,8 +1808,8 @@
     }
   },
   "jira-app": {
-    "specHash": "4eb4ff7d7ed33930f673727388746562f6a5661e9fb0051375288e145662bd6d",
-    "approvedAt": "2026-12-24T02:16:51.071Z",
+    "specHash": "3ad4334e39796d14392d7c563b9dd2ef216b99411812358a1dec1efc3954e210",
+    "approvedAt": "2026-12-24T05:12:15.805Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN the issue being viewed changes to a status of the Done status category, THE Jira App SHALL ask the server whether the form may open and open the form when it may.",
@@ -1863,6 +1866,8 @@
       "AC-008.14": "WHILE the issue's ticket is in Expired, THE panel SHALL show to every member \"Review overdue. A Project Manager can send it back to review.\" (a Jira App text — user, 2026-12-06) and SHALL offer no button that opens the form.",
       "AC-008.15": "IF the feedback of AC-008.12 or AC-008.13 cannot be read (the call fails, or the endpoint returns no feedback because the name or reason is missing), THEN THE panel SHALL still show the status — \"This Solution may be outdated or wrong.\" for Needs update, \"Solution withdrawn.\" for Unpublished — without the name or the reason, and show no error.",
       "AC-008.16": "THE server SHALL find the T-Solve user of every Jira App call — the panel, the Solution Form, the resubmission, the Issue Assist actions (STORY-015) and the Ask T-Solve answer (AC-010.4) — only as the Account that identity's  returns for the FIT's Jira account (identity AC-001.77, filled by the synchronisation, AC-013.6): no link, or a link to an Account that is not Active, means not linked; THE server SHALL read no  setting and SHALL ask identity for no link request.",
+      "AC-008.17": "WHEN the panel has nothing of this story, STORY-015 or STORY-016 to show, THE panel SHALL show \"No Solution for this issue yet.\", followed by \"A Solution can be written when the issue is Done.\" while the issue has no ticket and is not in a status of the Done status category; WHERE the ticket is in Changes requested or Rejected and AC-008.7 or AC-008.9 shows nothing (another writer's ticket, or feedback that cannot be read), it SHALL show \"Changes requested.\" or \"Solution rejected.\" instead (Jira App texts, not SRS messages).",
+      "AC-008.18": "IF the server refuses the call that loads the panel with MSG150 (a Suspended Workspace, platform AC-002.7), THEN THE panel SHALL show MSG150 in place of MSG06.",
       "AC-010.1": "THE Jira App SHALL show a project page titled \"Ask T-Solve\" in every Jira project of the site, with a question box, a send button and the note \"Answers from T-Solve Solutions and Wiki\".",
       "AC-010.2": "IF the open Jira project is not the Jira project of an Active T-Solve Project, THEN THE page SHALL show \"This Jira project is not connected to T-Solve.\" (a Jira App text, not an SRS message — user, 2026-11-17) instead of the question box, or MSG124 instead when the Jira site belongs to no Workspace, and SHALL still show \"Not solved, create ticket\", which opens the Create dialog of AC-010.9 with nothing prefilled.",
       "AC-010.3": "WHEN the user sends a question, THE Jira App SHALL call  with the question, as history the earlier turns of the conversation — at most the last 10 — and the conversation id, a new random UUID the page makes each time it opens (KAN-554), and then call  every 1.5 seconds until the job is  or .",
@@ -2123,8 +2128,8 @@
     }
   },
   "wiki": {
-    "specHash": "2d7c46ced04cfc0b638a0539b049425747a7e118e98caca958103a1efa4de5cb",
-    "approvedAt": "2026-12-19T05:52:01.317Z",
+    "specHash": "1d5df921ae08d088a4e537ed04a03847dce1189205ef622e73c66bad47c2cc8a",
+    "approvedAt": "2026-12-24T04:57:22.599Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN the view rule is evaluated for a user and a Space, THE system SHALL grant View only if the user is Active, the Space is Active, its Department is Active, and one of these holds: the user is the Space's Knowledge Manager (a  row and the role ); one of the user's Departments (AC-001.2) is the Space's Department; one of the user's Departments has a permission on the Space; the user has their own permission on the Space.",
@@ -2224,7 +2229,7 @@
       "AC-008.4": "WHEN the file is a PDF of at least three pages, THE cleaning SHALL remove, on each page, every line among its first two and last two non-blank lines that either consists only of a page number, optionally with  or  (any letter case) before it,  around it, or  or  after it, or equals, after each run of digits is replaced by one placeholder and letter case is ignored, a line among the first two or last two non-blank lines of at least half of the pages; WHEN the file is a DOCX, THE system SHALL extract the text of the document body only, without its page headers and footers.",
       "AC-008.5": "WHEN the indexing job gets Markdown from docling-serve (AC-007.4), THE job SHALL clean it by AC-008.2 and AC-008.3 before cutting it into units.",
       "AC-008.6": "WHEN a unit of a type other than  holds a Markdown table, THE indexing job SHALL write each of its rows on its own line as the  pairs of AC-007.4 and drop the table's separator row.",
-      "AC-008.7": "WHEN a passage is made from docling Markdown, THE indexing job SHALL remove Markdown syntax from its body and from the heading names in its prefix, but not from the document title: , , ,  and  become , and an  inside a word stays;    becomes ; a link  becomes ; an image  and an HTML comment  are removed;  (with or without ) becomes a space; the opening and closing lines of a fenced code block are removed and the code between them kept; the  that starts a quoted line, the  marks of a heading line kept in an  or  unit, and every line made only of three or more ,  or  are removed; a backslash before an ASCII punctuation character is removed; , , , ,  and  become , , , ,  and a space; list markers (, , , , ) stay.",
+      "AC-008.7": "WHEN a passage is made from docling Markdown, THE indexing job SHALL remove Markdown syntax from its body and from the heading names in its prefix, but not from the document title: , , ,  and  become , and an  inside a word stays, as does a  that follows a letter, a digit,  or an  inside a word (, , );    becomes ; a link  becomes ; an image  and an HTML comment  are removed;  (with or without ) becomes a space; the opening and closing lines of a fenced code block are removed and the code between them kept; the  that starts a quoted line, the  marks of a heading line kept in an  or  unit, and every line made only of three or more ,  or  are removed; a backslash before an ASCII punctuation character is removed; , , , ,  and  become , , , ,  and a space; list markers (, , , , ) stay.",
       "AC-008.8": "WHEN the passages of a document are made (AC-004.14, AC-007.4 to AC-007.6), THE indexing job SHALL drop each passage whose text after its prefix has fewer than 10 letters or digits, and each passage whose text after its prefix equals that of an earlier passage of the same document when letter case and whitespace are ignored, before it keeps the first 200.",
       "AC-008.9": "IF no passage is left after AC-008.8 from the Markdown of docling-serve, THEN THE indexing job SHALL log and fall back as AC-007.8 does; IF no passage is left from the plain splitter of AC-004.14, THEN THE job SHALL remove the document's earlier passages, store none, and set  .",
       "AC-008.10": "WHEN this story ships, THE system SHALL leave the extracted text, passages and  of every existing document unchanged; a document is cleaned by AC-008.5 to AC-008.9 only when it is indexed again (AC-004.13).",
@@ -2455,8 +2460,8 @@
     }
   },
   "platform-console": {
-    "specHash": "12b7860c3278c5a1210ad76936a89f25af54145b64c81dc6c2ca57a092f15334",
-    "approvedAt": "2026-12-22T18:32:18.369Z",
+    "specHash": "1c39f8198441a7d26f402e06d9b9b04f38252bda256ff368f9b4b3dc2bb750f8",
+    "approvedAt": "2026-12-24T05:42:13.705Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a visitor sends  with a valid email whose domain is not a free-mail domain, THE backend SHALL store a new 6-digit code for that email (hash only), expire every earlier code of that email, queue one email whose subject starts with the code and whose body holds the code and a one-use \"Verify\" link, and answer 202 with an attempt id and the masked email (first letter, , ).",
@@ -2542,6 +2547,9 @@
       "AC-011.4": "THE Console SHALL offer no action that deletes a Workspace, changes its site name, edits an Admin, or reads data inside a Workspace beyond the counts of STORY-007 (GBR-37, GBR-38).",
       "AC-011.5": "EVERY state-changing Console request SHALL carry the CSRF token of the Operator session; IF it is missing, THEN THE backend SHALL answer 403 and change nothing.",
       "AC-011.6": "IF a browser opens a path of the base domain other than ,  and its steps, THEN THE web app SHALL show the 404 page and no Workspace or Console screen.",
+      "AC-011.7": "THE Console SHALL have a sign-in page at  with one \"Sign in with Google\" button, which starts the sign-in of identity AC-001.28 with the kept ; WHERE the address has  or  (identity AC-001.30, AC-001.31), it SHALL show that message, and nothing for any other code.",
+      "AC-011.8": "WHEN any Console request answers 401, THE web app SHALL open  with the current page as , and with  when that is the answer's code (identity AC-001.33).",
+      "AC-011.9": "THE Console menu SHALL offer \"Sign out\", which ends the Operator session (identity AC-002.1) and loads the sign-out address of the answer, or opens  when there is none.",
       "AC-012.1": "WHEN the landing page opens, THE first screen SHALL show the headline \"The service manual your team writes by closing tickets.\", the line \"T-Solve turns resolved tickets into reviewed Solutions your team finds on the next ticket.\", a \"Work email\" field and the action \"Create your workspace\".",
       "AC-012.2": "WHEN the visitor submits a landing-page email field holding one valid email address, THE web app SHALL open the email step  with that address filled in (trimmed, lower case).",
       "AC-012.3": "IF the submitted value is empty or not one valid email address, THEN THE field SHALL show \"Enter a valid email address, like name@company.com.\" and THE page SHALL stay; the free-mail refusal stays with the email step (AC-001.4).",

@@ -28,6 +28,8 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import vn.tsolve.identity.dto.ActiveJiraProject;
 import vn.tsolve.identity.dto.DepartmentRefResponse;
 import vn.tsolve.identity.dto.JiraDirectoryCredential;
@@ -40,6 +42,7 @@ import vn.tsolve.identity.dto.JiraUserSnapshot.SkippedUser;
 import vn.tsolve.identity.dto.JiraUserSnapshot.User;
 import vn.tsolve.identity.exception.JiraDirectoryUnavailableException;
 import vn.tsolve.identity.service.ActiveJiraProjects;
+import vn.tsolve.identity.service.CompanyDomainFallback;
 import vn.tsolve.identity.service.JiraDirectoryCredentials;
 import vn.tsolve.identity.service.JiraMappingService;
 import vn.tsolve.identity.signin.port.TenantScope;
@@ -173,15 +176,17 @@ class JiraUserSnapshotReaderImplTest {
                          {"accountId":"retired","displayName":"Retired","accountType":"atlassian","active":false},
                          {"accountId":"hidden","displayName":"Hidden","accountType":"atlassian","active":true},
                          {"accountId":"missing","displayName":"Missing","accountType":"atlassian","active":true},
+                         {"accountId":"malformed","displayName":"Malformed","accountType":"atlassian","active":true},
                          {"accountId":"outside","displayName":"Outside","accountType":"atlassian","active":true},
                          {"accountId":"inside","displayName":"Inside","accountType":"atlassian","active":true}]
                         """,
-                        USERS + "6" + SIZE,
+                        USERS + "7" + SIZE,
                         "[]",
                         EMAILS
-                                + "app&accountId=retired&accountId=hidden&accountId=missing&accountId=outside&accountId=inside",
+                                + "app&accountId=retired&accountId=hidden&accountId=missing&accountId=malformed&accountId=outside&accountId=inside",
                         """
                         [{"accountId":"hidden","email":""},
+                         {"accountId":"malformed","email":"no-at-sign"},
                          {"accountId":"outside","email":"outside@sub.company.test"},
                          {"accountId":"inside","email":"inside@COMPANY.TEST"}]
                         """));
@@ -195,6 +200,7 @@ class JiraUserSnapshotReaderImplTest {
                         new SkippedUser("Retired", SkipReason.INACTIVE),
                         new SkippedUser("Hidden", SkipReason.EMAIL_HIDDEN),
                         new SkippedUser("Missing", SkipReason.EMAIL_HIDDEN),
+                        new SkippedUser("Malformed", SkipReason.OUTSIDE_DOMAIN),
                         new SkippedUser("Outside", SkipReason.OUTSIDE_DOMAIN));
     }
 
@@ -342,6 +348,38 @@ class JiraUserSnapshotReaderImplTest {
         verify(workspaces).findById(WORKSPACE);
         verify(workspaces).findById(otherWorkspace);
         verify(auth, times(2)).current();
+    }
+
+    @Test
+    void usesFallbackCompanyDomainWhenWorkspaceDomainIsBlank() {
+        when(workspaces.findById(WORKSPACE)).thenReturn(Optional.of(workspace(WORKSPACE, "  ")));
+        stub(CLOUD, "app-one", Map.of(USERS + "0" + SIZE, "[]"));
+        var withFallback = new JiraUserSnapshotReaderImpl(
+                scope,
+                workspaces,
+                Optional.of((CompanyDomainFallback) () -> "fallback.test"),
+                mappings,
+                projects,
+                new JiraDirectoryReaderImpl(auth, new ObjectMapper(), http, clock::get));
+
+        assertThat(withFallback.readSnapshot().users()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void failsWhenNeitherWorkspaceNorFallbackProvidesCompanyDomain(boolean blankFallback) {
+        when(workspaces.findById(WORKSPACE)).thenReturn(Optional.empty());
+        var readerWithoutDomain = new JiraUserSnapshotReaderImpl(
+                scope,
+                workspaces,
+                blankFallback ? Optional.of((CompanyDomainFallback) () -> "   ") : Optional.empty(),
+                mappings,
+                projects,
+                new JiraDirectoryReaderImpl(auth, new ObjectMapper(), http, clock::get));
+
+        assertThatThrownBy(readerWithoutDomain::readSnapshot)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Workspace company domain is unavailable");
     }
 
     private List<String> stub(String cloud, String token, Map<String, String> bodies) {
