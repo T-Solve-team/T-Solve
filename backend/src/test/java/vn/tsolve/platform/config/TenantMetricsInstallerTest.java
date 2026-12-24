@@ -48,6 +48,17 @@ class TenantMetricsInstallerTest {
                 .isEqualTo(TenantMetrics.NONE);
     }
 
+    @Test
+    void leavesMetricsUninstalledWithoutACatalog_AC_016_1() {
+        try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
+            context.registerBean(TenantContext.class, () -> new ThreadLocalTenantContext(id -> true));
+            context.register(TenantMetricsInstaller.class);
+            context.refresh();
+
+            assertThat(labelIn(context)).isEqualTo(TenantMetrics.NONE);
+        }
+    }
+
     private static String labelIn(AnnotationConfigApplicationContext context) {
         return context.getBean(TenantContext.class)
                 .runIn(WORKSPACE, () -> TenantMetrics.workspaceTag().getValue());

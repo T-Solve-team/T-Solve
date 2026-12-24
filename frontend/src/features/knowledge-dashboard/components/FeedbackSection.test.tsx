@@ -31,17 +31,17 @@ const FEEDBACK: DashboardFeedback = {
   ],
 };
 
-function renderSection(feedback: DashboardFeedback, canOpenTickets: boolean) {
-  return renderWithProviders(
+function section(feedback: DashboardFeedback, canOpenTickets: boolean) {
+  return (
     <MemoryRouter>
       <FeedbackSection feedback={feedback} canOpenTickets={canOpenTickets} />
-    </MemoryRouter>,
+    </MemoryRouter>
   );
 }
 
 describe('FeedbackSection', () => {
-  it('AC-005.6 shows the totals, the helpful rate and the top and bottom 5 tickets as tables', () => {
-    renderSection(FEEDBACK, true);
+  it('AC-005.6 AC-005.9 shows totals, the helpful rate and the top and bottom 5 tables, linked for a Project Manager', () => {
+    renderWithProviders(section(FEEDBACK, true));
     // A StatCard (a card inside the section card): BarList legends repeat some labels.
     expect(
       screen.getByText('Not helpful', { selector: '.ant-card .ant-card .ant-typography' }),
@@ -53,10 +53,6 @@ describe('FeedbackSection', () => {
     const bottom = screen.getByRole('table', { name: 'Bottom 5 tickets' });
     expect(within(bottom).getByText('Reset an expired VPN certificate')).toBeInTheDocument();
     expect(within(bottom).getByText('40%')).toBeInTheDocument();
-  });
-
-  it('AC-005.9 links the top and bottom 5 tickets to Ticket Detail for a Project Manager', () => {
-    renderSection(FEEDBACK, true);
     expect(
       screen.getByRole('link', { name: 'Restore access to the shared drive' }),
     ).toHaveAttribute('href', paths.ticketDetail(TOP));
@@ -65,16 +61,16 @@ describe('FeedbackSection', () => {
     ).toBeInTheDocument();
   });
 
-  it('AC-005.9 shows the tickets as plain text for an Admin who is not a Project Manager', () => {
-    renderSection(FEEDBACK, false);
+  it('AC-005.8 AC-005.9 shows plain ticket titles to an Admin who is not a Project Manager, and MSG04 without feedback', () => {
+    const view = renderWithProviders(section(FEEDBACK, false));
     expect(screen.getByText('Restore access to the shared drive')).toBeInTheDocument();
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
-  });
 
-  it('AC-005.8 shows MSG04 when the period has no feedback', () => {
-    renderSection(
-      { helpful: 0, notHelpful: 0, helpfulRate: null, topRated: [], lowestRated: [] },
-      true,
+    view.rerender(
+      section(
+        { helpful: 0, notHelpful: 0, helpfulRate: null, topRated: [], lowestRated: [] },
+        true,
+      ),
     );
     expect(screen.getByText(msg('MSG04'))).toBeInTheDocument();
     expect(screen.queryByRole('table')).not.toBeInTheDocument();

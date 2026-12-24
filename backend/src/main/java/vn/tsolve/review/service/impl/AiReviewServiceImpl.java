@@ -114,7 +114,7 @@ public class AiReviewServiceImpl implements AiReviewService {
                 .readerFor(JsonNode.class)
                 .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
                 .readValue(answer);
-        JsonNode items = root != null && root.isObject() ? root.get("findings") : null;
+        JsonNode items = root.isObject() ? root.get("findings") : null;
         if (items == null || !items.isArray()) {
             throw new IllegalArgumentException("findings");
         }

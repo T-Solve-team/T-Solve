@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { server } from '@/mocks/server';
@@ -7,12 +7,28 @@ import { problem } from '@/shared/api/mocks';
 import { msg } from '@/shared/messages';
 import { renderApp } from '@/test/render';
 
+const search = (router: ReturnType<typeof renderApp>['router']) =>
+  new URLSearchParams(router.state.location.search);
+const bodyRows = () => within(screen.getByRole('table')).getAllByRole('row').slice(1);
+
+/** A day of the open date picker (the first panel that shows it). */
+function day(date: string) {
+  const [cell] = screen.getAllByTitle(date);
+  if (!cell) throw new Error(`No ${date} in the picker`);
+  return cell;
+}
+
 describe('AuditLogPage', () => {
   beforeAll(async () => {
     await import('./AuditLogPage');
   });
-  it('AC-001.1 shows the five audit columns and recorded actions', async () => {
-    renderApp('/audit-log', { role: 'ADMIN' });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('AC-001.1 AC-001.2 AC-001.12 AC-001.13 AC-001.14 lists all dates read-only in five columns with Vietnam time, then searches the trimmed email', async () => {
+    const user = userEvent.setup();
+    const { router } = renderApp('/audit-log', { user: 'admin-tr' });
     const table = await screen.findByRole('table', { name: 'Audit log' }, { timeout: 5000 });
     for (const name of ['Date and time', 'Actor', 'Action', 'Target', 'Summary']) {
       expect(
@@ -20,13 +36,18 @@ describe('AuditLogPage', () => {
       ).toBeInTheDocument();
     }
     expect(within(table).getAllByRole('row').slice(1)).toHaveLength(20);
-  });
+    expect(screen.getAllByText('30/10/2026 16:30').length).toBeGreaterThan(0);
+    expect(screen.getByText('Total 35 items')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('From date')).toHaveValue('');
+    expect(screen.getByPlaceholderText('To date')).toHaveValue('');
+    for (const name of ['Edit', 'Delete', 'Export', 'Details']) {
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+    }
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
-  it('AC-001.2 formats timestamps in Vietnam time', async () => {
-    renderApp('/audit-log', { role: 'ADMIN' });
-    expect(
-      (await screen.findAllByText('30/10/2026 16:30', {}, { timeout: 5000 })).length,
-    ).toBeGreaterThan(0);
+    await user.type(screen.getByRole('searchbox', { name: 'Actor' }), '  FORMER.USER  {Enter}');
+    await screen.findByText('former.user@company.example');
+    expect(search(router).get('actor')).toBe('FORMER.USER');
   });
 
   it('AC-001.3 combines all three filters and resets page when the action changes', async () => {
@@ -38,9 +59,9 @@ describe('AuditLogPage', () => {
     await user.click(screen.getByRole('combobox', { name: 'Action' }));
     await user.click(await screen.findByRole('option', { name: 'Approve' }));
     await screen.findByText('Total 4 items');
-    expect(new URLSearchParams(router.state.location.search).has('page')).toBe(false);
-    expect(new URLSearchParams(router.state.location.search).get('action')).toBe('APPROVE');
-    expect(within(screen.getByRole('table')).getAllByRole('row').slice(1)).toHaveLength(4);
+    expect(search(router).has('page')).toBe(false);
+    expect(search(router).get('action')).toBe('APPROVE');
+    expect(bodyRows()).toHaveLength(4);
     expect(screen.queryByText('Foreign Workspace event')).not.toBeInTheDocument();
   });
 
@@ -51,7 +72,7 @@ describe('AuditLogPage', () => {
     await user.clear(screen.getByRole('searchbox', { name: 'Actor' }));
     await user.type(screen.getByRole('searchbox', { name: 'Actor' }), 'LAN{Enter}');
     await screen.findByText('Total 17 items');
-    expect(new URLSearchParams(router.state.location.search).get('actor')).toBe('LAN');
+    expect(search(router).get('actor')).toBe('LAN');
     await act(() => router.navigate(-1));
     await screen.findByText('former.user@company.example');
     expect(screen.getByRole('searchbox', { name: 'Actor' })).toHaveValue('former');
@@ -62,47 +83,46 @@ describe('AuditLogPage', () => {
     const { router } = renderApp('/audit-log?from=2026-10-01&to=2026-10-30', { role: 'ADMIN' });
     await screen.findByText('Total 35 items', {}, { timeout: 5000 });
     await user.click(screen.getByTitle('Next Page'));
-    await waitFor(() =>
-      expect(within(screen.getByRole('table')).getAllByRole('row').slice(1)).toHaveLength(15),
-    );
-    expect(new URLSearchParams(router.state.location.search).get('page')).toBe('2');
-    expect(new URLSearchParams(router.state.location.search).get('from')).toBe('2026-10-01');
+    await waitFor(() => expect(bodyRows()).toHaveLength(15));
+    expect(search(router).get('page')).toBe('2');
+    expect(search(router).get('from')).toBe('2026-10-01');
     await user.click(screen.getByRole('columnheader', { name: /Date and time/ }));
-    await waitFor(() =>
-      expect(new URLSearchParams(router.state.location.search).get('sort')).toBe('createdAt,asc'),
-    );
-    expect(new URLSearchParams(router.state.location.search).has('page')).toBe(false);
+    await waitFor(() => expect(search(router).get('sort')).toBe('createdAt,asc'));
+    expect(search(router).has('page')).toBe(false);
   });
 
-  it('AC-001.6 shows LoadingState while the first audit request is pending', async () => {
+  it('AC-001.6 AC-001.7 AC-001.10 shows LoadingState, then MSG04 when nothing matches, and sends a same-origin request with no Workspace selection fields', async () => {
     let finish: () => void = () => undefined;
     const pending = new Promise<void>((resolve) => {
       finish = resolve;
     });
-    let started = false;
+    let received: Request | undefined;
     server.use(
-      http.get('*/api/v1/audit-events', async () => {
-        started = true;
+      // Returns nothing once released, so the feature's own mock answers.
+      http.get('*/api/v1/audit-events', async ({ request }) => {
+        received = request;
         await pending;
-        return HttpResponse.json<AuditEntryPage>({
-          content: [],
-          page: { number: 0, size: 20, totalElements: 0, totalPages: 0 },
-        });
       }),
     );
-    renderApp('/audit-log', { role: 'ADMIN' });
-    await waitFor(() => expect(started).toBe(true));
+    renderApp('/audit-log?actor=nobody-matches&workspaceId=foreign&tenant=other', {
+      role: 'ADMIN',
+    });
+    await waitFor(() => expect(received).toBeDefined(), { timeout: 5000 });
     expect(screen.getByText('Loading ...')).toBeInTheDocument();
+    expect(screen.queryByText(msg('MSG04'))).not.toBeInTheDocument();
     finish();
     await screen.findByText(msg('MSG04'));
+
+    if (!received) throw new Error('Audit request was not made');
+    const url = new URL(received.url);
+    expect(url.origin).toBe(window.location.origin);
+    expect([...url.searchParams.keys()].sort()).toEqual(['actor', 'page', 'size', 'sort']);
+    expect([...received.headers.keys()].some((key) => /tenant|workspace|site/i.test(key))).toBe(
+      false,
+    );
   });
 
-  it('AC-001.7 shows MSG04 when no audit entries match', async () => {
-    renderApp('/audit-log?actor=nobody-matches', { role: 'ADMIN' });
-    expect(await screen.findByText(msg('MSG04'), {}, { timeout: 5000 })).toBeInTheDocument();
-  });
-
-  it('AC-001.8 retries a failed request with the same filters', async () => {
+  it('AC-001.8 AC-001.16 shows MSG39 for invalid URL dates without any request, then clears them and retries a failed request with the same filters', async () => {
     const user = userEvent.setup();
     const requests: string[] = [];
     let failing = true;
@@ -117,8 +137,19 @@ describe('AuditLogPage', () => {
             });
       }),
     );
-    renderApp('/audit-log?actor=former&action=IMPORT', { role: 'ADMIN' });
-    await screen.findByText(msg('MSG06'), {}, { timeout: 5000 });
+    const { router } = renderApp(
+      '/audit-log?page=2&actor=former&action=IMPORT&from=2026-02-30&to=2026-03-01',
+      { role: 'ADMIN' },
+    );
+    await screen.findByText(msg('MSG39'), {}, { timeout: 5000 });
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(requests).toHaveLength(0);
+    await user.click(screen.getByRole('button', { name: 'Clear date range' }));
+    await screen.findByText(msg('MSG06'));
+    expect(requests).toHaveLength(1);
+    const params = search(router);
+    expect(params.has('from') || params.has('to') || params.has('page')).toBe(false);
+
     failing = false;
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     await screen.findByText(msg('MSG04'));
@@ -139,81 +170,28 @@ describe('AuditLogPage', () => {
     expect(requests).toBe(0);
   });
 
-  it('AC-001.10 sends a same-origin request with no Workspace selection fields', async () => {
-    let received: Request | undefined;
-    server.use(
-      http.get('*/api/v1/audit-events', ({ request }) => {
-        received = request;
-        return HttpResponse.json<AuditEntryPage>({
-          content: [],
-          page: { number: 0, size: 20, totalElements: 0, totalPages: 0 },
-        });
-      }),
-    );
-    renderApp('/audit-log?workspaceId=foreign&tenant=other', { role: 'ADMIN' });
-    await screen.findByText(msg('MSG04'), {}, { timeout: 5000 });
-    expect(received).toBeDefined();
-    if (!received) throw new Error('Audit request was not made');
-    const url = new URL(received.url);
-    expect(url.origin).toBe(window.location.origin);
-    expect([...url.searchParams.keys()].sort()).toEqual(['page', 'size', 'sort']);
-    expect([...received.headers.keys()].some((key) => /tenant|workspace|site/i.test(key))).toBe(
-      false,
-    );
-  });
-
-  it('AC-001.12 stays read-only and safely renders text with null summaries', async () => {
-    renderApp('/audit-log', { user: 'admin-tr' });
-    await screen.findByRole('table', { name: 'Audit log' }, { timeout: 5000 });
-    for (const name of ['Edit', 'Delete', 'Export', 'Details']) {
-      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
-    }
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-  });
-
-  it('AC-001.13 submits trimmed email search text without a user-options query', async () => {
+  it('AC-001.15 displays the inclusive Vietnam date range from a shared URL, picks another one up to Vietnam today and clears it', async () => {
+    // 17:01 UTC on 15/10 is already 16/10 in Vietnam.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-10-15T17:01:00Z') });
     const user = userEvent.setup();
-    const { router } = renderApp('/audit-log', { role: 'ADMIN' });
-    await screen.findByRole('table', { name: 'Audit log' }, { timeout: 5000 });
-    await user.type(screen.getByRole('searchbox', { name: 'Actor' }), '  FORMER.USER  {Enter}');
-    await screen.findByText('former.user@company.example');
-    expect(new URLSearchParams(router.state.location.search).get('actor')).toBe('FORMER.USER');
-  });
-
-  it('AC-001.14 does not restrict the initial date range', async () => {
-    renderApp('/audit-log', { role: 'ADMIN' });
-    await screen.findByText('Total 35 items', {}, { timeout: 5000 });
-    expect(screen.getByPlaceholderText('From date')).toHaveValue('');
-    expect(screen.getByPlaceholderText('To date')).toHaveValue('');
-  });
-
-  it('AC-001.15 displays the inclusive Vietnam date range from a shared URL', async () => {
-    renderApp('/audit-log?from=2026-10-01&to=2026-10-01', { role: 'ADMIN' });
+    const { router } = renderApp('/audit-log?from=2026-10-01&to=2026-10-01', { role: 'ADMIN' });
     await screen.findByText('former.user@company.example', {}, { timeout: 5000 });
     expect(screen.getByPlaceholderText('From date')).toHaveValue('01/10/2026');
     expect(screen.getByPlaceholderText('To date')).toHaveValue('01/10/2026');
     expect(screen.getByText('Total 1 item')).toBeInTheDocument();
-  });
 
-  it('AC-001.16 shows MSG39 for invalid URL dates without any audit request and can clear both dates', async () => {
-    const user = userEvent.setup();
-    let requests = 0;
-    server.use(
-      http.get('*/api/v1/audit-events', () => {
-        requests++;
-        return problem(500);
-      }),
-    );
-    const { router } = renderApp('/audit-log?page=2&from=2026-02-30&to=2026-03-01', {
-      role: 'ADMIN',
-    });
-    await screen.findByText(msg('MSG39'), {}, { timeout: 5000 });
-    expect(screen.queryByRole('table')).not.toBeInTheDocument();
-    expect(requests).toBe(0);
-    await user.click(screen.getByRole('button', { name: 'Clear date range' }));
-    await waitFor(() => expect(requests).toBe(1));
-    const params = new URLSearchParams(router.state.location.search);
-    expect(params.has('from') || params.has('to') || params.has('page')).toBe(false);
-    await screen.findByText(msg('MSG06'));
+    await user.click(screen.getByPlaceholderText('From date'));
+    expect(day('2026-10-16')).not.toHaveClass('ant-picker-cell-disabled');
+    expect(day('2026-10-17')).toHaveClass('ant-picker-cell-disabled');
+    await user.click(day('2026-10-02'));
+    await user.click(day('2026-10-02'));
+    await screen.findByText(msg('MSG04'));
+    expect(search(router).get('from')).toBe('2026-10-02');
+    expect(search(router).get('to')).toBe('2026-10-02');
+
+    // The clear icon takes pointer events only on CSS hover, which jsdom does not apply.
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    await screen.findByText('Total 35 items');
+    expect(search(router).has('from') || search(router).has('to')).toBe(false);
   });
 });

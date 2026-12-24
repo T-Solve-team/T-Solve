@@ -7,12 +7,15 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import java.io.IOException;
-import java.util.Optional;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.test.web.client.ResponseCreator;
 import org.springframework.web.client.RestClient;
 import vn.tsolve.jiraapp.client.JiraIssueRefClient.IssueRef;
 import vn.tsolve.tracker.dto.JiraAccount;
@@ -52,30 +55,34 @@ class RestJiraIssueRefClientTest {
         server.verify();
     }
 
+    static Stream<Arguments> failures() {
+        ResponseCreator unreachable = request -> {
+            throw new IOException("connection refused");
+        };
+        return Stream.concat(
+                        Stream.of(
+                                        "",
+                                        "{\"key\":\" \",\"fields\":{\"project\":{\"key\":\"SAM1\"},"
+                                                + "\"reporter\":{\"accountId\":\"a\"}}}",
+                                        "{\"key\":\"SAM1-1\",\"fields\":{\"project\":{\"key\":7},"
+                                                + "\"reporter\":{\"accountId\":\"a\"}}}",
+                                        "{\"key\":\"SAM1-1\",\"fields\":{\"project\":{\"key\":\"SAM1\"}}}")
+                                .map(body -> withSuccess(body, MediaType.APPLICATION_JSON)),
+                        Stream.of(withResourceNotFound(), unreachable))
+                .map(Arguments::of);
+    }
+
     @ParameterizedTest
-    @CsvSource(
-            delimiter = '|',
-            value = {
-                "''",
-                "{\"key\":\" \",\"fields\":{\"project\":{\"key\":\"SAM1\"},\"reporter\":{\"accountId\":\"a\"}}}",
-                "{\"key\":\"SAM1-1\",\"fields\":{\"project\":{\"key\":7},\"reporter\":{\"accountId\":\"a\"}}}",
-                "{\"key\":\"SAM1-1\",\"fields\":{\"project\":{\"key\":\"SAM1\"}}}"
-            })
-    void givesNothingWhenJiraLeavesOutTheKeyProjectOrReporter_AC_010_21(String body) {
-        server.expect(requestTo(URL)).andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
+    @MethodSource("failures")
+    void givesNothingWhenJiraLeavesOutAFieldRefusesOrCannotBeReached_AC_010_21_E14(ResponseCreator failure) {
+        server.expect(requestTo(URL)).andRespond(failure);
 
         assertThat(client.find(ACCOUNT, "12002")).isEmpty();
     }
 
     @Test
-    void givesNothingWhenJiraRefusesOrCannotBeReached_AC_010_21_E14() {
-        server.expect(requestTo(URL)).andRespond(withResourceNotFound());
-        assertThat(client.find(ACCOUNT, "12002")).isEmpty();
-
-        server.reset();
-        server.expect(requestTo(URL)).andRespond(request -> {
-            throw new IOException("connection refused");
-        });
-        assertThat(client.find(ACCOUNT, "12002")).isEqualTo(Optional.empty());
+    void buildsItsOwnHttpClientWhenCreatedByTheContainer_AC_010_21() {
+        assertThat(new RestJiraIssueRefClient().find(new JiraAccount(null, "not-a-cloud", "token"), "12002"))
+                .isEmpty();
     }
 }

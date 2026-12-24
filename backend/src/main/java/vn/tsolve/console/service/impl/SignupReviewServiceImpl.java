@@ -1,0 +1,248 @@
+package vn.tsolve.console.service.impl;
+
+import java.time.Clock;
+import java.util.Arrays;
+import java.util.Map;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.BeanFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.context.annotation.Lazy;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
+import vn.tsolve.common.exception.FieldMessageCodeException;
+import vn.tsolve.common.exception.NotFoundException;
+import vn.tsolve.console.config.ConsoleCatalog;
+import vn.tsolve.console.dto.OperatorAuditRecord;
+import vn.tsolve.console.dto.SignupApproved;
+import vn.tsolve.console.dto.SignupRejected;
+import vn.tsolve.console.dto.SignupReview;
+import vn.tsolve.console.entity.AuditTargetType;
+import vn.tsolve.console.exception.SignupProblem;
+import vn.tsolve.console.repository.WorkspaceActionRepository;
+import vn.tsolve.console.repository.WorkspaceSignupRepository;
+import vn.tsolve.console.repository.WorkspaceSignupRepository.Decision;
+import vn.tsolve.console.service.OperatorAuditService;
+import vn.tsolve.console.service.SignupReviewService;
+import vn.tsolve.platform.dto.WorkspaceSummary;
+import vn.tsolve.platform.exception.WorkspaceCreationFailedException;
+import vn.tsolve.platform.exception.WorkspaceRuleException;
+import vn.tsolve.platform.service.SiteNameRule;
+import vn.tsolve.platform.service.WorkspaceCatalog;
+import vn.tsolve.platform.service.WorkspaceProvisioning;
+import vn.tsolve.worker.service.EmailOutboxService;
+
+@Service
+@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
+@ConditionalOnExpression(ConsoleCatalog.CONFIGURED)
+public class SignupReviewServiceImpl implements SignupReviewService {
+    private static final Logger LOG = LoggerFactory.getLogger(SignupReviewServiceImpl.class);
+
+    private final WorkspaceSignupRepository signups;
+    private final WorkspaceCatalog catalog;
+    private final WorkspaceActionRepository workspaces;
+    private final WorkspaceProvisioning provisioning;
+    private final OperatorAuditService audit;
+    private final SignupEmails emails;
+    private final Clock clock;
+    private final TransactionTemplate transactions;
+
+    public SignupReviewServiceImpl(
+            WorkspaceSignupRepository signups,
+            WorkspaceCatalog catalog,
+            WorkspaceActionRepository workspaces,
+            @Lazy WorkspaceProvisioning provisioning,
+            OperatorAuditService audit,
+            @Lazy EmailOutboxService outbox,
+            @Value("${TSOLVE_SITE_ORIGIN_TEMPLATE:}") String origin,
+            ObjectProvider<Clock> clocks,
+            BeanFactory beans) {
+        this.signups = signups;
+        this.catalog = catalog;
+        this.workspaces = workspaces;
+        this.provisioning = provisioning;
+        this.audit = audit;
+        this.emails = new SignupEmails(outbox, origin);
+        this.clock = clocks.getIfAvailable(Clock::systemUTC);
+        var manager = beans.getBean("registryTransactionManager", PlatformTransactionManager.class);
+        this.transactions = new TransactionTemplate(manager);
+        this.transactions.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    }
+
+    @Override
+    public Page<SignupReview> list(String view, int page, int size) {
+        if (!"OPEN".equals(view) && !"HISTORY".equals(view)) throw badField("view");
+        if (page < 0) throw badField("page");
+        if (size < 1 || size > 50) throw badField("size");
+        return signups.list("HISTORY".equals(view), PageRequest.of(page, size));
+    }
+
+    private static FieldMessageCodeException badField(String field) {
+        return new FieldMessageCodeException(HttpStatus.BAD_REQUEST, "MSG06", Map.of(), field);
+    }
+
+    @Override
+    public SignupApproved approve(UUID id, int version, String actor) {
+        var claim = transactions.execute(
+                tx -> signups.claim(id, version, actor, clock.instant()).orElseThrow(() -> conflict(current(id))));
+        WorkspaceSummary workspace;
+        try {
+            workspace = provisioning.create(claim.siteName(), claim.email(), claim.googleDomain(), claim.companyName());
+        } catch (RuntimeException failure) {
+            String step =
+                    switch (failure) {
+                        case WorkspaceCreationFailedException failed -> Integer.toString(failed.step());
+                        case WorkspaceRuleException rule -> "0";
+                        default -> "unknown";
+                    };
+            LOG.warn(
+                    "Sign-up {} creation failed at step {} ({})",
+                    id,
+                    step,
+                    failure.getClass().getSimpleName());
+            if (failure.getSuppressed().length > 0) {
+                // Class names only: a message can hold an email or connection details.
+                LOG.error(
+                        "Sign-up {} creation failed at step {} and its undo also failed ({})",
+                        id,
+                        step,
+                        Arrays.stream(failure.getSuppressed())
+                                .map(undo -> undo.getClass().getSimpleName())
+                                .toList());
+            }
+            restore(claim, step);
+            throw failure instanceof WorkspaceRuleException rule
+                    ? refused(claim, step, rule)
+                    : SignupProblem.creationFailed(step);
+        }
+
+        // A failed audit here must leave the committed claim for the timeout job.
+        approveClaim(claim, workspace.id(), true);
+        return new SignupApproved(workspace.siteName());
+    }
+
+    private SignupProblem refused(SignupReview claim, String step, WorkspaceRuleException rule) {
+        String taken = taken(claim, rule);
+        String code = rule.getCode();
+        // platform gives a site name refusal no code (AC-004.6).
+        if (code == null && "siteName".equals(rule.getField())) {
+            if (taken != null) code = "MSG125";
+            else if (!SiteNameRule.isValid(claim.siteName())) code = "MSG126";
+            else if (SiteNameRule.isReserved(claim.siteName())) code = "MSG139";
+        }
+        return SignupProblem.fieldRefused(step, taken, rule.getField(), code, rule.getRule());
+    }
+
+    private String taken(SignupReview claim, WorkspaceRuleException rule) {
+        if ("siteName".equals(rule.getField())
+                && catalog.findBySiteName(claim.siteName()).isPresent()) {
+            return "SITE_NAME";
+        }
+        if ("googleDomain".equals(rule.getField())
+                && catalog.findAll().stream().anyMatch(w -> claim.googleDomain().equalsIgnoreCase(w.googleDomain()))) {
+            return "GOOGLE_DOMAIN";
+        }
+        return null;
+    }
+
+    @Override
+    public void reconcile(SignupReview claim) {
+        catalog.findBySiteName(claim.siteName())
+                .filter(w -> claim.googleDomain().equalsIgnoreCase(w.googleDomain()))
+                .ifPresentOrElse(w -> approveFinished(claim, w.id()), () -> restore(claim, "timeout"));
+    }
+
+    /** A Workspace without its first Admin is unfinished: operations clean it up (AC-004.7). */
+    private void approveFinished(SignupReview claim, UUID workspaceId) {
+        if (workspaces
+                .find(workspaceId)
+                .map(WorkspaceActionRepository.Found::firstAdminAccountId)
+                .isPresent()) {
+            approveClaim(claim, workspaceId, false);
+        } else {
+            LOG.error(
+                    "Sign-up {} stays PROVISIONING: Workspace {} has no first Admin recorded",
+                    claim.signupId(),
+                    workspaceId);
+        }
+    }
+
+    private void approveClaim(SignupReview claim, UUID workspaceId, boolean fromCreate) {
+        transactions.executeWithoutResult(tx -> {
+            if (signups.approve(claim.signupId(), claim.version(), workspaceId, fromCreate)) {
+                record(claim, "SIGNUP_APPROVED", null, "DONE");
+            } else if (fromCreate) {
+                var current = current(claim.signupId());
+                if (!"APPROVED".equals(current.status()) || !workspaceId.equals(current.workspaceId())) {
+                    LOG.error(
+                            "Sign-up {} was decided again, but Workspace {} was created for it",
+                            claim.signupId(),
+                            workspaceId);
+                    throw conflict(current);
+                }
+            }
+        });
+    }
+
+    private void restore(SignupReview claim, String step) {
+        transactions.executeWithoutResult(tx -> {
+            if (signups.restore(claim.signupId(), claim.version(), step)) {
+                record(claim, "SIGNUP_APPROVE_FAILED", null, "FAILED: " + step);
+            }
+        });
+    }
+
+    @Override
+    public SignupRejected reject(UUID id, int version, String reason, String actor) {
+        String trimmed = reason == null ? "" : reason.strip();
+        if (trimmed.isEmpty()) {
+            throw new FieldMessageCodeException(
+                    HttpStatus.BAD_REQUEST, "MSG01", Map.of("field_name", "Reason"), "reason");
+        }
+        if (trimmed.codePointCount(0, trimmed.length()) > 500) {
+            throw new FieldMessageCodeException(
+                    HttpStatus.BAD_REQUEST, "MSG06", Map.of("reason", "REASON_TOO_LONG"), "reason");
+        }
+        var rejected = transactions.execute(tx -> {
+            var row = signups.reject(id, version, trimmed, actor, clock.instant())
+                    .orElseThrow(() -> conflict(current(id)));
+            record(row, "SIGNUP_REJECTED", trimmed, "DONE");
+            return row;
+        });
+        return new SignupRejected(emails.queueRejected(rejected.email(), rejected.companyName(), trimmed));
+    }
+
+    private void record(SignupReview row, String action, String note, String result) {
+        audit.record(new OperatorAuditRecord(
+                row.actedBy(),
+                action,
+                AuditTargetType.SIGNUP,
+                row.signupId(),
+                row.companyName(),
+                row.siteName(),
+                SignupCodeServiceImpl.mask(row.email()),
+                null,
+                note,
+                null,
+                result,
+                null));
+    }
+
+    private Decision current(UUID id) {
+        return signups.decision(id).orElseThrow(() -> new NotFoundException("MSG04", Map.of()));
+    }
+
+    private static SignupProblem conflict(Decision decision) {
+        return SignupProblem.conflict(
+                decision.status(), decision.actor(), decision.at().toString());
+    }
+}

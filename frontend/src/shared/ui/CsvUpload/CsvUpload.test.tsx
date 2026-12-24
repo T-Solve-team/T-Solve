@@ -32,34 +32,40 @@ function fileInput(): HTMLInputElement {
 }
 
 describe('CsvUpload', () => {
-  it('AC-011.1 keeps one file chosen by clicking, shows its name and lets the user remove it', async () => {
-    const user = userEvent.setup();
-    const onFinish = renderField();
-
-    await user.upload(fileInput(), csvFile());
-    expect(await screen.findByText('tickets.csv')).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: /remove/i }));
-    // antd plays a leave animation; jsdom never ends it, so the item goes at the motion deadline (2 s)
-    await waitFor(() => expect(screen.queryByText('tickets.csv')).not.toBeInTheDocument());
-
-    await user.click(screen.getByRole('button', { name: 'Upload' }));
-    expect(await screen.findByText(msg('MSG01', { field_name: 'CSV file' }))).toBeInTheDocument();
-    expect(onFinish).not.toHaveBeenCalled();
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
-  it('AC-011.1 keeps a dragged file and replaces the earlier one', async () => {
+  it('AC-011.1 AC-011.3 keeps a chosen or dragged file, replaces and removes it, enforces required MSG01, and submits the File without uploading', async () => {
     const user = userEvent.setup();
-    renderField();
-    await user.upload(fileInput(), csvFile('first.csv'));
-    expect(await screen.findByText('first.csv')).toBeInTheDocument();
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const xhrSpy = vi.spyOn(XMLHttpRequest.prototype, 'open');
+    const onFinish = renderField();
+    const file = csvFile();
+
+    await user.upload(fileInput(), file);
+    expect(await screen.findByText('tickets.csv')).toBeInTheDocument();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(xhrSpy).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Upload' }));
+    await waitFor(() => expect(onFinish).toHaveBeenCalledWith({ file }));
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(xhrSpy).not.toHaveBeenCalled();
 
     fireEvent.drop(screen.getByText(HINT), {
       dataTransfer: { files: [csvFile('second.csv')], items: [] },
     });
-
     expect(await screen.findByText('second.csv')).toBeInTheDocument();
-    expect(screen.queryByText('first.csv')).not.toBeInTheDocument();
+    expect(screen.queryByText('tickets.csv')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /remove/i }));
+    // antd plays a leave animation; jsdom never ends it, so the item goes at the motion deadline (2 s)
+    await waitFor(() => expect(screen.queryByText('second.csv')).not.toBeInTheDocument());
+
+    await user.click(screen.getByRole('button', { name: 'Upload' }));
+    expect(await screen.findByText(msg('MSG01', { field_name: 'CSV file' }))).toBeInTheDocument();
+    expect(onFinish).toHaveBeenCalledTimes(1);
   });
 
   it.each(['data.csv.txt', 'tickets.xlsx', 'csv'])(
@@ -108,21 +114,17 @@ describe('CsvUpload', () => {
     expect(onFinish).not.toHaveBeenCalled();
   });
 
-  it('AC-011.3 never sends the file itself; the form gets the File when it is submitted', async () => {
+  it('allows submitting without a file when required is omitted', async () => {
     const user = userEvent.setup();
-    const fetchSpy = vi.spyOn(globalThis, 'fetch');
-    const xhrSpy = vi.spyOn(XMLHttpRequest.prototype, 'open');
-    const onFinish = renderField();
-    const file = csvFile();
-
-    await user.upload(fileInput(), file);
-    await screen.findByText('tickets.csv');
-    expect(fetchSpy).not.toHaveBeenCalled();
-    expect(xhrSpy).not.toHaveBeenCalled();
+    const onFinish = vi.fn();
+    renderWithProviders(
+      <AppForm<{ file?: File }> onFinish={onFinish}>
+        <CsvUpload name="file" label="CSV file" />
+        <Button htmlType="submit">Upload</Button>
+      </AppForm>,
+    );
 
     await user.click(screen.getByRole('button', { name: 'Upload' }));
-    await waitFor(() => expect(onFinish).toHaveBeenCalledWith({ file }));
-    expect(fetchSpy).not.toHaveBeenCalled();
-    expect(xhrSpy).not.toHaveBeenCalled();
+    await waitFor(() => expect(onFinish).toHaveBeenCalledWith({ file: undefined }));
   });
 });

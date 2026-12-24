@@ -6,10 +6,14 @@ import io.micrometer.common.KeyValue;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.http.server.observation.ServerRequestObservationContext;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -90,8 +94,32 @@ class TenantServerRequestObservationConventionTest {
         assertThat(request.getAttribute(TenantMetrics.REQUEST_ATTRIBUTE)).isNull();
     }
 
+    static Stream<Supplier<ServerRequestObservationContext>> fallbackContexts() {
+        return Stream.of(
+                () -> {
+                    var context = new ServerRequestObservationContext(
+                            new MockHttpServletRequest(), new MockHttpServletResponse());
+                    context.setCarrier(null);
+                    return context;
+                },
+                () -> {
+                    var blankAttrRequest = new MockHttpServletRequest("GET", "/api/v1/probe");
+                    blankAttrRequest.setAttribute(TenantMetrics.REQUEST_ATTRIBUTE, "   ");
+                    return new ServerRequestObservationContext(blankAttrRequest, new MockHttpServletResponse());
+                });
+    }
+
+    @ParameterizedTest
+    @MethodSource("fallbackContexts")
+    void labelsNoneWhenRequestMissingOrAttributeBlank(Supplier<ServerRequestObservationContext> contextSupplier) {
+        assertThat(workspaceLabel(contextSupplier.get())).isEqualTo(TenantMetrics.NONE);
+    }
+
     private String workspaceLabel() {
-        var context = new ServerRequestObservationContext(request, new MockHttpServletResponse());
+        return workspaceLabel(new ServerRequestObservationContext(request, new MockHttpServletResponse()));
+    }
+
+    private String workspaceLabel(ServerRequestObservationContext context) {
         return convention.getLowCardinalityKeyValues(context).stream()
                 .filter(keyValue -> keyValue.getKey().equals(TenantMetrics.WORKSPACE_TAG))
                 .map(KeyValue::getValue)

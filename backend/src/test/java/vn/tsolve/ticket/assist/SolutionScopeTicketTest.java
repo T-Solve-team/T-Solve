@@ -17,7 +17,8 @@ class SolutionScopeTicketTest {
 
     @Test
     void widensDepartmentScopeToCompany_AC_011_4() {
-        Ticket ticket = ticket(SolutionScope.DEPARTMENT);
+        Ticket ticket = ticket(null);
+        assertThat(ticket.getSolutionScope()).isEqualTo(SolutionScope.DEPARTMENT);
 
         ticket.widenScope();
 

@@ -103,6 +103,29 @@ prometheus.scrape "garage" {
   forward_to      = [prometheus.remote_write.prometheus.receiver]
 }
 
+prometheus.exporter.unix "backup" {
+  set_collectors = ["textfile"]
+
+  textfile {
+    directory = "/etc/alloy/backup-metrics"
+  }
+}
+
+discovery.relabel "backup" {
+  targets = prometheus.exporter.unix.backup.targets
+
+  rule {
+    target_label = "job"
+    replacement  = "backup"
+  }
+}
+
+prometheus.scrape "backup" {
+  targets         = discovery.relabel.backup.output
+  scrape_interval = "15s"
+  forward_to      = [prometheus.remote_write.prometheus.receiver]
+}
+
 // Container logs (decision Q7): only through the read-only Docker socket proxy of compose.monitoring.yml (CONTAINERS and
 // NETWORKS on, no write; it sits on the internal `docker-api` network shared with Alloy alone). Alloy never mounts the
 // socket; the apps ship no logs themselves.

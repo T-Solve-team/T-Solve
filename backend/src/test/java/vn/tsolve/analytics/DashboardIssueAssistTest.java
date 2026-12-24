@@ -2,7 +2,9 @@ package vn.tsolve.analytics;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -19,9 +21,13 @@ import java.util.OptionalDouble;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.IntStream;
+import org.assertj.core.data.Offset;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.transaction.annotation.Transactional;
 import vn.tsolve.analytics.dto.KnowledgeDashboardResponse;
 import vn.tsolve.analytics.dto.KnowledgeDashboardResponse.BaselineStatus;
@@ -75,10 +81,33 @@ class DashboardIssueAssistTest {
     }
 
     @Test
-    void returnsRatePartsAndNullWhenDenominatorIsZero_AC_006_1() {
+    void returnsZeroRatesFreshnessAndNullOptionalPortsWhenAbsent_AC_006_1_AC_006_16_AC_006_21() {
+        when(repository.findFreshness()).thenReturn(new Freshness(NOW.minusSeconds(100), true));
+        when(repository.findResolvedIssues(PROJECTS, START, END))
+                .thenReturn(List.of(resolved("APP-1", APP, 1, "REOPENED", TICKET)));
+        var result = dashboard();
         assertThat(Rate.of(1, 4)).isEqualTo(new Rate(1, 4, 0.25));
-        assertThat(dashboard().issueAssist().waiting()).isEqualTo(new Rate(0, 0, null));
-        assertThat(dashboard().chatbot().deflection()).isEqualTo(new Rate(0, 0, null));
+        assertThat(result.issueAssist().waiting()).isEqualTo(new Rate(0, 0, null));
+        assertThat(result.chatbot().deflection()).isEqualTo(new Rate(0, 0, null));
+        assertThat(result.issueAssist().projectsWithoutBaseline()).containsExactly(APP_REF, OPS_REF, HELP_REF);
+        assertThat(result.knowledgeGaps().openTopics()).isNull();
+        assertThat(result.freshness()).isEqualTo(new Freshness(NOW.minusSeconds(100), true));
+        assertThat(result.issueAssist().resolverUse()).isNull();
+    }
+
+    @Test
+    void skipsAssistQueriesWhenNoAssistProjectsExistAfterSuccessfulRun_AC_006_1() {
+        when(repository.findAssistProjects(null, null)).thenReturn(List.of());
+        var assist = dashboard().issueAssist();
+        assertThat(assist.withAutomaticComment()).isZero();
+        assertThat(assist.coverage()).isEqualTo(Rate.of(0, 0));
+        assertThat(assist.mttrHours()).isNull();
+        assertThat(assist.resolvedIssues()).isZero();
+        assertThat(assist.thresholds()).isEmpty();
+        assertThat(assist.projectsWithoutBaseline()).isEmpty();
+        verify(repository, never()).findAutomaticComments(any(), any(), any());
+        verify(repository, never()).findAssistCoverage(any(), any(), any());
+        verify(repository, never()).findResolvedIssues(any(), any(), any());
     }
 
     @Test
@@ -92,25 +121,16 @@ class DashboardIssueAssistTest {
     }
 
     @Test
-    void combinesProjectOutcomeCountsWithTheSameDenominator_AC_006_3() {
+    void combinesProjectOutcomesAccuracyAndCoverage_AC_006_3_AC_006_4_AC_006_5() {
         seedComments();
+        when(repository.findAssistCoverage(PROJECTS, START, END)).thenReturn(Rate.of(5, 8));
         var assist = dashboard().issueAssist();
         assertThat(assist.solvedAutomatically()).isEqualTo(Rate.of(3, 10));
         assertThat(assist.closedNoResponse()).isEqualTo(Rate.of(2, 10));
         assertThat(assist.handedToPerson()).isEqualTo(Rate.of(4, 10));
         assertThat(assist.waiting()).isEqualTo(Rate.of(1, 10));
-    }
-
-    @Test
-    void usesReporterAnswerCountsForAccuracy_AC_006_4() {
-        seedComments();
-        assertThat(dashboard().issueAssist().accuracy()).isEqualTo(Rate.of(4, 7));
-    }
-
-    @Test
-    void combinesCoverageUsingTheRecordedIssuePeriod_AC_006_5() {
-        when(repository.findAssistCoverage(PROJECTS, START, END)).thenReturn(Rate.of(5, 8));
-        assertThat(dashboard().issueAssist().coverage()).isEqualTo(Rate.of(5, 8));
+        assertThat(assist.accuracy()).isEqualTo(Rate.of(4, 7));
+        assertThat(assist.coverage()).isEqualTo(Rate.of(5, 8));
         verify(repository).findAssistCoverage(PROJECTS, START, END);
     }
 
@@ -123,6 +143,7 @@ class DashboardIssueAssistTest {
                 .thenReturn(List.of(
                         new AssistSettingsHistory.ThresholdChange(
                                 END, BigDecimal.valueOf(0.85), BigDecimal.valueOf(0.9)),
+                        new AssistSettingsHistory.ThresholdChange(START.plusSeconds(2), BigDecimal.valueOf(0.85), null),
                         new AssistSettingsHistory.ThresholdChange(
                                 START.plusSeconds(1), BigDecimal.valueOf(0.75), BigDecimal.valueOf(0.85)),
                         new AssistSettingsHistory.ThresholdChange(START, null, BigDecimal.valueOf(0.75)),
@@ -132,7 +153,9 @@ class DashboardIssueAssistTest {
         assertThat(thresholds.getFirst().threshold()).isEqualTo(0.85);
         assertThat(thresholds.getFirst().changes())
                 .containsExactly(
-                        new ThresholdChange(START, 0.72, 0.75), new ThresholdChange(START.plusSeconds(1), 0.75, 0.85));
+                        new ThresholdChange(START, 0.72, 0.75),
+                        new ThresholdChange(START.plusSeconds(1), 0.75, 0.85),
+                        new ThresholdChange(START.plusSeconds(2), 0.85, 0.72));
         assertThat(thresholds.get(1).threshold()).isEqualTo(0.72);
         assertThat(thresholds.get(1).changes()).isEmpty();
     }
@@ -162,9 +185,7 @@ class DashboardIssueAssistTest {
     }
 
     @Test
-    void rejectsNineIssuesAndUsesUnavailableHistoryStandIn_AC_006_9() {
-        var withoutHistory = dashboard().issueAssist();
-        assertThat(withoutHistory.projectsWithoutBaseline()).containsExactly(APP_REF, OPS_REF, HELP_REF);
+    void rejectsNineBaselineIssues_AC_006_9() {
         when(history().firstEnabledAt(APP)).thenReturn(Optional.of(ENABLED));
         when(repository.findResolvedIssues(List.of(APP), BASELINE_START, ENABLED))
                 .thenReturn(baseline(APP, 9, 2));
@@ -176,45 +197,65 @@ class DashboardIssueAssistTest {
     }
 
     @Test
-    void comparesOnlyProjectsWithBaselinesAndCanReportAnIncrease_AC_006_10() {
+    void computesBaselineComparisonSavingsAndCountsExcludingProjectsWithoutBaseline_AC_006_10_AC_006_11_AC_006_12() {
         seedBaselines();
+        seedComments();
         when(repository.findResolvedIssues(PROJECTS, START, END))
                 .thenReturn(List.of(
                         resolved("APP-1", APP, 6, null, null),
                         resolved("OPS-1", OPS, 4, null, null),
                         resolved("HELP-1", HELP, 1, null, null)));
-        assertThat(dashboard().issueAssist().mttrReduction())
-                .isCloseTo(-0.5, org.assertj.core.data.Offset.offset(1e-10));
-    }
-
-    @Test
-    void sumsSavingsUsingEachProjectsOwnBaseline_AC_006_11() {
-        seedBaselines();
-        seedComments();
-        assertThat(dashboard().issueAssist().hoursSaved()).isEqualTo(8.0);
-    }
-
-    @Test
-    void reportsCountsAndProjectsWithoutBaseline_AC_006_12() {
-        seedBaselines();
-        when(repository.findResolvedIssues(PROJECTS, START, END))
-                .thenReturn(List.of(resolved("APP-1", APP, 6, null, null), resolved("HELP-1", HELP, 1, null, null)));
         var assist = dashboard().issueAssist();
-        assertThat(assist.resolvedIssues()).isEqualTo(2);
+        assertThat(assist.mttrReduction()).isCloseTo(-0.5, Offset.offset(1e-10));
+        assertThat(assist.hoursSaved()).isEqualTo(8.0);
+        assertThat(assist.resolvedIssues()).isEqualTo(3);
         assertThat(assist.baselineIssues()).isEqualTo(30);
         assertThat(assist.projectsWithoutBaseline()).containsExactly(HELP_REF);
     }
 
     @Test
-    void readsDepartmentDeflectionThroughTheLatestCountedDayRegardlessOfProject_AC_006_13() {
+    void returnsNullReductionWhenBaselineWorkingTimeIsZero_AC_006_7_AC_006_10() {
+        when(history().firstEnabledAt(APP)).thenReturn(Optional.of(ENABLED));
+        Instant afterClose = Instant.parse("2026-09-01T11:00:00Z");
+        List<ResolvedIssue> afterHoursBaseline = IntStream.range(0, 10)
+                .mapToObj(index ->
+                        new ResolvedIssue("AFTER-" + index, APP, afterClose, afterClose.plusSeconds(3600), null, null))
+                .toList();
+        when(repository.findResolvedIssues(List.of(APP), BASELINE_START, ENABLED))
+                .thenReturn(afterHoursBaseline);
+        when(repository.findResolvedIssues(PROJECTS, START, END))
+                .thenReturn(List.of(resolved("APP-1", APP, 2, null, null)));
+        var assist = dashboard().issueAssist();
+        assertThat(assist.baselineStatus()).isEqualTo(BaselineStatus.AVAILABLE);
+        assertThat(assist.baselineIssues()).isEqualTo(10);
+        assertThat(assist.baselineMttrHours()).isEqualTo(0.0);
+        assertThat(assist.mttrReduction()).isNull();
+        assertThat(assist.hoursSaved()).isEqualTo(0.0);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"2026-11-04,2026-11-04", "2026-11-07,2026-11-06"})
+    void readsDepartmentDeflectionUpToEarlierOfCountedThroughAndPeriodEnd_AC_006_13(
+            LocalDate through, LocalDate expectedLastDay) {
         scopeProjectToDepartment();
-        LocalDate through = LocalDate.of(2026, 11, 4);
         when(repository.findCountedThrough()).thenReturn(Optional.of(through));
-        when(repository.findDeflection(Set.of(1L), LocalDate.of(2026, 11, 2), through))
+        when(repository.findDeflection(Set.of(1L), LocalDate.of(2026, 11, 2), expectedLastDay))
                 .thenReturn(Rate.of(3, 8));
         var chatbot = dashboard(DEPARTMENT, APP).chatbot();
         assertThat(chatbot.countedThrough()).isEqualTo(through);
         assertThat(chatbot.deflection()).isEqualTo(Rate.of(3, 8));
+        verify(repository).findDeflection(Set.of(1L), LocalDate.of(2026, 11, 2), expectedLastDay);
+    }
+
+    @Test
+    void returnsZeroDeflectionWhenCountedThroughPrecedesPeriod_AC_006_13() {
+        scopeProjectToDepartment();
+        LocalDate beforePeriod = LocalDate.of(2026, 11, 1);
+        when(repository.findCountedThrough()).thenReturn(Optional.of(beforePeriod));
+        var chatbot = dashboard(DEPARTMENT, APP).chatbot();
+        assertThat(chatbot.countedThrough()).isEqualTo(beforePeriod);
+        assertThat(chatbot.deflection()).isEqualTo(Rate.of(0, 0));
+        verify(repository, never()).findDeflection(any(), any(), any());
     }
 
     @Test
@@ -232,20 +273,25 @@ class DashboardIssueAssistTest {
     }
 
     @Test
-    void usesDepartmentPublicIdsForOpenTopicsRegardlessOfProject_AC_006_15() {
+    void leavesOpenTopicsEmptyForADepartmentWithoutATopicsPort_AC_006_15() {
         scopeProjectToDepartment();
+
         assertThat(dashboard(DEPARTMENT, APP).knowledgeGaps().openTopics()).isNull();
-        var topics = mock(KnowledgeGapTopics.class);
-        beans.addBean("topics", topics);
-        when(topics.openCount(Set.of(DEPARTMENT))).thenReturn(7L);
-        assertThat(dashboard(DEPARTMENT, APP).knowledgeGaps().openTopics()).isEqualTo(7);
-        verify(topics).openCount(Set.of(DEPARTMENT));
     }
 
     @Test
-    void exposesLastSuccessfulStartEvenWhenTheLatestRunFailed_AC_006_16() {
-        when(repository.findFreshness()).thenReturn(new Freshness(NOW.minusSeconds(100), true));
-        assertThat(dashboard().freshness()).isEqualTo(new Freshness(NOW.minusSeconds(100), true));
+    void usesDepartmentScopeForOpenTopicsAndReadOnlyQueries_AC_006_15_AC_006_18() {
+        scopeProjectToDepartment();
+        var topics = mock(KnowledgeGapTopics.class);
+        beans.addBean("topics", topics);
+        when(topics.openCount(Set.of(DEPARTMENT))).thenReturn(7L);
+        assertThat(DashboardServiceImpl.class.getAnnotation(Transactional.class).readOnly())
+                .isTrue();
+        var result = dashboard(DEPARTMENT, APP);
+        assertThat(result.knowledgeGaps().openTopics()).isEqualTo(7);
+        verify(topics).openCount(Set.of(DEPARTMENT));
+        verify(repository).findTicketProjectIds(Set.of(1L), APP);
+        verify(repository).findAssistProjects(Set.of(1L), APP);
     }
 
     @Test
@@ -262,19 +308,9 @@ class DashboardIssueAssistTest {
     }
 
     @Test
-    void answersReadOnlyUsingTheExistingScope_AC_006_18() {
-        scopeProjectToDepartment();
-        assertThat(DashboardServiceImpl.class.getAnnotation(Transactional.class).readOnly())
-                .isTrue();
-        dashboard(DEPARTMENT, APP);
-        verify(repository).findTicketProjectIds(Set.of(1L), APP);
-        verify(repository).findAssistProjects(Set.of(1L), APP);
-    }
-
-    @Test
     void translatesEvenAnAccessDeniedPortFailureToASanitizedInternalError_AC_006_19() {
         KnowledgeGapTopics topics = departments -> {
-            throw new org.springframework.security.access.AccessDeniedException("private question");
+            throw new AccessDeniedException("private question");
         };
         beans.addBean("topics", topics);
         assertThatThrownBy(this::dashboard)
@@ -300,13 +336,6 @@ class DashboardIssueAssistTest {
                         "APP-2", new SolutionUse(UUID.randomUUID(), UUID.randomUUID(), NOW)));
         assertThat(dashboard().issueAssist().resolverUse()).isEqualTo(Rate.of(1, 3));
         verify(uses).forIssues(List.of("APP-1", "APP-2", "APP-5"));
-    }
-
-    @Test
-    void returnsNullResolverUseWhenThereIsNoPort_AC_006_21() {
-        when(repository.findResolvedIssues(PROJECTS, START, END))
-                .thenReturn(List.of(resolved("APP-1", APP, 1, "REOPENED", TICKET)));
-        assertThat(dashboard().issueAssist().resolverUse()).isNull();
     }
 
     private KnowledgeDashboardResponse dashboard() {

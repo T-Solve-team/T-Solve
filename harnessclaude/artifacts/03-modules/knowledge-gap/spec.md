@@ -12,6 +12,7 @@ owner: BA
 |------|-------|--------|--------|
 | 2026-12-06 | STORY-001..STORY-010 | Initial spec (WP-13, KAN-512): gap signals from the Chatbot and from Issues without a suggestion, grouping into topics per Department, the Knowledge gap list and detail, assign, close by a link, reopen, rename, hand-over on a Project Manager change, the open count for the Dashboard, and the Knowledge gap screen. Decisions KG1–KG12 | Brief `02-discovery/issue-assist-redesign.md` stories 56–60, 68, 77 and "New modules"; handoff WP-13; chatbot STORY-018 (`ChatbotKnowledgeGapEvent`, WP-05 branch); identity STORY-016 (`ProjectHandedOver`); dashboard-audit AC-006.15 (`KnowledgeGapTopics`, WP-06 branch); notification catalogue N2. User decisions 06/12 (KG1–KG12) |
 | 2026-12-08 | STORY-005 | `GapLinks` split into `GapSolutionLinks` (ticket-repository AC-014.6) and `GapWikiLinks` (wiki AC-001.13), one implementer each; AC-005.1 names them. "Proposed shared changes" for triage, identity, ticket-repository and wiki removed: triage STORY-011, identity AC-015.8 and those two criteria now provide them | Cross-check of the Issue Assist specs (`02-discovery/issue-assist-spec-conflicts.md` B4, B8, B9). User, 08/12: fix them all |
+| 2026-12-24 | STORY-010 | AC-010.4: a Solution link is plain text for a user who cannot open Ticket Detail | It led a Knowledge Manager to "no permission". System audit, under the user's delegation of 23/12 |
 
 ## Decisions (2026-12-06)
 
@@ -253,7 +254,8 @@ owner: BA
   - AC-010.3: WHEN the user changes the status filter (Open, Closed, All), "Assigned to me" or the Department filter, THE web app SHALL reload the list from page 0 with those filters and keep them in the URL.
   - AC-010.4: WHEN the user opens a topic, THE web app SHALL show its detail (AC-003.5): the examples with their
     kind and time, an Issue example's key as a link to its Issue Assist detail, and the link or previous link as a
-    link to the Solution (`/tickets/<id>`) or Wiki page. The detail offers a "Back to Knowledge gaps" link (label agreed 11/12).
+    link to the Solution (`/tickets/<id>`) or Wiki page; a user with neither the Ticket Resolver nor the Project
+    Manager role, who cannot open Ticket Detail, sees the Solution's title as text. The detail offers a "Back to Knowledge gaps" link (label agreed 11/12).
   - AC-010.5: WHERE the user may assign the topic (AC-004.1), THE web app SHALL offer "Assign" with an assignee
     search (AC-004.4) and a required due date no earlier than today, and WHERE the user may rename it (AC-007.1),
     "Rename" with a 120-character limit.
