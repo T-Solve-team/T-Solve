@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.LockSupport;
 import java.util.regex.Matcher;
@@ -37,6 +38,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.slf4j.LoggerFactory;
@@ -114,7 +116,9 @@ class WorkspaceLoadServiceImplTest {
         first.jobsFailed = 0L;
         first.aiCalls = 41L;
         first.storageBytes = 5_000_000_000L;
-        first.usersSuccess = NOW.minus(Duration.ofHours(1));
+        first.usersSuccess = NOW.minus(Duration.ofHours(3));
+        first.projectsFailure = NOW.minus(Duration.ofHours(2));
+        first.projectsSuccess = NOW.minus(Duration.ofHours(1));
         Load second = prometheus.load("kestrel");
         second.requestsPerMinute = 6.0;
         second.errorRate = "0";
@@ -267,10 +271,14 @@ class WorkspaceLoadServiceImplTest {
         WorkspaceLoadServiceImpl service = service();
 
         assertThat(sites(list(service))).containsExactly("delta", "bravo", "echo", "charlie", "foxtrot", "alpha");
+        assertThat(sites(json(service.list(List.of(), List.of(), null, "  "))))
+                .containsExactly("delta", "bravo", "echo", "charlie", "foxtrot", "alpha");
 
         List<String> ascending = sites(json(service.list(List.of(), List.of(), null, "storageBytes,asc")));
         assertThat(ascending).hasSize(6).startsWith("bravo", "echo", "alpha", "delta");
         assertThat(ascending.subList(4, 6)).containsExactlyInAnyOrder("charlie", "foxtrot");
+        assertThat(sites(json(service.list(List.of(), List.of(), null, "storageBytes"))))
+                .isEqualTo(ascending);
 
         List<String> descending = sites(json(service.list(List.of(), List.of(), null, "storageBytes,desc")));
         assertThat(descending).hasSize(6).startsWith("delta", "alpha", "echo", "bravo");
@@ -307,7 +315,9 @@ class WorkspaceLoadServiceImplTest {
         TIMEOUT,
         HTTP_503,
         ONE_QUERY_ERROR,
-        NO_URL
+        EMPTY_BODY,
+        NO_URL,
+        NULL_URL
     }
 
     @ParameterizedTest
@@ -323,6 +333,8 @@ class WorkspaceLoadServiceImplTest {
         prometheus.outage = outage;
         if (outage == Outage.NO_URL) {
             properties = properties(0.05, 24, 300, 100, 30, "");
+        } else if (outage == Outage.NULL_URL) {
+            properties = properties(0.05, 24, 300, 100, 30, null);
         }
 
         JsonNode list = list(service());
@@ -338,8 +350,36 @@ class WorkspaceLoadServiceImplTest {
                         field -> assertThat(row.get(field).isNull()).as(field).isTrue());
         assertThat(row.get("flags")).isEmpty();
         assertThat(list.toString()).doesNotContain("SECRET-PROM-DETAIL");
-        if (outage == Outage.NO_URL) {
+        if (outage == Outage.NO_URL || outage == Outage.NULL_URL) {
             assertThat(prometheus.queries).isEmpty();
+        }
+    }
+
+    @Test
+    @Timeout(5)
+    void returnsEmptyAndRestoresInterruptWhenInterrupted_E10() {
+        var release = new CountDownLatch(1);
+        RestClient.Builder builder = new ConsoleRestClients().prometheusRestClientBuilder(properties);
+        MockRestServiceServer.bindTo(builder)
+                .ignoreExpectOrder(true)
+                .build()
+                .expect(ExpectedCount.manyTimes(), request -> {})
+                .andRespond(request -> {
+                    try {
+                        release.await();
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                    }
+                    return prometheus.createResponse(request);
+                });
+        var reader = new PrometheusLoadReader(builder, properties, Duration.ofSeconds(5));
+        Thread.currentThread().interrupt();
+        try {
+            assertThat(reader.read(NOW)).isEmpty();
+            assertThat(Thread.currentThread().isInterrupted()).isTrue();
+        } finally {
+            release.countDown();
+            Thread.interrupted();
         }
     }
 
@@ -362,7 +402,7 @@ class WorkspaceLoadServiceImplTest {
     }
 
     @Test
-    void readsEachColumnOnceAndCachesUsersFor60Seconds_E18() {
+    void readsEachColumnOnceAndCachesUsersAndAdminSignInFor60Seconds_E18() {
         IntStream.range(0, 200).forEach(i -> workspace("Company " + i, "site-" + i, WorkspaceStatus.ACTIVE));
         WorkspaceLoadServiceImpl service = service();
 
@@ -376,16 +416,19 @@ class WorkspaceLoadServiceImplTest {
         list(service);
         assertOneQueryPerColumn();
         assertThat(userReads).hasValue(0);
+        verify(accounts, times(200)).hasAdminSignedIn(any());
 
         clock.set(NOW.plusSeconds(61));
         list(service);
         assertThat(userReads).hasValue(200);
+        verify(accounts, times(400)).hasAdminSignedIn(any());
     }
 
     @Test
     void leavesOnlyTheMissingFigureEmpty_edge_2() {
         WorkspaceSummary broken = workspace("Broken Users", "broken", WorkspaceStatus.ACTIVE);
         workspace("No Traffic", "idle", WorkspaceStatus.ACTIVE);
+        workspace("Infinite Error", "inf", WorkspaceStatus.ACTIVE);
         workspace("No Series", "fresh", WorkspaceStatus.ACTIVE);
         accounts = mock(WorkspaceAccountReader.class);
         when(accounts.countActiveAccounts(any())).thenReturn(3L);
@@ -395,18 +438,21 @@ class WorkspaceLoadServiceImplTest {
         Load idle = prometheus.load("idle");
         idle.requestsPerMinute = 0.0;
         idle.errorRate = "NaN";
+        prometheus.load("inf").errorRate = "+Inf";
         prometheus.load("ghost").jobsFailed = 4L;
         prometheus.load("none").requestsPerMinute = 999.0;
 
         JsonNode list = list(service());
 
         assertThat(list.get("loadAvailable").asBoolean()).isTrue();
-        assertThat(sites(list)).containsExactlyInAnyOrder("broken", "idle", "fresh");
+        assertThat(sites(list)).containsExactlyInAnyOrder("broken", "idle", "inf", "fresh");
         assertThat(row(list, "broken").get("users").isNull()).isTrue();
         assertThat(row(list, "broken").get("requestsPerMinute").asDouble()).isCloseTo(30.0, within(0.001));
         assertThat(row(list, "idle").get("users").asLong()).isEqualTo(3);
         assertThat(row(list, "idle").get("errorRate").isNull()).isTrue();
         assertThat(row(list, "idle").get("flags")).isEmpty();
+        assertThat(row(list, "inf").get("errorRate").isNull()).isTrue();
+        assertThat(row(list, "inf").get("flags")).isEmpty();
         JsonNode fresh = row(list, "fresh");
         assertThat(fresh.get("users").asLong()).isEqualTo(3);
         assertThat(LOAD_FIELDS)
@@ -451,21 +497,6 @@ class WorkspaceLoadServiceImplTest {
         assertThat(row(list, "waiting").get("adminSignedIn").asBoolean()).isFalse();
         assertThat(appender.list)
                 .allSatisfy(event -> assertThat(event.getFormattedMessage()).doesNotContain("@"));
-    }
-
-    @Test
-    void readsAdminSignInOncePer60Seconds_E18() {
-        IntStream.range(0, 3).forEach(i -> workspace("Company " + i, "site-" + i, WorkspaceStatus.ACTIVE));
-        WorkspaceLoadServiceImpl service = service();
-
-        list(service);
-        clock.set(NOW.plusSeconds(59));
-        list(service);
-        verify(accounts, times(3)).hasAdminSignedIn(any());
-
-        clock.set(NOW.plusSeconds(61));
-        list(service);
-        verify(accounts, times(6)).hasAdminSignedIn(any());
     }
 
     // --- set-up
@@ -690,6 +721,9 @@ class WorkspaceLoadServiceImplTest {
             if (outage == Outage.ONE_QUERY_ERROR && column == Column.JOBS_WAITING) {
                 return success("{\"status\":\"error\",\"errorType\":\"execution\",\"error\":\"SECRET-PROM-DETAIL\"}")
                         .createResponse(request);
+            }
+            if (outage == Outage.EMPTY_BODY && column == Column.JOBS_WAITING) {
+                return MockRestResponseCreators.withSuccess().createResponse(request);
             }
             return success(vector(column, query)).createResponse(request);
         }
