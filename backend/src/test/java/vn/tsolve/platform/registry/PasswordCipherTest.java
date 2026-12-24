@@ -2,6 +2,7 @@ package vn.tsolve.platform.registry;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
@@ -11,6 +12,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.mock.env.MockEnvironment;
 
@@ -39,24 +41,31 @@ class PasswordCipherTest {
         }
     }
 
-    @Test
-    @DisplayName("AC-001.24 ciphertext copied to another row does not decrypt")
-    void copiedCiphertextDoesNotDecryptOnAnotherWorkspace_AC_001_24() {
-        String stored = cipher.encrypt(WORKSPACE, PASSWORD);
-
-        assertThatThrownBy(() -> cipher.decrypt(OTHER_WORKSPACE, stored))
+    @ParameterizedTest(name = "AC-001.24 {0}")
+    @MethodSource("nullEncryptInputs")
+    @DisplayName("AC-001.24 encryption refuses null workspace or password without cause or secret")
+    void encryptRefusesNullWorkspaceOrPassword_AC_001_24(String label, UUID workspaceId, String password) {
+        assertThatThrownBy(() -> cipher.encrypt(workspaceId, password))
+                .as(label)
                 .isInstanceOf(IllegalStateException.class)
-                .satisfies(failure -> assertThat(failure.getMessage()).doesNotContain(PASSWORD, stored))
+                .hasMessage("Workspace database password encryption failed")
                 .hasNoCause();
     }
 
-    @ParameterizedTest(name = "AC-001.25 edge 13 edge 14 case {index}")
+    static Stream<Arguments> nullEncryptInputs() {
+        return Stream.of(arguments("null workspace id", null, PASSWORD), arguments("null password", WORKSPACE, null));
+    }
+
+    @ParameterizedTest(name = "AC-001.24 AC-001.25 edge 13 edge 14 {0}")
     @MethodSource("badStoredValues")
-    @DisplayName("AC-001.25 edge 13 edge 14 wrong key, tampered or malformed value refuses; message holds no secret")
-    void wrongKeyOrTamperedValueRefusesWithoutSecret_AC_001_25_edge_13_edge_14(String label, String stored) {
-        assertThatThrownBy(() -> cipher.decrypt(WORKSPACE, stored))
+    @DisplayName("AC-001.24 AC-001.25 edge 13 edge 14 wrong workspace, wrong key, tampered or malformed value refuses "
+            + "without secret")
+    void wrongKeyTamperedOrWrongWorkspaceRefusesWithoutSecret_AC_001_24_AC_001_25_edge_13_edge_14(
+            String label, UUID workspaceId, String stored) {
+        assertThatThrownBy(() -> cipher.decrypt(workspaceId, stored))
                 .as(label)
                 .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Workspace database password decryption failed")
                 .satisfies(failure -> {
                     assertThat(failure.getMessage()).isNotBlank().doesNotContain(PASSWORD, KEY, OTHER_KEY);
                     if (stored != null && !stored.isBlank()) {
@@ -66,23 +75,29 @@ class PasswordCipherTest {
                 .hasNoCause();
     }
 
-    static Stream<org.junit.jupiter.params.provider.Arguments> badStoredValues() {
+    static Stream<Arguments> badStoredValues() {
         PasswordCipher keyA = cipher(KEY);
         String valid = keyA.encrypt(WORKSPACE, PASSWORD);
         byte[] flipped = Base64.getDecoder().decode(valid.substring(3));
         flipped[flipped.length - 1] ^= 1;
         return Stream.of(
-                args("encrypted under another key", cipher(OTHER_KEY).encrypt(WORKSPACE, PASSWORD)),
-                args("one flipped byte", "v1:" + Base64.getEncoder().encodeToString(flipped)),
-                args("v2 prefix", "v2:" + valid.substring(3)),
-                args("no prefix", valid.substring(3)),
-                args("shorter than nonce plus tag", "v1:" + Base64.getEncoder().encodeToString(new byte[27])),
-                args("not base64", "v1:%%not-base64%%"),
-                args("null", null));
-    }
-
-    private static org.junit.jupiter.params.provider.Arguments args(String label, String stored) {
-        return org.junit.jupiter.params.provider.Arguments.of(label, stored);
+                arguments("copied to another workspace", OTHER_WORKSPACE, valid),
+                arguments(
+                        "encrypted under another key",
+                        WORKSPACE,
+                        cipher(OTHER_KEY).encrypt(WORKSPACE, PASSWORD)),
+                arguments(
+                        "one flipped byte",
+                        WORKSPACE,
+                        "v1:" + Base64.getEncoder().encodeToString(flipped)),
+                arguments("v2 prefix", WORKSPACE, "v2:" + valid.substring(3)),
+                arguments("no prefix", WORKSPACE, valid.substring(3)),
+                arguments(
+                        "shorter than nonce plus tag",
+                        WORKSPACE,
+                        "v1:" + Base64.getEncoder().encodeToString(new byte[27])),
+                arguments("not base64", WORKSPACE, "v1:%%not-base64%%"),
+                arguments("null", WORKSPACE, null));
     }
 
     @ParameterizedTest(name = "AC-001.25 edge 13 key case {index}")
