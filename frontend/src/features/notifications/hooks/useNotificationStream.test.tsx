@@ -1,6 +1,6 @@
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
-import { delay, http, HttpResponse } from 'msw';
+import { http, HttpResponse } from 'msw';
 import type { ReactNode } from 'react';
 import { afterEach, vi } from 'vitest';
 import { server } from '@/mocks/server';
@@ -9,6 +9,7 @@ import {
   getGetUnreadNotificationCountQueryKey,
   useGetUnreadNotificationCount,
 } from '@/shared/api';
+import { msg } from '@/shared/messages';
 import { renderApp } from '@/test/render';
 import { setNotifications } from '../mocks/state';
 import { useNotificationStream } from './useNotificationStream';
@@ -16,6 +17,8 @@ import { useNotificationStream } from './useNotificationStream';
 const STREAM_URL = '/api/v1/notifications/stream';
 const COUNT_KEY = getGetUnreadNotificationCountQueryKey();
 const encoder = new TextEncoder();
+
+const countEvent = (count: number) => `event: unread-count\ndata: {"count":${count}}\n\n`;
 
 /** A stream response the test writes to by hand. */
 function openStream() {
@@ -25,14 +28,14 @@ function openStream() {
       controller = c;
     },
   });
+  const send = (text: string) => controller.enqueue(encoder.encode(text));
   return {
     response: new Response(body, {
       status: 200,
       headers: { 'Content-Type': 'text/event-stream' },
     }),
-    send: (text: string) => controller.enqueue(encoder.encode(text)),
-    count: (count: number) =>
-      controller.enqueue(encoder.encode(`event: unread-count\ndata: {"count":${count}}\n\n`)),
+    send,
+    count: (count: number) => send(countEvent(count)),
     close: () => controller.close(),
   };
 }
@@ -64,13 +67,17 @@ function stubStream(steps: Step[]) {
   return calls;
 }
 
-function Probe() {
-  useNotificationStream();
+function CountOnly() {
   const count = useGetUnreadNotificationCount().data?.count;
   return <p>{count === undefined ? 'no count' : `count ${count}`}</p>;
 }
 
-function mount(client: QueryClient, ui: ReactNode = <Probe />) {
+function Streamer() {
+  useNotificationStream();
+  return null;
+}
+
+function mount(client: QueryClient, ui: ReactNode) {
   return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
 }
 
@@ -89,13 +96,20 @@ afterEach(() => {
 });
 
 describe('useNotificationStream', () => {
-  it('AC-002.3 accepts counts and refreshes open queries without reload', async () => {
+  it('AC-002.3 accepts counts, refreshes open queries without reload and wins over an older REST answer that arrives late', async () => {
     setNotifications([]);
     const stream = openStream();
     stubStream([stream.response]);
     const client = testClient();
     const invalidate = vi.spyOn(client, 'invalidateQueries');
-    mount(client);
+    const setData = vi.spyOn(client, 'setQueryData');
+    mount(
+      client,
+      <>
+        <CountOnly />
+        <Streamer />
+      </>,
+    );
     expect(await screen.findByText('count 0')).toBeInTheDocument();
 
     act(() => stream.count(4));
@@ -105,15 +119,26 @@ describe('useNotificationStream', () => {
     act(() => stream.count(9));
     expect(await screen.findByText('count 9')).toBeInTheDocument();
 
-    // Not an event of ours, or not a count: ignored.
-    act(() => stream.send('event: other\ndata: {"count":1}\n\n'));
-    act(() => stream.send('event: unread-count\ndata: nope\n\n'));
-    act(() => stream.send(': keep-alive\n\n'));
-    act(() => stream.count(2));
+    // One chunk: of two counts only the newer is applied. What follows is not an event of ours, or not a count:
+    // had one been taken as a count, it would have replaced the 2.
+    const ignored = [
+      'event: other\ndata: {"count":1}',
+      'event: unread-count\ndata: nope',
+      'event: unread-count\ndata: null',
+      'event: unread-count\ndata: {}',
+      'event: unread-count\ndata: {"count":"1"}',
+      'event: unread-count\ndata: {"count":1.5}',
+      'event: unread-count\ndata: {"count":-1}',
+      ': keep-alive',
+    ];
+    act(() => stream.send(`${countEvent(1)}${countEvent(2)}${ignored.join('\n\n')}\n\n`));
     expect(await screen.findByText('count 2')).toBeInTheDocument();
-  });
+    expect(setData.mock.calls.map((call) => call[1])).toEqual([
+      { count: 4 },
+      { count: 9 },
+      { count: 2 },
+    ]);
 
-  it('AC-002.3 lets the stream win over an older REST answer that arrives late', async () => {
     let release: () => void = () => undefined;
     let started = false;
     server.use(
@@ -125,17 +150,55 @@ describe('useNotificationStream', () => {
         return HttpResponse.json({ count: 3 });
       }),
     );
-    const stream = openStream();
-    stubStream([stream.response]);
-    mount(testClient());
+    let older: Promise<void> = Promise.resolve();
+    act(() => {
+      older = client.invalidateQueries({ queryKey: COUNT_KEY });
+    });
     await waitFor(() => expect(started).toBe(true));
-    act(() => stream.count(9));
-    expect(await screen.findByText('count 9')).toBeInTheDocument();
+    act(() => stream.count(6));
+    expect(await screen.findByText('count 6')).toBeInTheDocument();
+    // The older request is over for the app before the count is read again.
     await act(async () => {
       release();
-      await delay(20);
+      await older;
     });
-    expect(screen.getByText('count 9')).toBeInTheDocument();
+    expect(screen.getByText('count 6')).toBeInTheDocument();
+  });
+
+  it('AC-002.3 keeps a stream count that arrives before the first REST answer', async () => {
+    const stream = openStream();
+    stubStream([stream.response]);
+    let release: () => void = () => undefined;
+    let asked = false;
+    let answered = false;
+    server.use(
+      http.get('*/api/v1/notifications/unread-count', async () => {
+        asked = true;
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        answered = true;
+        return HttpResponse.json({ count: 3 });
+      }),
+    );
+    const client = testClient();
+    mount(
+      client,
+      <>
+        <CountOnly />
+        <Streamer />
+      </>,
+    );
+    await waitFor(() => expect(asked).toBe(true));
+    expect(screen.getByText('no count')).toBeInTheDocument();
+
+    act(() => stream.count(6));
+    expect(await screen.findByText('count 6')).toBeInTheDocument();
+
+    release();
+    await waitFor(() => expect(answered).toBe(true));
+    await waitFor(() => expect(client.isFetching({ queryKey: COUNT_KEY })).toBe(0));
+    expect(screen.getByText('count 6')).toBeInTheDocument();
   });
 
   it('AC-002.5 retains count and retries failed REST on connect', async () => {
@@ -181,7 +244,7 @@ describe('useNotificationStream', () => {
     expect(screen.getByText('count 6')).toBeInTheDocument();
   });
 
-  it('AC-002.9 retries with capped backoff and applies fresh snapshot', async () => {
+  it('AC-002.9 AC-002.10 retries with capped backoff, sends the background header on every handshake, applies a fresh snapshot and stops on unmount', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
     const fresh = openStream();
     const closing = openStream();
@@ -198,7 +261,7 @@ describe('useNotificationStream', () => {
     ];
     const calls = stubStream(steps);
     const client = testClient();
-    mount(client, <Streamer />);
+    const view = mount(client, <Streamer />);
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
@@ -235,23 +298,23 @@ describe('useNotificationStream', () => {
       await vi.advanceTimersByTimeAsync(1);
     });
     expect(calls).toHaveLength(9);
-    closing.close();
-  });
-
-  it('AC-002.10 sends the background header on initial and retry handshakes', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
-    const calls = stubStream([new TypeError('network down'), openStream().response]);
-    mount(testClient(), <Streamer />);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(3_000);
-    });
-    expect(calls).toHaveLength(2);
     for (const call of calls) {
       const headers = new Headers(call.init?.headers);
       expect(headers.get('X-TSolve-Background')).toBe('1');
       expect(headers.get('Accept')).toBe('text/event-stream');
       expect(call.init?.credentials).toBe('include');
     }
+
+    // A reconnect that is waiting when the shell goes away never happens.
+    await act(async () => {
+      closing.close();
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    view.unmount();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(calls).toHaveLength(9);
   });
 
   it('AC-002.10 stops reconnecting immediately on a stream-only 401 and uses signed-out handling', async () => {
@@ -283,18 +346,6 @@ describe('useNotificationStream', () => {
       ),
     );
     renderApp('/profile', { role: 'EMPLOYEE' });
-    expect(
-      (await screen.findAllByText('Your session has expired. Please log in again.')).length,
-    ).toBeGreaterThan(0);
+    expect((await screen.findAllByText(msg('MSG07'))).length).toBeGreaterThan(0);
   });
 });
-
-function CountOnly() {
-  const count = useGetUnreadNotificationCount().data?.count;
-  return <p>{count === undefined ? 'no count' : `count ${count}`}</p>;
-}
-
-function Streamer() {
-  useNotificationStream();
-  return null;
-}
