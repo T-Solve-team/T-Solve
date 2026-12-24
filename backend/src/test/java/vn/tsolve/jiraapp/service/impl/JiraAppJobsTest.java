@@ -23,6 +23,8 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.Logger;
+import vn.tsolve.ai.exception.AiUnavailableException;
+import vn.tsolve.chatbot.exception.ChatbotProjectNotActiveException;
 
 class JiraAppJobsTest {
 
@@ -96,6 +98,14 @@ class JiraAppJobsTest {
         future.completeExceptionally(new TimeoutException());
 
         verify(pool, never()).purge();
+    }
+
+    @Test
+    void keepsOnlyTheCodeOfARefusal_AC_010_17() {
+        assertThat(JiraAppJobs.refusalCode(new CompletionException(new ChatbotProjectNotActiveException())))
+                .isEqualTo("MSG08");
+        assertThat(JiraAppJobs.refusalCode(new AiUnavailableException())).isNull();
+        assertThat(JiraAppJobs.refusalCode(new TimeoutException())).isNull();
     }
 
     @ParameterizedTest

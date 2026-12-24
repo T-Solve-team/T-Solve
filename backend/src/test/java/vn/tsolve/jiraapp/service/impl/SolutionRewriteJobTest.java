@@ -8,6 +8,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Logger;
@@ -228,6 +229,7 @@ class SolutionRewriteJobTest {
         assertThat(service.rewriteResult(CALLER, job.jobId()).status()).isEqualTo(status);
         assertThat(completions).isEmpty();
         verify(ai, times(aiCalls)).rewrite(any());
+        verifyNoMoreInteractions(ai);
     }
 
     @Test

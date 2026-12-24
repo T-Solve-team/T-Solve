@@ -282,7 +282,7 @@ class JiraAppQuestionServiceImplTest {
 
     @ParameterizedTest
     @CsvSource({"3, JIRA_APP_ASK_THREADS, jira-app-ask-", "4, JIRA_APP_REWRITE_THREADS, jira-app-rewrite-"})
-    void buildsABoundedPoolThatRefusesWhenFull_BUG_183(int threads, String variable, String prefix) {
+    void buildsABoundedPoolThatRefusesWhenFull_AC_007_8_BUG_183(int threads, String variable, String prefix) {
         ThreadPoolExecutor pool = JiraAppJobs.pool(threads, variable, prefix);
         try {
             assertThat(pool.getCorePoolSize()).isEqualTo(threads);
@@ -359,8 +359,12 @@ class JiraAppQuestionServiceImplTest {
 
     @Test
     @Timeout(60)
-    void asksOnItsOwnPoolWithItsOwnDeadlineWhenCreatedByTheContainer_AC_010_4_AC_010_17() throws Exception {
-        when(answers.askForProject(any(), any(), any(), any())).thenReturn(ANSWER);
+    void asksOnItsOwnPoolWhenCreatedByTheContainer_AC_010_4_AC_010_17() throws Exception {
+        AtomicReference<String> askThread = new AtomicReference<>();
+        when(answers.askForProject(any(), any(), any(), any())).thenAnswer(call -> {
+            askThread.set(Thread.currentThread().getName());
+            return ANSWER;
+        });
         var ownCompletions = new JiraAppJobCompletions();
         var created = new JiraAppQuestionServiceImpl(
                 workspaces, tenantScope, projects, askers, answers, jobs, ownCompletions, 1, "30s");
@@ -370,6 +374,7 @@ class JiraAppQuestionServiceImplTest {
 
             assertThat(created.result(CALLER, job.jobId()))
                     .isEqualTo(new JiraAppQuestionJobResult(JiraAppJobStatus.DONE, ANSWER));
+            assertThat(askThread.get()).startsWith("jira-app-ask-");
         } finally {
             created.stop();
             ownCompletions.stop();
@@ -530,13 +535,14 @@ class JiraAppQuestionServiceImplTest {
                         .rate(caller, UUID.randomUUID(), new JiraAppRatingRequest(ChatbotRating.HELPFUL)))
                 .isInstanceOf(refusal);
         verifyNoInteractions(projects, answers);
+        assertThat(jobs.records).isEmpty();
+        assertThat(queued).isEmpty();
     }
 
     static Stream<Arguments> eligibilities() {
         return Stream.of(
                 Arguments.of(CALLER, Status.CONNECTED),
                 Arguments.of(new JiraAppPrincipal("cloud-1", "jira-1", null), Status.PROJECT_NOT_CONNECTED),
-                Arguments.of(new JiraAppPrincipal("cloud-1", null, null, "DP"), Status.PROJECT_NOT_CONNECTED),
                 Arguments.of(new JiraAppPrincipal("cloud-1", "jira-1", null, "NOPE"), Status.PROJECT_NOT_CONNECTED),
                 Arguments.of(new JiraAppPrincipal("cloud-2", "jira-1", null, "DP"), Status.SITE_NOT_CONNECTED));
     }
@@ -546,6 +552,17 @@ class JiraAppQuestionServiceImplTest {
     void reportsTheThreeStatusesWithoutCallingTheAi_AC_010_14(JiraAppPrincipal caller, Status status) {
         assertThat(service(Duration.ofSeconds(5)).eligibility(caller).status()).isEqualTo(status);
         verifyNoInteractions(answers);
+        assertThat(jobs.records).isEmpty();
+        assertThat(queued).isEmpty();
+    }
+
+    @Test
+    void reportsNoConnectionWithoutAJiraUserBeforeReadingTheProject_AC_010_14() {
+        JiraAppPrincipal anonymous = new JiraAppPrincipal("cloud-1", null, null, "DP");
+
+        assertThat(service(Duration.ofSeconds(5)).eligibility(anonymous).status())
+                .isEqualTo(Status.PROJECT_NOT_CONNECTED);
+        verifyNoInteractions(projects, answers);
         assertThat(jobs.records).isEmpty();
         assertThat(queued).isEmpty();
     }

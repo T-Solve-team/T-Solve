@@ -109,7 +109,7 @@ class IssueUpdatedServiceImplEventTest {
     }
 
     @Test
-    void asksForNoWorkspaceWhenTheCallHasNoSite_AC_005_10() {
+    void changesNothingWhenTheCallHasNoSite_AC_005_10() {
         service.receive(null, event(ISSUE, new Status(new StatusCategory("done"))));
 
         verify(workspaces).workspaceOf(null);
