@@ -3,6 +3,7 @@ package vn.tsolve.project.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -11,8 +12,14 @@ import java.lang.reflect.Method;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
@@ -21,13 +28,16 @@ import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import vn.tsolve.common.exception.GlobalExceptionHandler;
 import vn.tsolve.common.exception.NotFoundException;
 import vn.tsolve.common.security.Role;
 import vn.tsolve.common.security.Roles;
 import vn.tsolve.common.security.SecurityConfig;
+import vn.tsolve.common.security.TSolveUser;
 import vn.tsolve.common.security.WithTSolveUser;
 import vn.tsolve.project.dto.ProjectMemberResponse;
 import vn.tsolve.project.dto.ProjectState;
@@ -45,6 +55,7 @@ import vn.tsolve.project.service.ProjectMemberService;
 class ProjectMemberControllerTest {
     private static final UUID PROJECT = new UUID(574, 201);
     private static final UUID USER = new UUID(574, 202);
+    private static final UUID TEST_USER_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
 
     @Autowired
     private MockMvc mvc;
@@ -110,35 +121,76 @@ class ProjectMemberControllerTest {
                 .andExpect(jsonPath("$[0].role").value("PROJECT_MANAGER"));
     }
 
-    @Test
-    void refusesAnonymousDetailAndMembers_AC_001_3() throws Exception {
-        assertProblem(mvc.perform(get("/api/v1/projects/" + PROJECT)), 401, "MSG07");
-        assertProblem(mvc.perform(get("/api/v1/projects/" + PROJECT + "/members")), 401, "MSG07");
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("disallowedRequests")
+    void refusesUnauthorizedAndDisallowedRolesOnDetailAndMembers_AC_001_3(
+            String scenario, String path, RequestPostProcessor auth, int expectedStatus, String expectedCode)
+            throws Exception {
+        assertProblem(mvc.perform(get(path).with(auth)), expectedStatus, expectedCode);
         verifyNoInteractions(service);
     }
 
-    @Test
-    @WithTSolveUser(roles = Role.TICKET_RESOLVER)
-    void refusesNonManagerNonAdminDetailAndMembers_AC_001_3() throws Exception {
-        assertProblem(mvc.perform(get("/api/v1/projects/" + PROJECT)), 403, "MSG08");
-        assertProblem(mvc.perform(get("/api/v1/projects/" + PROJECT + "/members")), 403, "MSG08");
-        verifyNoInteractions(service);
+    private static Stream<Arguments> disallowedRequests() {
+        String detail = "/api/v1/projects/" + PROJECT;
+        String members = "/api/v1/projects/" + PROJECT + "/members";
+        return Stream.of(
+                Arguments.of("anonymous detail", detail, anonymousRequest(), 401, "MSG07"),
+                Arguments.of("anonymous members", members, anonymousRequest(), 401, "MSG07"),
+                Arguments.of("resolver detail", detail, asUser(Role.TICKET_RESOLVER), 403, "MSG08"),
+                Arguments.of("resolver members", members, asUser(Role.TICKET_RESOLVER), 403, "MSG08"));
     }
 
-    @Test
-    @WithTSolveUser(roles = Role.PROJECT_MANAGER)
-    void rendersForbiddenFromServiceWithoutProjectData_AC_001_3() throws Exception {
-        when(service.getProject(PROJECT)).thenThrow(new AccessDeniedException("denied"));
-        assertProblem(mvc.perform(get("/api/v1/projects/" + PROJECT)), 403, "MSG08");
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("serviceErrors")
+    void rendersServiceErrorsWithoutProjectData_AC_001_3_AC_001_4(
+            String scenario,
+            Consumer<ProjectMemberService> stubService,
+            String path,
+            RequestPostProcessor auth,
+            int expectedStatus,
+            String expectedCode)
+            throws Exception {
+        stubService.accept(service);
+        assertProblem(mvc.perform(get(path).with(auth)), expectedStatus, expectedCode);
     }
 
-    @Test
-    @WithTSolveUser(roles = Role.ADMIN)
-    void rendersNotFoundForUnknownProject_AC_001_4() throws Exception {
-        when(service.getProject(PROJECT)).thenThrow(new NotFoundException("MSG04", Map.of()));
-        when(service.listMembers(PROJECT)).thenThrow(new NotFoundException("MSG04", Map.of()));
-        assertProblem(mvc.perform(get("/api/v1/projects/" + PROJECT)), 404, "MSG04");
-        assertProblem(mvc.perform(get("/api/v1/projects/" + PROJECT + "/members")), 404, "MSG04");
+    private static Stream<Arguments> serviceErrors() {
+        String detail = "/api/v1/projects/" + PROJECT;
+        String members = "/api/v1/projects/" + PROJECT + "/members";
+        return Stream.of(
+                Arguments.of(
+                        "forbidden detail",
+                        (Consumer<ProjectMemberService>)
+                                s -> when(s.getProject(PROJECT)).thenThrow(new AccessDeniedException("denied")),
+                        detail,
+                        asUser(Role.PROJECT_MANAGER),
+                        403,
+                        "MSG08"),
+                Arguments.of(
+                        "unknown project detail",
+                        (Consumer<ProjectMemberService>)
+                                s -> when(s.getProject(PROJECT)).thenThrow(new NotFoundException("MSG04", Map.of())),
+                        detail,
+                        asUser(Role.ADMIN),
+                        404,
+                        "MSG04"),
+                Arguments.of(
+                        "unknown project members",
+                        (Consumer<ProjectMemberService>)
+                                s -> when(s.listMembers(PROJECT)).thenThrow(new NotFoundException("MSG04", Map.of())),
+                        members,
+                        asUser(Role.ADMIN),
+                        404,
+                        "MSG04"));
+    }
+
+    private static RequestPostProcessor anonymousRequest() {
+        return request -> request;
+    }
+
+    private static RequestPostProcessor asUser(Role... roles) {
+        TSolveUser user = new TSolveUser(TEST_USER_ID, "user@example.test", "Test User", Set.of(roles));
+        return authentication(UsernamePasswordAuthenticationToken.authenticated(user, null, user.authorities()));
     }
 
     private void assertProblem(ResultActions result, int statusCode, String code) throws Exception {

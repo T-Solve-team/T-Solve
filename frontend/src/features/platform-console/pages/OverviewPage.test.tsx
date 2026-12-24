@@ -34,34 +34,31 @@ describe('OverviewPage', () => {
     await waitFor(() => expect(router.state.location.search).toBe('?status=ACTIVE'));
   });
 
-  it('AC-006.2 shows "—" for Failing when Prometheus cannot be reached', async () => {
+  it('AC-006.1 AC-006.2 shows the error state, tries again and shows "—" for Failing when Prometheus cannot be reached', async () => {
+    const user = userEvent.setup();
+    let calls = 0;
     server.use(
-      http.get('*/api/v1/console/overview', () =>
-        HttpResponse.json<ConsoleOverview>({
+      http.get(
+        '*/api/v1/console/overview',
+        () => {
+          calls += 1;
+          return problem(500, 'MSG06');
+        },
+        { once: true },
+      ),
+      http.get('*/api/v1/console/overview', () => {
+        calls += 1;
+        return HttpResponse.json<ConsoleOverview>({
           active: 3,
           suspended: 1,
           failing: null,
           pendingSignups: 0,
-        }),
-      ),
-    );
-    renderApp('/', CONSOLE);
-    expect(
-      await screen.findByRole('link', { name: /Failing Workspaces\s*—/ }, { timeout: 5000 }),
-    ).toBeInTheDocument();
-  });
-
-  it('AC-006.1 shows the error state and tries again', async () => {
-    const user = userEvent.setup();
-    let calls = 0;
-    server.use(
-      http.get('*/api/v1/console/overview', () => {
-        calls += 1;
-        return problem(500, 'MSG06');
+        });
       }),
     );
     renderApp('/', CONSOLE);
     await user.click(await screen.findByRole('button', { name: 'Try again' }, { timeout: 5000 }));
     await waitFor(() => expect(calls).toBe(2));
+    expect(await screen.findByRole('link', { name: /Failing Workspaces\s*—/ })).toBeInTheDocument();
   });
 });
