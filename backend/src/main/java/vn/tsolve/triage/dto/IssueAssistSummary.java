@@ -6,6 +6,7 @@ import vn.tsolve.tracker.dto.IssueOutcome;
 
 public record IssueAssistSummary(
         String issueKey,
+        String issueSummary,
         String jiraIssueUrl,
         SuggestionProject project,
         Instant createdAt,

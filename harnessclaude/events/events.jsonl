@@ -3974,6 +3974,10 @@
 {"ts":"2026-12-24T05:42:13.707Z","type":"spec-approved","module":"platform-console","specHash":"1c39f8198441a7d26f402e06d9b9b04f38252bda256ff368f9b4b3dc2bb750f8"}
 {"ts":"2026-12-24T05:45:19.223Z","type":"quick-opened","what":"a closed live stream logs no error (BUG-583, KAN-610)","files":["backend/src/main/java/vn/tsolve/notification/service/impl/NotificationStreamServiceImpl.java","backend/src/test/java/vn/tsolve/notification/service/impl/NotificationStreamServiceImplTest.java","docs/bug-log.md"]}
 {"ts":"2026-12-24T05:45:53.538Z","type":"quick-closed","what":"a closed live stream logs no error (BUG-583, KAN-610)","files":["backend/src/main/java/vn/tsolve/notification/service/impl/NotificationStreamServiceImpl.java","backend/src/test/java/vn/tsolve/notification/service/impl/NotificationStreamServiceImplTest.java","docs/bug-log.md"]}
+{"ts":"2026-12-24T10:00:03.986Z","type":"spec-approved","module":"dashboard-audit","specHash":"d0046cac1aec95cd34958bd93ed49697ef374acc644305d830c83957ba0c7fac"}
+{"ts":"2026-12-24T10:00:03.815Z","type":"spec-approved","module":"triage","specHash":"aeb86dbcf1df2c053989735ad073f95df22b19845fef41ea2af0ef4f26c9dad7"}
+{"ts":"2026-12-24T10:00:03.666Z","type":"spec-approved","module":"ticket-review","specHash":"8ad60f5dcb27487e5fafd5ef4d7af35990b100cd580e19c37434fb5636420a25"}
+{"ts":"2026-12-24T10:28:56.684Z","type":"spec-approved","module":"ticket-review","specHash":"e14c2b87c9a665c6126ba78792a6bb96be4d3aae55c7c2c47852faa4b98d109b"}
 {"ts":"2026-12-24T09:44:40.554Z","type":"spec-approved","module":"tracker","specHash":"343155bb44a909609c5a9fa24bfae90f0c948e30f985ada405c5a942ace47b82"}
 {"ts":"2026-12-24T09:48:35.537Z","type":"spec-approved","module":"tracker","specHash":"f82f624c05010549b106e433ce79b98a76d9f7b4f53f7da45c853dcc6771e1c1"}
 {"ts":"2026-12-24T06:03:06.688Z","type":"quick-opened","what":"send a live stream's headers on the request thread (BUG-585, KAN-611)","files":["backend/src/main/java/vn/tsolve/notification/service/impl/NotificationStreamServiceImpl.java","docs/bug-log.md"]}
@@ -3985,3 +3989,7 @@
 {"ts":"2026-12-24T10:14:26.204Z","type":"spec-approved","module":"tracker","specHash":"471d6206ac2bc4c6b03a5239fb546a2c369c930c8286b26a74d2d894cf72d882"}
 {"ts":"2026-12-24T10:29:16.428Z","type":"spec-approved","module":"tracker","specHash":"78e1ee29ff755cc96493306bfed76e6caac9b9c104fdb3794cccc9c51cda056c"}
 {"ts":"2026-12-24T10:43:53.930Z","type":"spec-approved","module":"fe-foundation","specHash":"a33eb108651c391fa717fa6256d6b8cbc71145c4da4751a1726a226d84c95f28"}
+{"ts":"2026-12-24T10:36:25.867Z","type":"spec-approved","module":"ticket-review","specHash":"e14c2b87c9a665c6126ba78792a6bb96be4d3aae55c7c2c47852faa4b98d109b"}
+{"ts":"2026-12-24T10:40:52.817Z","type":"spec-approved","module":"triage","specHash":"dba96581ac3bba1a367aba95de3fbd8e75fb7c1664ccbf14541c7e3a31be25aa"}
+{"ts":"2026-12-24T10:47:01.443Z","type":"spec-approved","module":"dashboard-audit","specHash":"d0046cac1aec95cd34958bd93ed49697ef374acc644305d830c83957ba0c7fac"}
+{"ts":"2026-12-24T11:20:56.776Z","type":"spec-approved","module":"fe-foundation","specHash":"a33eb108651c391fa717fa6256d6b8cbc71145c4da4751a1726a226d84c95f28"}
