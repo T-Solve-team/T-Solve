@@ -9,9 +9,13 @@ import java.time.LocalDate;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.data.projection.SpelAwareProxyProjectionFactory;
 import org.springframework.test.util.ReflectionTestUtils;
 import vn.tsolve.identity.service.ProjectRoles;
@@ -68,46 +72,29 @@ class TicketOpenAccessTest {
         assertThat(access.mayOpen(CALLER, ticket)).isFalse();
     }
 
-    @Test
-    void companyScopeAllowedFromAnyDepartmentWithTheRole_AC_008_1() {
-        Ticket ticket = ticket(TicketStatus.PUBLISHED, SolutionScope.COMPANY, null);
-        when(tickets.isActiveResolverOrManager(CALLER)).thenReturn(true);
+    @ParameterizedTest
+    @CsvSource({"PUBLISHED, true", "NEEDS_UPDATE, false"})
+    void companyScopeFollowsTheResolverOrManagerRoleFromAnyDepartment_AC_008_1_AC_008_4(
+            TicketStatus status, boolean hasRole) {
+        Ticket ticket = ticket(status, SolutionScope.COMPANY, null);
+        when(tickets.isActiveResolverOrManager(CALLER)).thenReturn(hasRole);
 
-        assertThat(access.mayOpen(CALLER, ticket)).isTrue();
+        assertThat(access.mayOpen(CALLER, ticket)).isEqualTo(hasRole);
         verifyNoInteractions(scopeAccess, projectRoles);
     }
 
-    @Test
-    void companyScopeRefusedWithoutTheResolverOrManagerRole_AC_008_1_AC_008_4() {
-        Ticket ticket = ticket(TicketStatus.NEEDS_UPDATE, SolutionScope.COMPANY, null);
-        when(tickets.isActiveResolverOrManager(CALLER)).thenReturn(false);
-
-        assertThat(access.mayOpen(CALLER, ticket)).isFalse();
-    }
-
-    @Test
-    void projectScopeAllowedToAResolverOfTheProject_AC_008_1() {
+    /** Department access alone opens no Project-scope Ticket. */
+    @ParameterizedTest
+    @CsvSource({"true, false, true", "false, true, true", "false, false, false"})
+    void projectScopeOpensOnlyForAResolverOrManagerOfTheProject_AC_008_1(
+            boolean resolver, boolean manager, boolean opens) {
         Ticket ticket = ticket(TicketStatus.PUBLISHED, SolutionScope.PROJECT, null);
-        when(projectRoles.isResolver(CALLER, PROJECT)).thenReturn(true);
-
-        assertThat(access.mayOpen(CALLER, ticket)).isTrue();
-        verifyNoInteractions(scopeAccess);
-    }
-
-    @Test
-    void projectScopeAllowedToAProjectManagerOfTheProject_AC_008_1() {
-        Ticket ticket = ticket(TicketStatus.PUBLISHED, SolutionScope.PROJECT, null);
-        when(projectRoles.isProjectManager(CALLER, PROJECT)).thenReturn(true);
-
-        assertThat(access.mayOpen(CALLER, ticket)).isTrue();
-    }
-
-    @Test
-    void projectScopeRefusedToAnOutsiderWithDepartmentAccess_AC_008_1() {
-        Ticket ticket = ticket(TicketStatus.PUBLISHED, SolutionScope.PROJECT, null);
+        when(projectRoles.isResolver(CALLER, PROJECT)).thenReturn(resolver);
+        when(projectRoles.isProjectManager(CALLER, PROJECT)).thenReturn(manager);
         when(scopeAccess.canAccessDepartment(CALLER, DEPARTMENT)).thenReturn(true);
 
-        assertThat(access.mayOpen(CALLER, ticket)).isFalse();
+        assertThat(access.mayOpen(CALLER, ticket)).isEqualTo(opens);
+        verifyNoInteractions(scopeAccess);
     }
 
     @ParameterizedTest(name = "AC-008.2 {0}: the writer may open it")
@@ -122,43 +109,42 @@ class TicketOpenAccessTest {
         verifyNoInteractions(scopeAccess, projectRoles);
     }
 
-    @Test
-    void nonPublishedOpensForAProjectManagerOfItsProject_AC_008_2() {
-        Ticket ticket = ticket(TicketStatus.UNPUBLISHED, SolutionScope.DEPARTMENT, null);
-        when(tickets.isProjectManager(PROJECT, CALLER)).thenReturn(true);
-
-        assertThat(access.mayOpen(CALLER, ticket)).isTrue();
-    }
-
-    @Test
-    void nonPublishedOpensForTheWriterOfItsOpenNewVersion_AC_008_2() {
-        Ticket ticket = ticket(TicketStatus.UNPUBLISHED, SolutionScope.DEPARTMENT, null);
-        when(tickets.isOpenVersionWriter(TICKET, CALLER)).thenReturn(true);
-
-        assertThat(access.mayOpen(CALLER, ticket)).isTrue();
-    }
-
-    @Test
-    void nonPublishedRefusedToAnyoneElseWhateverTheScope_AC_008_2_AC_008_4() {
+    /** The Department and role checks that open a Published Ticket open no other one. */
+    @ParameterizedTest
+    @CsvSource({"true, false, true", "false, true, true", "false, false, false"})
+    void nonPublishedOpensOnlyForItsProjectManagerOrNewVersionWriter_AC_008_2_AC_008_4(
+            boolean manager, boolean versionWriter, boolean opens) {
         Ticket ticket = ticket(TicketStatus.UNPUBLISHED, SolutionScope.COMPANY, null);
+        when(tickets.isProjectManager(PROJECT, CALLER)).thenReturn(manager);
+        when(tickets.isOpenVersionWriter(TICKET, CALLER)).thenReturn(versionWriter);
         when(scopeAccess.canAccessDepartment(CALLER, DEPARTMENT)).thenReturn(true);
         when(tickets.isActiveResolverOrManager(CALLER)).thenReturn(true);
 
-        assertThat(access.mayOpen(CALLER, ticket)).isFalse();
+        assertThat(access.mayOpen(CALLER, ticket)).isEqualTo(opens);
     }
 
     @Test
-    void inactiveDepartmentOpensForNobody_AC_008_3() {
-        Ticket ticket = ticket(TicketStatus.DRAFT, SolutionScope.COMPANY, CALLER);
-        when(tickets.findPlacement(PROJECT)).thenReturn(Optional.of(placement(DEPARTMENT, false)));
-
-        assertThat(access.mayOpen(CALLER, ticket)).isFalse();
-    }
-
-    @Test
-    void missingProjectOrDepartmentOpensForNobody_AC_008_3() {
+    void deniesNullAccountOrNullTicketWithoutQuerying_AC_008_4() {
         Ticket ticket = ticket(TicketStatus.PUBLISHED, SolutionScope.COMPANY, CALLER);
-        when(tickets.findPlacement(PROJECT)).thenReturn(Optional.empty());
+        org.mockito.Mockito.clearInvocations(tickets);
+
+        assertThat(access.mayOpen(null, ticket)).isFalse();
+        assertThat(access.mayOpen(CALLER, null)).isFalse();
+        verifyNoInteractions(tickets, scopeAccess, projectRoles);
+    }
+
+    static Stream<Arguments> unusablePlacements() {
+        return Stream.of(
+                Arguments.of(TicketStatus.DRAFT, Optional.of(placement(DEPARTMENT, false))),
+                Arguments.of(TicketStatus.PUBLISHED, Optional.of(placement(DEPARTMENT, false))),
+                Arguments.of(TicketStatus.PUBLISHED, Optional.empty()));
+    }
+
+    @ParameterizedTest
+    @MethodSource("unusablePlacements")
+    void anInactiveOrMissingDepartmentOpensForNobody_AC_008_3(TicketStatus status, Optional<Placement> placement) {
+        Ticket ticket = ticket(status, SolutionScope.COMPANY, CALLER);
+        when(tickets.findPlacement(PROJECT)).thenReturn(placement);
         when(tickets.isActiveResolverOrManager(CALLER)).thenReturn(true);
 
         assertThat(access.mayOpen(CALLER, ticket)).isFalse();

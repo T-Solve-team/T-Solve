@@ -5,7 +5,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Logger;
@@ -26,9 +29,14 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -88,16 +96,19 @@ class SolutionRewriteJobTest {
                 .thenReturn(new vn.tsolve.ai.dto.SolutionSections("Rewritten", "Cause", "Steps", "", "Scope"));
         var service = service(SolutionFormAiImpl.Mode.AI);
         var job = service.startRewrite(CALLER, INPUT);
+        var second = service.startRewrite(CALLER, INPUT);
         verifyNoInteractions(ai);
         assertThat(service.rewriteResult(CALLER, job.jobId()).status()).isEqualTo(JiraAppJobStatus.PENDING);
         assertThat(service.rewriteResult(CALLER, job.jobId()).sections()).isNull();
         queue.remove().run();
         assertThat(service.rewriteResult(CALLER, job.jobId()).status()).isEqualTo(JiraAppJobStatus.PENDING);
-        assertThat(queue).isEmpty();
+        assertThat(queue).hasSize(1);
         assertThat(completions).hasSize(1);
         completions.remove().run();
         assertThat(service.rewriteResult(CALLER, job.jobId()).status()).isEqualTo(JiraAppJobStatus.DONE);
         assertThat(service.rewriteResult(CALLER, job.jobId()).sections()).isEqualTo(OUTPUT);
+        assertThat(service.rewriteResult(CALLER, second.jobId()).status()).isEqualTo(JiraAppJobStatus.PENDING);
+        assertThat(queue).hasSize(1);
     }
 
     @Test
@@ -151,17 +162,6 @@ class SolutionRewriteJobTest {
     }
 
     @Test
-    void stubFinishesWithCannedSections_AC_007_5() {
-        var service = service(SolutionFormAiImpl.Mode.AVAILABLE);
-        var job = service.startRewrite(CALLER, INPUT);
-        drain();
-        assertThat(service.rewriteResult(CALLER, job.jobId()).status()).isEqualTo(JiraAppJobStatus.DONE);
-        assertThat(service.rewriteResult(CALLER, job.jobId()).sections().symptoms())
-                .isEqualTo("private symptoms.");
-        verifyNoInteractions(ai);
-    }
-
-    @Test
     void hidesOtherAccountSiteUnknownExpiredButAllowsAnotherProject_AC_007_6() {
         var service = service(SolutionFormAiImpl.Mode.AVAILABLE);
         var job = service.startRewrite(CALLER, INPUT);
@@ -175,15 +175,6 @@ class SolutionRewriteJobTest {
                 .isEqualTo(JiraAppJobStatus.PENDING);
         jobs.records.clear();
         assertNotFound(() -> service.rewriteResult(CALLER, job.jobId()));
-    }
-
-    @Test
-    void fullPoolRemovesRecord_AC_007_8() {
-        reject = true;
-        var service = service(SolutionFormAiImpl.Mode.AI);
-        assertUnavailable(() -> service.startRewrite(CALLER, INPUT));
-        assertThat(jobs.records).isEmpty();
-        verifyNoInteractions(ai);
     }
 
     @Test
@@ -215,44 +206,61 @@ class SolutionRewriteJobTest {
         assertUnavailable(() -> service(SolutionFormAiImpl.Mode.AI).rewriteResult(CALLER, UUID.randomUUID()));
     }
 
-    @Test
-    void callbackFallsBackInlineWhenCompletionPoolRejects_AC_007_5_AC_007_8() {
+    static Stream<Arguments> jobEndings() {
+        Consumer<SolutionRewriteJobTest> answered = SolutionRewriteJobTest::drain;
+        Consumer<SolutionRewriteJobTest> timedOut =
+                test -> test.future.get().completeExceptionally(new TimeoutException());
+        return Stream.of(
+                Arguments.of(answered, 1, JiraAppJobStatus.DONE), Arguments.of(timedOut, 0, JiraAppJobStatus.FAILED));
+    }
+
+    @ParameterizedTest
+    @MethodSource("jobEndings")
+    void endsTheJobInlineWhenTheCompletionPoolRejects_AC_007_5_AC_007_8(
+            Consumer<SolutionRewriteJobTest> ending, int aiCalls, JiraAppJobStatus status) {
         when(ai.rewrite(any()))
                 .thenReturn(new vn.tsolve.ai.dto.SolutionSections("Rewritten", "Cause", "Steps", "", "Scope"));
         var service = service(SolutionFormAiImpl.Mode.AI);
         var job = service.startRewrite(CALLER, INPUT);
         rejectCompletions = true;
-        drain();
-        assertThat(service.rewriteResult(CALLER, job.jobId()).status()).isEqualTo(JiraAppJobStatus.DONE);
+
+        ending.accept(this);
+
+        assertThat(service.rewriteResult(CALLER, job.jobId()).status()).isEqualTo(status);
         assertThat(completions).isEmpty();
+        verify(ai, times(aiCalls)).rewrite(any());
+        verifyNoMoreInteractions(ai);
     }
 
     @Test
-    void timeoutFallsBackInlineWhenCompletionPoolRejects_AC_007_5_AC_007_8() {
+    void logsAndKeepsTheJobPendingWhenItsResultCannotBeStored_AC_007_5_AC_007_7() {
+        jobs.failUpdates = true;
+        when(ai.rewrite(any()))
+                .thenReturn(new vn.tsolve.ai.dto.SolutionSections("Rewritten", "Cause", "Steps", "", "Scope"));
         var service = service(SolutionFormAiImpl.Mode.AI);
         var job = service.startRewrite(CALLER, INPUT);
-        rejectCompletions = true;
 
-        future.get().completeExceptionally(new TimeoutException());
+        List<String> logged = logsOf(this::drain);
 
-        assertThat(service.rewriteResult(CALLER, job.jobId()).status()).isEqualTo(JiraAppJobStatus.FAILED);
-        assertThat(completions).isEmpty();
-        verifyNoInteractions(ai);
+        assertThat(logged)
+                .containsExactly(
+                        "Jira App rewrite job " + job.jobId() + ": error type RedisConnectionFailureException");
+        assertThat(service.rewriteResult(CALLER, job.jobId()).status()).isEqualTo(JiraAppJobStatus.PENDING);
     }
 
     @Test
-    void completionDoesNotWaitForQueuedRewrites_AC_007_5() {
-        var service = service(SolutionFormAiImpl.Mode.AVAILABLE);
-        var first = service.startRewrite(CALLER, INPUT);
-        var second = service.startRewrite(CALLER, INPUT);
+    void staysUnavailableAndLogsBothFailuresWhenTheCleanupOfAFullPoolFails_AC_007_8() {
+        reject = true;
+        jobs.failDeletes = true;
+        var service = service(SolutionFormAiImpl.Mode.AI);
 
-        queue.remove().run();
-        assertThat(queue).hasSize(1);
-        completions.remove().run();
+        List<String> logged = logsOf(() -> assertUnavailable(() -> service.startRewrite(CALLER, INPUT)));
 
-        assertThat(service.rewriteResult(CALLER, first.jobId()).status()).isEqualTo(JiraAppJobStatus.DONE);
-        assertThat(service.rewriteResult(CALLER, second.jobId()).status()).isEqualTo(JiraAppJobStatus.PENDING);
-        assertThat(queue).hasSize(1);
+        assertThat(logged).hasSize(2);
+        assertThat(logged.get(0)).endsWith(": error type RejectedExecutionException");
+        assertThat(logged.get(1)).endsWith(": error type RedisConnectionFailureException");
+        assertThat(jobs.records).hasSize(1);
+        verifyNoInteractions(ai);
     }
 
     @Test
@@ -288,6 +296,20 @@ class SolutionRewriteJobTest {
         while (!completions.isEmpty()) completions.remove().run();
     }
 
+    private static List<String> logsOf(Runnable action) {
+        Logger logger = (Logger) LoggerFactory.getLogger(JiraAppSolutionServiceImpl.class);
+        ListAppender<ILoggingEvent> logs = new ListAppender<>();
+        logs.start();
+        logger.addAppender(logs);
+        try {
+            action.run();
+        } finally {
+            logger.detachAppender(logs);
+            logs.stop();
+        }
+        return logs.list.stream().map(ILoggingEvent::getFormattedMessage).toList();
+    }
+
     private static void assertUnavailable(org.assertj.core.api.ThrowableAssert.ThrowingCallable action) {
         assertThatThrownBy(action).isInstanceOfSatisfying(AiRewriteUnavailableException.class, e -> {
             assertThat(e.getCode()).isEqualTo("MSG68");
@@ -304,6 +326,8 @@ class SolutionRewriteJobTest {
         final Map<String, Job<?>> records = new HashMap<>();
         boolean failCreates;
         boolean failReads;
+        boolean failUpdates;
+        boolean failDeletes;
 
         FakeStore() {
             super(mock(StringRedisTemplate.class), new ObjectMapper());
@@ -324,11 +348,13 @@ class SolutionRewriteJobTest {
 
         @Override
         <T> void update(String prefix, UUID id, Job<T> job) {
+            if (failUpdates) throw new RedisConnectionFailureException("private error");
             records.computeIfPresent(prefix + id, (key, old) -> job);
         }
 
         @Override
         void delete(String prefix, UUID id) {
+            if (failDeletes) throw new RedisConnectionFailureException("private error");
             records.remove(prefix + id);
         }
     }

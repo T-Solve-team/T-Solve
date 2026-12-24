@@ -3846,6 +3846,10 @@
 {"ts":"2026-12-22T18:32:18.371Z","type":"spec-approved","module":"platform-console","specHash":"12b7860c3278c5a1210ad76936a89f25af54145b64c81dc6c2ca57a092f15334"}
 {"ts":"2026-12-22T18:32:39.657Z","type":"feature-status","module":"platform-console","feature":"signup-review-fixes","from":null,"to":"pending"}
 {"ts":"2026-12-22T19:03:12.251Z","type":"feature-status","module":"platform","feature":"workspace-restore","from":"pending","to":"in-progress"}
+{"ts":"2026-12-23T15:32:55.970Z","type":"spec-approved","module":"identity","specHash":"d88e5bb8d01141b596023fdea268a4c92118592f19f3100ab2861f3061934ee8"}
+{"ts":"2026-12-23T15:32:56.030Z","type":"feature-status","module":"identity","feature":"account-tracker-id-lookup","from":null,"to":"pending"}
+{"ts":"2026-12-23T15:32:56.099Z","type":"feature-status","module":"identity","feature":"account-tracker-id-lookup","from":"pending","to":"in-progress"}
+{"ts":"2026-12-23T15:32:56.152Z","type":"feature-status","module":"identity","feature":"account-tracker-id-lookup","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-23T15:31:08.224Z","type":"feature-status","module":"project-integration","feature":"project-assist-history","from":null,"to":"pending"}
 {"ts":"2026-12-23T15:31:08.288Z","type":"feature-status","module":"project-integration","feature":"project-assist-history","from":"pending","to":"in-progress"}
 {"ts":"2026-12-23T15:31:08.368Z","type":"feature-status","module":"project-integration","feature":"project-assist-history","from":"in-progress","to":"evaluating"}
@@ -3864,3 +3868,15 @@
 {"ts":"2026-12-23T16:38:53.717Z","type":"spec-approved","module":"identity","specHash":"020a9030a67912b5c14ec7f5449722fc2eb0b8bf055bf6fbc52cd423b2f4abf3"}
 {"ts":"2026-12-23T16:39:28.339Z","type":"spec-approved","module":"platform","specHash":"e125d2a37e38d0121f69b0b9a7da2bfed3f889637d3362b1a04292010ae006eb"}
 {"ts":"2026-12-24T00:00:30.360Z","type":"spec-approved","module":"knowledge-gap","specHash":"542ef3fa8c3641c2a9d3fa576387fabc05dc6e717c4c12ce96ac2a50eb169dbf"}
+{"ts":"2026-12-23T23:53:29.113Z","type":"spec-approved","module":"fe-foundation","specHash":"2e395c9251ff3c03da3487c6451b1ad1e35e135b3d4a7c6d5708b8f7bba0ba1f"}
+{"ts":"2026-12-24T00:00:33.858Z","type":"spec-approved","module":"fe-foundation","specHash":"9a88d4ae5e26898e6d710eecc00903619a27c36c92ca5a987f265d230b95e964"}
+{"ts":"2026-12-23T23:28:10.416Z","type":"spec-approved","module":"identity","specHash":"3047fe6fc7b0bebf073e55855f87022e6dd20976e1cdfb9f8cc7fa45f1776054"}
+{"ts":"2026-12-23T23:38:24.280Z","type":"spec-approved","module":"identity","specHash":"3047fe6fc7b0bebf073e55855f87022e6dd20976e1cdfb9f8cc7fa45f1776054"}
+{"ts":"2026-12-23T23:56:15.845Z","type":"spec-approved","module":"identity","specHash":"3047fe6fc7b0bebf073e55855f87022e6dd20976e1cdfb9f8cc7fa45f1776054"}
+{"ts":"2026-12-24T00:02:41.455Z","type":"spec-approved","module":"identity","specHash":"3047fe6fc7b0bebf073e55855f87022e6dd20976e1cdfb9f8cc7fa45f1776054"}
+{"ts":"2026-12-24T00:10:14.649Z","type":"spec-approved","module":"identity","specHash":"3047fe6fc7b0bebf073e55855f87022e6dd20976e1cdfb9f8cc7fa45f1776054"}
+{"ts":"2026-12-24T00:16:54.830Z","type":"spec-approved","module":"identity","specHash":"3047fe6fc7b0bebf073e55855f87022e6dd20976e1cdfb9f8cc7fa45f1776054"}
+{"ts":"2026-12-24T00:24:52.958Z","type":"spec-approved","module":"identity","specHash":"3047fe6fc7b0bebf073e55855f87022e6dd20976e1cdfb9f8cc7fa45f1776054"}
+{"ts":"2026-12-24T00:40:01.890Z","type":"spec-approved","module":"fe-foundation","specHash":"9a88d4ae5e26898e6d710eecc00903619a27c36c92ca5a987f265d230b95e964"}
+{"ts":"2026-12-24T01:37:15.579Z","type":"spec-approved","module":"project-integration","specHash":"fe0a58221e1db0eb95a0e3f6a75166b16db8dafa27a9affc935f34e673e02384"}
+{"ts":"2026-12-24T01:57:04.363Z","type":"spec-approved","module":"knowledge-gap","specHash":"542ef3fa8c3641c2a9d3fa576387fabc05dc6e717c4c12ce96ac2a50eb169dbf"}

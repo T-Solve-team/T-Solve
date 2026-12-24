@@ -18,11 +18,13 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.springframework.context.ApplicationEventPublisher;
@@ -108,29 +110,29 @@ class AiFillServiceImplTest {
     }
 
     @Test
-    void startMarksTheRowsDraftingAndRunsTheFill_AC_018_1() {
+    void startMarksUpTo100RowsTakesLocksRecordsJobAndPublishesEvent_AC_018_1_AC_018_17() {
         List<ImportPreviewRow> eligible = needsSolutionRows(3);
         eligible(eligible);
 
         assertThat(service.start(PM, ID)).isSameAs(response);
 
-        assertThat(eligible).extracting(ImportPreviewRow::getAiFillStatus).containsOnly(AiFillRowStatus.DRAFTING);
-        assertThat(preview.getAiFillStatus()).isEqualTo(AiFillStatus.RUNNING);
-        assertThat(preview.getAiFillDone()).isZero();
-        assertThat(preview.getAiFillTotal()).isEqualTo(3);
-        verify(events).publishEvent(new AiFillServiceImpl.AiFillStarted(preview.getAiFillRunId()));
-    }
-
-    @Test
-    void startTakesAtMostOneHundredRows_AC_018_1() {
-        eligible(needsSolutionRows(1));
-
-        service.start(PM, ID);
-
+        InOrder order = inOrder(previews, jobs);
+        order.verify(previews).lockAiFillStart();
+        order.verify(previews).lockByIdAndOwner(ID, PM);
+        order.verify(jobs).findRunIds();
         ArgumentCaptor<Pageable> limit = ArgumentCaptor.forClass(Pageable.class);
         verify(rows).findAiFillEligible(eq(ID), limit.capture());
         assertThat(limit.getValue().getPageSize()).isEqualTo(100);
         assertThat(limit.getValue().getPageNumber()).isZero();
+        assertThat(eligible).extracting(ImportPreviewRow::getAiFillStatus).containsOnly(AiFillRowStatus.DRAFTING);
+        assertThat(preview.getAiFillStatus()).isEqualTo(AiFillStatus.RUNNING);
+        assertThat(preview.getAiFillDone()).isZero();
+        assertThat(preview.getAiFillTotal()).isEqualTo(3);
+        ArgumentCaptor<AiFillJob> job = ArgumentCaptor.forClass(AiFillJob.class);
+        verify(jobs).save(job.capture());
+        assertThat(job.getValue().getRunId()).isEqualTo(preview.getAiFillRunId());
+        assertThat(job.getValue().getUpdatedAt()).isEqualTo(NOW);
+        verify(events).publishEvent(new AiFillServiceImpl.AiFillStarted(preview.getAiFillRunId()));
     }
 
     @Test
@@ -161,33 +163,30 @@ class AiFillServiceImplTest {
         assertThat(drafting).extracting(ImportPreviewRow::getAiFillStatus).containsOnlyNulls();
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"CSV", "MANUAL"})
-    void startRejectsAFileWithSolutionsAndAManualEntry_AC_018_2(TicketSource source) {
+    static Stream<Consumer<AiFillServiceImplTest>> startsThatCannotApply() {
+        return Stream.of(
+                test -> test.givenFile(TicketSource.CSV),
+                test -> test.givenFile(TicketSource.MANUAL),
+                test -> test.eligible(List.of()),
+                test -> test.preview.startAiFill(UUID.randomUUID(), 5));
+    }
+
+    private void givenFile(TicketSource source) {
         given(new ImportPreview(PM, PROJECT, source, ImportType.WITH_SOLUTION, "t.csv", Instant.EPOCH));
-        eligible(needsSolutionRows(1));
-
-        assertRejected(() -> service.start(PM, ID), BusinessRuleException.class, "MSG06");
-        assertThat(preview.getAiFillStatus()).isNull();
     }
 
-    @Test
-    void startRejectsAPreviewWithNoRowToDraft_AC_018_2() {
-        eligible(List.of());
-
-        assertRejected(() -> service.start(PM, ID), BusinessRuleException.class, "MSG06");
-        assertThat(preview.getAiFillStatus()).isNull();
-    }
-
-    @Test
-    void startRejectsARunningFill_AC_018_2() {
-        UUID run = UUID.randomUUID();
-        preview.startAiFill(run, 5);
+    @ParameterizedTest
+    @MethodSource("startsThatCannotApply")
+    void startRejectsAFileWithSolutionsNoRowToDraftOrARunningFill_AC_018_2(Consumer<AiFillServiceImplTest> arrange) {
         List<ImportPreviewRow> eligible = needsSolutionRows(1);
         eligible(eligible);
+        arrange.accept(this);
+        AiFillStatus before = preview.getAiFillStatus();
+        UUID run = preview.getAiFillRunId();
 
         assertRejected(() -> service.start(PM, ID), BusinessRuleException.class, "MSG06");
-        assertThat(preview.isAiFillRun(run)).isTrue();
+        assertThat(preview.getAiFillStatus()).isEqualTo(before);
+        assertThat(preview.getAiFillRunId()).isEqualTo(run);
         assertThat(eligible.get(0).getAiFillStatus()).isNull();
     }
 
@@ -226,63 +225,30 @@ class AiFillServiceImplTest {
         assertThat(other.isAiFillRunning()).isTrue();
     }
 
-    @Test
-    void startRejectsWhileTheJobOfAStoppedRunHasNotEnded_AC_018_17() {
-        UUID run = UUID.randomUUID();
-        preview.startAiFill(run, 2);
-        preview.finishAiFill(AiFillStatus.STOPPED);
-        when(previews.lockByAiFillRunId(run)).thenReturn(Optional.of(preview));
-        job(run, false);
+    static Stream<Consumer<AiFillServiceImplTest>> jobsNotEnded() {
+        return Stream.of(
+                // the job of a stopped run of this preview
+                test -> {
+                    UUID run = UUID.randomUUID();
+                    test.preview.startAiFill(run, 2);
+                    test.preview.finishAiFill(AiFillStatus.STOPPED);
+                    when(test.previews.lockByAiFillRunId(run)).thenReturn(Optional.of(test.preview));
+                    test.job(run, false);
+                },
+                // the job of a deleted preview
+                test -> test.job(UUID.randomUUID(), false));
+    }
+
+    @ParameterizedTest
+    @MethodSource("jobsNotEnded")
+    void startRejectsWhileTheJobOfAStoppedOrDeletedRunHasNotEnded_AC_018_17(Consumer<AiFillServiceImplTest> arrange) {
+        arrange.accept(this);
 
         assertStartIsRejected();
     }
 
     @Test
-    void startRejectsWhileTheJobOfADeletedPreviewHasNotEnded_AC_018_17() {
-        job(UUID.randomUUID(), false);
-
-        assertStartIsRejected();
-    }
-
-    @Test
-    void startTakesTheWorkspaceLockBeforeThePreviewLock_AC_018_17() {
-        eligible(needsSolutionRows(1));
-
-        service.start(PM, ID);
-
-        // the other way round two starts could wait for each other
-        InOrder order = inOrder(previews, jobs);
-        order.verify(previews).lockAiFillStart();
-        order.verify(previews).lockByIdAndOwner(ID, PM);
-        order.verify(jobs).findRunIds();
-    }
-
-    @Test
-    void startRecordsItsJob_AC_018_17() {
-        eligible(needsSolutionRows(1));
-
-        service.start(PM, ID);
-
-        ArgumentCaptor<AiFillJob> job = ArgumentCaptor.forClass(AiFillJob.class);
-        verify(jobs).save(job.capture());
-        assertThat(job.getValue().getRunId()).isEqualTo(preview.getAiFillRunId());
-        assertThat(job.getValue().getUpdatedAt()).isEqualTo(NOW);
-    }
-
-    @Test
-    void startGoesOnWhenTheEarlierJobHasJustEnded_AC_018_17() {
-        UUID run = UUID.randomUUID();
-        job(run, false);
-        when(jobs.existsByRunId(run)).thenReturn(false);
-        eligible(needsSolutionRows(1));
-
-        service.start(PM, ID);
-
-        assertThat(preview.isAiFillRunning()).isTrue();
-    }
-
-    @Test
-    void startEndsARunWhoseJobMadeNoProgressForAnHour_AC_018_18() {
+    void startLocksAndEndsARunWhoseJobMadeNoProgressForAnHour_AC_018_18() {
         ImportPreview other = earlierRun(true);
         List<ImportPreviewRow> drafting = needsSolutionRows(2);
         drafting.forEach(ImportPreviewRow::markDrafting);
@@ -292,22 +258,12 @@ class AiFillServiceImplTest {
 
         service.start(PM, ID);
 
-        assertThat(other.getAiFillStatus()).isEqualTo(AiFillStatus.STOPPED);
-        assertThat(drafting).extracting(ImportPreviewRow::getAiFillStatus).containsOnlyNulls();
-        assertThat(preview.isAiFillRunning()).isTrue();
-    }
-
-    @Test
-    void startDecidesOnTheIdleTimeOnlyUnderTheLockOfTheOtherPreview_AC_018_18() {
-        ImportPreview other = earlierRun(true);
-        eligible(needsSolutionRows(1));
-
-        service.start(PM, ID);
-
-        // the job can store a row while this waits for the lock
         InOrder order = inOrder(previews, jobs);
         order.verify(previews).lockByAiFillRunId(other.getAiFillRunId());
         order.verify(jobs).deleteIdleSince(any(), any());
+        assertThat(other.getAiFillStatus()).isEqualTo(AiFillStatus.STOPPED);
+        assertThat(drafting).extracting(ImportPreviewRow::getAiFillStatus).containsOnlyNulls();
+        assertThat(preview.isAiFillRunning()).isTrue();
     }
 
     @Test
@@ -370,13 +326,31 @@ class AiFillServiceImplTest {
     }
 
     @Test
-    void aRunWhoseJobWasLostIsStopped_AC_018_10() {
+    void startGoesOnWhenTheEarlierJobHasJustEnded_AC_018_17() {
+        UUID run = UUID.randomUUID();
+        job(run, false);
+        when(jobs.existsByRunId(run)).thenReturn(false);
+        eligible(needsSolutionRows(1));
+
+        service.start(PM, ID);
+
+        assertThat(preview.isAiFillRunning()).isTrue();
+    }
+
+    @ParameterizedTest
+    @MethodSource("stuckProgressStates")
+    void aRunWhoseJobWasLostOrIdleOverAnHourIsStopped_AC_018_10(Consumer<ImportPreview> progress) {
         List<ImportPreviewRow> drafting = stuckRun();
+        progress.accept(preview);
 
         service.stopStuckRuns();
 
         assertThat(preview.getAiFillStatus()).isEqualTo(AiFillStatus.STOPPED);
         assertThat(drafting).extracting(ImportPreviewRow::getAiFillStatus).containsOnlyNulls();
+    }
+
+    static Stream<Consumer<ImportPreview>> stuckProgressStates() {
+        return Stream.of(p -> {}, p -> p.aiFillRowDone(NOW.minusSeconds(3601)));
     }
 
     @Test

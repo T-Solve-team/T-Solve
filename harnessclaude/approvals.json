@@ -1,7 +1,7 @@
 {
   "fe-foundation": {
-    "specHash": "0618cef4f917ee61c39e14e5e1a53a4fc54592ee56612ac3f28c9dac6f7325a0",
-    "approvedAt": "2026-12-19T04:28:33.489Z",
+    "specHash": "9a88d4ae5e26898e6d710eecc00903619a27c36c92ca5a987f265d230b95e964",
+    "approvedAt": "2026-12-24T00:40:01.879Z",
     "by": "user",
     "acs": {
       "AC-001.1": "THE web app SHALL know exactly five roles — , , ,",
@@ -61,9 +61,9 @@
       "AC-010.4": "IF a guideline uses a role value, a  key or a MSG code, THEN THE value SHALL exist in",
       "AC-011.1": "THE web app SHALL send every API request to its own origin as a relative  path, so that",
       "AC-011.2": "THE web app SHALL send no Workspace id, site name or Google domain in any API path, query, header or",
-      "AC-011.3": "IF any API response has the code MSG119, THEN THE web app SHALL show a full page with MSG119 in",
-      "AC-011.4": "IF any API response has the code MSG120, THEN THE web app SHALL show a full page with MSG120 in",
-      "AC-011.5": "WHEN MSG119 or MSG120 arrives while a user is signed in, THE web app SHALL drop every cached query",
+      "AC-011.3": "IF any API response has the code MSG151 (platform AC-002.4 to AC-002.7) or MSG119, THEN THE web app SHALL show a full page with MSG119 in",
+      "AC-011.4": "IF any API response has the code MSG150 (platform AC-002.4 to AC-002.7) or MSG120, THEN THE web app SHALL show a full page with MSG120 in",
+      "AC-011.5": "WHEN one of those codes arrives while a user is signed in, THE web app SHALL drop every cached query",
       "AC-011.6": "WHERE mock mode is on, THE dev user switcher SHALL offer \"Unknown site\" and \"Suspended Workspace\",",
       "AC-012.1": "WHEN a signed-out user starts sign-in, THE web app SHALL navigate the whole page to",
       "AC-012.2": "IF  is not a same-site path, THEN THE web app SHALL leave it out of the sign-in request",
@@ -446,8 +446,8 @@
     }
   },
   "identity": {
-    "specHash": "020a9030a67912b5c14ec7f5449722fc2eb0b8bf055bf6fbc52cd423b2f4abf3",
-    "approvedAt": "2026-12-23T16:38:53.713Z",
+    "specHash": "3047fe6fc7b0bebf073e55855f87022e6dd20976e1cdfb9f8cc7fa45f1776054",
+    "approvedAt": "2026-12-24T00:24:52.948Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a browser opens  on a Workspace site whose Workspace passes AC-001.48, THE backend SHALL save an authorization request for the Workspace that the platform resolved from the host (AC-001.53) and answer 302 to the authorization endpoint of the Keycloak realm  ( + ;  in production), without a signed-in user.",
@@ -509,6 +509,7 @@
       "AC-001.80": "THE Keycloak realm  SHALL also have the confidential client , with the standard flow only, PKCE , the exact redirect URI , the  claim and  in the token, and the second factor of AC-001.66 for every user (platform WP-11; platform Task 33; AC-001.66 is unchanged).",
       "AC-001.81": "THE backend SHALL publish the gauge  with the label  (the site name) for every Workspace of the catalog, equal to the number of that Workspace's Accounts whose last sign-in time is within the last 24 hours, refreshed once at start-up and then every  minutes (default 15), and SHALL put no email, Account id or other UUID in any label (platform WP-11; platform AC-016.7).",
       "AC-001.82": "IF reading one Workspace's count for AC-001.81 fails, THEN THE backend SHALL leave out only that Workspace's gauge and log the site name and the gauge name, with no email or Account id (platform WP-11).",
+      "AC-001.83": "WHEN another module asks  for an Account, THE backend SHALL answer, in the Workspace bound by , the ticket tracker account id that Account is linked to, whatever the Account's status, and nothing when the Account id is null, unknown or not linked.",
       "AC-002.1": "WHEN a signed-in user sends  with a valid CSRF token, on a Workspace site or on , THE backend SHALL end the Redis session, expire the cookie  (, with  and  and no ) and answer 200 with , the Keycloak end-session URL of the realm that signed the person in (, or  on ) carrying the kept  and  set to  on the same site (K10, Q7).",
       "AC-002.2": "WHEN a session has been ended by logout, THE backend SHALL answer every later request that carries its cookie with 401 and  .",
       "AC-002.3": "WHEN a Workspace session ends, THE backend SHALL publish exactly one  event with the Account id, the Workspace id, the session id and the reason, after the session is gone. The reason SHALL be  (AC-002.1),  (AC-001.23) or  (AC-001.27). The reason is also  when the Account no longer exists. The reason is also  when a new sign-in in the same browser ends a session that is still inside the limits of AC-001.23 (AC-001.18).",
@@ -2293,7 +2294,7 @@
   },
   "project-integration": {
     "specHash": "fe0a58221e1db0eb95a0e3f6a75166b16db8dafa27a9affc935f34e673e02384",
-    "approvedAt": "2026-12-07T19:18:56.565Z",
+    "approvedAt": "2026-12-24T01:37:15.577Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a Project Manager of the Project or an Admin requests , THE backend SHALL answer 200 with the Project id, Jira project key, Jira project name, Department name (or null), the full names of its Project Managers, the status ( or ) and its state (STORY-015).",
@@ -2382,7 +2383,7 @@
   },
   "knowledge-gap": {
     "specHash": "542ef3fa8c3641c2a9d3fa576387fabc05dc6e717c4c12ce96ac2a50eb169dbf",
-    "approvedAt": "2026-12-24T00:00:30.357Z",
+    "approvedAt": "2026-12-24T01:57:04.361Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a  is published and its transaction commits, THE backend SHALL store",

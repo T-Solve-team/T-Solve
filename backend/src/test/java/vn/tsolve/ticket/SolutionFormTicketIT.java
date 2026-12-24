@@ -125,7 +125,7 @@ class SolutionFormTicketIT {
             assertThat(item.source()).isEqualTo("SOLUTION_FORM");
             assertThat(item.authorName()).isEqualTo("Ngo Bao");
             assertThat(item.enteredQueueAt()).isNotNull();
-            assertThat(item.reviewDueDate().toLocalDate()).isEqualTo(today.plusDays(REVIEW_RANGE));
+            assertThat(item.reviewDueDate().toLocalDate()).isEqualTo(workingDaysAfter(today, REVIEW_RANGE));
         });
         assertThat(db.queryForObject("SELECT writer_id FROM ticket WHERE source_ticket_id = ?", UUID.class, issue))
                 .isEqualTo(WRITER);
@@ -328,7 +328,8 @@ class SolutionFormTicketIT {
         assertThat(row.get("scope")).isEqualTo("All laptops");
         assertThat(row.get("title")).isEqualTo("VPN drops after sleep");
         assertThat(row.get("change_request_comment")).isNull();
-        assertThat(((java.sql.Date) row.get("review_due_date")).toLocalDate()).isEqualTo(today.plusDays(REVIEW_RANGE));
+        assertThat(((java.sql.Date) row.get("review_due_date")).toLocalDate())
+                .isEqualTo(workingDaysAfter(today, REVIEW_RANGE));
         assertThat(((java.sql.Timestamp) row.get("review_queue_entered_at")).toInstant())
                 .isAfter(java.time.Instant.parse("2026-01-02T00:00:00Z"));
         assertThat(scope.runIn(TwoTenantDatabases.ACME, () -> drafts.find(WRITER, PROJECT, issue)))
@@ -354,5 +355,17 @@ class SolutionFormTicketIT {
                 "Ngo Bao",
                 new SolutionSections("Drops hourly", "Old client", "Update to 5.2", "", "Windows laptops"),
                 SolutionScope.DEPARTMENT);
+    }
+
+    /** Monday to Friday, the hours of a Workspace that set none (ticket-review D-R8). */
+    private static LocalDate workingDaysAfter(LocalDate from, int days) {
+        LocalDate date = from;
+        for (int left = days; left > 0; ) {
+            date = date.plusDays(1);
+            if (date.getDayOfWeek().getValue() <= 5) {
+                left--;
+            }
+        }
+        return date;
     }
 }
