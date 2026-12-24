@@ -10,6 +10,7 @@ owner: BA
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-25 | STORY-004, STORY-016 | AC-004.30 and Interface Contracts: `WorkspaceSummary` carries the Workspace's creation time; Metrics table: new gauge `tsolve_jira_connected{workspace}`, published for identity AC-013.26 | KAN-614 (Platform Console setup stage and "Jira not connected"). Hiếu, 25/12 |
 | 2026-12-25 | STORY-010 | AC-010.2, AC-010.3, AC-010.5, AC-010.6 and Interface Contracts follow the deploy as it is built: an SSH key that runs only the deploy script, images built on the server, migrations at backend start, no seed step, staging on `tsolve.io.vn`. No criterion added or removed | The deploy differs since KAN-14 (user decision 13/11) and the spec was left unchanged then. The demo seed stays a step by hand, so that a deploy never touches demo data during a test. User decision 25/12 (KAN-263) |
 | 2026-12-24 | STORY-010 | New AC-010.13 and AC-010.14: CD also applies changed monitoring files (Prometheus, Loki, Alloy, Grafana), and turns the run red, with the app still deployed, when monitoring does not start | Operator dashboard review of 24/12: the alert "AI not answering" (AC-016.16) was merged but never reached staging, because CD skips the monitoring stack and does not say so. User decision 24/12 (KAN-263) |
 | 2026-12-24 | STORY-015 | AC-015.9: the pages follow the Solutions screen, which replaced Ticket List and Search. New AC-015.13 and AC-015.14: the main flow and the Chatbot answer, end to end | Roadmap review of 24/12: the suite had not run since the screens were merged, and nothing tested the product's main loop on a real database. User decision 24/12 |
@@ -222,7 +223,7 @@ owner: BA
   - AC-004.27: THE catalog service SHALL read and write only catalog tables and SHALL never bind a Workspace itself (GBR-37).
   - AC-004.28: THE catalog service SHALL offer no REST endpoint to create, suspend, reactivate or delete a Workspace or to change its site name. The only such endpoint is the Platform Console's, in `platform-console`, on `admin.` for an allow-listed Platform Operator, and it calls the `WorkspaceProvisioning` service of STORY-013; no endpoint deletes a Workspace or changes its site name (GBR-38; decision Q5, 4/11).
   - AC-004.29: THE `WorkspaceCatalog` SHALL list the Workspaces that are Active at the moment of the call, without connection data (AC-004.18), and SHALL bind no Workspace; it SHALL return an empty list when none is Active (used by `worker`, AC-003.1 there).
-  - AC-004.30: THE `WorkspaceCatalog` SHALL count the Workspaces by status and list every Workspace, Active and Suspended, ordered by company name ignoring case, without connection data (AC-004.18) and without binding a Workspace (used by `platform-console`, brief 86 and 87).
+  - AC-004.30: THE `WorkspaceCatalog` SHALL count the Workspaces by status and list every Workspace, Active and Suspended, ordered by company name ignoring case, without connection data (AC-004.18) and without binding a Workspace, and every `WorkspaceSummary` it returns SHALL carry `createdAt`, the time the Workspace was created (used by `platform-console`, brief 86 and 87).
   - AC-004.31: THE `WorkspaceCatalog` SHALL list the ids of all Workspaces, Active and Suspended, in order of creation, without connection data (AC-004.18) and without binding a Workspace (used by `identity`, AC-005.18 there).
 
 ### STORY-005: Verify the Forge Invocation Token (KAN-105)
@@ -579,7 +580,8 @@ public interface WorkspaceCatalog {                             // STORY-004
 }
 record WorkspaceSummary(UUID id, String siteName, String companyName, WorkspaceStatus status, String googleDomain,
                         Optional<String> keycloakOrganizationId,
-                        Optional<String> jiraSiteUrl, Optional<String> jiraCloudId, int version) {}   // AC-001.34, AC-001.35, AC-004.17
+                        Optional<String> jiraSiteUrl, Optional<String> jiraCloudId, int version,
+                        Instant createdAt) {}   // AC-001.34, AC-001.35, AC-004.17, AC-004.30
 enum WorkspaceStatus { ACTIVE, SUSPENDED }
 record WorkspaceSuspended(UUID workspaceId) {}                  // published after commit (AC-013.7)
 record WorkspaceReactivated(UUID workspaceId) {}
@@ -656,6 +658,7 @@ restores one Suspended Workspace (STORY-017; runbook `docs/runbooks/restore-work
 | `tsolve_ai_calls_total{workspace}` | counter | `ai` |
 | `tsolve_active_users_24h{workspace}` | gauge | `identity` |
 | `tsolve_jira_sync_last_run_timestamp_seconds{workspace, sync}`, `tsolve_jira_sync_last_success_timestamp_seconds{workspace, sync}`, `tsolve_jira_sync_last_run_failed{workspace, sync}` (0 or 1) | gauge | `identity` (`sync` = `users`), `project-integration` (`sync` = `projects`) |
+| `tsolve_jira_connected{workspace}` (0 or 1; no series when the Workspace cannot be read) | gauge | `identity` (AC-013.26); the collector of this module registers it |
 
 The Console's REST endpoints read these with instant queries; Grafana's "Tenant load" dashboard over time (AC-016.9).
 

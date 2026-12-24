@@ -1662,3 +1662,21 @@ compliance · Skipped: user types, authorization, integration, business logic (n
 | 166 | STORY-013 | Timing / Scale | A long Jira sync that creates Accounts probably holds one of the five Registry connections until its transaction ends (not measured) | Medium | At most one Registry connection per running sync; other Registry reads still answer. Measure in slice A, and report before changing the design | 14b A9 |
 | 167 | STORY-013 | Environment | The old `worker` container adds an Account without a claim during the deploy | Medium | The next start of the web process claims it | 14b B2 |
 | 168 | STORY-005 | Input extremes | A null or blank email reaches the adapter | High | `IllegalArgumentException`; the catalog is not called | 14b A4 |
+
+## Console signals — KAN-614 (2026-12-25)
+
+- **AC-013.26, AC-013.27:** `JiraConnectionReader.isConnected(UUID workspaceId)` (`identity/service`, impl in
+  `service/impl`) binds the Workspace with `TenantScope.runIn`: true when `JiraDirectoryCredentials.current()` is
+  present or `JiraSyncRunRepository.findLatestFinishedAt(SUCCEEDED)` is. It throws on a failed read, so the platform
+  collector leaves the series out. It never logs or returns the token. Alternative rejected: storing the first token
+  time (new column in `workspace`).
+- **AC-001.85, AC-001.86:** `WorkspaceAccountReader.signInActivity(UUID workspaceId, Instant since)` returns
+  `SignInActivity(Optional<Instant> lastSignInAt, long signedInSince)` from one aggregate query on `app_user`, every
+  status. No new table.
+
+| # | Story | Dimension | Scenario | Severity | Expected behavior | Test task |
+|---|-------|-----------|----------|----------|-------------------|-----------|
+| K614-1 | 013 | Security | Token or cause text reaches a log | Critical | Site name and exception type only | 67 |
+| K614-2 | 013 | Dependency | Redis or one database down | High | Only that Workspace's series is missing | 67, platform 38 |
+| K614-3 | 001 | Authorization | Activity of another Workspace is read | Critical | Only the bound Workspace's Accounts counted | 68 |
+| K614-4 | 001 | Empty | No Account has signed in | Low | No last sign-in, count 0 | 68 |
