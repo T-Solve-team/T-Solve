@@ -6,7 +6,6 @@ import { server } from '@/mocks/server';
 import { MOCK_USERS } from '@/mocks/session';
 import { problem } from '@/shared/api/mocks';
 import type { Role } from '@/shared/auth';
-import { todayIn } from '@/shared/lib';
 import { msg } from '@/shared/messages';
 import { paths } from '@/shared/routing';
 import { renderApp, renderWithProviders } from '@/test/render';
@@ -112,6 +111,9 @@ describe('KnowledgeDashboardPage', () => {
   });
 
   it("AC-005.2 ignores dates left in the URL for a preset, which ends today in the Workspace's own time zone (BUG-575)", async () => {
+    // 24/12 in Vietnam, still 23/12 in Pago Pago (UTC-11).
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-24T03:00:00Z') });
+    onTestFinished(() => void vi.useRealTimers());
     server.use(
       http.get('*/api/v1/me', () =>
         HttpResponse.json({ ...MOCK_USERS.admin, timeZone: 'Pacific/Pago_Pago' }),
@@ -121,10 +123,8 @@ describe('KnowledgeDashboardPage', () => {
     renderPage('?period=7d&from=2026-01-01&to=2026-01-07');
     await ready();
     expect(screen.getByText('Last 7 days')).toBeInTheDocument();
-    // UTC-11: 18 hours behind Vietnam, so a Vietnam date would be a future day there most of the time.
-    const expected = presetRange('7d', todayIn('Pacific/Pago_Pago'));
-    expect(requests[0]?.searchParams.get('from')).toBe(expected.from);
-    expect(requests[0]?.searchParams.get('to')).toBe(expected.to);
+    expect(requests[0]?.searchParams.get('from')).toBe('2026-12-17');
+    expect(requests[0]?.searchParams.get('to')).toBe('2026-12-23');
   });
 
   it('AC-005.3 sends a custom request only while both dates are entered', async () => {
@@ -203,7 +203,8 @@ describe('KnowledgeDashboardPage', () => {
 
   it('AC-005.4 AC-005.9 fixes the Project Manager Department, offers its Projects and links rated tickets', async () => {
     const requests = recordRequests();
-    renderPage('', 'PROJECT_MANAGER');
+    // Another Department in the URL does not widen the scope.
+    renderPage(`?departmentId=${HR}`, 'PROJECT_MANAGER');
     await ready();
     expect(screen.getByRole('combobox', { name: 'Department' })).toBeDisabled();
     expect(screen.getByText('IT')).toBeInTheDocument();
