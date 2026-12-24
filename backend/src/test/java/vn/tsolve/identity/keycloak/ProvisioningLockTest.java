@@ -2,6 +2,7 @@ package vn.tsolve.identity.keycloak;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -20,6 +21,8 @@ import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import vn.tsolve.common.tenant.NoTenantException;
 
@@ -97,8 +100,9 @@ class ProvisioningLockTest {
     }
 
     @Test
-    @DisplayName("AC-001.59 S3 edge 2 an exception of the action propagates unchanged and the connection is released")
-    void actionFailurePropagatesAndReleasesConnection_AC_001_59_edge2() throws SQLException {
+    @DisplayName(
+            "AC-001.59 S3 edge 2 / edge 3 an exception of the action propagates unchanged, rolls back, and closes the connection")
+    void actionFailurePropagatesRollsBackAndReleasesConnection_AC_001_59_edge2_edge3() throws SQLException {
         IllegalStateException failure = new IllegalStateException("the Keycloak write failed");
 
         assertThatThrownBy(() -> lock.runLocked(() -> {
@@ -106,6 +110,7 @@ class ProvisioningLockTest {
                 }))
                 .isSameAs(failure);
 
+        verify(connection).rollback();
         verify(connection).close();
     }
 
@@ -127,15 +132,35 @@ class ProvisioningLockTest {
         verify(connection).commit();
     }
 
-    @Test
-    @DisplayName("AC-001.59 S3 edge 3 a failing action rolls the transaction back, which releases the lock")
-    void failingActionRollsBack_AC_001_59_edge3() throws SQLException {
-        assertThatThrownBy(() -> lock.runLocked(() -> {
-                    throw new IllegalStateException("the Keycloak write failed");
-                }))
-                .isInstanceOf(IllegalStateException.class);
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void throwsIllegalStateWhenLockAcquisitionFailsBeforeOrAfterConnection(boolean failOnGetConnection)
+            throws SQLException {
+        DataSource failingSource = mock(DataSource.class);
+        if (failOnGetConnection) {
+            when(failingSource.getConnection()).thenThrow(new SQLException("pool down", "08001"));
+        } else {
+            Connection acquired = mock(Connection.class);
+            when(failingSource.getConnection()).thenReturn(acquired);
+            doThrow(new SQLException("lock timeout", "55P03")).when(acquired).setAutoCommit(false);
+            doThrow(new SQLException("abort failed")).when(acquired).abort(any());
+            doThrow(new SQLException("close failed")).when(acquired).close();
+        }
 
-        verify(connection).rollback();
+        assertThatThrownBy(() -> new ProvisioningLock(failingSource).runLocked(() -> "never"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining(failOnGetConnection ? "08001" : "55P03");
+    }
+
+    @Test
+    void swallowsAbortAndCloseFailuresDuringRelease() throws SQLException {
+        doThrow(new SQLException("commit failed", "08006")).when(connection).commit();
+        doThrow(new SQLException("abort failed")).when(connection).abort(any());
+        doThrow(new SQLException("close failed")).when(connection).close();
+
+        assertThat(lock.runLocked(() -> "ok")).isEqualTo("ok");
+        verify(connection).abort(any());
+        verify(connection).close();
     }
 
     @Test

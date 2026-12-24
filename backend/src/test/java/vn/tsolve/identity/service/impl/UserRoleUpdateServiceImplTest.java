@@ -3,7 +3,9 @@ package vn.tsolve.identity.service.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -22,6 +24,9 @@ import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpStatus;
 import vn.tsolve.common.audit.AuditAction;
@@ -55,6 +60,7 @@ class UserRoleUpdateServiceImplTest {
     private final UUID target = UUID.randomUUID();
     private final UUID departmentId = UUID.randomUUID();
     private final UUID spaceId = UUID.randomUUID();
+    private final UUID secondSpaceId = UUID.randomUUID();
     private final UUID recipientId = UUID.randomUUID();
     private final TSolveUser caller =
             new TSolveUser(UUID.randomUUID(), "admin@example.test", "Admin", Set.of(Role.ADMIN));
@@ -91,8 +97,24 @@ class UserRoleUpdateServiceImplTest {
                         false)));
     }
 
+    private void jiraAccount() {
+        when(read.account(target))
+                .thenReturn(Optional.of(new UserAccountResponse(
+                        target,
+                        "Target",
+                        "target@example.test",
+                        List.of(Role.EMPLOYEE),
+                        new DepartmentRefResponse(departmentId, "Support"),
+                        AccountStatus.ACTIVE,
+                        null,
+                        AccountSource.JIRA,
+                        null,
+                        false,
+                        false)));
+    }
+
     private JsonNode json(String value) throws Exception {
-        return mapper.readTree(value);
+        return value == null ? null : mapper.readTree(value);
     }
 
     private void failure(String body, String code, String field, Map<String, Object> params) throws Exception {
@@ -119,7 +141,7 @@ class UserRoleUpdateServiceImplTest {
                         assertThat(coded).isInstanceOf(NotFoundException.class);
                     }
                 });
-        verify(write, never()).replaceAssignments(any(), any(), any(), any(), eq(true));
+        verify(write, never()).replaceAssignments(any(), any(), any(), any(), anyBoolean());
         verify(write, never()).transferSpace(any(), any());
         verifyNoInteractions(audit, detail);
     }
@@ -148,8 +170,8 @@ class UserRoleUpdateServiceImplTest {
                 false);
     }
 
-    private UserHandoverOptionsResponse.SpaceOption spaceOption(List<UserAccountResponse> recipients) {
-        return new UserHandoverOptionsResponse.SpaceOption(new SpaceRefResponse(spaceId, "Support space"), recipients);
+    private UserHandoverOptionsResponse.SpaceOption spaceOption(UUID id, List<UserAccountResponse> recipients) {
+        return new UserHandoverOptionsResponse.SpaceOption(new SpaceRefResponse(id, "Support space"), recipients);
     }
 
     @Test
@@ -158,42 +180,167 @@ class UserRoleUpdateServiceImplTest {
         failure("[]", "MSG04", null, Map.of());
     }
 
-    @Test
-    void rejectsNonObject_AC_007_12() throws Exception {
-        failure("[]", "MSG06", null, Map.of());
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(
+            strings = {
+                "[]",
+                "{\"roles\":[],\"departmentId\":null,\"spaceIds\":[],\"projectHandovers\":[{\"projectId\":3,\"recipientId\":\"x\"}]}",
+                "{\"roles\":[],\"departmentId\":null,\"spaceIds\":[],\"spaceHandovers\":null}"
+            })
+    void rejectsMalformedBodyOrHandoverShape_AC_007_12(String body) throws Exception {
+        failure(body, "MSG06", null, Map.of());
     }
 
-    @Test
-    void rejectsRolesBeforeDepartment_AC_007_13() throws Exception {
-        failure("{\"roles\":[\"INVALID\"]}", "MSG01", "roles", Map.of("field_name", "Roles"));
-    }
-
-    @Test
-    void rejectsMissingDepartmentBeforeSpaces_AC_007_13() throws Exception {
-        failure("{\"roles\":[]}", "MSG01", "departmentId", Map.of("field_name", "Department"));
-    }
-
-    @Test
-    void rejectsGrantingDerivedRole_AC_007_13() throws Exception {
-        failure(
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "{}",
+                "{\"roles\":\"ADMIN\"}",
+                "{\"roles\":[\"INVALID\"]}",
+                "{\"roles\":[123]}",
                 "{\"roles\":[\"PROJECT_MANAGER\"],\"departmentId\":null}",
-                "MSG01",
-                "roles",
-                Map.of("field_name", "Roles"));
+                "{\"roles\":[\"TICKET_RESOLVER\"],\"departmentId\":null,\"spaceIds\":[]}"
+            })
+    void rejectsInvalidRolesBeforeDepartment_AC_007_13(String body) throws Exception {
+        failure(body, "MSG01", "roles", Map.of("field_name", "Roles"));
     }
 
-    @Test
-    void rejectsMissingSpaces_AC_007_14() throws Exception {
-        failure("{\"roles\":[],\"departmentId\":null}", "MSG01", "spaceIds", Map.of("field_name", "Spaces"));
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "{\"roles\":[]}",
+                "{\"roles\":[],\"departmentId\":\"not-a-uuid\",\"spaceIds\":[]}",
+                "{\"roles\":[],\"departmentId\":42,\"spaceIds\":[]}",
+                "unknownDepartment"
+            })
+    void rejectsInvalidDepartmentBeforeSpaces_AC_007_13(String scenario) throws Exception {
+        String payload = scenario;
+        if ("unknownDepartment".equals(scenario)) {
+            ObjectNode node = body();
+            node.put("departmentId", departmentId.toString());
+            when(write.activeDepartment(departmentId)).thenReturn(Optional.empty());
+            payload = node.toString();
+        }
+        failure(payload, "MSG01", "departmentId", Map.of("field_name", "Department"));
     }
 
-    @Test
-    void rejectsKnowledgeManagerWithoutSpaces_AC_007_14() throws Exception {
-        failure(
-                "{\"roles\":[\"KNOWLEDGE_MANAGER\"],\"departmentId\":null,\"spaceIds\":[]}",
-                "MSG01",
-                "spaceIds",
-                Map.of("field_name", "Spaces"));
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "missingSpaces",
+                "kmWithoutSpaces",
+                "nonTextualSpace",
+                "unknownSpace",
+                "duplicateSpace",
+                "spaceWithoutKm",
+                "newHiddenSpace"
+            })
+    void rejectsInvalidSpaces_AC_007_14(String scenario) throws Exception {
+        String payload;
+        switch (scenario) {
+            case "missingSpaces" -> payload = "{\"roles\":[],\"departmentId\":null}";
+            case "kmWithoutSpaces" ->
+                payload = "{\"roles\":[\"KNOWLEDGE_MANAGER\"],\"departmentId\":null,\"spaceIds\":[]}";
+            case "nonTextualSpace" ->
+                payload = "{\"roles\":[\"KNOWLEDGE_MANAGER\"],\"departmentId\":null,\"spaceIds\":[123]}";
+            case "unknownSpace" -> {
+                ObjectNode node = body(Role.KNOWLEDGE_MANAGER);
+                node.withArray("spaceIds").add(spaceId.toString());
+                payload = node.toString();
+            }
+            case "duplicateSpace" -> {
+                when(write.spaces())
+                        .thenReturn(
+                                List.of(new UserRoleUpdateRepository.Space(spaceId, "Support space", true, List.of())));
+                ObjectNode node = body(Role.KNOWLEDGE_MANAGER);
+                node.withArray("spaceIds").add(spaceId.toString()).add(spaceId.toString());
+                payload = node.toString();
+            }
+            case "spaceWithoutKm" -> {
+                when(write.spaces())
+                        .thenReturn(
+                                List.of(new UserRoleUpdateRepository.Space(spaceId, "Support space", true, List.of())));
+                ObjectNode node = body();
+                node.withArray("spaceIds").add(spaceId.toString());
+                payload = node.toString();
+            }
+            case "newHiddenSpace" -> {
+                when(write.spaces())
+                        .thenReturn(List.of(
+                                new UserRoleUpdateRepository.Space(spaceId, "Support space", false, List.of())));
+                ObjectNode node = body(Role.KNOWLEDGE_MANAGER);
+                node.withArray("spaceIds").add(spaceId.toString());
+                payload = node.toString();
+            }
+            default -> throw new AssertionError(scenario);
+        }
+        failure(payload, "MSG01", "spaceIds", Map.of("field_name", "Spaces"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "unrelatedProject",
+                "missingSpaceChoice",
+                "duplicateSpaceExtraCount",
+                "duplicateSpaceSameCount",
+                "ineligibleRecipient",
+                "nonUuidRecipient"
+            })
+    void rejectsInvalidHandoverChoices_AC_007_17(String scenario) throws Exception {
+        String payload;
+        switch (scenario) {
+            case "unrelatedProject" ->
+                payload =
+                        "{\"roles\":[],\"departmentId\":null,\"spaceIds\":[],\"projectHandovers\":[{\"projectId\":\"x\",\"recipientId\":\"y\"}]}";
+            case "missingSpaceChoice" -> {
+                when(read.spaceHandoverOptions(target))
+                        .thenReturn(List.of(spaceOption(spaceId, List.of(recipient(Role.KNOWLEDGE_MANAGER)))));
+                payload = body().toString();
+            }
+            case "duplicateSpaceExtraCount" -> {
+                when(read.spaceHandoverOptions(target))
+                        .thenReturn(List.of(spaceOption(spaceId, List.of(recipient(Role.KNOWLEDGE_MANAGER)))));
+                ObjectNode node = body();
+                var choices = node.putArray("spaceHandovers");
+                choices.addObject().put("spaceId", spaceId.toString()).put("recipientId", recipientId.toString());
+                choices.add(choices.get(0).deepCopy());
+                payload = node.toString();
+            }
+            case "duplicateSpaceSameCount" -> {
+                var recipients = List.of(recipient(Role.KNOWLEDGE_MANAGER));
+                when(read.spaceHandoverOptions(target))
+                        .thenReturn(List.of(spaceOption(spaceId, recipients), spaceOption(secondSpaceId, recipients)));
+                ObjectNode node = body();
+                var choices = node.putArray("spaceHandovers");
+                choices.addObject().put("spaceId", spaceId.toString()).put("recipientId", recipientId.toString());
+                choices.add(choices.get(0).deepCopy());
+                payload = node.toString();
+            }
+            case "ineligibleRecipient" -> {
+                when(read.spaceHandoverOptions(target))
+                        .thenReturn(List.of(spaceOption(spaceId, List.of(recipient(Role.KNOWLEDGE_MANAGER)))));
+                ObjectNode node = body();
+                node.putArray("spaceHandovers")
+                        .addObject()
+                        .put("spaceId", spaceId.toString())
+                        .put("recipientId", target.toString());
+                payload = node.toString();
+            }
+            case "nonUuidRecipient" -> {
+                when(read.spaceHandoverOptions(target))
+                        .thenReturn(List.of(spaceOption(spaceId, List.of(recipient(Role.KNOWLEDGE_MANAGER)))));
+                ObjectNode node = body();
+                node.putArray("spaceHandovers")
+                        .addObject()
+                        .put("spaceId", spaceId.toString())
+                        .put("recipientId", "not-a-uuid");
+                payload = node.toString();
+            }
+            default -> throw new AssertionError(scenario);
+        }
+        failure(payload, "MSG01", null, Map.of("field_name", "Hand Over Responsibilities"));
     }
 
     @Test
@@ -210,24 +357,6 @@ class UserRoleUpdateServiceImplTest {
     }
 
     @Test
-    void rejectsBadHandoverShape_AC_007_12() throws Exception {
-        failure(
-                "{\"roles\":[],\"departmentId\":null,\"spaceIds\":[],\"projectHandovers\":[{\"projectId\":3,\"recipientId\":\"x\"}]}",
-                "MSG06",
-                null,
-                Map.of());
-    }
-
-    @Test
-    void rejectsUnrelatedHandover_AC_007_17() throws Exception {
-        failure(
-                "{\"roles\":[],\"departmentId\":null,\"spaceIds\":[],\"projectHandovers\":[{\"projectId\":\"x\",\"recipientId\":\"y\"}]}",
-                "MSG01",
-                null,
-                Map.of("field_name", "Hand Over Responsibilities"));
-    }
-
-    @Test
     void refusesUnboundWorkspaceBeforeAnyRead_AC_007_22() throws Exception {
         when(scope.currentWorkspaceId()).thenThrow(new IllegalStateException("unbound"));
         JsonNode body = json("{}");
@@ -236,71 +365,11 @@ class UserRoleUpdateServiceImplTest {
     }
 
     @Test
-    void rejectsMissingRoles_AC_007_13() throws Exception {
-        failure("{}", "MSG01", "roles", Map.of("field_name", "Roles"));
-    }
-
-    @Test
-    void rejectsNonArrayRoles_AC_007_13() throws Exception {
-        failure("{\"roles\":\"ADMIN\"}", "MSG01", "roles", Map.of("field_name", "Roles"));
-    }
-
-    @Test
-    void rejectsMalformedDepartment_AC_007_13() throws Exception {
-        failure(
-                "{\"roles\":[],\"departmentId\":\"not-a-uuid\",\"spaceIds\":[]}",
-                "MSG01",
-                "departmentId",
-                Map.of("field_name", "Department"));
-    }
-
-    @Test
-    void rejectsInactiveOrUnknownDepartment_AC_007_13() throws Exception {
-        ObjectNode body = body();
-        body.put("departmentId", departmentId.toString());
-        when(write.activeDepartment(departmentId)).thenReturn(Optional.empty());
-        failure(body.toString(), "MSG01", "departmentId", Map.of("field_name", "Department"));
-    }
-
-    @Test
-    void rejectsUnknownSpace_AC_007_14() throws Exception {
-        ObjectNode body = body(Role.KNOWLEDGE_MANAGER);
-        body.withArray("spaceIds").add(spaceId.toString());
-        failure(body.toString(), "MSG01", "spaceIds", Map.of("field_name", "Spaces"));
-    }
-
-    @Test
-    void rejectsDuplicateSpace_AC_007_14() throws Exception {
-        when(write.spaces())
-                .thenReturn(List.of(new UserRoleUpdateRepository.Space(spaceId, "Support space", true, List.of())));
-        ObjectNode body = body(Role.KNOWLEDGE_MANAGER);
-        body.withArray("spaceIds").add(spaceId.toString()).add(spaceId.toString());
-        failure(body.toString(), "MSG01", "spaceIds", Map.of("field_name", "Spaces"));
-    }
-
-    @Test
-    void rejectsSpaceWithoutKnowledgeManagerRole_AC_007_14() throws Exception {
-        when(write.spaces())
-                .thenReturn(List.of(new UserRoleUpdateRepository.Space(spaceId, "Support space", true, List.of())));
-        ObjectNode body = body();
-        body.withArray("spaceIds").add(spaceId.toString());
-        failure(body.toString(), "MSG01", "spaceIds", Map.of("field_name", "Spaces"));
-    }
-
-    @Test
-    void rejectsNewHiddenSpace_AC_007_14() throws Exception {
-        when(write.spaces())
-                .thenReturn(List.of(new UserRoleUpdateRepository.Space(spaceId, "Support space", false, List.of())));
-        ObjectNode body = body(Role.KNOWLEDGE_MANAGER);
-        body.withArray("spaceIds").add(spaceId.toString());
-        failure(body.toString(), "MSG01", "spaceIds", Map.of("field_name", "Spaces"));
-    }
-
-    @Test
     void retainsAlreadyManagedHiddenSpace_AC_007_14() {
         when(write.spaces())
-                .thenReturn(
-                        List.of(new UserRoleUpdateRepository.Space(spaceId, "Support space", false, List.of(target))));
+                .thenReturn(List.of(
+                        new UserRoleUpdateRepository.Space(spaceId, "Support space", false, List.of(target)),
+                        new UserRoleUpdateRepository.Space(secondSpaceId, "Other space", true, List.of())));
         ObjectNode body = body(Role.KNOWLEDGE_MANAGER);
         body.withArray("spaceIds").add(spaceId.toString());
         service.update(target, body, caller);
@@ -365,46 +434,9 @@ class UserRoleUpdateServiceImplTest {
     }
 
     @Test
-    void rejectsMalformedSpaceHandoverShape_AC_007_12() throws Exception {
-        ObjectNode body = body();
-        body.putNull("spaceHandovers");
-        failure(body.toString(), "MSG06", null, Map.of());
-    }
-
-    @Test
     void rejectsSpaceWithoutRecipientBeforeChoiceError_AC_007_17() throws Exception {
-        when(read.spaceHandoverOptions(target)).thenReturn(List.of(spaceOption(List.of())));
+        when(read.spaceHandoverOptions(target)).thenReturn(List.of(spaceOption(spaceId, List.of())));
         failure(body().toString(), "MSG118", null, Map.of());
-    }
-
-    @Test
-    void rejectsMissingSpaceChoice_AC_007_17() throws Exception {
-        when(read.spaceHandoverOptions(target))
-                .thenReturn(List.of(spaceOption(List.of(recipient(Role.KNOWLEDGE_MANAGER)))));
-        failure(body().toString(), "MSG01", null, Map.of("field_name", "Hand Over Responsibilities"));
-    }
-
-    @Test
-    void rejectsDuplicateSpaceChoices_AC_007_17() throws Exception {
-        when(read.spaceHandoverOptions(target))
-                .thenReturn(List.of(spaceOption(List.of(recipient(Role.KNOWLEDGE_MANAGER)))));
-        ObjectNode body = body();
-        var choices = body.putArray("spaceHandovers");
-        choices.addObject().put("spaceId", spaceId.toString()).put("recipientId", recipientId.toString());
-        choices.add(choices.get(0).deepCopy());
-        failure(body.toString(), "MSG01", null, Map.of("field_name", "Hand Over Responsibilities"));
-    }
-
-    @Test
-    void rejectsIneligibleSpaceRecipient_AC_007_17() throws Exception {
-        when(read.spaceHandoverOptions(target))
-                .thenReturn(List.of(spaceOption(List.of(recipient(Role.KNOWLEDGE_MANAGER)))));
-        ObjectNode body = body();
-        body.putArray("spaceHandovers")
-                .addObject()
-                .put("spaceId", spaceId.toString())
-                .put("recipientId", target.toString());
-        failure(body.toString(), "MSG01", null, Map.of("field_name", "Hand Over Responsibilities"));
     }
 
     @Test
@@ -412,7 +444,7 @@ class UserRoleUpdateServiceImplTest {
         when(write.spaces())
                 .thenReturn(
                         List.of(new UserRoleUpdateRepository.Space(spaceId, "Support space", true, List.of(target))));
-        when(read.spaceHandoverOptions(target)).thenReturn(List.of(spaceOption(List.of())));
+        when(read.spaceHandoverOptions(target)).thenReturn(List.of(spaceOption(spaceId, List.of())));
         ObjectNode body = body(Role.KNOWLEDGE_MANAGER);
         body.withArray("spaceIds").add(spaceId.toString());
         service.update(target, body, caller);
@@ -420,7 +452,7 @@ class UserRoleUpdateServiceImplTest {
     }
 
     @Test
-    void storesNonPmDepartmentAsSentAndDeduplicatesRoles_AC_007_10() throws Exception {
+    void storesNonPmDepartmentAsSentAndDeduplicatesRoles_AC_007_10() {
         when(write.activeDepartment(departmentId)).thenReturn(Optional.of(12L));
         ObjectNode body = body(Role.EMPLOYEE, Role.ADMIN, Role.ADMIN);
         body.put("departmentId", departmentId.toString());
@@ -430,10 +462,35 @@ class UserRoleUpdateServiceImplTest {
         assertThat(roles.getValue()).containsExactlyInAnyOrder(Role.EMPLOYEE, Role.ADMIN);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void preservesJiraAccountDepartmentWhenUnchangedOrOmitted_AC_007_13(boolean sendSameDepartment) {
+        jiraAccount();
+        ObjectNode node = mapper.createObjectNode();
+        node.putArray("roles");
+        if (sendSameDepartment) {
+            node.put("departmentId", departmentId.toString());
+        }
+        node.putArray("spaceIds");
+
+        service.update(target, node, caller);
+
+        verify(write, never()).activeDepartment(any());
+        verify(write).replaceAssignments(eq(target), any(), eq(null), eq(List.of()), eq(false));
+    }
+
+    @Test
+    void rejectsChangingDepartmentOfJiraAccount_AC_007_13() throws Exception {
+        jiraAccount();
+        ObjectNode node = body();
+        node.put("departmentId", UUID.randomUUID().toString());
+        failure(node.toString(), "MSG01", "departmentId", Map.of("field_name", "Department"));
+    }
+
     @Test
     void rechecksRecipientsOnlyAfterLockingThem_AC_007_17() {
         when(read.spaceHandoverOptions(target))
-                .thenReturn(List.of(spaceOption(List.of(recipient(Role.KNOWLEDGE_MANAGER)))));
+                .thenReturn(List.of(spaceOption(spaceId, List.of(recipient(Role.KNOWLEDGE_MANAGER)))));
         ObjectNode request = body();
         request.putArray("spaceHandovers")
                 .addObject()
@@ -450,7 +507,7 @@ class UserRoleUpdateServiceImplTest {
     void recordsOneAuditWithBeforeAfterAndHandoverHistory_AC_007_21() {
         account(List.of(Role.EMPLOYEE, Role.PROJECT_MANAGER, Role.KNOWLEDGE_MANAGER, Role.TICKET_RESOLVER));
         when(read.spaceHandoverOptions(target))
-                .thenReturn(List.of(spaceOption(List.of(recipient(Role.KNOWLEDGE_MANAGER)))));
+                .thenReturn(List.of(spaceOption(spaceId, List.of(recipient(Role.KNOWLEDGE_MANAGER)))));
         ObjectNode body = body(Role.PROJECT_MANAGER, Role.TICKET_RESOLVER);
         body.putArray("spaceHandovers")
                 .addObject()
@@ -510,8 +567,8 @@ class UserRoleUpdateServiceImplTest {
 
     @Test
     void removingCoManagedSpaceNeedsNoHandover_AC_007_16_AC_007_19() {
-        when(read.spaceHandoverOptions(target)).thenReturn(List.of(spaceOption(List.of())));
-        org.mockito.Mockito.doReturn(List.of()).when(write).soleManagedSpaces(eq(target), any());
+        when(read.spaceHandoverOptions(target)).thenReturn(List.of(spaceOption(spaceId, List.of())));
+        doReturn(List.of()).when(write).soleManagedSpaces(eq(target), any());
         service.update(target, body(), caller);
         verify(write).soleManagedSpaces(target, List.of(spaceId));
         verify(write).replaceAssignments(eq(target), any(), eq(null), eq(List.of()), eq(true));

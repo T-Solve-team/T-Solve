@@ -2,6 +2,7 @@ package vn.tsolve.identity.signin;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.net.URI;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -11,6 +12,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest;
 import org.springframework.security.oauth2.core.endpoint.PkceParameterNames;
 import org.springframework.security.oauth2.core.oidc.endpoint.OidcParameterNames;
@@ -125,5 +127,38 @@ class KeycloakAuthorizationRequestResolverTest {
                 .doesNotContain("/tickets/42")
                 .doesNotContain("tickets")
                 .doesNotContain("return_to");
+    }
+
+    @Test
+    @DisplayName("AC-001.28 resolves Platform Console requests on tsolve-ops with no Workspace id or IdP hint")
+    void resolvesConsoleRequestWithoutWorkspaceOrIdpHint_AC_001_28() {
+        OAuth2AuthorizationRequest authorization = resolver.resolveConsole("/console/audit");
+
+        assertThat(authorization.getClientId()).isEqualTo(KeycloakClientRegistrations.CONSOLE_REGISTRATION_ID);
+        assertThat(authorization.getRedirectUri()).isEqualTo(SignInTestFixtures.ADMIN_ORIGIN + "/api/v1/auth/callback");
+        assertThat(authorization.getAttributes())
+                .containsEntry(KeycloakAuthorizationRequestResolver.TARGET, "PLATFORM_CONSOLE")
+                .containsEntry(KeycloakAuthorizationRequestResolver.RETURN_TO, "/console/audit")
+                .doesNotContainKey(KeycloakAuthorizationRequestResolver.WORKSPACE_ID);
+        assertThat(AuthorizationUris.params(authorization.getAuthorizationRequestUri()))
+                .doesNotContainKey("kc_idp_hint");
+    }
+
+    @Test
+    void trimsTrailingSlashesFromConfiguredOrigins() {
+        var registrations = new KeycloakClientRegistrations(new SignInProperties(
+                URI.create(SignInTestFixtures.LOGIN_ORIGIN + "/"),
+                URI.create(SignInTestFixtures.ADMIN_ORIGIN + "/"),
+                "ops@example.test",
+                "web-secret",
+                "console-secret"));
+
+        ClientRegistration web = registrations.findByRegistrationId(KeycloakClientRegistrations.REGISTRATION_ID);
+        ClientRegistration console =
+                registrations.findByRegistrationId(KeycloakClientRegistrations.CONSOLE_REGISTRATION_ID);
+
+        assertThat(web.getProviderDetails().getIssuerUri())
+                .isEqualTo(SignInTestFixtures.LOGIN_ORIGIN + "/realms/tsolve");
+        assertThat(console.getRedirectUri()).isEqualTo(SignInTestFixtures.ADMIN_ORIGIN + "/api/v1/auth/callback");
     }
 }
