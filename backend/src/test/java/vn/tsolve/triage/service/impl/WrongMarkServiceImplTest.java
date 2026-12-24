@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -16,15 +17,24 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DuplicateKeyException;
-import vn.tsolve.common.exception.CodedException;
+import org.springframework.http.HttpStatus;
+import vn.tsolve.common.exception.BusinessRuleException;
+import vn.tsolve.common.exception.FieldMessageCodeException;
+import vn.tsolve.common.exception.NotFoundException;
 import vn.tsolve.identity.service.ProjectRoles;
 import vn.tsolve.review.event.SuggestionMarkedWrongEvent;
 import vn.tsolve.triage.dto.WrongMarkRequest;
@@ -67,39 +77,54 @@ class WrongMarkServiceImplTest {
         given(marks.suggestionOf(KEY)).willReturn(Optional.of(new IssueSuggestion(PROJECT, solution, sources)));
     }
 
-    @Test
-    void storesOneMarkPerTicketSourceAndIgnoresWiki_AC_008_1_E16() {
+    @ParameterizedTest
+    @MethodSource("validMarks")
+    void storesMarksPerTicketAndPublishesEvents_AC_008_1_AC_008_2_AC_008_5_E16_BUG_449(String reason, String text) {
         suggestion("Restart the VPN client.", TWO_TICKETS_ONE_WIKI);
         given(projectRoles.isResolver(RESOLVER, PROJECT)).willReturn(true);
 
-        service.mark(RESOLVER.toString(), KEY, new WrongMarkRequest("INCORRECT", null));
+        service.mark(RESOLVER.toString(), KEY, new WrongMarkRequest(reason, text));
 
-        verify(marks).insert(KEY, TICKET_A, RESOLVER, "INCORRECT", null, NOW);
-        verify(marks).insert(KEY, TICKET_B, RESOLVER, "INCORRECT", null, NOW);
-    }
-
-    @Test
-    void publishesOneEventPerTicket_AC_008_2_E16() {
-        suggestion("Restart the VPN client.", TWO_TICKETS_ONE_WIKI);
-        given(projectRoles.isResolver(RESOLVER, PROJECT)).willReturn(true);
-
-        service.mark(RESOLVER.toString(), KEY, new WrongMarkRequest("OTHER", "The client was already restarted."));
-
+        verify(marks).insert(KEY, TICKET_A, RESOLVER, reason, text, NOW);
+        verify(marks).insert(KEY, TICKET_B, RESOLVER, reason, text, NOW);
+        verify(marks, times(2)).insert(any(), any(), any(), any(), any(), any());
         ArgumentCaptor<Object> published = ArgumentCaptor.forClass(Object.class);
-        verify(events, org.mockito.Mockito.times(2)).publishEvent(published.capture());
+        verify(events, times(2)).publishEvent(published.capture());
         assertThat(published.getAllValues())
                 .containsExactly(new SuggestionMarkedWrongEvent(TICKET_A), new SuggestionMarkedWrongEvent(TICKET_B));
-        verify(marks).insert(KEY, TICKET_A, RESOLVER, "OTHER", "The client was already restarted.", NOW);
     }
 
-    @Test
-    void storesATextSentWithAnotherReasonAsGiven_AC_008_1() {
-        suggestion("Restart the VPN client.", TWO_TICKETS_ONE_WIKI);
-        given(projectRoles.isResolver(RESOLVER, PROJECT)).willReturn(true);
+    private static Stream<Arguments> validMarks() {
+        return Stream.of(
+                Arguments.of("INCORRECT", null),
+                Arguments.of("OTHER", "The client was already restarted."),
+                Arguments.of("OUTDATED", "Client v5 has no restart."),
+                Arguments.of("OTHER", "x".repeat(500)),
+                Arguments.of("OTHER", "\uD83D\uDE00".repeat(300)));
+    }
 
-        service.mark(RESOLVER.toString(), KEY, new WrongMarkRequest("OUTDATED", "Client v5 has no restart."));
+    @ParameterizedTest
+    @MethodSource("invalidInputs")
+    void refusesInvalidInputBeforeLookup_AC_008_5_E15_BUG_449(String reason, String text, String code, String field) {
+        assertThatThrownBy(() -> service.mark(RESOLVER.toString(), KEY, new WrongMarkRequest(reason, text)))
+                .isInstanceOfSatisfying(FieldMessageCodeException.class, e -> {
+                    assertThat(e.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(e.getCode()).isEqualTo(code);
+                    assertThat(e.getField()).isEqualTo(field);
+                });
+        verifyNoInteractions(marks, projectRoles, events);
+    }
 
-        verify(marks).insert(KEY, TICKET_A, RESOLVER, "OUTDATED", "Client v5 has no restart.", NOW);
+    private static Stream<Arguments> invalidInputs() {
+        return Stream.of(
+                Arguments.of(null, null, "MSG01", "reason"),
+                Arguments.of("", null, "MSG01", "reason"),
+                Arguments.of("WRONG", null, "MSG01", "reason"),
+                Arguments.of("OTHER", null, "MSG01", "text"),
+                Arguments.of("OTHER", "", "MSG01", "text"),
+                Arguments.of("OTHER", "   ", "MSG01", "text"),
+                Arguments.of("OTHER", "x".repeat(501), "MSG02", "text"),
+                Arguments.of("OTHER", "\uD83D\uDE00".repeat(501), "MSG02", "text"));
     }
 
     @Test
@@ -108,7 +133,9 @@ class WrongMarkServiceImplTest {
         given(projectRoles.isResolver(RESOLVER, PROJECT)).willReturn(true);
         given(marks.markedBy(KEY, RESOLVER)).willReturn(true);
 
-        assertCode(() -> service.mark(RESOLVER.toString(), KEY, new WrongMarkRequest("INCORRECT", null)), "MSG06");
+        assertThatThrownBy(() -> service.mark(RESOLVER.toString(), KEY, new WrongMarkRequest("INCORRECT", null)))
+                .isInstanceOfSatisfying(BusinessRuleException.class, e -> assertThat(e.getCode())
+                        .isEqualTo("MSG06"));
         verify(marks, never()).insert(any(), any(), any(), any(), any(), any());
         verifyNoInteractions(events);
     }
@@ -121,74 +148,40 @@ class WrongMarkServiceImplTest {
                 .given(marks)
                 .insert(KEY, TICKET_A, RESOLVER, "INCORRECT", null, NOW);
 
-        assertCode(() -> service.mark(RESOLVER.toString(), KEY, new WrongMarkRequest("INCORRECT", null)), "MSG06");
+        assertThatThrownBy(() -> service.mark(RESOLVER.toString(), KEY, new WrongMarkRequest("INCORRECT", null)))
+                .isInstanceOfSatisfying(BusinessRuleException.class, e -> assertThat(e.getCode())
+                        .isEqualTo("MSG06"));
         verifyNoInteractions(events);
     }
 
-    @Test
-    void refusesAnIssueWithoutASuggestedSolutionWith409_AC_008_5() {
-        suggestion(null, "[]");
+    @ParameterizedTest
+    @MethodSource("unmarkableSuggestions")
+    void refusesUnmarkableSuggestionWith409_AC_008_5(String solution, String sources) {
+        suggestion(solution, sources);
         given(projectRoles.isResolver(RESOLVER, PROJECT)).willReturn(true);
 
-        assertCode(() -> service.mark(RESOLVER.toString(), KEY, new WrongMarkRequest("INCORRECT", null)), "MSG06");
+        assertThatThrownBy(() -> service.mark(RESOLVER.toString(), KEY, new WrongMarkRequest("INCORRECT", null)))
+                .isInstanceOfSatisfying(BusinessRuleException.class, e -> assertThat(e.getCode())
+                        .isEqualTo("MSG06"));
+        verify(marks, never()).markedBy(anyString(), any());
         verify(marks, never()).insert(any(), any(), any(), any(), any(), any());
+        verifyNoInteractions(events);
+    }
+
+    private static Stream<Arguments> unmarkableSuggestions() {
+        return Stream.of(
+                Arguments.of(null, "[]"),
+                Arguments.of("Restart the VPN client.", "[{\"type\": \"WIKI\", \"id\": \"a01\", \"title\": \"VPN\"}]"));
     }
 
     @Test
     void refusesAnIssueWithoutAResultWith404_AC_008_5() {
         given(marks.suggestionOf(KEY)).willReturn(Optional.empty());
 
-        assertCode(() -> service.mark(RESOLVER.toString(), KEY, new WrongMarkRequest("INCORRECT", null)), "MSG04");
-        verifyNoInteractions(projectRoles);
-    }
-
-    @Test
-    void refusesAMissingOrUnknownReasonWithMsg01_AC_008_5() {
-        for (String reason : new String[] {null, "", "WRONG"}) {
-            assertCode(() -> service.mark(RESOLVER.toString(), KEY, new WrongMarkRequest(reason, null)), "MSG01");
-        }
-        verifyNoInteractions(marks, projectRoles, events);
-    }
-
-    @Test
-    void refusesOtherWithoutTextWithMsg01_AC_008_5_E15() {
-        for (String text : new String[] {null, "", "   "}) {
-            assertCode(() -> service.mark(RESOLVER.toString(), KEY, new WrongMarkRequest("OTHER", text)), "MSG01");
-        }
-        verifyNoInteractions(marks, projectRoles, events);
-    }
-
-    @Test
-    void refusesATextOver500CharactersWithMsg02_AC_008_5_E15() {
-        assertCode(
-                () -> service.mark(RESOLVER.toString(), KEY, new WrongMarkRequest("OTHER", "x".repeat(501))), "MSG02");
-        verifyNoInteractions(marks, projectRoles, events);
-    }
-
-    @Test
-    void acceptsATextOfExactly500Characters_AC_008_5() {
-        suggestion("Restart the VPN client.", TWO_TICKETS_ONE_WIKI);
-        given(projectRoles.isResolver(RESOLVER, PROJECT)).willReturn(true);
-
-        service.mark(RESOLVER.toString(), KEY, new WrongMarkRequest("OTHER", "x".repeat(500)));
-
-        verify(marks).insert(KEY, TICKET_A, RESOLVER, "OTHER", "x".repeat(500), NOW);
-    }
-
-    @Test
-    void accepts300EmojiAndRefuses501CodePoints_AC_008_5_BUG_449() {
-        String emoji = "\uD83D\uDE00";
-        String tooLong = emoji.repeat(501);
-        assertCode(() -> service.mark(RESOLVER.toString(), KEY, new WrongMarkRequest("OTHER", tooLong)), "MSG02");
-        verifyNoInteractions(marks, projectRoles, events);
-
-        String note = emoji.repeat(300);
-        suggestion("Restart the VPN client.", TWO_TICKETS_ONE_WIKI);
-        given(projectRoles.isResolver(RESOLVER, PROJECT)).willReturn(true);
-
-        service.mark(RESOLVER.toString(), KEY, new WrongMarkRequest("OTHER", note));
-
-        verify(marks).insert(KEY, TICKET_A, RESOLVER, "OTHER", note, NOW);
+        assertThatThrownBy(() -> service.mark(RESOLVER.toString(), KEY, new WrongMarkRequest("INCORRECT", null)))
+                .isInstanceOfSatisfying(
+                        NotFoundException.class, e -> assertThat(e.getCode()).isEqualTo("MSG04"));
+        verifyNoInteractions(projectRoles, events);
     }
 
     @Test
@@ -196,22 +189,27 @@ class WrongMarkServiceImplTest {
         suggestion("Restart the VPN client.", TWO_TICKETS_ONE_WIKI);
         given(projectRoles.isResolver(RESOLVER, PROJECT)).willReturn(false);
 
-        assertCode(() -> service.mark(RESOLVER.toString(), KEY, new WrongMarkRequest("INCORRECT", null)), "MSG08");
+        assertThatThrownBy(() -> service.mark(RESOLVER.toString(), KEY, new WrongMarkRequest("INCORRECT", null)))
+                .isInstanceOfSatisfying(FieldMessageCodeException.class, e -> {
+                    assertThat(e.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+                    assertThat(e.getCode()).isEqualTo("MSG08");
+                });
         verify(marks, never()).insert(any(), any(), any(), any(), any(), any());
         verifyNoInteractions(events);
     }
 
-    @Test
-    void refusesAUserNameThatIsNotAnAccountWith403_AC_008_6() {
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = "someone@example.test")
+    void refusesAUserNameThatIsNotAnAccountWith403_AC_008_6(String user) {
         suggestion("Restart the VPN client.", TWO_TICKETS_ONE_WIKI);
 
-        assertCode(() -> service.mark("someone@example.test", KEY, new WrongMarkRequest("INCORRECT", null)), "MSG08");
+        assertThatThrownBy(() -> service.mark(user, KEY, new WrongMarkRequest("INCORRECT", null)))
+                .isInstanceOfSatisfying(FieldMessageCodeException.class, e -> {
+                    assertThat(e.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+                    assertThat(e.getCode()).isEqualTo("MSG08");
+                });
+        verifyNoInteractions(projectRoles, events);
         verify(marks, never()).markedBy(anyString(), any());
-    }
-
-    private static void assertCode(Runnable call, String code) {
-        assertThatThrownBy(call::run)
-                .isInstanceOf(CodedException.class)
-                .satisfies(e -> assertThat(((CodedException) e).getCode()).isEqualTo(code));
     }
 }
