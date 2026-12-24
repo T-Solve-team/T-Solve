@@ -195,20 +195,24 @@ class UpdateSolutionServiceTest {
         Throwable index = new RuntimeException("duplicate uq_ticket_open_version");
         DataIntegrityViolationException other = new DataIntegrityViolationException("other constraint");
         return Stream.of(
-                Arguments.of(new DataIntegrityViolationException(null, new RuntimeException(null, index)), "MSG06"),
-                Arguments.of(other, other));
+                Arguments.of(
+                        new DataIntegrityViolationException(null, new RuntimeException(null, index)),
+                        BusinessRuleException.class,
+                        "MSG06"),
+                Arguments.of(other, DataIntegrityViolationException.class, other));
     }
 
     @ParameterizedTest
     @MethodSource("databaseErrorsOfAStart")
     void answersMsg06OnlyWhenTheOpenVersionIndexCatchesARacedStart_AC_013_3_AC_013_4(
-            DataIntegrityViolationException error, Object expected) {
+            DataIntegrityViolationException error, Class<? extends Exception> type, Object expected) {
         Ticket old = ticket(1, TicketStatus.NEEDS_UPDATE, TicketSource.SOLUTION_FORM, null);
         ReflectionTestUtils.setField(old, "writerId", CALLER);
         lock(old);
         when(tickets.saveAndFlush(any())).thenThrow(error);
 
         assertThatThrownBy(() -> service.start(CALLER, "An", false, old.getId()))
+                .isInstanceOf(type)
                 .extracting(e -> e instanceof CodedException coded ? coded.getCode() : e)
                 .isEqualTo(expected);
         verifyNoInteractions(events, decisions, audit);

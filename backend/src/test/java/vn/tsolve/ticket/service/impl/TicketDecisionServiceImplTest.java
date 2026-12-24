@@ -183,7 +183,7 @@ class TicketDecisionServiceImplTest {
     }
 
     @Test
-    void decideRequestChangesStoresTrimmedCommentAndAudits_AC_009_6_AC_016_4() {
+    void decideRequestChangesStoresTrimmedCommentAndAudits_AC_009_6() {
         Ticket form = stored(1, TicketSource.SOLUTION_FORM, TicketStatus.PENDING_REVIEW, SolutionScope.DEPARTMENT);
 
         int count = service.decide(
