@@ -56,6 +56,7 @@ import vn.tsolve.review.service.ReviewDeadlineNotifier;
 import vn.tsolve.review.service.ReviewDeadlineService;
 import vn.tsolve.review.service.ReviewExpiryService;
 import vn.tsolve.review.service.impl.ReviewExpiryJobHandler;
+import vn.tsolve.support.FixedWorkingHours;
 import vn.tsolve.ticket.dto.SolutionFormSubmission;
 import vn.tsolve.ticket.dto.SolutionSections;
 import vn.tsolve.ticket.entity.SolutionScope;
@@ -1127,7 +1128,8 @@ class NotificationSenderPortsIT {
                 context.getBean(ReviewDeadlineService.class),
                 notifier,
                 runtime,
-                clock);
+                clock,
+                FixedWorkingHours.DEFAULT);
     }
 
     private UUID dueTicket(String key, String status, String due) {
