@@ -86,7 +86,7 @@ async function solveAll() {
 }
 
 async function openRow(user: ReturnType<typeof userEvent.setup>, rowNo: number) {
-  await user.click(within(rowOf(rowNo)).getByRole('button', { name: 'Preview' }));
+  await user.click(within(rowOf(rowNo)).getByRole('button', { name: /^Preview / }));
   const dialog = await screen.findByRole('dialog', { name: 'Import Ticket Preview' });
   await within(dialog).findByText(`ITSUP-100${rowNo}`);
   return dialog;
@@ -292,6 +292,7 @@ describe('Import Preview of a Jira pull', () => {
       await user.click(within(dialog).getByRole('button', { name: 'Leave' }));
 
       await waitFor(() => expect(router.state.location.pathname).toBe('/import'));
+      await user.click(await screen.findByRole('tab', { name: /^Drafts/ }));
       const drafts = await screen.findByRole('table', { name: 'Drafts' });
       expect(await within(drafts).findByText('16/10/2026 09:30')).toBeInTheDocument();
       expect(posts).toHaveLength(0);

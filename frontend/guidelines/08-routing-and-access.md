@@ -23,10 +23,10 @@ Roles follow Report3's Permission Matrix; "Employee" = every signed-in user (eac
 | 2.4   | Delete Department (popup)                                    | —                                       | `workspace/DeleteDepartmentModal`            | Admin                            |
 | 3.1   | Jira Integration                                             | `/jira-integration`                     | `jira-integration/JiraIntegrationPage`       | Admin, Project Manager           |
 | 3.2   | Project Detail                                               | `/jira-integration/projects/:projectId` | `jira-integration/ProjectDetailPage`         | Project Manager                  |
-| 5.1   | Import Tickets                                               | `/import` (`?tab=jira\|csv\|manual`)    | `ticket-import/ImportTicketsPage`            | Project Manager                  |
+| 5.1   | Import                                               | `/import` (`?tab=jira\|csv\|manual\|drafts`)    | `ticket-import/ImportTicketsPage`            | Project Manager                  |
 | 5.2   | Import Preview                                               | `/import/preview`                       | `ticket-import/ImportPreviewPage`            | Project Manager                  |
 | 5.3   | Import Ticket Preview (popup)                                | —                                       | `ticket-import/ImportTicketPreviewModal`     | Project Manager                  |
-| 5.4   | Import History                                               | `/import/history`                       | `ticket-import/ImportHistoryPage`            | Project Manager                  |
+| 5.4   | Import                                               | `/import/history`                       | `ticket-import/ImportHistoryPage`            | Project Manager                  |
 | 5.5   | Ticket Detail                                                | `/tickets/:ticketId`                    | `tickets/TicketDetailPage`                   | Ticket Resolver, Project Manager |
 | 6.1   | Search                                                       | `/search`                               | `search/SearchPage`                          | Ticket Resolver, Project Manager |
 | 6.2   | Ticket List                                                  | `/tickets`                              | `tickets/TicketListPage`                     | Ticket Resolver, Project Manager |

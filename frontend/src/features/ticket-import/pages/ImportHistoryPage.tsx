@@ -1,5 +1,5 @@
 /** 5.4 Import History — SRS III.5.4 */
-import { Button, DatePicker, Flex, Select } from 'antd';
+import { Button, DatePicker, Flex, Select, Typography } from 'antd';
 import dayjs from 'dayjs';
 import { useSearchParams } from 'react-router';
 import {
@@ -9,34 +9,24 @@ import {
   type ImportHistoryItem,
 } from '@/shared/api';
 import { formatDate, TICKET_SOURCE_LABELS } from '@/shared/lib';
+import { isMsgCode, msg } from '@/shared/messages';
 import { useListSearchParams } from '@/shared/routing';
 import { cells, DataTable, LoadingState, type DataTableColumn } from '@/shared/ui';
+import { ImportTabs } from '../components/ImportTabs';
 import { useManagedProjectOptions } from '../hooks/useManagedProjects';
 
 const COLUMNS: DataTableColumn<ImportHistoryItem>[] = [
   {
     key: 'createdAt',
     title: 'Date',
-    width: 170,
+    width: 150,
     render: (_, row) => cells.dateTime(row.createdAt),
-  },
-  {
-    key: 'performedBy',
-    title: 'Project Manager',
-    width: 180,
-    render: (_, row) => cells.text(row.performedBy),
   },
   {
     key: 'project',
     title: 'Project',
-    width: 130,
+    width: 100,
     render: (_, row) => cells.text(row.project.projectKey),
-  },
-  {
-    key: 'department',
-    title: 'Department',
-    width: 150,
-    render: (_, row) => cells.text(row.department.name),
   },
   {
     key: 'source',
@@ -47,7 +37,7 @@ const COLUMNS: DataTableColumn<ImportHistoryItem>[] = [
   {
     key: 'range',
     title: 'Date range / file',
-    width: 250,
+    width: 220,
     render: (_, row) =>
       cells.text(
         row.source === 'JIRA_IMPORT' && row.dateFrom && row.dateTo
@@ -57,15 +47,29 @@ const COLUMNS: DataTableColumn<ImportHistoryItem>[] = [
             : '—',
       ),
   },
-  { key: 'publishedCount', title: 'Published', width: 100, render: (_, row) => row.publishedCount },
+  { key: 'publishedCount', title: 'Published', width: 80, render: (_, row) => row.publishedCount },
   {
     key: 'counts',
     title: 'Removed / errors',
     width: 150,
     render: (_, row) => `${row.removedCount} / ${row.errorCount}`,
   },
-  { key: 'status', title: 'Status', width: 120, render: (_, row) => cells.tag(row.status) },
-  { key: 'error', title: 'Error', width: 120, render: (_, row) => cells.text(row.errorCode) },
+  {
+    key: 'status',
+    title: 'Status',
+    width: 200,
+    ellipsis: false,
+    render: (_, row) => (
+      <Flex vertical align="start" gap="small">
+        {cells.tag(row.status)}
+        {row.errorCode && (
+          <Typography.Text type="danger">
+            {isMsgCode(row.errorCode) ? msg(row.errorCode) : row.errorCode}
+          </Typography.Text>
+        )}
+      </Flex>
+    ),
+  },
 ];
 
 export function ImportHistoryPage() {
@@ -98,6 +102,7 @@ export function ImportHistoryPage() {
 
   return (
     <Flex vertical gap="large">
+      <ImportTabs active="history" />
       <Flex align="start" gap="middle" wrap>
         <Flex vertical gap="small">
           <label htmlFor="import-history-project">Project</label>
@@ -163,7 +168,7 @@ export function ImportHistoryPage() {
             total: history.data?.page.totalElements ?? 0,
             onChange: list.setPage,
           }}
-          scrollX={1490}
+          scrollX={1000}
         />
       )}
     </Flex>

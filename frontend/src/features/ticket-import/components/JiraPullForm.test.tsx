@@ -30,8 +30,8 @@ async function fill(
   { from, to, project = 'ITSUP · IT' }: { from?: string; to?: string; project?: string },
 ) {
   // Enter confirms a typed date and submits the form, so the Project comes last
-  if (from) await user.type(screen.getByLabelText('Resolved from'), `${from}{Enter}`);
-  if (to) await user.type(screen.getByLabelText('Resolved to'), `${to}{Enter}`);
+  if (from) await user.type(screen.getByPlaceholderText('From date'), `${from}{Enter}`);
+  if (to) await user.type(screen.getByPlaceholderText('To date'), `${to}{Enter}`);
   await user.click(screen.getByRole('combobox', { name: 'Project' }));
   await user.click(await screen.findByTitle(project));
 }
@@ -73,7 +73,7 @@ describe('JiraPullForm', () => {
     expect(pulls).toEqual([{ projectId: ITSUP_ID, resolvedFrom: from.sent, resolvedTo: to.sent }]);
   });
 
-  it('AC-001.4 AC-001.5 shows MSG01 at both missing dates, then MSG39 when Resolved from is after Resolved to, and sends nothing', async () => {
+  it('AC-001.4 AC-001.5 shows MSG01 without the dates and sends nothing, then sends two dates picked the wrong way round in order', async () => {
     const pulls = capturePulls();
     const { user } = await openJiraTab();
     await fill(user, {});
@@ -82,17 +82,18 @@ describe('JiraPullForm', () => {
     await user.click(pullButton);
 
     expect(
-      await screen.findByText(msg('MSG01', { field_name: 'Resolved from' })),
+      await screen.findByText(msg('MSG01', { field_name: 'Resolved between' })),
     ).toBeInTheDocument();
-    expect(screen.getByText(msg('MSG01', { field_name: 'Resolved to' }))).toBeInTheDocument();
     expect(pulls).toHaveLength(0);
 
-    await user.type(screen.getByLabelText('Resolved from'), `${daysAgo(1).typed}{Enter}`);
-    await user.type(screen.getByLabelText('Resolved to'), `${daysAgo(10).typed}{Enter}`);
+    await user.type(screen.getByPlaceholderText('From date'), `${daysAgo(1).typed}{Enter}`);
+    await user.type(screen.getByPlaceholderText('To date'), `${daysAgo(10).typed}{Enter}`);
     await user.click(pullButton);
-
-    expect(await screen.findByText(msg('MSG39'))).toBeInTheDocument();
-    expect(pulls).toHaveLength(0);
+    await waitFor(() =>
+      expect(pulls).toEqual([
+        { projectId: ITSUP_ID, resolvedFrom: daysAgo(10).sent, resolvedTo: daysAgo(1).sent },
+      ]),
+    );
   });
 
   it('AC-001.5 AC-001.6 AC-001.7 AC-001.8 shows a server MSG39 at the date field, then MSG04, MSG50 and MSG08 above the form, and stays on Import Tickets', async () => {

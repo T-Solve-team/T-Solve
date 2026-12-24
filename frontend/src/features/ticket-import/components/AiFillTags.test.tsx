@@ -119,7 +119,7 @@ describe('AI drafts on the Import Preview', () => {
   }
 
   async function openRow(rowNo: number) {
-    fireEvent.click(within(rowOf(rowNo)).getByRole('button', { name: 'Preview' }));
+    fireEvent.click(within(rowOf(rowNo)).getByRole('button', { name: /^Preview / }));
     return activeDialog('Import Ticket Preview');
   }
 

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import dayjs from 'dayjs';
 import { http, HttpResponse } from 'msw';
 import { server } from '@/mocks/server';
+import { MOCK_USERS } from '@/mocks/session';
 import {
   getGetManualTicketDraftQueryKey,
   type ManualTicketDraft,
@@ -29,6 +30,7 @@ async function chooseProject() {
 }
 
 async function openManualDraft() {
+  fireEvent.click(screen.getByRole('tab', { name: /^Drafts/ }));
   const row = await screen.findByRole('row', { name: /Manual/ });
   fireEvent.click(within(row).getByRole('button', { name: /^Open Draft/ }));
 }
@@ -113,7 +115,7 @@ describe('ManualEntryForm', () => {
     const { Symptoms: _s, Scope: _sc, ...withoutOptional } = FIELDS;
     const { 'Root cause': _r, 'Resolution steps': _rs, ...withoutRequired } = withoutOptional;
     setFields(withoutRequired);
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
     expect(await screen.findByText(msg('MSG01', { field_name: 'Root cause' }))).toBeInTheDocument();
     expect(screen.getByText(msg('MSG01', { field_name: 'Resolution steps' }))).toBeInTheDocument();
     expect(screen.queryByText(msg('MSG01', { field_name: 'Symptoms' }))).not.toBeInTheDocument();
@@ -194,7 +196,7 @@ describe('ManualEntryForm', () => {
         }),
       ),
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
     expect(await screen.findByText(msg('MSG01', { field_name: 'Title' }))).toBeInTheDocument();
     expect(
       screen.getByText(msg('MSG02', { field_name: 'Title', max_length: 200 })),
@@ -209,7 +211,7 @@ describe('ManualEntryForm', () => {
 
     // AC-006.14: Rejection without field errors shows Alert above the form.
     server.use(http.post('*/api/v1/imports/manual', () => problem(403, 'MSG08')));
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(msg('MSG08'));
     expect(screen.getByLabelText('Title')).toHaveValue(FIELDS.Title);
 
@@ -225,7 +227,7 @@ describe('ManualEntryForm', () => {
       }),
     );
     const beforeDouble = saveBodies.length;
-    const saveButton = screen.getByRole('button', { name: 'Save' });
+    const saveButton = screen.getByRole('button', { name: 'Publish' });
     fireEvent.click(saveButton);
     fireEvent.click(saveButton);
     await waitFor(() => expect(saveButton).toHaveClass('ant-btn-loading'));
@@ -265,7 +267,7 @@ describe('ManualEntryForm', () => {
     ]);
     expect(await screen.findByText('vpn.log')).toBeInTheDocument();
     const beforeEvidenceSave = saveBodies.length;
-    fireEvent.click(screen.getByRole('button', { name: /Save$/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Publish$/ }));
     await waitFor(() => expect(saveBodies).toHaveLength(beforeEvidenceSave + 1));
     const multipart = saveBodies[beforeEvidenceSave];
     expect(entryOf(multipart)).toMatchObject({ ticketId: FIELDS['Ticket ID'] });
@@ -277,6 +279,49 @@ describe('ManualEntryForm', () => {
     expect(screen.queryByText('report.pdf')).not.toBeInTheDocument();
   });
 
+  it('AC-006.23 asks before typed text is lost by a menu click or another Draft, keeps it behind the Drafts tab, and lets go once it is saved or published', async () => {
+    const { user, router } = await openManualTab();
+    expect(screen.getByText('Published at once, without review.')).toBeInTheDocument();
+    await chooseProject();
+    await user.click(screen.getByRole('link', { name: 'Solutions' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/solutions'));
+
+    await act(() => router.navigate('/import?tab=manual'));
+    await screen.findByRole('button', { name: 'Save as draft' });
+    await chooseProject();
+    setFields({ Title: 'Half written' });
+    await user.click(screen.getByRole('link', { name: 'Solutions' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent(msg('MSG_NEW_LEAVE_1'));
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(router.state.location.pathname).toBe('/import');
+
+    await user.click(screen.getByRole('tab', { name: /^Drafts/ }));
+    await user.click(screen.getByRole('tab', { name: 'New import' }));
+    expect(screen.getByLabelText('Title')).toHaveValue('Half written');
+    act(() => void router.navigate('/import?tab=manual&draftId=801'));
+    await waitFor(() => expect(router.state.location.search).not.toContain('draftId'));
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }),
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Save as draft' }));
+    await screen.findByText(msg('MSG41'));
+    await user.click(screen.getByRole('link', { name: 'Solutions' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/solutions'));
+  });
+
+  it('AC-006.24 preselects the only Project the user manages', async () => {
+    const { projects } = MOCK_USERS.pm;
+    server.use(
+      http.get('*/api/v1/me', () =>
+        HttpResponse.json({ ...MOCK_USERS.pm, projects: projects.slice(0, 1) }),
+      ),
+    );
+    await openManualTab();
+    expect(chosenProject()).toHaveTextContent('ITSUP · IT');
+  });
+
   it('AC-006.9 Save as draft shows MSG41, lists the Draft and keeps its id for the next save', async () => {
     const bodies = captureMultipart('/api/v1/imports/manual/drafts');
     await openManualTab();
@@ -286,8 +331,10 @@ describe('ManualEntryForm', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save as draft' }));
 
     expect(await screen.findByText(msg('MSG41'))).toBeInTheDocument();
-    const table = screen.getByRole('table', { name: 'Drafts' });
+    fireEvent.click(await screen.findByRole('tab', { name: 'Drafts (2)' }));
+    const table = await screen.findByRole('table', { name: 'Drafts' });
     expect(await within(table).findByText('Manual')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'New import' }));
     expect(screen.getByLabelText('Title')).toHaveValue('Half written');
 
     // the loading icon's leave motion never ends in jsdom: it stays in the button's name
@@ -369,6 +416,16 @@ describe('ManualEntryForm', () => {
     expect(screen.getByText('second.txt')).toBeInTheDocument();
     expect(screen.getByLabelText('Title')).toHaveValue('Original title');
 
+    // AC-008.9: a look at the Drafts keeps the reopened Draft and what was changed in it, without a question.
+    setFields({ Title: 'Changed, not saved' });
+    fireEvent.click(screen.getByRole('tab', { name: /^Drafts/ }));
+    await screen.findByRole('table', { name: 'Drafts' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'New import' }));
+    await waitFor(() => expect(router.state.location.search).toMatch(/^\?draftId=\d+$/));
+    expect(screen.getByLabelText('Title')).toHaveValue('Changed, not saved');
+    expect(screen.getByText('first.log')).toBeInTheDocument();
+
     // Edit Title, remove a kept file, Save as draft, and reopen to verify persisted edits.
     setFields({ Title: 'Saved edit' });
     fireEvent.click(screen.getByRole('button', { name: 'Remove first.log' }));
@@ -380,11 +437,67 @@ describe('ManualEntryForm', () => {
       expect(screen.getByRole('button', { name: /Save as draft$/ })).toBeEnabled(),
     );
 
+    // AC-006.23: a stored file taken out after the save is a change too.
+    fireEvent.click(screen.getByRole('button', { name: 'Remove second.txt' }));
+    act(() => void router.navigate('/solutions'));
+    const question = await screen.findByRole('dialog');
+    expect(question).toHaveTextContent(msg('MSG_NEW_LEAVE_1'));
+    fireEvent.click(within(question).getByRole('button', { name: 'Leave' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/solutions'));
+
     await act(() => router.navigate('/import?tab=manual'));
     await openManualDraft();
     expect(await screen.findByText('second.txt')).toBeInTheDocument();
     expect(screen.queryByText('first.log')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Title')).toHaveValue('Saved edit');
+  });
+
+  it('AC-008.9 starts an empty form when the Draft open in it is deleted from the list', async () => {
+    const { router } = await openManualTab();
+    await chooseProject();
+    setFields({ Title: 'Soon deleted' });
+    fireEvent.click(screen.getByRole('button', { name: 'Save as draft' }));
+    await screen.findByText(msg('MSG41'));
+    await openManualDraft();
+    await waitFor(() => expect(router.state.location.search).toMatch(/draftId=\d+$/));
+    await waitFor(() => expect(screen.queryByText(/Loading/)).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByLabelText('Title')).toHaveValue('Soon deleted'));
+    setFields({ Title: 'Changed, then deleted' });
+
+    fireEvent.click(screen.getByRole('tab', { name: /^Drafts/ }));
+    const row = await screen.findByRole('row', { name: /Manual/ });
+    fireEvent.click(within(row).getByRole('button', { name: /^Delete Draft/ }));
+    fireEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }),
+    );
+    await waitFor(() => expect(router.state.location.search).toBe('?tab=drafts'));
+    expect(screen.queryByText(msg('MSG_NEW_LEAVE_1'))).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByLabelText('Title')).toHaveValue(''));
+    fireEvent.click(screen.getByRole('tab', { name: 'New import' }));
+    expect(await screen.findByRole('textbox', { name: 'Title' })).toHaveValue('');
+
+    // The same for a Draft that was saved and never reopened: the address does not name it.
+    await chooseProject();
+    setFields({ Title: 'Saved once' });
+    fireEvent.click(screen.getByRole('button', { name: 'Save as draft' }));
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: 'Drafts (2)' })).toBeInTheDocument(),
+    );
+    fireEvent.click(screen.getByRole('tab', { name: /^Drafts/ }));
+    const again = await screen.findByRole('row', { name: /Manual/ });
+    fireEvent.click(within(again).getByRole('button', { name: /^Delete Draft/ }));
+    fireEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }),
+    );
+    await waitFor(() => expect(screen.getByLabelText('Title')).toHaveValue(''));
+    fireEvent.click(screen.getByRole('tab', { name: 'New import' }));
+    expect(await screen.findByRole('textbox', { name: 'Title' })).toHaveValue('');
+
+    // Later text is guarded again, on Back too.
+    await chooseProject();
+    setFields({ Title: 'New text' });
+    act(() => void router.navigate('/solutions'));
+    expect(await screen.findByText(msg('MSG_NEW_LEAVE_1'))).toBeInTheDocument();
   });
 
   it('AC-006.11 AC-006.12 Open on a Manual Draft goes to the Manual entry tab with its id; reopening it after Save shows MSG04 instead of cached fields', async () => {
@@ -396,8 +509,8 @@ describe('ManualEntryForm', () => {
     await openManualDraft();
     await waitFor(() => expect(router.state.location.search).toBe('?tab=manual&draftId=801'));
     expect(router.state.location.pathname).toBe('/import');
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled());
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Publish' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
     await screen.findByText(msg('MSG32', { created: 1, skipped: 0 }));
     await waitFor(() => expect(router.state.location.search).not.toContain('draftId'));
 
