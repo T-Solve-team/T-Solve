@@ -149,6 +149,29 @@ class CountdownServiceImplTest {
     }
 
     @Test
+    void stillLooksWhenClosingWasSwitchedOffAfterTheStepCameDue_AC_018_4() {
+        givenActiveWorkspaceWithWorkingHours();
+        UUID projectOff = UUID.fromString("5b0e7a1c-3f2d-4e8b-9c11-2a7d4f6e8b02");
+        Instant overdue = MON_09.minus(Duration.ofHours(3));
+        SuggestionResult off = countdownRow(
+                SUGGESTION_1, projectOff, "ITOFF-1", IssueOutcome.WAITING_FOR_REPORTER, "CLOSE_DUE", MON_09, overdue);
+        SuggestionResult on =
+                countdownRow(SUGGESTION_2, "ITSUP-2", IssueOutcome.WAITING_FOR_REPORTER, "CLOSE_DUE", MON_09, overdue);
+        given(suggestionResultRepository.findCommentChecks(any(), any())).willReturn(List.of(on, off));
+        given(suggestionResultRepository.claimCommentCheck(SUGGESTION_1, MON_09, MON_09.plus(Duration.ofMinutes(25))))
+                .willReturn(1);
+        given(jira.issueState(JIRA_ACCOUNT, "ITOFF-1")).willReturn(OPEN_ISSUE);
+        given(ports.autoClose(projectOff)).willReturn(new AutoClose(false, 8, 16));
+        given(ports.autoClose(PROJECT_ID)).willReturn(new AutoClose(true, 8, 16));
+
+        service().tick(MON_09);
+
+        verify(stopCheck).checkReporterComment(off, OPEN_ISSUE, JIRA_ACCOUNT, MON_09);
+        // Closing is on: the due step owns this row.
+        verify(suggestionResultRepository, never()).claimCommentCheck(eq(SUGGESTION_2), any(), any());
+    }
+
+    @Test
     void oneFailedCommentCheckDoesNotStopTheOthersAndAnotherTicksRowIsSkipped_AC_018_4() {
         givenActiveWorkspaceWithWorkingHours();
         List<SuggestionResult> rows = List.of(dueRow(1, "PENDING"), dueRow(2, "PENDING"), dueRow(3, "PENDING"));
@@ -168,6 +191,7 @@ class CountdownServiceImplTest {
     void pausesWhenJiraRefusesTheCredentialsDuringACommentCheck_AC_018_4_AC_018_6() {
         givenActiveWorkspaceWithWorkingHours();
         List<SuggestionResult> rows = List.of(dueRow(1, "PENDING"), dueRow(2, "PENDING"));
+        given(ports.autoClose(PROJECT_ID)).willReturn(new AutoClose(false, 8, 16));
         given(suggestionResultRepository.findCommentChecks(any(), any())).willReturn(rows);
         given(suggestionResultRepository.claimCommentCheck(any(), any(), any())).willReturn(1);
         given(jira.issueState(JIRA_ACCOUNT, "ITSUP-1")).willThrow(new JiraRejectedException(401));

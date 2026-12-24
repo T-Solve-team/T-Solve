@@ -1017,17 +1017,19 @@ class SuggestionResultRepositoryIT {
                 .extracting(SuggestionResult::getId)
                 .containsExactly(running.getId());
 
-        // Never looked at comes before looked at long ago; a row whose own step is due is left to that step.
+        // Never looked at comes before looked at long ago, also once its own step is due.
         Instant later = now.plus(Duration.ofMinutes(30));
         assertThat(repository.findCommentChecks(later, page))
                 .extracting(SuggestionResult::getId)
                 .containsExactly(running.getId(), saved.getId());
-        assertThat(repository.findCommentChecks(dueAt, page))
+        assertThat(repository.findCommentChecks(dueAt.plusSeconds(1), page))
                 .extracting(SuggestionResult::getId)
-                .containsExactly(saved.getId());
+                .containsExactly(running.getId(), saved.getId());
 
         repository.updateOutcome(saved.getId(), IssueOutcome.HANDED_TO_PERSON);
-        assertThat(repository.findCommentChecks(dueAt, page)).isEmpty();
+        assertThat(repository.findCommentChecks(dueAt, page))
+                .extracting(SuggestionResult::getId)
+                .containsExactly(running.getId());
         assertThat(repository.claimCommentCheck(saved.getId(), dueAt, dueAt.plusSeconds(60)))
                 .isZero();
     }

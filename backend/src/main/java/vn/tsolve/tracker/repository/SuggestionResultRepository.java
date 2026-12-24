@@ -359,13 +359,12 @@ public interface SuggestionResultRepository extends JpaRepository<SuggestionResu
 
     /**
      * Issues still waiting for the Reporter whose Jira comments are due for a look, longest unread first. Independent of
-     * automatic closing (AC-018.4); a row whose countdown step is due is left to that step.
+     * automatic closing (AC-018.4): a countdown whose step came due after closing was switched off is still here.
      */
     @Query("""
             select r from SuggestionResult r
              where r.countdownState in ('PENDING', 'REMINDER_DUE', 'CLOSE_DUE')
                and r.outcome = vn.tsolve.tracker.dto.IssueOutcome.WAITING_FOR_REPORTER
-               and (r.countdownDueAt is null or r.countdownDueAt > :now)
                and (r.countdownClaimedUntil is null or r.countdownClaimedUntil < :now)
              order by r.countdownClaimedUntil asc nulls first, r.id asc
             """)

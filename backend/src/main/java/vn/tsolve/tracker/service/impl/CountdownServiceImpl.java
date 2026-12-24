@@ -164,13 +164,19 @@ public class CountdownServiceImpl implements CountdownService {
             }
             String issueKey = row.getJiraIssueKey();
             try {
-                if (suggestionResultRepository.claimCommentCheck(row.getId(), now, nextCommentCheck(row, now)) == 0) {
+                boolean closing = autoCloseCache
+                        .computeIfAbsent(row.getProjectId(), ports::autoClose)
+                        .enabled();
+                Instant dueAt = row.getCountdownDueAt();
+                boolean isDue = dueAt != null && !dueAt.isAfter(now);
+                if (closing && isDue) {
+                    continue; // Its own countdown step looks at the comments too.
+                }
+                if (suggestionResultRepository.claimCommentCheck(row.getId(), now, nextCommentCheck(dueAt, now)) == 0) {
                     continue;
                 }
                 TrackerIssueState state = jira.issueState(account, issueKey);
-                if (autoCloseCache
-                        .computeIfAbsent(row.getProjectId(), ports::autoClose)
-                        .enabled()) {
+                if (closing) {
                     stopCheck.check(row, state, account, now);
                 } else {
                     stopCheck.checkReporterComment(row, state, account, now);
@@ -192,11 +198,10 @@ public class CountdownServiceImpl implements CountdownService {
         }
     }
 
-    // Never holds a row past its own due step.
-    private static Instant nextCommentCheck(SuggestionResult row, Instant now) {
+    // Never holds a row past its own coming step. A step already due (closing is off) does not shorten the spacing.
+    private static Instant nextCommentCheck(Instant dueAt, Instant now) {
         Instant next = now.plus(COMMENT_CHECK_INTERVAL);
-        Instant dueAt = row.getCountdownDueAt();
-        return dueAt != null && dueAt.isBefore(next) ? dueAt : next;
+        return dueAt != null && dueAt.isAfter(now) && dueAt.isBefore(next) ? dueAt : next;
     }
 
     private Optional<JiraAccount> checkPauseAndResolveAccount(WorkingHours workingHours, Instant now) {
