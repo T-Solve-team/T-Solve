@@ -121,6 +121,7 @@ export * from './importRowAiFillStatus';
 export * from './importSource';
 export * from './importType';
 export * from './invitationResent';
+export * from './issueAnswerPreview';
 export * from './issueAnswerReason';
 export * from './issueAnswerView';
 export * from './issueAssistClassification';

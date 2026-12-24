@@ -4552,10 +4552,26 @@ paths:
         required: true
         description: The single-use answer token of the link (43 base64url characters). Never logged.
         schema: { type: string, maxLength: 64 }
+    get:
+      tags: [issue-assist]
+      operationId: getIssueAnswer
+      summary: Shows what an answer link stands for, recording nothing (tracker AC-017.3).
+      description: >
+        Public like answerIssue. The answer page calls it as it opens and records the answer only when the Reporter
+        confirms, so a link opened by mistake or by a mail scanner changes nothing. 404 MSG06 for an unknown or
+        malformed token or one of another Workspace (AC-017.4, AC-017.5).
+      responses:
+        '200':
+          description: The answer to confirm, or the earlier one.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IssueAnswerPreview' }
+        '404':
+          $ref: '#/components/responses/Problem'
     post:
       tags: [issue-assist]
       operationId: answerIssue
-      summary: Records the Reporter's Solved or Not solved as the answer page opens (tracker STORY-017).
+      summary: Records the Reporter's Solved or Not solved when the Reporter confirms it (tracker STORY-017).
       description: >
         Public: no sign-in, no CSRF token; the Workspace comes from the site host. A used or expired token, or an
         Issue that no longer waits for the Reporter, answers 200 with the earlier answer and `recorded` false
@@ -8466,6 +8482,28 @@ components:
       type: string
       enum: [SOLVED, NOT_SOLVED]
       description: The Reporter's answer to the Automatic comment (tracker STORY-017).
+    IssueAnswerPreview:
+      type: object
+      required: [issueKey, summary, confirmable, reasonAllowed]
+      properties:
+        issueKey: { type: string }
+        summary:
+          type: string
+          nullable: true
+          description: The Issue summary as stored when it was created; null for an Issue recorded without one.
+        answer:
+          allOf:
+            - $ref: '#/components/schemas/AnswerKind'
+          nullable: true
+          description: >
+            While `confirmable`, the answer the link stands for; otherwise the earlier answer, null when the Issue
+            closed with no answer.
+        confirmable:
+          type: boolean
+          description: True while the Reporter can still confirm this answer (AC-017.3).
+        reasonAllowed:
+          type: boolean
+          description: True while a Not solved reason may still be sent (AC-017.3).
     IssueAnswerView:
       type: object
       required: [issueKey, summary, recorded, reasonAllowed]
