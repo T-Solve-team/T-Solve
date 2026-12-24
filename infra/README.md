@@ -60,6 +60,11 @@ Run `openssl rand -base64 32` separately for `WORKSPACE_SECRET_KEY` and `CATALOG
 `TSOLVE_DEMO_WORKSPACE_ID` must match any existing `workspace.workspace_id`. The adoption script rejects a mismatch.
 The Registry row stores the Workspace's Google domain and `TSOLVE_DEMO_ORG_ID`. Compose reads this one file.
 
+No container gets the whole file. `backend`, `worker`, `console` and `ops` receive only the names `compose.staging.yml` lists for
+them, so a name that is in the file but in no list has no effect: add a new backend setting to `x-backend-env`, or to one
+service when it is a secret only that service uses. `infra/tests/service-env.test.sh` fails while a setting the backend
+reads is missing from the lists.
+
 To keep the file elsewhere, also run `export TSOLVE_ENV_FILE=/path/to/.env` in your shell. Shorthand used below:
 
 ```bash
