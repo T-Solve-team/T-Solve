@@ -14,19 +14,21 @@ test('AC-015.9 home reaches Alice’s User List landing page', async ({ page }) 
   await noErrorBanner(page);
 });
 
-test('AC-015.9 Ticket List shows the tickets', async ({ page }) => {
-  await page.goto(`${webOrigin}/tickets`);
-  await expect(page.getByRole('heading', { name: 'Ticket List', exact: true })).toBeVisible();
-  const tickets = page.getByRole('table', { name: 'Tickets', exact: true });
-  await expect(tickets).toBeVisible();
+test('AC-015.9 Solutions shows the Solutions', async ({ page }) => {
+  await page.goto(`${webOrigin}/solutions`);
+  await expect(page.getByRole('heading', { name: 'Solutions', exact: true })).toBeVisible();
+  const solutions = page.getByRole('table', { name: 'Solutions', exact: true });
+  await expect(solutions).toBeVisible();
   // Wait for real data, so a heading or loading shell cannot pass this smoke.
-  await expect(tickets.getByRole('link').first()).toBeVisible();
+  await expect(solutions.getByRole('link').first()).toBeVisible();
   await noErrorBanner(page);
 });
 
-test('AC-015.9 Search shows its search content', async ({ page }) => {
-  await page.goto(`${webOrigin}/search`);
-  await expect(page.getByRole('heading', { name: 'Search', exact: true })).toBeVisible();
+test('AC-015.9 the old addresses of Ticket List and Search lead to Solutions', async ({ page }) => {
+  await page.goto(`${webOrigin}/tickets`);
+  await expect(page).toHaveURL(`${webOrigin}/solutions`);
+  await page.goto(`${webOrigin}/search?q=printer`);
+  await expect(page).toHaveURL(`${webOrigin}/solutions?q=printer`);
   await expect(page.getByRole('region', { name: 'Results', exact: true })).toBeVisible();
   await noErrorBanner(page);
 });

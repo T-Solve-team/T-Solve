@@ -4033,3 +4033,4 @@
 {"ts":"2026-12-24T11:42:07.682Z","type":"spec-approved","module":"search","specHash":"bd94b39c7f27c2eeea7130fb88405e970feda987c51ef022d96a9efdadc0c72e"}
 {"ts":"2026-12-24T11:42:07.827Z","type":"spec-approved","module":"ticket-review","specHash":"138b24c90fbbe733904a1b8bb5274057ac492bd71496a11d5b657e55389f0bdd"}
 {"ts":"2026-12-24T11:42:07.981Z","type":"spec-approved","module":"chatbot","specHash":"ff9d7250f702e8f0bea600b505b7bf1873a662721dd408b6d44746c908749222"}
+{"ts":"2026-12-24T11:52:17.998Z","type":"spec-approved","module":"platform","specHash":"6851e70349afdaeaca5aad343dcaa4374c3175f07e2417dce883b4fe2b626d0b"}
