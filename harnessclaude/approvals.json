@@ -1,7 +1,7 @@
 {
   "fe-foundation": {
-    "specHash": "f3a7e10b0dafdb42bc8954cbcdf889b075fbb0673aa559e7ca39a0b9a7e4bfcc",
-    "approvedAt": "2026-12-24T11:14:56.243Z",
+    "specHash": "adc9c30c365cdff24b8e3f5f6ed03021359a3a1f0909b29dcc22fc4106369861",
+    "approvedAt": "2026-12-24T11:21:58.926Z",
     "by": "user",
     "acs": {
       "AC-001.1": "THE web app SHALL know exactly five roles — , , ,",
@@ -81,7 +81,7 @@
   },
   "import-ticket-list": {
     "specHash": "bd4b0c759da4e3fb867183513128763e0a2dae1f5d447e69484aa3b2f1a2bfc4",
-    "approvedAt": "2026-12-24T11:14:55.473Z",
+    "approvedAt": "2026-12-24T11:21:58.509Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a Project Manager uploads a file with the  extension that is valid UTF-8, at most 10 MB, has every required column and at least one data row, for a Project they manage, THE system SHALL create an Import Preview and return its counts and the first page of its rows.",
@@ -274,8 +274,8 @@
     }
   },
   "chatbot": {
-    "specHash": "f4edd1ce77843aeaced4009f816c9b3584ce6713f733177ff9008341a87ebc1e",
-    "approvedAt": "2026-12-11T09:19:36.743Z",
+    "specHash": "ff9d7250f702e8f0bea600b505b7bf1873a662721dd408b6d44746c908749222",
+    "approvedAt": "2026-12-24T11:21:59.328Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a signed-in user opens , THE web app SHALL show 12.1 Knowledge Chatbot with the",
@@ -934,7 +934,7 @@
   },
   "search": {
     "specHash": "bd94b39c7f27c2eeea7130fb88405e970feda987c51ef022d96a9efdadc0c72e",
-    "approvedAt": "2026-12-24T11:04:21.375Z",
+    "approvedAt": "2026-12-24T11:21:59.066Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a Ticket Resolver or Project Manager opens  with no query, THE web app SHALL show",
@@ -1317,7 +1317,7 @@
   },
   "ticket-review": {
     "specHash": "138b24c90fbbe733904a1b8bb5274057ac492bd71496a11d5b657e55389f0bdd",
-    "approvedAt": "2026-12-24T11:04:21.654Z",
+    "approvedAt": "2026-12-24T11:21:59.201Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN the Review Queue loads, THE frontend and mock API SHALL return only Pending review Solution Form tickets in the current Workspace's Projects managed by the signed-in Project Manager, ordered by earliest review due date by default.",
@@ -1662,8 +1662,8 @@
     }
   },
   "ticket-repository": {
-    "specHash": "539cbd848f69c54b637287a2344e02ba572a4e12a18b22dd30cb6b5510604f57",
-    "approvedAt": "2026-12-24T11:14:55.741Z",
+    "specHash": "80ee699d4801311dfb17d3d64f023f64ea05b4333ef631f5fe2167b7d9c1eaef",
+    "approvedAt": "2026-12-24T11:21:58.663Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a Project Manager pulls issues for an Active Project they manage with a valid date range, THE system SHALL read from Jira the issues of the Project's Jira project whose resolution date falls within the range (both dates included, Vietnam time), skip every issue whose Jira key is already a Ticket ID, keep at most 100 issues ordered by resolution date oldest first, and create an Import Preview of source Jira with one row per kept issue, numbered from 1 in that order, each with the result Needs Solution.",
@@ -1779,7 +1779,7 @@
       "AC-011.3": "WHEN Finish saves a row whose issue has a security level, THE system SHALL save the Ticket with scope PROJECT; WHEN it saves any other row, and WHEN a CSV import or a manual entry saves a Ticket, THE system SHALL save it with scope DEPARTMENT; WHEN a Solution Form submission creates a Ticket, THE system SHALL save it with the scope the submission carries, PROJECT or DEPARTMENT (jira-app AC-004.16, AC-004.17; D56).",
       "AC-011.4": "IF a request would change the scope of a Ticket whose scope is PROJECT, THEN THE system SHALL reject it with HTTP 409 (MSG06) and change nothing.",
       "AC-011.5": "WHEN the system returns a Ticket Detail, THE system SHALL include its scope.",
-      "AC-011.6": "WHEN Ticket Detail shows a Ticket, THE web app SHALL show its scope as \"Department\", \"Whole company\" or \"This Project only\".",
+      "AC-011.6": "WHEN Ticket Detail shows a Ticket, THE web app SHALL show its scope, labelled \"Visible to\", as \"Department\", \"Whole company\" or \"This Project only\".",
       "AC-011.7": "WHEN a Solution Form Ticket is resubmitted with scope PROJECT, THE system SHALL change its scope to PROJECT in the same transaction as the resubmission; WHEN it is resubmitted with scope DEPARTMENT, THE system SHALL keep the scope it has.",
       "AC-011.8": "WHEN the correction of D57 runs for a Workspace, THE system SHALL read from Jira the security level of the issue of every Ticket of source Solution Form or Jira import whose scope is not PROJECT, and SHALL set to PROJECT the scope of each Ticket whose issue has one and of every other version with the same Ticket ID, whatever their status and also when the scope is COMPANY.",
       "AC-011.9": "IF the correction cannot read an issue, THEN THE system SHALL leave its Tickets unchanged, continue with the next issue, and list the issue key in the result of the run for the Project Managers to check.",
@@ -2394,7 +2394,7 @@
   },
   "knowledge-gap": {
     "specHash": "17b4543d97d247a84073d58f5734ece90ad79e29865bdf6de9e947185ab28136",
-    "approvedAt": "2026-12-24T11:14:55.992Z",
+    "approvedAt": "2026-12-24T11:21:58.794Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a  is published and its transaction commits, THE backend SHALL store",

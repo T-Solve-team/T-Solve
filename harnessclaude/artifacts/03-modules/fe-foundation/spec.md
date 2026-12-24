@@ -218,7 +218,8 @@ owner: BA
   - AC-006.9: THE catalog SHALL hold `MSG_NEW_3` (type inline) until System_Messages numbers it (import-ticket-list
     D14), with the text `Ticket ID {ticket_id} appears more than once in this file.`
   - AC-006.10: THE catalog SHALL hold `MSG_NEW_LEAVE_1` (type confirm) "Leave this page? Your unsaved changes will be
-    lost." until System_Messages numbers it; every form with long text SHALL use it through `UnsavedChangesGuard`.
+    lost." until System_Messages numbers it; a form whose spec asks before unsaved text
+    is lost (ticket-repository AC-013.20) SHALL ask it through `UnsavedChangesGuard`.
 
 ### STORY-007: Triage status tags
 - As the Triage and Dashboard owners, I want ready-made tags for the triage class so that both screens show it the

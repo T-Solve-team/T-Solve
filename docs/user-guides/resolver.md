@@ -65,7 +65,7 @@ Ticket Resolvers and Project Managers with access to the ticket.
 
 1. In **Solutions**, select a title in the table or search results.
 2. Under **Ticket**, check **Description**, **Project**, **Department**, **Resolved date**, **Status** and **Author**.
-3. Check **Solution scope** for **Department**, **Whole company** or **This Project only**.
+3. Check **Visible to** for **Department**, **Whole company** or **This Project only**.
 4. Under **Solution**, read **Symptoms**, **Root cause**, **Resolution steps**, **Workaround** and **Scope**.
 5. Check **Review comment** when present. For **Pending review**, check **Review due date** under **Ticket**.
 6. Select a linked filename under **Evidence** or follow **Source link** when available.
