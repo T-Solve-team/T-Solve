@@ -11,9 +11,13 @@ import java.math.BigDecimal;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -64,17 +68,31 @@ class ProjectAssistPortsTest {
         needsUpdateThresholds = new ProjectNeedsUpdateThresholds(ports);
     }
 
-    @Test
-    void returnsAutoCloseEnabledWhenActiveAndSwitchOn_AC_022_2_AC_022_6() {
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("autoCloseSwitchOnStates")
+    void returnsAutoCloseEnabledOnlyWhenActiveAndSwitchOn_AC_022_2_AC_022_6_AC_015_7_W_E5(
+            String scenario,
+            ProjectStatus status,
+            UUID departmentId,
+            ProjectState resolvedState,
+            boolean expectedEnabled) {
         given(tenantScope.currentWorkspaceId()).willReturn(WORKSPACE);
-        ProjectSettingsRow row = row(ProjectStatus.ACTIVE, DEPT, true, 4, 12, null, null, null, null, null);
+        ProjectSettingsRow row = row(status, departmentId, true, 4, 12, null, null, null, null, null);
         given(settings.findByProjectId(PROJECT)).willReturn(Optional.of(row));
-        given(stateResolver.state(row)).willReturn(ProjectState.ACTIVE);
+        given(stateResolver.state(row)).willReturn(resolvedState);
 
-        assertThat(autoCloseSettings.of(PROJECT)).isEqualTo(new AutoClose(true, 4, 12));
+        assertThat(autoCloseSettings.of(PROJECT)).isEqualTo(new AutoClose(expectedEnabled, 4, 12));
         verify(settings).findByProjectId(PROJECT);
         verifyNoMoreInteractions(settings);
         verifyNoInteractions(people);
+    }
+
+    private static Stream<Arguments> autoCloseSwitchOnStates() {
+        return Stream.of(
+                Arguments.of("active project", ProjectStatus.ACTIVE, DEPT, ProjectState.ACTIVE, true),
+                Arguments.of(
+                        "waiting to complete", ProjectStatus.ACTIVE, null, ProjectState.WAITING_TO_COMPLETE, false),
+                Arguments.of("removed project", ProjectStatus.REMOVED, DEPT, ProjectState.REMOVED, false));
     }
 
     @Test
@@ -90,30 +108,6 @@ class ProjectAssistPortsTest {
     }
 
     @Test
-    void returnsAutoCloseOffWhenWaitingToComplete_AC_022_2_AC_015_7_W_E5() {
-        given(tenantScope.currentWorkspaceId()).willReturn(WORKSPACE);
-        ProjectSettingsRow row = row(ProjectStatus.ACTIVE, null, true, 4, 12, null, null, null, null, null);
-        given(settings.findByProjectId(PROJECT)).willReturn(Optional.of(row));
-        given(stateResolver.state(row)).willReturn(ProjectState.WAITING_TO_COMPLETE);
-
-        assertThat(autoCloseSettings.of(PROJECT)).isEqualTo(new AutoClose(false, 4, 12));
-        verify(settings).findByProjectId(PROJECT);
-        verifyNoMoreInteractions(settings);
-    }
-
-    @Test
-    void returnsAutoCloseOffWhenRemoved_AC_022_2_AC_015_7() {
-        given(tenantScope.currentWorkspaceId()).willReturn(WORKSPACE);
-        ProjectSettingsRow row = row(ProjectStatus.REMOVED, DEPT, true, 4, 12, null, null, null, null, null);
-        given(settings.findByProjectId(PROJECT)).willReturn(Optional.of(row));
-        given(stateResolver.state(row)).willReturn(ProjectState.REMOVED);
-
-        assertThat(autoCloseSettings.of(PROJECT)).isEqualTo(new AutoClose(false, 4, 12));
-        verify(settings).findByProjectId(PROJECT);
-        verifyNoMoreInteractions(settings);
-    }
-
-    @Test
     void delegatesResolversAndProjectManagersToProjectPeople_AC_022_3() {
         given(tenantScope.currentWorkspaceId()).willReturn(WORKSPACE);
         given(people.resolvers(PROJECT)).willReturn(Set.of(RESOLVER_A, RESOLVER_B));
@@ -124,17 +118,25 @@ class ProjectAssistPortsTest {
         verifyNoInteractions(settings, stateResolver);
     }
 
-    @Test
-    void returnsStoredDefaultResolverWhileStillAResolver_AC_022_3_AC_022_6() {
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("defaultResolverMembershipCases")
+    void returnsDefaultResolverOnlyWhileStillAResolver_AC_020_5_AC_022_3_AC_022_6(
+            String scenario, Set<UUID> activeResolvers, Optional<UUID> expected) {
         given(tenantScope.currentWorkspaceId()).willReturn(WORKSPACE);
         ProjectSettingsRow row = row(ProjectStatus.ACTIVE, DEPT, false, 8, 16, RESOLVER_A, null, null, null, null);
         given(settings.findByProjectId(PROJECT)).willReturn(Optional.of(row));
-        given(people.resolvers(PROJECT)).willReturn(Set.of(RESOLVER_A, RESOLVER_B));
+        given(people.resolvers(PROJECT)).willReturn(activeResolvers);
 
-        assertThat(projectResolvers.defaultResolver(PROJECT)).contains(RESOLVER_A);
+        assertThat(projectResolvers.defaultResolver(PROJECT)).isEqualTo(expected);
         verify(settings).findByProjectId(PROJECT);
         verifyNoMoreInteractions(settings);
         verifyNoInteractions(stateResolver);
+    }
+
+    private static Stream<Arguments> defaultResolverMembershipCases() {
+        return Stream.of(
+                Arguments.of("still a resolver", Set.of(RESOLVER_A, RESOLVER_B), Optional.of(RESOLVER_A)),
+                Arguments.of("no longer a resolver", Set.of(RESOLVER_B), Optional.empty()));
     }
 
     @Test
@@ -149,47 +151,36 @@ class ProjectAssistPortsTest {
         verifyNoInteractions(people, stateResolver);
     }
 
-    @Test
-    void returnsEmptyDefaultResolverWhenNoLongerAResolver_AC_020_5_AC_022_3() {
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("needsUpdateThresholdCases")
+    void returnsConfiguredPartialOrEmptyNeedsUpdateThresholds_AC_022_4_AC_022_6(
+            String scenario, ProjectSettingsRow row, ProjectThresholds expected) {
         given(tenantScope.currentWorkspaceId()).willReturn(WORKSPACE);
-        ProjectSettingsRow row = row(ProjectStatus.ACTIVE, DEPT, false, 8, 16, RESOLVER_A, null, null, null, null);
-        given(settings.findByProjectId(PROJECT)).willReturn(Optional.of(row));
-        given(people.resolvers(PROJECT)).willReturn(Set.of(RESOLVER_B));
-
-        assertThat(projectResolvers.defaultResolver(PROJECT)).isEmpty();
-        verify(settings).findByProjectId(PROJECT);
-        verifyNoMoreInteractions(settings);
-        verifyNoInteractions(stateResolver);
-    }
-
-    @Test
-    void returnsAllConfiguredNeedsUpdateThresholds_AC_022_4_AC_022_6() {
-        given(tenantScope.currentWorkspaceId()).willReturn(WORKSPACE);
-        BigDecimal rate = new BigDecimal("0.65");
-        ProjectSettingsRow row = row(ProjectStatus.ACTIVE, DEPT, false, 8, 16, null, rate, 10, 3, 14);
         given(settings.findByProjectId(PROJECT)).willReturn(Optional.of(row));
 
-        ProjectThresholds expected =
-                new ProjectThresholds(Optional.of(rate), Optional.of(10), Optional.of(3), Optional.of(14));
         assertThat(needsUpdateThresholds.of(PROJECT)).isEqualTo(expected);
         verify(settings).findByProjectId(PROJECT);
         verifyNoMoreInteractions(settings);
         verifyNoInteractions(people, stateResolver);
     }
 
-    @Test
-    void returnsPartialAndEmptyNeedsUpdateThresholds_AC_022_4() {
-        given(tenantScope.currentWorkspaceId()).willReturn(WORKSPACE);
-        BigDecimal rate = new BigDecimal("0.40");
-        ProjectSettingsRow partial = row(ProjectStatus.ACTIVE, DEPT, false, 8, 16, null, rate, null, 4, null);
-        ProjectSettingsRow empty = row(ProjectStatus.ACTIVE, DEPT, false, 8, 16, null, null, null, null, null);
-        given(settings.findByProjectId(PROJECT)).willReturn(Optional.of(partial));
-        given(settings.findByProjectId(UNKNOWN_PROJECT)).willReturn(Optional.of(empty));
-
-        ProjectThresholds expected =
-                new ProjectThresholds(Optional.of(rate), Optional.empty(), Optional.of(4), Optional.empty());
-        assertThat(needsUpdateThresholds.of(PROJECT)).isEqualTo(expected);
-        assertThat(needsUpdateThresholds.of(UNKNOWN_PROJECT)).isEqualTo(ProjectThresholds.EMPTY);
+    private static Stream<Arguments> needsUpdateThresholdCases() {
+        BigDecimal fullRate = new BigDecimal("0.65");
+        BigDecimal partialRate = new BigDecimal("0.40");
+        return Stream.of(
+                Arguments.of(
+                        "all thresholds configured",
+                        row(ProjectStatus.ACTIVE, DEPT, false, 8, 16, null, fullRate, 10, 3, 14),
+                        new ProjectThresholds(Optional.of(fullRate), Optional.of(10), Optional.of(3), Optional.of(14))),
+                Arguments.of(
+                        "partial thresholds",
+                        row(ProjectStatus.ACTIVE, DEPT, false, 8, 16, null, partialRate, null, 4, null),
+                        new ProjectThresholds(
+                                Optional.of(partialRate), Optional.empty(), Optional.of(4), Optional.empty())),
+                Arguments.of(
+                        "empty thresholds",
+                        row(ProjectStatus.ACTIVE, DEPT, false, 8, 16, null, null, null, null, null),
+                        ProjectThresholds.EMPTY));
     }
 
     @Test

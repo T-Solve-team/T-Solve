@@ -19,14 +19,14 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.EnumSource;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
@@ -59,6 +59,7 @@ import vn.tsolve.project.repository.ProjectSettingsRepository.ProjectSettingsRow
 import vn.tsolve.project.service.ProjectPeople;
 import vn.tsolve.review.config.NeedsUpdateDefaults;
 import vn.tsolve.review.dto.NeedsUpdateDefaultValues;
+import vn.tsolve.review.service.NeedsUpdateDefaultsReader;
 import vn.tsolve.review.service.impl.NeedsUpdateDefaultsReaderImpl;
 import vn.tsolve.tracker.dto.TrackerProjectLookup;
 import vn.tsolve.tracker.dto.TrackerProjectLookup.Outcome;
@@ -98,12 +99,10 @@ class ProjectSettingsServiceImplTest {
     @Mock
     private TransactionStatus transactionStatus;
 
-    private MockEnvironment environment;
     private ProjectSettingsServiceImpl service;
 
     @BeforeEach
     void setUp() {
-        environment = new MockEnvironment();
         service = new ProjectSettingsServiceImpl(
                 scope,
                 repository,
@@ -113,7 +112,7 @@ class ProjectSettingsServiceImplTest {
                 audit,
                 transactionManager,
                 new TriageProperties(0.7, 0.85),
-                new NeedsUpdateDefaultsReaderImpl(new NeedsUpdateDefaults(environment)));
+                new NeedsUpdateDefaultsReaderImpl(new NeedsUpdateDefaults(new MockEnvironment())));
         TSolveUser pm = new TSolveUser(CALLER, "pm@example.test", "PM", Set.of(Role.PROJECT_MANAGER));
         SecurityContextHolder.getContext()
                 .setAuthentication(UsernamePasswordAuthenticationToken.authenticated(pm, null, pm.authorities()));
@@ -128,9 +127,15 @@ class ProjectSettingsServiceImplTest {
         SecurityContextHolder.clearContext();
     }
 
-    @Test
-    void returnsStoredSettingsWithConfiguredEnvironmentDefaults_AC_018_1_AC_019_1_AC_021_1() {
-        service = new ProjectSettingsServiceImpl(
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("settingsWithDefaults")
+    void returnsStoredSettingsWithConfiguredOrFallbackDefaults_AC_018_1_AC_019_1_AC_021_1(
+            String scenario,
+            TriageProperties triageProperties,
+            NeedsUpdateDefaultsReader defaultsReader,
+            ProjectDetailRow stored,
+            ProjectSettingsResponse expected) {
+        ProjectSettingsServiceImpl configured = new ProjectSettingsServiceImpl(
                 scope,
                 repository,
                 assistHistory,
@@ -138,36 +143,47 @@ class ProjectSettingsServiceImplTest {
                 tracker,
                 audit,
                 transactionManager,
-                new TriageProperties(0.75, 0.85),
-                () -> new NeedsUpdateDefaultValues(new BigDecimal("0.60"), 8, 4, 45));
-        given(repository.findDetailByProjectId(PROJECT))
-                .willReturn(Optional.of(
-                        detail(ProjectStatus.ACTIVE, true, null, false, 8, 16, null, null, null, null, null, null)));
+                triageProperties,
+                defaultsReader);
+        given(repository.findDetailByProjectId(PROJECT)).willReturn(Optional.of(stored));
 
-        ProjectSettingsResponse result = service.getSettings(PROJECT);
+        ProjectSettingsResponse result = configured.getSettings(PROJECT);
 
-        assertThat(result)
-                .isEqualTo(new ProjectSettingsResponse(
-                        true,
-                        null,
-                        new ProjectSettingsResponse.AutoClose(false, 8, 16),
-                        null,
-                        new ProjectSettingsResponse.NeedsUpdate(null, null, null, null),
-                        3,
-                        new ProjectSettingsResponse.Defaults(
-                                new BigDecimal("0.75"), new BigDecimal("0.60"), 8, 4, 45)));
+        assertThat(result).isEqualTo(expected);
         verifyNoInteractions(tracker, audit);
     }
 
-    @Test
-    void returnsFallbackEnvironmentDefaultsWhenUnset_AC_018_1_AC_021_1() {
-        given(repository.findDetailByProjectId(PROJECT)).willReturn(Optional.of(defaultActiveDetail()));
-
-        ProjectSettingsResponse result = service.getSettings(PROJECT);
-
-        assertThat(result.defaults())
-                .isEqualTo(
-                        new ProjectSettingsResponse.Defaults(new BigDecimal("0.7"), new BigDecimal("0.5"), 5, 2, 30));
+    private static Stream<Arguments> settingsWithDefaults() {
+        return Stream.of(
+                Arguments.of(
+                        "configured environment defaults and null reviewRange fallback",
+                        new TriageProperties(0.75, 0.85),
+                        (NeedsUpdateDefaultsReader)
+                                () -> new NeedsUpdateDefaultValues(new BigDecimal("0.60"), 8, 4, 45),
+                        detail(ProjectStatus.ACTIVE, true, null, false, 8, 16, null, null, null, null, null, null),
+                        new ProjectSettingsResponse(
+                                true,
+                                null,
+                                new ProjectSettingsResponse.AutoClose(false, 8, 16),
+                                null,
+                                new ProjectSettingsResponse.NeedsUpdate(null, null, null, null),
+                                3,
+                                new ProjectSettingsResponse.Defaults(
+                                        new BigDecimal("0.75"), new BigDecimal("0.60"), 8, 4, 45))),
+                Arguments.of(
+                        "unset environment fallback defaults",
+                        new TriageProperties(0.7, 0.85),
+                        new NeedsUpdateDefaultsReaderImpl(new NeedsUpdateDefaults(new MockEnvironment())),
+                        defaultActiveDetail(),
+                        new ProjectSettingsResponse(
+                                true,
+                                null,
+                                new ProjectSettingsResponse.AutoClose(false, 8, 16),
+                                null,
+                                new ProjectSettingsResponse.NeedsUpdate(null, null, null, null),
+                                3,
+                                new ProjectSettingsResponse.Defaults(
+                                        new BigDecimal("0.7"), new BigDecimal("0.5"), 5, 2, 30))));
     }
 
     @Test
@@ -217,53 +233,55 @@ class ProjectSettingsServiceImplTest {
     }
 
     @Test
-    void acceptsEquivalentThresholdNormalizedScaleAndAuditsDiff_AC_018_2_AC_018_3_AC_018_9_AC_021_4_W_E6() {
-        ProjectDetailRow before = defaultActiveDetail();
-        ProjectDetailRow after = detail(
-                ProjectStatus.ACTIVE,
-                false,
-                new BigDecimal("0.70"),
-                false,
-                6,
-                10,
-                RESOLVER,
-                new BigDecimal("0.40"),
-                10,
-                3,
-                14,
-                5);
+    void refusesPutWhenProjectBecomesRemovedBeforeWriteTransactionCommits_AC_018_6() {
+        ProjectDetailRow removed =
+                detail(ProjectStatus.REMOVED, true, null, false, 8, 16, null, null, null, null, null, 3);
+        given(repository.findDetailByProjectId(PROJECT))
+                .willReturn(Optional.of(defaultActiveDetail()), Optional.of(removed));
+
+        assertThatThrownBy(() -> service.updateSettings(PROJECT, validRequest()))
+                .isInstanceOfSatisfying(BusinessRuleException.class, e -> assertThat(e.getCode())
+                        .isEqualTo("MSG06"));
+        verify(repository).lockProject(PROJECT);
+        verifyNoInteractions(tracker, audit, assistHistory);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("decimalUpdateCases")
+    void normalizesDecimalsUpdatesSettingsAndAuditsDiff_AC_018_2_AC_018_3_AC_018_9_AC_021_4_W_E6(
+            String scenario,
+            ProjectDetailRow before,
+            ProjectSettingsRequest request,
+            ProjectDetailRow after,
+            List<String> expectedChangedKeys) {
         given(repository.findDetailByProjectId(PROJECT))
                 .willReturn(Optional.of(before), Optional.of(before), Optional.of(after));
 
-        ProjectSettingsRequest request = new ProjectSettingsRequest(
-                false,
-                new BigDecimal("0.7"),
-                new ProjectSettingsRequest.AutoClose(false, BigDecimal.valueOf(6), BigDecimal.valueOf(10)),
-                RESOLVER,
-                new ProjectSettingsRequest.NeedsUpdate(
-                        new BigDecimal("0.4"), BigDecimal.valueOf(10), BigDecimal.valueOf(3), BigDecimal.valueOf(14)),
-                BigDecimal.valueOf(5));
-
         ProjectSettingsResponse saved = service.updateSettings(PROJECT, request);
 
-        assertThat(saved.assistEnabled()).isFalse();
-        assertThat(saved.confidenceThreshold()).isEqualByComparingTo("0.70");
-        assertThat(saved.reviewRange()).isEqualTo(5);
-        assertThat(saved.defaultResolverId()).isEqualTo(RESOLVER);
+        ProjectSettingsRow expected = after.settings();
+        assertThat(saved.assistEnabled()).isEqualTo(expected.assistEnabled());
+        assertThat(saved.confidenceThreshold()).isEqualByComparingTo(expected.confidenceThreshold());
+        assertThat(saved.reviewRange()).isEqualTo(after.reviewRange());
+        assertThat(saved.defaultResolverId()).isEqualTo(expected.defaultResolverId());
+        assertThat(saved.needsUpdate().helpfulRate()).isEqualTo(expected.needsUpdateHelpfulRate());
         verify(repository)
                 .updateSettings(
                         PROJECT,
-                        false,
-                        new BigDecimal("0.70"),
-                        false,
-                        6,
-                        10,
-                        RESOLVER,
-                        new BigDecimal("0.40"),
-                        10,
-                        3,
-                        14,
-                        5);
+                        expected.assistEnabled(),
+                        expected.confidenceThreshold(),
+                        expected.autoCloseEnabled(),
+                        expected.autoCloseReminderHours(),
+                        expected.autoCloseCloseHours(),
+                        expected.defaultResolverId(),
+                        expected.needsUpdateHelpfulRate(),
+                        expected.needsUpdateMinRatings(),
+                        expected.needsUpdateWrongMarks(),
+                        expected.needsUpdateWrongDays(),
+                        after.reviewRange());
+        verify(assistHistory)
+                .recordThresholdChange(
+                        PROJECT, before.settings().confidenceThreshold(), expected.confidenceThreshold());
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Map<String, Object>> detailsCaptor = ArgumentCaptor.forClass(Map.class);
         verify(audit)
@@ -272,27 +290,98 @@ class ProjectSettingsServiceImplTest {
                         eq("PROJECT"),
                         eq(PROJECT),
                         detailsCaptor.capture());
-        verify(assistHistory).recordThresholdChange(PROJECT, null, new BigDecimal("0.70"));
         assertThat(detailsCaptor.getValue()).containsEntry("operation", "SETTINGS");
         @SuppressWarnings("unchecked")
         Map<String, Map<String, Object>> changes =
                 (Map<String, Map<String, Object>>) detailsCaptor.getValue().get("changes");
-        assertThat(changes)
-                .containsKeys(
-                        "assistEnabled",
-                        "confidenceThreshold",
-                        "autoClose.reminderHours",
-                        "autoClose.closeHours",
-                        "defaultResolverId",
-                        "needsUpdate.helpfulRate",
-                        "needsUpdate.minRatings",
-                        "needsUpdate.wrongMarks",
-                        "needsUpdate.wrongDays",
-                        "reviewRange");
+        assertThat(changes.keySet()).containsExactlyInAnyOrderElementsOf(expectedChangedKeys);
         assertThat(changes.get("confidenceThreshold"))
-                .containsEntry("before", null)
-                .containsEntry("after", new BigDecimal("0.70"));
+                .containsEntry("before", before.settings().confidenceThreshold())
+                .containsEntry("after", expected.confidenceThreshold());
+        assertThat(changes.get("needsUpdate.helpfulRate"))
+                .containsEntry("before", before.settings().needsUpdateHelpfulRate())
+                .containsEntry("after", expected.needsUpdateHelpfulRate());
         verifyNoInteractions(tracker);
+    }
+
+    private static Stream<Arguments> decimalUpdateCases() {
+        return Stream.of(
+                Arguments.of(
+                        "sets all overrides with normalized decimal scales",
+                        defaultActiveDetail(),
+                        new ProjectSettingsRequest(
+                                false,
+                                new BigDecimal("0.7"),
+                                new ProjectSettingsRequest.AutoClose(
+                                        false, BigDecimal.valueOf(6), BigDecimal.valueOf(10)),
+                                RESOLVER,
+                                new ProjectSettingsRequest.NeedsUpdate(
+                                        new BigDecimal("0.4"),
+                                        BigDecimal.valueOf(10),
+                                        BigDecimal.valueOf(3),
+                                        BigDecimal.valueOf(14)),
+                                BigDecimal.valueOf(5)),
+                        detail(
+                                ProjectStatus.ACTIVE,
+                                false,
+                                new BigDecimal("0.70"),
+                                false,
+                                6,
+                                10,
+                                RESOLVER,
+                                new BigDecimal("0.40"),
+                                10,
+                                3,
+                                14,
+                                5),
+                        List.of(
+                                "assistEnabled",
+                                "confidenceThreshold",
+                                "autoClose.reminderHours",
+                                "autoClose.closeHours",
+                                "defaultResolverId",
+                                "needsUpdate.helpfulRate",
+                                "needsUpdate.minRatings",
+                                "needsUpdate.wrongMarks",
+                                "needsUpdate.wrongDays",
+                                "reviewRange")),
+                Arguments.of(
+                        "changes non-null threshold and clears helpfulRate override",
+                        detail(
+                                ProjectStatus.ACTIVE,
+                                true,
+                                new BigDecimal("0.70"),
+                                false,
+                                8,
+                                16,
+                                null,
+                                new BigDecimal("0.50"),
+                                null,
+                                null,
+                                null,
+                                3),
+                        new ProjectSettingsRequest(
+                                true,
+                                new BigDecimal("0.80"),
+                                new ProjectSettingsRequest.AutoClose(
+                                        false, BigDecimal.valueOf(8), BigDecimal.valueOf(16)),
+                                null,
+                                new ProjectSettingsRequest.NeedsUpdate(null, null, null, null),
+                                BigDecimal.valueOf(3)),
+                        detail(
+                                ProjectStatus.ACTIVE,
+                                true,
+                                new BigDecimal("0.80"),
+                                false,
+                                8,
+                                16,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                3),
+                        List.of("confidenceThreshold", "needsUpdate.helpfulRate")));
     }
 
     @Test
@@ -309,7 +398,7 @@ class ProjectSettingsServiceImplTest {
                 5,
                 2,
                 30,
-                3);
+                null);
         given(repository.findDetailByProjectId(PROJECT)).willReturn(Optional.of(current));
 
         ProjectSettingsRequest same = new ProjectSettingsRequest(
@@ -341,118 +430,117 @@ class ProjectSettingsServiceImplTest {
         verifyNoInteractions(audit, tracker, assistHistory);
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"0.45", "0.725", "1.00", "-0.50", "0.51"})
-    void rejectsInvalidConfidenceThresholdWithMsgNewPi1_AC_018_3_W_E6(String raw) {
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("invalidFieldRequests")
+    void rejectsInvalidFieldValue_AC_018_3_AC_018_4_AC_019_2_AC_020_2_AC_021_2_W_E6_W_E9(
+            String scenario,
+            ProjectSettingsRequest request,
+            String expectedField,
+            String expectedCode,
+            Map<String, Object> expectedParams) {
         given(repository.findDetailByProjectId(PROJECT)).willReturn(Optional.of(defaultActiveDetail()));
-        ProjectSettingsRequest request = new ProjectSettingsRequest(
-                true,
-                new BigDecimal(raw),
-                new ProjectSettingsRequest.AutoClose(false, BigDecimal.valueOf(8), BigDecimal.valueOf(16)),
-                null,
-                null,
-                BigDecimal.valueOf(3));
 
         assertThatThrownBy(() -> service.updateSettings(PROJECT, request))
                 .isInstanceOfSatisfying(InvalidFieldsException.class, e -> {
                     assertThat(e.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
                     assertThat(e.getErrors()).anySatisfy(err -> {
-                        assertThat(err.field()).isEqualTo("confidenceThreshold");
-                        assertThat(err.code()).isEqualTo("MSG_NEW_PI_1");
+                        assertThat(err.field()).isEqualTo(expectedField);
+                        assertThat(err.code()).isEqualTo(expectedCode);
+                        assertThat(err.params()).isEqualTo(expectedParams);
                     });
                 });
         verifyNoInteractions(tracker, audit, transactionManager);
     }
 
-    @Test
-    void rejectsMissingReviewRangeWithMsg01_AC_018_4() {
-        given(repository.findDetailByProjectId(PROJECT)).willReturn(Optional.of(defaultActiveDetail()));
-        ProjectSettingsRequest request = new ProjectSettingsRequest(
-                true,
-                null,
-                new ProjectSettingsRequest.AutoClose(false, BigDecimal.valueOf(8), BigDecimal.valueOf(16)),
-                null,
-                null,
-                null);
-
-        assertThatThrownBy(() -> service.updateSettings(PROJECT, request))
-                .isInstanceOfSatisfying(InvalidFieldsException.class, e -> assertThat(e.getErrors())
-                        .anySatisfy(err -> {
-                            assertThat(err.field()).isEqualTo("reviewRange");
-                            assertThat(err.code()).isEqualTo("MSG01");
-                            assertThat(err.params().get("field_name")).isEqualTo("reviewRange");
-                        }));
+    private static Stream<Arguments> invalidFieldRequests() {
+        return Stream.of(
+                thresholdCase("0.45"),
+                thresholdCase("0.725"),
+                thresholdCase("1.00"),
+                thresholdCase("-0.50"),
+                thresholdCase("0.51"),
+                Arguments.of(
+                        "missing reviewRange",
+                        requestWith(null, BigDecimal.valueOf(8), BigDecimal.valueOf(16), null, null, null),
+                        "reviewRange",
+                        "MSG01",
+                        Map.of("field_name", "reviewRange")),
+                reviewRangeCase("0"),
+                reviewRangeCase("-1"),
+                reviewRangeCase("2.5"),
+                reviewRangeCase("2147483648"),
+                autoCloseCase("reminderHours null", null, "16", "autoClose.reminderHours"),
+                autoCloseCase("reminderHours below min", "1", "16", "autoClose.reminderHours"),
+                autoCloseCase("reminderHours fractional", "2.5", "16", "autoClose.reminderHours"),
+                autoCloseCase("reminderHours above max", "41", "16", "autoClose.reminderHours"),
+                autoCloseCase("closeHours below min", "8", "0", "autoClose.closeHours"),
+                autoCloseCase("closeHours fractional", "8", "1.5", "autoClose.closeHours"),
+                autoCloseCase("reminder + close above 40", "25", "16", "autoClose.closeHours"),
+                Arguments.of(
+                        "defaultResolverId not a project resolver",
+                        requestWith(
+                                null,
+                                BigDecimal.valueOf(8),
+                                BigDecimal.valueOf(16),
+                                NON_RESOLVER,
+                                null,
+                                BigDecimal.valueOf(3)),
+                        "defaultResolverId",
+                        "MSG_NEW_PI_4",
+                        Map.of()),
+                needsUpdateCase("-0.01", null, null, null, "needsUpdate.helpfulRate", "helpfulRate", "0.00", "1.00"),
+                needsUpdateCase("1.01", null, null, null, "needsUpdate.helpfulRate", "helpfulRate", "0.00", "1.00"),
+                needsUpdateCase("0.123", null, null, null, "needsUpdate.helpfulRate", "helpfulRate", "0.00", "1.00"),
+                needsUpdateCase(null, "0", null, null, "needsUpdate.minRatings", "minRatings", 1, 100),
+                needsUpdateCase(null, "101", null, null, "needsUpdate.minRatings", "minRatings", 1, 100),
+                needsUpdateCase(null, "2.5", null, null, "needsUpdate.minRatings", "minRatings", 1, 100),
+                needsUpdateCase(null, null, "0", null, "needsUpdate.wrongMarks", "wrongMarks", 1, 100),
+                needsUpdateCase(null, null, "101", null, "needsUpdate.wrongMarks", "wrongMarks", 1, 100),
+                needsUpdateCase(null, null, null, "0", "needsUpdate.wrongDays", "wrongDays", 1, 365),
+                needsUpdateCase(null, null, null, "366", "needsUpdate.wrongDays", "wrongDays", 1, 365),
+                needsUpdateCase(null, null, null, "10.5", "needsUpdate.wrongDays", "wrongDays", 1, 365));
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"0", "-1", "2.5", "2147483648"})
-    void rejectsOutOfRangeOrFractionalReviewRangeWithMsg44_AC_018_4(String raw) {
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("missingRequiredSwitchRequests")
+    void rejectsMissingAssistEnabledOrAutoCloseWithMsg06_AC_018_5(String scenario, ProjectSettingsRequest invalid) {
         given(repository.findDetailByProjectId(PROJECT)).willReturn(Optional.of(defaultActiveDetail()));
-        ProjectSettingsRequest request = new ProjectSettingsRequest(
-                true,
-                null,
-                new ProjectSettingsRequest.AutoClose(false, BigDecimal.valueOf(8), BigDecimal.valueOf(16)),
-                null,
-                null,
-                new BigDecimal(raw));
 
-        assertThatThrownBy(() -> service.updateSettings(PROJECT, request))
-                .isInstanceOfSatisfying(InvalidFieldsException.class, e -> assertThat(e.getErrors())
-                        .anySatisfy(err -> {
-                            assertThat(err.field()).isEqualTo("reviewRange");
-                            assertThat(err.code()).isEqualTo("MSG44");
-                        }));
-    }
-
-    @Test
-    void rejectsMissingAssistEnabledOrAutoCloseWithMsg06_AC_018_5() {
-        given(repository.findDetailByProjectId(PROJECT)).willReturn(Optional.of(defaultActiveDetail()));
-        ProjectSettingsRequest missingAssist = new ProjectSettingsRequest(
-                null,
-                null,
-                new ProjectSettingsRequest.AutoClose(false, BigDecimal.valueOf(8), BigDecimal.valueOf(16)),
-                null,
-                null,
-                BigDecimal.valueOf(3));
-        ProjectSettingsRequest missingAutoClose =
-                new ProjectSettingsRequest(true, null, null, null, null, BigDecimal.valueOf(3));
-
-        for (ProjectSettingsRequest invalid : List.of(missingAssist, missingAutoClose)) {
-            assertThatThrownBy(() -> service.updateSettings(PROJECT, invalid))
-                    .isInstanceOfSatisfying(MessageCodeException.class, e -> {
-                        assertThat(e.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
-                        assertThat(e.getCode()).isEqualTo("MSG06");
-                        assertThat(e.getField()).isNull();
-                    });
-        }
+        assertThatThrownBy(() -> service.updateSettings(PROJECT, invalid))
+                .isInstanceOfSatisfying(MessageCodeException.class, e -> {
+                    assertThat(e.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(e.getCode()).isEqualTo("MSG06");
+                    assertThat(e.getField()).isNull();
+                });
         verifyNoInteractions(tracker, audit, transactionManager);
     }
 
-    @ParameterizedTest
-    @CsvSource({
-        "1, 16, autoClose.reminderHours",
-        "2.5, 16, autoClose.reminderHours",
-        "8, 0, autoClose.closeHours",
-        "8, 1.5, autoClose.closeHours",
-        "25, 16, autoClose.closeHours"
-    })
-    void rejectsInvalidAutoCloseHoursWithMsgNewPi2_AC_019_2(String reminder, String close, String expectedField) {
-        given(repository.findDetailByProjectId(PROJECT)).willReturn(Optional.of(defaultActiveDetail()));
-        ProjectSettingsRequest request = new ProjectSettingsRequest(
-                true,
-                null,
-                new ProjectSettingsRequest.AutoClose(false, new BigDecimal(reminder), new BigDecimal(close)),
-                null,
-                null,
-                BigDecimal.valueOf(3));
-
-        assertThatThrownBy(() -> service.updateSettings(PROJECT, request))
-                .isInstanceOfSatisfying(InvalidFieldsException.class, e -> assertThat(e.getErrors())
-                        .anySatisfy(err -> {
-                            assertThat(err.field()).isEqualTo(expectedField);
-                            assertThat(err.code()).isEqualTo("MSG_NEW_PI_2");
-                        }));
-        verifyNoInteractions(tracker, audit, transactionManager);
+    private static Stream<Arguments> missingRequiredSwitchRequests() {
+        return Stream.of(
+                Arguments.of("null request", null),
+                Arguments.of(
+                        "null assistEnabled",
+                        new ProjectSettingsRequest(
+                                null,
+                                null,
+                                new ProjectSettingsRequest.AutoClose(
+                                        false, BigDecimal.valueOf(8), BigDecimal.valueOf(16)),
+                                null,
+                                null,
+                                BigDecimal.valueOf(3))),
+                Arguments.of(
+                        "null autoClose",
+                        new ProjectSettingsRequest(true, null, null, null, null, BigDecimal.valueOf(3))),
+                Arguments.of(
+                        "null autoClose.enabled",
+                        new ProjectSettingsRequest(
+                                true,
+                                null,
+                                new ProjectSettingsRequest.AutoClose(
+                                        null, BigDecimal.valueOf(8), BigDecimal.valueOf(16)),
+                                null,
+                                null,
+                                BigDecimal.valueOf(3))));
     }
 
     @Test
@@ -483,11 +571,16 @@ class ProjectSettingsServiceImplTest {
         order.verify(audit).record(eq(AuditAction.TRACKER_CONFIGURATION_CHANGE), eq("PROJECT"), eq(PROJECT), any());
     }
 
-    @Test
-    void refusesTurningAutoCloseOnWhenProjectHasNoDoneStatus_AC_019_3() {
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("autoCloseJiraFailures")
+    void refusesTurningAutoCloseOnWhenJiraHasNoDoneStatusOrFails_AC_019_3_AC_019_4_W_E8(
+            String scenario,
+            TrackerProjectLookup lookup,
+            Class<? extends RuntimeException> expectedType,
+            String expectedCode,
+            Map<String, Object> expectedParams) {
         given(repository.findDetailByProjectId(PROJECT)).willReturn(Optional.of(defaultActiveDetail()));
-        given(tracker.findProject("OPS"))
-                .willReturn(TrackerProjectLookup.found("OPS", List.of(new TrackerStatus("1", "Open", false))));
+        given(tracker.findProject("OPS")).willReturn(lookup);
 
         ProjectSettingsRequest turnOn = new ProjectSettingsRequest(
                 true,
@@ -498,32 +591,38 @@ class ProjectSettingsServiceImplTest {
                 BigDecimal.valueOf(3));
 
         assertThatThrownBy(() -> service.updateSettings(PROJECT, turnOn))
-                .isInstanceOfSatisfying(BusinessRuleException.class, e -> {
-                    assertThat(e.getCode()).isEqualTo("MSG_NEW_PI_5");
-                    assertThat(e.getParams()).containsEntry("project_key", "OPS");
-                });
+                .isInstanceOf(expectedType)
+                .extracting("code", "params")
+                .containsExactly(expectedCode, expectedParams);
         verifyNoInteractions(audit, transactionManager);
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = Outcome.class,
-            names = {"NOT_FOUND", "DENIED", "UNAVAILABLE"})
-    void answers503Msg06WhenJiraFailsWhileTurningAutoCloseOn_AC_019_4_W_E8(Outcome outcome) {
-        given(repository.findDetailByProjectId(PROJECT)).willReturn(Optional.of(defaultActiveDetail()));
-        given(tracker.findProject("OPS")).willReturn(TrackerProjectLookup.failed(outcome));
-
-        ProjectSettingsRequest turnOn = new ProjectSettingsRequest(
-                true,
-                null,
-                new ProjectSettingsRequest.AutoClose(true, BigDecimal.valueOf(8), BigDecimal.valueOf(16)),
-                null,
-                null,
-                BigDecimal.valueOf(3));
-
-        assertThatThrownBy(() -> service.updateSettings(PROJECT, turnOn))
-                .isInstanceOf(ProjectTrackerUnavailableException.class);
-        verifyNoInteractions(audit, transactionManager);
+    private static Stream<Arguments> autoCloseJiraFailures() {
+        return Stream.of(
+                Arguments.of(
+                        "no Done status in Jira",
+                        TrackerProjectLookup.found("OPS", List.of(new TrackerStatus("1", "Open", false))),
+                        BusinessRuleException.class,
+                        "MSG_NEW_PI_5",
+                        Map.of("project_key", "OPS")),
+                Arguments.of(
+                        "Jira NOT_FOUND",
+                        TrackerProjectLookup.failed(Outcome.NOT_FOUND),
+                        ProjectTrackerUnavailableException.class,
+                        "MSG06",
+                        Map.of()),
+                Arguments.of(
+                        "Jira DENIED",
+                        TrackerProjectLookup.failed(Outcome.DENIED),
+                        ProjectTrackerUnavailableException.class,
+                        "MSG06",
+                        Map.of()),
+                Arguments.of(
+                        "Jira UNAVAILABLE",
+                        TrackerProjectLookup.failed(Outcome.UNAVAILABLE),
+                        ProjectTrackerUnavailableException.class,
+                        "MSG06",
+                        Map.of()));
     }
 
     @Test
@@ -549,26 +648,6 @@ class ProjectSettingsServiceImplTest {
     }
 
     @Test
-    void rejectsDefaultResolverWhoIsNotAResolverOfProject_AC_020_2_W_E9() {
-        given(repository.findDetailByProjectId(PROJECT)).willReturn(Optional.of(defaultActiveDetail()));
-        ProjectSettingsRequest request = new ProjectSettingsRequest(
-                true,
-                null,
-                new ProjectSettingsRequest.AutoClose(false, BigDecimal.valueOf(8), BigDecimal.valueOf(16)),
-                NON_RESOLVER,
-                null,
-                BigDecimal.valueOf(3));
-
-        assertThatThrownBy(() -> service.updateSettings(PROJECT, request))
-                .isInstanceOfSatisfying(InvalidFieldsException.class, e -> assertThat(e.getErrors())
-                        .anySatisfy(err -> {
-                            assertThat(err.field()).isEqualTo("defaultResolverId");
-                            assertThat(err.code()).isEqualTo("MSG_NEW_PI_4");
-                        }));
-        verifyNoInteractions(tracker, audit, transactionManager);
-    }
-
-    @Test
     void rejectsDefaultResolverRemovedBeforeWriteTransactionCommits_AC_020_2_W_E9() {
         ProjectDetailRow current = defaultActiveDetail();
         given(repository.findDetailByProjectId(PROJECT)).willReturn(Optional.of(current));
@@ -591,49 +670,77 @@ class ProjectSettingsServiceImplTest {
         verifyNoInteractions(audit);
     }
 
-    @ParameterizedTest
-    @CsvSource({
-        "-0.01, , , , needsUpdate.helpfulRate, helpfulRate, 0.00, 1.00",
-        "1.01, , , , needsUpdate.helpfulRate, helpfulRate, 0.00, 1.00",
-        "0.123, , , , needsUpdate.helpfulRate, helpfulRate, 0.00, 1.00",
-        ", 0, , , needsUpdate.minRatings, minRatings, 1, 100",
-        ", 101, , , needsUpdate.minRatings, minRatings, 1, 100",
-        ", 2.5, , , needsUpdate.minRatings, minRatings, 1, 100",
-        ", , 0, , needsUpdate.wrongMarks, wrongMarks, 1, 100",
-        ", , 101, , needsUpdate.wrongMarks, wrongMarks, 1, 100",
-        ", , , 0, needsUpdate.wrongDays, wrongDays, 1, 365",
-        ", , , 366, needsUpdate.wrongDays, wrongDays, 1, 365",
-        ", , , 10.5, needsUpdate.wrongDays, wrongDays, 1, 365"
-    })
-    void rejectsOutOfRangeNeedsUpdateFieldsWithMsgNewPi3_AC_021_2(
+    private static Arguments thresholdCase(String raw) {
+        return Arguments.of(
+                "threshold " + raw,
+                requestWith(
+                        new BigDecimal(raw),
+                        BigDecimal.valueOf(8),
+                        BigDecimal.valueOf(16),
+                        null,
+                        null,
+                        BigDecimal.valueOf(3)),
+                "confidenceThreshold",
+                "MSG_NEW_PI_1",
+                Map.of());
+    }
+
+    private static Arguments reviewRangeCase(String raw) {
+        return Arguments.of(
+                "reviewRange " + raw,
+                requestWith(null, BigDecimal.valueOf(8), BigDecimal.valueOf(16), null, null, new BigDecimal(raw)),
+                "reviewRange",
+                "MSG44",
+                Map.of());
+    }
+
+    private static Arguments autoCloseCase(String name, String reminder, String close, String expectedField) {
+        return Arguments.of(
+                name,
+                requestWith(null, decimal(reminder), decimal(close), null, null, BigDecimal.valueOf(3)),
+                expectedField,
+                "MSG_NEW_PI_2",
+                Map.of());
+    }
+
+    private static Arguments needsUpdateCase(
             String helpfulRate,
             String minRatings,
             String wrongMarks,
             String wrongDays,
             String field,
             String fieldName,
-            String min,
-            String max) {
-        given(repository.findDetailByProjectId(PROJECT)).willReturn(Optional.of(defaultActiveDetail()));
-        ProjectSettingsRequest request = new ProjectSettingsRequest(
-                true,
-                null,
-                new ProjectSettingsRequest.AutoClose(false, BigDecimal.valueOf(8), BigDecimal.valueOf(16)),
-                null,
-                new ProjectSettingsRequest.NeedsUpdate(
-                        decimal(helpfulRate), decimal(minRatings), decimal(wrongMarks), decimal(wrongDays)),
-                BigDecimal.valueOf(3));
+            Object min,
+            Object max) {
+        return Arguments.of(
+                field + "=" + helpfulRate + "/" + minRatings + "/" + wrongMarks + "/" + wrongDays,
+                requestWith(
+                        null,
+                        BigDecimal.valueOf(8),
+                        BigDecimal.valueOf(16),
+                        null,
+                        new ProjectSettingsRequest.NeedsUpdate(
+                                decimal(helpfulRate), decimal(minRatings), decimal(wrongMarks), decimal(wrongDays)),
+                        BigDecimal.valueOf(3)),
+                field,
+                "MSG_NEW_PI_3",
+                Map.of("field_name", fieldName, "min", min, "max", max));
+    }
 
-        assertThatThrownBy(() -> service.updateSettings(PROJECT, request))
-                .isInstanceOfSatisfying(InvalidFieldsException.class, e -> assertThat(e.getErrors())
-                        .anySatisfy(err -> {
-                            assertThat(err.field()).isEqualTo(field);
-                            assertThat(err.code()).isEqualTo("MSG_NEW_PI_3");
-                            assertThat(err.params().get("field_name")).isEqualTo(fieldName);
-                            assertThat(String.valueOf(err.params().get("min"))).isEqualTo(min);
-                            assertThat(String.valueOf(err.params().get("max"))).isEqualTo(max);
-                        }));
-        verifyNoInteractions(tracker, audit, transactionManager);
+    private static ProjectSettingsRequest requestWith(
+            BigDecimal threshold,
+            BigDecimal reminder,
+            BigDecimal close,
+            UUID defaultResolverId,
+            ProjectSettingsRequest.NeedsUpdate needsUpdate,
+            BigDecimal reviewRange) {
+        return new ProjectSettingsRequest(
+                true,
+                threshold,
+                new ProjectSettingsRequest.AutoClose(false, reminder, close),
+                defaultResolverId,
+                needsUpdate,
+                reviewRange);
     }
 
     private static BigDecimal decimal(String value) {
