@@ -466,6 +466,9 @@ connects over SSH with a dedicated deploy key and sends the commit SHA. The key 
    SSH deployments use the fixed API and site URLs in `deploy.sh`. Changing `TSOLVE_DOMAIN` alone leaves those checks unchanged.
    The script prunes dangling images and records the SHA in `/srv/tsolve/staging/DEPLOYED`.
    It logs each step in `/srv/tsolve/staging/deploy.log`.
+5. last, recreates the monitoring services when `compose.monitoring.yml` or `monitoring/` differs from the commit in
+   `/srv/tsolve/staging/MONITORING`, or when that file is missing. If they do not start, the run is red at the step
+   `monitoring`, the application stays deployed, and the next deploy tries again.
 
 A run for a push that is no longer the head of `main` (a late CI run) is skipped with a notice and stays green.
 
@@ -589,6 +592,10 @@ Promote: check the version on staging, then Actions, "CD production", "Run workf
 only then the tag and the GitHub Release with generated notes are created. If only the job `release` fails, re-run that
 job: production is already deployed.
 
+If the deploy job is red at the step `monitoring`, the new version is already running, but no tag or release is created
+(decided 24/12/2026, KAN-263). Fix the cause, then run the workflow again with the same `version`, and the same `sha` or,
+if the fix is a new commit, that commit.
+
 Roll back: run it with an older `version` and an empty `sha`; the approval is needed again and no release is created. The
 migration rules of "Redeploy or roll back" apply.
 
@@ -621,6 +628,11 @@ does not start `console`, but it does recreate Caddy, so `admin.` would answer 5
 3. Check: `dc ps` shows `console` healthy, and the Operator can sign in on `admin.<domain>`.
 
 Production uses the same script and compose file: its next release starts `console` too, so reinstall there first.
+
+Rollout of the KAN-263 change (CD applies the monitoring files): merge, then reinstall the script (the two commands of
+step 3 of the BUG-207 rollout), then "Run workflow". That run has no `MONITORING` file yet, so it recreates the
+monitoring services once. Check: the run is green, its log has a line `monitoring applied:` (without it the old script is
+still installed), and Grafana, Alerting lists every rule of `monitoring/alerts.yml`.
 
 ### "Manual step needed" warning
 
@@ -668,10 +680,10 @@ sign-in: Caddy adds no password of its own, and Grafana accepts no HTTP basic au
 
    The Workspace alert thresholds are optional (commented in the example, so `deploy.sh` does not require them):
    `ALERT_STALE_SYNC_HOURS` (default 24), `ALERT_JOBS_WAITING` (default 100) and `ALERT_JOBS_WAITING_MINUTES`
-   (default 15, never shorter than `TENANT_METRICS_INTERVAL_MINUTES`). To apply a change, run `compose up -d` for the
-   monitoring overlay (the command of step 2); CD does not.
-2. **Start the monitoring stack** on the VPS, after the deploy, in `/srv/tsolve/src`. CD does not start or update these
-   services: run the same command again after a change to `compose.monitoring.yml` or `monitoring/`.
+   (default 15, never shorter than `TENANT_METRICS_INTERVAL_MINUTES`). To apply a change of the env file, run the
+   command of step 2: CD looks only at the files of the repository.
+2. **Start the monitoring stack.** CD does it: the first deploy, and every deploy that changes `compose.monitoring.yml`
+   or `monitoring/` (section 12). By hand, on the VPS in `/srv/tsolve/src`, for example after a change of the env file:
 
    ```bash
    docker compose -f infra/compose.staging.yml -f infra/compose.monitoring.yml \
