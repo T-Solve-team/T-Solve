@@ -115,4 +115,24 @@ class MarkdownStripperTest {
                 Arguments.of("<!-- unclosed", List.of("<!-- unclosed")),
                 Arguments.of("```\r\ncrlf code\r\n```", List.of("crlf code")));
     }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(
+            strings = {
+                "2*3*4",
+                "2**3**4",
+                "Xóa /tmp/*.tmp và /var/log/*.gz",
+                "src/**/*.ts, lib/**/*.ts",
+                "số*lượng*giá",
+                "/var/log/app_*.gz /var/log/db_*.gz"
+            })
+    void keepsALiteralAsteriskAfterALetterDigitOrSlash_BUG_517_AC_008_7(String text) {
+        assertThat(stripper.strip(text)).isEqualTo(text);
+    }
+
+    @Test
+    void stillStripsEmphasisNextToPunctuation_BUG_517_AC_008_7() {
+        assertThat(stripper.strip("(**Bước 1**): *mở* \"***VPN***\"; _**tắt**_, rồi **bấm**."))
+                .isEqualTo("(Bước 1): mở \"VPN\"; tắt, rồi bấm.");
+    }
 }

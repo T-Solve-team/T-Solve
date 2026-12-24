@@ -8,12 +8,15 @@ import static org.mockito.Mockito.verifyNoInteractions;
 
 import java.math.BigDecimal;
 import java.util.Optional;
+import java.util.OptionalDouble;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -53,31 +56,61 @@ class ProjectAssistSettingsTest {
         dashboard = new ProjectConfidenceThreshold(ports);
     }
 
-    @ParameterizedTest
-    @CsvSource({
-        "true, ACTIVE, true",
-        "false, ACTIVE, false",
-        "true, WAITING_TO_COMPLETE, false",
-        "true, REMOVED, false",
-    })
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("assistSettingCases")
     void answersOnOnlyForAnActiveProjectWithItsSwitchOn_BUG_565_AC_022_1_AC_015_7(
-            boolean assistEnabled, ProjectState state, boolean expected) {
-        ProjectSettingsRow row = row(assistEnabled, new BigDecimal("0.85"));
+            String scenario,
+            boolean assistEnabled,
+            ProjectState state,
+            BigDecimal threshold,
+            AssistSetting expectedAssist,
+            OptionalDouble expectedDashboard) {
+        ProjectSettingsRow row = row(assistEnabled, threshold);
         given(settings.findByProjectId(PROJECT)).willReturn(Optional.of(row));
         lenient().when(stateResolver.state(row)).thenReturn(state);
 
-        assertThat(assist.of(PROJECT)).isEqualTo(new AssistSetting(expected, 0.85));
-        assertThat(dashboard.confidenceThreshold(PROJECT)).hasValue(0.85);
+        assertThat(assist.of(PROJECT)).isEqualTo(expectedAssist);
+        assertThat(dashboard.confidenceThreshold(PROJECT)).isEqualTo(expectedDashboard);
     }
 
-    @Test
-    void answersNoThresholdWhenTheProjectHasNone_BUG_565_AC_022_1() {
-        ProjectSettingsRow row = row(true, null);
-        given(settings.findByProjectId(PROJECT)).willReturn(Optional.of(row));
-        given(stateResolver.state(row)).willReturn(ProjectState.ACTIVE);
-
-        assertThat(assist.of(PROJECT)).isEqualTo(new AssistSetting(true, null));
-        assertThat(dashboard.confidenceThreshold(PROJECT)).isEmpty();
+    private static Stream<Arguments> assistSettingCases() {
+        BigDecimal threshold = new BigDecimal("0.85");
+        return Stream.of(
+                Arguments.of(
+                        "active with switch on and threshold",
+                        true,
+                        ProjectState.ACTIVE,
+                        threshold,
+                        new AssistSetting(true, 0.85),
+                        OptionalDouble.of(0.85)),
+                Arguments.of(
+                        "active with switch off",
+                        false,
+                        ProjectState.ACTIVE,
+                        threshold,
+                        new AssistSetting(false, 0.85),
+                        OptionalDouble.of(0.85)),
+                Arguments.of(
+                        "waiting to complete",
+                        true,
+                        ProjectState.WAITING_TO_COMPLETE,
+                        threshold,
+                        new AssistSetting(false, 0.85),
+                        OptionalDouble.of(0.85)),
+                Arguments.of(
+                        "removed",
+                        true,
+                        ProjectState.REMOVED,
+                        threshold,
+                        new AssistSetting(false, 0.85),
+                        OptionalDouble.of(0.85)),
+                Arguments.of(
+                        "active with switch on and no threshold",
+                        true,
+                        ProjectState.ACTIVE,
+                        null,
+                        new AssistSetting(true, null),
+                        OptionalDouble.empty()));
     }
 
     @Test

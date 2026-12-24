@@ -452,9 +452,10 @@
         "issue-assist-panel-service": "passing",
         "knowledge-gap-event": "passing",
         "history-project-options": "passing",
-        "restricted-sources": "passing"
+        "restricted-sources": "passing",
+        "issue-assist-reassign": "evaluating"
       },
-      "lastUpdated": "2026-12-23T23:34:25.959Z",
+      "lastUpdated": "2026-12-23T23:39:25.525Z",
       "branch": "feat/triage",
       "repos": [
         "default"
