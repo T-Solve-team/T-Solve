@@ -1,5 +1,5 @@
 /** 7.5 Expired Tickets — KAN-158. */
-import { Button, Checkbox, Flex, Select, Typography } from 'antd';
+import { Button, Flex, Select, Typography } from 'antd';
 import { useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import type { ExpiredTicketItem } from '@/shared/api';
@@ -7,6 +7,7 @@ import { useSession } from '@/shared/auth';
 import { TICKET_SOURCE_LABELS } from '@/shared/lib';
 import { paths, useListSearchParams } from '@/shared/routing';
 import { cells, DataTable, ErrorState, StatusTag, type DataTableColumn } from '@/shared/ui';
+import { SelectionStatus } from '../components/SelectionStatus';
 import { useExpiredTickets, useSendBackSelectedTickets } from '../hooks/useExpiredTickets';
 import { useExpiredTicketIds } from '../hooks/useExpiredTicketIds';
 import { MAX_REVIEW_SELECTION } from '../review-limits';
@@ -80,11 +81,7 @@ function ExpiredTicketsContent({ departmentId }: { departmentId: string | undefi
     query.isError ||
     sendBack.isPending ||
     selecting;
-  async function selectAll(checked: boolean) {
-    if (!checked) {
-      setSelection([]);
-      return;
-    }
+  async function selectAll() {
     setSelecting(true);
     try {
       setSelection(await ids.loadAll());
@@ -128,10 +125,13 @@ function ExpiredTicketsContent({ departmentId }: { departmentId: string | undefi
               onChange={(value) => list.setFilter('departmentId', value === 'ALL' ? null : value)}
             />
           </Flex>
-          <Typography.Text role="status" aria-live="polite" type="secondary">
-            {selected.length} selected
-            {selected.length > MAX_REVIEW_SELECTION ? ` / ${MAX_REVIEW_SELECTION} maximum` : ''}
-          </Typography.Text>
+          <SelectionStatus
+            selectedCount={selected.length}
+            total={query.data?.page.totalElements ?? 0}
+            isDisabled={query.isFetching || sendBack.isPending || selecting}
+            onSelectAll={() => void selectAll()}
+            onClear={() => setSelection([])}
+          />
         </Flex>
         <Button type="primary" loading={sendBack.isPending} disabled={disabled} onClick={submit}>
           Send back to queue
@@ -162,29 +162,11 @@ function ExpiredTicketsContent({ departmentId }: { departmentId: string | undefi
             selectedRowKeys: selected,
             preserveSelectedRowKeys: true,
             onChange: (keys) => setSelection(keys.map(String)),
+            getTitleCheckboxProps: () => ({ 'aria-label': 'Select this page' }),
             getCheckboxProps: (t) => ({
               'aria-label': `Select ${t.sourceTicketId}`,
               disabled: sendBack.isPending || selecting,
             }),
-            columnTitle: (
-              <Checkbox
-                aria-label="Select all"
-                checked={
-                  !!query.data?.page.totalElements &&
-                  selected.length === query.data.page.totalElements
-                }
-                indeterminate={
-                  selected.length > 0 && selected.length !== query.data?.page.totalElements
-                }
-                disabled={
-                  !query.data?.page.totalElements ||
-                  query.isFetching ||
-                  sendBack.isPending ||
-                  selecting
-                }
-                onChange={(event) => void selectAll(event.target.checked)}
-              />
-            ),
           }}
         />
       </div>
