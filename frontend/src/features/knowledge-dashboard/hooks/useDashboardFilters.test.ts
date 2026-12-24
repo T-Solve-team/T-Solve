@@ -1,6 +1,7 @@
 // Load the shared handlers before the timed global setup hook, as the page tests do.
 import '@/mocks/server';
-import { dashboardRange, dashboardToday, presetRange } from './useDashboardFilters';
+import { todayIn } from '@/shared/lib';
+import { dashboardRange, presetRange } from './useDashboardFilters';
 
 describe('dashboard calendar periods', () => {
   it.each([
@@ -15,7 +16,8 @@ describe('dashboard calendar periods', () => {
     vi.useFakeTimers();
     try {
       vi.setSystemTime(new Date('2026-10-31T17:30:00Z'));
-      expect(dashboardToday()).toBe('2026-11-01');
+      expect(todayIn()).toBe('2026-11-01');
+      expect(todayIn('America/New_York')).toBe('2026-10-31');
     } finally {
       vi.useRealTimers();
     }
