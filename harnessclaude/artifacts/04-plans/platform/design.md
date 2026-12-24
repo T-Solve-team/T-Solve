@@ -1249,3 +1249,13 @@ docs/runbooks/restore-workspace.md, grafana-operators.md
 `GRAFANA_TENANT_DASHBOARD_URL`, `GRAFANA_OIDC_CLIENT_ID`, `GRAFANA_OIDC_CLIENT_SECRET`, `PLATFORM_OPERATOR_EMAILS` (also
 read by `identity`), `TENANT_METRICS_INTERVAL_MINUTES`, `ALERT_STALE_SYNC_HOURS`, `ALERT_JOBS_WAITING`,
 `ALERT_JOBS_WAITING_MINUTES`. Removed by Task 33: `GRAFANA_BASIC_AUTH_HASH`.
+
+## KAN-614: Jira connection gauge and Workspace creation time (2026-12-25)
+
+- **Gauge:** `WorkspaceGaugeCollector` publishes `tsolve.jira.connected` (`tsolve_jira_connected{workspace}`, 0 or 1)
+  from identity's `JiraConnectionReader` (identity AC-013.26), with the other gauges. The reader is an optional bean,
+  like the other identity readers; a failed read drops only that series (identity AC-013.27). Label `workspace` only
+  (AC-016.7). Not in the `console` or `worker` process.
+- **Creation time (AC-004.30):** `WorkspaceSummary` gains `Instant createdAt`, read from `tenant_workspace.created_at`
+  by `RegistryRepository`. The record keeps a constructor without it, so the many tests that build one stay as they are.
+  No changeset.

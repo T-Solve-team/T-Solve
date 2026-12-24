@@ -709,3 +709,38 @@ and PostgreSQL connections in limits. The next production release gets the servi
 **Go-live gate:** KAN-601 (platform-console Task 18) is merged before KAN-600 is merged or live.
 **Estimated size:** large (at the PR size limit)
 **Done when:** the staging checks above pass.
+
+---
+
+## Task 38: Gauge `tsolve_jira_connected` — KAN-614 (PR 1)
+
+**Story:** STORY-016
+**Feature:** jira-connected-gauge
+**Acceptance criteria:** AC-016.7; identity AC-013.26, AC-013.27
+**Description:** Register the gauge of the metrics table from identity's `JiraConnectionReader` (design "KAN-614").
+**Files:**
+- Modify: `backend/src/main/java/vn/tsolve/platform/metrics/WorkspaceGaugeCollector.java`
+- Test names cite platform ids only: identity's ids restart there and `sdd.ts trace` would read them as platform's.
+- Test: the existing gauge collector tests in `backend/src/test/java/vn/tsolve/platform/`
+  - `publishesOneConnectedSeriesPerWorkspace_AC_016_7`
+  - `aFailedReadLeavesOutOnlyThatConnectedSeries_AC_016_7`
+  - `publishesNoConnectedGaugeWithoutTheReader_AC_016_7`
+  - `connectedGaugeCarriesOnlyTheWorkspaceLabel_AC_016_7`
+**Dependencies:** identity Task 67
+**Visible result:** `/actuator/prometheus` of the backend lists `tsolve_jira_connected` per Workspace.
+**Estimated size:** small
+
+## Task 39: Creation time in `WorkspaceSummary` — KAN-614 (PR 3)
+
+**Story:** STORY-004
+**Feature:** company-creation-date
+**Acceptance criteria:** AC-004.30
+**Description:** Read `created_at` into `WorkspaceSummary.createdAt` (design "KAN-614").
+**Files:**
+- Modify: `backend/src/main/java/vn/tsolve/platform/dto/WorkspaceSummary.java`, `backend/src/main/java/vn/tsolve/platform/registry/RegistryRepository.java`
+- Test: the existing catalog tests in `backend/src/test/java/vn/tsolve/platform/`
+  - `listedWorkspacesCarryTheirCreationTime_AC_004_30`
+  - `aLookedUpWorkspaceCarriesItsCreationTime_AC_004_30`
+**Dependencies:** none. Platform Console Task 25 uses it.
+**Visible result:** none on screen until platform-console Task 25.
+**Estimated size:** small
