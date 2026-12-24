@@ -1,31 +1,39 @@
 import { wordDiff } from './wordDiff';
 
-describe('wordDiff', () => {
-  it('returns an empty list when both texts are empty', () => {
-    expect(wordDiff('', '')).toEqual([]);
-  });
+function reconstruct(before: string, after: string) {
+  const segments = wordDiff(before, after);
+  const reconstructedBefore = segments
+    .filter((segment) => segment.kind !== 'added')
+    .map((segment) => segment.text)
+    .join('');
+  const reconstructedAfter = segments
+    .filter((segment) => segment.kind !== 'removed')
+    .map((segment) => segment.text)
+    .join('');
+  expect(reconstructedBefore).toBe(before);
+  expect(reconstructedAfter).toBe(after);
+  return segments;
+}
 
-  it('marks identical text as a single same segment', () => {
+describe('wordDiff', () => {
+  it('handles empty, identical, pure additions/removals, changed words and trailing removals', () => {
+    expect(wordDiff('', '')).toEqual([]);
     expect(wordDiff('Refresh the OAuth token', 'Refresh the OAuth token')).toEqual([
       { kind: 'same', text: 'Refresh the OAuth token' },
     ]);
-  });
-
-  it('marks pure additions and pure removals', () => {
     expect(wordDiff('', 'Restart the service')).toEqual([
       { kind: 'added', text: 'Restart the service' },
     ]);
     expect(wordDiff('Restart the service', '')).toEqual([
       { kind: 'removed', text: 'Restart the service' },
     ]);
-  });
 
-  it('highlights changed words while preserving surrounding text verbatim', () => {
-    const before = 'Restart the old auth service and clear cache';
-    const after = 'Restart the new auth service and flush cache';
-    const segments = wordDiff(before, after);
-
-    expect(segments).toEqual([
+    expect(
+      reconstruct(
+        'Restart the old auth service and clear cache',
+        'Restart the new auth service and flush cache',
+      ),
+    ).toEqual([
       { kind: 'same', text: 'Restart the ' },
       { kind: 'removed', text: 'old' },
       { kind: 'added', text: 'new' },
@@ -35,32 +43,19 @@ describe('wordDiff', () => {
       { kind: 'same', text: ' cache' },
     ]);
 
-    const reconstructedBefore = segments
-      .filter((segment) => segment.kind !== 'added')
-      .map((segment) => segment.text)
-      .join('');
-    const reconstructedAfter = segments
-      .filter((segment) => segment.kind !== 'removed')
-      .map((segment) => segment.text)
-      .join('');
-    expect(reconstructedBefore).toBe(before);
-    expect(reconstructedAfter).toBe(after);
+    // Trailing removal after the right-hand middle tokens finish first.
+    expect(reconstruct('start a b c end', 'start b end')).toEqual([
+      { kind: 'same', text: 'start ' },
+      { kind: 'removed', text: 'a ' },
+      { kind: 'same', text: 'b' },
+      { kind: 'removed', text: ' c' },
+      { kind: 'same', text: ' end' },
+    ]);
   });
 
   it('handles multi-line Solution sections and falls back cleanly on very large inputs', () => {
     const before = Array.from({ length: 2200 }, (_, i) => `old${i}`).join(' ');
     const after = Array.from({ length: 2200 }, (_, i) => `new${i}`).join(' ');
-    const segments = wordDiff(before, after);
-
-    const reconstructedBefore = segments
-      .filter((segment) => segment.kind !== 'added')
-      .map((segment) => segment.text)
-      .join('');
-    const reconstructedAfter = segments
-      .filter((segment) => segment.kind !== 'removed')
-      .map((segment) => segment.text)
-      .join('');
-    expect(reconstructedBefore).toBe(before);
-    expect(reconstructedAfter).toBe(after);
+    reconstruct(before, after);
   });
 });

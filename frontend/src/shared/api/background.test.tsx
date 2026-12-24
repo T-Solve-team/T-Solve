@@ -8,6 +8,7 @@ import { approveTickets, useGetReviewQueue } from '@/shared/api';
 import { useSignOut } from '@/shared/auth';
 import { restoreLocation, stubLocationAssign } from '@/test/location';
 import { createTestQueryClient } from '@/test/render';
+import { withBackgroundMarking } from './query-options';
 
 /**
  * AC-012.6 / AC-012.7: a refetch of a query that already holds data carries `X-TSolve-Background: 1`; a first
@@ -53,123 +54,73 @@ afterEach(() => {
 });
 
 describe('the background-request header', () => {
-  it('AC-012.7 the first load of a query has no X-TSolve-Background header', async () => {
-    const { wrapper } = setup();
-    const { result } = renderHook(() => useGetReviewQueue(), { wrapper });
+  it('AC-012.6 AC-012.7 edge 28 marks refetches on focus, reconnect, invalidation and cached-key return, but never first loads, new keys, mutations or logout', async () => {
+    // The logout answer carries a logoutUrl: the hook loads it as a new page, which jsdom cannot do.
+    stubLocationAssign();
+    onTestFinished(restoreLocation);
+    const { queryClient, wrapper } = setup();
+    const { result, rerender } = renderHook(
+      ({ page }) => ({
+        queue: useGetReviewQueue({ page }, { query: { staleTime: 0 } }),
+        approve: useMutation({
+          mutationFn: (ticketIds: string[]) => approveTickets({ ticketIds }),
+          meta: { handlesOwnErrors: true },
+        }),
+        signOut: useSignOut(),
+      }),
+      { wrapper, initialProps: { page: 0 } },
+    );
 
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(backgroundOf(queueRequests())).toEqual([null]);
-  });
-
-  it('AC-012.7 the first load of a new query key has no header while another key holds data', async () => {
-    const { wrapper } = setup();
-    const { result, rerender } = renderHook(({ page }) => useGetReviewQueue({ page }), {
-      wrapper,
-      initialProps: { page: 0 },
-    });
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
-
-    rerender({ page: 1 });
-    await waitFor(() => expect(queueRequests()).toHaveLength(2));
-
-    expect(queueRequests().map((r) => [r.page, r.background])).toEqual([
-      ['0', null],
-      ['1', null],
-    ]);
-  });
-
-  it('AC-012.6 a refetchInterval refetch of a query that holds data carries the header', async () => {
-    const { wrapper } = setup();
-    renderHook(() => useGetReviewQueue(undefined, { query: { refetchInterval: 50 } }), {
-      wrapper,
-    });
-
-    await waitFor(() => expect(queueRequests().length).toBeGreaterThanOrEqual(3));
-    expect(backgroundOf(queueRequests()).slice(0, 3)).toEqual([null, '1', '1']);
-  });
-
-  it('AC-012.6 a refetch on window focus carries the header', async () => {
-    const { wrapper } = setup();
-    const { result } = renderHook(() => useGetReviewQueue(undefined, { query: { staleTime: 0 } }), {
-      wrapper,
-    });
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    await waitFor(() => expect(result.current.queue.isSuccess).toBe(true));
+    await waitFor(() => expect(result.current.queue.isFetching).toBe(false));
 
     act(() => {
       focusManager.setFocused(false);
       focusManager.setFocused(true);
     });
-
     await waitFor(() => expect(queueRequests()).toHaveLength(2));
-    expect(backgroundOf(queueRequests())).toEqual([null, '1']);
-  });
-
-  it('AC-012.6 a refetch on reconnect carries the header', async () => {
-    const { wrapper } = setup();
-    const { result } = renderHook(() => useGetReviewQueue(undefined, { query: { staleTime: 0 } }), {
-      wrapper,
-    });
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    await waitFor(() => expect(result.current.queue.isFetching).toBe(false));
 
     act(() => {
       onlineManager.setOnline(false);
       onlineManager.setOnline(true);
     });
-
-    await waitFor(() => expect(queueRequests()).toHaveLength(2));
-    expect(backgroundOf(queueRequests())).toEqual([null, '1']);
-  });
-
-  it('AC-012.6 a refetch after invalidation carries the header', async () => {
-    const { queryClient, wrapper } = setup();
-    const { result } = renderHook(() => useGetReviewQueue(), { wrapper });
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    await waitFor(() => expect(queueRequests()).toHaveLength(3));
+    await waitFor(() => expect(result.current.queue.isFetching).toBe(false));
 
     await act(() => queryClient.invalidateQueries({ queryKey: [QUEUE_PATH] }));
+    await waitFor(() => expect(queueRequests()).toHaveLength(4));
+    await waitFor(() => expect(result.current.queue.isFetching).toBe(false));
 
-    await waitFor(() => expect(queueRequests()).toHaveLength(2));
-    expect(backgroundOf(queueRequests())).toEqual([null, '1']);
-  });
+    rerender({ page: 1 }); // a new key: first load
+    await waitFor(() => expect(queueRequests()).toHaveLength(5));
+    await waitFor(() => expect(result.current.queue.isFetching).toBe(false));
 
-  it('AC-012.7 a mutation sends no header while queries hold data', async () => {
-    const { wrapper } = setup();
-    const { result } = renderHook(
-      () => ({
-        queue: useGetReviewQueue(),
-        approve: useMutation({
-          mutationFn: (ticketIds: string[]) => approveTickets({ ticketIds }),
-          meta: { handlesOwnErrors: true },
-        }),
-      }),
-      { wrapper },
-    );
-    await waitFor(() => expect(result.current.queue.isSuccess).toBe(true));
+    rerender({ page: 0 }); // back to a page whose data is still cached
+    await waitFor(() => expect(queueRequests()).toHaveLength(6));
+    await waitFor(() => expect(result.current.queue.isFetching).toBe(false));
+
+    expect(queueRequests().map((r) => [r.page, r.background])).toEqual([
+      ['0', null],
+      ['0', '1'],
+      ['0', '1'],
+      ['0', '1'],
+      ['1', null],
+      ['0', '1'],
+    ]);
+
     const ticketId =
       result.current.queue.data?.content[0]?.ticketId ?? '20000000-0000-4000-8000-000000000001';
-
     await act(() => result.current.approve.mutateAsync([ticketId]).catch(() => undefined));
-
     const posts = sent.filter((r) => r.method === 'POST' && r.path === '/api/v1/reviews/approve');
     expect(backgroundOf(posts)).toEqual([null]);
-  });
-
-  it('AC-012.7 logout sends no header', async () => {
-    // The logout answer carries a logoutUrl: the hook loads it as a new page, which jsdom cannot do.
-    stubLocationAssign();
-    onTestFinished(restoreLocation);
-    const { wrapper } = setup();
-    const { result } = renderHook(() => ({ queue: useGetReviewQueue(), signOut: useSignOut() }), {
-      wrapper,
-    });
-    await waitFor(() => expect(result.current.queue.isSuccess).toBe(true));
 
     await act(() => result.current.signOut());
-
     const logouts = sent.filter((r) => r.method === 'POST' && r.path === '/api/v1/auth/logout');
     expect(backgroundOf(logouts)).toEqual([null]);
   });
 
-  it('edge 27 every Review Queue poll carries the header', async () => {
+  it('AC-012.6 edge 27 marks every refetchInterval and Review Queue poll with the header', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const { wrapper } = setup();
     renderHook(() => useReviewQueue({}), { wrapper });
@@ -183,23 +134,8 @@ describe('the background-request header', () => {
     expect(backgroundOf(queueRequests())).toEqual([null, '1', '1', '1']);
   });
 
-  it('edge 28 returning to a page whose query holds data refetches with the header; a new page loads without it', async () => {
-    const { wrapper } = setup();
-    const { result, rerender } = renderHook(
-      ({ page }) => useGetReviewQueue({ page }, { query: { staleTime: 0 } }),
-      { wrapper, initialProps: { page: 0 } },
-    );
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
-
-    rerender({ page: 1 }); // a new page: first load
-    await waitFor(() => expect(queueRequests()).toHaveLength(2));
-    rerender({ page: 0 }); // back to a page whose data is still cached
-    await waitFor(() => expect(queueRequests()).toHaveLength(3));
-
-    expect(queueRequests().map((r) => [r.page, r.background])).toEqual([
-      ['0', null],
-      ['1', null],
-      ['0', '1'],
-    ]);
+  it('leaves query options unchanged when queryFn is absent', () => {
+    const options: { queryKey: string[]; queryFn?: unknown } = { queryKey: ['no-fn'] };
+    expect(withBackgroundMarking(options)).toBe(options);
   });
 });
