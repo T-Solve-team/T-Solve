@@ -5,10 +5,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EmptySource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import vn.tsolve.identity.dev.DevAccounts.DevAccount;
@@ -21,39 +24,41 @@ class DevWorkspaceLookupTest {
 
     private final DevWorkspaceLookup lookup = new DevWorkspaceLookup();
 
-    @Test
-    @DisplayName("edge 125 resolves acme.localhost to the acme dev Workspace")
-    void resolvesAcmeToItsDevWorkspace_edge125() {
-        Optional<WorkspaceRef> found = lookup.findBySiteHost("acme.localhost");
-
-        assertThat(found).isPresent();
-        WorkspaceRef acme = found.get();
-        assertThat(acme.id()).isEqualTo(DevAccounts.ACME_ID);
-        assertThat(acme.slug()).isEqualTo("acme").isEqualTo(DevAccounts.ACME_SLUG);
-        assertThat(acme.siteHost()).isEqualTo("acme.localhost");
-        assertThat(acme.googleDomain()).isEqualTo("acme.test");
-        assertThat(acme.organizationId()).isNotBlank().isEqualTo(DevAccounts.ACME_ORGANIZATION_ID);
-        assertThat(acme.status()).isEqualTo(WorkspaceRef.Status.ACTIVE);
-        assertThat(lookup.findById(DevAccounts.ACME_ID)).contains(acme);
-        assertThat(new DevWorkspaceLookup().findBySiteHost("acme.localhost")).contains(acme);
+    static Stream<Arguments> devWorkspaces() {
+        return Stream.of(
+                Arguments.of(
+                        "acme.localhost",
+                        DevAccounts.ACME_ID,
+                        DevAccounts.ACME_SLUG,
+                        "acme.test",
+                        DevAccounts.ACME_ORGANIZATION_ID),
+                Arguments.of(
+                        "beta.localhost",
+                        DevAccounts.BETA_ID,
+                        DevAccounts.BETA_SLUG,
+                        "beta.test",
+                        DevAccounts.BETA_ORGANIZATION_ID));
     }
 
-    @Test
-    @DisplayName("edge 125 resolves beta.localhost to the beta dev Workspace, apart from acme")
-    void resolvesBetaApartFromAcme_edge125() {
-        Optional<WorkspaceRef> found = lookup.findBySiteHost("beta.localhost");
+    @ParameterizedTest(name = "[{index}] {0}")
+    @MethodSource("devWorkspaces")
+    @DisplayName("edge 125 resolves acme.localhost and beta.localhost to their distinct dev Workspaces")
+    void resolvesDevWorkspaces_edge125(
+            String host, UUID expectedId, String expectedSlug, String expectedDomain, String expectedOrgId) {
+        Optional<WorkspaceRef> found = lookup.findBySiteHost(host);
 
         assertThat(found).isPresent();
-        WorkspaceRef beta = found.get();
-        assertThat(beta.id()).isEqualTo(DevAccounts.BETA_ID);
-        assertThat(beta.slug()).isEqualTo("beta").isEqualTo(DevAccounts.BETA_SLUG);
-        assertThat(beta.siteHost()).isEqualTo("beta.localhost");
-        assertThat(beta.googleDomain()).isEqualTo("beta.test");
-        assertThat(beta.organizationId()).isNotBlank().isEqualTo(DevAccounts.BETA_ORGANIZATION_ID);
-        assertThat(beta.status()).isEqualTo(WorkspaceRef.Status.ACTIVE);
-        assertThat(beta.id()).isNotEqualTo(DevAccounts.ACME_ID);
-        assertThat(beta.organizationId()).isNotEqualTo(DevAccounts.ACME_ORGANIZATION_ID);
-        assertThat(lookup.findById(DevAccounts.BETA_ID)).contains(beta);
+        WorkspaceRef workspace = found.get();
+        assertThat(workspace.id()).isEqualTo(expectedId);
+        assertThat(workspace.slug()).isEqualTo(expectedSlug);
+        assertThat(workspace.siteHost()).isEqualTo(host);
+        assertThat(workspace.googleDomain()).isEqualTo(expectedDomain);
+        assertThat(workspace.organizationId()).isNotBlank().isEqualTo(expectedOrgId);
+        assertThat(workspace.status()).isEqualTo(WorkspaceRef.Status.ACTIVE);
+        assertThat(lookup.findById(expectedId)).contains(workspace);
+        assertThat(new DevWorkspaceLookup().findBySiteHost(host)).contains(workspace);
+        assertThat(DevAccounts.BETA_ID).isNotEqualTo(DevAccounts.ACME_ID);
+        assertThat(DevAccounts.BETA_ORGANIZATION_ID).isNotEqualTo(DevAccounts.ACME_ORGANIZATION_ID);
     }
 
     @ParameterizedTest(name = "[{index}] host=[{0}]")

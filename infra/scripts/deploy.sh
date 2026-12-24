@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Staging deploy, run by the CD workflow over SSH (KAN-14). See infra/README.md, "Continuous deploy (CD)".
+# Staging and production deploy, run by the CD workflows over SSH (KAN-14, KAN-15). See infra/README.md, "Continuous
+# deploy (CD)" and "Production".
 #
 # Installed BY HAND to /usr/local/sbin/tsolve-deploy (root:root, mode 755, outside /srv/tsolve) and named in the deploy
 # key's authorized_keys line as its forced command. A merged PR therefore cannot change what the key runs;
@@ -7,12 +8,18 @@
 #
 # Usage: the commit SHA (40 lowercase hex) arrives in SSH_ORIGINAL_COMMAND, or as $1 when you run it by hand.
 # The TSOLVE_* variables override the paths for a dry run by hand; they are ignored when SSH_ORIGINAL_COMMAND is set.
+# /etc/tsolve-deploy.conf (optional, written by root, lines TSOLVE_NAME=value) sets the same names for this server, also
+# under SSH: the production server uses it. Without the file the staging defaults below apply.
 # Exit codes: 0 deployed, 2 bad argument, 3 another deploy is running, 1 any failed step (named in the output).
 # Never prints values from the env file; never runs `docker compose down -v`.
 set -Eeuo pipefail
 
-cfg() { # cfg <VAR> <default>: the override only when this is not an SSH forced-command run
-  if [[ -n "${SSH_ORIGINAL_COMMAND:-}" ]]; then printf '%s' "$2"; else printf '%s' "${!1:-$2}"; fi
+CONF=/etc/tsolve-deploy.conf
+cfg() { # cfg <VAR> <default>: the environment (never in an SSH forced-command run), then the server's file, then the default
+  local value=""
+  if [[ -z "${SSH_ORIGINAL_COMMAND:-}" ]]; then value="${!1:-}"; fi
+  if [[ -z "$value" && -r "$CONF" ]]; then value="$(sed -n "s/^$1=//p" "$CONF" | tail -n 1)"; fi
+  printf '%s' "${value:-$2}"
 }
 SRC="$(cfg TSOLVE_SRC /srv/tsolve/src)"
 STATE="$(cfg TSOLVE_STATE_DIR /srv/tsolve/staging)"
@@ -128,8 +135,14 @@ fi
 step "build backend web"
 "${DC[@]}" build backend web
 
-step "up backend worker web"
-"${DC[@]}" up -d --wait --no-deps backend worker web
+# console joins only when this commit's Compose file has it, so a rollback to an older commit still deploys (KAN-600)
+APPS=(backend worker web)
+step "list compose services"
+SERVICES="$("${DC[@]}" config --services 2>/dev/null)"
+if grep -qx console <<<"$SERVICES"; then APPS+=(console); fi
+
+step "up ${APPS[*]}"
+"${DC[@]}" up -d --wait --no-deps "${APPS[@]}"
 
 # --- files that need a person ---------------------------------------------------------------------------------------
 if [[ -n "$PREVIOUS" ]]; then

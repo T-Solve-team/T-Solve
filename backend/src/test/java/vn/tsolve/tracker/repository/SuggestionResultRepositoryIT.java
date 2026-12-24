@@ -944,6 +944,97 @@ class SuggestionResultRepositoryIT {
     }
 
     @Test
+    void oneCallerHoldsTheDuplicateDecisionUntilItIsReleasedDecidedOrExpired_BUG_582() throws Exception {
+        UUID id = saved.getId();
+        Instant now = Instant.parse("2026-12-14T02:00:00Z");
+        Instant until = now.plusSeconds(120);
+
+        CyclicBarrier together = new CyclicBarrier(2);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<Integer> first = pool.submit(() -> {
+                together.await(10, TimeUnit.SECONDS);
+                return repository.claimDuplicateDecision(id, now, until);
+            });
+            Future<Integer> second = pool.submit(() -> {
+                together.await(10, TimeUnit.SECONDS);
+                return repository.claimDuplicateDecision(id, now, until);
+            });
+            assertThat(first.get(15, TimeUnit.SECONDS) + second.get(15, TimeUnit.SECONDS))
+                    .isEqualTo(1);
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(repository.claimDuplicateDecision(id, until, until.plusSeconds(120)))
+                .isZero();
+
+        // A server that stopped in the middle does not block the issue for good.
+        Instant afterExpiry = until.plusSeconds(1);
+        assertThat(repository.claimDuplicateDecision(id, afterExpiry, afterExpiry.plusSeconds(120)))
+                .isEqualTo(1);
+
+        repository.releaseDuplicateClaim(id);
+        assertThat(repository.claimDuplicateDecision(id, afterExpiry, afterExpiry.plusSeconds(120)))
+                .isEqualTo(1);
+
+        assertThat(repository.claimDuplicateDismissal(id, afterExpiry, afterExpiry.plusSeconds(120)))
+                .isZero();
+
+        // A stored dismissal refuses a confirmation, but may be repeated by one caller at a time.
+        repository.markDuplicateDismissed(id);
+        repository.releaseDuplicateClaim(id);
+        assertThat(repository.claimDuplicateDecision(id, afterExpiry, afterExpiry.plusSeconds(120)))
+                .isZero();
+        assertThat(repository.claimDuplicateDismissal(id, afterExpiry, afterExpiry.plusSeconds(120)))
+                .isEqualTo(1);
+        assertThat(repository.claimDuplicateDismissal(id, afterExpiry, afterExpiry.plusSeconds(120)))
+                .isZero();
+
+        repository.markDuplicateConfirmed(id);
+        repository.releaseDuplicateClaim(id);
+        assertThat(repository.claimDuplicateDismissal(id, afterExpiry, afterExpiry.plusSeconds(120)))
+                .isZero();
+    }
+
+    @Test
+    void findsWaitingIssuesWhoseCommentsAreDueForALookLongestUnreadFirst_AC_018_4() {
+        Instant now = Instant.parse("2026-12-14T02:00:00Z");
+        PageRequest page = PageRequest.of(0, 50);
+        SuggestionResult running =
+                repository.saveAndFlush(new SuggestionResult(projectId, "ITSUP-2", "Wifi drops", "Needs reset.", now));
+        for (SuggestionResult row : List.of(saved, running)) {
+            repository.updateOutcome(row.getId(), IssueOutcome.WAITING_FOR_REPORTER);
+            repository.markCountdownPending(row.getId(), now);
+        }
+        Instant dueAt = now.plus(Duration.ofHours(8));
+        repository.startCountdown(running.getId(), dueAt);
+
+        assertThat(repository.claimCommentCheck(saved.getId(), now, now.plus(Duration.ofMinutes(25))))
+                .isEqualTo(1);
+        assertThat(repository.claimCommentCheck(saved.getId(), now, now.plus(Duration.ofMinutes(25))))
+                .isZero();
+        assertThat(repository.findCommentChecks(now, page))
+                .extracting(SuggestionResult::getId)
+                .containsExactly(running.getId());
+
+        // Never looked at comes before looked at long ago, also once its own step is due.
+        Instant later = now.plus(Duration.ofMinutes(30));
+        assertThat(repository.findCommentChecks(later, page))
+                .extracting(SuggestionResult::getId)
+                .containsExactly(running.getId(), saved.getId());
+        assertThat(repository.findCommentChecks(dueAt.plusSeconds(1), page))
+                .extracting(SuggestionResult::getId)
+                .containsExactly(running.getId(), saved.getId());
+
+        repository.updateOutcome(saved.getId(), IssueOutcome.HANDED_TO_PERSON);
+        assertThat(repository.findCommentChecks(dueAt, page))
+                .extracting(SuggestionResult::getId)
+                .containsExactly(running.getId());
+        assertThat(repository.claimCommentCheck(saved.getId(), dueAt, dueAt.plusSeconds(60)))
+                .isZero();
+    }
+
+    @Test
     void resumeShiftsOnlyOnceForTwoTicks_AC_018_6() throws Exception {
         // Paused Mon 09:00 -> resumed Mon 13:00 Asia/Ho_Chi_Minh (+07:00): 4 working hours.
         Instant pausedAt = Instant.parse("2026-12-14T02:00:00Z");

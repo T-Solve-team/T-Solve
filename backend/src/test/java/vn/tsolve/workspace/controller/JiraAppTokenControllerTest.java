@@ -10,7 +10,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
@@ -18,6 +22,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import vn.tsolve.common.security.JiraAppAuthentication;
 import vn.tsolve.common.security.JiraAppPrincipal;
 import vn.tsolve.common.security.JiraAppSecurityConfig;
@@ -56,20 +61,35 @@ class JiraAppTokenControllerTest {
         verify(tokens).receive(CLOUD, APP.apiBaseUrl(), "app-token");
     }
 
-    @Test
-    void answers403Msg08ForASiteWithoutAWorkspace_AC_014_2() throws Exception {
-        doThrow(new JiraAppSiteNotRegisteredException()).when(tokens).receive(CLOUD, APP.apiBaseUrl(), "app-token");
-        mvc.perform(post(URL).with(authentication(fit())).header("x-forge-oauth-system", "app-token"))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("MSG08"));
+    static Stream<Arguments> tokenErrorCases() {
+        return Stream.of(
+                Arguments.of(
+                        post(URL).with(authentication(fit())).header("x-forge-oauth-system", "app-token"),
+                        "app-token",
+                        new JiraAppSiteNotRegisteredException(),
+                        403,
+                        "MSG08"),
+                Arguments.of(
+                        post(URL).with(authentication(fit())),
+                        null,
+                        new JiraAppTokenRejectedException(),
+                        400,
+                        "MSG06"));
     }
 
-    @Test
-    void answers400Msg06WithoutAToken_AC_014_3() throws Exception {
-        doThrow(new JiraAppTokenRejectedException()).when(tokens).receive(CLOUD, APP.apiBaseUrl(), null);
-        mvc.perform(post(URL).with(authentication(fit())))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("MSG06"));
+    @ParameterizedTest
+    @MethodSource("tokenErrorCases")
+    void rendersTokenErrors_AC_014_2_AC_014_3(
+            MockHttpServletRequestBuilder request,
+            String headerToken,
+            RuntimeException failure,
+            int expectedStatus,
+            String expectedCode)
+            throws Exception {
+        doThrow(failure).when(tokens).receive(CLOUD, APP.apiBaseUrl(), headerToken);
+        mvc.perform(request)
+                .andExpect(status().is(expectedStatus))
+                .andExpect(jsonPath("$.code").value(expectedCode));
     }
 
     @Test

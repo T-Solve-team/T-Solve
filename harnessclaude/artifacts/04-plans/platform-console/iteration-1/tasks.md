@@ -317,3 +317,38 @@ the variable and yields no link (`ConsoleProperties.grafanaDashboardFor(siteName
 - Test: existing `pages/*.test.tsx`
 **Dependencies:** Task 16 (shared base-domain tokens and fonts)
 **Estimated size:** medium
+
+---
+
+## Task 18: Sign-up review — unfinished Workspaces, field refusals and 409 texts (KAN-601 decisions, BUG-542)
+
+**Story:** STORY-004
+**Feature:** signup-review-fixes
+**Description:** Code of the 23/12 spec change; merged before the `console` service goes live on staging (design
+"Decided for KAN-601"). `reconcile` approves only a Workspace with its first Admin recorded; a field refusal of
+`create` answers with the field and its message and the screen offers Reject without "Try again"; the 409 texts for
+REPLACED and PENDING_APPROVAL; the contract lists what the server answers (review finding 6) and the mock stops
+sending `create-catalog`. The late-success ERROR log is already in the code and only needs its test. Set the BUG-542
+row in `docs/bug-log.md` to Fixed.
+**Files:**
+- Modify: `console/service/impl/SignupReviewServiceImpl.java`, `console/exception/SignupProblem.java`, `frontend/openapi/tsolve-api.yaml` (then `npm run generate:api`), `frontend/src/features/platform-console/hooks/signup-review.ts`, `pages/SignupsPage.tsx`, `mocks/handlers.ts`, `frontend/src/shared/messages/catalog.ts` (`MSG155`)
+- Test: `console/ProvisioningTimeoutJobIT.java`
+  - `workspaceWithoutFirstAdminStaysProvisioningAndLogsIds_AC_004_7_E19`
+  - `workspaceWithFirstAdminIsApproved_AC_004_7_E2` (replaces the green `matchingWorkspaceApprovesOnce_AC_004_7_E2`, which seeds a Workspace without a first Admin)
+- Test: `console/SignupApproveIT.java`
+  - `emailOfAnotherWorkspaceNamesMsg155_AC_004_6`
+  - `reservedAndInvalidSiteNamesNameTheirMessage_AC_004_6`
+  - `takenSiteNameAndDomainNameTheirMessage_AC_004_6`
+  - `refusalWithoutMessageIdSendsItsSentence_AC_004_6`
+- Test: `console/SignupApproveRaceIT.java`
+  - `lateSuccessAfterNewDecisionChangesNothingAndLogsIds_AC_004_10_E20`
+  - change `lateSuccessKeepsWorkspaceWhetherJobFoundItOrRestoredPending_AC_004_7_E2`: its `visible=true` case needs a Workspace with its first Admin
+- Test: `pages/SignupsPage.test.tsx`
+  - change "AC-004.4 AC-004.5 AC-004.6 tells who acted first, ...": its `taken` mocks get `params.field` and a code, the field message shows and Reject is offered without "Try again"; its `migrate` mock keeps "Try again" (AC-004.5)
+  - change "... (BUG-541)": its `taken` mock gets `params.field` and a code, so no "Try again" is expected there
+  - "says a replaced Sign-up was replaced (AC-004.4, BUG-542)"
+  - "says a pending Sign-up is pending again (AC-004.4, BUG-542)"
+- Test fixtures: `console/SignupReviewTestSupport.java` (helper for a Workspace with its first Admin; no new `@Import`, `ConsoleCatalogConfig` already gives `WorkspaceActionRepository`), `console/service/impl/SignupReviewServiceImplTest.java` (constructor gets `WorkspaceActionRepository`)
+**Dependencies:** Task 13, Task 14
+**Estimated size:** medium
+

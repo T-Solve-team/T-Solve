@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -16,9 +17,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -76,25 +82,41 @@ class UserCreationServiceImplTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"{}", "{\"email\":null}", "{\"email\":42}", "{\"email\":\"  \"}"})
-    void rejectsMissingEmailBeforeRoles_AC_005_10(String input) throws Exception {
-        error(input, "email", "MSG01", HttpStatus.BAD_REQUEST, Map.of("field_name", "Email"));
+    @NullSource
+    @ValueSource(strings = {"[]", "\"text\""})
+    void rejectsNullOrNonObjectInput_AC_005_10(String input) throws Exception {
+        JsonNode body = input == null ? null : json(input);
+        assertThatThrownBy(() -> service.create(body)).isInstanceOfSatisfying(FieldMessageCodeException.class, e -> {
+            assertThat(e.getCode()).isEqualTo("MSG03");
+            assertThat(e.getField()).isNull();
+            assertThat(e.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+            assertThat(e.getParams()).isEmpty();
+        });
+        verifyNoInteractions(repository, registry, audit);
     }
 
-    @Test
-    void measuresRawLengthBeforeFormat_AC_005_10() throws Exception {
-        error(
-                mapper.writeValueAsString(Map.of("email", " ".repeat(100) + "x")),
-                "email",
-                "MSG02",
-                HttpStatus.BAD_REQUEST,
-                Map.of("field_name", "Email", "max_length", 100));
+    static Stream<Arguments> badEmails() {
+        Map<String, Object> missing = Map.of("field_name", "Email");
+        return Stream.of(
+                Arguments.of("{}", "MSG01", missing),
+                Arguments.of("{\"email\":null}", "MSG01", missing),
+                Arguments.of("{\"email\":42}", "MSG01", missing),
+                Arguments.of("{\"email\":\"  \"}", "MSG01", missing),
+                // the raw length is measured before the format
+                Arguments.of(
+                        "{\"email\":\"" + " ".repeat(100) + "x\"}",
+                        "MSG02",
+                        Map.of("field_name", "Email", "max_length", 100)),
+                Arguments.of("{\"email\":\"bad\"}", "MSG03", Map.of()),
+                Arguments.of("{\"email\":\"a@other.test\"}", "MSG03", Map.of()),
+                Arguments.of("{\"email\":\"a b@acme.test\"}", "MSG03", Map.of()),
+                Arguments.of("{\"email\":\"a@@acme.test\"}", "MSG03", Map.of()));
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"bad", "a@other.test", "a b@acme.test", "a@@acme.test"})
-    void rejectsFormatAndDomainBeforeRoles_AC_005_10(String email) throws Exception {
-        error(mapper.writeValueAsString(Map.of("email", email)), "email", "MSG03", HttpStatus.BAD_REQUEST, Map.of());
+    @MethodSource("badEmails")
+    void rejectsBadEmailBeforeRoles_AC_005_10(String input, String code, Map<String, Object> params) throws Exception {
+        error(input, "email", code, HttpStatus.BAD_REQUEST, params);
     }
 
     @ParameterizedTest
@@ -110,57 +132,35 @@ class UserCreationServiceImplTest {
     }
 
     @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "null",
-                "42",
-                "\"ADMIN\"",
-                "[\"UNKNOWN\"]",
-                "[\"PROJECT_MANAGER\"]",
-                "[\"TICKET_RESOLVER\"]",
-                "[1]"
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "{\"email\":\"a@acme.test\"} | roles | Roles",
+                "{\"email\":\"a@acme.test\",\"roles\":null,\"departmentId\":\"bad\"} | roles | Roles",
+                "{\"email\":\"a@acme.test\",\"roles\":42,\"departmentId\":\"bad\"} | roles | Roles",
+                "{\"email\":\"a@acme.test\",\"roles\":\"ADMIN\",\"departmentId\":\"bad\"} | roles | Roles",
+                "{\"email\":\"a@acme.test\",\"roles\":[\"UNKNOWN\"],\"departmentId\":\"bad\"} | roles | Roles",
+                "{\"email\":\"a@acme.test\",\"roles\":[\"PROJECT_MANAGER\"],\"departmentId\":\"bad\"} | roles | Roles",
+                "{\"email\":\"a@acme.test\",\"roles\":[\"TICKET_RESOLVER\"],\"departmentId\":\"bad\"} | roles | Roles",
+                "{\"email\":\"a@acme.test\",\"roles\":[1],\"departmentId\":\"bad\"} | roles | Roles",
+                "{\"email\":\"a@acme.test\",\"roles\":[],\"departmentId\":\"bad\"} | departmentId | Department",
+                "{\"email\":\"a@acme.test\",\"roles\":[],\"departmentId\":\"1-2-3-4-5\"} | departmentId | Department",
+                "{\"email\":\"a@acme.test\",\"roles\":[],\"departmentId\":42} | departmentId | Department",
+                "{\"email\":\"a@acme.test\",\"roles\":[],\"departmentId\":\"00000000-0000-4000-8000-000000000001\"}"
+                        + " | departmentId | Department",
+                "{\"email\":\"a@acme.test\",\"roles\":[\"KNOWLEDGE_MANAGER\"]} | spaceIds | Spaces",
+                "{\"email\":\"a@acme.test\",\"roles\":[],\"spaceIds\":[\"00000000-0000-4000-8000-000000000001\"]}"
+                        + " | spaceIds | Spaces",
+                "{\"email\":\"a@acme.test\",\"roles\":[\"KNOWLEDGE_MANAGER\"],\"spaceIds\":42} | spaceIds | Spaces",
+                "{\"email\":\"a@acme.test\",\"roles\":[\"KNOWLEDGE_MANAGER\"],\"spaceIds\":[1]} | spaceIds | Spaces",
+                "{\"email\":\"a@acme.test\",\"roles\":[\"KNOWLEDGE_MANAGER\"],\"spaceIds\":[\"bad\"]}"
+                        + " | spaceIds | Spaces",
+                "{\"email\":\"a@acme.test\",\"roles\":[\"KNOWLEDGE_MANAGER\"],"
+                        + "\"spaceIds\":[\"00000000-0000-4000-8000-000000000001\"]} | spaceIds | Spaces"
             })
-    void rejectsRolesBeforeDepartment_AC_005_12(String roles) throws Exception {
-        error(
-                "{\"email\":\"a@acme.test\",\"roles\":" + roles + ",\"departmentId\":\"bad\"}",
-                "roles",
-                "MSG01",
-                HttpStatus.BAD_REQUEST,
-                Map.of("field_name", "Roles"));
-    }
-
-    @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "{\"roles\":[],\"departmentId\":\"bad\"}",
-                "{\"roles\":[],\"departmentId\":42}",
-                "{\"roles\":[],\"departmentId\":\"00000000-0000-4000-8000-000000000001\"}"
-            })
-    void rejectsDepartmentBeforeSpaces_AC_005_12(String fields) throws Exception {
-        error(
-                "{\"email\":\"a@acme.test\"," + fields.substring(1),
-                "departmentId",
-                "MSG01",
-                HttpStatus.BAD_REQUEST,
-                Map.of("field_name", "Department"));
-    }
-
-    @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "{\"roles\":[\"KNOWLEDGE_MANAGER\"]}",
-                "{\"roles\":[],\"spaceIds\":[\"00000000-0000-4000-8000-000000000001\"]}",
-                "{\"roles\":[\"KNOWLEDGE_MANAGER\"],\"spaceIds\":42}",
-                "{\"roles\":[\"KNOWLEDGE_MANAGER\"],\"spaceIds\":[1]}",
-                "{\"roles\":[\"KNOWLEDGE_MANAGER\"],\"spaceIds\":[\"bad\"]}"
-            })
-    void rejectsSpaces_AC_005_13(String fields) throws Exception {
-        error(
-                "{\"email\":\"a@acme.test\"," + fields.substring(1),
-                "spaceIds",
-                "MSG01",
-                HttpStatus.BAD_REQUEST,
-                Map.of("field_name", "Spaces"));
+    void rejectsRolesThenDepartmentThenSpaces_AC_005_12_AC_005_13(String body, String field, String label)
+            throws Exception {
+        error(body, field, "MSG01", HttpStatus.BAD_REQUEST, Map.of("field_name", label));
     }
 
     @Test
@@ -191,11 +191,16 @@ class UserCreationServiceImplTest {
     }
 
     @Test
-    void releasesClaimWhenInsertFails_AC_005_16() throws Exception {
+    void releasesClaimWhenInsertFailsAndAttachesReleaseFailure_AC_005_16() throws Exception {
         when(registry.claim(workspace, "a@acme.test")).thenReturn(true);
-        when(repository.insertAccount(any(), anyString(), any())).thenThrow(new IllegalStateException("failed"));
+        IllegalStateException insertFailure = new IllegalStateException("failed");
+        RuntimeException releaseFailure = new RuntimeException("release failed");
+        when(repository.insertAccount(any(), anyString(), any())).thenThrow(insertFailure);
+        doThrow(releaseFailure).when(registry).release(workspace, "a@acme.test");
         JsonNode body = json("{\"email\":\"a@acme.test\",\"roles\":[]}");
-        assertThatThrownBy(() -> service.create(body)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> service.create(body))
+                .isSameAs(insertFailure)
+                .satisfies(e -> assertThat(e.getSuppressed()).containsExactly(releaseFailure));
         verify(registry).release(workspace, "a@acme.test");
         verifyNoInteractions(audit);
     }
@@ -213,34 +218,22 @@ class UserCreationServiceImplTest {
         assertThat(service.creationOptions().companyDomain()).isEqualTo("fallback.test");
     }
 
-    @Test
-    void failsWithoutCompanyDomain_AC_005_15() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void failsWithoutCompanyDomain_AC_005_15(boolean blankFallback) throws Exception {
         when(lookup.findById(workspace)).thenReturn(Optional.empty());
+        service = new UserCreationServiceImpl(
+                scope,
+                lookup,
+                blankFallback ? Optional.of(() -> "   ") : Optional.empty(),
+                repository,
+                registry,
+                audit,
+                users);
         assertThatThrownBy(() -> service.creationOptions()).isInstanceOf(IllegalStateException.class);
         JsonNode body = json("{\"email\":\"a@acme.test\",\"roles\":[]}");
         assertThatThrownBy(() -> service.create(body)).isInstanceOf(IllegalStateException.class);
         verifyNoInteractions(registry);
-    }
-
-    @Test
-    void rejectsUnknownActiveSpace_AC_005_13() throws Exception {
-        error(
-                mapper.writeValueAsString(Map.of(
-                        "email",
-                        "a@acme.test",
-                        "roles",
-                        List.of("KNOWLEDGE_MANAGER"),
-                        "spaceIds",
-                        List.of(UUID.randomUUID()))),
-                "spaceIds",
-                "MSG01",
-                HttpStatus.BAD_REQUEST,
-                Map.of("field_name", "Spaces"));
-    }
-
-    @Test
-    void rejectsMissingRoles_AC_005_12() throws Exception {
-        error("{\"email\":\"a@acme.test\"}", "roles", "MSG01", HttpStatus.BAD_REQUEST, Map.of("field_name", "Roles"));
     }
 
     @Test
@@ -260,7 +253,8 @@ class UserCreationServiceImplTest {
                         null,
                         false,
                         false));
-        JsonNode body = json("{\"email\":\" A@ACME.TEST \",\"roles\":[\"ADMIN\",\"ADMIN\"]}");
+        JsonNode body = json(
+                "{\"email\":\" A@ACME.TEST \",\"roles\":[\"ADMIN\",\"ADMIN\"],\"departmentId\":null,\"spaceIds\":null}");
         UserAccountResponse response = service.create(body);
         assertThat(response.email()).isEqualTo("a@acme.test");
         assertThat(response.roles()).containsExactly(Role.EMPLOYEE, Role.ADMIN);

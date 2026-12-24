@@ -1,12 +1,16 @@
-import { Button, Card, Descriptions } from 'antd';
+import { Button, Card, Descriptions, Flex } from 'antd';
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { ROLE_LABELS, ROLES, useSignOut, type Session } from '@/shared/auth';
 import { paths } from '@/shared/routing';
+import { canSeeMySolutions } from '../lib/canSeeMySolutions';
 
 type AccountSectionProps = { session: Session };
 
-/** Account card of My Profile (SRS 1.2.1): who you are, your Roles and Departments, and Log out. */
+/**
+ * Account card of My Profile (SRS 1.2.1): who you are, your Roles and Departments, Log out, and for the people who
+ * write Solutions a link to their own ones on the Solutions screen (AC-003.25).
+ */
 export function AccountSection({ session }: AccountSectionProps) {
   const signOut = useSignOut();
   const navigate = useNavigate();
@@ -44,9 +48,14 @@ export function AccountSection({ session }: AccountSectionProps) {
       role="region"
       aria-label="Account"
       extra={
-        <Button loading={loggingOut} onClick={() => void handleLogOut()}>
-          Log out
-        </Button>
+        <Flex align="center" gap="middle">
+          {canSeeMySolutions(session.roles) && (
+            <Link to={`${paths.solutions}?mine=true`}>My Solutions</Link>
+          )}
+          <Button loading={loggingOut} onClick={() => void handleLogOut()}>
+            Log out
+          </Button>
+        </Flex>
       }
     >
       <Descriptions

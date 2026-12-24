@@ -191,6 +191,42 @@ class TicketDetailIT {
         denied(ticket);
     }
 
+    // READER may open the ticket by its Department, so only the role in the session can refuse these callers.
+    @Test
+    @WithTSolveUser(id = READER, roles = Role.ADMIN)
+    @DisplayName("AC-008.4 denies a caller with only Admin")
+    void deniesAnAdminOnlyCaller_AC_008_4() throws Exception {
+        denied(ticket);
+    }
+
+    @Test
+    @WithTSolveUser(id = READER, roles = Role.KNOWLEDGE_MANAGER)
+    @DisplayName("AC-008.4 denies a caller with only Knowledge Manager")
+    void deniesAKnowledgeManagerOnlyCaller_AC_008_4() throws Exception {
+        denied(ticket);
+    }
+
+    @Test
+    @WithTSolveUser(id = MANAGER, roles = Role.PROJECT_MANAGER)
+    @DisplayName("AC-008.1 AC-008.4 denies Published content to a Project Manager of another Department")
+    void deniesAProjectManagerOfAnotherDepartment_AC_008_1_AC_008_4() throws Exception {
+        read(ticket).andExpect(status().isOk());
+        db.update(
+                "delete from project_membership where user_id = ? and project_id = ?",
+                UUID.fromString(MANAGER),
+                project);
+        UUID otherDepartment = UUID.randomUUID();
+        departmentKey = db.queryForObject(
+                "insert into department(name, public_id) values (?, ?) returning department_id",
+                Long.class,
+                "Detail " + otherDepartment,
+                otherDepartment);
+        UUID other = UUID.randomUUID();
+        project(other);
+        membership(MANAGER, other, "PROJECT_MANAGER");
+        denied(ticket);
+    }
+
     @Test
     @DisplayName("AC-008.5 returns MSG04 for missing and foreign Workspace ticket ids")
     void hidesMissingAndForeignWorkspaceTickets_AC_008_5() throws Exception {

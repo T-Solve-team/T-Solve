@@ -17,6 +17,8 @@ import vn.tsolve.common.session.lookup.ManagedSpaceLookup;
 import vn.tsolve.common.session.lookup.ProjectMembershipLookup;
 import vn.tsolve.common.session.lookup.WorkspaceStatusLookup;
 import vn.tsolve.common.session.service.SessionService;
+import vn.tsolve.common.workspace.WorkingHours;
+import vn.tsolve.common.workspace.WorkingHoursSettings;
 
 /** Lookups are optional: until the owning module provides a bean, its part of the answer is empty. */
 @Service
@@ -25,16 +27,19 @@ public class SessionServiceImpl implements SessionService {
     private final ObjectProvider<ProjectMembershipLookup> projects;
     private final ObjectProvider<ManagedSpaceLookup> spaces;
     private final ObjectProvider<WorkspaceStatusLookup> workspace;
+    private final ObjectProvider<WorkingHours> workingHours;
 
     public SessionServiceImpl(
             ObjectProvider<DepartmentLookup> departments,
             ObjectProvider<ProjectMembershipLookup> projects,
             ObjectProvider<ManagedSpaceLookup> spaces,
-            ObjectProvider<WorkspaceStatusLookup> workspace) {
+            ObjectProvider<WorkspaceStatusLookup> workspace,
+            ObjectProvider<WorkingHours> workingHours) {
         this.departments = departments;
         this.projects = projects;
         this.spaces = spaces;
         this.workspace = workspace;
+        this.workingHours = workingHours;
     }
 
     @Override
@@ -57,7 +62,10 @@ public class SessionServiceImpl implements SessionService {
                 List.copyOf(all.values()),
                 memberships,
                 ask(spaces, lookup -> lookup.findManagedSpaces(id), List.of()),
-                ask(workspace, WorkspaceStatusLookup::isCompanyInformationEntered, false));
+                ask(workspace, WorkspaceStatusLookup::isCompanyInformationEntered, false),
+                ask(workingHours, WorkingHours::current, WorkingHoursSettings.DEFAULT)
+                        .timeZone()
+                        .getId());
     }
 
     private static <L, R> R ask(ObjectProvider<L> provider, Function<L, R> call, R none) {

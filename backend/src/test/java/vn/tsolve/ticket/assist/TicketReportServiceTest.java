@@ -20,15 +20,19 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.util.ReflectionTestUtils;
 import vn.tsolve.common.exception.BusinessRuleException;
+import vn.tsolve.common.exception.InvalidFieldsException;
 import vn.tsolve.common.exception.NotFoundException;
+import vn.tsolve.common.exception.ProblemDetails.FieldError;
 import vn.tsolve.ticket.entity.Ticket;
 import vn.tsolve.ticket.entity.TicketDecision;
+import vn.tsolve.ticket.entity.TicketReport;
 import vn.tsolve.ticket.entity.TicketSource;
 import vn.tsolve.ticket.entity.TicketStatus;
 import vn.tsolve.ticket.event.TicketsNeedUpdateEvent;
@@ -57,50 +61,32 @@ class TicketReportServiceTest {
 
     private final List<Ticket> store = new ArrayList<>();
 
-    @Test
-    void moveToNeedsUpdateMovesThroughTransitionsAndStoresOneDecisionPerTicket_AC_012_4() {
+    /** A person is recorded by id; the system by its name, "T-Solve" when none is given. */
+    @ParameterizedTest
+    @CsvSource(
+            nullValues = "NULL",
+            value = {
+                "NULL, T-Solve, NULL, T-Solve",
+                "NULL, NULL, NULL, T-Solve",
+                "NULL, '   ', NULL, T-Solve",
+                "00000000-0000-000c-0000-000000000001, NULL, 00000000-0000-000c-0000-000000000001, NULL"
+            })
+    void moveToNeedsUpdateMovesThroughTransitionsAndStoresOneDecisionPerTicket_AC_012_4(
+            UUID reviewerId, String actorName, UUID storedId, String storedName) {
         Ticket a = stored(1, TicketStatus.PUBLISHED);
         Ticket b = stored(2, TicketStatus.PUBLISHED);
 
-        List<UUID> moved = service.moveToNeedsUpdate(
-                List.of(a.getId(), b.getId()), null, "T-Solve", "Helpful rate fell below threshold");
+        List<UUID> moved = service.moveToNeedsUpdate(List.of(a.getId(), b.getId()), reviewerId, actorName, "Signal");
 
         assertThat(moved).containsExactly(a.getId(), b.getId());
         assertThat(List.of(a, b)).extracting(Ticket::getStatus).containsOnly(TicketStatus.NEEDS_UPDATE);
         assertThat(savedDecisions())
                 .extracting("ticketId", "reviewerId", "reviewer", "decision", "feedback", "decidedAt")
                 .containsExactly(
-                        tuple(
-                                a.getId(),
-                                null,
-                                "T-Solve",
-                                TicketDecision.Decision.NEEDS_UPDATE,
-                                "Helpful rate fell below threshold",
-                                NOW),
-                        tuple(
-                                b.getId(),
-                                null,
-                                "T-Solve",
-                                TicketDecision.Decision.NEEDS_UPDATE,
-                                "Helpful rate fell below threshold",
-                                NOW));
+                        tuple(a.getId(), storedId, storedName, TicketDecision.Decision.NEEDS_UPDATE, "Signal", NOW),
+                        tuple(b.getId(), storedId, storedName, TicketDecision.Decision.NEEDS_UPDATE, "Signal", NOW));
         verify(events).publishEvent(new TicketsNeedUpdateEvent(List.of(a.getId(), b.getId()), NOW));
         verifyNoInteractions(reports);
-    }
-
-    @Test
-    void moveToNeedsUpdateWithReviewerIdRecordsReviewerId_AC_012_4() {
-        Ticket a = stored(1, TicketStatus.PUBLISHED);
-
-        List<UUID> moved = service.moveToNeedsUpdate(List.of(a.getId()), REVIEWER, null, "Wrong suggestion");
-
-        assertThat(moved).containsExactly(a.getId());
-        assertThat(a.getStatus()).isEqualTo(TicketStatus.NEEDS_UPDATE);
-        assertThat(savedDecisions())
-                .extracting("ticketId", "reviewerId", "reviewer", "decision", "feedback", "decidedAt")
-                .containsExactly(tuple(
-                        a.getId(), REVIEWER, null, TicketDecision.Decision.NEEDS_UPDATE, "Wrong suggestion", NOW));
-        verify(events).publishEvent(new TicketsNeedUpdateEvent(List.of(a.getId()), NOW));
     }
 
     @ParameterizedTest
@@ -209,6 +195,37 @@ class TicketReportServiceTest {
     }
 
     @Test
+    void moveToNeedsUpdateAndConfirmStillRightIgnoreNullOrEmptyBatch_AC_012_4() {
+        assertThat(service.moveToNeedsUpdate(null, null, "T-Solve", "x")).isEmpty();
+        assertThat(service.moveToNeedsUpdate(List.of(), null, "T-Solve", "x")).isEmpty();
+        assertThat(service.confirmStillRight(null, REVIEWER, "x")).isEmpty();
+        assertThat(service.confirmStillRight(List.of(), REVIEWER, "x")).isEmpty();
+        verifyNoInteractions(tickets, decisions, events);
+    }
+
+    @Test
+    void reportRejectsInvalidReasonAndMissingTicket_AC_012_1() {
+        for (String bad : java.util.Arrays.asList(null, "   ")) {
+            assertThatThrownBy(() -> service.report(REVIEWER, new UUID(0, 1), bad))
+                    .isInstanceOfSatisfying(InvalidFieldsException.class, e -> assertThat(e.getErrors())
+                            .extracting(FieldError::field, FieldError::code)
+                            .containsExactly(tuple("reason", "MSG01")));
+        }
+        assertThatThrownBy(() -> service.report(REVIEWER, new UUID(0, 1), "😀".repeat(1001)))
+                .isInstanceOfSatisfying(InvalidFieldsException.class, e -> assertThat(e.getErrors())
+                        .extracting(FieldError::field, FieldError::code)
+                        .containsExactly(tuple("reason", "MSG02")));
+        verifyNoInteractions(tickets, openAccess, reports, decisions, events);
+
+        when(tickets.lockForReview(List.of(new UUID(0, 999)))).thenReturn(List.of());
+        assertThatThrownBy(() -> service.report(REVIEWER, new UUID(0, 999), "Outdated"))
+                .isInstanceOf(NotFoundException.class)
+                .extracting("code")
+                .isEqualTo("MSG04");
+        verifyNoInteractions(openAccess, reports, decisions, events);
+    }
+
+    @Test
     void reportStoresTheReportWhenTheCallerMayOpenThePublishedTicket_AC_012_1() {
         Ticket published = stored(1, TicketStatus.PUBLISHED);
         when(openAccess.mayOpen(REVIEWER, published)).thenReturn(true);
@@ -216,7 +233,12 @@ class TicketReportServiceTest {
         service.report(REVIEWER, published.getId(), "  Outdated  ");
 
         assertThat(published.getStatus()).isEqualTo(TicketStatus.NEEDS_UPDATE);
-        verify(reports).save(any());
+        ArgumentCaptor<TicketReport> report = ArgumentCaptor.forClass(TicketReport.class);
+        verify(reports).save(report.capture());
+        assertThat(report.getValue().getTicketId()).isEqualTo(published.getId());
+        assertThat(report.getValue().getReporterId()).isEqualTo(REVIEWER);
+        assertThat(report.getValue().getReason()).isEqualTo("Outdated");
+        assertThat(report.getValue().getReportedAt()).isEqualTo(NOW);
         verify(decisions).save(any());
         verify(events).publishEvent(new TicketsNeedUpdateEvent(List.of(published.getId()), NOW));
     }

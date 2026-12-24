@@ -54,7 +54,7 @@ final class QuestionClassifier {
             JsonNode data = json.reader()
                     .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
                     .readTree(reply);
-            if (data == null || !data.path("category").isTextual()) {
+            if (!data.path("category").isTextual()) {
                 return FALLBACK;
             }
             Category category =

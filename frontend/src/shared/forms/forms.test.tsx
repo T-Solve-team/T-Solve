@@ -7,7 +7,7 @@ import { renderWithProviders } from '@/test/render';
 import { applyApiErrors } from './apply-api-errors';
 import { rules } from './rules';
 
-type Values = { reason: string };
+type Values = { reason?: string; email?: string; days?: unknown };
 
 function setup() {
   let formRef: ReturnType<typeof Form.useForm<Values>>[0] | undefined;
@@ -22,6 +22,12 @@ function setup() {
           rules={[rules.required('Reason'), rules.maxLength('Reason', 5)]}
         >
           <Input.TextArea />
+        </FormField>
+        <FormField<Values> name="email" label="Email" rules={[rules.email()]}>
+          <Input />
+        </FormField>
+        <FormField<Values> name="days" label="Days" rules={[rules.wholeNumberMin(1)]}>
+          <Input />
         </FormField>
       </AppForm>
     );
@@ -45,28 +51,53 @@ describe('form rules and server errors', () => {
     }
   });
 
-  it('treats whitespace-only input as empty (MSG01)', async () => {
+  it('validates required, maxLength, email and wholeNumberMin rules and puts server field errors under their field', async () => {
     const form = setup();
+
     await act(async () => {
       form.setFieldsValue({ reason: '   ' });
-      await form.validateFields().catch(() => undefined);
+      await form.validateFields(['reason']).catch(() => undefined);
     });
     expect(await screen.findByText(msg('MSG01', { field_name: 'Reason' }))).toBeInTheDocument();
-  });
 
-  it('rejects text over the limit (MSG02)', async () => {
-    const form = setup();
     await act(async () => {
       form.setFieldsValue({ reason: 'too long' });
-      await form.validateFields().catch(() => undefined);
+      await form.validateFields(['reason']).catch(() => undefined);
     });
     expect(
       await screen.findByText(msg('MSG02', { field_name: 'Reason', max_length: 5 })),
     ).toBeInTheDocument();
-  });
 
-  it('puts server field errors under their field', async () => {
-    const form = setup();
+    await act(async () => {
+      form.setFieldsValue({ email: 'not-an-email' });
+      await form.validateFields(['email']).catch(() => undefined);
+    });
+    expect(await screen.findByText(msg('MSG03'))).toBeInTheDocument();
+
+    await act(async () => {
+      form.setFieldsValue({ email: 'user@company.example' });
+      await expect(form.validateFields(['email'])).resolves.toMatchObject({
+        email: 'user@company.example',
+      });
+    });
+
+    for (const valid of [undefined, null, '', 1, '5']) {
+      await act(async () => {
+        form.setFieldsValue({ days: valid });
+        await expect(form.validateFields(['days'])).resolves.toBeDefined();
+      });
+    }
+
+    for (const invalid of [0, 1.5, 'abc']) {
+      await act(async () => {
+        form.setFieldsValue({ days: invalid });
+        await expect(form.validateFields(['days'])).rejects.toMatchObject({
+          errorFields: [{ name: ['days'], errors: [msg('MSG44')] }],
+        });
+      });
+    }
+    expect(await screen.findByText(msg('MSG44'))).toBeInTheDocument();
+
     const error = new ApiError({
       status: 400,
       code: 'MSG01',

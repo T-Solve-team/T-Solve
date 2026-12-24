@@ -16,23 +16,32 @@ import static org.mockito.Mockito.when;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import java.time.Instant;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import vn.tsolve.common.security.TSolveUser;
 import vn.tsolve.common.tenant.TenantContext;
 import vn.tsolve.identity.account.service.AccountLookupService;
+import vn.tsolve.notification.dto.NotificationStored;
 import vn.tsolve.notification.dto.NotificationTarget;
 import vn.tsolve.notification.dto.NotificationTargetType;
 import vn.tsolve.notification.dto.NotificationType;
+import vn.tsolve.notification.entity.Notification;
 import vn.tsolve.notification.repository.NotificationRepository;
 
 class NotificationServiceImplTest {
@@ -50,23 +59,74 @@ class NotificationServiceImplTest {
     private final NotificationServiceImpl service =
             new NotificationServiceImpl(tenant, accounts, repository, transactions, events);
 
-    @Test
-    void AC_001_5_rejectsInvalidInputsBeforeWriteForNonemptyRecipients() {
-        when(tenant.currentWorkspaceId()).thenReturn(Optional.empty());
-        assertInvalid(TYPE, target("Title"), null);
+    @AfterEach
+    void clearTransactionState() {
+        TransactionSynchronizationManager.clear();
+    }
 
-        when(tenant.currentWorkspaceId()).thenReturn(Optional.of(WORKSPACE));
-        assertInvalid(null, target("Title"), null);
-        assertInvalid(TYPE, null, null);
-        assertInvalid(TYPE, new NotificationTarget(null, TARGET_ID, "Title", null, null, null), null);
-        assertInvalid(
-                TYPE, new NotificationTarget(NotificationTargetType.SOLUTION, null, "Title", null, null, null), null);
-        assertInvalid(
-                TYPE, new NotificationTarget(NotificationTargetType.SOLUTION, " ", "Title", null, null, null), null);
-        assertInvalid(TYPE, target(null), null);
-        assertInvalid(TYPE, target(" \t"), null);
-        assertInvalid(TYPE, target("Title"), "🚀".repeat(1001));
+    @ParameterizedTest
+    @MethodSource("invalidInputs")
+    void AC_001_5_rejectsInvalidInputsBeforeWriteForNonemptyRecipients(
+            Optional<UUID> boundWorkspace,
+            NotificationType type,
+            NotificationTarget target,
+            String text,
+            String expectedMessage) {
+        when(tenant.currentWorkspaceId()).thenReturn(boundWorkspace);
+
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> service.notify(Set.of(RECIPIENT), type, target, text, null))
+                .withMessage(expectedMessage);
         verifyNoInteractions(accounts, repository, transactions, events);
+    }
+
+    private static Stream<Arguments> invalidInputs() {
+        return Stream.of(
+                Arguments.of(
+                        Optional.empty(), TYPE, target("Title"), null, "A Workspace must be bound to notify Accounts"),
+                Arguments.of(Optional.of(WORKSPACE), null, target("Title"), null, "A notification type is required"),
+                Arguments.of(
+                        Optional.of(WORKSPACE),
+                        TYPE,
+                        null,
+                        null,
+                        "A notification target requires a type, id and title"),
+                Arguments.of(
+                        Optional.of(WORKSPACE),
+                        TYPE,
+                        new NotificationTarget(null, TARGET_ID, "Title", null, null, null),
+                        null,
+                        "A notification target requires a type, id and title"),
+                Arguments.of(
+                        Optional.of(WORKSPACE),
+                        TYPE,
+                        new NotificationTarget(NotificationTargetType.SOLUTION, null, "Title", null, null, null),
+                        null,
+                        "A notification target requires a type, id and title"),
+                Arguments.of(
+                        Optional.of(WORKSPACE),
+                        TYPE,
+                        new NotificationTarget(NotificationTargetType.SOLUTION, " ", "Title", null, null, null),
+                        null,
+                        "A notification target requires a type, id and title"),
+                Arguments.of(
+                        Optional.of(WORKSPACE),
+                        TYPE,
+                        target(null),
+                        null,
+                        "A notification target requires a type, id and title"),
+                Arguments.of(
+                        Optional.of(WORKSPACE),
+                        TYPE,
+                        target(" \t"),
+                        null,
+                        "A notification target requires a type, id and title"),
+                Arguments.of(
+                        Optional.of(WORKSPACE),
+                        TYPE,
+                        target("Title"),
+                        "🚀".repeat(1001),
+                        "Notification text exceeds 1,000 characters"));
     }
 
     @Test
@@ -95,7 +155,6 @@ class NotificationServiceImplTest {
             });
             verifyNoInteractions(events);
         } finally {
-            TransactionSynchronizationManager.clear();
             logger.detachAppender(captured);
             captured.stop();
         }
@@ -123,6 +182,33 @@ class NotificationServiceImplTest {
                 .containsExactly(atLimit, "🚀".repeat(254) + "…");
     }
 
+    @Test
+    void AC_001_1_writesImmediatelyWithoutSynchronizationWithNullTextAndSkipsInactiveRecipients() {
+        prepareWrite();
+        var inactive = UUID.randomUUID();
+        var notificationId = UUID.randomUUID();
+        var createdAt = Instant.parse("2026-12-01T10:00:00Z");
+        var target = target("Title");
+        when(accounts.findActive(inactive)).thenReturn(Optional.empty());
+        when(repository.insert(RECIPIENT, TYPE, target, null, "ev-1"))
+                .thenReturn(Optional.of(
+                        new Notification(notificationId, RECIPIENT, TYPE, target, null, "ev-1", createdAt)));
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+
+        service.notify(Set.of(RECIPIENT, inactive), TYPE, target, null, "ev-1");
+
+        var txDef = ArgumentCaptor.forClass(TransactionDefinition.class);
+        verify(transactions).getTransaction(txDef.capture());
+        assertThat(txDef.getValue().getPropagationBehavior()).isEqualTo(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        verify(repository).insert(RECIPIENT, TYPE, target, null, "ev-1");
+        var published = ArgumentCaptor.forClass(NotificationStored.class);
+        verify(events).publishEvent(published.capture());
+        assertThat(published.getValue().workspaceId()).isEqualTo(WORKSPACE);
+        assertThat(published.getValue().entries())
+                .containsExactly(
+                        new NotificationStored.Entry(notificationId, RECIPIENT, TYPE, target, null, createdAt));
+    }
+
     private void prepareWrite() {
         when(tenant.currentWorkspaceId()).thenReturn(Optional.of(WORKSPACE));
         doAnswer(call -> {
@@ -134,11 +220,6 @@ class NotificationServiceImplTest {
         when(accounts.findActive(RECIPIENT))
                 .thenReturn(Optional.of(new TSolveUser(RECIPIENT, "recipient@example.test", "Recipient", Set.of())));
         when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
-    }
-
-    private void assertInvalid(NotificationType type, NotificationTarget target, String text) {
-        assertThatIllegalArgumentException()
-                .isThrownBy(() -> service.notify(Set.of(RECIPIENT), type, target, text, null));
     }
 
     private static NotificationTarget target(String title) {

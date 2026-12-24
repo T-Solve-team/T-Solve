@@ -20,6 +20,7 @@ import { BEFORE_ISSUE_ASSIST, OUTCOME_LABELS, percentage } from '../lib/issue-as
 function IssueRow({ issue, search }: { issue: IssueAssistSummary; search: string }) {
   const {
     issueKey,
+    issueSummary,
     project,
     createdAt,
     outcome,
@@ -36,9 +37,9 @@ function IssueRow({ issue, search }: { issue: IssueAssistSummary; search: string
     >
       <div className={styles.rowTop}>
         <div>
-          <strong>{issueKey}</strong>
+          <strong className={styles.issueTitle}>{issueSummary || issueKey}</strong>
           <div className={styles.muted}>
-            {project.key} · {formatDateTime(createdAt)}
+            {issueSummary ? issueKey : project.key} · {formatDateTime(createdAt)}
           </div>
         </div>
         {outcome && (
@@ -85,7 +86,6 @@ export default function IssueAssistPage() {
           <h2 id="issue-assist-heading">Issue Assist</h2>
           <IssueAssistFilters
             filters={filters}
-            hasDateFilter={search.has('from') || search.has('to')}
             projects={projects}
             onChange={(change) => setSearch((current) => updateIssueAssistFilters(current, change))}
           />

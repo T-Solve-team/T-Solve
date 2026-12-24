@@ -6,6 +6,14 @@ import type { RouteObject } from 'react-router';
  */
 export const platformConsoleRoutes: RouteObject[] = [
   {
+    path: '/login',
+    handle: { title: 'Sign in' },
+    lazy: async () => {
+      const { ConsoleLoginPage } = await import('./pages/ConsoleLoginPage');
+      return { Component: ConsoleLoginPage };
+    },
+  },
+  {
     lazy: async () => {
       const { ConsoleLayout } = await import('./components/ConsoleLayout');
       return { Component: ConsoleLayout };

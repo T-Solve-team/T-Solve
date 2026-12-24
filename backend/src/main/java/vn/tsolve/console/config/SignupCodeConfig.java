@@ -10,6 +10,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplicat
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.context.annotation.Profile;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -103,6 +104,7 @@ public class SignupCodeConfig {
     }
 
     @Bean
+    @Profile("!console") // the web process cleans up; the Console must not do it a second time
     SignupCodeCleanupJob signupCodeCleanupJob(
             SignupEmailCodeRepository codes,
             BeanFactory factory,

@@ -54,9 +54,12 @@ class JiraAccountLinkLookupImplTest {
     }
 
     @Test
-    void answersNothingForABlankTrackerAccountWithoutReading_AC_001_77() {
+    void readsNothingForMissingOrBlankInput_AC_001_77_AC_001_78() {
         assertThat(lookup.find(null)).isEmpty();
         assertThat(lookup.find("  ")).isEmpty();
+        assertThat(lookup.linkedAccountIds(Set.of())).isEmpty();
+        assertThat(lookup.linkedAccountIds(null)).isEmpty();
+        assertThat(lookup.trackerAccountId(null)).isEmpty();
         verifyNoInteractions(links, accounts);
     }
 
@@ -70,9 +73,10 @@ class JiraAccountLinkLookupImplTest {
     }
 
     @Test
-    void readsNothingForNoTrackerAccount_AC_001_78() {
-        assertThat(lookup.linkedAccountIds(Set.of())).isEmpty();
-        assertThat(lookup.linkedAccountIds(null)).isEmpty();
-        verifyNoInteractions(links, accounts);
+    void answersTheTrackerAccountOfAnAccountWhateverItsStatus_AC_001_83() {
+        when(links.trackerAccountId(ACCOUNT)).thenReturn(Optional.of("jira-1"));
+
+        assertThat(lookup.trackerAccountId(ACCOUNT)).contains("jira-1");
+        verifyNoInteractions(accounts);
     }
 }

@@ -230,6 +230,16 @@ class SeedRunnerTest {
     }
 
     @Test
+    void AC_012_1_seedLoadsTheKeycloakProvisioningKeys_BUG_591() {
+        new ApplicationContextRunner()
+                .withInitializer(new ConfigDataApplicationContextInitializer())
+                .withPropertyValues("spring.profiles.active=seed", "KEYCLOAK_ADMIN_CLIENT_SECRET=seed-test-secret")
+                .run(context -> assertThat(context.getEnvironment()
+                                .getProperty("tsolve.keycloak-provisioning.admin-client-secret"))
+                        .isEqualTo("seed-test-secret"));
+    }
+
+    @Test
     void AC_012_1_seedQueuesInvitationsWithoutWebServerWorkerOrOpsAudit() {
         new ApplicationContextRunner()
                 .withInitializer(new ConfigDataApplicationContextInitializer())

@@ -118,9 +118,7 @@ export function ReviewTicketDetail({
           isSubmitting={approve.isPending}
           isDisabled={!canSubmit}
           onConfirm={handleApprove}
-          onCancel={() => {
-            if (!submitting.current) setDialog(null);
-          }}
+          onCancel={() => setDialog(null)}
         />
       )}
       {dialog === 'reject' && (
