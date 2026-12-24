@@ -156,7 +156,8 @@ describe('AnswerPage', () => {
     const view = openToken(MOCK_TOKENS.jiraDown);
     await user.click(await screen.findByRole('button', { name: TEXTS.solvedButton }));
     expect(await screen.findByText(TEXTS.tryLater)).toBeInTheDocument();
-    expect(await screen.findByRole('button', { name: TEXTS.solvedButton })).toBeEnabled();
+    // The leaving loading icon can still be part of the button's name.
+    expect(screen.getByRole('button', { name: new RegExp(TEXTS.solvedButton) })).toBeEnabled();
     view.unmount();
 
     server.use(
