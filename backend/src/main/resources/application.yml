@@ -206,14 +206,14 @@ tsolve:
     reopen-days: ${KNOWLEDGE_GAP_REOPEN_DAYS:14}
 
 ---
-# Keycloak provisioning of a Workspace's sign-in (AC-001.58, .60, .61). Only ops and Console load these keys.
+# Keycloak provisioning of a Workspace's sign-in (AC-001.58, .60, .61). Only ops, Console and seed load these keys.
 # They do not exist in a Workspace web process, whatever its environment holds. Empty defaults (a
 # deviation from "no default", AC-001.60): with one of the three secrets empty the no-op bean is wired and one WARN
 # names the missing variable; with all three set, TSOLVE_LOGIN_ORIGIN and TSOLVE_SITE_ORIGIN_TEMPLATE are validated.
 spring:
   config:
     activate:
-      on-profile: "ops | console"
+      on-profile: "ops | console | seed"
 tsolve:
   keycloak-provisioning:
     base-url: ${TSOLVE_LOGIN_ORIGIN:}
