@@ -31,6 +31,7 @@ owner: BA
 | 2026-11-01 | STORY-006 | New AC-006.9 (`MSG_NEW_3`, a duplicate Ticket ID inside one CSV file); AC-006.7 also allows `MSG_NEW_3` | import-ticket-list asked for MSG78 as a new code, but System_Messages v3460 gave MSG78 to another message; the Import Preview shows the row error from the catalog (import-ticket-list D14, user decision 2026-11-01) |
 | 2026-11-12 | STORY-008 | AC-008.1 reworded (order: call, then clear); AC-008.2 reworded (navigate the browser to `logoutUrl`, full page load); new AC-008.4 (no usable `logoutUrl` or old 204: clear and go to Login, no error); AC-008.3 says Login inside the app; Interface: logout answers 200 `{ logoutUrl }` | `POST /api/v1/auth/logout` answers 200 `{ logoutUrl }` instead of 204 (identity Task 27, AC-002.1, AC-002.8; KAN-311, KAN-106) so Keycloak ends its own SSO session |
 | 2026-11-17 | STORY-006 | AC-006.7 reworded: the catalog also holds the provisional codes `MSG_NEW_5`, `MSG_NEW_6`, `MSG_NEW_7` (Chatbot greeting, off-topic, injection replies), and the list names `MSG_NEW_2` to `MSG_NEW_7` (`MSG_NEW_4` was already in the catalog and its test) | Chatbot KAN-243 needs three replies that System_Messages does not number; decision D3 gives them provisional keys (user, 17/11). MSG157/MSG158 are not used: the workspace spec plans them |
+| 2026-12-24 | STORY-006 | AC-006.1: the catalog holds MSG135 | The Console sign-in page shows it (platform-console AC-011.7, BUG-566). System audit, under the user's delegation of 23/12 |
 
 ## Requirements
 
@@ -189,8 +190,8 @@ owner: BA
 - Acceptance:
   - AC-006.1: THE catalog SHALL hold every code of Report3 System_Messages with its exact text, except the codes
     whose type is "Inline (tracker panel)", "Toast (tracker panel)", "Banner (tracker panel)" or "Tracker comment"
-    (Jira App only), the codes whose Context is "Retired", the Platform Console codes MSG127, MSG133 and
-    MSG135 to MSG137 (UC-54 to UC-56, module `platform-console`; MSG125, MSG126, MSG128 to MSG132 and MSG138 to
+    (Jira App only), the codes whose Context is "Retired", the Platform Console codes MSG127, MSG133,
+    MSG136 and MSG137 (UC-54 to UC-56, module `platform-console`; MSG125, MSG126, MSG128 to MSG132, MSG135 and MSG138 to
     MSG140 are held, the Console and sign-up screens use them), MSG20 and MSG70 (decision D2), and MSG58 and MSG79
     (replaced by the Hand Over popup, D3); MSG117 holds the text set by identity KAN-362, "`{space_name}` already has
     the maximum of 3 Knowledge Managers.", instead of the Report3 text.

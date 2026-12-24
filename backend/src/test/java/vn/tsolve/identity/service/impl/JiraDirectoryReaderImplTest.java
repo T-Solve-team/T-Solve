@@ -3,7 +3,11 @@ package vn.tsolve.identity.service.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -16,12 +20,24 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpStatus;
+import vn.tsolve.identity.dto.ActiveJiraProject;
 import vn.tsolve.identity.dto.JiraDirectoryCredential;
 import vn.tsolve.identity.dto.JiraMappingOptionsResponse.Option;
+import vn.tsolve.identity.dto.JiraMappingResponse;
+import vn.tsolve.identity.dto.JiraMappingResponse.ProjectRole;
+import vn.tsolve.identity.dto.JiraMappingResponse.ProjectRoleMapping;
 import vn.tsolve.identity.exception.JiraDirectoryUnavailableException;
 import vn.tsolve.identity.service.JiraDirectoryCredentials;
 
@@ -134,6 +150,195 @@ class JiraDirectoryReaderImplTest {
         assertThat(paths).hasSize(2);
     }
 
+    @Test
+    void credentialToStringRedactsSecrets() {
+        var credential = new JiraDirectoryCredential(CLOUD_ID, "secret-token");
+        assertThat(credential.toString()).isEqualTo("JiraDirectoryCredential");
+    }
+
+    static Stream<Arguments> invalidCredentials() {
+        return Stream.of(
+                Arguments.of(null, "token"),
+                Arguments.of("not-a-cloud-id", "token"),
+                Arguments.of(CLOUD_ID, null),
+                Arguments.of(CLOUD_ID, "   "));
+    }
+
+    @ParameterizedTest
+    @MethodSource("invalidCredentials")
+    void rejectsMalformedBoundCredentialsWithoutHttp(String cloudId, String token) {
+        when(credentials.current()).thenReturn(Optional.of(new JiraDirectoryCredential(cloudId, token)));
+
+        assertUnavailable();
+        verifyNoInteractions(http);
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "nonObjectRoleLinks",
+                "nonBooleanIsLast",
+                "emptyNonLastPage",
+                "nonArrayCategories",
+                "blankRequiredField",
+                "nonNumericProjectId",
+                "informationalStatus",
+                "emptyBody",
+                "nullJsonBody",
+                "malformedJson"
+            })
+    void rejectsMalformedDirectoryResponses(String scenario) {
+        bindCredential();
+        switch (scenario) {
+            case "nonObjectRoleLinks" ->
+                stub(Map.of(
+                        PROJECTS + "0" + PAGE_SIZE,
+                        "{\"isLast\":true,\"values\":[{\"id\":\"10000\"}]}",
+                        "/project/10000/role",
+                        "[]"));
+            case "nonBooleanIsLast" -> stub(Map.of(PROJECTS + "0" + PAGE_SIZE, "{\"isLast\":\"no\",\"values\":[]}"));
+            case "emptyNonLastPage" -> stub(Map.of(PROJECTS + "0" + PAGE_SIZE, "{\"isLast\":false,\"values\":[]}"));
+            case "nonArrayCategories" ->
+                stub(Map.of(
+                        PROJECTS + "0" + PAGE_SIZE,
+                        EMPTY_PAGE,
+                        GROUPS + "0" + PAGE_SIZE,
+                        EMPTY_PAGE,
+                        "/projectCategory",
+                        "{}"));
+            case "blankRequiredField" ->
+                stub(Map.of(
+                        PROJECTS + "0" + PAGE_SIZE,
+                        EMPTY_PAGE,
+                        GROUPS + "0" + PAGE_SIZE,
+                        EMPTY_PAGE,
+                        "/projectCategory",
+                        "[{\"id\":\"\",\"name\":\"Alpha\"}]"));
+            case "nonNumericProjectId" ->
+                stub(Map.of(PROJECTS + "0" + PAGE_SIZE, "{\"isLast\":true,\"values\":[{\"id\":\"abc\"}]}"));
+            case "informationalStatus" -> answer(199, "{}");
+            case "emptyBody" -> answer(200, "");
+            case "nullJsonBody" -> answer(200, "null");
+            case "malformedJson" -> answer(200, "{bad");
+            default -> throw new AssertionError(scenario);
+        }
+
+        assertUnavailable();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void cancelsInFlightExchangeOnTimeout() throws Exception {
+        bindCredential();
+        CompletableFuture<HttpResponse<String>> timedOut = mock(CompletableFuture.class);
+        when(timedOut.get(anyLong(), eq(TimeUnit.NANOSECONDS))).thenThrow(new TimeoutException("slow"));
+        when(timedOut.isDone()).thenReturn(false);
+        when(http.sendAsync(any(HttpRequest.class), anyStringBodyHandler())).thenReturn(timedOut);
+
+        assertUnavailable();
+        verify(timedOut).cancel(true);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void preservesInterruptFlagAndStopsRetryingWhenInterrupted() throws Exception {
+        bindCredential();
+        CompletableFuture<HttpResponse<String>> interrupted = mock(CompletableFuture.class);
+        when(interrupted.get(anyLong(), eq(TimeUnit.NANOSECONDS))).thenThrow(new InterruptedException("stop"));
+        when(interrupted.isDone()).thenReturn(true);
+        when(http.sendAsync(any(HttpRequest.class), anyStringBodyHandler())).thenReturn(interrupted);
+
+        try {
+            assertThatThrownBy(() -> reader.openSnapshotRead()
+                            .read(new JiraMappingResponse(List.of(), List.of(), List.of()), List.of()))
+                    .isInstanceOf(JiraDirectoryUnavailableException.class);
+            assertThat(Thread.currentThread().isInterrupted()).isTrue();
+            verify(http, times(1)).sendAsync(any(HttpRequest.class), anyStringBodyHandler());
+        } finally {
+            Thread.interrupted();
+        }
+    }
+
+    @Test
+    void stopsRetryingWhenBudgetExpiresOnFirstFailure() {
+        bindCredential();
+        when(http.sendAsync(any(HttpRequest.class), anyStringBodyHandler())).thenAnswer(invocation -> {
+            nanoTime.addAndGet(Duration.ofSeconds(11).toNanos());
+            return response(503, "");
+        });
+
+        assertThatThrownBy(() -> reader.openSnapshotRead()
+                        .read(new JiraMappingResponse(List.of(), List.of(), List.of()), List.of()))
+                .isInstanceOf(JiraDirectoryUnavailableException.class);
+        verify(http, times(1)).sendAsync(any(HttpRequest.class), anyStringBodyHandler());
+    }
+
+    @Test
+    void expandsGroupNameActorsAndHandlesNullOrMissingEmailFields() {
+        bindCredential();
+        var project = new ActiveJiraProject(UUID.randomUUID(), "100", "SUP", "Support");
+        var mapping = new JiraMappingResponse(
+                List.of(new ProjectRoleMapping("200", "Managers", ProjectRole.PROJECT_MANAGER)), List.of(), List.of());
+        stub(Map.of(
+                "/users/search?startAt=0&maxResults=50",
+                "[{\"accountId\":\"u1\",\"accountType\":\"atlassian\",\"active\":true,\"displayName\":\"Ada\"},"
+                        + "{\"accountId\":\"u2\",\"accountType\":\"atlassian\",\"active\":true,\"displayName\":\"Ben\"}]",
+                "/users/search?startAt=2&maxResults=50",
+                "[]",
+                "/user/email/bulk?accountId=u1&accountId=u2",
+                "[{\"accountId\":\"u1\",\"email\":null},{\"accountId\":\"u2\"}]",
+                "/project/100/role/200",
+                "{\"actors\":[{\"type\":\"atlassian-group-role-actor\",\"actorGroup\":{\"groupId\":\"\",\"name\":\"team name\"}}]}",
+                "/group/member?groupname=team+name&includeInactiveUsers=true&startAt=0&maxResults=50",
+                "{\"isLast\":true,\"values\":[{\"accountId\":\"u1\"}]}"));
+
+        var snapshot = reader.openSnapshotRead().read(mapping, List.of(project));
+
+        assertThat(snapshot.users())
+                .extracting(JiraDirectoryReaderImpl.DirectoryUser::email)
+                .containsExactly("", "");
+        assertThat(snapshot.projectRoleMembers().get(project.projectId()).get("200"))
+                .containsExactly("u1");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"nonBooleanActive", "nonTextualDisplayName", "nonTextualEmail", "unknownActorType"})
+    void rejectsInvalidSnapshotUserEmailAndActorShapes(String scenario) {
+        bindCredential();
+        var project = new ActiveJiraProject(UUID.randomUUID(), "100", "SUP", "Support");
+        var mapping = new JiraMappingResponse(
+                List.of(new ProjectRoleMapping("200", "Managers", ProjectRole.PROJECT_MANAGER)), List.of(), List.of());
+        switch (scenario) {
+            case "nonBooleanActive" ->
+                stub(
+                        Map.of(
+                                "/users/search?startAt=0&maxResults=50",
+                                "[{\"accountId\":\"u1\",\"accountType\":\"atlassian\",\"active\":\"yes\",\"displayName\":\"Ada\"}]"));
+            case "nonTextualDisplayName" ->
+                stub(Map.of(
+                        "/users/search?startAt=0&maxResults=50",
+                        "[{\"accountId\":\"u1\",\"accountType\":\"atlassian\",\"active\":true,\"displayName\":123}]"));
+            case "nonTextualEmail" ->
+                stub(Map.of(
+                        "/users/search?startAt=0&maxResults=50",
+                        "[{\"accountId\":\"u1\",\"accountType\":\"atlassian\",\"active\":true,\"displayName\":\"Ada\"}]",
+                        "/users/search?startAt=1&maxResults=50",
+                        "[]",
+                        "/user/email/bulk?accountId=u1",
+                        "[{\"accountId\":\"u1\",\"email\":42}]"));
+            case "unknownActorType" ->
+                stub(Map.of(
+                        "/users/search?startAt=0&maxResults=50",
+                        "[]",
+                        "/project/100/role/200",
+                        "{\"actors\":[{\"type\":\"atlassian-unknown-actor\"}]}"));
+            default -> throw new AssertionError(scenario);
+        }
+
+        assertThatThrownBy(() -> reader.openSnapshotRead().read(mapping, List.of(project)))
+                .isInstanceOf(JiraDirectoryUnavailableException.class);
+    }
+
     private void bindCredential() {
         when(credentials.current()).thenReturn(Optional.of(new JiraDirectoryCredential(CLOUD_ID, "bound-app-token")));
     }
@@ -161,6 +366,11 @@ class JiraDirectoryReaderImplTest {
 
     private static HttpResponse.BodyHandler<String> anyStringBodyHandler() {
         return any();
+    }
+
+    private void answer(int status, String body) {
+        CompletableFuture<HttpResponse<String>> reply = response(status, body);
+        when(http.sendAsync(any(HttpRequest.class), anyStringBodyHandler())).thenReturn(reply);
     }
 
     @SuppressWarnings("unchecked")

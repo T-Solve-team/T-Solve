@@ -11,9 +11,33 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 class ConsolePropertiesTest {
 
-    @Test
-    void requiresTokenSecretToServeSignUp_AC_001_6() {
-        assertThatThrownBy(() -> SignupCodeConfig.requireTokenSecret(withGrafana(null)))
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"  "})
+    void requiresTokenSecretToServeSignUp_AC_001_6(String secret) {
+        var properties = new ConsoleProperties(
+                List.of("gmail.com"),
+                10,
+                5,
+                60,
+                5,
+                10,
+                30,
+                30,
+                30,
+                10,
+                0.05,
+                24,
+                300,
+                100,
+                30,
+                null,
+                null,
+                secret,
+                null,
+                null);
+
+        assertThatThrownBy(() -> SignupCodeConfig.requireTokenSecret(properties))
                 .hasMessageContaining("SIGNUP_TOKEN_SECRET");
     }
 
@@ -33,6 +57,9 @@ class ConsolePropertiesTest {
         assertThat(properties.grafanaDashboardFor("bluefin"))
                 .contains("https://grafana.tsolve.io.vn/d/tenant-load?var-workspace=bluefin");
         assertThat(ConsoleConfig.warnWithoutGrafanaLink(properties)).isFalse();
+        assertThat(properties.toString())
+                .isEqualTo("ConsoleProperties[redacted]")
+                .doesNotContain("grafana.tsolve.io.vn");
     }
 
     @ParameterizedTest

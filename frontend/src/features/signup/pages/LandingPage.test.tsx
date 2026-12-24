@@ -78,7 +78,10 @@ describe('LandingPage', () => {
         expect(within(figure).getByText(/^(Demo data|Illustration)$/)).toBeInTheDocument();
       }
 
-      expect(observed.map((el) => el.id)).toEqual(['top', 'write', 'review', 'find', 'tracker']);
+      // The page observes its chapters in an effect, which can run after the first paint (BUG-584).
+      await waitFor(() =>
+        expect(observed.map((el) => el.id)).toEqual(['top', 'write', 'review', 'find', 'tracker']),
+      );
       const header = screen.getByRole('banner');
       const thumbs = screen.getByRole('navigation', { name: 'Chapters' });
       expect(within(header).getByText('Overview')).toBeInTheDocument();
