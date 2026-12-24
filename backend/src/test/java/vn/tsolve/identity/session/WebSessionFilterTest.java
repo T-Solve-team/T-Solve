@@ -368,12 +368,16 @@ class WebSessionFilterTest {
     void rethrowsIoAndServletExceptionsFromChainInsideTenantScope(Exception failure) {
         when(store.find("c")).thenReturn(Optional.of(workspaceSession(ACME, ACCOUNT_ID, NOW, NOW)));
         AtomicReference<UUID> boundAtRead = new AtomicReference<>();
+        AtomicReference<UUID> boundAtRoleRead = new AtomicReference<>();
         AtomicReference<UUID> boundInChain = new AtomicReference<>();
         when(accounts.findById(ACCOUNT_ID)).thenAnswer(invocation -> {
             boundAtRead.set(bound);
             return Optional.of(account("Alice", AccountStatus.ACTIVE));
         });
-        when(roleRows.findByUserId(ACCOUNT_ID)).thenReturn(List.of());
+        when(roleRows.findByUserId(ACCOUNT_ID)).thenAnswer(invocation -> {
+            boundAtRoleRead.set(bound);
+            return List.of();
+        });
         FilterChain failing = (req, res) -> {
             boundInChain.set(bound);
             if (failure instanceof IOException io) {
@@ -386,6 +390,7 @@ class WebSessionFilterTest {
                         request("acme.localhost", "/api/v1/me", "c"), new MockHttpServletResponse(), failing))
                 .isSameAs(failure);
         assertThat(boundAtRead).hasValue(ACME);
+        assertThat(boundAtRoleRead).hasValue(ACME);
         assertThat(boundInChain).hasValue(ACME);
     }
 }
