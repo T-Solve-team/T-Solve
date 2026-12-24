@@ -1311,8 +1311,8 @@
     }
   },
   "ticket-review": {
-    "specHash": "8ad60f5dcb27487e5fafd5ef4d7af35990b100cd580e19c37434fb5636420a25",
-    "approvedAt": "2026-12-24T10:00:03.656Z",
+    "specHash": "e14c2b87c9a665c6126ba78792a6bb96be4d3aae55c7c2c47852faa4b98d109b",
+    "approvedAt": "2026-12-24T10:28:56.682Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN the Review Queue loads, THE frontend and mock API SHALL return only Pending review Solution Form tickets in the current Workspace's Projects managed by the signed-in Project Manager, ordered by earliest review due date by default.",
@@ -1421,7 +1421,7 @@
       "AC-016.2": "WHEN a Project Manager rejects a Ticket of source Update, THE backend SHALL, in the same transaction, move the Ticket it replaces back to Needs update (ticket-repository AC-013.8).",
       "AC-016.3": "WHEN a Project Manager approves Tickets with \"Use for the whole company\" checked, THE backend SHALL, in the same transaction as the approval, set the Solution scope of each approved Ticket whose scope is DEPARTMENT to COMPANY, and SHALL leave a Ticket of scope PROJECT unchanged (D-R2).",
       "AC-016.4": "WHEN a Project Manager approves Tickets without that box checked, THE backend SHALL leave their Solution scope unchanged.",
-      "AC-016.5": "WHEN the Approve dialog opens, THE frontend SHALL show \"Use for the whole company\" unchecked and say what an unticked box means: the Solutions screen and the automatic answers use the Solution only in its Department, while the Knowledge Chatbot can use it to answer anyone in the company; WHILE every selected Ticket has scope PROJECT, THE frontend SHALL show the box disabled with the explanation \"Restricted in Jira: this Project only\".",
+      "AC-016.5": "WHEN the Approve dialog opens, THE frontend SHALL show \"Use for the whole company\" unchecked and say what an unticked box means: the Solutions screen and the automatic answers use the Solution only in its Department, while the Knowledge Chatbot can use it to answer anyone in the company, and a Solution restricted to its Project stays there; WHILE every selected Ticket has scope PROJECT, THE frontend SHALL show the box disabled with the explanation \"Restricted in Jira: this Project only\".",
       "AC-016.6": "WHEN Review Queue or Ticket Detail shows a Ticket of source Update, THE frontend SHALL show its version (\"v2\") and a link to the version it replaces.",
       "AC-016.7": "IF  is not a boolean, THEN THE API SHALL refuse the Approve with 400 and change no Ticket; IF moving the replaced Ticket back to Needs update fails, THEN THE backend SHALL roll back the Reject and change no Ticket.",
       "AC-017.1": "WHEN a rating of a Published Ticket is recorded or changed, THE backend SHALL count the HELPFUL and NOT_HELPFUL ratings of that Ticket made after its last STILL_RIGHT decision; IF there are at least the minimum number of ratings of the Ticket's Project and HELPFUL ÷ all is below its helpful-rate threshold (D-R3), THEN THE backend SHALL move the Ticket to Needs update (D-R3, D-R4).",

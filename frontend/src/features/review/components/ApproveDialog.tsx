@@ -6,7 +6,7 @@ import { offPageText } from '../lib/offPageText';
 
 /** What an unticked box means (glossary "Solution scope", AC-016.5). */
 const DEPARTMENT_SCOPE_HINT =
-  'If not ticked, the Solutions screen and the automatic answers use it only in its Department. The Knowledge Chatbot can use it to answer anyone in the company.';
+  'If not ticked, the Solutions screen and the automatic answers use a Department Solution only in its Department; the Knowledge Chatbot can use it to answer anyone in the company. A Solution restricted to its Project stays there.';
 
 type ApproveFormValues = {
   useForWholeCompany?: boolean;
