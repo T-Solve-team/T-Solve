@@ -1,7 +1,7 @@
 {
   "fe-foundation": {
-    "specHash": "9c2b264988908d234c501de888e3861efc8637aee418faf974a00d20b005667f",
-    "approvedAt": "2026-12-24T05:42:13.511Z",
+    "specHash": "a33eb108651c391fa717fa6256d6b8cbc71145c4da4751a1726a226d84c95f28",
+    "approvedAt": "2026-12-24T10:43:53.928Z",
     "by": "user",
     "acs": {
       "AC-001.1": "THE web app SHALL know exactly five roles — , , ,",
@@ -27,6 +27,9 @@
       "AC-004.3": "WHEN the current path is a detail screen, THE menu SHALL highlight the item whose path is the longest",
       "AC-004.4": "IF no menu item matches the current path, THEN THE menu SHALL highlight no item.",
       "AC-004.5": "WHILE Triage History is temporarily hidden (KAN-491), THE web app SHALL show no Triage History menu",
+      "AC-004.6": "WHILE the window is narrower than 992 px, THE web app SHALL hide the side menu and show a button \"Open menu\"",
+      "AC-004.7": "THE first keyboard stop of every screen with the menu SHALL be a link \"Skip to content\", visible while it",
+      "AC-004.8": "WHEN a page change removes the control that had the focus, THE web app SHALL move the focus to the title of",
       "AC-005.1": "THE web app SHALL have the routed screens of this table, with these paths, titles and roles:",
       "AC-005.2": "THE web app SHALL give these popups no path and SHALL name each in the  of its feature:",
       "AC-005.3": "WHILE a placeholder screen is not built by its module, THE web app SHALL show a placeholder with the",

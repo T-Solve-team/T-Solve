@@ -12,6 +12,22 @@
   border-inline-end: 1px solid var(--ant-color-border-secondary);
 }
 
+/* The first Tab stop; out of sight until it has the focus. */
+.skipLink {
+  position: fixed;
+  top: var(--ant-margin-xs);
+  left: var(--ant-margin-xs);
+  z-index: calc(var(--ant-z-index-popup-base) + 1);
+  padding: var(--ant-padding-xs) var(--ant-padding);
+  border-radius: var(--ant-border-radius);
+  background: var(--ant-color-primary);
+  color: var(--ant-color-text-light-solid);
+}
+
+.skipLink:not(:focus) {
+  transform: translateY(-200%);
+}
+
 .logo {
   display: flex;
   align-items: center;
@@ -43,9 +59,19 @@
   gap: var(--ant-margin-sm);
 }
 
+.menuButton {
+  display: none;
+}
+
 .title {
   flex: 1;
   min-width: 0;
+}
+
+/* Focused by script after a page change, never by Tab. */
+.title:focus,
+.content:focus {
+  outline: none;
 }
 
 .content {
@@ -67,4 +93,29 @@
 .caret {
   font-size: var(--ant-font-size-sm);
   color: var(--ant-color-text-secondary);
+}
+
+/* Tablet and phone (guideline 07 U6): the menu moves into a drawer. */
+@media (max-width: 991px) {
+  .sider {
+    display: none;
+  }
+
+  .menuButton {
+    display: inline-flex;
+  }
+
+  .header {
+    padding: 0 var(--ant-padding-sm);
+  }
+
+  .content {
+    padding: 0 var(--ant-padding-sm) var(--ant-padding);
+  }
+}
+
+@media (max-width: 575px) {
+  .userName {
+    display: none;
+  }
 }

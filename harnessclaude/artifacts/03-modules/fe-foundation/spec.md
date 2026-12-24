@@ -32,6 +32,7 @@ owner: BA
 | 2026-11-12 | STORY-008 | AC-008.1 reworded (order: call, then clear); AC-008.2 reworded (navigate the browser to `logoutUrl`, full page load); new AC-008.4 (no usable `logoutUrl` or old 204: clear and go to Login, no error); AC-008.3 says Login inside the app; Interface: logout answers 200 `{ logoutUrl }` | `POST /api/v1/auth/logout` answers 200 `{ logoutUrl }` instead of 204 (identity Task 27, AC-002.1, AC-002.8; KAN-311, KAN-106) so Keycloak ends its own SSO session |
 | 2026-11-17 | STORY-006 | AC-006.7 reworded: the catalog also holds the provisional codes `MSG_NEW_5`, `MSG_NEW_6`, `MSG_NEW_7` (Chatbot greeting, off-topic, injection replies), and the list names `MSG_NEW_2` to `MSG_NEW_7` (`MSG_NEW_4` was already in the catalog and its test) | Chatbot KAN-243 needs three replies that System_Messages does not number; decision D3 gives them provisional keys (user, 17/11). MSG157/MSG158 are not used: the workspace spec plans them |
 | 2026-12-24 | STORY-006 | AC-006.1: the catalog holds MSG135 | The Console sign-in page shows it (platform-console AC-011.7, BUG-566). System audit, under the user's delegation of 23/12 |
+| 2026-12-24 | STORY-004 | New AC-004.6 to AC-004.8: the menu in a drawer below 992 px, a link that skips the menu, and the focus after a page change | Independent UI/UX review: on a phone the menu took 252 of 375 px, and a keyboard user passed 24 stops before the content. User decision 24/12 |
 
 ## Requirements
 
@@ -138,6 +139,12 @@ owner: BA
     History request is sent.
     - Temporary: while hidden, this replaces the Triage History item of AC-004.1 and the 10.1 row of AC-005.1; both
       apply again once it is shown. The triage feature's code, the backend and the API contract do not change.
+  - AC-004.6: WHILE the window is narrower than 992 px, THE web app SHALL hide the side menu and show a button "Open menu"
+    in the header that opens the same menu in a drawer; WHEN the user goes to another page, THE web app SHALL close it.
+  - AC-004.7: THE first keyboard stop of every screen with the menu SHALL be a link "Skip to content", visible while it
+    has the focus, that moves the focus to the page content.
+  - AC-004.8: WHEN a page change removes the control that had the focus, THE web app SHALL move the focus to the title of
+    the new page.
 
 ### STORY-005: Route map with placeholders
 - As a feature owner, I want my screen's route, path, title, roles and menu entry to exist already so that I only
