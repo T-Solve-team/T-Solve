@@ -3,11 +3,14 @@ package vn.tsolve.platform.registry;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.zaxxer.hikari.HikariConfig;
+import com.zaxxer.hikari.HikariDataSource;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
@@ -26,7 +29,9 @@ import javax.sql.DataSource;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.MockedConstruction;
 import org.springframework.boot.test.context.assertj.AssertableApplicationContext;
 import org.springframework.core.io.ClassPathResource;
 import org.yaml.snakeyaml.Yaml;
@@ -137,6 +142,7 @@ class TenantPoolRegistryTest {
     }
 
     @ParameterizedTest(name = "AC-001.26 invalid db_name [{0}] opens no pool and is not cached")
+    @NullSource
     @ValueSource(strings = {"a/b", "x?socketFactory=y", "x%2Fy", "x&y", ""})
     @DisplayName("AC-001.26 a db_name that is not a plain database name opens no pool")
     void rejectsNonPlainDatabaseNameAndDoesNotCache_AC_001_26(String badDbName) {
@@ -154,7 +160,7 @@ class TenantPoolRegistryTest {
 
         Throwable rejected = catchThrowable(() -> pools.poolOf(workspaceId));
         assertThat(rejected).isInstanceOf(IllegalStateException.class);
-        if (!badDbName.isEmpty()) {
+        if (badDbName != null && !badDbName.isEmpty()) {
             assertThat(rejected.getMessage()).doesNotContain(badDbName);
         }
         verify(cipher, never()).decrypt(workspaceId, "enc");
@@ -166,6 +172,46 @@ class TenantPoolRegistryTest {
         assertThat(secondAttempt).isNotInstanceOf(IllegalStateException.class);
         verify(registry, times(2)).findConnection(workspaceId);
         verify(cipher, times(1)).decrypt(workspaceId, "enc");
+    }
+
+    @Test
+    @DisplayName("AC-002.22 AC-013.6 caches an opened pool, ignores evicting an absent id, and closes on evict")
+    void cachesOpenedPoolAndEvictsIt_AC_002_22_AC_013_6() {
+        UUID workspaceId = UUID.randomUUID();
+        RegistryRepository registry = mock(RegistryRepository.class);
+        PasswordCipher cipher = mock(PasswordCipher.class);
+        when(registry.findConnection(workspaceId))
+                .thenReturn(Optional.of(new RegistryRepository.WorkspaceConnection(
+                        "tsolve_ws_valid", "tenant_user", "enc", "site-alpha")));
+        when(cipher.decrypt(workspaceId, "enc")).thenReturn("fake-pw");
+
+        List<HikariConfig> configs = new ArrayList<>();
+        try (MockedConstruction<HikariDataSource> constructed = mockConstruction(
+                HikariDataSource.class,
+                (mock, ctx) -> configs.add((HikariConfig) ctx.arguments().getFirst()))) {
+            var pools = new TenantPoolRegistry(registry, cipher, "tenant.invalid", 5432, 3);
+
+            DataSource first = pools.poolOf(workspaceId);
+            DataSource second = pools.poolOf(workspaceId);
+
+            assertThat(second).isSameAs(first);
+            assertThat(constructed.constructed()).hasSize(1);
+            assertThat(configs).singleElement().satisfies(config -> {
+                assertThat(config.getPoolName()).isEqualTo("tenant-site-alpha");
+                assertThat(config.getJdbcUrl()).isEqualTo("jdbc:postgresql://tenant.invalid:5432/tsolve_ws_valid");
+                assertThat(config.getUsername()).isEqualTo("tenant_user");
+                assertThat(config.getPassword()).isEqualTo("fake-pw");
+                assertThat(config.getMaximumPoolSize()).isEqualTo(3);
+                assertThat(config.getMinimumIdle()).isZero();
+                assertThat(config.getIdleTimeout()).isEqualTo(600_000L);
+            });
+
+            pools.evict(UUID.randomUUID());
+            verify(constructed.constructed().getFirst(), never()).close();
+
+            pools.evict(workspaceId);
+            verify(constructed.constructed().getFirst()).close();
+        }
     }
 
     private static void assertRoutingOff(AssertableApplicationContext context) {
