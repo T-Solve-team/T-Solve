@@ -32,6 +32,7 @@ owner: BA
 | 2026-11-12 | STORY-008 | AC-008.1 reworded (order: call, then clear); AC-008.2 reworded (navigate the browser to `logoutUrl`, full page load); new AC-008.4 (no usable `logoutUrl` or old 204: clear and go to Login, no error); AC-008.3 says Login inside the app; Interface: logout answers 200 `{ logoutUrl }` | `POST /api/v1/auth/logout` answers 200 `{ logoutUrl }` instead of 204 (identity Task 27, AC-002.1, AC-002.8; KAN-311, KAN-106) so Keycloak ends its own SSO session |
 | 2026-11-17 | STORY-006 | AC-006.7 reworded: the catalog also holds the provisional codes `MSG_NEW_5`, `MSG_NEW_6`, `MSG_NEW_7` (Chatbot greeting, off-topic, injection replies), and the list names `MSG_NEW_2` to `MSG_NEW_7` (`MSG_NEW_4` was already in the catalog and its test) | Chatbot KAN-243 needs three replies that System_Messages does not number; decision D3 gives them provisional keys (user, 17/11). MSG157/MSG158 are not used: the workspace spec plans them |
 | 2026-12-24 | STORY-006 | AC-006.1: the catalog holds MSG135 | The Console sign-in page shows it (platform-console AC-011.7, BUG-566). System audit, under the user's delegation of 23/12 |
+| 2026-12-24 | STORY-006 | New AC-006.10: `MSG_NEW_LEAVE_1`, asked before unsaved text is lost | Independent UI/UX review of 24/12 (ticket-repository AC-013.20) |
 | 2026-12-24 | STORY-004 | New AC-004.6 to AC-004.8: the menu in a drawer below 992 px, a link that skips the menu, and the focus after a page change | Independent UI/UX review: on a phone the menu took 252 of 375 px, and a keyboard user passed 24 stops before the content. User decision 24/12 |
 
 ## Requirements
@@ -222,6 +223,9 @@ owner: BA
     MSG122, MSG123 and MSG141 (type inline) and MSG134 (type field, adding a user, UC-05).
   - AC-006.9: THE catalog SHALL hold `MSG_NEW_3` (type inline) until System_Messages numbers it (import-ticket-list
     D14), with the text `Ticket ID {ticket_id} appears more than once in this file.`
+  - AC-006.10: THE catalog SHALL hold `MSG_NEW_LEAVE_1` (type confirm) "Leave this page? Your unsaved changes will be
+    lost." until System_Messages numbers it; a form whose spec asks before unsaved text
+    is lost (ticket-repository AC-013.20) SHALL ask it through `UnsavedChangesGuard`.
 
 ### STORY-007: Triage status tags
 - As the Triage and Dashboard owners, I want ready-made tags for the triage class so that both screens show it the

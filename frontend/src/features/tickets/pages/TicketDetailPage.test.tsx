@@ -51,7 +51,7 @@ describe('TicketDetailPage', () => {
       expect(link).toHaveAttribute('rel', 'noopener noreferrer');
       expect(screen.getByText('Refresh token')).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
-      expect(screen.getByText('Solution scope').closest('tr')).toHaveTextContent('Whole company');
+      expect(screen.getByText('Visible to').closest('tr')).toHaveTextContent('Whole company');
       expect(screen.queryByText('Review due date')).not.toBeInTheDocument();
       expect(screen.queryByText(formatDateTime(reviewDueDate))).not.toBeInTheDocument();
       cleanup();

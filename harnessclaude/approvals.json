@@ -1,7 +1,7 @@
 {
   "fe-foundation": {
-    "specHash": "a33eb108651c391fa717fa6256d6b8cbc71145c4da4751a1726a226d84c95f28",
-    "approvedAt": "2026-12-24T11:45:02.720Z",
+    "specHash": "3816bbb9d6998773bc28aea893422339db9e9b50beb5f5bca51176d6fffa2c5f",
+    "approvedAt": "2026-12-24T11:54:22.832Z",
     "by": "user",
     "acs": {
       "AC-001.1": "THE web app SHALL know exactly five roles — , , ,",
@@ -44,6 +44,7 @@
       "AC-006.7": "THE catalog SHALL hold no code other than the Report3 codes of AC-006.1, the provisional codes",
       "AC-006.8": "THE catalog SHALL hold the multi-tenant web codes with their exact Report3 text: MSG119, MSG120,",
       "AC-006.9": "THE catalog SHALL hold  (type inline) until System_Messages numbers it (import-ticket-list",
+      "AC-006.10": "THE catalog SHALL hold  (type confirm) \"Leave this page? Your unsaved changes will be",
       "AC-007.1": "THE Status Tag SHALL have the values Simple and Complex for the triage class (GBR-35), next to the six",
       "AC-007.2": "WHEN the Status Tag gets the value Simple or Complex, THE Status Tag SHALL show the label \"Simple\" or",
       "AC-007.3": "IF the Status Tag gets a value it does not know, THEN THE type checker SHALL reject it.",
@@ -1315,8 +1316,8 @@
     }
   },
   "ticket-review": {
-    "specHash": "e14c2b87c9a665c6126ba78792a6bb96be4d3aae55c7c2c47852faa4b98d109b",
-    "approvedAt": "2026-12-24T10:36:25.858Z",
+    "specHash": "2d3603ea8ab5060076fd0a38e994fa8efd41f2a5ab66de019e3e8c9cbbd210bb",
+    "approvedAt": "2026-12-24T11:54:22.457Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN the Review Queue loads, THE frontend and mock API SHALL return only Pending review Solution Form tickets in the current Workspace's Projects managed by the signed-in Project Manager, ordered by earliest review due date by default.",
@@ -1351,6 +1352,8 @@
       "AC-006.4": "WHEN a user views an imported Published ticket, THE frontend SHALL render MSG18 as an accessible explanation for the Request Changes restriction without constructing an impossible pending imported ticket or using an empty-Solution flag.",
       "AC-006.5": "WHEN a permitted ticket is displayed, THE frontend SHALL show Evidence filename and readable size with safe API-provided references; IF a reference uses an unsafe URL scheme, THEN THE frontend SHALL render no executable link.",
       "AC-006.6": "IF an ordinary reader requests an unpublished ticket they neither authored nor manage, THEN THE mock API SHALL return 404 MSG04 without its Solution or review comment; THE frontend SHALL show the queue navigation only to users permitted to open it.",
+      "AC-006.7": "WHILE a Project Manager may decide the ticket shown, Ticket Detail SHALL show its place in their Review Queue (\"3 of 58 waiting for review\", earliest review due date first) with Previous and Next; WHEN a decision made on Ticket Detail succeeds, THE frontend SHALL open the next waiting ticket, else the previous one, else the Review Queue. These moves SHALL replace the page in the browser history, so that Back leads to the list the user came from.",
+      "AC-006.8": "Ticket Detail SHALL show the title, id, status and the actions first, then the Solution, the problem description and the Evidence, with the facts about the ticket and the AI check beside them; the Solution SHALL start in the first screen at 1366 × 768.",
       "AC-007.1": "WHEN Expired Tickets loads, THE frontend and mock API SHALL list only EXPIRED Solution Form tickets in the current Workspace's Projects managed by the current Project Manager, with Ticket ID, Title, Project, Source, Expired on and previous status; THE frontend SHALL link each ticket to the existing Ticket Detail.",
       "AC-007.2": "WHEN the user changes Department, page or supported sort, THE frontend SHALL preserve list state in the URL and request server-side results; THE frontend SHALL use the existing Department filter convention without adding a Project filter.",
       "AC-007.3": "THE header box, \"Select all N\" and \"Clear\" SHALL work as in AC-001.3; WHEN the user selects across pages or selects all filtered tickets, THE frontend SHALL use the complete eligible UUID set and preserve off-page selections; WHEN the Department changes including browser navigation, THE frontend SHALL clear selection.",
@@ -1656,8 +1659,8 @@
     }
   },
   "ticket-repository": {
-    "specHash": "b0ddacc074f8a4e741af4a742945c63c89c6bfba8829bacd1e28c11d38654ea3",
-    "approvedAt": "2026-12-19T20:01:27.926Z",
+    "specHash": "86c7e3d216b9ab3a9b098faca7af671d6aa99b19c9618c502c3596bb913a8f35",
+    "approvedAt": "2026-12-24T11:54:22.649Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a Project Manager pulls issues for an Active Project they manage with a valid date range, THE system SHALL read from Jira the issues of the Project's Jira project whose resolution date falls within the range (both dates included, Vietnam time), skip every issue whose Jira key is already a Ticket ID, keep at most 100 issues ordered by resolution date oldest first, and create an Import Preview of source Jira with one row per kept issue, numbered from 1 in that order, each with the result Needs Solution.",
@@ -1771,7 +1774,7 @@
       "AC-011.3": "WHEN Finish saves a row whose issue has a security level, THE system SHALL save the Ticket with scope PROJECT; WHEN it saves any other row, and WHEN a CSV import or a manual entry saves a Ticket, THE system SHALL save it with scope DEPARTMENT; WHEN a Solution Form submission creates a Ticket, THE system SHALL save it with the scope the submission carries, PROJECT or DEPARTMENT (jira-app AC-004.16, AC-004.17; D56).",
       "AC-011.4": "IF a request would change the scope of a Ticket whose scope is PROJECT, THEN THE system SHALL reject it with HTTP 409 (MSG06) and change nothing.",
       "AC-011.5": "WHEN the system returns a Ticket Detail, THE system SHALL include its scope.",
-      "AC-011.6": "WHEN Ticket Detail shows a Ticket, THE web app SHALL show its scope as \"Department\", \"Whole company\" or \"This Project only\".",
+      "AC-011.6": "WHEN Ticket Detail shows a Ticket, THE web app SHALL show its scope, labelled \"Visible to\", as \"Department\", \"Whole company\" or \"This Project only\".",
       "AC-011.7": "WHEN a Solution Form Ticket is resubmitted with scope PROJECT, THE system SHALL change its scope to PROJECT in the same transaction as the resubmission; WHEN it is resubmitted with scope DEPARTMENT, THE system SHALL keep the scope it has.",
       "AC-011.8": "WHEN the correction of D57 runs for a Workspace, THE system SHALL read from Jira the security level of the issue of every Ticket of source Solution Form or Jira import whose scope is not PROJECT, and SHALL set to PROJECT the scope of each Ticket whose issue has one and of every other version with the same Ticket ID, whatever their status and also when the scope is COMPANY.",
       "AC-011.9": "IF the correction cannot read an issue, THEN THE system SHALL leave its Tickets unchanged, continue with the next issue, and list the issue key in the result of the run for the Project Managers to check.",
@@ -1803,6 +1806,7 @@
       "AC-013.17": "WHEN a new version is created, saved, submitted or abandoned, THE system SHALL record one audit entry with action  (dashboard-audit AC-002.17), target type , the step (, ,  or ), the caller and both Ticket ids in , and no Solution text.",
       "AC-013.18": "WHILE Ticket Detail shows a new version in Changes requested to its writer, THE web app SHALL show the Project Manager's name and change request comment and a button \"Edit and resubmit\"; WHEN clicked, THE web app SHALL open the editor of AC-013.13 filled with the version's current fields, with the comment above the Solution sections, and SHALL offer Save and Submit but not Abandon.",
       "AC-013.19": "WHEN Submit of AC-013.18 succeeds, THE web app SHALL show the Ticket as Pending review; IF it answers 409 (AC-013.11), THEN THE web app SHALL show MSG06 and keep the editor open with its content.",
+      "AC-013.20": "IF the user leaves the editor, or closes or reloads the tab, with text that is not saved, THEN THE web app SHALL ask for confirmation first (MSG_NEW_LEAVE_1 inside the app).",
       "AC-014.1": "WHEN  is called for a Ticket in Published or Needs update that the Account may open (AC-008.1), THE system SHALL store one use with the issue key, the Ticket, the Account and the time, replacing an earlier use of the same issue key.",
       "AC-014.2": "IF the Ticket is in another status, THEN THE system SHALL throw  (the caller answers 409, MSG06) and store nothing; IF the Account may not open it, THEN  (403, MSG08), checked before the status so the caller learns nothing about a Ticket it may not open; IF the issue key is blank or longer than 50 characters, THEN  (400, MSG06), checked first.",
       "AC-014.3": "WHEN the tracker publishes \"issue closed\" for an Issue whose outcome is SOLVED_AUTOMATICALLY and whose suggestion result has a , THE system SHALL store one use of that Ticket with no Account, unless the issue key already has a use.",

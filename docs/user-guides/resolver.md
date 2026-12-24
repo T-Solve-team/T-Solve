@@ -65,7 +65,7 @@ Ticket Resolvers and Project Managers with access to the ticket.
 
 1. In **Solutions**, select a title in the table or search results.
 2. Under **Ticket**, check **Description**, **Project**, **Department**, **Resolved date**, **Status** and **Author**.
-3. Check **Solution scope** for **Department**, **Whole company** or **This Project only**.
+3. Check **Visible to** for **Department**, **Whole company** or **This Project only**.
 4. Under **Solution**, read **Symptoms**, **Root cause**, **Resolution steps**, **Workaround** and **Scope**.
 5. Check **Review comment** when present. For **Pending review**, check **Review due date** under **Ticket**.
 6. Select a linked filename under **Evidence** or follow **Source link** when available.
@@ -88,7 +88,7 @@ Screenshot: Ticket Detail, solution sections and linked evidence
 
 Ticket Resolvers and Project Managers who can see at least two versions of a ticket.
 
-1. Open **Ticket Detail** and find **Versions**. The list starts with the oldest visible version.
+1. Open **Ticket Detail** and find **Versions**. The list starts with the oldest visible version. Select **Compare versions**.
 2. Select a linked version to open its details. The list marks the open version **(Current)**.
 3. Beside **Compare**, choose the base version. Beside **with**, choose the second version.
 4. Compare **Symptoms**, **Root cause**, **Resolution steps**, **Workaround** and **Scope** side by side.

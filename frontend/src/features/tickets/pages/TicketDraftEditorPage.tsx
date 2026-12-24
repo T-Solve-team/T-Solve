@@ -33,6 +33,7 @@ import {
   LoadingState,
   SectionCard,
   StatusTag,
+  UnsavedChangesGuard,
 } from '@/shared/ui';
 import { changesRequestedText, isSentBackVersion } from '../sent-back-version';
 import styles from './TicketDraftEditorPage.module.css';
@@ -146,6 +147,8 @@ function DraftEditorForm({ ticket }: { ticket: ReviewTicketDetail }) {
   const [rejection, setRejection] = useState<string | null>(null);
   const [isAbandoning, setIsAbandoning] = useState(false);
   const isSending = useRef(false);
+  /** The text as the server has it: what differs from it would be lost (AC-013.20). */
+  const savedText = useRef(JSON.stringify(toDraftRequest(toDraftValues(ticket))));
 
   const save = useSaveSolutionUpdateDraft({ mutation: { meta: { handlesOwnErrors: true } } });
   const submit = useSubmitSolutionUpdateDraft({ mutation: { meta: { handlesOwnErrors: true } } });
@@ -158,6 +161,10 @@ function DraftEditorForm({ ticket }: { ticket: ReviewTicketDetail }) {
   const isReadOnly = Boolean(
     ticket.authorId && session?.user.id && ticket.authorId !== session.user.id,
   );
+
+  function currentText(): string {
+    return JSON.stringify(toDraftRequest(form.getFieldsValue()));
+  }
 
   function invalidateTicketQueries() {
     const ticketRoot = getGetTicketsQueryKey()[0];
@@ -200,6 +207,7 @@ function DraftEditorForm({ ticket }: { ticket: ReviewTicketDetail }) {
       { ticketId: ticket.ticketId, data: toDraftRequest(values) },
       {
         onSuccess: () => {
+          savedText.current = JSON.stringify(toDraftRequest(values));
           showMessage('MSG05');
           void queryClient.invalidateQueries({
             queryKey: getGetReviewTicketDetailQueryKey(ticket.ticketId),
@@ -236,13 +244,15 @@ function DraftEditorForm({ ticket }: { ticket: ReviewTicketDetail }) {
       { ticketId: ticket.ticketId, data: toDraftRequest(values) },
       {
         onSuccess: () => {
+          savedText.current = JSON.stringify(toDraftRequest(values));
           submit.mutate(
             { ticketId: ticket.ticketId },
             {
               onSuccess: () => {
                 showMessage('MSG66');
                 invalidateTicketQueries();
-                void navigate(paths.ticketDetail(ticket.ticketId));
+                // The editor is over: Back must not open it again.
+                void navigate(paths.ticketDetail(ticket.ticketId), { replace: true });
               },
               onError: handleApiError,
               onSettled: () => {
@@ -267,6 +277,7 @@ function DraftEditorForm({ ticket }: { ticket: ReviewTicketDetail }) {
       {
         onSuccess: () => {
           setIsAbandoning(false);
+          savedText.current = currentText(); // the user has just thrown this text away
           invalidateTicketQueries();
           if (ticket.replacesTicketId) {
             void queryClient.invalidateQueries({
@@ -385,6 +396,7 @@ function DraftEditorForm({ ticket }: { ticket: ReviewTicketDetail }) {
         {ticket.replacesTicketId && <PreviousVersionReports ticketId={ticket.replacesTicketId} />}
       </div>
 
+      <UnsavedChangesGuard hasChanges={() => !isReadOnly && currentText() !== savedText.current} />
       <ConfirmDialog
         isOpen={isAbandoning}
         code="MSG42"
