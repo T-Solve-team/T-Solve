@@ -49,12 +49,13 @@ export function IssuePanel() {
     }
     try {
       const [state, issueRead] = await Promise.all([getIssuePanel(issueKey), readIssue(requestJira, issueKey)]);
-      setPanel(state);
-      setIssue(issueRead);
       // A change request (MSG64, AC-008.7), a Reject reason (AC-008.9), or why the ticket is no longer usable as it is
       // (AC-008.12, AC-008.13).
       const reviewed = FEEDBACK_STATUSES.includes(state.ticketStatus);
-      setFeedback(reviewed ? await getReviewFeedback(issueKey).catch(() => null) : null);
+      const review = reviewed ? await getReviewFeedback(issueKey).catch(() => null) : null;
+      setPanel(state);
+      setIssue(issueRead);
+      setFeedback(review);
       setFailed(null);
     } catch (failure) {
       setFailed(failureCode(failure));
@@ -143,7 +144,7 @@ export function IssuePanel() {
   // Whether the panel already says what the state of the Solution is, or offers a next step.
   const says = notice || writerFeedback || ['PENDING_REVIEW', 'PUBLISHED'].includes(panel.ticketStatus);
   const offers = panel.mayResubmit || (done && (panel.hasDraft || panel.mayOpenForm));
-  const empty = !says && !offers && (panel.ticketStatus || (!reporterQuestion && !panel.issueAssist));
+  const empty = !says && (panel.ticketStatus || (!offers && !reporterQuestion && !panel.issueAssist));
   return (
     <Stack space="space.200">
       {reporterQuestion}

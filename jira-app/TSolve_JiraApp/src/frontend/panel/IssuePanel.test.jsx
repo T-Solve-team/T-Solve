@@ -128,6 +128,13 @@ describe('IssuePanel', () => {
     expect(screen.queryByText(/^No Solution for this issue yet/)).not.toBeInTheDocument();
   });
 
+  it('AC-008.17 names Changes requested beside the button when the feedback cannot be read', async () => {
+    getReviewFeedback.mockRejectedValue(new Error('down'));
+    await show({ ...PANEL, ticketStatus: 'CHANGES_REQUESTED', mayResubmit: true, mayOpenForm: false });
+    expect(await screen.findByText('Changes requested.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: PANEL_LABELS.editAndResubmit })).toBeInTheDocument();
+  });
+
   it('AC-008.17 shows no empty text beside Write Solution', async () => {
     await show(PANEL);
     expect(screen.getByRole('button', { name: PANEL_LABELS.writeSolution })).toBeInTheDocument();
