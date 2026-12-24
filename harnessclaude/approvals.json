@@ -1,7 +1,7 @@
 {
   "fe-foundation": {
-    "specHash": "0618cef4f917ee61c39e14e5e1a53a4fc54592ee56612ac3f28c9dac6f7325a0",
-    "approvedAt": "2026-12-19T04:28:33.489Z",
+    "specHash": "9a88d4ae5e26898e6d710eecc00903619a27c36c92ca5a987f265d230b95e964",
+    "approvedAt": "2026-12-24T00:40:01.879Z",
     "by": "user",
     "acs": {
       "AC-001.1": "THE web app SHALL know exactly five roles — , , ,",
@@ -61,9 +61,9 @@
       "AC-010.4": "IF a guideline uses a role value, a  key or a MSG code, THEN THE value SHALL exist in",
       "AC-011.1": "THE web app SHALL send every API request to its own origin as a relative  path, so that",
       "AC-011.2": "THE web app SHALL send no Workspace id, site name or Google domain in any API path, query, header or",
-      "AC-011.3": "IF any API response has the code MSG119, THEN THE web app SHALL show a full page with MSG119 in",
-      "AC-011.4": "IF any API response has the code MSG120, THEN THE web app SHALL show a full page with MSG120 in",
-      "AC-011.5": "WHEN MSG119 or MSG120 arrives while a user is signed in, THE web app SHALL drop every cached query",
+      "AC-011.3": "IF any API response has the code MSG151 (platform AC-002.4 to AC-002.7) or MSG119, THEN THE web app SHALL show a full page with MSG119 in",
+      "AC-011.4": "IF any API response has the code MSG150 (platform AC-002.4 to AC-002.7) or MSG120, THEN THE web app SHALL show a full page with MSG120 in",
+      "AC-011.5": "WHEN one of those codes arrives while a user is signed in, THE web app SHALL drop every cached query",
       "AC-011.6": "WHERE mock mode is on, THE dev user switcher SHALL offer \"Unknown site\" and \"Suspended Workspace\",",
       "AC-012.1": "WHEN a signed-out user starts sign-in, THE web app SHALL navigate the whole page to",
       "AC-012.2": "IF  is not a same-site path, THEN THE web app SHALL leave it out of the sign-in request",
