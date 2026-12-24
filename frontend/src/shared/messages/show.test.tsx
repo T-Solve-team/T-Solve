@@ -10,9 +10,22 @@ function renderHost() {
   );
 }
 
-describe('dismissAcknowledgement', () => {
-  it('closes only the dialog of that message code and resolves its promise', async () => {
+describe('messages host and display', () => {
+  it('warns and skips without throwing when MessageHost is not mounted', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      showMessage('MSG06');
+      await expect(showAcknowledgement('MSG07')).resolves.toBeUndefined();
+      expect(warn).toHaveBeenCalledTimes(2);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('dismissAcknowledgement closes only the dialog of that code, resolves its promise and ignores closed codes', async () => {
     renderHost();
+    expect(() => dismissAcknowledgement('MSG07')).not.toThrow();
+
     let closed07 = false;
     let closed08 = false;
     act(() => {
@@ -29,15 +42,14 @@ describe('dismissAcknowledgement', () => {
     expect(closed08).toBe(false);
   });
 
-  it('does nothing when no dialog of that code is open', () => {
+  it('AC-011.5 skips only the MSG07 toast while its dialog is open (BUG-201), shows MSG07 without a dialog and never shows MSG119 or MSG120 as toasts', async () => {
     renderHost();
-    expect(() => dismissAcknowledgement('MSG07')).not.toThrow();
-  });
-});
 
-describe('showMessage', () => {
-  it('skips only the MSG07 toast while its dialog is open (BUG-201)', async () => {
-    renderHost();
+    for (const code of ['MSG119', 'MSG120'] as const) {
+      act(() => showMessage(code));
+      expect(screen.queryByText(msg(code))).not.toBeInTheDocument();
+    }
+
     act(() => {
       void showAcknowledgement('MSG07');
     });
@@ -56,26 +68,5 @@ describe('showMessage', () => {
     await waitFor(() => expect(screen.queryByText(msg('MSG07'))).not.toBeInTheDocument());
     act(() => showMessage('MSG07'));
     expect(await screen.findByText(msg('MSG07'))).toBeInTheDocument();
-  });
-
-  it('shows the MSG07 toast when no dialog was opened (BUG-201)', async () => {
-    renderHost();
-    act(() => showMessage('MSG07'));
-    expect(await screen.findByText(msg('MSG07'))).toBeInTheDocument();
-  });
-
-  it.each(['MSG119', 'MSG120'] as const)(
-    'AC-011.5 never shows %s as a toast (the site page is the only place)',
-    (code) => {
-      renderHost();
-      act(() => showMessage(code));
-      expect(screen.queryByText(msg(code))).not.toBeInTheDocument();
-    },
-  );
-
-  it('shows another code as a toast', async () => {
-    renderHost();
-    act(() => showMessage('MSG06'));
-    expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
   });
 });

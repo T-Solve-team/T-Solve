@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -13,10 +14,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.lang.reflect.Method;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
@@ -25,14 +31,18 @@ import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import vn.tsolve.common.exception.BusinessRuleException;
 import vn.tsolve.common.exception.GlobalExceptionHandler;
 import vn.tsolve.common.exception.NotFoundException;
 import vn.tsolve.common.security.Role;
 import vn.tsolve.common.security.Roles;
 import vn.tsolve.common.security.SecurityConfig;
+import vn.tsolve.common.security.TSolveUser;
 import vn.tsolve.common.security.WithTSolveUser;
 import vn.tsolve.project.dto.ActivateProjectRequest;
 import vn.tsolve.project.dto.ProjectActivationResult;
@@ -52,6 +62,8 @@ import vn.tsolve.project.service.ProjectSiteService;
 @Import({SecurityConfig.class, GlobalExceptionHandler.class})
 class ProjectSiteControllerTest {
     private static final UUID PROJECT_ID = new UUID(574, 100);
+    private static final UUID UNKNOWN_ID = new UUID(574, 999);
+    private static final UUID TEST_USER_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
 
     @Autowired
     private MockMvc mvc;
@@ -59,39 +71,102 @@ class ProjectSiteControllerTest {
     @MockBean
     private ProjectSiteService service;
 
-    @Test
-    void declaresAdminAccessOnSiteProjects_AC_013_5() throws Exception {
-        Method method = ProjectSiteController.class.getMethod("listSiteProjects");
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("adminEndpoints")
+    void declaresAdminAccessOnSiteEndpoints_AC_013_5_AC_014_9_AC_016_2(String methodName, Class<?>[] parameterTypes)
+            throws Exception {
+        Method method = ProjectSiteController.class.getMethod(methodName, parameterTypes);
         PreAuthorize access = method.getAnnotation(PreAuthorize.class);
         assertThat(access).isNotNull();
         assertThat(access.value()).isEqualTo("hasRole('" + Roles.ADMIN + "')");
     }
 
-    @Test
-    void refusesAnonymousSiteProjects_AC_013_5() throws Exception {
-        assertProblem(mvc.perform(get("/api/v1/projects/site")), 401, "MSG07");
+    private static Stream<Arguments> adminEndpoints() {
+        return Stream.of(
+                Arguments.of("listSiteProjects", new Class<?>[0]),
+                Arguments.of("activateProject", new Class<?>[] {ActivateProjectRequest.class}),
+                Arguments.of("deactivateProject", new Class<?>[] {UUID.class}));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("disallowedSiteRequests")
+    void refusesUnauthorizedAndNonAdminAccess_AC_013_5_AC_014_9_AC_016_2(
+            String scenario,
+            Supplier<MockHttpServletRequestBuilder> request,
+            RequestPostProcessor auth,
+            int expectedStatus,
+            String expectedCode)
+            throws Exception {
+        assertProblem(mvc.perform(request.get().with(auth)), expectedStatus, expectedCode);
         verifyNoInteractions(service);
     }
 
-    @Test
-    @WithTSolveUser(roles = Role.PROJECT_MANAGER)
-    void refusesNonAdminSiteProjects_AC_013_5() throws Exception {
-        assertProblem(mvc.perform(get("/api/v1/projects/site")), 403, "MSG08");
-        verifyNoInteractions(service);
+    private static Stream<Arguments> disallowedSiteRequests() {
+        Supplier<MockHttpServletRequestBuilder> listSite = () -> get("/api/v1/projects/site");
+        Supplier<MockHttpServletRequestBuilder> activate = () -> post("/api/v1/projects/activations")
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"jiraProjectKey\":\"OPS\"}");
+        Supplier<MockHttpServletRequestBuilder> deactivate =
+                () -> post("/api/v1/projects/" + PROJECT_ID + "/deactivation").with(csrf());
+        return Stream.of(
+                Arguments.of("anonymous listSiteProjects", listSite, anonymousRequest(), 401, "MSG07"),
+                Arguments.of("non-admin listSiteProjects", listSite, asUser(Role.PROJECT_MANAGER), 403, "MSG08"),
+                Arguments.of("anonymous activateProject", activate, anonymousRequest(), 401, "MSG07"),
+                Arguments.of("non-admin activateProject", activate, asUser(Role.PROJECT_MANAGER), 403, "MSG08"),
+                Arguments.of("anonymous deactivateProject", deactivate, anonymousRequest(), 401, "MSG07"),
+                Arguments.of("non-admin deactivateProject", deactivate, asUser(Role.PROJECT_MANAGER), 403, "MSG08"));
     }
 
-    @Test
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("serviceErrorCases")
     @WithTSolveUser(roles = Role.ADMIN)
-    void rendersInactiveAdminForbidden_AC_013_5() throws Exception {
-        when(service.listSiteProjects()).thenThrow(new ProjectAccessDeniedException());
-        assertProblem(mvc.perform(get("/api/v1/projects/site")), 403, "MSG08");
+    void rendersServiceErrorsAsProblem_AC_013_4_AC_013_5_AC_014_6_AC_016_2(
+            String scenario,
+            Consumer<ProjectSiteService> stubService,
+            Supplier<MockHttpServletRequestBuilder> request,
+            int expectedStatus,
+            String expectedCode)
+            throws Exception {
+        stubService.accept(service);
+        assertProblem(mvc.perform(request.get()), expectedStatus, expectedCode);
     }
 
-    @Test
-    @WithTSolveUser(roles = Role.ADMIN)
-    void rendersTrackerUnavailableForSiteProjects_AC_013_4() throws Exception {
-        when(service.listSiteProjects()).thenThrow(new ProjectTrackerUnavailableException());
-        assertProblem(mvc.perform(get("/api/v1/projects/site")), 503, "MSG06");
+    private static Stream<Arguments> serviceErrorCases() {
+        return Stream.of(
+                Arguments.of(
+                        "inactive admin forbidden on site list",
+                        (Consumer<ProjectSiteService>)
+                                s -> when(s.listSiteProjects()).thenThrow(new ProjectAccessDeniedException()),
+                        (Supplier<MockHttpServletRequestBuilder>) () -> get("/api/v1/projects/site"),
+                        403,
+                        "MSG08"),
+                Arguments.of(
+                        "tracker unavailable on site list",
+                        (Consumer<ProjectSiteService>)
+                                s -> when(s.listSiteProjects()).thenThrow(new ProjectTrackerUnavailableException()),
+                        (Supplier<MockHttpServletRequestBuilder>) () -> get("/api/v1/projects/site"),
+                        503,
+                        "MSG06"),
+                Arguments.of(
+                        "already active conflict on activation",
+                        (Consumer<ProjectSiteService>) s -> when(s.activateProject(any()))
+                                .thenThrow(new BusinessRuleException("MSG_NEW_PI_7", Map.of())),
+                        (Supplier<MockHttpServletRequestBuilder>) () -> post("/api/v1/projects/activations")
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"jiraProjectKey\":\"OPS\"}"),
+                        409,
+                        "MSG_NEW_PI_7"),
+                Arguments.of(
+                        "unknown project on deactivation",
+                        (Consumer<ProjectSiteService>) s -> when(s.deactivateProject(UNKNOWN_ID))
+                                .thenThrow(new NotFoundException("MSG04", Map.of())),
+                        (Supplier<MockHttpServletRequestBuilder>)
+                                () -> post("/api/v1/projects/" + UNKNOWN_ID + "/deactivation")
+                                        .with(csrf()),
+                        404,
+                        "MSG04"));
     }
 
     @Test
@@ -131,20 +206,6 @@ class ProjectSiteControllerTest {
     }
 
     @Test
-    void declaresAdminAccessOnActivateAndDeactivate_AC_014_9_AC_016_2() throws Exception {
-        PreAuthorize activate = ProjectSiteController.class
-                .getMethod("activateProject", ActivateProjectRequest.class)
-                .getAnnotation(PreAuthorize.class);
-        PreAuthorize deactivate = ProjectSiteController.class
-                .getMethod("deactivateProject", UUID.class)
-                .getAnnotation(PreAuthorize.class);
-        assertThat(activate).isNotNull();
-        assertThat(activate.value()).isEqualTo("hasRole('" + Roles.ADMIN + "')");
-        assertThat(deactivate).isNotNull();
-        assertThat(deactivate.value()).isEqualTo("hasRole('" + Roles.ADMIN + "')");
-    }
-
-    @Test
     @WithTSolveUser(roles = Role.ADMIN)
     void answers201ForNewActivationAnd200ForReactivation_AC_014_1_AC_014_2() throws Exception {
         SiteProjectRow row = new SiteProjectRow(
@@ -176,96 +237,49 @@ class ProjectSiteControllerTest {
                 .andExpect(jsonPath("$.projectId").value(PROJECT_ID.toString()));
     }
 
-    @ParameterizedTest
-    @ValueSource(
-            strings = {"{}", "{\"jiraProjectKey\":null}", "{\"jiraProjectKey\":\"\"}", "{\"jiraProjectKey\":\"   \"}"})
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("invalidActivationKeyBodies")
     @WithTSolveUser(roles = Role.ADMIN)
-    void refusesBlankActivationKeyWithMsg01_AC_014_6(String body) throws Exception {
+    void refusesInvalidActivationKeyWithValidationError_AC_014_6(String body, String expectedCode) throws Exception {
         mvc.perform(post("/api/v1/projects/activations")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("MSG01"))
+                .andExpect(jsonPath("$.code").value(expectedCode))
                 .andExpect(jsonPath("$.fieldErrors[0].field").value("jiraProjectKey"));
         verifyNoInteractions(service);
     }
 
-    @Test
-    @WithTSolveUser(roles = Role.ADMIN)
-    void refusesOverlongActivationKeyWithMsg02_AC_014_6() throws Exception {
-        mvc.perform(post("/api/v1/projects/activations")
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"jiraProjectKey\":\"AAAAAAAAAAAAAAAAAAAAA\"}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("MSG02"))
-                .andExpect(jsonPath("$.fieldErrors[0].field").value("jiraProjectKey"));
-        verifyNoInteractions(service);
-    }
-
-    @Test
-    void refusesAnonymousAndNonAdminOnActivateAndDeactivate_AC_014_9_AC_016_2() throws Exception {
-        assertProblem(
-                mvc.perform(post("/api/v1/projects/activations")
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"jiraProjectKey\":\"OPS\"}")),
-                401,
-                "MSG07");
-        assertProblem(
-                mvc.perform(
-                        post("/api/v1/projects/" + PROJECT_ID + "/deactivation").with(csrf())),
-                401,
-                "MSG07");
-        verifyNoInteractions(service);
-    }
-
-    @Test
-    @WithTSolveUser(roles = Role.PROJECT_MANAGER)
-    void refusesNonAdminOnActivateAndDeactivate_AC_014_9_AC_016_2() throws Exception {
-        assertProblem(
-                mvc.perform(post("/api/v1/projects/activations")
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"jiraProjectKey\":\"OPS\"}")),
-                403,
-                "MSG08");
-        assertProblem(
-                mvc.perform(
-                        post("/api/v1/projects/" + PROJECT_ID + "/deactivation").with(csrf())),
-                403,
-                "MSG08");
-        verifyNoInteractions(service);
+    private static Stream<Arguments> invalidActivationKeyBodies() {
+        return Stream.of(
+                Arguments.of("{}", "MSG01"),
+                Arguments.of("{\"jiraProjectKey\":null}", "MSG01"),
+                Arguments.of("{\"jiraProjectKey\":\"\"}", "MSG01"),
+                Arguments.of("{\"jiraProjectKey\":\"   \"}", "MSG01"),
+                Arguments.of("{\"jiraProjectKey\":\"AAAAAAAAAAAAAAAAAAAAA\"}", "MSG02"));
     }
 
     @Test
     @WithTSolveUser(roles = Role.ADMIN)
-    void rendersActivationConflictAndDeactivationResponses_AC_014_6_AC_016_1_AC_016_2() throws Exception {
-        when(service.activateProject(any())).thenThrow(new BusinessRuleException("MSG_NEW_PI_7", Map.of()));
-        assertProblem(
-                mvc.perform(post("/api/v1/projects/activations")
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"jiraProjectKey\":\"OPS\"}")),
-                409,
-                "MSG_NEW_PI_7");
-
+    void deactivatesProjectAndReturnsRemovedRow_AC_016_1() throws Exception {
         SiteProjectRow removed = new SiteProjectRow(
                 "OPS", null, null, State.REMOVED, false, PROJECT_ID, "Operations", List.of("Alice"), null);
         when(service.deactivateProject(PROJECT_ID)).thenReturn(removed);
+
         mvc.perform(post("/api/v1/projects/" + PROJECT_ID + "/deactivation").with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.state").value("REMOVED"))
                 .andExpect(jsonPath("$.projectId").value(PROJECT_ID.toString()));
+    }
 
-        UUID unknown = new UUID(574, 999);
-        when(service.deactivateProject(unknown)).thenThrow(new NotFoundException("MSG04", Map.of()));
-        assertProblem(
-                mvc.perform(
-                        post("/api/v1/projects/" + unknown + "/deactivation").with(csrf())),
-                404,
-                "MSG04");
+    private static RequestPostProcessor anonymousRequest() {
+        return request -> request;
+    }
+
+    private static RequestPostProcessor asUser(Role... roles) {
+        TSolveUser user = new TSolveUser(TEST_USER_ID, "user@example.test", "Test User", Set.of(roles));
+        return authentication(UsernamePasswordAuthenticationToken.authenticated(user, null, user.authorities()));
     }
 
     private void assertProblem(ResultActions result, int statusCode, String code) throws Exception {
