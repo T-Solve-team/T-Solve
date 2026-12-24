@@ -12,6 +12,7 @@ import static vn.tsolve.ticket.entity.TicketStatus.UNPUBLISHED;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -92,6 +93,24 @@ class TicketStatusTest {
         ticket.moveTo(REJECTED, Instant.now());
         ticket.recordReviewFeedback(REJECTED, "Wrong cause");
         assertThat(ticket.getRejectionReason()).isEqualTo("Wrong cause");
+    }
+
+    @Test
+    void editDraftAndAssignUpdateRefuseIneligibleTicketStatesWithMsg06() {
+        Ticket published = imported();
+
+        assertThatThrownBy(
+                        () -> published.editDraft("New", null, null, new Ticket.Solution(null, "R", "S", null, null)))
+                .isInstanceOf(BusinessRuleException.class)
+                .extracting("code")
+                .isEqualTo("MSG06");
+        assertThat(published.getTitle()).isEqualTo("Title");
+
+        assertThatThrownBy(() -> published.assignUpdate(new UUID(1, 1), Instant.EPOCH))
+                .isInstanceOf(BusinessRuleException.class)
+                .extracting("code")
+                .isEqualTo("MSG06");
+        assertThat(published.getUpdateAssigneeId()).isNull();
     }
 
     static Ticket imported() {

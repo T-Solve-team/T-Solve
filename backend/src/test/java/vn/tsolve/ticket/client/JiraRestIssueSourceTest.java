@@ -2,7 +2,8 @@ package vn.tsolve.ticket.client;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.InstanceOfAssertFactories.STRING;
+import static org.assertj.core.api.Assertions.tuple;
+import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.queryParam;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
@@ -24,10 +25,15 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpHeaders;
@@ -35,7 +41,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.test.web.client.ResponseActions;
+import org.springframework.test.web.client.ResponseCreator;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.util.DefaultUriBuilderFactory;
 import org.springframework.web.util.UriComponentsBuilder;
 import vn.tsolve.ticket.entity.IssueComment;
@@ -59,6 +67,8 @@ class JiraRestIssueSourceTest {
 
     private static final Instant NOW = Instant.parse("2026-11-07T03:00:00Z");
     private static final Instant DEADLINE = NOW.plusSeconds(60);
+    private static final String EMPTY_PAGE = "{\"issues\":[],\"isLast\":true}";
+    private static final String NO_COMMENTS = "{\"comments\":[],\"total\":0,\"startAt\":0,\"maxResults\":5000}";
 
     private final List<Duration> sleeps = new ArrayList<>();
     private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
@@ -84,6 +94,10 @@ class JiraRestIssueSourceTest {
         return new JiraRestIssueSource(() -> Optional.ofNullable(account), builder, sleeps::add, clock);
     }
 
+    private JiraIssuePage firstPage() {
+        return source().pull("KAN", FROM, TO, DEADLINE).page(null);
+    }
+
     private static String issue(String key, String resolved, String assignee, String comments) {
         return "{\"key\":\"" + key + "\",\"fields\":{\"summary\":\"Summary of " + key + "\","
                 + "\"description\":{\"type\":\"doc\",\"version\":1,\"content\":[{\"type\":\"paragraph\","
@@ -99,10 +113,12 @@ class JiraRestIssueSourceTest {
                 + "\"content\":[{\"type\":\"text\",\"text\":\"" + text + "\"}]}]}}";
     }
 
-    private static final String NO_COMMENTS = "{\"comments\":[],\"total\":0,\"startAt\":0,\"maxResults\":5000}";
+    private static ResponseCreator json(String body) {
+        return withSuccess(body, MediaType.APPLICATION_JSON);
+    }
 
     private void searchReturns(String body) {
-        searchRequest().andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
+        searchRequest().andRespond(json(body));
     }
 
     private ResponseActions searchRequest() {
@@ -125,25 +141,21 @@ class JiraRestIssueSourceTest {
                 })
                 .andExpect(queryParam("fields", "summary,description,assignee,resolutiondate,comment,security"))
                 .andExpect(queryParam("maxResults", "100"))
-                .andRespond(withSuccess(
-                        "{\"issues\":[" + issue("KAN-7", "2026-10-02T10:15:30.000+0700", "Hà", NO_COMMENTS)
-                                + "],\"nextPageToken\":\"page-2\",\"isLast\":false}",
-                        MediaType.APPLICATION_JSON));
+                .andRespond(json("{\"issues\":[" + issue("KAN-7", "2026-10-02T10:15:30.000+0700", "Hà", NO_COMMENTS)
+                        + "],\"nextPageToken\":\"page-2\",\"isLast\":false}"));
 
-        JiraIssuePage page = source().pull("KAN", FROM, TO, DEADLINE).page(null);
+        JiraIssuePage page = firstPage();
+
         assertThat(page.issues()).extracting(JiraIssue::key).containsExactly("KAN-7");
         assertThat(page.nextPageToken()).isEqualTo("page-2");
     }
 
-    @Test
-    void asksForTheNextPageWithItsTokenAndReportsTheLastPage_AC_001_1() {
-        searchRequest()
-                .andExpect(queryParam("nextPageToken", "page-2"))
-                .andRespond(withSuccess("{\"issues\":[],\"isLast\":true}", MediaType.APPLICATION_JSON));
+    @ParameterizedTest
+    @ValueSource(strings = {"{\"issues\":[],\"isLast\":true}", "{\"issues\":[],\"isLast\":false}"})
+    void reportsTheLastPageWhenJiraSaysSoOrSendsNoToken_AC_001_1(String body) {
+        searchReturns(body);
 
-        JiraIssuePage page = source().pull("KAN", FROM, TO, DEADLINE).page("page-2");
-
-        assertThat(page.nextPageToken()).isNull();
+        assertThat(firstPage().nextPageToken()).isNull();
     }
 
     @Test
@@ -155,9 +167,7 @@ class JiraRestIssueSourceTest {
                 + issue("KAN-4", "2026-10-31T17:30:00.000+0000", null, NO_COMMENTS) // 00:30 on 1 Nov in Vietnam
                 + "],\"isLast\":true}");
 
-        assertThat(source().pull("KAN", FROM, TO, DEADLINE).page(null).issues())
-                .extracting(JiraIssue::key)
-                .containsExactly("KAN-2", "KAN-3");
+        assertThat(firstPage().issues()).extracting(JiraIssue::key).containsExactly("KAN-2", "KAN-3");
     }
 
     @Test
@@ -183,8 +193,7 @@ class JiraRestIssueSourceTest {
     void answersMsg50ForADateItCannotRead_AC_001_7_BUG_191() {
         searchReturns("{\"issues\":[" + issue("KAN-1", "02/10/2026 10:15", null, NO_COMMENTS) + "],\"isLast\":true}");
 
-        assertThatThrownBy(() -> source().pull("KAN", FROM, TO, DEADLINE).page(null))
-                .isInstanceOf(JiraUnavailableException.class);
+        assertThatThrownBy(this::firstPage).isInstanceOf(JiraUnavailableException.class);
     }
 
     /**
@@ -201,16 +210,12 @@ class JiraRestIssueSourceTest {
                                         .getFirst("jql"),
                                 StandardCharsets.UTF_8))
                         .contains("resolved >= \"2026-09-30\"", "resolved < \"2026-11-02\""))
-                .andRespond(withSuccess(
-                        "{\"issues\":["
-                                + issue("KAN-1", "2026-09-30T19:00:00.000+0000", null, NO_COMMENTS) + ","
-                                + issue("KAN-2", "2026-10-31T18:00:00.000+0000", null, NO_COMMENTS)
-                                + "],\"isLast\":true}",
-                        MediaType.APPLICATION_JSON));
+                .andRespond(json("{\"issues\":["
+                        + issue("KAN-1", "2026-09-30T19:00:00.000+0000", null, NO_COMMENTS) + ","
+                        + issue("KAN-2", "2026-10-31T18:00:00.000+0000", null, NO_COMMENTS)
+                        + "],\"isLast\":true}"));
 
-        assertThat(source().pull("KAN", FROM, TO, DEADLINE).page(null).issues())
-                .extracting(JiraIssue::key)
-                .containsExactly("KAN-1");
+        assertThat(firstPage().issues()).extracting(JiraIssue::key).containsExactly("KAN-1");
     }
 
     @Test
@@ -220,12 +225,13 @@ class JiraRestIssueSourceTest {
                         "KAN-7",
                         "2026-10-02T10:15:30.000+0700",
                         "Hà",
-                        "{\"comments\":[" + comment("Lan", "2026-10-02T09:00:00.000+0700", "Restarted the gateway.")
-                                + "],\"total\":1,\"startAt\":0,\"maxResults\":5000}")
+                        "{\"comments\":["
+                                + comment("Lan", "2026-10-02T09:00:00.000+0700", "Restarted the gateway.")
+                                + ",{\"author\":null,\"created\":\"2026-10-02T09:05:00Z\",\"body\":null}"
+                                + "],\"total\":2,\"startAt\":0,\"maxResults\":5000}")
                 + "," + issue("KAN-8", "2026-10-03T10:00:00.000+0700", null, NO_COMMENTS) + "],\"isLast\":true}");
 
-        List<JiraIssue> issues =
-                source().pull("KAN", FROM, TO, DEADLINE).page(null).issues();
+        List<JiraIssue> issues = firstPage().issues();
 
         JiraIssue first = issues.get(0);
         assertThat(first.summary()).isEqualTo("Summary of KAN-7");
@@ -235,7 +241,8 @@ class JiraRestIssueSourceTest {
         assertThat(first.url()).isEqualTo(SITE_URL + "/browse/KAN-7");
         assertThat(first.comments())
                 .containsExactly(
-                        new IssueComment("Lan", Instant.parse("2026-10-02T02:00:00Z"), "Restarted the gateway."));
+                        new IssueComment("Lan", Instant.parse("2026-10-02T02:00:00Z"), "Restarted the gateway."),
+                        new IssueComment(null, Instant.parse("2026-10-02T09:05:00Z"), ""));
         assertThat(issues.get(1).assignee()).isNull();
         assertThat(issues.get(1).comments()).isEmpty();
     }
@@ -252,25 +259,28 @@ class JiraRestIssueSourceTest {
                 + "],\"isLast\":true}");
         jira.expect(requestTo(COMMENTS + "?startAt=0&maxResults=100"))
                 .andExpect(header("Authorization", "Bearer " + TOKEN))
-                .andRespond(withSuccess(
-                        "{\"comments\":[" + comment("Lan", "2026-10-02T09:00:00.000+0700", "one") + ","
-                                + comment("Minh", "2026-10-02T09:30:00.000+0700", "two")
-                                + "],\"total\":3,\"startAt\":0,\"maxResults\":2}",
-                        MediaType.APPLICATION_JSON));
+                .andRespond(json("{\"comments\":[" + comment("Lan", "2026-10-02T09:00:00.000+0700", "one") + ","
+                        + comment("Minh", "2026-10-02T09:30:00.000+0700", "two")
+                        + "],\"total\":3,\"startAt\":0,\"maxResults\":2}"));
         jira.expect(requestTo(COMMENTS + "?startAt=2&maxResults=100"))
                 .andExpect(header("Authorization", "Bearer " + TOKEN))
-                .andRespond(withSuccess(
-                        "{\"comments\":[" + comment("Hà", "2026-10-02T10:00:00.000+0700", "three")
-                                + "],\"total\":3,\"startAt\":2,\"maxResults\":2}",
-                        MediaType.APPLICATION_JSON));
+                .andRespond(json("{\"comments\":[" + comment("Hà", "2026-10-02T10:00:00.000+0700", "three")
+                        + "],\"total\":3,\"startAt\":2,\"maxResults\":2}"));
 
-        List<IssueComment> comments = source().pull("KAN", FROM, TO, DEADLINE)
-                .page(null)
-                .issues()
-                .get(0)
-                .comments();
+        List<IssueComment> comments = firstPage().issues().get(0).comments();
 
         assertThat(comments).extracting(IssueComment::body).containsExactly("one", "two", "three");
+    }
+
+    @Test
+    void stopsAskingForCommentsAtAnEmptyPage_AC_001_2() {
+        searchReturns("{\"issues\":["
+                + issue("KAN-7", "2026-10-02T10:15:30.000+0700", null, "{\"comments\":[],\"total\":3}")
+                + "],\"isLast\":true}");
+        jira.expect(requestTo(COMMENTS + "?startAt=0&maxResults=100"))
+                .andRespond(json("{\"comments\":[],\"total\":3}"));
+
+        assertThat(firstPage().issues().get(0).comments()).isEmpty();
     }
 
     @Test
@@ -278,7 +288,7 @@ class JiraRestIssueSourceTest {
         searchRequest()
                 .andRespond(withStatus(HttpStatus.UNAUTHORIZED).body("{\"errorMessages\":[\"bad " + TOKEN + "\"]}"));
 
-        assertThatThrownBy(() -> source().pull("KAN", FROM, TO, DEADLINE).page(null))
+        assertThatThrownBy(this::firstPage)
                 .isInstanceOf(JiraUnavailableException.class)
                 .hasFieldOrPropertyWithValue("reason", "Jira answered HTTP 401")
                 .hasMessageNotContaining(TOKEN)
@@ -286,32 +296,28 @@ class JiraRestIssueSourceTest {
         assertThat(output.getAll()).doesNotContain(TOKEN);
     }
 
-    @Test
-    void reportsAServerErrorABrokenAnswerAndAClosedConnection_AC_001_7() {
-        searchRequest().andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
-        searchRequest().andRespond(withSuccess("{not json", MediaType.APPLICATION_JSON));
-        searchRequest().andRespond(withException(new IOException("Connection reset")));
-        assertThatThrownBy(() -> source().pull("KAN", FROM, TO, DEADLINE).page(null))
-                .isInstanceOf(JiraUnavailableException.class)
-                .hasFieldOrPropertyWithValue("reason", "Jira answered HTTP 503");
-
-        assertThatThrownBy(() -> source().pull("KAN", FROM, TO, DEADLINE).page(null))
-                .isInstanceOf(JiraUnavailableException.class);
-
-        assertThatThrownBy(() -> source().pull("KAN", FROM, TO, DEADLINE).page(null))
-                .isInstanceOf(JiraUnavailableException.class)
-                .extracting("reason", STRING)
-                .startsWith("Jira did not answer");
+    static Stream<Arguments> unusableAnswers() {
+        String noDate = "{\"issues\":[{\"key\":\"KAN-1\",\"fields\":{\"summary\":\"No date\","
+                + "\"resolutiondate\":null,\"comment\":" + NO_COMMENTS + "}}],\"isLast\":true}";
+        return Stream.of(
+                Arguments.of(json("{not json"), "Jira did not answer (JsonParseException)"),
+                Arguments.of(json(""), "Jira answered without a usable body"),
+                Arguments.of(json("[]"), "Jira answered without a usable body"),
+                Arguments.of(json(noDate), "Jira answered without a date"),
+                Arguments.of(withException(new IOException("Connection reset")), "Jira did not answer (IOException)"),
+                Arguments.of(
+                        withException(new SocketTimeoutException("Read timed out")),
+                        "Jira did not answer (SocketTimeoutException)"));
     }
 
-    @Test
-    void givesUpWhenJiraIsSlowerThanTheReadTimeout_AC_001_7() {
-        searchRequest().andRespond(withException(new SocketTimeoutException("Read timed out")));
+    @ParameterizedTest
+    @MethodSource("unusableAnswers")
+    void reportsABrokenAnswerASlowOrAClosedConnection_AC_001_7(ResponseCreator answer, String reason) {
+        searchRequest().andRespond(answer);
 
-        assertThatThrownBy(() -> source().pull("KAN", FROM, TO, DEADLINE).page(null))
+        assertThatThrownBy(this::firstPage)
                 .isInstanceOf(JiraUnavailableException.class)
-                .extracting("reason", STRING)
-                .startsWith("Jira did not answer");
+                .hasFieldOrPropertyWithValue("reason", reason);
     }
 
     @Test
@@ -325,7 +331,7 @@ class JiraRestIssueSourceTest {
                     Thread.currentThread().interrupt();
                     return;
                 }
-                byte[] body = "{\"issues\":[],\"isLast\":true}".getBytes(StandardCharsets.UTF_8);
+                byte[] body = EMPTY_PAGE.getBytes(StandardCharsets.UTF_8);
                 exchange.getResponseHeaders().set("Content-Type", "application/json");
                 exchange.sendResponseHeaders(200, body.length);
                 exchange.getResponseBody().write(body);
@@ -355,6 +361,9 @@ class JiraRestIssueSourceTest {
         assertThatThrownBy(() -> unset.pull("KAN", FROM, TO, DEADLINE).page(null))
                 .isInstanceOf(JiraUnavailableException.class)
                 .hasFieldOrPropertyWithValue("reason", "The Jira connection is not configured");
+        assertThatThrownBy(() -> new JiraRestIssueSource(() -> Optional.empty(), clock).pull("KAN", FROM, TO, DEADLINE))
+                .isInstanceOf(JiraUnavailableException.class)
+                .hasFieldOrPropertyWithValue("reason", "The Jira connection is not configured");
         assertThat(sleeps).isEmpty();
     }
 
@@ -366,16 +375,14 @@ class JiraRestIssueSourceTest {
                 new JiraAccount("https://other.atlassian.net", otherCloud, "replaced-token")));
         JiraRestIssueSource source =
                 new JiraRestIssueSource(() -> Optional.of(accounts.poll()), builder, sleeps::add, clock);
-        jira.expect(requestTo(org.hamcrest.Matchers.startsWith(SEARCH)))
+        jira.expect(requestTo(startsWith(SEARCH)))
                 .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer " + TOKEN))
-                .andRespond(withSuccess(
-                        "{\"issues\":[" + issue("KAN-7", "2026-10-10T10:00:00.000+0700", null, "{\"comments\":[]}")
-                                + "],\"isLast\":true}",
-                        MediaType.APPLICATION_JSON));
-        jira.expect(requestTo(org.hamcrest.Matchers.startsWith(
-                        "https://api.atlassian.com/ex/jira/" + otherCloud + "/rest/api/3/search/jql")))
+                .andRespond(json("{\"issues\":["
+                        + issue("KAN-7", "2026-10-10T10:00:00.000+0700", null, "{\"comments\":[]}")
+                        + "],\"isLast\":true}"));
+        jira.expect(requestTo(startsWith("https://api.atlassian.com/ex/jira/" + otherCloud + "/rest/api/3/search/jql")))
                 .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer replaced-token"))
-                .andRespond(withSuccess("{\"issues\":[],\"isLast\":true}", MediaType.APPLICATION_JSON));
+                .andRespond(json(EMPTY_PAGE));
 
         assertThat(source.pull("KAN", FROM, TO, DEADLINE).page(null).issues())
                 .extracting(JiraIssue::url)
@@ -395,9 +402,7 @@ class JiraRestIssueSourceTest {
                 sleeps::add,
                 clock);
         searchReturns("{\"issues\":[],\"nextPageToken\":\"page-2\",\"isLast\":false}");
-        searchRequest()
-                .andExpect(queryParam("nextPageToken", "page-2"))
-                .andRespond(withSuccess("{\"issues\":[],\"isLast\":true}", MediaType.APPLICATION_JSON));
+        searchRequest().andExpect(queryParam("nextPageToken", "page-2")).andRespond(json(EMPTY_PAGE));
 
         JiraIssueSource.Pull pull = source.pull("KAN", FROM, TO, DEADLINE);
         assertThat(pull.page(null).nextPageToken()).isEqualTo("page-2");
@@ -408,58 +413,73 @@ class JiraRestIssueSourceTest {
 
     @Test
     void refusesAProjectKeyThatCouldChangeTheQuery_AC_001_7() {
+        assertThatThrownBy(() -> source().pull(null, FROM, TO, DEADLINE).page(null))
+                .isInstanceOf(JiraUnavailableException.class);
         assertThatThrownBy(() -> source().pull("KAN\" OR project = \"OPS", FROM, TO, DEADLINE)
                         .page(null))
                 .isInstanceOf(JiraUnavailableException.class);
     }
 
-    @Test
-    void AC_001_12_sendsBearerToTheGatewayAndBuildsBrowseLinksOnTheSite() {
-        searchReturns("{\"issues\":[" + issue("KAN-7", "2026-10-02T10:15:30.000+0700", null, NO_COMMENTS)
-                + "],\"isLast\":true}");
-
-        assertThat(source().pull("KAN", FROM, TO, DEADLINE).page(null).issues())
-                .extracting(JiraIssue::url)
-                .containsExactly(SITE_URL + "/browse/KAN-7");
-        assertThat(sleeps).isEmpty();
+    static Stream<Arguments> retriedAnswers() {
+        ResponseCreator withoutHeaders = request -> {
+            throw new RestClientResponseException("Too Many Requests", 429, "Too Many Requests", null, null, null);
+        };
+        return Stream.of(
+                Arguments.of(withStatus(HttpStatus.TOO_MANY_REQUESTS), Duration.ofSeconds(1)),
+                Arguments.of(withoutHeaders, Duration.ofSeconds(1)),
+                Arguments.of(
+                        withStatus(HttpStatus.SERVICE_UNAVAILABLE).header("Retry-After", "5"), Duration.ofSeconds(5)));
     }
 
-    @Test
-    void AC_001_11_retries429WithoutRetryAfterAfterOneSecond() {
-        searchRequest().andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
-        searchReturns("{\"issues\":[],\"isLast\":true}");
+    @ParameterizedTest
+    @MethodSource("retriedAnswers")
+    void AC_001_11_retriesOnceAfterTheWaitJiraAsksFor(ResponseCreator answer, Duration wait) {
+        searchRequest().andRespond(answer);
+        searchReturns(EMPTY_PAGE);
 
-        assertThat(source().pull("KAN", FROM, TO, DEADLINE).page(null).issues()).isEmpty();
-        assertThat(sleeps).containsExactly(Duration.ofSeconds(1));
+        assertThat(firstPage().issues()).isEmpty();
+        assertThat(sleeps).containsExactly(wait);
     }
 
-    @Test
-    void AC_001_11_retries503WithRetryAfter() {
-        searchRequest().andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE).header("Retry-After", "5"));
-        searchReturns("{\"issues\":[],\"isLast\":true}");
-
-        assertThat(source().pull("KAN", FROM, TO, DEADLINE).page(null).issues()).isEmpty();
-        assertThat(sleeps).containsExactly(Duration.ofSeconds(5));
+    static Stream<Arguments> answersNotRetried() {
+        return Stream.of(
+                Arguments.of(withStatus(HttpStatus.SERVICE_UNAVAILABLE), 503),
+                Arguments.of(withStatus(HttpStatus.TOO_MANY_REQUESTS).header("Retry-After", "6"), 429),
+                Arguments.of(
+                        withStatus(HttpStatus.TOO_MANY_REQUESTS).header("Retry-After", "Wed, 21 Oct 2026 07:28:00 GMT"),
+                        429));
     }
 
-    @Test
-    void AC_001_11_fails503WithoutRetryAfterAtOnce() {
-        searchRequest().andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+    @ParameterizedTest
+    @MethodSource("answersNotRetried")
+    void AC_001_11_failsAtOnceWithoutAUsableShortRetryAfter(ResponseCreator answer, int status) {
+        searchRequest().andRespond(answer);
 
-        assertThatThrownBy(() -> source().pull("KAN", FROM, TO, DEADLINE).page(null))
+        assertThatThrownBy(this::firstPage)
                 .isInstanceOf(JiraUnavailableException.class)
-                .hasFieldOrPropertyWithValue("reason", "Jira answered HTTP 503");
+                .hasFieldOrPropertyWithValue("reason", "Jira answered HTTP " + status);
         assertThat(sleeps).isEmpty();
     }
 
     @Test
-    void AC_001_11_failsRetryAfterSixSecondsAtOnce() {
-        searchRequest().andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS).header("Retry-After", "6"));
-
-        assertThatThrownBy(() -> source().pull("KAN", FROM, TO, DEADLINE).page(null))
-                .isInstanceOf(JiraUnavailableException.class)
-                .hasFieldOrPropertyWithValue("reason", "Jira answered HTTP 429");
-        assertThat(sleeps).isEmpty();
+    void AC_001_11_stopsWaitingWhenTheThreadIsInterrupted() {
+        searchRequest().andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS).header("Retry-After", "1"));
+        JiraRestIssueSource interrupting = new JiraRestIssueSource(
+                () -> Optional.of(new JiraAccount(SITE_URL, CLOUD_ID, TOKEN)),
+                builder,
+                delay -> {
+                    throw new InterruptedException("stop");
+                },
+                clock);
+        try {
+            assertThatThrownBy(
+                            () -> interrupting.pull("KAN", FROM, TO, DEADLINE).page(null))
+                    .isInstanceOf(JiraUnavailableException.class)
+                    .hasFieldOrPropertyWithValue("reason", "Jira did not answer (InterruptedException)");
+            assertThat(Thread.currentThread().isInterrupted()).isTrue();
+        } finally {
+            Thread.interrupted();
+        }
     }
 
     @Test
@@ -471,7 +491,7 @@ class JiraRestIssueSourceTest {
                             .body(TOKEN));
         }
 
-        assertThatThrownBy(() -> source().pull("KAN", FROM, TO, DEADLINE).page(null))
+        assertThatThrownBy(this::firstPage)
                 .isInstanceOf(JiraUnavailableException.class)
                 .hasFieldOrPropertyWithValue("reason", "Jira answered HTTP 429")
                 .hasMessageNotContaining(TOKEN)
@@ -496,17 +516,11 @@ class JiraRestIssueSourceTest {
             }
             jira.expect(requestTo(url))
                     .andExpect(header("Authorization", "Bearer " + TOKEN))
-                    .andRespond(withSuccess(
-                            "{\"comments\":[" + comment("Lan", "2026-10-02T09:00:00.000+0700", "comment " + offset)
-                                    + "],\"total\":2}",
-                            MediaType.APPLICATION_JSON));
+                    .andRespond(json("{\"comments\":["
+                            + comment("Lan", "2026-10-02T09:00:00.000+0700", "comment " + offset) + "],\"total\":2}"));
         }
 
-        assertThat(source().pull("KAN", FROM, TO, DEADLINE)
-                        .page(null)
-                        .issues()
-                        .get(0)
-                        .comments())
+        assertThat(firstPage().issues().get(0).comments())
                 .extracting(IssueComment::body)
                 .containsExactly("comment 0", "comment 1");
         assertThat(sleeps)
@@ -532,32 +546,32 @@ class JiraRestIssueSourceTest {
         String missingSecurity = issue("KAN-3", "2026-10-04T10:15:30.000+0700", null, NO_COMMENTS);
         searchReturns("{\"issues\":[" + restricted + "," + nullSecurity + "," + missingSecurity + "],\"isLast\":true}");
 
-        List<JiraIssue> issues =
-                source().pull("KAN", FROM, TO, DEADLINE).page(null).issues();
-
-        assertThat(issues)
+        assertThat(firstPage().issues())
                 .extracting(JiraIssue::key, JiraIssue::hasSecurityLevel)
-                .containsExactly(
-                        org.assertj.core.groups.Tuple.tuple("KAN-1", true),
-                        org.assertj.core.groups.Tuple.tuple("KAN-2", false),
-                        org.assertj.core.groups.Tuple.tuple("KAN-3", false));
+                .containsExactly(tuple("KAN-1", true), tuple("KAN-2", false), tuple("KAN-3", false));
     }
 
-    @Test
-    void AC_001_14_requiresEveryPartOfTheAccount_BUG_308() {
-        for (JiraAccount account : List.of(
+    static Stream<JiraAccount> incompleteAccounts() {
+        return Stream.of(
+                new JiraAccount(null, CLOUD_ID, TOKEN),
                 new JiraAccount(" ", CLOUD_ID, TOKEN),
                 new JiraAccount("http://example.atlassian.net", CLOUD_ID, TOKEN),
+                new JiraAccount(SITE_URL, null, TOKEN),
                 new JiraAccount(SITE_URL, " ", TOKEN),
                 new JiraAccount(SITE_URL, "test-cloud-id", TOKEN),
                 new JiraAccount(SITE_URL, CLOUD_ID + "/../x", TOKEN),
-                new JiraAccount(SITE_URL, CLOUD_ID, " "))) {
-            JiraRestIssueSource unset = source(account);
+                new JiraAccount(SITE_URL, CLOUD_ID, null),
+                new JiraAccount(SITE_URL, CLOUD_ID, " "));
+    }
 
-            assertThatThrownBy(() -> unset.pull("KAN", FROM, TO, DEADLINE).page(null))
-                    .isInstanceOf(JiraUnavailableException.class)
-                    .hasFieldOrPropertyWithValue("reason", "The Jira connection is not configured");
-        }
+    @ParameterizedTest
+    @MethodSource("incompleteAccounts")
+    void AC_001_14_requiresEveryPartOfTheAccount_BUG_308(JiraAccount account) {
+        JiraRestIssueSource unset = source(account);
+
+        assertThatThrownBy(() -> unset.pull("KAN", FROM, TO, DEADLINE).page(null))
+                .isInstanceOf(JiraUnavailableException.class)
+                .hasFieldOrPropertyWithValue("reason", "The Jira connection is not configured");
         assertThat(sleeps).isEmpty();
     }
 }

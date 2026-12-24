@@ -22,11 +22,16 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -98,14 +103,62 @@ class SuggestionGeneratorTest {
                         assertThat(context.getBean(AssistSettings.class)).isSameAs(settings));
     }
 
-    @Test
-    void AC_006_5_E3_failsSafelyBeforeEmbeddingIfSettingsAreUnavailable() {
-        when(settings.of(PROJECT)).thenThrow(new IllegalStateException("private issue"));
-        assertThatThrownBy(() -> suggest(false))
+    @ParameterizedTest
+    @MethodSource("unexpectedStageFailures")
+    @ExtendWith(OutputCaptureExtension.class)
+    void AC_006_5_E3_AC_011_1_AC_007_8_wrapsAndLogsUnexpectedStageFailureWithoutLeakingText_BUG_515(
+            Consumer<SuggestionGeneratorTest> stubFailure,
+            Class<? extends RuntimeException> failureType,
+            Consumer<SuggestionGeneratorTest> verifyAfter,
+            CapturedOutput output) {
+        stubFailure.accept(this);
+
+        assertThatThrownBy(() -> generator.suggest(PROJECT, "VPN-1", "VPN drops", "Private description", false))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageNotContaining("private")
+                .hasMessage("Cannot generate issue suggestion")
                 .hasNoCause();
-        verifyNoInteractions(embeddings, issues, tickets, wiki, llm);
+        assertThat(output.getAll())
+                .contains("WARN", failureType.getName(), "VPN-1")
+                .doesNotContain("VPN drops", "Private description", "[1.0, 0.0]", "private");
+        verifyAfter.accept(this);
+    }
+
+    private static Stream<Arguments> unexpectedStageFailures() {
+        return Stream.of(
+                Arguments.of(
+                        (Consumer<SuggestionGeneratorTest>)
+                                t -> when(t.settings.of(PROJECT)).thenThrow(new IllegalStateException("private issue")),
+                        IllegalStateException.class,
+                        (Consumer<SuggestionGeneratorTest>)
+                                t -> verifyNoInteractions(t.embeddings, t.issues, t.tickets, t.wiki, t.llm)),
+                Arguments.of(
+                        (Consumer<SuggestionGeneratorTest>)
+                                t -> when(t.tickets.nearestInProjectDepartment(PROJECT, VECTOR, 0, 5))
+                                        .thenThrow(new IllegalArgumentException("VPN drops [1.0, 0.0]")),
+                        IllegalArgumentException.class,
+                        (Consumer<SuggestionGeneratorTest>)
+                                t -> verifyNoInteractions(t.issues, t.events, t.wiki, t.llm)),
+                Arguments.of(
+                        (Consumer<SuggestionGeneratorTest>) t -> doThrow(new IllegalStateException("private SQL"))
+                                .when(t.issues)
+                                .upsert("VPN-1", PROJECT, VECTOR),
+                        IllegalStateException.class,
+                        (Consumer<SuggestionGeneratorTest>) t -> {
+                            verify(t.tickets).nearestInProjectDepartment(PROJECT, VECTOR, 0, 5);
+                            verify(t.issues).upsert("VPN-1", PROJECT, VECTOR);
+                            verifyNoMoreInteractions(t.issues);
+                            verifyNoInteractions(t.events, t.wiki, t.llm);
+                        }),
+                Arguments.of(
+                        (Consumer<SuggestionGeneratorTest>)
+                                t -> doThrow(new IllegalStateException("VPN drops [1.0, 0.0]"))
+                                        .when(t.events)
+                                        .publishEvent(any(TriageKnowledgeGapEvent.class)),
+                        IllegalStateException.class,
+                        (Consumer<SuggestionGeneratorTest>) t -> {
+                            verify(t.issues, never()).mostSimilarOpen(any(), any(), any());
+                            verifyNoInteractions(t.wiki, t.llm);
+                        }));
     }
 
     @ParameterizedTest
@@ -151,16 +204,11 @@ class SuggestionGeneratorTest {
         assertThat(event.summary()).isEqualTo("VPN drops");
         assertThat(event.issueVector()).containsExactly(VECTOR);
         assertThat(event.occurredAt()).isEqualTo(NOW);
+        assertThat(event.toString()).isEqualTo("TriageKnowledgeGapEvent[issueKey=VPN-1]");
         assertThat(event.getClass().getRecordComponents())
                 .extracting(java.lang.reflect.RecordComponent::getName)
                 .containsExactlyInAnyOrder(
                         "issueKey", "projectId", "departmentIds", "summary", "issueVector", "occurredAt");
-    }
-
-    @Test
-    void AC_011_1_publishesWithNoHitAndNoDepartment() {
-        assertThat(suggest(false).confidence()).isNull();
-        assertThat(onlyGap().departmentIds()).isEmpty();
     }
 
     @ParameterizedTest
@@ -174,12 +222,35 @@ class SuggestionGeneratorTest {
         verifyNoInteractions(events);
     }
 
-    @Test
-    void AC_011_1_publishesBelowThresholdEvenWithAssistOff() {
-        when(settings.of(PROJECT)).thenReturn(new AssistSetting(false, 0.75));
-        hits(ticket(0.72));
-        assertThat(suggest(true).complexReason()).isEqualTo(ComplexReason.ASSIST_OFF);
+    @ParameterizedTest
+    @MethodSource("nonQualifyingGapCases")
+    void AC_011_1_AC_007_10_AC_005_7_AC_007_6_E1_E2_publishesGapWithoutChatWhenNotQualifyingOrAssistOff(
+            boolean assistOn,
+            Double threshold,
+            double score,
+            boolean askedBefore,
+            double expectedConfidence,
+            ComplexReason expectedReason) {
+        when(settings.of(PROJECT)).thenReturn(new AssistSetting(assistOn, threshold));
+        hits(ticket(score));
+        when(wiki.nearest(VECTOR, 0.7, 5)).thenReturn(List.of(document(0.9)));
+
+        var result = suggest(askedBefore);
+
+        assertThat(result.suggestedSolution()).isNull();
+        assertThat(result.sources()).isEmpty();
+        assertThat(result.confidence()).isEqualTo(expectedConfidence);
+        assertThat(result.classification()).isEqualTo(SuggestionClassification.COMPLEX);
+        assertThat(result.complexReason()).isEqualTo(expectedReason);
         assertThat(onlyGap().issueKey()).isEqualTo("VPN-1");
+        verifyNoInteractions(wiki, llm);
+    }
+
+    private static Stream<Arguments> nonQualifyingGapCases() {
+        return Stream.of(
+                Arguments.of(false, 0.75, 0.72, true, 0.72, ComplexReason.ASSIST_OFF),
+                Arguments.of(true, null, 0.6, true, 0.6, ComplexReason.ASKED_BEFORE),
+                Arguments.of(true, null, 0.6996, false, 0.700, ComplexReason.BELOW_THRESHOLD));
     }
 
     @Test
@@ -192,52 +263,6 @@ class SuggestionGeneratorTest {
         verifyNoInteractions(events);
     }
 
-    @Test
-    void AC_011_1_legacyCallDoesNotStoreOrPublish() {
-        assertThat(generator.suggest(PROJECT, "VPN drops", null)).isEmpty();
-        verifyNoInteractions(issues, events);
-    }
-
-    @Test
-    void AC_011_1_AC_007_8_publicationFailureHidesIssueAndVector() {
-        doThrow(new IllegalStateException("VPN drops [1.0, 0.0]"))
-                .when(events)
-                .publishEvent(any(TriageKnowledgeGapEvent.class));
-        assertThatThrownBy(() -> suggest(false))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageNotContaining("VPN")
-                .hasMessageNotContaining("1.0")
-                .hasNoCause();
-        verify(issues, never()).mostSimilarOpen(any(), any(), any());
-    }
-
-    @Test
-    void AC_011_1_retrievalFailureHidesVectorAndLeavesNoRowForRetry() {
-        when(tickets.nearestInProjectDepartment(PROJECT, VECTOR, 0, 5))
-                .thenThrow(new IllegalStateException("VPN drops [1.0, 0.0]"));
-        assertThatThrownBy(() -> suggest(false))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageNotContaining("VPN")
-                .hasMessageNotContaining("1.0")
-                .hasNoCause();
-        verifyNoInteractions(issues, events);
-    }
-
-    @Test
-    @ExtendWith(OutputCaptureExtension.class)
-    void logsFailureClassAndIssueKeyWithoutText_BUG_515(CapturedOutput output) {
-        when(tickets.nearestInProjectDepartment(PROJECT, VECTOR, 0, 5))
-                .thenThrow(new IllegalArgumentException("VPN drops [1.0, 0.0]"));
-
-        assertThatThrownBy(() -> generator.suggest(PROJECT, "VPN-1", "VPN drops", "Private description", false))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("Cannot generate issue suggestion")
-                .hasNoCause();
-        assertThat(output.getAll())
-                .contains("WARN", IllegalArgumentException.class.getName(), "VPN-1")
-                .doesNotContain("VPN drops", "Private description", "[1.0, 0.0]");
-    }
-
     private TriageKnowledgeGapEvent onlyGap() {
         var event = ArgumentCaptor.forClass(TriageKnowledgeGapEvent.class);
         verify(events).publishEvent(event.capture());
@@ -246,16 +271,19 @@ class SuggestionGeneratorTest {
     }
 
     @Test
-    void AC_007_2_AC_007_3_AC_007_6_returnsDuplicateEvenWithNoEligibleTicket() {
+    void AC_007_2_AC_007_3_AC_007_6_AC_011_1_returnsDuplicateAndPublishesGapEvenWithNoEligibleTicket() {
         var duplicate = duplicate(0.85);
         var result = suggest(false);
+        var gap = ArgumentCaptor.forClass(TriageKnowledgeGapEvent.class);
         var order = inOrder(settings, embeddings, tickets, issues, events);
         order.verify(settings).of(PROJECT);
         order.verify(embeddings).embed(List.of("VPN drops"));
         order.verify(tickets).nearestInProjectDepartment(PROJECT, VECTOR, 0, 5);
         order.verify(issues).upsert("VPN-1", PROJECT, VECTOR);
-        order.verify(events).publishEvent(any(TriageKnowledgeGapEvent.class));
+        order.verify(events).publishEvent(gap.capture());
         order.verify(issues).mostSimilarOpen(PROJECT, "VPN-1", VECTOR);
+        verifyNoMoreInteractions(events);
+        assertThat(gap.getValue().departmentIds()).isEmpty();
         assertThat(result.possibleDuplicate()).isEqualTo(duplicate);
         assertThat(result.complexReason()).isEqualTo(ComplexReason.BELOW_THRESHOLD);
         assertThat(result.confidence()).isNull();
@@ -264,19 +292,6 @@ class SuggestionGeneratorTest {
         assertThat(result.suggestedSolution()).isNull();
         assertThat(result.sources()).isEmpty();
         verifyNoInteractions(wiki, llm);
-    }
-
-    @Test
-    void AC_007_8_noDuplicateCheckOrPrivateTextOnStoreFailure() {
-        doThrow(new IllegalStateException("private SQL")).when(issues).upsert("VPN-1", PROJECT, VECTOR);
-        assertThatThrownBy(() -> suggest(false))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageNotContaining("private")
-                .hasNoCause();
-        verify(issues).upsert("VPN-1", PROJECT, VECTOR);
-        verifyNoMoreInteractions(issues);
-        verify(tickets).nearestInProjectDepartment(PROJECT, VECTOR, 0, 5);
-        verifyNoInteractions(events, wiki, llm);
     }
 
     @Test
@@ -295,62 +310,76 @@ class SuggestionGeneratorTest {
         verifyNoInteractions(llm, wiki, events);
     }
 
-    @Test
-    void AC_007_10_askedBeforeWinsOverRestrictedAndDuplicateButKeepsSolution() {
-        hits(ticket(0.95, "PROJECT"));
-        var duplicate = duplicate(0.92);
-        var result = suggest(true);
-        assertThat(result.classification()).isEqualTo(SuggestionClassification.COMPLEX);
-        assertThat(result.complexReason()).isEqualTo(ComplexReason.ASKED_BEFORE);
-        assertThat(result.possibleDuplicate()).isEqualTo(duplicate);
-        assertThat(result.confidence()).isEqualTo(0.95);
+    @ParameterizedTest
+    @MethodSource("qualifyingClassifications")
+    void AC_007_1_AC_007_3_AC_007_10_AC_006_4_E6_classifiesQualifyingIssueByPrecedenceAndKeepsSolution(
+            double score,
+            String scope,
+            double duplicateScore,
+            boolean askedBefore,
+            SuggestionClassification expectedClassification,
+            ComplexReason expectedReason,
+            PossibleDuplicate expectedDuplicate) {
+        hits(ticket(score, scope));
+        duplicate(duplicateScore);
+
+        var result = suggest(askedBefore);
+
+        assertThat(result.bestTicketScope()).isEqualTo(scope);
+        assertThat(result.confidence()).isEqualTo(score);
+        assertThat(result.classification()).isEqualTo(expectedClassification);
+        assertThat(result.complexReason()).isEqualTo(expectedReason);
+        assertThat(result.possibleDuplicate()).isEqualTo(expectedDuplicate);
         assertThat(result.sources()).hasSize(1);
         assertThat(result.suggestedSolution()).isEqualTo("Restart the VPN client.");
+        verifyNoInteractions(events);
     }
 
-    @Test
-    void AC_007_10_AC_005_7_askedBeforeWinsBelowThresholdWithoutChat() {
-        hits(ticket(0.6));
-        var result = suggest(true);
-        assertThat(result.complexReason()).isEqualTo(ComplexReason.ASKED_BEFORE);
-        assertThat(onlyGap().issueKey()).isEqualTo("VPN-1");
-        assertThat(result.suggestedSolution()).isNull();
-        verifyNoInteractions(llm, wiki);
+    private static Stream<Arguments> qualifyingClassifications() {
+        return Stream.of(
+                Arguments.of(
+                        0.95,
+                        "PROJECT",
+                        0.92,
+                        true,
+                        SuggestionClassification.COMPLEX,
+                        ComplexReason.ASKED_BEFORE,
+                        new PossibleDuplicate("VPN-2", 0.92)),
+                Arguments.of(
+                        0.93,
+                        "PROJECT",
+                        0.92,
+                        false,
+                        SuggestionClassification.COMPLEX,
+                        ComplexReason.RESTRICTED_SOURCE,
+                        new PossibleDuplicate("VPN-2", 0.92)),
+                Arguments.of(
+                        0.8,
+                        "COMPANY",
+                        0.85,
+                        false,
+                        SuggestionClassification.COMPLEX,
+                        ComplexReason.POSSIBLE_DUPLICATE,
+                        new PossibleDuplicate("VPN-2", 0.85)),
+                Arguments.of(0.8, "COMPANY", 0.84999, false, SuggestionClassification.SIMPLE, null, null));
     }
 
-    @Test
-    void AC_007_1_AC_006_4_E6_restrictedSourceWinsOverDuplicateAndKeepsSolution() {
-        hits(ticket(0.93, "PROJECT"));
-        var duplicate = duplicate(0.92);
-        var result = suggest(false);
-        assertThat(result.bestTicketScope()).isEqualTo("PROJECT");
-        assertThat(result.complexReason()).isEqualTo(ComplexReason.RESTRICTED_SOURCE);
-        assertThat(result.possibleDuplicate()).isEqualTo(duplicate);
-        assertThat(result.suggestedSolution()).isEqualTo("Restart the VPN client.");
-    }
-
-    @Test
-    void AC_007_3_onlyDuplicatesAtOrAboveTheConfiguredLimitMakeAnOtherwiseSimpleIssueComplex() {
-        hits(ticket(0.8, "COMPANY"));
-        duplicate(0.84999);
-        assertThat(suggest(false).possibleDuplicate()).isNull();
-        var duplicate = duplicate(0.85);
-        var result = suggest(false);
-        assertThat(result.complexReason()).isEqualTo(ComplexReason.POSSIBLE_DUPLICATE);
-        assertThat(result.possibleDuplicate()).isEqualTo(duplicate);
-        assertThat(result.suggestedSolution()).isNotBlank();
-    }
-
-    @Test
-    void AC_005_15_leavesLowerRankedRestrictedTicketsOutOfThePromptAndSources_BUG_485() {
+    @ParameterizedTest
+    @MethodSource("lowerRankedRestrictedCases")
+    void AC_005_15_leavesLowerRankedRestrictedTicketsOutOfThePromptAndSources_BUG_485(
+            Optional<PossibleDuplicate> duplicateMatch,
+            SuggestionClassification expectedClassification,
+            ComplexReason expectedReason) {
         var open = ticket(0.92);
         var restricted = ticket(0.85, "PROJECT");
         var company = ticket(0.8, "COMPANY");
         hits(open, restricted, company);
+        when(issues.mostSimilarOpen(PROJECT, "VPN-1", VECTOR)).thenReturn(duplicateMatch);
 
         var result = suggest(false);
 
-        assertThat(result.classification()).isEqualTo(SuggestionClassification.SIMPLE);
+        assertThat(result.classification()).isEqualTo(expectedClassification);
+        assertThat(result.complexReason()).isEqualTo(expectedReason);
         assertThat(result.sources())
                 .extracting(SuggestionSource::id)
                 .containsExactly(open.ticketId().toString(), company.ticketId().toString());
@@ -363,19 +392,13 @@ class SuggestionGeneratorTest {
                         restricted.workaround());
     }
 
-    @Test
-    void AC_005_15_dismissableDuplicateHoldsNoRestrictedSource_BUG_485() {
-        var open = ticket(0.92);
-        hits(open, ticket(0.85, "PROJECT"));
-        duplicate(0.9);
-
-        var result = suggest(false);
-
-        // The tracker posts this text when a Resolver dismisses the duplicate.
-        assertThat(result.complexReason()).isEqualTo(ComplexReason.POSSIBLE_DUPLICATE);
-        assertThat(result.sources())
-                .extracting(SuggestionSource::id)
-                .containsExactly(open.ticketId().toString());
+    private static Stream<Arguments> lowerRankedRestrictedCases() {
+        return Stream.of(
+                Arguments.of(Optional.empty(), SuggestionClassification.SIMPLE, null),
+                Arguments.of(
+                        Optional.of(new PossibleDuplicate("VPN-2", 0.9)),
+                        SuggestionClassification.COMPLEX,
+                        ComplexReason.POSSIBLE_DUPLICATE));
     }
 
     @Test
@@ -423,35 +446,21 @@ class SuggestionGeneratorTest {
         verify(tickets).nearestInProjectDepartment(PROJECT, VECTOR, 0, 5);
     }
 
-    @Test
-    void AC_005_7_AC_007_6_E1_E2_usesRawScoreAndNeverLetsWikiQualifyAlone() {
-        var best = ticket(0.6996);
-        when(tickets.nearestInProjectDepartment(any(), any(), anyDouble(), anyInt()))
-                .thenReturn(List.of(best));
-        when(wiki.nearest(VECTOR, 0.7, 5)).thenReturn(List.of(document(0.9)));
-        var result =
-                generator.suggest(PROJECT, "VPN-1", "VPN drops", null, false).orElseThrow();
+    @ParameterizedTest
+    @MethodSource("embeddedTexts")
+    void embedsSummaryBlankLineAndDescriptionCutTo8000_AC_005_3(String description, String expected) {
+        generator.suggest(PROJECT, "VPN drops", description);
 
-        assertThat(result.suggestedSolution()).isNull();
-        assertThat(result.sources()).isEmpty();
-        assertThat(result.confidence()).isEqualTo(0.700);
-        assertThat(result.classification()).isEqualTo(SuggestionClassification.COMPLEX);
-        assertThat(result.complexReason()).isEqualTo(ComplexReason.BELOW_THRESHOLD);
-        verifyNoInteractions(wiki, llm);
+        verify(embeddings).embed(List.of(expected));
     }
 
-    @Test
-    void embedsSummaryBlankLineAndDescriptionCutTo8000_AC_005_3() {
-        generator.suggest(PROJECT, "VPN drops", "Every 10 minutes");
-        verify(embeddings).embed(List.of("VPN drops\n\nEvery 10 minutes"));
-
-        generator.suggest(PROJECT, "VPN drops", "  ");
-        generator.suggest(PROJECT, "VPN drops", null);
-        verify(embeddings, org.mockito.Mockito.times(2)).embed(List.of("VPN drops"));
-
+    private static Stream<Arguments> embeddedTexts() {
         String longDescription = "x".repeat(9000);
-        generator.suggest(PROJECT, "VPN drops", longDescription);
-        verify(embeddings).embed(List.of(("VPN drops\n\n" + longDescription).substring(0, 8000)));
+        return Stream.of(
+                Arguments.of("Every 10 minutes", "VPN drops\n\nEvery 10 minutes"),
+                Arguments.of("  ", "VPN drops"),
+                Arguments.of(null, "VPN drops"),
+                Arguments.of(longDescription, ("VPN drops\n\n" + longDescription).substring(0, 8000)));
     }
 
     @Test
@@ -491,7 +500,7 @@ class SuggestionGeneratorTest {
     }
 
     @Test
-    void returnsTheKeptSourcesAndTheChatAnswer_AC_005_5() {
+    void returnsTheKeptTicketSourcesAndChatAnswerWithoutWiki_AC_005_5_AC_005_12() {
         RetrievedTicketSolution solution = ticket(0.9);
         when(tickets.nearestInProjectDepartment(any(), any(), anyDouble(), anyInt()))
                 .thenReturn(List.of(solution));
@@ -500,7 +509,8 @@ class SuggestionGeneratorTest {
                 generator.suggest(PROJECT, "VPN drops", "Every 10 minutes").orElseThrow();
 
         assertThat(suggestion.suggestedSolution()).isEqualTo("Restart the VPN client.");
-        assertThat(suggestion.sources()).hasSize(1);
+        assertThat(suggestion.sources()).hasSize(1).allMatch(source -> source.type()
+                .equals("TICKET"));
         String prompt = userPrompt();
         assertThat(prompt).contains("VPN drops\n\nEvery 10 minutes");
         assertThat(prompt)
@@ -513,82 +523,90 @@ class SuggestionGeneratorTest {
     }
 
     @Test
-    void storesIdsButGivesTheModelNoTicketIdAndWikiByTitle_AC_005_6() {
-        RetrievedTicketSolution solution = ticket(0.9);
-        WikiSource document = document(0.8);
-        when(tickets.nearestInProjectDepartment(any(), any(), anyDouble(), anyInt()))
-                .thenReturn(List.of(solution));
-        when(wiki.nearest(any(), anyDouble(), anyInt())).thenReturn(List.of(document));
+    void storesIdsCapsWikiAndHandlesOptionalFieldsInPrompt_AC_005_6() {
+        RetrievedTicketSolution withWorkaround = ticket(0.9);
+        RetrievedTicketSolution withoutOptionalFields = new RetrievedTicketSolution(
+                UUID.randomUUID(), "Symptoms 85", "Root cause 85", "Steps 85", null, null, "DEPARTMENT", 0.85);
+        WikiSource longDoc = new WikiSource("doc-80", "VPN guide", "w".repeat(2500), 0.8);
+        WikiSource emptyDoc = new WikiSource("doc-75", "Empty guide", null, 0.75);
+        hits(withWorkaround, withoutOptionalFields);
+        when(wiki.nearest(any(), anyDouble(), anyInt())).thenReturn(List.of(longDoc, emptyDoc));
 
         IssueSuggestion suggestion =
                 generator.suggest(PROJECT, "VPN drops", null).orElseThrow();
 
         assertThat(suggestion.sources())
                 .containsExactly(
-                        new SuggestionSource("TICKET", solution.ticketId().toString(), null, 0.9),
-                        new SuggestionSource("WIKI", document.documentId(), document.title(), 0.8));
+                        new SuggestionSource("TICKET", withWorkaround.ticketId().toString(), null, 0.9),
+                        new SuggestionSource(
+                                "TICKET", withoutOptionalFields.ticketId().toString(), null, 0.85),
+                        new SuggestionSource("WIKI", longDoc.documentId(), longDoc.title(), 0.8),
+                        new SuggestionSource("WIKI", emptyDoc.documentId(), emptyDoc.title(), 0.75));
         String prompt = userPrompt();
-        assertThat(prompt).doesNotContain(solution.ticketId().toString(), document.documentId());
-        assertThat(prompt).contains("Solution 1", document.title(), document.content());
+        assertThat(prompt)
+                .doesNotContain(
+                        withWorkaround.ticketId().toString(),
+                        withoutOptionalFields.ticketId().toString(),
+                        longDoc.documentId(),
+                        emptyDoc.documentId(),
+                        "w".repeat(2001))
+                .contains(
+                        "Solution 1",
+                        "Workaround: " + withWorkaround.workaround(),
+                        "Solution 2",
+                        "Scope of applicability: </solution>",
+                        longDoc.title(),
+                        "w".repeat(2000),
+                        "<wiki title=\"Empty guide\"></wiki>");
+        assertThat(prompt.indexOf("Workaround:")).isEqualTo(prompt.lastIndexOf("Workaround:"));
     }
 
     @Test
-    void capsWikiContentAt2000InThePrompt_AC_005_6() {
-        hits(ticket(0.9));
-        WikiSource document = new WikiSource("doc-1", "VPN guide", "w".repeat(2500), 0.8);
-        when(wiki.nearest(any(), anyDouble(), anyInt())).thenReturn(List.of(document));
-
-        generator.suggest(PROJECT, "VPN drops", null);
-
-        assertThat(userPrompt()).contains("w".repeat(2000)).doesNotContain("w".repeat(2001));
-    }
-
-    @Test
-    void callsNoChatModelWithoutSources_AC_005_7() {
+    void AC_011_1_callsNoChatModelAndStoresNothingWithoutSources_AC_005_7() {
         when(wiki.nearest(VECTOR, 0.7, 5)).thenReturn(List.of(document(0.9)));
         assertThat(generator.suggest(PROJECT, "VPN drops", "Every 10 minutes")).isEmpty();
-        verifyNoInteractions(issues, wiki);
-        verify(llm, never()).chat(anyList(), any());
+        verifyNoInteractions(issues, events, wiki, llm);
     }
 
-    @Test
-    void failsWithoutTextWhenAModelFailsOrAnswersBlank_AC_005_8() {
-        when(tickets.nearestInProjectDepartment(any(), any(), anyDouble(), anyInt()))
-                .thenReturn(List.of(ticket(0.9)));
+    @ParameterizedTest
+    @MethodSource("modelFailures")
+    void failsWithoutTextWhenAModelFailsOrAnswersBlank_AC_005_8(
+            Consumer<SuggestionGeneratorTest> stubFailure, Class<? extends Throwable> expectedType) {
+        hits(ticket(0.9));
+        stubFailure.accept(this);
 
-        when(llm.chat(anyList(), any())).thenReturn("  ");
         assertThatThrownBy(() -> generator.suggest(PROJECT, "VPN drops secret", null))
-                .isInstanceOf(IllegalStateException.class)
+                .isInstanceOf(expectedType)
                 .message()
                 .doesNotContain("VPN", "secret", "Symptoms");
-
-        when(llm.chat(anyList(), any())).thenThrow(new AiUnavailableException());
-        assertThatThrownBy(() -> generator.suggest(PROJECT, "VPN drops", null))
-                .isInstanceOf(AiUnavailableException.class);
-
-        when(embeddings.embed(anyList())).thenThrow(new AiUnavailableException());
-        assertThatThrownBy(() -> generator.suggest(PROJECT, "VPN drops", null))
-                .isInstanceOf(AiUnavailableException.class);
     }
 
-    @Test
-    void generatesFromTicketsWhenWikiReturnsNoDocument_AC_005_12() {
-        when(tickets.nearestInProjectDepartment(any(), any(), anyDouble(), anyInt()))
-                .thenReturn(List.of(ticket(0.9)));
-
-        IssueSuggestion suggestion =
-                generator.suggest(PROJECT, "VPN drops", null).orElseThrow();
-
-        assertThat(suggestion.sources()).hasSize(1).allMatch(source -> source.type()
-                .equals("TICKET"));
+    private static Stream<Arguments> modelFailures() {
+        return Stream.of(
+                Arguments.of(
+                        (Consumer<SuggestionGeneratorTest>)
+                                t -> when(t.llm.chat(anyList(), any())).thenReturn(null),
+                        IllegalStateException.class),
+                Arguments.of(
+                        (Consumer<SuggestionGeneratorTest>)
+                                t -> when(t.llm.chat(anyList(), any())).thenReturn("  "),
+                        IllegalStateException.class),
+                Arguments.of(
+                        (Consumer<SuggestionGeneratorTest>)
+                                t -> when(t.llm.chat(anyList(), any())).thenThrow(new AiUnavailableException()),
+                        AiUnavailableException.class),
+                Arguments.of(
+                        (Consumer<SuggestionGeneratorTest>)
+                                t -> when(t.embeddings.embed(anyList())).thenThrow(new AiUnavailableException()),
+                        AiUnavailableException.class));
     }
 
-    @Test
-    void callsNoModelForABlankSummary_AC_005_13() {
-        for (String summary : new String[] {null, "", "   "}) {
-            assertThat(generator.suggest(PROJECT, summary, "Every 10 minutes")).isEmpty();
-            assertThat(generator.suggest(PROJECT, "VPN-1", summary, null, true)).isEmpty();
-        }
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "   "})
+    void callsNoModelForABlankSummary_AC_005_13(String summary) {
+        assertThat(generator.suggest(PROJECT, summary, "Every 10 minutes")).isEmpty();
+        assertThat(generator.suggest(PROJECT, "VPN-1", summary, null, true)).isEmpty();
         verifyNoInteractions(settings, issues, embeddings, llm, tickets, wiki);
     }
 

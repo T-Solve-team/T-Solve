@@ -12,6 +12,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 import vn.tsolve.common.exception.BusinessRuleException;
@@ -74,6 +76,15 @@ class TicketTransitionsTest {
         transitions.move(List.of(ticket(1, TicketStatus.PENDING_REVIEW)), TicketStatus.REJECTED, AT);
         transitions.move(List.of(ticket(2, TicketStatus.PENDING_REVIEW)), TicketStatus.CHANGES_REQUESTED, AT);
 
+        verifyNoInteractions(events);
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = TicketStatus.class,
+            names = {"PUBLISHED", "UNPUBLISHED", "NEEDS_UPDATE"})
+    void emptyBatchPublishesNoEvent_AC_005_4_AC_005_5(TicketStatus target) {
+        assertThat(transitions.move(List.of(), target, AT)).isEmpty();
         verifyNoInteractions(events);
     }
 
