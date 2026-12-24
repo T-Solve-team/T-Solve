@@ -327,7 +327,7 @@ job is retried); nothing else stops.
 **On the GPU server** (both bound to loopback only; they have no auth):
 
 ```bash
-# Ollama on 127.0.0.1:11435 with the two models (set OLLAMA_HOST=127.0.0.1:11435 for the server and these commands)
+# Ollama on 127.0.0.1:11434 (its default address) with the two models
 ollama pull bge-m3 && ollama pull "$OLLAMA_CHAT_MODEL"
 # docling-serve on 127.0.0.1:5001 (CUDA image; without Docker: pip install "docling-serve" and
 #   docling-serve run --host 127.0.0.1 --port 5001)
@@ -338,7 +338,7 @@ docker run -d --name docling --restart unless-stopped --gpus all -p 127.0.0.1:50
 Create a user for the tunnel (not root) and limit its key in `~/.ssh/authorized_keys` to the two ports:
 
 ```
-restrict,port-forwarding,permitopen="127.0.0.1:11435",permitopen="127.0.0.1:5001" ssh-ed25519 AAAA... tsolve-staging
+restrict,port-forwarding,permitopen="127.0.0.1:11434",permitopen="127.0.0.1:5001" ssh-ed25519 AAAA... tsolve-staging
 ```
 
 **On this VPS**:
