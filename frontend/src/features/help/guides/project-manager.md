@@ -1,6 +1,6 @@
 # Project Manager guide
 
-See [all roles and their screens](README.md#what-each-role-can-open) and the [Employee guide](employee.md) for shared tasks.
+See [all roles and their screens](getting-started.md#what-each-role-can-open) and the [Employee guide](employee.md) for shared tasks.
 The [Ticket Resolver guide](resolver.md) covers **Solutions**, ticket feedback, solution updates and **Issue Assist**.
 Your **Project Manager** role comes from Jira. You see tickets and settings only for the projects you manage.
 
@@ -24,7 +24,7 @@ Project Managers of the ticket's project. You can also approve a solution you wr
 3. Optionally select **AI check**. It lists possible problems under **High**, **Medium** and **Low**.
    The findings only advise you. T-Solve does not save them or show them to the author.
 4. Select **Approve** on the ticket. You can also select several tickets in the list and select **Approve** there.
-   The checkbox in the table header selects every ticket in the filtered list, including other pages.
+   The checkbox in the table header selects this page; **Select all** beside the count takes every page.
 5. In the dialog, check the number of tickets. Turn on **Use for the whole company** to share them beyond the department.
 6. Select **Approve ticket** (or **Approve N tickets**) to publish or **Cancel** to keep the tickets waiting.
 

@@ -1,6 +1,6 @@
 # Knowledge Manager guide
 
-See [all roles and their screens](README.md#what-each-role-can-open) and the [Employee guide](employee.md) for shared tasks.
+See [all roles and their screens](getting-started.md#what-each-role-can-open) and the [Employee guide](employee.md) for shared tasks.
 In **Wiki**, select a Space marked **Knowledge Manager** to manage it.
 
 - [Organize folders](#create-rename-or-move-a-folder) or [delete an empty folder](#delete-an-empty-folder).

@@ -16,6 +16,7 @@ type Row = readonly [
 const SCREENS: readonly Row[] = [
   ['1.1.1', 'Login', '/login', 'GUEST'],
   ['1.2.1', 'My Profile', '/profile', ['EMPLOYEE']],
+  ['', 'Help', '/help/:guide?', ['EMPLOYEE']],
   ['1.3.1', 'User List', '/users', ['ADMIN']],
   ['1.3.1', 'User List', '/users/jira-mapping', ['ADMIN']],
   ['1.3.2', 'User Detail', '/users/new', ['ADMIN']],

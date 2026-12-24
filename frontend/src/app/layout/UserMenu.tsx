@@ -1,4 +1,9 @@
-import { DownOutlined, LogoutOutlined, UserOutlined } from '@ant-design/icons';
+import {
+  DownOutlined,
+  LogoutOutlined,
+  QuestionCircleOutlined,
+  UserOutlined,
+} from '@ant-design/icons';
 import { Avatar, Button, Dropdown, Typography } from 'antd';
 import { Link, useNavigate } from 'react-router';
 import { useSignOut } from '@/shared/auth';
@@ -7,7 +12,7 @@ import styles from './AppShell.module.css';
 
 type UserMenuProps = { fullName: string };
 
-/** Avatar + name + caret (Figma App Shell header). My Profile and Log out (SRS 1.2.1). */
+/** Avatar + name + caret (Figma App Shell header). My Profile, Help and Log out (SRS 1.2.1). */
 export function UserMenu({ fullName }: UserMenuProps) {
   const signOut = useSignOut();
   const navigate = useNavigate();
@@ -26,6 +31,11 @@ export function UserMenu({ fullName }: UserMenuProps) {
             key: 'profile',
             icon: <UserOutlined />,
             label: <Link to={paths.profile}>My Profile</Link>,
+          },
+          {
+            key: 'help',
+            icon: <QuestionCircleOutlined />,
+            label: <Link to={paths.helpHome}>Help</Link>,
           },
           {
             key: 'logout',

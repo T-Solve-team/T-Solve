@@ -1,6 +1,6 @@
 # Admin guide
 
-See [all roles and their screens](README.md#what-each-role-can-open) and the [Employee guide](employee.md) for shared tasks.
+See [all roles and their screens](getting-started.md#what-each-role-can-open) and the [Employee guide](employee.md) for shared tasks.
 
 - Start with [workspace setup](#set-up-the-workspace). Then [change company information](#change-company-information) when needed.
 - [Create a department](#create-a-department), [edit it](#rename-a-department-or-set-its-default-project) or [check the Jira connection](#check-the-jira-connection).

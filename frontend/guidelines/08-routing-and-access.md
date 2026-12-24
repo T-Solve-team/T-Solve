@@ -14,6 +14,7 @@ Roles follow Report3's Permission Matrix; "Employee" = every signed-in user (eac
 | ----- | ------------------------------------------------------------ | --------------------------------------- | -------------------------------------------- | -------------------------------- |
 | 1.1.1 | Login                                                        | `/login`                                | `auth/LoginPage`                             | signed out                       |
 | 1.2.1 | My Profile                                                   | `/profile`                              | `my-profile/MyProfilePage`                   | Employee                         |
+| —     | Help                                                         | `/help`                                 | `help/HelpPage`                              | Employee                         |
 | 1.3.1 | User List                                                    | `/users`                                | `users/UserListPage`                         | Admin                            |
 | 1.3.2 | User Detail                                                  | `/users/new` · `/users/:userId`         | `users/UserDetailPage`                       | Admin                            |
 | 1.3.3 | Hand Over Responsibilities (popup)                           | —                                       | `users/HandOverResponsibilitiesModal`        | Admin                            |
