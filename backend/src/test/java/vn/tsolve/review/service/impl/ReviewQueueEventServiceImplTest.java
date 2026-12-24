@@ -115,7 +115,7 @@ class ReviewQueueEventServiceImplTest {
                     throw new IOException(interrupted);
                 }
                 if (failOnRelease) {
-                    throw new IOException("test socket closed");
+                    throw new IllegalStateException("test send failed");
                 }
             }
             StringBuilder joined = new StringBuilder();
@@ -415,7 +415,7 @@ class ReviewQueueEventServiceImplTest {
 
     @ParameterizedTest
     @MethodSource("failingSendCases")
-    void closesStreamWhenHeartbeatOrProjectSendFails(
+    void endsStreamWithoutCompletingWhenTheClientIsGone_BUG_583(
             String failingToken, Consumer<ReviewQueueEventServiceImplTest> trigger) throws Exception {
         var emitter = new FakeEmitter(false);
         emitter.failWhen = payload -> payload.contains(failingToken);
@@ -425,7 +425,9 @@ class ReviewQueueEventServiceImplTest {
         emitter.awaitSent(list -> list.stream().anyMatch(s -> s.contains(":open")));
         trigger.accept(this);
 
-        assertThat(emitter.completed.await(5, TimeUnit.SECONDS)).isTrue();
+        verify(connection, timeout(5_000)).close();
+        // the container ends the request, a second completion would race with it
+        assertThat(emitter.completed.getCount()).isEqualTo(1);
     }
 
     private static Stream<Arguments> failingSendCases() {
