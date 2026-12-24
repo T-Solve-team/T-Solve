@@ -15,6 +15,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
@@ -28,15 +29,18 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.mock.env.MockEnvironment;
 import vn.tsolve.common.tenant.TenantContext;
+import vn.tsolve.common.tenant.ThreadLocalTenantContext;
 import vn.tsolve.identity.signin.port.WorkspaceSignInProvisioner;
 import vn.tsolve.platform.config.OpsProvisioningConfig;
 import vn.tsolve.platform.config.ProvisioningPortsCheck;
+import vn.tsolve.platform.dto.SeedWorkspace;
 import vn.tsolve.platform.dto.WorkspaceSummary;
 import vn.tsolve.platform.exception.WorkspaceRuleException;
 import vn.tsolve.platform.registry.RegistryDataSourceConfig;
 import vn.tsolve.platform.registry.TenantPoolRegistry;
 import vn.tsolve.platform.seed.OpsRunner;
 import vn.tsolve.platform.seed.SeedRunner;
+import vn.tsolve.platform.service.DemoSeedContributor;
 import vn.tsolve.platform.service.FirstAdminCreator;
 import vn.tsolve.platform.service.InvitationJobQueue;
 import vn.tsolve.platform.service.WorkspaceCatalog;
@@ -53,15 +57,101 @@ class SeedRunnerTest {
     private final WorkspaceProvisioning provisioning = mock(WorkspaceProvisioning.class);
     private final MockEnvironment env = new MockEnvironment().withProperty("TSOLVE_SEED_FILE", DEMO);
 
-    private int run(String environment) {
+    private final TenantContext tenants = new ThreadLocalTenantContext(id -> true);
+    private final List<String> calls = new ArrayList<>();
+
+    private int run(String environment, DemoSeedContributor... contributors) {
         if (environment != null) {
             env.setProperty("TSOLVE_ENVIRONMENT", environment);
         }
         var exits = new ArrayList<Integer>();
-        new SeedRunner(provisioning, catalog, new ObjectMapper(), env, exits::add)
+        new SeedRunner(provisioning, catalog, new ObjectMapper(), env, tenants, List.of(contributors), exits::add)
                 .run(new DefaultApplicationArguments());
         assertThat(exits).hasSize(1);
         return exits.getFirst();
+    }
+
+    private class First implements DemoSeedContributor {
+        public int order() {
+            return 1;
+        }
+
+        public void seed(SeedWorkspace workspace) {
+            assertThat(tenants.requireWorkspaceId()).isEqualTo(workspace.id());
+            assertThat(workspace.data().toString()).isEqualTo("{\"site\":\"" + workspace.siteName() + "\"}");
+            calls.add(order() + ":" + workspace.id());
+        }
+    }
+
+    private class Second extends First {
+        @Override
+        public int order() {
+            return 2;
+        }
+    }
+
+    private class Failing extends First {
+        @Override
+        public void seed(SeedWorkspace workspace) {
+            super.seed(workspace);
+            if (workspace.siteName().equals("two")) {
+                throw new IllegalStateException("secret admin@example.test");
+            }
+        }
+    }
+
+    private UUID workspace(String site) {
+        WorkspaceSummary summary = mock(WorkspaceSummary.class);
+        UUID id = UUID.randomUUID();
+        when(summary.id()).thenReturn(id);
+        when(summary.siteName()).thenReturn(site);
+        when(provisioning.create(site, null, null, null)).thenReturn(summary);
+        return id;
+    }
+
+    private void moduleData(Path dir) throws IOException {
+        Path file = Files.writeString(dir.resolve("seed.json"), """
+                {"workspaces":[
+                  {"siteName":"one","modules":{"platform":{"site":"one"},"other":{}}},
+                  {"siteName":"two","modules":{"platform":{"site":"two"}}},
+                  {"siteName":"three","modules":{"other":{}}}
+                ]}
+                """);
+        env.setProperty("TSOLVE_SEED_FILE", file.toString());
+    }
+
+    @Test
+    void AC_012_2_ordersAndBindsEachContributorWithOnlyItsModule(@TempDir Path dir) throws IOException {
+        moduleData(dir);
+        UUID one = workspace("one");
+        UUID two = workspace("two");
+        workspace("three");
+        assertThat(run("dev", new Second(), new First())).isZero();
+        assertThat(calls).containsExactly("1:" + one, "2:" + one, "1:" + two, "2:" + two);
+        assertThat(tenants.currentWorkspaceId()).isEmpty();
+    }
+
+    @Test
+    void AC_012_5_existingWorkspaceCallsNoContributor(@TempDir Path dir) throws IOException {
+        moduleData(dir);
+        when(catalog.findBySiteName("one")).thenReturn(Optional.of(mock(WorkspaceSummary.class)));
+        UUID two = workspace("two");
+        workspace("three");
+        assertThat(run("dev", new First())).isZero();
+        assertThat(calls).containsExactly("1:" + two);
+    }
+
+    @Test
+    void AC_012_6_stopsAtFailingContributorInSecondWorkspace(@TempDir Path dir, CapturedOutput output)
+            throws IOException {
+        moduleData(dir);
+        UUID one = workspace("one");
+        UUID two = workspace("two");
+        assertThat(run("staging", new Second(), new Failing())).isNotZero();
+        assertThat(calls).containsExactly("1:" + one, "2:" + one, "1:" + two);
+        assertThat(tenants.currentWorkspaceId()).isEmpty();
+        assertThat(output).contains("Workspace two", "Failing").doesNotContain("three", "secret", "@");
+        verify(catalog, org.mockito.Mockito.never()).findBySiteName("three");
     }
 
     @ParameterizedTest
