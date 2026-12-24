@@ -15,14 +15,23 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -80,6 +89,15 @@ class WikiConfluenceServiceImplTest {
     @Mock
     private TenantJobService jobs;
 
+    @Mock
+    private WebJobQueue web;
+
+    @Mock
+    private ObjectProvider<TenantJobService> jobProvider;
+
+    @Mock
+    private ObjectProvider<WebJobQueue> webProvider;
+
     private final TokenCipher cipher = new TokenCipher(new MockEnvironment()
             .withProperty("tsolve.workspace.secret-key", Base64.getEncoder().encodeToString(new byte[32])));
     private final UUID manager = UUID.randomUUID();
@@ -97,11 +115,7 @@ class WikiConfluenceServiceImplTest {
         lenient().when(tenantProvider.getObject()).thenReturn(tenant);
         PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
         lenient().when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
-        @SuppressWarnings("unchecked")
-        ObjectProvider<TenantJobService> jobProvider = mock(ObjectProvider.class);
         lenient().when(jobProvider.getIfAvailable()).thenReturn(jobs);
-        @SuppressWarnings("unchecked")
-        ObjectProvider<WebJobQueue> webProvider = mock(ObjectProvider.class);
         service = new WikiConfluenceServiceImpl(
                 access,
                 links,
@@ -153,25 +167,27 @@ class WikiConfluenceServiceImplTest {
         order.verify(access).lockActiveSpace(spaceId);
     }
 
-    @Test
-    void refusesASpaceAlreadyLinked_AC_009_3() {
-        when(links.findBySpaceId(7L)).thenReturn(Optional.of(link()));
+    @ParameterizedTest
+    @MethodSource("unlinkableSpaces")
+    void refusesALinkedSpaceKeyOrNonEmptySpaceBeforeConfluence_AC_009_3_AC_009_4(
+            Consumer<SpaceConfluenceLinkRepository> arrange) {
+        arrange.accept(links);
 
         assertConflict(() -> service.link(manager, spaceId, request()));
         verifyNoInteractions(confluence);
+        verify(links, never()).saveAndFlush(any());
+    }
+
+    private static Stream<Consumer<SpaceConfluenceLinkRepository>> unlinkableSpaces() {
+        return Stream.of(
+                links -> when(links.findBySpaceId(7L)).thenReturn(Optional.of(mock(SpaceConfluenceLink.class))),
+                links -> when(links.existsBySpaceKey("SUP")).thenReturn(true),
+                links -> when(links.spaceHoldsContent(7L)).thenReturn(true));
     }
 
     @Test
-    void refusesAConfluenceSpaceLinkedToAnotherSpace_AC_009_3() {
-        when(links.existsBySpaceKey("SUP")).thenReturn(true);
-
-        assertConflict(() -> service.link(manager, spaceId, request()));
-        verifyNoInteractions(confluence);
-    }
-
-    @Test
-    void refusesASpaceThatHoldsAFolderOrDocument_AC_009_4() {
-        when(links.spaceHoldsContent(7L)).thenReturn(true);
+    void checksAgainUnderTheSpaceLockBeforeSaving_AC_009_4() {
+        when(links.spaceHoldsContent(7L)).thenReturn(false, true);
 
         assertConflict(() -> service.link(manager, spaceId, request()));
         verify(links, never()).saveAndFlush(any());
@@ -185,38 +201,44 @@ class WikiConfluenceServiceImplTest {
         verify(audit, never()).record(any(), anyString(), any(), any());
     }
 
-    @Test
-    void answersMsg50WhenTheWorkspaceHasNoSite_AC_009_3() {
-        when(jiraAccount.current()).thenReturn(Optional.empty());
+    @ParameterizedTest
+    @CsvSource({"true, UNAUTHORIZED", "false, NO_SITE"})
+    void storesNoLinkWithoutASiteOrWhenConfluenceRefuses_AC_009_3(boolean hasSite, String errorCode) {
+        lenient()
+                .when(jiraAccount.current())
+                .thenReturn(Optional.of(new JiraAccount(SITE, "cloud", "jira-token"))
+                        .filter(site -> hasSite));
+        lenient()
+                .doThrow(new ConfluenceException("UNAUTHORIZED", 401))
+                .when(confluence)
+                .readSpace(any(), eq("SUP"));
 
         assertThatThrownBy(() -> service.link(manager, spaceId, request()))
                 .isInstanceOfSatisfying(ConfluenceException.class, failure -> {
                     assertThat(failure.getCode()).isEqualTo("MSG50");
-                    assertThat(failure.getErrorCode()).isEqualTo("NO_SITE");
+                    assertThat(failure.getErrorCode()).isEqualTo(errorCode);
                 });
-        verify(links, never()).saveAndFlush(any());
-    }
-
-    @Test
-    void storesNoLinkWhenConfluenceRefusesTheAccount_AC_009_3() {
-        doThrow(new ConfluenceException("UNAUTHORIZED", 401)).when(confluence).readSpace(any(), eq("SUP"));
-
-        assertThatThrownBy(() -> service.link(manager, spaceId, request())).isInstanceOf(ConfluenceException.class);
         verify(links, never()).saveAndFlush(any());
         verify(audit, never()).record(any(), anyString(), any(), any());
     }
 
-    @Test
-    void refusesAUserWhoDoesNotManageTheSpace_AC_009_17() {
+    @ParameterizedTest
+    @MethodSource("managerOperations")
+    void refusesAUserWhoDoesNotManageTheSpace_AC_009_17(Consumer<WikiConfluenceServiceImplTest> operation) {
         when(access.managesSpace(manager, 7L)).thenReturn(false);
 
-        assertThatThrownBy(() -> service.link(manager, spaceId, request()))
+        assertThatThrownBy(() -> operation.accept(this))
                 .isInstanceOf(AccessDeniedException.class)
                 .hasMessage("MSG08");
-        assertThatThrownBy(() -> service.unlink(manager, spaceId)).isInstanceOf(AccessDeniedException.class);
-        assertThatThrownBy(() -> service.replaceCredential(manager, spaceId, credential()))
-                .isInstanceOf(AccessDeniedException.class);
         verifyNoInteractions(confluence, links, audit);
+    }
+
+    private static Stream<Consumer<WikiConfluenceServiceImplTest>> managerOperations() {
+        return Stream.of(
+                t -> t.service.link(t.manager, t.spaceId, request()),
+                t -> t.service.unlink(t.manager, t.spaceId),
+                t -> t.service.replaceCredential(t.manager, t.spaceId, credential()),
+                t -> t.service.requestSync(t.manager, t.spaceId));
     }
 
     @Test
@@ -251,10 +273,22 @@ class WikiConfluenceServiceImplTest {
         verify(audit, never()).record(any(), anyString(), any(), any());
     }
 
-    @Test
-    void answersMsg04ForTheCredentialOfAnUnlinkedSpace_AC_009_22() {
-        assertNotLinked(() -> service.replaceCredential(manager, spaceId, credential()));
-        verifyNoInteractions(confluence);
+    @ParameterizedTest
+    @MethodSource("operationsOnAnUnlinkedSpace")
+    void answersMsg04ForAnUnlinkedSpace_AC_009_6_AC_009_15_AC_009_22(
+            Consumer<WikiConfluenceServiceImplTest> operation) {
+        assertThatThrownBy(() -> operation.accept(this))
+                .isInstanceOfSatisfying(NotFoundException.class, failure -> assertThat(failure.getCode())
+                        .isEqualTo("MSG04"));
+        verifyNoInteractions(confluence, jobs, audit);
+        verify(links, never()).deleteDocumentsOfSpace(7L);
+    }
+
+    private static Stream<Consumer<WikiConfluenceServiceImplTest>> operationsOnAnUnlinkedSpace() {
+        return Stream.of(
+                t -> t.service.replaceCredential(t.manager, t.spaceId, credential()),
+                t -> t.service.unlink(t.manager, t.spaceId),
+                t -> t.service.requestSync(t.manager, t.spaceId));
     }
 
     @Test
@@ -274,21 +308,30 @@ class WikiConfluenceServiceImplTest {
                         Map.of("operation", "UNLINK", "source", "CONFLUENCE", "spaceKey", "SUP"));
     }
 
-    @Test
-    void answersMsg04WhenUnlinkingASpaceThatIsNotLinked_AC_009_15() {
-        assertNotLinked(() -> service.unlink(manager, spaceId));
-        verify(links, never()).deleteDocumentsOfSpace(7L);
-    }
-
-    @Test
-    void queuesTheFirstSynchronisationAfterLinking_AC_009_2() {
-        var stored = queuedLink();
-        when(links.findBySpaceId(7L)).thenReturn(Optional.empty(), Optional.empty(), Optional.of(stored));
+    @ParameterizedTest
+    @MethodSource("queueingRequests")
+    void queuesOneSynchronisationAfterLinkingOrOnSyncNow_AC_009_2_AC_009_5(
+            int readsBeforeTheLinkExists, Consumer<WikiConfluenceServiceImplTest> operation) {
+        var link = queuedLink();
+        var reads = new AtomicInteger();
+        when(links.findBySpaceId(7L))
+                .thenAnswer(call -> Optional.of(link).filter(l -> reads.getAndIncrement() >= readsBeforeTheLinkExists));
         when(links.reserve(eq(7L), any(), any())).thenReturn(1);
 
-        service.link(manager, spaceId, request());
+        operation.accept(this);
 
-        verify(jobs).enqueueFromRequest(WikiConfluenceSyncJobHandler.TYPE, stored.getId());
+        verify(jobs).enqueueFromRequest(WikiConfluenceSyncJobHandler.TYPE, link.getId());
+        var now = ArgumentCaptor.forClass(Instant.class);
+        var stale = ArgumentCaptor.forClass(Instant.class);
+        verify(links).reserve(eq(7L), now.capture(), stale.capture());
+        assertThat(Duration.between(stale.getValue(), now.getValue())).isEqualTo(Duration.ofMinutes(120));
+    }
+
+    private static Stream<Arguments> queueingRequests() {
+        // Linking reads the link twice (both times absent) before the queued row exists.
+        Consumer<WikiConfluenceServiceImplTest> link = t -> t.service.link(t.manager, t.spaceId, request());
+        Consumer<WikiConfluenceServiceImplTest> syncNow = t -> t.service.requestSync(t.manager, t.spaceId);
+        return Stream.of(Arguments.of(2, link), Arguments.of(0, syncNow));
     }
 
     @Test
@@ -303,29 +346,12 @@ class WikiConfluenceServiceImplTest {
     }
 
     @Test
-    void queuesOneSynchronisationOnSyncNow_AC_009_5() {
-        var stored = queuedLink();
-        when(links.findBySpaceId(7L)).thenReturn(Optional.of(stored));
-        when(links.reserve(eq(7L), any(), any())).thenReturn(1);
-
-        service.requestSync(manager, spaceId);
-
-        verify(jobs).enqueueFromRequest(WikiConfluenceSyncJobHandler.TYPE, stored.getId());
-    }
-
-    @Test
     void queuesNoSecondSynchronisationWhileOneIsQueuedOrRunning_AC_009_6() {
         var stored = queuedLink();
         when(links.findBySpaceId(7L)).thenReturn(Optional.of(stored));
 
         service.requestSync(manager, spaceId);
 
-        verifyNoInteractions(jobs);
-    }
-
-    @Test
-    void answersMsg04ForSyncNowOnAnUnlinkedSpace_AC_009_6() {
-        assertNotLinked(() -> service.requestSync(manager, spaceId));
         verifyNoInteractions(jobs);
     }
 
@@ -341,10 +367,36 @@ class WikiConfluenceServiceImplTest {
     }
 
     @Test
+    void queuesThroughTheWebQueueWhenThisServiceHasNoWorker_AC_009_5() {
+        var stored = queuedLink();
+        when(jobProvider.getIfAvailable()).thenReturn(null);
+        when(webProvider.getIfAvailable()).thenReturn(web);
+        when(links.findBySpaceId(7L)).thenReturn(Optional.of(stored));
+        when(links.reserve(eq(7L), any(), any())).thenReturn(1);
+
+        service.requestSync(manager, spaceId);
+
+        verify(web).enqueue(WikiConfluenceSyncJobHandler.TYPE, stored.getId());
+    }
+
+    @Test
+    void releasesTheReservationWhenNoQueueIsConfigured_AC_009_5() {
+        var stored = queuedLink();
+        when(jobProvider.getIfAvailable()).thenReturn(null);
+        when(links.findBySpaceId(7L)).thenReturn(Optional.of(stored));
+        when(links.reserve(eq(7L), any(), any())).thenReturn(1);
+
+        assertThatThrownBy(() -> service.requestSync(manager, spaceId))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("No worker configured");
+        verify(links).release(stored.getId());
+    }
+
+    @Test
     void queuesEverySyncableSpaceOnTheRecurringRun_AC_009_5() {
         var first = queuedLink();
         var second = queuedLink();
-        when(links.findSyncableSpaces()).thenReturn(java.util.List.of(7L, 8L));
+        when(links.findSyncableSpaces()).thenReturn(List.of(7L, 8L));
         when(links.reserve(anyLong(), any(), any())).thenReturn(1);
         when(links.findBySpaceId(7L)).thenReturn(Optional.of(first));
         when(links.findBySpaceId(8L)).thenReturn(Optional.of(second));
@@ -379,11 +431,5 @@ class WikiConfluenceServiceImplTest {
         assertThatThrownBy(action::run)
                 .isInstanceOfSatisfying(BusinessRuleException.class, failure -> assertThat(failure.getCode())
                         .isEqualTo("MSG06"));
-    }
-
-    private static void assertNotLinked(Runnable action) {
-        assertThatThrownBy(action::run)
-                .isInstanceOfSatisfying(NotFoundException.class, failure -> assertThat(failure.getCode())
-                        .isEqualTo("MSG04"));
     }
 }

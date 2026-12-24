@@ -1,6 +1,8 @@
 package vn.tsolve.wiki.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -13,9 +15,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Instant;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -31,6 +38,7 @@ import vn.tsolve.common.security.Role;
 import vn.tsolve.common.security.SecurityConfig;
 import vn.tsolve.common.security.WithTSolveUser;
 import vn.tsolve.wiki.dto.LinkWikiConfluenceRequest;
+import vn.tsolve.wiki.dto.ReplaceWikiConfluenceCredentialRequest;
 import vn.tsolve.wiki.dto.WikiConfluenceLink;
 import vn.tsolve.wiki.exception.ConfluenceException;
 import vn.tsolve.wiki.service.WikiConfluenceService;
@@ -50,15 +58,20 @@ class WikiConfluenceControllerTest {
     @MockBean
     private WikiConfluenceService service;
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(strings = {"LINK", "CREDENTIAL"})
     @WithTSolveUser(roles = Role.KNOWLEDGE_MANAGER)
-    void answersTheLinkWithoutTheToken_AC_009_2_AC_009_13() throws Exception {
-        var request = new LinkWikiConfluenceRequest("SUP", "bot@acme.test", "secret-token");
-        when(service.link(USER, SPACE, request))
-                .thenReturn(new WikiConfluenceLink(
-                        "SUP", "bot@acme.test", Instant.parse("2026-12-17T00:00:00Z"), "Manager", null, null, null));
+    void answersTheLinkWithoutTheToken_AC_009_2_AC_009_13(String operation) throws Exception {
+        var link = new LinkWikiConfluenceRequest("SUP", "bot@acme.test", "secret-token");
+        var credential = new ReplaceWikiConfluenceCredentialRequest("bot@acme.test", "secret-token");
+        assertThat(link.toString()).contains("SUP", "bot@acme.test").doesNotContain("secret-token");
+        assertThat(credential.toString()).contains("bot@acme.test").doesNotContain("secret-token");
+        var answer = new WikiConfluenceLink(
+                "SUP", "bot@acme.test", Instant.parse("2026-12-17T00:00:00Z"), "Manager", null, null, null);
+        when(service.link(USER, SPACE, link)).thenReturn(answer);
+        when(service.replaceCredential(USER, SPACE, credential)).thenReturn(answer);
 
-        mvc.perform(request("LINK")
+        mvc.perform(request(operation)
                         .content("{\"spaceKey\":\"SUP\",\"email\":\"bot@acme.test\",\"apiToken\":\"secret-token\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.spaceKey").value("SUP"))
@@ -68,27 +81,29 @@ class WikiConfluenceControllerTest {
                         .string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("secret-token"))));
     }
 
-    @Test
+    @ParameterizedTest
+    @MethodSource("invalidBodies")
     @WithTSolveUser(roles = Role.KNOWLEDGE_MANAGER)
-    void answersMsg01OnABlankField_AC_009_3() throws Exception {
-        mvc.perform(request("LINK").content("{\"spaceKey\":\" \",\"email\":\"bot@acme.test\",\"apiToken\":\"t\"}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fieldErrors[0].field").value("spaceKey"))
-                .andExpect(jsonPath("$.fieldErrors[0].code").value("MSG01"));
+    void answersTheFieldMessageForABlankOrTooLongField_AC_009_3_AC_009_22(
+            String operation, String body, Map<String, Object> expected) throws Exception {
+        var response = mvc.perform(request(operation).content(body)).andExpect(status().isBadRequest());
+
+        for (var entry : expected.entrySet()) {
+            response.andExpect(jsonPath("$.fieldErrors[0]." + entry.getKey()).value(entry.getValue()));
+        }
         verifyNoInteractions(service);
     }
 
-    @Test
-    @WithTSolveUser(roles = Role.KNOWLEDGE_MANAGER)
-    void answersMsg02WithTheMaximumOnATooLongToken_AC_009_3_AC_009_22() throws Exception {
-        String token = "t".repeat(1001);
-
-        mvc.perform(request("CREDENTIAL").content("{\"email\":\"bot@acme.test\",\"apiToken\":\"" + token + "\"}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fieldErrors[0].field").value("apiToken"))
-                .andExpect(jsonPath("$.fieldErrors[0].code").value("MSG02"))
-                .andExpect(jsonPath("$.fieldErrors[0].params.max_length").value(1000));
-        verifyNoInteractions(service);
+    private static Stream<Arguments> invalidBodies() {
+        return Stream.of(
+                Arguments.of(
+                        "LINK",
+                        "{\"spaceKey\":\" \",\"email\":\"bot@acme.test\",\"apiToken\":\"t\"}",
+                        Map.of("field", "spaceKey", "code", "MSG01")),
+                Arguments.of(
+                        "CREDENTIAL",
+                        "{\"email\":\"bot@acme.test\",\"apiToken\":\"" + "t".repeat(1001) + "\"}",
+                        Map.of("field", "apiToken", "code", "MSG02", "params.max_length", 1000)));
     }
 
     @Test
@@ -101,20 +116,17 @@ class WikiConfluenceControllerTest {
                 .andExpect(jsonPath("$.code").value("MSG50"));
     }
 
-    @Test
+    @ParameterizedTest
+    @CsvSource({"UNLINK, 204, 1, 0", "SYNC, 202, 0, 1"})
     @WithTSolveUser(roles = Role.KNOWLEDGE_MANAGER)
-    void unlinksWithNoContent_AC_009_15() throws Exception {
-        mvc.perform(request("UNLINK")).andExpect(status().isNoContent());
+    void unlinksOrAcceptsSyncNowWithoutABody_AC_009_5_AC_009_15(
+            String operation, int httpStatus, int unlinks, int syncs) throws Exception {
+        mvc.perform(request(operation))
+                .andExpect(status().is(httpStatus))
+                .andExpect(content().string(""));
 
-        verify(service).unlink(USER, SPACE);
-    }
-
-    @Test
-    @WithTSolveUser(roles = Role.KNOWLEDGE_MANAGER)
-    void acceptsSyncNow_AC_009_5() throws Exception {
-        mvc.perform(request("SYNC")).andExpect(status().isAccepted());
-
-        verify(service).requestSync(USER, SPACE);
+        verify(service, times(unlinks)).unlink(USER, SPACE);
+        verify(service, times(syncs)).requestSync(USER, SPACE);
     }
 
     @ParameterizedTest

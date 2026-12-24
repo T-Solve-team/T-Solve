@@ -186,9 +186,10 @@
         "jira-sync-request-run": "passing",
         "jira-sync-finished-event": "passing",
         "department-names-read": "passing",
-        "first-admin-creator": "passing"
+        "first-admin-creator": "passing",
+        "account-tracker-id-lookup": "evaluating"
       },
-      "lastUpdated": "2026-12-22T12:10:18.836Z",
+      "lastUpdated": "2026-12-23T15:32:56.151Z",
       "branch": "feat/identity",
       "repos": [
         "default"
