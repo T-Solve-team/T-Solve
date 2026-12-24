@@ -103,6 +103,23 @@ describe('notification bell', () => {
     const empty = await screen.findByRole('dialog', { name: 'Notifications' });
     expect(await within(empty).findByText(msg('MSG04'))).toBeInTheDocument();
   });
+
+  it('AC-002.4 loads the newest notifications again each time the bell opens (BUG-577)', async () => {
+    const user = userEvent.setup();
+    setNotifications([makeNotification({ targetTitle: 'Old item' })]);
+    renderApp('/profile', { role: 'EMPLOYEE' });
+    await user.click(await bell());
+    expect(await screen.findByText(/Old item/)).toBeInTheDocument();
+    await user.click(await bell());
+    expect(await bell()).toHaveAttribute('aria-expanded', 'false');
+
+    // The stream is silent, so only opening the bell can bring the new one.
+    setNotifications([makeNotification({ targetTitle: 'New item' })]);
+    await user.click(await bell());
+
+    expect(await screen.findByText(/New item/)).toBeInTheDocument();
+    expect(screen.queryByText(/Old item/)).not.toBeInTheDocument();
+  });
 });
 
 const SENTENCES: [Notification['type'], string][] = [

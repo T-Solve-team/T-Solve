@@ -447,7 +447,7 @@
   },
   "identity": {
     "specHash": "3047fe6fc7b0bebf073e55855f87022e6dd20976e1cdfb9f8cc7fa45f1776054",
-    "approvedAt": "2026-12-24T00:10:14.646Z",
+    "approvedAt": "2026-12-24T00:16:54.827Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a browser opens  on a Workspace site whose Workspace passes AC-001.48, THE backend SHALL save an authorization request for the Workspace that the platform resolved from the host (AC-001.53) and answer 302 to the authorization endpoint of the Keycloak realm  ( + ;  in production), without a signed-in user.",
