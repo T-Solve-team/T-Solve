@@ -836,6 +836,45 @@ with any other value the script and the backend both refuse, before any database
 the invitation email of its first Admin, so check that the addresses in the file are yours before you run it on a stack
 that sends email.
 
+The seed runs contributors in their declared order only for a newly created Workspace. A contributor receives its
+own `modules.<module>` section. Missing or null sections are skipped.
+
+**Warning — `--reset` deletes every registered Workspace in the selected environment, including non-demo Workspaces,
+and every object in its bucket. This cannot be undone.** Use a dedicated bucket and keep other operators, deploys
+and traffic off the stack until the seed finishes. Check the Compose project, env file, database prefix and bucket first.
+
+Use the stack's literal `NAME=value` settings. Set `TSOLVE_ENVIRONMENT` to exactly `dev` or `staging` and explicitly set
+`TENANT_DB_NAME_PREFIX`, `DB_NAME`, `REGISTRY_DB_NAME`, `JOBS_DB_NAME` and `KEYCLOAK_DB_NAME`. The Registry must
+already be migrated. The script checks the running `db` service, the provisioning, Registry and Jobs settings,
+and access to `FILE_STORAGE_BUCKET` of the running `garage` service with `FILE_STORAGE_ACCESS_KEY` and
+`FILE_STORAGE_SECRET_KEY`. The bucket is reached from a container on the stack's network, never over a host port.
+
+From the repo root, choose **one** command. Locally, build the current `ops` image, start the data services as in
+“Company Workspaces” below. The script stops and restarts a `backend` or `worker` that runs in local Compose. Stop the
+ones that run on the host yourself, and restart them after success: the script refuses active Registry or Jobs
+connections.
+
+```bash
+# Local dev
+TSOLVE_COMPOSE_FILE=docker-compose.yml TSOLVE_ENV_FILE=.env bash infra/seed/run-seed.sh --reset
+
+# Staging, using the default stack and /srv/tsolve/staging/.env
+bash infra/seed/run-seed.sh --reset
+```
+
+On staging the script stops `backend`, `worker` and `console`. It checks **all** Registry names before the first drop.
+Only the configured prefix followed by a 32-digit hexadecimal Workspace ID is eligible. An adopted database such
+as `DB_NAME` blocks the reset. Never broaden the prefix to force a match. The script drops each database and its
+role, clears Workspace, email, signup and signup-code rows, then empties the bucket. It preserves the append-only
+Operator Audit, Liquibase history, Keycloak and Jobs. Old tenant jobs may retry and fail because the new Workspaces
+have new IDs. Check for existing Keycloak Organizations that could block reuse of a demo domain.
+
+Normal backend startup runs Registry Liquibase before the worker starts and the seed runs. Locally the seed
+process runs Registry Liquibase itself. On failure, read the reported step and service state. If no drop occurred,
+you can restart stopped services. After a partial reset, keep traffic off, fix the cause and rerun `--reset`.
+The Registry keeps the list until all drops succeed, missing databases and roles are harmless on retry, and
+an empty Registry still triggers bucket cleanup. A plain seed would skip partially populated Workspaces.
+
 ### Orphan databases
 
 A failed `create` undoes its own work. If the undo failed too (the output says so), a database stays that no Registry

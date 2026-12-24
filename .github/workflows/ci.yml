@@ -284,6 +284,9 @@ jobs:
       - name: Workspace restore checks
         run: bash infra/tests/restore-workspace.test.sh
 
+      - name: Demo seed reset checks
+        run: bash infra/tests/seed-reset.test.sh
+
       - name: Grafana dashboard checks
         run: bash infra/tests/grafana-dashboard.test.sh
 
