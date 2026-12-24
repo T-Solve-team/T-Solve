@@ -6,11 +6,13 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.jobrunr.scheduling.JobRequestScheduler;
@@ -23,6 +25,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import vn.tsolve.ticket.dto.SolutionScopeCorrectionRequest;
+import vn.tsolve.ticket.repository.TicketRepository;
+import vn.tsolve.ticket.service.IssueSecurityLevels;
 import vn.tsolve.worker.config.JobRunrRuntime;
 import vn.tsolve.worker.service.TenantExecutionService;
 import vn.tsolve.worker.service.WorkerTenantService;
@@ -70,6 +74,8 @@ class SolutionScopeCorrectionJobTest {
         verify(scheduler).enqueue(new SolutionScopeCorrectionRequest(WORKSPACE));
         verify(scheduler).enqueue(new SolutionScopeCorrectionRequest(OTHER_WORKSPACE));
         verifyNoMoreInteractions(scheduler);
+        assertThat(new SolutionScopeCorrectionRequest(WORKSPACE).getJobRequestHandler())
+                .isEqualTo(SolutionScopeCorrectionHandler.class);
     }
 
     @Test
@@ -90,5 +96,22 @@ class SolutionScopeCorrectionJobTest {
                 .run(new SolutionScopeCorrectionRequest(OTHER_WORKSPACE));
 
         verifyNoInteractions(execution, correction);
+    }
+
+    @Test
+    void correctionRestrictsOnlySecuredIssuesAndReportsUnreadable_AC_011_8_AC_011_9() {
+        TicketRepository tickets = mock(TicketRepository.class);
+        IssueSecurityLevels levels = mock(IssueSecurityLevels.class);
+        given(tickets.findUnrestrictedJiraIssueKeys()).willReturn(List.of("SEC-1", "OPEN-2", "ERR-3"));
+        given(levels.hasSecurityLevel("SEC-1")).willReturn(Optional.of(true));
+        given(levels.hasSecurityLevel("OPEN-2")).willReturn(Optional.of(false));
+        given(levels.hasSecurityLevel("ERR-3")).willReturn(Optional.empty());
+
+        SolutionScopeCorrection.Result result = new SolutionScopeCorrection(tickets, levels).run();
+
+        assertThat(result).isEqualTo(new SolutionScopeCorrection.Result(1, 1, List.of("ERR-3")));
+        verify(tickets).restrictToProject("SEC-1");
+        verify(tickets, never()).restrictToProject("OPEN-2");
+        verify(tickets, never()).restrictToProject("ERR-3");
     }
 }
