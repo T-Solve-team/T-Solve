@@ -251,7 +251,8 @@ function DraftEditorForm({ ticket }: { ticket: ReviewTicketDetail }) {
               onSuccess: () => {
                 showMessage('MSG66');
                 invalidateTicketQueries();
-                void navigate(paths.ticketDetail(ticket.ticketId));
+                // The editor is over: Back must not open it again.
+                void navigate(paths.ticketDetail(ticket.ticketId), { replace: true });
               },
               onError: handleApiError,
               onSettled: () => {
