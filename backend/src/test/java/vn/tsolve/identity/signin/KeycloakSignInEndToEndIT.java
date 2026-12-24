@@ -266,6 +266,32 @@ class KeycloakSignInEndToEndIT {
     }
 
     @Test
+    @DisplayName("AC-001.84 a retry after MSG09 reaches the Google account chooser again (BUG-248)")
+    void retryAfterMsg09ShowsChooser_AC_001_84_BUG_248() {
+        TestBrowser browser = newBrowser();
+        String email = "alice@acme.test";
+        String originalSub = boundSub(email);
+        String changeSub = "UPDATE app_user SET keycloak_sub = ? WHERE email = ?";
+        db().update(changeSub, UUID.randomUUID().toString(), email);
+        try {
+            TestBrowser.Reply refused = openCallback(browser, toCallback(browser, "acme", start(browser, "acme")));
+            assertExpiryCookie(refused);
+            assertThat(refused.setCookies(SessionCookie.NAME)).isEmpty();
+            TestBrowser.Reply logout = browser.get(refused.location());
+            assertThat(logout.location()).isEqualTo("http://acme.localhost:8080/login?state=MSG09");
+        } finally {
+            db().update(changeSub, originalSub, email);
+        }
+
+        TestBrowser.Reply retry = openCallback(browser, toCallback(browser, "acme", start(browser, "acme")));
+        assertSessionRedirect(retry, "/");
+        assertThat(browser.pagesShown())
+                .as("both attempts require a choice at Google")
+                .hasSize(2)
+                .allMatch(url -> url.startsWith("http://fake-google.localhost:8181/authorize"));
+    }
+
+    @Test
     @DisplayName("AC-001.6 edge 122 refuses a callback opened in a second browser")
     void refusesTheCallbackInASecondBrowserWithMsg141_AC_001_6_edge122() {
         TestBrowser first = newBrowser();

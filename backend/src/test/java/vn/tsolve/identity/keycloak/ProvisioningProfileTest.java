@@ -230,8 +230,8 @@ class ProvisioningProfileTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"ops", "console"})
-    @DisplayName("AC-001.60 AC-001.61 ops and Console wire the Keycloak adapter only with all three values")
+    @ValueSource(strings = {"ops", "console", "seed"})
+    @DisplayName("AC-001.60 AC-001.61 AC-012.1 provisioning profiles wire Keycloak only with all three values")
     void provisioningProfileWiresKeycloakAdapter_AC_001_60_AC_001_61(String profile) {
         runner(allThree(), profile).run(context -> {
             assertThat(context.getStartupFailure()).isNull();

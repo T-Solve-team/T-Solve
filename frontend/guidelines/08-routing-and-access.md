@@ -10,42 +10,42 @@
 Paths live in `shared/routing/paths.ts` (pre-filled). Always use `paths.*`, never type a path string.
 Roles follow Report3's Permission Matrix; "Employee" = every signed-in user (each user has the Employee role).
 
-| # | Screen | Path | Page | Roles |
-|---|---|---|---|---|
-| 1.1.1 | Login | `/login` | `auth/LoginPage` | signed out |
-| 1.2.1 | My Profile | `/profile` | `my-profile/MyProfilePage` | Employee |
-| 1.3.1 | User List | `/users` | `users/UserListPage` | Admin |
-| 1.3.2 | User Detail | `/users/new` · `/users/:userId` | `users/UserDetailPage` | Admin |
-| 1.3.3 | Hand Over Responsibilities (popup) | — | `users/HandOverResponsibilitiesModal` | Admin |
-| 2.1 | Workspace Setup | `/workspace-setup` | `workspace/WorkspaceSetupPage` | Admin |
-| 2.2 | Workspace Settings | `/workspace-settings` | `workspace/WorkspaceSettingsPage` | Admin |
-| 2.3 | Department Detail (popup on 2.2, kept as `?department=<id>`) | — | `workspace/DepartmentDetailModal` | Admin |
-| 2.4 | Delete Department (popup) | — | `workspace/DeleteDepartmentModal` | Admin |
-| 3.1 | Jira Integration | `/jira-integration` | `jira-integration/JiraIntegrationPage` | Admin, Project Manager |
-| 3.2 | Project Detail | `/jira-integration/projects/:projectId` | `jira-integration/ProjectDetailPage` | Project Manager |
-| 5.1 | Import | `/import` (`?tab=jira\|csv\|manual\|drafts`) | `ticket-import/ImportTicketsPage` | Project Manager |
-| 5.2 | Import Preview | `/import/preview` | `ticket-import/ImportPreviewPage` | Project Manager |
-| 5.3 | Import Ticket Preview (popup) | — | `ticket-import/ImportTicketPreviewModal` | Project Manager |
-| 5.4 | Import | `/import/history` | `ticket-import/ImportHistoryPage` | Project Manager |
-| 5.5 | Ticket Detail | `/tickets/:ticketId` | `tickets/TicketDetailPage` | Ticket Resolver, Project Manager |
-| 6.1 | Search | `/search` | `search/SearchPage` | Ticket Resolver, Project Manager |
-| 6.2 | Ticket List | `/tickets` | `tickets/TicketListPage` | Ticket Resolver, Project Manager |
-| 7.1 | Review Queue | `/review-queue` | `review/ReviewQueuePage` | Project Manager |
-| 7.2 | Request Changes (popup) | — | `review/RequestChangesModal` | Project Manager |
-| 7.3 | Reject Ticket (popup) | — | `review/RejectTicketModal` | Project Manager |
-| 7.4 | Review History | `/review-history` | `review/ReviewHistoryPage` | Project Manager |
-| 7.5 | Expired Tickets | `/expired-tickets` | `review/ExpiredTicketsPage` | Project Manager |
-| 8.1 | Give Feedback (popup) | — | `feedback/GiveFeedbackModal` | Ticket Resolver, Project Manager |
-| 9.1 | Knowledge Dashboard | `/dashboard` | `knowledge-dashboard/KnowledgeDashboardPage` | Project Manager, Admin |
-| 9.2 | Audit Log | `/audit-log` | `audit-log/AuditLogPage` | Admin |
-| 10.1 | Triage History | `/triage-history` | `triage/TriageHistoryPage` | Project Manager |
-| 10.2 | Triage Result Detail (popup) | — | `triage/TriageResultDetailModal` | Project Manager |
-| 11.1 | Wiki Home | `/wiki` (`?space=&folder=`) | `wiki/WikiHomePage` | Employee |
-| 11.2 | Wiki Document | `/wiki/documents/:documentId` | `wiki/WikiDocumentPage` | Employee |
-| 11.4 | Upload Documents | `/wiki/upload` | `wiki/UploadDocumentsPage` | Knowledge Manager |
-| 11.5 | Folder (popup) | — | `wiki/FolderModal` | Knowledge Manager |
-| 11.7 | Space Settings | `/wiki/spaces/:spaceId/settings` | `wiki/SpaceSettingsPage` | Knowledge Manager |
-| 12.1 | Knowledge Chatbot | `/chatbot` | `chatbot/KnowledgeChatbotPage` | Employee |
+| #     | Screen                                                       | Path                                    | Page                                         | Roles                            |
+| ----- | ------------------------------------------------------------ | --------------------------------------- | -------------------------------------------- | -------------------------------- |
+| 1.1.1 | Login                                                        | `/login`                                | `auth/LoginPage`                             | signed out                       |
+| 1.2.1 | My Profile                                                   | `/profile`                              | `my-profile/MyProfilePage`                   | Employee                         |
+| 1.3.1 | User List                                                    | `/users`                                | `users/UserListPage`                         | Admin                            |
+| 1.3.2 | User Detail                                                  | `/users/new` · `/users/:userId`         | `users/UserDetailPage`                       | Admin                            |
+| 1.3.3 | Hand Over Responsibilities (popup)                           | —                                       | `users/HandOverResponsibilitiesModal`        | Admin                            |
+| 2.1   | Workspace Setup                                              | `/workspace-setup`                      | `workspace/WorkspaceSetupPage`               | Admin                            |
+| 2.2   | Workspace Settings                                           | `/workspace-settings`                   | `workspace/WorkspaceSettingsPage`            | Admin                            |
+| 2.3   | Department Detail (popup on 2.2, kept as `?department=<id>`) | —                                       | `workspace/DepartmentDetailModal`            | Admin                            |
+| 2.4   | Delete Department (popup)                                    | —                                       | `workspace/DeleteDepartmentModal`            | Admin                            |
+| 3.1   | Jira Integration                                             | `/jira-integration`                     | `jira-integration/JiraIntegrationPage`       | Admin, Project Manager           |
+| 3.2   | Project Detail                                               | `/jira-integration/projects/:projectId` | `jira-integration/ProjectDetailPage`         | Project Manager                  |
+| 5.1   | Import                                               | `/import` (`?tab=jira\|csv\|manual\|drafts`)    | `ticket-import/ImportTicketsPage`            | Project Manager                  |
+| 5.2   | Import Preview                                               | `/import/preview`                       | `ticket-import/ImportPreviewPage`            | Project Manager                  |
+| 5.3   | Import Ticket Preview (popup)                                | —                                       | `ticket-import/ImportTicketPreviewModal`     | Project Manager                  |
+| 5.4   | Import                                               | `/import/history`                       | `ticket-import/ImportHistoryPage`            | Project Manager                  |
+| 5.5   | Ticket Detail                                                | `/tickets/:ticketId`                    | `tickets/TicketDetailPage`                   | Ticket Resolver, Project Manager |
+| 6.1   | Search                                                       | `/search`                               | `search/SearchPage`                          | Ticket Resolver, Project Manager |
+| 6.2   | Ticket List                                                  | `/tickets`                              | `tickets/TicketListPage`                     | Ticket Resolver, Project Manager |
+| 7.1   | Review Queue                                                 | `/review-queue`                         | `review/ReviewQueuePage`                     | Project Manager                  |
+| 7.2   | Request Changes (popup)                                      | —                                       | `review/RequestChangesModal`                 | Project Manager                  |
+| 7.3   | Reject Ticket (popup)                                        | —                                       | `review/RejectTicketModal`                   | Project Manager                  |
+| 7.4   | Review History                                               | `/review-history`                       | `review/ReviewHistoryPage`                   | Project Manager                  |
+| 7.5   | Expired Tickets                                              | `/expired-tickets`                      | `review/ExpiredTicketsPage`                  | Project Manager                  |
+| 8.1   | Give Feedback (popup)                                        | —                                       | `feedback/GiveFeedbackModal`                 | Ticket Resolver, Project Manager |
+| 9.1   | Knowledge Dashboard                                          | `/dashboard`                            | `knowledge-dashboard/KnowledgeDashboardPage` | Project Manager, Admin           |
+| 9.2   | Audit Log                                                    | `/audit-log`                            | `audit-log/AuditLogPage`                     | Admin                            |
+| 10.1  | Triage History                                               | `/triage-history`                       | `triage/TriageHistoryPage`                   | Project Manager                  |
+| 10.2  | Triage Result Detail (popup)                                 | —                                       | `triage/TriageResultDetailModal`             | Project Manager                  |
+| 11.1  | Wiki Home                                                    | `/wiki` (`?space=&folder=`)             | `wiki/WikiHomePage`                          | Employee                         |
+| 11.2  | Wiki Document                                                | `/wiki/documents/:documentId`           | `wiki/WikiDocumentPage`                      | Employee                         |
+| 11.4  | Upload Documents                                             | `/wiki/upload`                          | `wiki/UploadDocumentsPage`                   | Knowledge Manager                |
+| 11.5  | Folder (popup)                                               | —                                       | `wiki/FolderModal`                           | Knowledge Manager                |
+| 11.7  | Space Settings                                               | `/wiki/spaces/:spaceId/settings`        | `wiki/SpaceSettingsPage`                     | Knowledge Manager                |
+| 12.1  | Knowledge Chatbot                                            | `/chatbot`                              | `chatbot/KnowledgeChatbotPage`               | Employee                         |
 
 Plus: `/` → landing page of the signed-in user (or `/login`); 403 is shown in place by the guard;
 anything else → 404 for a signed-in user (a signed-out user is sent to `/login?returnTo=…` first) ("This page does not exist." — the SRS has no MSG code for it yet; open point).
@@ -82,11 +82,11 @@ export const reviewRoutes: FeatureRoute[] = [
 - `title` is the SRS screen name; the AppShell header shows it ([07](07-ui-and-styling.md) U4).
 - `roles` is **required** — the type does not compile without it. A user may open the screen when they
   have **any** of the listed roles. `'GUEST'` means signed-out users only (Login); `['EMPLOYEE']` is every
-  signed-in user (My Profile, Wiki, Knowledge Chatbot). *Why:* forgetting a guard should be impossible, not
+  signed-in user (My Profile, Wiki, Knowledge Chatbot). _Why:_ forgetting a guard should be impossible, not
   just unlikely.
 - `lazy` loads each page's code only when it is opened (smaller first load; NFR "page loads within 2 s").
 - **No route `loader`s for data.** Data is fetched by TanStack Query inside the page ([06](06-data-layer.md)).
-  *Why:* one data mechanism, with caching and polling, instead of two.
+  _Why:_ one data mechanism, with caching and polling, instead of two.
 
 ## 3. Guards
 
@@ -123,20 +123,24 @@ The role decides **which screens** you can open. Inside a screen, some actions a
 **Project** or **Department** (Permission Matrix footnotes ¹–⁴). The backend always enforces this; the UI
 only hides what you cannot do.
 
-| Need | Use |
-|---|---|
-| "Does the user have this role?" | `const { hasRole } = useSession(); hasRole('PROJECT_MANAGER')` |
-| "Does the user have any of these roles?" | `useSession().hasAnyRole(['TICKET_RESOLVER', 'PROJECT_MANAGER'])` |
-| "Is the user the Project Manager of this ticket's Project?" | `useSession().isProjectManagerOf(ticket.projectId)` |
-| "Is the user a member of this Project?" | `useSession().isMemberOf(projectId)` |
+| Need                                                        | Use                                                               |
+| ----------------------------------------------------------- | ----------------------------------------------------------------- |
+| "Does the user have this role?"                             | `const { hasRole } = useSession(); hasRole('PROJECT_MANAGER')`    |
+| "Does the user have any of these roles?"                    | `useSession().hasAnyRole(['TICKET_RESOLVER', 'PROJECT_MANAGER'])` |
+| "Is the user the Project Manager of this ticket's Project?" | `useSession().isProjectManagerOf(ticket.projectId)`               |
+| "Is the user a member of this Project?"                     | `useSession().isMemberOf(projectId)`                              |
 
 ```tsx
 // ✅ Do — a named, testable condition
 const canDecide = isProjectManagerOf(ticket.projectId);
-{canDecide && <TicketDecisionActions ticket={ticket} />}
+{
+  canDecide && <TicketDecisionActions ticket={ticket} />;
+}
 
 // ❌ Don't — role strings scattered through JSX, missing the Project check
-{session.roles.includes('PROJECT_MANAGER') && <Button>Approve</Button>}
+{
+  session.roles.includes('PROJECT_MANAGER') && <Button>Approve</Button>;
+}
 ```
 
 Data you are not allowed to see is never sent by the backend; a 403 on a page's main query shows the
@@ -145,7 +149,7 @@ Data you are not allowed to see is never sent by the backend; a 403 on a page's 
 ## 5. URLs as state
 
 - Tabs, filters, sort, page number and search text live in **search params** (`?tab=csv&page=2`), read with
-  `useSearchParams`. *Why:* reload, back button and shared links all work.
+  `useSearchParams`. _Why:_ reload, back button and shared links all work.
 - Detail screens use **path params** (`/tickets/:ticketId`); read with `useParams` and handle a missing or
   invalid id with the 404 state.
 - Navigate with `<Link to={paths.ticketDetail(id)}>` or `navigate(paths.reviewQueue)` — never string
@@ -155,7 +159,7 @@ Data you are not allowed to see is never sent by the backend; a 403 on a page's 
 
 Hand Over Responsibilities, Delete Department, Import Ticket Preview, Request Changes, Reject Ticket, Give
 Feedback, Triage Result Detail and Folder are modals opened by their parent screen with local state (`const [isRejectOpen, setRejectOpen] = useState(false)`).
-*Why:* the SRS defines them as popups of a screen; a URL for each adds routes nobody bookmarks.
+_Why:_ the SRS defines them as popups of a screen; a URL for each adds routes nobody bookmarks.
 
 ## 7. Leaving a screen with unsaved work
 
@@ -171,11 +175,13 @@ Feedback, Triage Result Detail and Folder are modals opened by their parent scre
   full-page navigation to `GET /api/v1/auth/sign-in` **on the page's own origin** (never a fetch call, never a
   central sign-in URL built in the app, no state value: the server makes it and answers with a 302). A
   `returnTo` that is not a same-site path (one `/`, not `//`, no `\`, no control or whitespace character) is
-  left out. The backend runs OIDC and redirects back to `returnTo` or to `/login?error=MSGxx`.
+  left out. The backend runs OIDC and redirects back to `returnTo` on success. MSG09 goes through Keycloak
+  logout to `/login?state=MSG09`. Other failures go to `/login?error=MSGxx`.
 - **Login messages:** `useSignInMessage()` reads `?error=` (and `google_domain`) through `useSearchParams` and
   returns `{ code, params }` for MSG06, MSG09, MSG10, MSG122, MSG123 and MSG141 — MSG122 only with a valid
-  `google_domain` (lower-cased) — otherwise `null` (show nothing). Render it with `msg(code, params)`, never as
-  HTML. *(Backend contract — decision log.)*
+  `google_domain` (lower-cased). If `error` is absent, only `state=MSG09` gives a message. Otherwise an
+  unrecognized value gives `null` (show nothing). Render it with `msg(code, params)`, never as HTML.
+  _(Backend contract — decision log.)_
 - **Session expired** (any 401 after sign-in): the global handler shows the **MSG07** dialog, then goes to
   `/login`. Never redirect silently. A 401 with **MSG123** (the cookie is from another Workspace site) skips the
   dialog and goes to `/login?error=MSG123`.
@@ -192,4 +198,5 @@ Feedback, Triage Result Detail and Folder are modals opened by their parent scre
 - [ ] Popups are modals with local state.
 
 ---
-*Last verified against code: 2026-10-23, KAN-63 — screens, roles, paths and MSG codes checked against the Report3 foundation (`src/test/guidelines.test.ts`).*
+
+_Last verified against code: 2026-10-23, KAN-63 — screens, roles, paths and MSG codes checked against the Report3 foundation (`src/test/guidelines.test.ts`)._
