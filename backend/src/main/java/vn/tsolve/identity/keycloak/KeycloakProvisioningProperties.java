@@ -11,13 +11,13 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.util.StringUtils;
 
 /**
- * What the Keycloak adapter needs (AC-001.61). Loaded only in {@code ops} and {@code console}, so a process serving a
+ * What the Keycloak adapter needs (AC-001.61). Loaded only in provisioning profiles, so a process serving a
  * Workspace site never reads the provisioner secret or the Google client values. With one of the three secrets empty
  * the no-op bean is wired instead and one WARN names the missing variable (AC-001.60). With all three set, an unusable
  * {@code TSOLVE_LOGIN_ORIGIN} or {@code TSOLVE_SITE_ORIGIN_TEMPLATE} stops the start-up; the message names the variable
  * and never its value.
  */
-@Profile({"ops", "console"})
+@Profile({"ops", "console", "seed"})
 @ConfigurationProperties(KeycloakProvisioningProperties.PREFIX)
 public record KeycloakProvisioningProperties(
         String baseUrl,

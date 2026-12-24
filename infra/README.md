@@ -8,7 +8,7 @@ backend (web), the Platform Console (`console`, the backend image), the worker a
 |---|---|
 | `compose.staging.yml` | the stack |
 | `staging.env.example` | template of the one env file |
-| `caddy/Caddyfile` | hosts and routing |
+| `caddy/Caddyfile`, `caddy/Dockerfile` | hosts, routing and edge limits; Caddy with the rate-limit module |
 | `keycloak/staging/` | realm files and the Google redirect URIs (`README.md`) |
 | `postgres/init/10-tsolve-dbs.sh` | idempotently creates the roles, databases, `tsolve_template` and `CONNECT` revokes (initdb and `db-init`) |
 | `garage/garage.toml` | Garage settings, local and staging (no secret in it) |
@@ -59,6 +59,11 @@ Use `uuidgen` for UUIDs and `echo "GK$(openssl rand -hex 12)"` for `FILE_STORAGE
 Run `openssl rand -base64 32` separately for `WORKSPACE_SECRET_KEY` and `CATALOG_SECRET_KEY`. Back up both keys.
 `TSOLVE_DEMO_WORKSPACE_ID` must match any existing `workspace.workspace_id`. The adoption script rejects a mismatch.
 The Registry row stores the Workspace's Google domain and `TSOLVE_DEMO_ORG_ID`. Compose reads this one file.
+
+No container gets the whole file. `backend`, `worker`, `console` and `ops` receive only the names `compose.staging.yml` lists for
+them, so a name that is in the file but in no list has no effect: add a new backend setting to `x-backend-env`, or to one
+service when it is a secret only that service uses. `infra/tests/service-env.test.sh` fails while a setting the backend
+reads is missing from the lists.
 
 To keep the file elsewhere, also run `export TSOLVE_ENV_FILE=/path/to/.env` in your shell. Shorthand used below:
 
@@ -822,6 +827,54 @@ result but exits 1: the output says the action is not in the Operator Audit, so 
 again. The `ops` profile refuses a command without `TSOLVE_OPS_ACTOR`, which `workspace.sh` sets to the OS user. On the
 VPS that is the shared `deploy` user, so an entry does not name a person (accepted limit).
 
+### Demo Workspaces (dev and staging)
+
+`infra/seed/run-seed.sh` creates the Workspaces of `infra/seed/demo-workspaces.json` through the same provisioning as
+`workspace.sh create`. It leaves a Workspace whose site name exists unchanged and says so, stops at the first failure
+and prints no address or password. The env file must hold `TSOLVE_ENVIRONMENT=dev` or `TSOLVE_ENVIRONMENT=staging`;
+with any other value the script and the backend both refuse, before any database is touched. Each new Workspace queues
+the invitation email of its first Admin, so check that the addresses in the file are yours before you run it on a stack
+that sends email.
+
+The seed runs contributors in their declared order only for a newly created Workspace. A contributor receives its
+own `modules.<module>` section. Missing or null sections are skipped.
+
+**Warning — `--reset` deletes every registered Workspace in the selected environment, including non-demo Workspaces,
+and every object in its bucket. This cannot be undone.** Use a dedicated bucket and keep other operators, deploys
+and traffic off the stack until the seed finishes. Check the Compose project, env file, database prefix and bucket first.
+
+Use the stack's literal `NAME=value` settings. Set `TSOLVE_ENVIRONMENT` to exactly `dev` or `staging` and explicitly set
+`TENANT_DB_NAME_PREFIX`, `DB_NAME`, `REGISTRY_DB_NAME`, `JOBS_DB_NAME` and `KEYCLOAK_DB_NAME`. The Registry must
+already be migrated. The script checks the running `db` service, the provisioning, Registry and Jobs settings,
+and access to `FILE_STORAGE_BUCKET` of the running `garage` service with `FILE_STORAGE_ACCESS_KEY` and
+`FILE_STORAGE_SECRET_KEY`. The bucket is reached from a container on the stack's network, never over a host port.
+
+From the repo root, choose **one** command. Locally, build the current `ops` image, start the data services as in
+“Company Workspaces” below. The script stops and restarts a `backend` or `worker` that runs in local Compose. Stop the
+ones that run on the host yourself, and restart them after success: the script refuses active Registry or Jobs
+connections.
+
+```bash
+# Local dev
+TSOLVE_COMPOSE_FILE=docker-compose.yml TSOLVE_ENV_FILE=.env bash infra/seed/run-seed.sh --reset
+
+# Staging, using the default stack and /srv/tsolve/staging/.env
+bash infra/seed/run-seed.sh --reset
+```
+
+On staging the script stops `backend`, `worker` and `console`. It checks **all** Registry names before the first drop.
+Only the configured prefix followed by a 32-digit hexadecimal Workspace ID is eligible. An adopted database such
+as `DB_NAME` blocks the reset. Never broaden the prefix to force a match. The script drops each database and its
+role, clears Workspace, email, signup and signup-code rows, then empties the bucket. It preserves the append-only
+Operator Audit, Liquibase history, Keycloak and Jobs. Old tenant jobs may retry and fail because the new Workspaces
+have new IDs. Check for existing Keycloak Organizations that could block reuse of a demo domain.
+
+Normal backend startup runs Registry Liquibase before the worker starts and the seed runs. Locally the seed
+process runs Registry Liquibase itself. On failure, read the reported step and service state. If no drop occurred,
+you can restart stopped services. After a partial reset, keep traffic off, fix the cause and rerun `--reset`.
+The Registry keeps the list until all drops succeed, missing databases and roles are harmless on retry, and
+an empty Registry still triggers bucket cleanup. A plain seed would skip partially populated Workspaces.
+
 ### Orphan databases
 
 A failed `create` undoes its own work. If the undo failed too (the output says so), a database stays that no Registry
@@ -904,6 +957,28 @@ with `[Service]` and `Environment=TSOLVE_ENV_FILE=/srv/tsolve/production/.env`, 
    and `tsolve_backup_last_run_timestamp_seconds` is recent in Grafana Explore. Fix any named failure and rerun
    the service. See [RESTORE.md](RESTORE.md) for the staging drill, its timing record and server recovery,
    and [restore-workspace.md](../docs/runbooks/restore-workspace.md) to restore one Workspace in place.
+
+---
+
+## Edge limits
+
+Caddy refuses a request before it reaches the backend (platform AC-014.9 to AC-014.11). The values are optional names in
+`/srv/tsolve/staging/.env`; after a change run `dc up -d --no-deps --force-recreate --wait caddy`.
+
+| Name | Default | Effect |
+|---|---|---|
+| `EDGE_MAX_BODY_BYTES` | 105906176 (101 MiB) | a larger body gets 413. One Wiki upload holds up to ten files of `FILE_STORAGE_MAX_BYTES` (10 MB) in one request: keep it above their sum |
+| `EDGE_TIMEOUT_SECONDS` | 60 | closes a connection that sends no complete header, stalls in a body or a response, or stays idle that long. A transfer that keeps moving and the event stream are not cut |
+| `EDGE_RATE_PER_IP` | 300 | requests of one client address (one /64 for IPv6) on all hosts together per window; above it 429 with `Retry-After` |
+| `EDGE_RATE_PER_SITE` | 3000 | requests of all clients to one site per window; above it 429 with `Retry-After` |
+| `EDGE_RATE_WINDOW_SECONDS` | 10 | length of the sliding window |
+
+- An office behind one address shares one `EDGE_RATE_PER_IP`: raise it when real users get 429.
+- The load test sends about 1 request per second per virtual user, so 90 users on one runner pass the default. Raise both
+  rates before the run, put them back after it, and name the values in the report.
+- The first start builds the image on the server (the Go compiler, a few minutes); later deploys reuse it. When
+  `caddy/Dockerfile` changes, change the image tag in `compose.staging.yml` in the same commit.
+- Tests: `bash infra/tests/edge-limits.test.sh` and `bash infra/tests/caddy-hosts.test.sh` (Docker must be running).
 
 ---
 

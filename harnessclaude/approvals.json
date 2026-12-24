@@ -1,7 +1,7 @@
 {
   "fe-foundation": {
-    "specHash": "a5b08807932ce9f0bc2b16955e2315f0aa711dcaafd0d88fe3e7135c379def9f",
-    "approvedAt": "2026-12-24T11:21:52.771Z",
+    "specHash": "5b64e295c3b418bc32740c7728bf13c045be933b55aeffc95088a4ac8e11b9d7",
+    "approvedAt": "2026-12-24T14:29:42.954Z",
     "by": "user",
     "acs": {
       "AC-001.1": "THE web app SHALL know exactly five roles — , , ,",
@@ -27,6 +27,9 @@
       "AC-004.3": "WHEN the current path is a detail screen, THE menu SHALL highlight the item whose path is the longest",
       "AC-004.4": "IF no menu item matches the current path, THEN THE menu SHALL highlight no item.",
       "AC-004.5": "WHILE Triage History is temporarily hidden (KAN-491), THE web app SHALL show no Triage History menu",
+      "AC-004.6": "WHILE the window is narrower than 992 px, THE web app SHALL hide the side menu and show a button \"Open menu\"",
+      "AC-004.7": "THE first keyboard stop of every screen with the menu SHALL be a link \"Skip to content\", visible while it",
+      "AC-004.8": "WHEN a page change removes the control that had the focus, THE web app SHALL move the focus to the title of",
       "AC-005.1": "THE web app SHALL have the routed screens of this table, with these paths, titles and roles:",
       "AC-005.2": "THE web app SHALL give these popups no path and SHALL name each in the  of its feature:",
       "AC-005.3": "WHILE a placeholder screen is not built by its module, THE web app SHALL show a placeholder with the",
@@ -274,7 +277,7 @@
   },
   "chatbot": {
     "specHash": "ff9d7250f702e8f0bea600b505b7bf1873a662721dd408b6d44746c908749222",
-    "approvedAt": "2026-12-24T11:21:52.491Z",
+    "approvedAt": "2026-12-24T14:29:42.686Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a signed-in user opens , THE web app SHALL show 12.1 Knowledge Chatbot with the",
@@ -448,8 +451,8 @@
     }
   },
   "identity": {
-    "specHash": "81651ae2ca154c792c4cc377ed90542f41a8f27ab566ae4257eaeeaba3f55620",
-    "approvedAt": "2026-12-24T04:21:16.123Z",
+    "specHash": "48f12377de364b8ed7c2f8858c908e1f1f9069d1e4c91cb0e7d92934c9dc15b0",
+    "approvedAt": "2026-12-24T13:50:40.188Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a browser opens  on a Workspace site whose Workspace passes AC-001.48, THE backend SHALL save an authorization request for the Workspace that the platform resolved from the host (AC-001.53) and answer 302 to the authorization endpoint of the Keycloak realm  ( + ;  in production), without a signed-in user.",
@@ -460,7 +463,7 @@
       "AC-001.9": "IF the code exchange with Keycloak fails, or the ID token fails verification (signature, issuer equal to the realm , audience , expiry, nonce, or  not true), THEN THE backend SHALL redirect to  on the Workspace site and create no session.",
       "AC-001.10": "IF the callback's Workspace is not Active, THEN THE backend SHALL redirect to  on its Workspace site and create no session.",
       "AC-001.11": "IF the ID token's  claim does not name the Keycloak Organization of the callback's Workspace, or its  claim is missing or differs (ignoring case) from the Workspace's Google domain, THEN THE backend SHALL redirect to  on its Workspace site and create no session (GBR-03, D22); both claims are required.",
-      "AC-001.12": "IF the Workspace's database has no Account whose Keycloak  equals the token's  and no Account with no  yet whose email equals the verified email (compared ignoring case), THEN THE backend SHALL redirect to  on its Workspace site and create no session.",
+      "AC-001.12": "IF the Workspace's database has no Account whose Keycloak  equals the token's  and no Account with no  yet whose email equals the verified email (compared ignoring case), THEN THE backend SHALL refuse the sign-in with MSG09 through the Keycloak end-session URL (AC-001.84) and create no session.",
       "AC-001.13": "IF the matched Account is Deactivated, THEN THE backend SHALL redirect to  on its Workspace site and create no session.",
       "AC-001.14": "THE callback SHALL check a Workspace sign-in in this order and report only the first failure: the saved authorization request (MSG141; AC-001.6), the Keycloak result and ID token (MSG06; AC-001.8, AC-001.9), the Organization and  (MSG122), Workspace Active (MSG120), the Account match (MSG09; AC-001.12, AC-001.56), Account Active (MSG10).",
       "AC-001.15": "THE callback SHALL look up the Account only in the database of the callback's Workspace, reached through that Workspace's tenant context bound before the transaction, so an Account of another Workspace is never found or changed (GBR-37).",
@@ -483,14 +486,15 @@
       "AC-001.34": "THE backend SHALL apply the limits of AC-001.23 to AC-001.25 to Operator sessions as well.",
       "AC-001.40": "THE Login screen (1.1.1) SHALL show one button \"Sign in with Google\" and a message area, and no email, password or sign-up field.",
       "AC-001.41": "WHEN the user clicks \"Sign in with Google\", THE Login screen SHALL start the sign-in through fe-foundation's  with the  of the Login URL.",
-      "AC-001.42": "WHEN the Login URL has  set to MSG06, MSG09, MSG10, MSG122, MSG123 or MSG141, THE Login screen SHALL show that message's catalog text in its message area, as given by fe-foundation's  (AC-012.3), with  filled in from  for MSG122. MSG122 SHALL be shown only with a valid  (fe-foundation AC-012.4).  SHALL leave the message area empty; on a suspended Workspace the web app shows the MSG120 full page instead (fe-foundation AC-011.4).",
+      "AC-001.42": "WHEN the Login URL has  set to MSG06, MSG09, MSG10, MSG122, MSG123 or MSG141, THE Login screen SHALL show that message's catalog text in its message area, as given by fe-foundation's  (AC-012.3), with  filled in from  for MSG122. MSG122 SHALL be shown only with a valid  (fe-foundation AC-012.4).  SHALL leave the message area empty; on a suspended Workspace the web app shows the MSG120 full page instead (fe-foundation AC-011.4).  without  SHALL show MSG09 (AC-001.84, fe-foundation AC-012.3).",
+      "AC-001.84": "WHEN the callback refuses a Workspace sign-in with MSG09, THE backend SHALL redirect to the end-session URL of the realm  built as in AC-002.8 from the verified ID token of that callback, with  set to  on the same Workspace site and  set to , so that Keycloak ends its SSO session, returns the browser to , and the next sign-in does not reuse the refused account. The redirect SHALL carry , and THE backend SHALL never log the URL.",
       "AC-001.43": "IF the Login URL has an  value that is not one of the codes of AC-001.42, THEN THE Login screen SHALL show an empty message area.",
       "AC-001.48": "IF  on a Workspace site resolves a Workspace that has no Google domain or has no Keycloak Organization id, THEN THE backend SHALL answer 302 to  on that Workspace site, create no authorization request, and log a  entry that names only the Workspace id.",
       "AC-001.52": "THE authorization request that sign-in start sends to Keycloak SHALL carry  ,  ,  , a random  value, a random nonce, a PKCE  code challenge, the redirect URI of AC-001.54 and  set to  (the alias of AC-001.58), and the PKCE verifier and the nonce SHALL stay on the server (K5, K7, D9).",
       "AC-001.53": "THE backend SHALL keep each authorization request only on the server, in Redis, under a key that is the SHA-256 of a random 32-byte value (base64url) that sign-in start sets in the cookie  (HttpOnly, Secure, SameSite=Lax, Path , no Domain attribute, Max-Age 600 seconds) in the same 302, sent with ; the request SHALL hold the target, the Workspace id, the state, the nonce, the PKCE verifier and the kept , SHALL be read and deleted in one step so that it is usable once, and the callback SHALL expire the cookie () in every answer it gives.",
       "AC-001.54": "THE backend SHALL send and accept, as the redirect URI of a Workspace sign-in, only  of the Workspace site that started it (the site's own origin, exact match, no wildcard), and SHALL answer 404 to the callback path on any host that is neither a Workspace site nor the Platform Console origin (K5).",
       "AC-001.55": "THE sign-in start and the callback SHALL create no replica-local HTTP session and keep no  outside Redis, so that any API replica can answer the callback (K7).",
-      "AC-001.56": "IF binding the token's  to the Account matched by email fails, because that Account already holds a different  or the  is already held by another row (the unique index), THEN THE backend SHALL redirect to  on its Workspace site, create no session, change no Account, and log one  entry that names only the Account id the bind was tried on; the bind is a conditional update (), so of two racing first sign-ins the later loses; when the token's  is already bound to an Account, the user signs in as that Account and an Account with the same email and no  is not modified (K8, Q11).",
+      "AC-001.56": "IF binding the token's  to the Account matched by email fails, because that Account already holds a different  or the  is already held by another row (the unique index), THEN THE backend SHALL refuse the sign-in with MSG09 through the Keycloak end-session URL (AC-001.84), create no session, change no Account, and log one  entry that names only the Account id the bind was tried on; the bind is a conditional update (), so of two racing first sign-ins the later loses; when the token's  is already bound to an Account, the user signs in as that Account and an Account with the same email and no  is not modified (K8, Q11).",
       "AC-001.74": "IF the Account step of the callback fails itself (the database is unavailable,  throws, or the verified ID token has  true but no ), THEN THE callback SHALL redirect to  on its Workspace site, expire the sign-in cookie (AC-001.53), create no session, log one  entry that names only the Workspace id (no email, no , no name) and never answer with a 500; the order and the first-failure rule of AC-001.14 are unchanged.",
       "AC-001.57": "THE identity module SHALL declare the port  with , which returns the Keycloak Organization id, , which reports which of the four Keycloak objects of AC-001.58 exist, and , which the platform's  calls when it creates, checks, undoes or removes a Workspace (K6);  is the  of AC-001.58, and  and  take only the Workspace id and find the Organization and the identity provider by the tag that  put on them (AC-001.58).",
       "AC-001.58": "WHEN  runs, THE Keycloak adapter SHALL create through the Keycloak Admin REST API, in the realm : one Organization whose domain is the Workspace's Google domain; one Google identity provider with the alias , the Google client id and secret of the provisioning profile,  set to the Workspace's Google domain and the link to that Organization, hidden on the login page; and, in the client , the exact redirect URI of AC-001.54 and the post-logout redirect URI  (K2, K3, K5). The Organization alias SHALL be the ; the Organization SHALL carry the attribute  and the identity provider SHALL carry the config key , both set to the Workspace id. The identity provider SHALL copy the broker settings of : type , first-broker-login flow , the  identity provider mapper,  true and  IMPORT (AC-001.64, AC-001.65). The origin  of the two URIs SHALL come from the configured template  (production ; dev and tests ). WHEN  runs for a Workspace that is already provisioned with a different Google domain or slug, THE adapter SHALL throw and change nothing (no update path).",
@@ -933,7 +937,7 @@
   },
   "search": {
     "specHash": "bd94b39c7f27c2eeea7130fb88405e970feda987c51ef022d96a9efdadc0c72e",
-    "approvedAt": "2026-12-24T11:21:52.047Z",
+    "approvedAt": "2026-12-24T14:29:42.308Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a Ticket Resolver or Project Manager opens  with no query, THE web app SHALL show",
@@ -1316,7 +1320,7 @@
   },
   "ticket-review": {
     "specHash": "138b24c90fbbe733904a1b8bb5274057ac492bd71496a11d5b657e55389f0bdd",
-    "approvedAt": "2026-12-24T11:21:52.195Z",
+    "approvedAt": "2026-12-24T14:29:42.432Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN the Review Queue loads, THE frontend and mock API SHALL return only Pending review Solution Form tickets in the current Workspace's Projects managed by the signed-in Project Manager, ordered by earliest review due date by default.",
@@ -1662,7 +1666,7 @@
   },
   "ticket-repository": {
     "specHash": "86c7e3d216b9ab3a9b098faca7af671d6aa99b19c9618c502c3596bb913a8f35",
-    "approvedAt": "2026-12-24T11:21:52.637Z",
+    "approvedAt": "2026-12-24T14:29:42.830Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a Project Manager pulls issues for an Active Project they manage with a valid date range, THE system SHALL read from Jira the issues of the Project's Jira project whose resolution date falls within the range (both dates included, Vietnam time), skip every issue whose Jira key is already a Ticket ID, keep at most 100 issues ordered by resolution date oldest first, and create an Import Preview of source Jira with one row per kept issue, numbered from 1 in that order, each with the result Needs Solution.",
@@ -2391,7 +2395,7 @@
   },
   "knowledge-gap": {
     "specHash": "73b08e4c36f9de413e203e763e01ba60d0d0fa9093b00fa46da39aef7767133c",
-    "approvedAt": "2026-12-24T11:21:52.358Z",
+    "approvedAt": "2026-12-24T14:29:42.559Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a  is published and its transaction commits, THE backend SHALL store",
