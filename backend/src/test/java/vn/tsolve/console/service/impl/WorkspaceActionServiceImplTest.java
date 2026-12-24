@@ -215,6 +215,7 @@ class WorkspaceActionServiceImplTest {
                         "DONE",
                         null));
         verify(outboxes, times(outboxLookups)).getObject();
+        verifyNoMoreInteractions(outboxes);
         var sent = ArgumentCaptor.forClass(OutboundEmail.class);
         verify(outbox, times(admins.size())).queuePlatform(sent.capture());
         assertThat(sent.getAllValues()).extracting(OutboundEmail::recipient).containsExactlyElementsOf(admins);
@@ -249,6 +250,7 @@ class WorkspaceActionServiceImplTest {
 
         assertThat(result).isEqualTo(new WorkspaceActionResult(WorkspaceStatus.SUSPENDED, 2, false));
         verify(outboxes, times(outboxLookups)).getObject();
+        verifyNoMoreInteractions(outboxes);
         verify(outbox, times(queueCalls)).queuePlatform(any());
     }
 
@@ -390,6 +392,7 @@ class WorkspaceActionServiceImplTest {
         assertThatThrownBy(() -> service().resendFirstAdminInvitation(id, "op@tsolve.io.vn"))
                 .satisfies(expected);
         verify(audit, times(auditCalls)).record(any());
+        verifyNoMoreInteractions(audit);
         verify(provisioning, times(sendCalls)).resendFirstAdminInvitation("acme");
         verifyNoMoreInteractions(provisioning);
     }

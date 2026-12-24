@@ -10,6 +10,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.Clock;
@@ -404,6 +405,7 @@ class SignupReviewServiceImplTest {
         verify(signups, times(approveCalls)).approve(id, 1, workspaceId, false);
         verify(signups, times(approveCalls)).approve(any(), anyInt(), any(), anyBoolean());
         verify(audit, times(auditCalls)).record(any());
+        verifyNoMoreInteractions(audit);
         assertThat(output.getAll()
                         .lines()
                         .filter(line -> line.contains("stays PROVISIONING")
