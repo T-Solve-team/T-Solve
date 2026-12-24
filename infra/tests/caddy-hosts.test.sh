@@ -2,10 +2,10 @@
 # KAN-519 Task 30 (platform AC-009): how the edge proxy (infra/caddy/Caddyfile) treats the bare base domain and www.
 # Test names below start with their AC id. Task 31 appends its checks to this script.
 #
-# Runs the real Caddyfile in a throwaway caddy:2.11.7-alpine container (the image compose.staging.yml uses; needs docker
-# and the package mirror, for `apk add bash curl`). Under the .localhost suffix Caddy uses its internal CA, so no
-# certificate request and no public DNS are needed. Small stub servers stand in for `backend`, `web` and `console`; each
-# answers with who it is and what it received, and logs every request, so "nothing proxied" means the log did not grow.
+# Runs the real Caddyfile in a throwaway container of infra/caddy/Dockerfile (the image compose.staging.yml uses; needs
+# docker, the Go module proxy and the package mirror, for `apk add bash curl`). Under the .localhost suffix Caddy uses its
+# internal CA, so no certificate request and no public DNS are needed. Small stub servers stand in for `backend`, `web` and
+# `console`; each answers with who it is and what it received, and logs every request, so "nothing proxied" means the log did not grow.
 # Proves:
 #   AC-009.1   the config is valid, and the bare and www hosts answer over HTTPS with Strict-Transport-Security;
 #   AC-009.7   www redirects (308) to the same path and query on the bare domain, and proxies nothing;
@@ -17,11 +17,12 @@ set -Eeuo pipefail
 
 if [[ -z "${INSIDE_CONTAINER:-}" ]]; then
   HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  IMAGE="$(docker build -q "$HERE/../caddy")"
   # MSYS_NO_PATHCONV: Git Bash on Windows must not rewrite the container paths.
   MSYS_NO_PATHCONV=1 docker run --rm -e INSIDE_CONTAINER=1 \
     --add-host backend:127.0.0.2 --add-host web:127.0.0.3 --add-host grafana:127.0.0.4 --add-host console:127.0.0.5 \
     -v "$HERE/../caddy/Caddyfile:/etc/caddy/Caddyfile:ro" -v "$HERE/caddy-hosts.test.sh:/test.sh:ro" \
-    caddy:2.11.7-alpine sh -c 'apk add --no-cache bash curl >/dev/null && bash /test.sh'
+    "$IMAGE" sh -c 'apk add --no-cache bash curl >/dev/null && bash /test.sh'
   exit $?
 fi
 

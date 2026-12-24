@@ -284,6 +284,9 @@ jobs:
       - name: Workspace restore checks
         run: bash infra/tests/restore-workspace.test.sh
 
+      - name: Demo seed reset checks
+        run: bash infra/tests/seed-reset.test.sh
+
       - name: Grafana dashboard checks
         run: bash infra/tests/grafana-dashboard.test.sh
 
@@ -292,6 +295,16 @@ jobs:
 
       - name: Deploy script checks (KAN-14, KAN-15)
         run: bash infra/tests/deploy-docker-config.test.sh
+
+      - name: Edge routing and limits (Caddy)
+        run: |
+          docker build -q infra/caddy
+          bash infra/tests/edge-limits.test.sh & limits=$!
+          bash infra/tests/caddy-hosts.test.sh & hosts=$!
+          status=0
+          wait "$limits" || status=1
+          wait "$hosts" || status=1
+          exit "$status"
 
       - name: Data plane compose and file checks
         run: bash infra/tests/data-plane.test.sh --static
