@@ -68,40 +68,45 @@ describe('knowledge dashboard mock', () => {
     expect(noRun.chatbot.deflection.value).toBeNull();
   });
 
-  it('AC-005.10 defaults to 30 days and accepts 366 inclusive days', async () => {
+  it('AC-005.10 defaults to 30 days, accepts 366 inclusive days and rejects invalid dates with 400 MSG39', async () => {
     expect((await getKnowledgeDashboard()).period).toEqual(presetRange('30d'));
     const data = await getKnowledgeDashboard({ from: '2024-01-01', to: '2024-12-31' });
     expect(data.outcomes.perDay).toHaveLength(366);
+
+    for (const period of [
+      { from: '2026-01-01' },
+      { to: '2026-01-01' },
+      { from: '', to: '' },
+      { from: '2026-02-30', to: '2026-03-01' },
+      { from: '2026-02-02', to: '2026-02-01' },
+      { from: '2099-01-01', to: '2099-01-02' },
+      { from: '2024-01-01', to: '2025-01-01' },
+    ]) {
+      await expect(getKnowledgeDashboard(period), JSON.stringify(period)).rejects.toMatchObject({
+        status: 400,
+        code: 'MSG39',
+      });
+    }
   });
 
-  it.each([
-    { from: '2026-01-01' },
-    { to: '2026-01-01' },
-    { from: '', to: '' },
-    { from: '2026-02-30', to: '2026-03-01' },
-    { from: '2026-02-02', to: '2026-02-01' },
-    { from: '2099-01-01', to: '2099-01-02' },
-    { from: '2024-01-01', to: '2025-01-01' },
-  ])('AC-005.10 rejects invalid dates with 400 MSG39: %j', async (period) => {
-    await expect(getKnowledgeDashboard(period)).rejects.toMatchObject({
-      status: 400,
-      code: 'MSG39',
-    });
-  });
+  it('AC-005.7 rejects a bad or unknown id, a wrong scope and a user without access as the backend does', async () => {
+    for (const filters of [
+      { departmentId: 'bad' },
+      { departmentId: '' },
+      { projectId: '00000000000040008000000000000101' },
+      { projectId: ' 00000000-0000-4000-8000-000000000101' },
+      // ITSUP is not a Project of HR.
+      {
+        departmentId: '00000000-0000-4000-8000-0000000000d2',
+        projectId: '00000000-0000-4000-8000-000000000101',
+      },
+    ]) {
+      await expect(getKnowledgeDashboard(filters), JSON.stringify(filters)).rejects.toMatchObject({
+        status: 400,
+        code: 'MSG06',
+      });
+    }
 
-  it.each([
-    { departmentId: 'bad' },
-    { departmentId: '' },
-    { projectId: '00000000000040008000000000000101' },
-    { projectId: ' 00000000-0000-4000-8000-000000000101' },
-  ])('AC-005.7 rejects a malformed id with 400 MSG06 as the backend does: %j', async (filters) => {
-    await expect(getKnowledgeDashboard(filters)).rejects.toMatchObject({
-      status: 400,
-      code: 'MSG06',
-    });
-  });
-
-  it('AC-005.7 answers 404 MSG04 for an unknown id to an Admin and 403 MSG08 to a Project Manager', async () => {
     const unknown = '00000000-0000-4000-8000-000000000999';
     for (const filters of [{ departmentId: unknown }, { projectId: unknown }]) {
       setDevUser('admin');
@@ -115,17 +120,21 @@ describe('knowledge dashboard mock', () => {
         code: 'MSG08',
       });
     }
+
+    setDevUser('tr');
+    await expect(getKnowledgeDashboard()).rejects.toMatchObject({ status: 403, code: 'MSG08' });
+    setDevUser(null);
+    await expect(getKnowledgeDashboard()).rejects.toMatchObject({ status: 401, code: 'MSG07' });
   });
 
-  it('AC-005.4 offers the Project Manager Department and its Projects', async () => {
+  it('AC-005.4 AC-005.10 offers a Project Manager their Department, and filters figures while keeping all allowed options', async () => {
     setDevUser('pm-km');
-    const data = await getKnowledgeDashboard();
-    expect(data.options.departments.map((item) => item.name)).toEqual(['HR']);
-    expect(data.options.projects.map((item) => item.name)).toEqual(['HRHELP']);
-    expect(data.outcomes.perProject.map((item) => item.name)).toEqual(['HRHELP']);
-  });
+    const own = await getKnowledgeDashboard();
+    expect(own.options.departments.map((item) => item.name)).toEqual(['HR']);
+    expect(own.options.projects.map((item) => item.name)).toEqual(['HRHELP']);
+    expect(own.outcomes.perProject.map((item) => item.name)).toEqual(['HRHELP']);
 
-  it('AC-005.10 filters figures by Department and Project while keeping all allowed options', async () => {
+    setDevUser('admin');
     const all = await getKnowledgeDashboard();
     const project = all.options.projects[0];
     if (!project) throw new Error('Expected a Project option');

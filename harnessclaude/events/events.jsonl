@@ -3867,6 +3867,7 @@
 {"ts":"2026-12-23T14:43:24.504Z","type":"feature-status","module":"platform-console","feature":"signup-review-fixes","from":"pending","to":"in-progress"}
 {"ts":"2026-12-23T14:55:05.156Z","type":"feature-status","module":"platform-console","feature":"signup-review-fixes","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-23T14:55:05.757Z","type":"feature-status","module":"platform-console","feature":"signup-review-fixes","from":"evaluating","to":"passing"}
+{"ts":"2026-12-23T15:25:35.638Z","type":"spec-approved","module":"jira-app","specHash":"688f596c2cfef7a9dbd87ace73645050f3122ecec7125834c173f4e3c6e6b73e"}
 {"ts":"2026-12-23T15:32:55.970Z","type":"spec-approved","module":"identity","specHash":"d88e5bb8d01141b596023fdea268a4c92118592f19f3100ab2861f3061934ee8"}
 {"ts":"2026-12-23T15:32:56.030Z","type":"feature-status","module":"identity","feature":"account-tracker-id-lookup","from":null,"to":"pending"}
 {"ts":"2026-12-23T15:32:56.099Z","type":"feature-status","module":"identity","feature":"account-tracker-id-lookup","from":"pending","to":"in-progress"}
@@ -3908,7 +3909,11 @@
 {"ts":"2026-12-23T23:53:29.113Z","type":"spec-approved","module":"fe-foundation","specHash":"2e395c9251ff3c03da3487c6451b1ad1e35e135b3d4a7c6d5708b8f7bba0ba1f"}
 {"ts":"2026-12-24T00:00:33.858Z","type":"spec-approved","module":"fe-foundation","specHash":"9a88d4ae5e26898e6d710eecc00903619a27c36c92ca5a987f265d230b95e964"}
 {"ts":"2026-12-23T23:28:10.416Z","type":"spec-approved","module":"identity","specHash":"3047fe6fc7b0bebf073e55855f87022e6dd20976e1cdfb9f8cc7fa45f1776054"}
+{"ts":"2026-12-23T23:32:03.587Z","type":"quick-opened","what":"reload the notification bell list each time it opens (BUG-577)","files":["frontend/src/features/notifications/components/NotificationBell.tsx","frontend/src/features/notifications/components/NotificationBell.test.tsx","docs/bug-log.md"]}
+{"ts":"2026-12-23T23:35:02.182Z","type":"quick-closed","what":"reload the notification bell list each time it opens (BUG-577)","files":["frontend/src/features/notifications/components/NotificationBell.tsx","frontend/src/features/notifications/components/NotificationBell.test.tsx","docs/bug-log.md"]}
 {"ts":"2026-12-23T23:38:24.280Z","type":"spec-approved","module":"identity","specHash":"3047fe6fc7b0bebf073e55855f87022e6dd20976e1cdfb9f8cc7fa45f1776054"}
+{"ts":"2026-12-23T23:44:43.331Z","type":"quick-opened","what":"polish the BUG-577 test and its bug log row (KAN-609)","files":["frontend/src/features/notifications/components/NotificationBell.test.tsx","docs/bug-log.md"]}
+{"ts":"2026-12-23T23:45:17.670Z","type":"quick-closed","what":"polish the BUG-577 test and its bug log row (KAN-609)","files":["frontend/src/features/notifications/components/NotificationBell.test.tsx","docs/bug-log.md"]}
 {"ts":"2026-12-23T23:56:15.845Z","type":"spec-approved","module":"identity","specHash":"3047fe6fc7b0bebf073e55855f87022e6dd20976e1cdfb9f8cc7fa45f1776054"}
 {"ts":"2026-12-24T00:02:41.455Z","type":"spec-approved","module":"identity","specHash":"3047fe6fc7b0bebf073e55855f87022e6dd20976e1cdfb9f8cc7fa45f1776054"}
 {"ts":"2026-12-24T00:10:14.649Z","type":"spec-approved","module":"identity","specHash":"3047fe6fc7b0bebf073e55855f87022e6dd20976e1cdfb9f8cc7fa45f1776054"}
@@ -3954,3 +3959,5 @@
 {"ts":"2026-12-24T05:34:43.336Z","type":"spec-approved","module":"platform-console","specHash":"1c39f8198441a7d26f402e06d9b9b04f38252bda256ff368f9b4b3dc2bb750f8"}
 {"ts":"2026-12-24T05:42:13.523Z","type":"spec-approved","module":"fe-foundation","specHash":"9c2b264988908d234c501de888e3861efc8637aee418faf974a00d20b005667f"}
 {"ts":"2026-12-24T05:42:13.707Z","type":"spec-approved","module":"platform-console","specHash":"1c39f8198441a7d26f402e06d9b9b04f38252bda256ff368f9b4b3dc2bb750f8"}
+{"ts":"2026-12-24T05:45:19.223Z","type":"quick-opened","what":"a closed live stream logs no error (BUG-583, KAN-610)","files":["backend/src/main/java/vn/tsolve/notification/service/impl/NotificationStreamServiceImpl.java","backend/src/test/java/vn/tsolve/notification/service/impl/NotificationStreamServiceImplTest.java","docs/bug-log.md"]}
+{"ts":"2026-12-24T05:45:53.538Z","type":"quick-closed","what":"a closed live stream logs no error (BUG-583, KAN-610)","files":["backend/src/main/java/vn/tsolve/notification/service/impl/NotificationStreamServiceImpl.java","backend/src/test/java/vn/tsolve/notification/service/impl/NotificationStreamServiceImplTest.java","docs/bug-log.md"]}
