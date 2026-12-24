@@ -61,5 +61,5 @@ test('AC-015.14 the Chatbot answers from the published Solution', async ({ page 
   await page.getByRole('textbox', { name: 'Question', exact: true }).fill(`${title}. What do I do?`);
   await page.keyboard.press('Enter');
   // The cited Solution stands open under the answer; its text names this run, so no older one can pass.
-  await expect(page.getByText(newSteps)).toBeVisible({ timeout: 90_000 });
+  await expect(page.getByText(newSteps).first()).toBeVisible({ timeout: 90_000 });
 });
