@@ -10,7 +10,7 @@ export TSOLVE_ENV_FILE="$work/settings" TSOLVE_COMPOSE_FILE="$work/compose.yml"
 export LOG="$work/docker.log" A=11111111-1111-1111-1111-111111111111 B=22222222-2222-2222-2222-222222222222
 unset BACKUP_DIR BACKUP_TEXTFILE_DIR RESTIC_PASSWORD BACKUP_R2_ENDPOINT BACKUP_R2_BUCKET \
   BACKUP_R2_ACCESS_KEY BACKUP_R2_SECRET_KEY REGISTRY_DB_NAME REGISTRY_DB_USER JOBS_DB_NAME \
-  FILE_STORAGE_ACCESS_KEY FILE_STORAGE_SECRET_KEY FILE_STORAGE_BUCKET FILE_STORAGE_ENDPOINT
+  FILE_STORAGE_ACCESS_KEY FILE_STORAGE_SECRET_KEY FILE_STORAGE_BUCKET FILE_STORAGE_ENDPOINT KEYCLOAK_DB_NAME
 dir="$work/backups"
 metrics="$work/metrics/tsolve_backup.prom"
 night="$dir/$(date -u +%F)"
@@ -87,7 +87,7 @@ case "$*" in
           [[ ! -e "$src/alpha.dump" && -s "$src/beta.dump" && -s "$src/objects/$A/object" ]] || exit 1
         fi
         echo 'uploaded' >>"$LOG" ;;
-      *" forget --tag complete --keep-daily 7 --prune" | *" forget --tag partial --keep-daily 7 --prune") ;;
+      *" forget --tag complete --keep-daily 7 --keep-weekly 4 --prune" | *" forget --tag partial --keep-daily 7 --keep-weekly 4 --prune") ;;
       *) exit 2 ;;
     esac ;;
   *) exit 2 ;;
@@ -120,16 +120,16 @@ old="$(date -u -d '7 days ago' +%F)"
 keep="$(date -u -d '6 days ago' +%F)"
 mkdir -p "$dir/$old" "$dir/$keep" "$dir/other"
 run success 1
-for db in registry_db jobs_db alpha beta; do dumped "$db"; done
+for db in registry_db jobs_db keycloak alpha beta; do dumped "$db"; done
 copied "$A"
 copied "$B"
 sent
 grep -q ' init$' "$LOG"
 grep -q ' backup --tag complete /backup$' "$LOG" || bad "AC-014.1 complete night not tagged"
-grep -q ' forget --tag complete --keep-daily 7 --prune$' "$LOG" || bad "AC-014.1 complete night not pruned"
+grep -q ' forget --tag complete --keep-daily 7 --keep-weekly 4 --prune$' "$LOG" || bad "AC-014.1 complete night not pruned"
 if grep -q ' forget --tag partial ' "$LOG"; then bad "AC-014.1 complete night pruned partial snapshots"; fi
 [[ ! -e "$dir/$old" && -d "$dir/$keep" && -d "$dir/other" ]]
-echo "ok   AC-014.1 dumps, prefixes, R2 initialization, upload and seven-day retention"
+echo "ok   AC-014.1 dumps with Keycloak's, prefixes, R2 initialization, upload, seven days and four weeks"
 echo "ok   AC-014.2 successful run publishes 1 and timestamp"
 if grep -riEq 'sentinel-|redis' "$dir" "$script"; then bad "key or excluded service"; fi
 echo "ok   AC-014.3 no catalog key, Redis or secrets in argv and output"
@@ -144,7 +144,7 @@ mv "$night" "$work/previous"
 mkdir "$dir/$old"
 run alpha 0 "backup: FAILED alpha"
 grep -q ' backup --tag partial /backup$' "$LOG" || bad "AC-014.2 partial night not tagged"
-grep -q ' forget --tag partial --keep-daily 7 --prune$' "$LOG" || bad "AC-014.2 partial night not pruned"
+grep -q ' forget --tag partial --keep-daily 7 --keep-weekly 4 --prune$' "$LOG" || bad "AC-014.2 partial night not pruned"
 if grep -q ' forget --tag complete ' "$LOG"; then bad "AC-014.1 partial first run pruned complete snapshots"; fi
 [[ -d "$dir/$old" ]] || bad "AC-014.1 partial night deleted a local folder"
 [[ ! -e "$night/alpha.dump" ]]
@@ -173,6 +173,15 @@ dumped jobs_db
 [[ ! -e "$night/alpha.dump" ]]
 sent
 echo "ok   AC-014.2 Registry failure still sends system databases"
+
+echo 'KEYCLOAK_DB_NAME=sign_in' >>"$TSOLVE_ENV_FILE"
+mv "$night" "$work/failed-query"
+run sign_in 0 "backup: FAILED sign_in"
+[[ ! -e "$night/sign_in.dump" ]]
+dumped alpha
+sent
+sed -i '/^KEYCLOAK_DB_NAME=/d' "$TSOLVE_ENV_FILE"
+echo "ok   AC-014.2 the Keycloak database has the name of the env file, and its failure is named"
 
 run upload 0 "backup: FAILED restic backup"
 if grep -q ' forget ' "$LOG"; then bad "AC-014.1 pruned after a failed upload"; fi
