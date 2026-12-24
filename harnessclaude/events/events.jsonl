@@ -4199,3 +4199,6 @@
 {"ts":"2026-12-24T15:55:41.796Z","type":"spec-approved","module":"platform","specHash":"ca59064324c0581ea34806e0abbab70cd03c661b044683487b041acfe9f2d777"}
 {"ts":"2026-12-24T16:48:20.228Z","type":"spec-approved","module":"platform","specHash":"bb40a72754d410d9177f972400e134831b57f4267ed41fd5821fc8b89cc68a8b"}
 {"ts":"2026-12-24T17:21:39.065Z","type":"spec-approved","module":"chatbot","specHash":"196b107e7df349544bb12c3271d9fbfbf260971d640c39607bd6a46b1c358888"}
+{"ts":"2026-12-24T17:23:16.894Z","type":"spec-approved","module":"platform","specHash":"a2e8a0915e0f324ce27c4a23886f8815fb869b5c708ec34b997287e2eb4c8d4b"}
+{"ts":"2026-12-24T17:23:25.051Z","type":"feature-status","module":"platform","feature":"staging-cd","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-24T17:23:25.463Z","type":"feature-status","module":"platform","feature":"staging-cd","from":"evaluating","to":"passing"}
