@@ -44,6 +44,7 @@ import vn.tsolve.project.service.ProjectService;
 import vn.tsolve.ticket.dto.SolutionSections;
 import vn.tsolve.ticket.service.SolutionDraftService;
 import vn.tsolve.ticket.service.SolutionFormTicketService;
+import vn.tsolve.tracker.service.IssueOutcomes;
 import vn.tsolve.tracker.service.IssueStatusChanges;
 import vn.tsolve.tracker.service.JiraServiceAccount;
 import vn.tsolve.tracker.service.TrackerIssueService;
@@ -89,7 +90,8 @@ class IssueUpdatedServiceImplEventTest {
             mock(JiraStatusClient.class),
             mock(TrackerIssueService.class),
             formAi,
-            mock(IssueStatusChanges.class));
+            mock(IssueStatusChanges.class),
+            mock(IssueOutcomes.class));
 
     static Stream<Arguments> unreadableEvents() {
         return Stream.of(
