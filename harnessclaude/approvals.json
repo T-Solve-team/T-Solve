@@ -1,7 +1,7 @@
 {
   "fe-foundation": {
     "specHash": "035249fd83138d35f1cce06de410712ee499b34adffaf4323966d0b731dda209",
-    "approvedAt": "2026-12-24T11:42:04.766Z",
+    "approvedAt": "2026-12-24T11:42:07.512Z",
     "by": "user",
     "acs": {
       "AC-001.1": "THE web app SHALL know exactly five roles — , , ,",
@@ -81,7 +81,7 @@
   },
   "import-ticket-list": {
     "specHash": "bd4b0c759da4e3fb867183513128763e0a2dae1f5d447e69484aa3b2f1a2bfc4",
-    "approvedAt": "2026-12-24T11:21:58.509Z",
+    "approvedAt": "2026-12-24T11:42:07.087Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a Project Manager uploads a file with the  extension that is valid UTF-8, at most 10 MB, has every required column and at least one data row, for a Project they manage, THE system SHALL create an Import Preview and return its counts and the first page of its rows.",
@@ -275,7 +275,7 @@
   },
   "chatbot": {
     "specHash": "ff9d7250f702e8f0bea600b505b7bf1873a662721dd408b6d44746c908749222",
-    "approvedAt": "2026-12-24T11:21:59.328Z",
+    "approvedAt": "2026-12-24T11:42:07.979Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a signed-in user opens , THE web app SHALL show 12.1 Knowledge Chatbot with the",
@@ -934,7 +934,7 @@
   },
   "search": {
     "specHash": "bd94b39c7f27c2eeea7130fb88405e970feda987c51ef022d96a9efdadc0c72e",
-    "approvedAt": "2026-12-24T11:21:59.066Z",
+    "approvedAt": "2026-12-24T11:42:07.678Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a Ticket Resolver or Project Manager opens  with no query, THE web app SHALL show",
@@ -1317,7 +1317,7 @@
   },
   "ticket-review": {
     "specHash": "138b24c90fbbe733904a1b8bb5274057ac492bd71496a11d5b657e55389f0bdd",
-    "approvedAt": "2026-12-24T11:21:59.201Z",
+    "approvedAt": "2026-12-24T11:42:07.818Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN the Review Queue loads, THE frontend and mock API SHALL return only Pending review Solution Form tickets in the current Workspace's Projects managed by the signed-in Project Manager, ordered by earliest review due date by default.",
@@ -1663,7 +1663,7 @@
   },
   "ticket-repository": {
     "specHash": "80ee699d4801311dfb17d3d64f023f64ea05b4333ef631f5fe2167b7d9c1eaef",
-    "approvedAt": "2026-12-24T11:21:58.663Z",
+    "approvedAt": "2026-12-24T11:42:07.231Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a Project Manager pulls issues for an Active Project they manage with a valid date range, THE system SHALL read from Jira the issues of the Project's Jira project whose resolution date falls within the range (both dates included, Vietnam time), skip every issue whose Jira key is already a Ticket ID, keep at most 100 issues ordered by resolution date oldest first, and create an Import Preview of source Jira with one row per kept issue, numbered from 1 in that order, each with the result Needs Solution.",
@@ -2394,7 +2394,7 @@
   },
   "knowledge-gap": {
     "specHash": "17b4543d97d247a84073d58f5734ece90ad79e29865bdf6de9e947185ab28136",
-    "approvedAt": "2026-12-24T11:21:58.794Z",
+    "approvedAt": "2026-12-24T11:42:07.374Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a  is published and its transaction commits, THE backend SHALL store",

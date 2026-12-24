@@ -717,7 +717,7 @@ describe('SolutionsPage (search mode)', () => {
       ),
     );
     const table = renderApp('/solutions?status=EXPIRED&sort=title%2Casc');
-    await screen.findByText(msg('MSG04'), {}, { timeout: 5000 });
+    await findLoadedEmptyTable(); // antd lets no click through a table that still loads
     await user.click(screen.getByRole('button', { name: 'Clear filters' }));
     await waitFor(() => expect(table.router.state.location.search).toBe('?sort=title%2Casc'));
     expect(await screen.findByText('Total 30 items')).toBeInTheDocument();
