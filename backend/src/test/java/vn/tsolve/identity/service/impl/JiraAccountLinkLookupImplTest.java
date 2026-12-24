@@ -70,6 +70,15 @@ class JiraAccountLinkLookupImplTest {
     }
 
     @Test
+    void answersTheTrackerAccountOfAnAccountWhateverItsStatus_AC_001_83() {
+        when(links.trackerAccountId(ACCOUNT)).thenReturn(Optional.of("jira-1"));
+
+        assertThat(lookup.trackerAccountId(ACCOUNT)).contains("jira-1");
+        assertThat(lookup.trackerAccountId(null)).isEmpty();
+        verifyNoInteractions(accounts);
+    }
+
+    @Test
     void readsNothingForNoTrackerAccount_AC_001_78() {
         assertThat(lookup.linkedAccountIds(Set.of())).isEmpty();
         assertThat(lookup.linkedAccountIds(null)).isEmpty();

@@ -1,9 +1,14 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { server } from '@/mocks/server';
-import { NotificationType, type Notification } from '@/shared/api';
+import {
+  getGetUnreadNotificationCountQueryKey,
+  NotificationType,
+  type Notification,
+} from '@/shared/api';
+import { msg } from '@/shared/messages';
 import { renderApp, renderWithProviders } from '@/test/render';
 import { makeNotification } from '../mocks/data';
 import { setNotifications } from '../mocks/state';
@@ -22,60 +27,41 @@ beforeEach(() => {
   );
 });
 
-/** Answers the unread count with `count` and tells when the app has asked for it. */
-function countIs(count: number) {
-  let asked = false;
-  server.use(
-    http.get('*/api/v1/notifications/unread-count', () => {
-      asked = true;
-      return HttpResponse.json({ count });
-    }),
-  );
-  return () => asked;
-}
-
 const bell = () => screen.findByRole('button', { name: /^Notifications/ });
 
 describe('notification bell', () => {
-  it('AC-002.2 renders hidden zero and capped badges in the shell', async () => {
-    const asked = countIs(0);
-    const { unmount } = renderApp('/profile', { role: 'EMPLOYEE' });
-    const button = await bell();
-    await waitFor(() => expect(asked()).toBe(true));
-    expect(within(button).queryByText(/^\d+\+?$/)).not.toBeInTheDocument();
-    unmount();
-
-    countIs(7);
-    const second = renderApp('/profile', { role: 'EMPLOYEE' });
-    expect(await within(await bell()).findByText('7')).toBeInTheDocument();
-    second.unmount();
-
-    countIs(99);
-    const third = renderApp('/profile', { role: 'EMPLOYEE' });
-    expect(await within(await bell()).findByText('99')).toBeInTheDocument();
-    third.unmount();
-
-    countIs(100);
-    renderApp('/profile', { role: 'EMPLOYEE' });
-    expect(await within(await bell()).findByText('99+')).toBeInTheDocument();
-  });
-
-  it('AC-002.2 keeps no badge when the count request fails at first load', async () => {
-    let failed = false;
+  it('AC-002.2 renders no badge when the count fails at first load or is zero, and capped badges', async () => {
+    let count: number | null = null;
     server.use(
-      http.get('*/api/v1/notifications/unread-count', () => {
-        failed = true;
-        return new HttpResponse(null, { status: 500 });
-      }),
+      http.get('*/api/v1/notifications/unread-count', () =>
+        count === null ? new HttpResponse(null, { status: 500 }) : HttpResponse.json({ count }),
+      ),
     );
-    renderApp('/profile', { role: 'EMPLOYEE' });
+    const { queryClient } = renderApp('/profile', { role: 'EMPLOYEE' });
     const button = await bell();
-    await waitFor(() => expect(failed).toBe(true));
-    expect(within(button).queryByText(/^\d+\+?$/)).not.toBeInTheDocument();
+    const queryKey = getGetUnreadNotificationCountQueryKey();
+    const badge = () => within(button).queryByText(/^\d+\+?$/);
+    async function countIs(next: number) {
+      count = next;
+      await act(() => queryClient.invalidateQueries({ queryKey }));
+    }
+
+    await waitFor(() => expect(queryClient.getQueryState(queryKey)?.status).toBe('error'));
+    expect(badge()).not.toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    await countIs(7);
+    expect(await within(button).findByText('7')).toBeInTheDocument();
+    await countIs(0);
+    await waitFor(() => expect(badge()).not.toBeInTheDocument());
+    await countIs(99);
+    expect(await within(button).findByText('99')).toBeInTheDocument();
+    await countIs(100);
+    expect(await within(button).findByText('99+')).toBeInTheDocument();
+    expect(button).toHaveAccessibleName('Notifications, 99+ unread');
   });
 
-  it('AC-002.4 shows newest five including read rows with See all and the empty state', async () => {
+  it('AC-002.4 shows newest five including read rows with See all, the empty state, and a retry after a failed list', async () => {
     const user = userEvent.setup();
     const now = Date.now();
     setNotifications(
@@ -87,25 +73,52 @@ describe('notification bell', () => {
         }),
       ),
     );
-    const view = renderApp('/profile', { role: 'EMPLOYEE' });
-    await user.click(await bell());
-    const popup = await screen.findByRole('dialog');
+    server.use(
+      http.get('*/api/v1/notifications', () => new HttpResponse(null, { status: 500 }), {
+        once: true,
+      }),
+    );
+    const { router, unmount } = renderApp('/profile', { role: 'EMPLOYEE' });
+    const button = await bell();
+    await user.click(button);
+    const popup = await screen.findByRole('dialog', { name: 'Notifications' });
+    await user.click(await within(popup).findByRole('button', { name: 'Try again' }));
     expect(await within(popup).findByText(/Item 0/)).toBeInTheDocument();
     for (const n of [1, 2, 3, 4])
       expect(within(popup).getByText(new RegExp(`Item ${n}`))).toBeInTheDocument();
     expect(within(popup).queryByText(/Item 5/)).not.toBeInTheDocument();
     expect(within(popup).getAllByRole('img', { name: 'Unread' })).toHaveLength(4);
-    expect(within(popup).getByRole('link', { name: 'See all' })).toHaveAttribute(
-      'href',
-      '/notifications',
-    );
-    view.unmount();
+    const seeAll = within(popup).getByRole('link', { name: 'See all' });
+    expect(seeAll).toHaveAttribute('href', '/notifications');
+
+    await user.click(seeAll);
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    await waitFor(() => expect(router.state.location.pathname).toBe('/notifications'));
+
+    unmount();
 
     setNotifications([]);
     renderApp('/profile', { role: 'EMPLOYEE' });
     await user.click(await bell());
-    const empty = await screen.findByRole('dialog');
-    expect(await within(empty).findByText('No results found.')).toBeInTheDocument();
+    const empty = await screen.findByRole('dialog', { name: 'Notifications' });
+    expect(await within(empty).findByText(msg('MSG04'))).toBeInTheDocument();
+  });
+
+  it('AC-002.4 loads the newest notifications again each time the bell opens (BUG-577)', async () => {
+    const user = userEvent.setup();
+    setNotifications([makeNotification({ targetTitle: 'Old item' })]);
+    renderApp('/profile', { role: 'EMPLOYEE' });
+    await user.click(await bell());
+    expect(await screen.findByText(/Old item/)).toBeInTheDocument();
+    await user.click(await bell());
+    expect(await bell()).toHaveAttribute('aria-expanded', 'false');
+
+    // The stream is silent, so only opening the bell can bring the new one.
+    setNotifications([makeNotification({ targetTitle: 'New item' })]);
+    await user.click(await bell());
+
+    expect(await screen.findByText(/New item/)).toBeInTheDocument();
+    expect(screen.queryByText(/Old item/)).not.toBeInTheDocument();
   });
 });
 
@@ -126,38 +139,37 @@ const SENTENCES: [Notification['type'], string][] = [
 ];
 
 describe('notification item', () => {
-  it.each(SENTENCES)(
-    'AC-003.4 renders the %s sentence with title sender text and age as plain text',
-    (type, sentence) => {
-      const now = Date.parse('2026-12-08T10:00:00Z');
-      renderWithProviders(
-        <NotificationItem
-          now={now}
-          notification={makeNotification({
-            type,
-            targetTitle: '<b>Title</b>',
-            text: '<i>Because</i>',
-            createdAt: new Date(now - 3 * 3_600_000).toISOString(),
-          })}
-        />,
-      );
-      expect(screen.getByText(`${sentence}: <b>Title</b>`)).toBeInTheDocument();
-      expect(screen.getByText('<i>Because</i>')).toBeInTheDocument();
-      expect(screen.getByText('3 hours ago')).toBeInTheDocument();
-      expect(document.querySelector('b, i')).toBeNull();
-    },
-  );
-
-  it('AC-003.4 shows the age in minutes, days and just now', () => {
+  it('AC-003.4 renders the sentence of every type with title, sender text and age as plain text', () => {
     const now = Date.parse('2026-12-08T10:00:00Z');
-    const at = (ms: number) => makeNotification({ createdAt: new Date(now - ms).toISOString() });
+    const at = (ms: number) => new Date(now - ms).toISOString();
     renderWithProviders(
       <>
-        <NotificationItem now={now} notification={at(10_000)} />
-        <NotificationItem now={now} notification={at(61_000)} />
-        <NotificationItem now={now} notification={at(2 * 86_400_000)} />
+        {SENTENCES.map(([type]) => (
+          <NotificationItem
+            key={type}
+            now={now}
+            notification={makeNotification({
+              type,
+              targetTitle: '<b>Title</b>',
+              text: '<i>Because</i>',
+              createdAt: at(3 * 3_600_000),
+            })}
+          />
+        ))}
+        {[10_000, 61_000, 2 * 86_400_000].map((age) => (
+          <NotificationItem
+            key={age}
+            now={now}
+            notification={makeNotification({ createdAt: at(age) })}
+          />
+        ))}
       </>,
     );
+    for (const [, sentence] of SENTENCES)
+      expect(screen.getByText(`${sentence}: <b>Title</b>`)).toBeInTheDocument();
+    expect(screen.getAllByText('<i>Because</i>')).toHaveLength(SENTENCES.length);
+    expect(screen.getAllByText('3 hours ago')).toHaveLength(SENTENCES.length);
+    expect(document.querySelector('b, i')).toBeNull();
     expect(screen.getByText('Just now')).toBeInTheDocument();
     expect(screen.getByText('1 minute ago')).toBeInTheDocument();
     expect(screen.getByText('2 days ago')).toBeInTheDocument();

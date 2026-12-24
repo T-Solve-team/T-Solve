@@ -29,6 +29,7 @@ import vn.tsolve.common.workspace.WorkingHours;
 import vn.tsolve.common.workspace.WorkspaceSuspension;
 import vn.tsolve.identity.signin.SignInTestFixtures;
 import vn.tsolve.integration.IssueAssistNotificationBridge;
+import vn.tsolve.integration.ResolverJiraAccountsAdapter;
 import vn.tsolve.project.service.impl.ProjectAssistPorts;
 import vn.tsolve.project.service.impl.ProjectAssistSettings;
 import vn.tsolve.project.service.impl.ProjectConfidenceThreshold;
@@ -53,7 +54,7 @@ import vn.tsolve.workspace.hours.WorkspaceWorkingHours;
 
 /**
  * Verifies the full application context wires project-integration's Issue Assist ports and the workspace ports
- * while starting without the remaining optional identity-adapter or KAN-543 port beans (edge row 106, AC-022.7).
+ * while starting with the identity adapter of the Resolver's Jira account (edge row 106, AC-022.7).
  */
 @SpringBootTest
 @TestPropertySource(
@@ -112,7 +113,9 @@ class IssueAssistContextIT {
         assertThat(context.getBeansOfType(NeedsUpdateThresholds.class).values())
                 .singleElement()
                 .isInstanceOf(ProjectNeedsUpdateThresholds.class);
-        assertThat(context.getBeansOfType(ResolverJiraAccounts.class)).isEmpty();
+        assertThat(context.getBeansOfType(ResolverJiraAccounts.class).values())
+                .singleElement()
+                .isInstanceOf(ResolverJiraAccountsAdapter.class);
         // tracker KAN-543 now provides the Automatic comment (STORY-016).
         assertThat(context.getBeansOfType(AutomaticCommentPoster.class).values())
                 .singleElement()
@@ -204,6 +207,12 @@ class IssueAssistContextIT {
                                 UUID.randomUUID(),
                                 "IAC-1"))
                         .doesNotThrowAnyException();
+                jdbc.update(
+                        "INSERT INTO jira_account_links (tracker_account_id, account_id, linked_at) VALUES (?, ?, now())",
+                        "jira-" + suffix,
+                        seededResolverId);
+                assertThat(invoke(ports, "jiraAccountId", new Class<?>[] {UUID.class}, seededResolverId))
+                        .isEqualTo(Optional.of("jira-" + suffix));
                 assertThat(invoke(ports, "autoClose", new Class<?>[] {UUID.class}, seededProjectId))
                         .isEqualTo(new AutoClose(false, 8, 16));
                 assertThat(invoke(ports, "defaultResolver", new Class<?>[] {UUID.class}, seededProjectId))
@@ -223,6 +232,7 @@ class IssueAssistContextIT {
                 jdbc.update("DELETE FROM department WHERE department_id = ?", departmentId);
             }
             if (resolverId != null) {
+                jdbc.update("DELETE FROM jira_account_links WHERE account_id = ?", resolverId);
                 jdbc.update("DELETE FROM app_user WHERE id = ?", resolverId);
             }
             if (pmId != null) {
