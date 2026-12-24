@@ -70,13 +70,16 @@ class SuggestionAccuracyServiceImplTest {
 
     @ParameterizedTest
     @CsvSource({"29, false, 0", "30, true, 10"})
-    void AC_010_2_E25_requiresExactlyThirtyEligibleRows(int rows, boolean enoughData, int points) {
+    void AC_010_2_AC_010_4_E25_requiresExactlyThirtyEligibleRowsFromAnsweredConfidenceQuery(
+            int rows, boolean enoughData, int points) {
         givenEligibleRows(Collections.nCopies(rows, answered("0.95", "YES")));
 
         SuggestionAccuracy result = service.getSuggestionAccuracy(MANAGER, PROJECT_ID);
 
+        verify(repository).findByProjectIdAndReporterAnswerIsNotNullAndConfidenceIsNotNull(PROJECT_ID);
         assertThat(result.enoughData()).isEqualTo(enoughData);
-        assertThat(result.points()).hasSize(points);
+        assertThat(result.points()).hasSize(points).allSatisfy(point -> assertThat(point.answered())
+                .isEqualTo(rows));
     }
 
     @Test
@@ -90,17 +93,6 @@ class SuggestionAccuracyServiceImplTest {
                     assertThat(error.getCode()).isEqualTo("MSG08");
                 });
         verifyNoInteractions(repository);
-    }
-
-    @Test
-    void AC_010_4_readsOnlyProjectRowsWithAnAnswerAndRecordedConfidence() {
-        givenEligibleRows(Collections.nCopies(30, answered("0.95", "YES")));
-
-        SuggestionAccuracy result = service.getSuggestionAccuracy(MANAGER, PROJECT_ID);
-
-        verify(repository).findByProjectIdAndReporterAnswerIsNotNullAndConfidenceIsNotNull(PROJECT_ID);
-        assertThat(result.points()).hasSize(10).allSatisfy(point -> assertThat(point.answered())
-                .isEqualTo(30));
     }
 
     @Test

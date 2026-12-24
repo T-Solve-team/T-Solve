@@ -15,6 +15,7 @@ UC-04…07 (KAN-107…110, owner Phạm Tùng Dương) are the frontend/MSW deli
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-23 | STORY-001 | New AC-001.83: `JiraAccountLinkLookup.trackerAccountId(UUID accountId)` answers the ticket tracker account an Account is linked to, for the tracker's port `ResolverJiraAccounts`; Interface Contracts follow | tracker iteration-2 OD4, option (a) (user decision 09/12): without it a hand-over never assigned the default or recommended Resolver in Jira. User, 23/12: spec change approved |
 | 2026-12-23 | STORY-005, STORY-013 | **The `workspace_email` adapter and backfill (KAN-247, Task 14b).** AC-005.16: a claim is never released, so a failed save keeps the email reserved for that Workspace; `release` leaves the port; the interim accept-all note is removed. AC-013.5: the same for the Jira sync. New AC-005.18 to AC-005.20: the backfill at every start of the web process | User (Hiếu), 23/12 |
 | 2026-12-15 | STORY-010 | New AC-010.11: `AccountEmailLookup.emailOf(workspaceId, accountId)` returns an Account's email for platform's invitation job; Interface Contracts follow | KAN-256 Task 8b: the job carries only ids (platform AC-013.17), so the handler needs the email; Hiếu, 15/12 (Q5 = B) |
 | 2026-12-14 | STORY-015 | New AC-015.11: `DepartmentNames.names(Set<UUID>)` answers the names of Departments of any status, Deleted included, for knowledge-gap's `GapDepartmentNames` (OD5-A); Interface Contracts follow | Identity iteration-2 plan (#558) NEEDS CLARIFICATION for Task 64; user decision 14/12 (Phạm Tùng Dương): answer A |
@@ -255,6 +256,7 @@ Planning note, 2026-10-29: the user selected waiting for KAN-109 and KAN-110 to 
   - AC-001.80: THE Keycloak realm `tsolve-ops` SHALL also have the confidential client `grafana`, with the standard flow only, PKCE `S256`, the exact redirect URI `https://grafana.<base>/login/generic_oauth`, the `email` claim and `email_verified` in the token, and the second factor of AC-001.66 for every user (platform WP-11; platform Task 33; AC-001.66 is unchanged).
   - AC-001.81: THE backend SHALL publish the gauge `tsolve_active_users_24h` with the label `workspace` (the site name) for every Workspace of the catalog, equal to the number of that Workspace's Accounts whose last sign-in time is within the last 24 hours, refreshed once at start-up and then every `TENANT_METRICS_INTERVAL_MINUTES` minutes (default 15), and SHALL put no email, Account id or other UUID in any label (platform WP-11; platform AC-016.7).
   - AC-001.82: IF reading one Workspace's count for AC-001.81 fails, THEN THE backend SHALL leave out only that Workspace's gauge and log the site name and the gauge name, with no email or Account id (platform WP-11).
+  - AC-001.83: WHEN another module asks `JiraAccountLinkLookup.trackerAccountId` for an Account, THE backend SHALL answer, in the Workspace bound by `TenantScope`, the ticket tracker account id that Account is linked to, whatever the Account's status, and nothing when the Account id is null, unknown or not linked.
 
 ### STORY-002: Log out
 - As an Employee, I want to log out so that my session ends and the next person at this computer sees nothing of
@@ -671,6 +673,7 @@ These acceptance-criterion ids are retired and never reused. STORY-001: AC-001.2
   called by `platform`'s `WorkspaceProvisioning`.
 - `JiraAccountLinkLookup`: the Account linked to a ticket tracker account in a Workspace, for `jira-app`. The
   table is `jira_account_links` (D1); one link per ticket tracker account per Workspace.
+  `trackerAccountId(UUID accountId)` answers the other direction for the tracker's hand-over (AC-001.83).
 - `AccountDirectory`:
   - for `platform-console`: the number of Active and Deactivated Accounts of a Workspace (UC-54), and whether
     any Admin of a Workspace has signed in (D14, UC-56);
