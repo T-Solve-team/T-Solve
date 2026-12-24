@@ -3,6 +3,7 @@ import { Button, Flex } from 'antd';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import {
+  getGetManualTicketDraftQueryKey,
   getListImportDraftsQueryKey,
   useDeleteImportDraft,
   type ImportDraftSummary,
@@ -41,6 +42,8 @@ export function DraftsList({ onDeleted }: DraftsListProps) {
       onSettled: () => setToDelete(null),
       onSuccess: (_, { previewId }) => {
         onDeleted(previewId);
+        // Back must not show the deleted Draft from the cache.
+        queryClient.removeQueries({ queryKey: getGetManualTicketDraftQueryKey(previewId) });
         return queryClient.invalidateQueries({ queryKey: getListImportDraftsQueryKey() });
       },
     },
