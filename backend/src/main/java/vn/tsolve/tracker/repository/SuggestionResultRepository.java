@@ -98,12 +98,20 @@ public interface SuggestionResultRepository extends JpaRepository<SuggestionResu
     /**
      * Records the Reporter's answer ({@code YES} or {@code NO}, see {@code AnswerKind}) only while none is stored, so
      * a second link or tab never replaces it (AC-017.1, AC-017.2, AC-017.4). Returns 1 when recorded, 0 otherwise.
+     *
+     * <p>The same statement stops a running countdown: the hand-over or the close that follows may have to wait for
+     * Jira, and no reminder or close for no response may come in between (BUG-503).
      */
     @Transactional
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
             update SuggestionResult r
-               set r.reporterAnswer = :answer, r.answeredAt = :answeredAt
+               set r.reporterAnswer = :answer,
+                   r.answeredAt = :answeredAt,
+                   r.countdownState = case
+                       when r.countdownState in ('PENDING', 'REMINDER_DUE', 'CLOSE_DUE') then 'STOPPED'
+                       else r.countdownState end,
+                   r.countdownClaimedUntil = null
              where r.id = :id and r.reporterAnswer is null
             """)
     int recordAnswer(@Param("id") UUID id, @Param("answer") String answer, @Param("answeredAt") Instant answeredAt);
@@ -347,6 +355,7 @@ public interface SuggestionResultRepository extends JpaRepository<SuggestionResu
                set r.countdownClaimedUntil = :claimedUntil
              where r.id = :id
                and r.countdownState = :expectedState
+               and r.reporterAnswer is null
                and r.outcome = vn.tsolve.tracker.dto.IssueOutcome.WAITING_FOR_REPORTER
                and r.countdownDueAt <= :now
                and (r.countdownClaimedUntil is null or r.countdownClaimedUntil < :now)
@@ -458,6 +467,7 @@ public interface SuggestionResultRepository extends JpaRepository<SuggestionResu
                    r.countdownClaimedUntil = null
              where r.id = :id
                and r.outcome = vn.tsolve.tracker.dto.IssueOutcome.WAITING_FOR_REPORTER
+               and r.reporterAnswer is null
             """)
     int markClosedNoResponse(@Param("id") UUID id, @Param("closedAt") Instant closedAt);
 }

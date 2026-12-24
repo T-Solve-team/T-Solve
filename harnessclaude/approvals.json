@@ -1,7 +1,7 @@
 {
   "fe-foundation": {
     "specHash": "5b64e295c3b418bc32740c7728bf13c045be933b55aeffc95088a4ac8e11b9d7",
-    "approvedAt": "2026-12-24T14:29:42.954Z",
+    "approvedAt": "2026-12-24T14:39:46.043Z",
     "by": "user",
     "acs": {
       "AC-001.1": "THE web app SHALL know exactly five roles — , , ,",
@@ -277,7 +277,7 @@
   },
   "chatbot": {
     "specHash": "ff9d7250f702e8f0bea600b505b7bf1873a662721dd408b6d44746c908749222",
-    "approvedAt": "2026-12-24T14:29:42.686Z",
+    "approvedAt": "2026-12-24T14:39:45.624Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a signed-in user opens , THE web app SHALL show 12.1 Knowledge Chatbot with the",
@@ -706,8 +706,8 @@
     }
   },
   "platform": {
-    "specHash": "e125d2a37e38d0121f69b0b9a7da2bfed3f889637d3362b1a04292010ae006eb",
-    "approvedAt": "2026-12-23T16:39:28.337Z",
+    "specHash": "3be3ef8d0a41e76f3799b8da3c20a5e1ff9f6aeccab8ab374f43294acd497268",
+    "approvedAt": "2026-12-24T14:32:11.217Z",
     "by": "user",
     "acs": {
       "AC-001.15": "THE catalog database (the Platform / Tenant Registry of the HLA, named ) SHALL hold the table  with  (UUID, primary key),  (not null, unique),  ( or , not null),  (not null, unique),  (not null),  (not null, encrypted as AC-001.24 says),  (the tenant changelog version last applied to that database, not null),  (nullable),  (nullable, unique),  and  (, not null) (GBR-24, GBR-37).",
@@ -885,7 +885,7 @@
       "AC-013.29": "THE port  SHALL also declare , implemented by , which reports whether that Account has completed at least one sign-in; THE service SHALL call it inside , and the Workspace's Suspended status SHALL not change the answer (user decision 2A, 06/12).",
       "AC-013.30": "WHEN a command of  (, , , ) ends, THE  profile SHALL record one entry through the port , which  implements, with the actor  followed by the operating-system user, the command, the site name, the result (done; refused, with the rule; or failed, with the step) and the time, and with no email address in clear; the Console records its own actions itself, so  records none (brief 93; user decision 7A, 06/12). A run that does not reach the Workspace command because its input is incomplete (a usage error: unknown command, missing or repeated option; or a  with no site name) records no entry.",
       "AC-013.31": "IF recording the entry of AC-013.30 fails, THEN THE script SHALL keep the result of the command, exit with a non-zero status and say that the action is not in the Operator Audit; IF the backend starts in the  profile and no bean implements , THEN it SHALL refuse to start and name the port.",
-      "AC-014.1": "WHEN the nightly backup runs on an environment, THE backup SHALL write one compressed dump of the catalog database, one of the Jobs database and one of each Workspace database as its own file (the list comes from the catalog), and a copy of each Workspace's object-key prefix in Garage, keep seven days of them, and send them with  (encrypted and deduplicated) to a Cloudflare R2 bucket, so that no file leaves the server unencrypted (KAN-17; H-Q3, H-Q4; ADR-015).",
+      "AC-014.1": "WHEN the nightly backup runs on an environment, THE backup SHALL write one compressed dump of the catalog database, one of the Jobs database, one of the Keycloak database and one of each Workspace database as its own file (the list comes from the catalog), and a copy of each Workspace's object-key prefix in Garage, keep seven days and one a week for four weeks of them, and send them with  (encrypted and deduplicated) to a Cloudflare R2 bucket, so that no file leaves the server unencrypted (KAN-17; H-Q3, H-Q4; ADR-015).",
       "AC-014.2": "IF a dump or a copy fails, THEN THE backup SHALL exit non-zero, name the database or prefix that failed and raise an alert (KAN-17, KAN-20).",
       "AC-014.3": "THE backup SHALL store  separately from the dumps, never in the same place, and SHALL not back up Redis, whose content is sessions only.",
       "AC-014.4": "WHEN the restore procedure  is followed for the last night's dump of one production Workspace, THE restore SHALL bring that Workspace database and its object prefix up on staging with new database names, users and passwords, with its catalog rows rewritten for staging, without touching any other Workspace, and the web app SHALL work on it. THE time taken SHALL be recorded in the document (KAN-18).",
@@ -925,6 +925,7 @@
       "AC-016.13": "IF an Active Workspace has more than  jobs waiting (default 100) for at least  (default 15), THEN THE monitoring SHALL raise the alert \"Workspace jobs piling up\" on the same channel, naming the site name and the number (brief 91; user decision 5A, 06/12).",
       "AC-016.14": "WHILE a Workspace is Suspended, THE monitoring SHALL raise no alert of AC-016.12 or AC-016.13 for it, and an alert of those criteria SHALL resolve by itself once its condition no longer holds.",
       "AC-016.15": "IF the backend web process, the worker, PostgreSQL or Keycloak cannot be reached by the monitoring's health check for 2 minutes, THEN THE monitoring SHALL raise an alert naming the service on the channel of KAN-20, in addition to the alerts of AC-014.7 and AC-014.8 (brief 91).",
+      "AC-016.16": "IF at least 3 AI calls failed in the last 10 minutes and more than half of all AI calls did, THEN THE monitoring SHALL raise the alert \"AI not answering\" on the channel of KAN-20, and the alert SHALL resolve by itself once that no longer holds.",
       "AC-017.1": "WHEN  runs for a Suspended Workspace, THE script SHALL, through the backend's  profile, replace that Workspace's database and object-key prefix with those of the snapshot, apply the tenant changelog to it as the owner user, check that  holds that Workspace's id, and leave the Workspace Suspended, without touching any other Workspace or the catalog row's connection data (user decision 6A, 06/12).",
       "AC-017.2": "IF  is missing or blank, THEN THE script SHALL refuse, name the rule, change nothing and exit with a non-zero status.",
       "AC-017.3": "IF the Workspace is Active, unknown, or the snapshot holds no dump of it, THEN THE script SHALL refuse, change nothing and exit with a non-zero status; the Operator suspends the Workspace first (in the Console or with ).",
@@ -937,7 +938,7 @@
   },
   "search": {
     "specHash": "bd94b39c7f27c2eeea7130fb88405e970feda987c51ef022d96a9efdadc0c72e",
-    "approvedAt": "2026-12-24T14:29:42.308Z",
+    "approvedAt": "2026-12-24T14:39:44.796Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a Ticket Resolver or Project Manager opens  with no query, THE web app SHALL show",
@@ -1320,7 +1321,7 @@
   },
   "ticket-review": {
     "specHash": "138b24c90fbbe733904a1b8bb5274057ac492bd71496a11d5b657e55389f0bdd",
-    "approvedAt": "2026-12-24T14:29:42.432Z",
+    "approvedAt": "2026-12-24T14:39:45.108Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN the Review Queue loads, THE frontend and mock API SHALL return only Pending review Solution Form tickets in the current Workspace's Projects managed by the signed-in Project Manager, ordered by earliest review due date by default.",
@@ -1666,7 +1667,7 @@
   },
   "ticket-repository": {
     "specHash": "86c7e3d216b9ab3a9b098faca7af671d6aa99b19c9618c502c3596bb913a8f35",
-    "approvedAt": "2026-12-24T14:29:42.830Z",
+    "approvedAt": "2026-12-24T14:39:45.844Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a Project Manager pulls issues for an Active Project they manage with a valid date range, THE system SHALL read from Jira the issues of the Project's Jira project whose resolution date falls within the range (both dates included, Vietnam time), skip every issue whose Jira key is already a Ticket ID, keep at most 100 issues ordered by resolution date oldest first, and create an Import Preview of source Jira with one row per kept issue, numbered from 1 in that order, each with the result Needs Solution.",
@@ -2395,7 +2396,7 @@
   },
   "knowledge-gap": {
     "specHash": "73b08e4c36f9de413e203e763e01ba60d0d0fa9093b00fa46da39aef7767133c",
-    "approvedAt": "2026-12-24T14:29:42.559Z",
+    "approvedAt": "2026-12-24T14:39:45.354Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a  is published and its transaction commits, THE backend SHALL store",
