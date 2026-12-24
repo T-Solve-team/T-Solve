@@ -161,7 +161,7 @@ export function WikiHomePage() {
           ) : (
             home.rows && (
               <Typography.Text type="secondary" className={styles.nowrap}>
-                {home.rows.length} documents
+                {home.rows.length} {home.rows.length === 1 ? 'document' : 'documents'}
               </Typography.Text>
             )
           )}

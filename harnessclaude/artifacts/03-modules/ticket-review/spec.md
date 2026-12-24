@@ -10,6 +10,7 @@ owner: BA
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-24 | STORY-001, 007, 008, 009, 018, 019 | New AC-001.7 (the columns of the queue; Source and Entered queue go) and AC-001.8 (decision buttons appear with a selection, also on Expired and Needs update). AC-008.1: Review History links the Title and drops the Ticket ID. AC-009.12: the queue no longer shows the entry time. AC-018.8: assignee and open version share the column "New version". New AC-019.4: counts on the tabs | UI review of 24/12: the tables were wider than a 1366 px screen, disabled buttons gave no hint, and a Project Manager had to open each tab to see its work. User decision 24/12 |
 | 2026-12-24 | STORY-006 | New AC-006.7 (place in the queue, next ticket after a decision) and AC-006.8 (the Solution comes first) | Independent UI/UX review: the Solution started below the fold, and after each decision the Project Manager had to go back to the queue. User decision 24/12 |
 | 2026-12-24 | STORY-001, 002, 007, 016 | AC-001.3 and AC-007.3: the header box selects the page shown; all pages are a separate step "Select all N". New AC-002.6: the decision dialogs say how many selected tickets are on other pages. AC-016.5: the Approve dialog explains the Department scope | Independent system review: one tick selected 58 tickets on 3 pages, and Approve or the final Reject then covered tickets nobody had seen. User decision 24/12 |
 | 2026-12-18 | STORY-010 | AC-010.1 reworded: a Ticket of source Update gets no `jiraIssueKey`, so its Reject and Request Changes emails carry only "Open in T-Solve" (notification AC-005.10) | `02-discovery/spec-open-points-2026-12-16.vi.md` A3: the new version is fixed on the web (ticket-repository AC-013.18, D56); "Update in Jira" led to an issue whose panel cannot open it. User decision 18/12 |
@@ -85,6 +86,8 @@ Jira KAN-24 and its KAN-137 comment inspected on 2026-11-01; frontend AGENTS/gui
   - AC-001.4: IF the queue is empty or its request fails, THEN THE frontend SHALL show MSG13 or the catalog error with retry respectively; WHILE the initial request is pending, THE frontend SHALL show its loading state.
   - AC-001.5: IF a user is signed out or lacks Project Manager, THEN THE existing route guard SHALL deny queue access and THE mock API SHALL reject direct queue or decision calls without returning or changing another user's queue.
   - AC-001.6: WHEN cached eligibility is refreshing or a selected ticket is decided elsewhere, THE frontend SHALL reconcile selection only against fresh successful eligibility results and SHALL retain newly selected eligible ids while that refresh is pending.
+  - AC-001.7: THE Review Queue table SHALL show Ticket ID, Title, Review due, Project and Author, in that order, and fit a 1366 px wide screen without sideways scroll.
+  - AC-001.8: WHILE no ticket is selected, THE Waiting for review, Expired and Needs update tabs SHALL show no decision button; WHEN a ticket is selected, THE frontend SHALL show the buttons of that tab.
 
 ### STORY-002: Approve selected Solutions
 - As a Project Manager, I want to approve one or more pending tickets so their Solutions become Published knowledge.
@@ -149,7 +152,7 @@ Jira KAN-24 and its KAN-137 comment inspected on 2026-11-01; frontend AGENTS/gui
 ### STORY-008: View Review History (KAN-159)
 - As a Project Manager, I want to inspect past decisions on tickets of my managed Projects and open their details.
 - Acceptance:
-  - AC-008.1: WHEN Review History loads for a Project Manager, THE frontend and mock API SHALL list decision records only for the current Workspace's managed Projects, newest first, showing Date, Ticket ID, Title, Project, Decision, Project Manager, Author and Reason / comment, with links to the existing Ticket Detail.
+  - AC-008.1: WHEN Review History loads for a Project Manager, THE frontend and mock API SHALL list decision records only for the current Workspace's managed Projects, newest first, showing Date, Title, Project, Decision, Project Manager, Author and Reason / comment, with the Title as the link to the existing Ticket Detail.
   - AC-008.2: WHEN Department, decision, date range, page or supported sort changes, THE frontend SHALL preserve filters and pagination in the URL and request server-side results, resetting page when a filter changes; THE frontend SHALL retain the existing Department convention without a Project filter.
   - AC-008.3: WHEN both date endpoints are supplied, THE frontend and mock API SHALL filter inclusively by calendar date in Vietnam time; IF only one endpoint is supplied, a date is invalid or the start exceeds the end, THEN THE frontend SHALL show MSG39 without issuing the history query and THE mock API SHALL reject the invalid request without changing stored data.
   - AC-008.4: WHEN the history contains APPROVE, REJECT, REQUEST_CHANGES, UNPUBLISH, REPUBLISH or SEND_BACK, THE frontend SHALL display its decision label and applicable reason/comment as text, preserving distinct records for repeated decisions on the same ticket; THE frontend SHALL offer no edit, delete or decision mutation controls on this screen.
@@ -172,7 +175,7 @@ Jira KAN-24 and its KAN-137 comment inspected on 2026-11-01; frontend AGENTS/gui
   - AC-009.9: THE production backend SHALL use database/02_tenant.sql as the reference for Review table structure and relationships. THE tenant changelog SHALL use UUID keys under the backend conventions for the shared ticket, evidence and review_decision tables. The Solution fields SHALL remain on ticket.
   - AC-009.10: WHEN the production web application loads or submits a Review action, THE frontend SHALL use the published OpenAPI operations and backend data through the existing generated client.
   - AC-009.11: WHEN a Solution Form ticket is first saved as Pending review or transitions back to Pending review, THE tenant database SHALL record that entry time in review_queue_entered_at. WHILE a ticket stays Pending review, THE system SHALL preserve that entry time and SHALL set the review due date by D-R8 (GBR-08, GBR-10).
-  - AC-009.12: WHEN the Review Queue returns a ticket, THE API SHALL expose the recorded entry time as enteredQueueAt. IF an older ticket has no recorded entry time, THEN THE API SHALL return null for enteredQueueAt and THE frontend SHALL show an empty value indicator.
+  - AC-009.12: WHEN the Review Queue returns a ticket, THE API SHALL expose the recorded entry time as enteredQueueAt. IF an older ticket has no recorded entry time, THEN THE API SHALL return null for enteredQueueAt and THE frontend SHALL still list the ticket.
   - AC-009.13: WHEN the verified writer of an issue's Solution Form ticket in Rejected requests `GET /api/v1/jira-app/issues/{issueKey}/review-feedback`, THE API SHALL return the latest Reject decision of that ticket as feedback with code `REJECTED` and params `manager_name` (the reviewer's full name) and `reason` (the stored reason); IF the reviewer's name is missing or blank, THEN THE API SHALL return no feedback, as it does for MSG64. For every member of the issue's Project the API SHALL also return, WHILE the issue's ticket is in Needs update, code `NEEDS_UPDATE` with param `reason` (the text of its latest NEEDS_UPDATE decision); WHILE it is Unpublished with an open new version (ticket-repository D49), code `NEW_VERSION_OPEN` with no params; and WHILE it is Unpublished otherwise, code `UNPUBLISHED` with params `manager_name` (the Unpublish decision's actor) and `reason` (null when none) (jira-app AC-008.12, AC-008.13).
 
 ### STORY-010: Tell the writer about Reject and Request Changes (KAN-155)
@@ -284,7 +287,7 @@ Jira KAN-24 and its KAN-137 comment inspected on 2026-11-01; frontend AGENTS/gui
   - AC-018.5: IF a Ticket of a Still right request is not in Needs update or has an open new version, THEN THE API SHALL refuse the whole request with 409 and change no Ticket.
   - AC-018.6: WHEN Review History returns a NEEDS_UPDATE or STILL_RIGHT decision, THE API SHALL report it with that value and its stored text as reason, and the decision filter SHALL accept both values; a NEEDS_UPDATE decision with no user SHALL have actorName "T-Solve".
   - AC-018.7: IF the caller is unauthenticated, lacks Project Manager, or a Ticket belongs to a Project they do not manage or to another Workspace, THEN THE API SHALL refuse the list, the assignment and Still right with 401, 403 or 404 and expose no Ticket.
-  - AC-018.8: WHEN the Needs update tab loads, THE frontend SHALL show one row per Ticket with the fields of AC-018.1 and a link to its Ticket Detail; IF there is none, THEN it SHALL show MSG04.
+  - AC-018.8: WHEN the Needs update tab loads, THE frontend SHALL show one row per Ticket with the fields of AC-018.1, the assignee and the status of the open new version together under "New version", and a link to its Ticket Detail; IF there is none, THEN it SHALL show MSG04.
   - AC-018.9: WHILE a row is selected, THE frontend SHALL offer Assign update (a picker of the allowed accounts), Still right (a dialog with a required reason) and Withdraw (the existing Unpublish, ticket-repository AC-009.1, with MSG21); WHEN an action succeeds, THE frontend SHALL show its message and refresh the tab.
   - AC-018.10: IF an action is refused, THEN THE frontend SHALL show the message of the error (MSG06 when it names none) and refresh the tab.
 
@@ -295,6 +298,7 @@ Jira KAN-24 and its KAN-137 comment inspected on 2026-11-01; frontend AGENTS/gui
   - AC-019.1: WHEN a Project Manager opens Review, THE frontend SHALL show the tabs Waiting for review, Expired, Needs update and History, the first selected by default, each tab with the content and behaviour of STORY-001 to STORY-013 and STORY-018.
   - AC-019.2: WHEN the user changes tab, THE frontend SHALL keep the tab in the URL, and the old routes of Review Queue, Expired Tickets and Review History SHALL open Review on their tab.
   - AC-019.3: IF the URL names an unknown tab, THEN THE frontend SHALL open Waiting for review.
+  - AC-019.4: THE tabs Waiting for review, Expired and Needs update SHALL show how many tickets wait there over all Departments, and count again after a decision and every 60 seconds; IF a count is zero or cannot be loaded, THEN THE tab SHALL show its name only.
 
 ### STORY-020: Tell people about review events
 

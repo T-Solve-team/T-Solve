@@ -245,7 +245,7 @@ describe('AI fill on the Import Preview', () => {
     await startImportPreviewAiFill(1);
     const { queryClient } = await openPreview();
     await screen.findByText(/^AI drafting/);
-    fireEvent.click(within(rowOf(3)).getByRole('button', { name: 'Preview' }));
+    fireEvent.click(within(rowOf(3)).getByRole('button', { name: /^Preview / }));
     const dialog = await activeDialog('Import Ticket Preview');
     const rootCause = await within(dialog).findByRole('textbox', { name: 'Root cause' });
     fireEvent.change(rootCause, { target: { value: 'Half written' } });

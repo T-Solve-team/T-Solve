@@ -1,0 +1,28 @@
+.plot {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 120px;
+  border-bottom: var(--ant-line-width) solid var(--ant-color-border);
+}
+
+.dense {
+  gap: 0;
+}
+
+.column {
+  display: flex;
+  flex: 1;
+  flex-direction: column-reverse;
+  max-width: var(--ant-margin-lg);
+  height: 100%;
+}
+
+/* The whole height answers the mouse, so a day with few or no outcomes shows its values too. */
+.column:hover {
+  background: var(--ant-color-fill-alter);
+}
+
+.axis {
+  padding-top: var(--ant-padding-xxs);
+}

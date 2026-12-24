@@ -153,7 +153,7 @@ from `app/layout/menu-config.ts`, pre-filled with the menu of each role (UI desi
 |---|---|
 | Employee | Knowledge Chatbot · Wiki |
 | Ticket Resolver | Search · Ticket List |
-| Project Manager | Review Queue · Expired Tickets · Review History · Search · Ticket List · Import Tickets · Import History · Triage History · Knowledge Dashboard · Jira Integration |
+| Project Manager | Review Queue · Expired Tickets · Review History · Search · Ticket List · Import · Triage History · Knowledge Dashboard · Jira Integration |
 | Knowledge Manager | Wiki · Knowledge Chatbot |
 | Admin | User List · Workspace Settings · Jira Integration · Knowledge Dashboard · Audit Log |
 

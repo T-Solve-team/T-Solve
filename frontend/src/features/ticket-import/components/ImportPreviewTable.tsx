@@ -6,6 +6,7 @@ import { cells, DataTable, type DataTableColumn } from '@/shared/ui';
 import { useImportPreviewRows } from '../hooks/useImportPreview';
 import { errorText, SECTIONS } from '../lib/import-row';
 import { AiFillTags } from './AiFillTags';
+import styles from './ImportPreviewTable.module.css';
 
 function columns(
   onPreview: (row: ImportPreviewRowSummary) => void,
@@ -14,21 +15,37 @@ function columns(
     {
       key: 'ticketId',
       title: 'Ticket ID',
-      width: 120,
+      width: 110,
       render: (_, row) => cells.text(row.ticketId),
     },
-    { key: 'title', title: 'Title', width: 220, render: (_, row) => cells.text(row.title) },
-    { key: 'author', title: 'Author', width: 160, render: (_, row) => cells.text(row.author) },
+    {
+      key: 'title',
+      title: 'Title',
+      width: 190,
+      ellipsis: false,
+      // The title opens the preview: the one way into a row (AC-009.4).
+      render: (_, row) => (
+        <Button
+          type="link"
+          className={styles.title}
+          aria-label={`Preview ${row.title ?? `row ${row.rowNo}`}`}
+          onClick={() => onPreview(row)}
+        >
+          {row.title || 'Preview'}
+        </Button>
+      ),
+    },
+    { key: 'author', title: 'Author', width: 110, render: (_, row) => cells.text(row.author) },
     {
       key: 'resolvedDate',
-      title: 'Resolved date',
-      width: 120,
+      title: 'Resolved',
+      width: 110,
       render: (_, row) => cells.text(row.resolvedDate), // as written in the file
     },
     {
       key: 'solution',
       title: 'Solution',
-      width: 360,
+      width: 240,
       ellipsis: false,
       render: (_, row) => (
         <Flex vertical>
@@ -47,38 +64,18 @@ function columns(
     {
       key: 'status',
       title: 'Result',
-      width: 180,
+      width: 190,
       ellipsis: false,
       render: (_, row) => (
         <Flex vertical align="start" gap="small">
           {cells.tag(row.status)}
           <AiFillTags row={row} />
-        </Flex>
-      ),
-    },
-    {
-      key: 'errors',
-      title: 'Error details',
-      width: 280,
-      ellipsis: false,
-      render: (_, row) => (
-        <Flex vertical>
           {row.errors.map((error, i) => (
             <Typography.Text key={i} type="danger">
               {errorText(error)}
             </Typography.Text>
           ))}
         </Flex>
-      ),
-    },
-    {
-      key: 'preview',
-      title: 'Preview', // SRS 5.2 field "Preview (button)"
-      width: 100,
-      render: (_, row) => (
-        <Button type="link" onClick={() => onPreview(row)}>
-          Preview
-        </Button>
       ),
     },
   ];
@@ -131,7 +128,7 @@ export function ImportPreviewTable({
           disabled: row.status === 'REMOVED',
         }),
       }}
-      scrollX={1588}
+      scrollX={998}
     />
   );
 }

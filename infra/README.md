@@ -716,6 +716,8 @@ sign-in: Caddy adds no password of its own, and Grafana accepts no HTTP basic au
      memory near its limit"; restore the old `maxmemory`.
    - Service down: `dc stop worker` (then backend, db, keycloak, one after the other); each firing message names the
      service after ~3 minutes; `dc start` it again.
+   - AI not answering: `sudo systemctl stop` the GPU tunnel, ask the Chatbot three questions, and wait for the firing
+     message; start the tunnel, ask again until most calls of the last 10 minutes succeed, and see the resolved one.
    - Garage. Run step 2 after the switch in section 14, then run `dc stop garage`.
      Expect "Garage unreachable" after a minute of failed scrapes at `garage:3903`. A missing series raises no alert.
      Restore Garage with `dc start garage`.
@@ -918,10 +920,10 @@ EOF
 ## 16. Nightly backup
 
 At 02:00 server time plus up to ten minutes, `tsolve-backup.timer` runs as `deploy` from the CD checkout.
-Under `BACKUP_DIR/YYYY-MM-DD` (UTC) it writes a compressed PostgreSQL archive per database (Registry, Jobs and
-each registered Workspace) and `objects/<workspace UUID>/` from Garage. The local files are private but unencrypted.
+Under `BACKUP_DIR/YYYY-MM-DD` (UTC) it writes a compressed PostgreSQL archive per database (Registry, Jobs,
+Keycloak and each registered Workspace) and `objects/<workspace UUID>/` from Garage. The local files are private but unencrypted.
 Only restic sends data off-server, encrypted and deduplicated. A failed item is named in the journal and the other
-files still go to R2. Snapshots are tagged `complete` or `partial`, and restic keeps seven daily snapshots of each
+files still go to R2. Snapshots are tagged `complete` or `partial`, and restic keeps seven daily and four weekly snapshots of each
 tag, pruning a tag only on a night of that kind. Local folders older than seven days are deleted only after a
 complete night that reached R2, so watch the disk while nights fail. On a partial retry the earlier local copy stays
 in place. Redis and the env file are excluded.

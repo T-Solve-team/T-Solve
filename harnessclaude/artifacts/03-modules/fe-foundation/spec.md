@@ -10,6 +10,7 @@ owner: BA
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-24 | STORY-004 | AC-004.1: one menu item Import instead of Import Tickets and Import History | UI review of 24/12: one job, one menu item. User decision 24/12 |
 | 2026-12-24 | STORY-011 | AC-011.3 to AC-011.5 name the codes the backend sends (MSG151 unknown, MSG150 suspended); the page keeps the texts of MSG119 and MSG120 | BUG-567: the backend never sends MSG119 or MSG120, so the site page never appeared. System audit, under the user's delegation of 23/12 |
 | 2026-12-22 | STORY-012 | **MSG09 also from `state` (KAN-433).** AC-012.3: Login shows MSG09 for `/login?state=MSG09`. No criterion added or removed | Keycloak returns the refused user through its logout, which passes back only `state` (identity AC-001.84); Hải Anh, 22/12 |
 | 2026-12-16 | STORY-006 | **MSG128 in the catalog (platform-console KAN-536).** AC-006.1 also keeps MSG128, the toast after an Operator approves a Sign-up. No criterion added or removed | User, 2026-12-16 (KAN-536); fe-foundation owner Hiếu to be told |
@@ -126,8 +127,8 @@ owner: BA
   - AC-004.1: THE menu of one role SHALL be, in this order —
     Employee: Knowledge Chatbot, Wiki ·
     Ticket Resolver: Search, Ticket List ·
-    Project Manager: Review Queue, Expired Tickets, Review History, Search, Ticket List, Import Tickets, Import
-    History, Triage History, Knowledge Dashboard, Jira Integration ·
+    Project Manager: Review Queue, Expired Tickets, Review History, Search, Ticket List, Import,
+    Triage History, Knowledge Dashboard, Jira Integration ·
     Knowledge Manager: Wiki, Knowledge Chatbot ·
     Admin: User List, Workspace Settings, Jira Integration, Knowledge Dashboard, Audit Log.
   - AC-004.2: WHEN a user has several roles, THE menu SHALL list the menu of each role in the order Admin, Project
@@ -164,9 +165,9 @@ owner: BA
     | 2.2 | Workspace Settings | `/workspace-settings` | Admin |
     | 3.1 | Jira Integration | `/jira-integration` | Admin, Project Manager |
     | 3.2 | Project Detail | `/jira-integration/projects/:projectId` | Admin, Project Manager |
-    | 5.1 | Import Tickets | `/import` | Project Manager |
+    | 5.1 | Import | `/import` | Project Manager |
     | 5.2 | Import Preview | `/import/preview` | Project Manager |
-    | 5.4 | Import History | `/import/history` | Project Manager |
+    | 5.4 | Import | `/import/history` | Project Manager |
     | 5.5 | Ticket Detail | `/tickets/:ticketId` | Ticket Resolver, Project Manager |
     | 6.1 | Search | `/search` | Ticket Resolver, Project Manager |
     | 6.2 | Ticket List | `/tickets` | Ticket Resolver, Project Manager |

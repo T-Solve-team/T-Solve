@@ -12,6 +12,7 @@ owner: BA
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-24 | STORY-006 | AC-006.1: the counts stand on top of the Workspaces screen, which is the Console home; the Overview page goes | UI review of 24/12: a page with four numbers that all led to another page. User decision 24/12 |
 | 2026-12-06 | STORY-001..STORY-011 | Initial spec v2 (WP-12, KAN-511): company sign-up on `tsolve.io.vn/signup` with an emailed 6-digit code, Operator approval through `WorkspaceProvisioning`, overview counts, Workspace load table read from Prometheus with a Grafana link, suspend / reactivate with a reason and a customer email, resending the first-Admin invitation, Operator Audit, Console access. Decisions C1–C12 | Issue Assist redesign, brief `02-discovery/issue-assist-redesign.md` stories 83–89 and 93, handoff WP-12, ADR-0006; user decisions 06/12 recorded in `grilling-decisions.md` (Q1–Q26) |
 | 2026-12-21 | STORY-009 | API row `POST /workspaces/<id>/invitation` lists 404, 409 `MSG140` or `MSG06`, 502 `MSG06` (no criterion changed) | Merged backend and contract answer these; Đặng Tấn Bình approved the 404 and 502 additions on 2026-12-21; Task 7 review informational finding 2 |
 
@@ -166,7 +167,7 @@ security rules.
 - As a Platform Operator, I want counts of Workspaces by status and of Sign-ups waiting, so that I see the platform
   at a glance.
 - Acceptance:
-  - AC-006.1: WHEN an Operator opens the Console home, THE Console SHALL show the number of Active Workspaces, of Suspended Workspaces, of Workspaces flagged "Failing" and of Sign-ups in PENDING_APPROVAL, each opening its filtered list when clicked.
+  - AC-006.1: WHEN an Operator opens the Console home, THE Console SHALL open Workspaces and show on top of its table the number of Active Workspaces, of Suspended Workspaces, of Workspaces flagged "Failing" and of Sign-ups in PENDING_APPROVAL, each opening its filtered list when clicked.
   - AC-006.2: IF Prometheus cannot be reached, THEN THE "Failing" count SHALL show "—" and THE Workspace and Sign-up counts, which come from the catalog, SHALL still show.
 
 ### STORY-007: Workspace load table (brief 87, 89)

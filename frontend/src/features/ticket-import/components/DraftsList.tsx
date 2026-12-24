@@ -1,17 +1,17 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { Button, Flex, Typography } from 'antd';
+import { Button, Flex } from 'antd';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import {
+  getGetManualTicketDraftQueryKey,
   getListImportDraftsQueryKey,
   useDeleteImportDraft,
-  useListImportDrafts,
   type ImportDraftSummary,
   type ImportSource,
 } from '@/shared/api';
 import { paths } from '@/shared/routing';
 import { cells, ConfirmDialog, DataTable, type DataTableColumn } from '@/shared/ui';
-import { useManagedProjectOptions } from '../hooks/useManagedProjects';
+import { useOwnDrafts, type DraftRow } from '../hooks/useOwnDrafts';
 
 /** "Type (Jira / CSV / Manual)" of SRS III.5.1 Drafts. */
 const TYPE_LABELS: Record<ImportSource, string> = {
@@ -20,24 +20,18 @@ const TYPE_LABELS: Record<ImportSource, string> = {
   MANUAL: 'Manual',
 };
 
-type DraftRow = ImportDraftSummary & { project: string };
+type DraftsListProps = { onDeleted: (previewId: number) => void };
 
 /**
  * Drafts of 5.1 Import Tickets — SRS III.5.1, AC-004.2…AC-004.5: the caller's own Drafts, newest first; Open goes
  * to the Import Preview (a Manual Draft: the Manual entry tab, AC-006.11), Delete asks MSG42 first.
  */
-export function DraftsList() {
+export function DraftsList({ onDeleted }: DraftsListProps) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const projects = useManagedProjectOptions();
-  const drafts = useListImportDrafts();
+  const { query: drafts, rows } = useOwnDrafts();
   const [toDelete, setToDelete] = useState<ImportDraftSummary | null>(null);
 
-  // a Draft of a Project the user no longer manages cannot be opened (AC-002.9): hide it (BUG-195)
-  const rows: DraftRow[] | undefined = drafts.data?.flatMap((draft) => {
-    const project = projects.find((item) => item.value === draft.projectId)?.label;
-    return project === undefined ? [] : [{ ...draft, project }];
-  });
   // one name per row, so a screen reader can tell the buttons apart (BUG-194)
   const draftName = (draft: DraftRow) =>
     `Draft ${draft.project}, saved ${cells.dateTime(draft.savedAt)}`;
@@ -46,7 +40,12 @@ export function DraftsList() {
   const remove = useDeleteImportDraft({
     mutation: {
       onSettled: () => setToDelete(null),
-      onSuccess: () => queryClient.invalidateQueries({ queryKey: getListImportDraftsQueryKey() }),
+      onSuccess: (_, { previewId }) => {
+        onDeleted(previewId);
+        // Back must not show the deleted Draft from the cache.
+        queryClient.removeQueries({ queryKey: getGetManualTicketDraftQueryKey(previewId) });
+        return queryClient.invalidateQueries({ queryKey: getListImportDraftsQueryKey() });
+      },
     },
   });
 
@@ -93,8 +92,7 @@ export function DraftsList() {
   ];
 
   return (
-    <Flex vertical gap="middle">
-      <Typography.Title level={5}>Drafts</Typography.Title>
+    <>
       <DataTable<DraftRow>
         label="Drafts"
         columns={columns}
@@ -113,6 +111,6 @@ export function DraftsList() {
         onConfirm={() => toDelete && remove.mutate({ previewId: toDelete.previewId })}
         onCancel={() => setToDelete(null)}
       />
-    </Flex>
+    </>
   );
 }

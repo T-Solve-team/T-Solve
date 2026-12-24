@@ -19,11 +19,7 @@ function refuse(status: number, code?: 'MSG08' | 'MSG135') {
 
 describe('Console sign-in', () => {
   beforeAll(async () => {
-    await Promise.all([
-      import('./ConsoleLoginPage'),
-      import('./OverviewPage'),
-      import('./WorkspacesPage'),
-    ]);
+    await Promise.all([import('./ConsoleLoginPage'), import('./WorkspacesPage')]);
   });
   beforeEach(() => navigateTo.mockClear());
 
@@ -48,8 +44,9 @@ describe('Console sign-in', () => {
   it('AC-011.8 stays on the page for a refusal that is not 401', async () => {
     refuse(403, 'MSG08');
     const { router } = renderApp('/', CONSOLE);
-    expect(await screen.findByText(msg('MSG08'), {}, slow)).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe('/');
+    // The counts and the table each say so.
+    await waitFor(() => expect(screen.getAllByText(msg('MSG08'))).toHaveLength(2), slow);
+    expect(router.state.location.pathname).toBe('/workspaces');
   });
 
   it.each([

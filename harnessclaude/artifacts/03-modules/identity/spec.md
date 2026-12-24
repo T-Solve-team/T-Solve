@@ -15,6 +15,7 @@ UC-04…07 (KAN-107…110, owner Phạm Tùng Dương) are the frontend/MSW deli
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-24 | STORY-002, STORY-003 | AC-002.7: Log out is in the user menu only, no longer also on My Profile. AC-003.1: one row for the Departments | UI review of 24/12: two Log out buttons on one screen, and "Department" and "Departments" with the same value. User decision 24/12 |
 | 2026-12-23 | STORY-003 | **My Solutions leaves My Profile.** Retired AC-003.6, .8, .9, .11 to .13 and .17 to .24 with `GET /api/v1/me/solutions`, `GET /api/v1/me/solutions/summary` and the written-ticket lookup; AC-003.7, .10 and .14 name the Spaces only; new AC-003.25: a link "My Solutions" to `/solutions?mine=true` | The Solutions screen with Mine and all eight statuses already answers "what happened to my work" (search Purpose 8 and Out of Scope proposed this change); a second list would leave out Drafts and Needs update. User, 23/12: "build it only if it is needed, where it fits the user"; independent UX review the same night |
 | 2026-12-23 | STORY-001 | New AC-001.83: `JiraAccountLinkLookup.trackerAccountId(UUID accountId)` answers the ticket tracker account an Account is linked to, for the tracker's port `ResolverJiraAccounts`; Interface Contracts follow | tracker iteration-2 OD4, option (a) (user decision 09/12): without it a hand-over never assigned the default or recommended Resolver in Jira. User, 23/12: spec change approved |
 | 2026-12-23 | STORY-005, STORY-013 | **The `workspace_email` adapter and backfill (KAN-247, Task 14b).** AC-005.16: a claim is never released, so a failed save keeps the email reserved for that Workspace; `release` leaves the port; the interim accept-all note is removed. AC-013.5: the same for the Jira sync. New AC-005.18 to AC-005.20: the backfill at every start of the web process | User (Hiếu), 23/12 |
@@ -271,7 +272,7 @@ Planning note, 2026-10-29: the user selected waiting for KAN-109 and KAN-110 to 
   - AC-002.4: WHILE a Workspace session is past a limit of AC-001.23 and no request uses it, THE backend SHALL still remove it from the shared session store and publish `SessionEnded` with `EXPIRED` at most 15 minutes after the limit passed.
   - AC-002.5: WHEN a user logs out, THE backend SHALL keep every Jira account link of the Account unchanged.
   - AC-002.6: IF `POST /api/v1/auth/logout` comes with no valid session, THEN THE backend SHALL answer 401 with `code` `MSG07` (be-foundation AC-002.4) and publish no event. The web app still clears its data and opens Login (fe-foundation AC-008.3).
-  - AC-002.7: THE My Profile screen SHALL have a "Log out" button that signs out through fe-foundation's `useSignOut()`, exactly like the user menu (fe-foundation AC-008.1 to AC-008.3).
+  - AC-002.7: THE user menu SHALL be the one place to log out (fe-foundation AC-008.1 to AC-008.3); THE My Profile screen SHALL have no "Log out" button of its own.
   - AC-002.8: THE `logoutUrl` SHALL be built only from the session's own `id_token_hint` and the site of the request, never from a request parameter, and the web app SHALL navigate the browser to it so that Keycloak ends its own SSO session (K10, fe-foundation `useSignOut`, change request KAN-198).
 
 ### STORY-003: My profile with solution history
@@ -281,7 +282,7 @@ Planning note, 2026-10-29: the user selected waiting for KAN-109 and KAN-110 to 
   - AC-003.1: WHEN a signed-in user opens My Profile (`/profile`), THE web app SHALL show, read-only and from the session (fe-foundation AC-001.2):
     - full name and email;
     - the Roles with the labels of fe-foundation AC-001.1 (Employee always);
-    - the Department (only for a Project Manager) and the Departments;
+    - the Departments in one row, a Project Manager's own Department first, each name once; the row is labelled "Department" when there is one;
     - the Projects, each with its Department and the user's role in it (the empty case is AC-003.16).
   - AC-003.2: WHERE the user is a Knowledge Manager, THE My Profile screen SHALL list "Spaces I manage" from the session's managed Spaces.
   - AC-003.3: WHEN My Profile opens, THE web app SHALL load `GET /api/v1/me/spaces` and list "Spaces I can view" by name (the loading and empty states are AC-003.15).

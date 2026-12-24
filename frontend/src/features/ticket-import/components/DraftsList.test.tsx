@@ -18,7 +18,7 @@ const DELETE_GONE = `Delete Draft ITNET · IT, saved ${SAVED_GONE}`;
 /** Import Tickets as the mock Project Manager; resolves once the seed Draft (ITSUP, 3 rows) is listed. */
 async function openDrafts() {
   const user = userEvent.setup();
-  const view = renderApp('/import', { role: 'PROJECT_MANAGER' });
+  const view = renderApp('/import?tab=drafts', { role: 'PROJECT_MANAGER' });
   const table = await screen.findByRole('table', { name: 'Drafts' });
   await within(table).findByText('ITSUP · IT');
   return { user, table, ...view };
@@ -55,7 +55,7 @@ describe('DraftsList', () => {
 
   it('AC-004.2 shows MSG04 when the user has no Draft', async () => {
     server.use(http.get('*/api/v1/imports/drafts', () => Response.json([])));
-    renderApp('/import', { role: 'PROJECT_MANAGER' });
+    renderApp('/import?tab=drafts', { role: 'PROJECT_MANAGER' });
 
     const table = await screen.findByRole('table', { name: 'Drafts' });
     expect(await within(table).findByText(msg('MSG04'))).toBeInTheDocument();
@@ -64,7 +64,7 @@ describe('DraftsList', () => {
   it('AC-004.2 shows MSG06 when the Drafts cannot be loaded and lists them after Try again', async () => {
     const user = userEvent.setup();
     server.use(http.get('*/api/v1/imports/drafts', () => problem(500, 'MSG06')));
-    renderApp('/import', { role: 'PROJECT_MANAGER' });
+    renderApp('/import?tab=drafts', { role: 'PROJECT_MANAGER' });
     expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
 
     server.resetHandlers();
@@ -140,7 +140,7 @@ describe('DraftsList', () => {
       ),
     );
     const user = userEvent.setup();
-    renderApp('/import', { role: 'PROJECT_MANAGER' });
+    renderApp('/import?tab=drafts', { role: 'PROJECT_MANAGER' });
     const table = await screen.findByRole('table', { name: 'Drafts' });
 
     // Draft 902 is absent on the mock backend: Delete hits the real 404 MSG04 handler.

@@ -3,7 +3,7 @@ import { msg } from '@/shared/messages';
 import { renderApp } from '@/test/render';
 import { featureRoutes } from './feature-routes';
 
-const CONSOLE = { level: 1, name: 'Overview' } as const;
+const CONSOLE = { level: 1, name: 'Workspaces' } as const;
 const NOT_FOUND = 'This page does not exist.';
 
 /** The first findBy also loads a lazy module: give it more time (guideline 10 §6). */
@@ -13,7 +13,7 @@ describe('route tree by host', () => {
   it('AC-013.3 shows the Platform Console home at / on the Platform Console host', async () => {
     const { router } = renderApp('/', { host: 'admin.localhost', role: null });
     expect(await screen.findByRole('heading', CONSOLE, slow)).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe('/');
+    expect(router.state.location.pathname).toBe('/workspaces');
   });
 
   it('AC-013.1 gives the Platform Console host no Workspace screen, menu or landing page', async () => {
@@ -21,7 +21,7 @@ describe('route tree by host', () => {
     expect(await screen.findByRole('heading', CONSOLE, slow)).toBeInTheDocument();
     expect(screen.queryByRole('menu', { name: 'Main menu' })).not.toBeInTheDocument();
     expect(screen.getByRole('menu', { name: 'Console menu' })).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe('/');
+    expect(router.state.location.pathname).toBe('/workspaces');
   });
 
   it.each(['/profile', '/users', '/review-queue', '/dashboard', '/search', '/workspace-setup'])(

@@ -1,7 +1,7 @@
 {
   "fe-foundation": {
-    "specHash": "5b64e295c3b418bc32740c7728bf13c045be933b55aeffc95088a4ac8e11b9d7",
-    "approvedAt": "2026-12-24T13:50:50.117Z",
+    "specHash": "5a0afc10147c96108d2bac0647974be07ac33a08ab9294f052176d500f3e37f8",
+    "approvedAt": "2026-12-24T14:50:13.302Z",
     "by": "user",
     "acs": {
       "AC-001.1": "THE web app SHALL know exactly five roles — , , ,",
@@ -83,8 +83,8 @@
     }
   },
   "import-ticket-list": {
-    "specHash": "562c41d632a3d2b5a374d9448ddbe8eab83332a1e775ffa8bcc041a906d4c8aa",
-    "approvedAt": "2026-12-16T03:51:04.078Z",
+    "specHash": "bd4b0c759da4e3fb867183513128763e0a2dae1f5d447e69484aa3b2f1a2bfc4",
+    "approvedAt": "2026-12-24T14:45:11.661Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a Project Manager uploads a file with the  extension that is valid UTF-8, at most 10 MB, has every required column and at least one data row, for a Project they manage, THE system SHALL create an Import Preview and return its counts and the first page of its rows.",
@@ -135,7 +135,7 @@
       "AC-007.1": "WHEN a Project Manager reads their unconfirmed preview, THE system SHALL return its Project, file name, Valid, Error and Removed counts, MSG30 when at least one row is Error, and the first page of its rows, as in AC-001.1.",
       "AC-007.2": "IF the preview belongs to another user, has been confirmed, or no longer exists, THEN THE system SHALL reject the read with HTTP 404.",
       "AC-007.3": "IF the caller no longer manages the preview's Project or the Project is no longer Active, THEN THE system SHALL reject the read with HTTP 403 (MSG08).",
-      "AC-008.1": "WHEN a Project Manager opens Import Tickets, THE web app SHALL show the tabs Jira, CSV and Manual entry with CSV selected; the Jira tab and the Drafts list behave as  STORY-001 and STORY-004 say, and the Manual entry tab as  STORY-006 says.",
+      "AC-008.1": "WHEN a Project Manager opens Import, THE web app SHALL show the tab New import with the tabs Jira, CSV and Manual entry, CSV selected; the Jira tab and the Drafts list behave as  STORY-001 and STORY-004 say, and the Manual entry tab as  STORY-006 says.",
       "AC-008.2": "THE web app SHALL offer in the Project drop-down only the Projects of the signed-in user whose role in the Project is Project Manager, each shown with its Jira project key and Department name.",
       "AC-008.3": "WHEN the Project Manager clicks Download template, THE web app SHALL save the file returned by the template endpoint as .",
       "AC-008.4": "IF the Project Manager clicks Upload without a Project or without a file, THEN THE web app SHALL show MSG01 at each missing field and send nothing.",
@@ -143,10 +143,11 @@
       "AC-008.6": "WHEN the upload succeeds, THE web app SHALL open the Import Preview of the new preview ().",
       "AC-008.7": "IF the upload is rejected, THEN THE web app SHALL show the message the backend returned (MSG27, MSG28, MSG29 with the missing columns, MSG04 or MSG08) and stay on Import Tickets with the chosen Project and file kept.",
       "AC-008.8": "WHILE the upload is in progress, THE web app SHALL show Upload as loading and not send a second upload.",
+      "AC-008.9": "THE Import screen SHALL have the tabs New import (), Drafts (, with the number of Drafts when there are any) and History (), and one menu item, Import; WHEN the user looks at Drafts and comes back, THE New import tab SHALL still hold what was typed.",
       "AC-009.1": "WHEN the Import Preview opens with a preview id, THE web app SHALL show a Summary with the file name, the number of Valid, Error and Removed rows, and MSG30 when at least one row is Error.",
-      "AC-009.2": "THE web app SHALL list the rows page by page with the columns: a selection checkbox, Ticket ID, Title, Author, Resolved date, Solution (the sections Symptoms, Root cause, Resolution steps, Workaround and Scope as returned), Result (Valid / Error / Removed) and Error details (each row error as its MSG text, from the message catalog with the returned parameters).",
+      "AC-009.2": "THE web app SHALL list the rows page by page with the columns: a selection checkbox, Ticket ID, Title, Author, Resolved date, Solution (the sections Symptoms, Root cause, Resolution steps, Workaround and Scope as returned), and Result (Valid / Error / Removed, and under it each row error as its MSG text, from the message catalog with the returned parameters). The table SHALL fit a 1366 px wide screen without sideways scroll.",
       "AC-009.3": "WHEN the Project Manager selects rows and clicks Remove, THE web app SHALL remove those rows, refresh the Summary and the rows, and clear the selection; Remove SHALL be disabled while no row is selected, and Removed rows SHALL not be selectable.",
-      "AC-009.4": "WHEN the Project Manager clicks Preview on a row, THE web app SHALL open the Import Ticket Preview popup of that row.",
+      "AC-009.4": "WHEN the Project Manager clicks the Title of a row, THE web app SHALL open the Import Ticket Preview popup of that row.",
       "AC-009.5": "WHILE the preview has no Valid row, THE web app SHALL disable Confirm.",
       "AC-009.6": "WHEN Confirm succeeds, THE web app SHALL show MSG32 with the created and skipped counts and open Import Tickets.",
       "AC-009.7": "IF Confirm is rejected (MSG30, MSG33 or MSG40), THEN THE web app SHALL show the message the backend returned and stay on the Import Preview.",
@@ -276,8 +277,8 @@
     }
   },
   "chatbot": {
-    "specHash": "f4edd1ce77843aeaced4009f816c9b3584ce6713f733177ff9008341a87ebc1e",
-    "approvedAt": "2026-12-11T09:19:36.743Z",
+    "specHash": "ff9d7250f702e8f0bea600b505b7bf1873a662721dd408b6d44746c908749222",
+    "approvedAt": "2026-12-24T14:39:45.624Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a signed-in user opens , THE web app SHALL show 12.1 Knowledge Chatbot with the",
@@ -451,8 +452,8 @@
     }
   },
   "identity": {
-    "specHash": "48f12377de364b8ed7c2f8858c908e1f1f9069d1e4c91cb0e7d92934c9dc15b0",
-    "approvedAt": "2026-12-24T13:50:40.188Z",
+    "specHash": "b1dc1a17ee9a723fab2c01396afa894c756d9086e7cb6426e4117df9ce08f4e2",
+    "approvedAt": "2026-12-24T14:50:12.992Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a browser opens  on a Workspace site whose Workspace passes AC-001.48, THE backend SHALL save an authorization request for the Workspace that the platform resolved from the host (AC-001.53) and answer 302 to the authorization endpoint of the Keycloak realm  ( + ;  in production), without a signed-in user.",
@@ -522,7 +523,7 @@
       "AC-002.4": "WHILE a Workspace session is past a limit of AC-001.23 and no request uses it, THE backend SHALL still remove it from the shared session store and publish  with  at most 15 minutes after the limit passed.",
       "AC-002.5": "WHEN a user logs out, THE backend SHALL keep every Jira account link of the Account unchanged.",
       "AC-002.6": "IF  comes with no valid session, THEN THE backend SHALL answer 401 with   (be-foundation AC-002.4) and publish no event. The web app still clears its data and opens Login (fe-foundation AC-008.3).",
-      "AC-002.7": "THE My Profile screen SHALL have a \"Log out\" button that signs out through fe-foundation's , exactly like the user menu (fe-foundation AC-008.1 to AC-008.3).",
+      "AC-002.7": "THE user menu SHALL be the one place to log out (fe-foundation AC-008.1 to AC-008.3); THE My Profile screen SHALL have no \"Log out\" button of its own.",
       "AC-002.8": "THE  SHALL be built only from the session's own  and the site of the request, never from a request parameter, and the web app SHALL navigate the browser to it so that Keycloak ends its own SSO session (K10, fe-foundation , change request KAN-198).",
       "AC-003.1": "WHEN a signed-in user opens My Profile (), THE web app SHALL show, read-only and from the session (fe-foundation AC-001.2):",
       "AC-003.2": "WHERE the user is a Knowledge Manager, THE My Profile screen SHALL list \"Spaces I manage\" from the session's managed Spaces.",
@@ -706,8 +707,8 @@
     }
   },
   "platform": {
-    "specHash": "e125d2a37e38d0121f69b0b9a7da2bfed3f889637d3362b1a04292010ae006eb",
-    "approvedAt": "2026-12-23T16:39:28.337Z",
+    "specHash": "ca59064324c0581ea34806e0abbab70cd03c661b044683487b041acfe9f2d777",
+    "approvedAt": "2026-12-24T14:55:16.892Z",
     "by": "user",
     "acs": {
       "AC-001.15": "THE catalog database (the Platform / Tenant Registry of the HLA, named ) SHALL hold the table  with  (UUID, primary key),  (not null, unique),  ( or , not null),  (not null, unique),  (not null),  (not null, encrypted as AC-001.24 says),  (the tenant changelog version last applied to that database, not null),  (nullable),  (nullable, unique),  and  (, not null) (GBR-24, GBR-37).",
@@ -885,7 +886,7 @@
       "AC-013.29": "THE port  SHALL also declare , implemented by , which reports whether that Account has completed at least one sign-in; THE service SHALL call it inside , and the Workspace's Suspended status SHALL not change the answer (user decision 2A, 06/12).",
       "AC-013.30": "WHEN a command of  (, , , ) ends, THE  profile SHALL record one entry through the port , which  implements, with the actor  followed by the operating-system user, the command, the site name, the result (done; refused, with the rule; or failed, with the step) and the time, and with no email address in clear; the Console records its own actions itself, so  records none (brief 93; user decision 7A, 06/12). A run that does not reach the Workspace command because its input is incomplete (a usage error: unknown command, missing or repeated option; or a  with no site name) records no entry.",
       "AC-013.31": "IF recording the entry of AC-013.30 fails, THEN THE script SHALL keep the result of the command, exit with a non-zero status and say that the action is not in the Operator Audit; IF the backend starts in the  profile and no bean implements , THEN it SHALL refuse to start and name the port.",
-      "AC-014.1": "WHEN the nightly backup runs on an environment, THE backup SHALL write one compressed dump of the catalog database, one of the Jobs database and one of each Workspace database as its own file (the list comes from the catalog), and a copy of each Workspace's object-key prefix in Garage, keep seven days of them, and send them with  (encrypted and deduplicated) to a Cloudflare R2 bucket, so that no file leaves the server unencrypted (KAN-17; H-Q3, H-Q4; ADR-015).",
+      "AC-014.1": "WHEN the nightly backup runs on an environment, THE backup SHALL write one compressed dump of the catalog database, one of the Jobs database, one of the Keycloak database and one of each Workspace database as its own file (the list comes from the catalog), and a copy of each Workspace's object-key prefix in Garage, keep seven days and one a week for four weeks of them, and send them with  (encrypted and deduplicated) to a Cloudflare R2 bucket, so that no file leaves the server unencrypted (KAN-17; H-Q3, H-Q4; ADR-015).",
       "AC-014.2": "IF a dump or a copy fails, THEN THE backup SHALL exit non-zero, name the database or prefix that failed and raise an alert (KAN-17, KAN-20).",
       "AC-014.3": "THE backup SHALL store  separately from the dumps, never in the same place, and SHALL not back up Redis, whose content is sessions only.",
       "AC-014.4": "WHEN the restore procedure  is followed for the last night's dump of one production Workspace, THE restore SHALL bring that Workspace database and its object prefix up on staging with new database names, users and passwords, with its catalog rows rewritten for staging, without touching any other Workspace, and the web app SHALL work on it. THE time taken SHALL be recorded in the document (KAN-18).",
@@ -906,10 +907,12 @@
       "AC-015.6": "WHEN a Project Manager of ACME sends  while BETA's database holds a ticket waiting for review, THE queue SHALL list only ACME's tickets.",
       "AC-015.7": "IF a request to an endpoint of AC-015.2 – AC-015.6 carries no Workspace session, THEN THE backend SHALL answer 401 and SHALL write no row in either Workspace database.",
       "AC-015.8": "THE repository SHALL hold a Playwright suite under  with its own , run by  against the local stack (Docker Compose , , , ; the backend in the  profile; the web app dev server), and  SHALL give the commands that start that stack and the suite.",
-      "AC-015.9": "WHEN the suite signs in as  through Keycloak and the fake Google on the ACME site, THE suite SHALL reach the home page and open the Ticket List, Search, Chatbot and User List pages, and each page SHALL show its content and no error message.",
+      "AC-015.9": "WHEN the suite signs in as  through Keycloak and the fake Google on the ACME site, THE suite SHALL reach the home page and open the Solutions, Chatbot and User List pages, and each page SHALL show its content and no error message.",
       "AC-015.10": "IF the suite, signed in on the ACME site, sends a request with ACME's session cookie to the BETA site, THEN THE backend SHALL treat it as a request with no session (identity AC-001.20) and return no BETA data.",
       "AC-015.11": "IF the local stack is not running when  starts, THEN THE suite SHALL stop before any test and name the service it could not reach.",
       "AC-015.12": "WHEN the suite has run, THE suite SHALL write an HTML report under  (not committed) and THE result of the run of 14/11 SHALL be recorded in  with the date, the commit and the pass or fail of each test.",
+      "AC-015.13": "WHEN the suite runs, THE suite SHALL take a Solution in Needs update through the main flow in the browser: submit a new version, approve it from the Review Queue, find only the new version by search, rate it Helpful and see the rating on the Solutions screen.",
+      "AC-015.14": "WHERE the AI server is available (), THE suite SHALL ask the Chatbot about that Solution and see its answer; otherwise the test SHALL be skipped.",
       "AC-016.1": "WHILE a Workspace is bound to a web request or a job, THE backend and the worker SHALL label every metric they record per request or per job with  = that Workspace's site name, and with  =  when no Workspace is bound;  can never be a site name, because it is not an RFC 1123 label (AC-002.4; user decision 3A, 06/12).",
       "AC-016.2": "THE platform SHALL offer  in , which returns the  tag of AC-016.1 for the bound Workspace, so that every module labels its own metrics the same way.",
       "AC-016.3": "THE backend SHALL publish the HTTP server metrics of each request (count, duration, status) with the  label, so that requests per minute and the share of 5xx answers of one Workspace over the last 5 minutes can be computed in Prometheus (brief 87).",
@@ -925,6 +928,7 @@
       "AC-016.13": "IF an Active Workspace has more than  jobs waiting (default 100) for at least  (default 15), THEN THE monitoring SHALL raise the alert \"Workspace jobs piling up\" on the same channel, naming the site name and the number (brief 91; user decision 5A, 06/12).",
       "AC-016.14": "WHILE a Workspace is Suspended, THE monitoring SHALL raise no alert of AC-016.12 or AC-016.13 for it, and an alert of those criteria SHALL resolve by itself once its condition no longer holds.",
       "AC-016.15": "IF the backend web process, the worker, PostgreSQL or Keycloak cannot be reached by the monitoring's health check for 2 minutes, THEN THE monitoring SHALL raise an alert naming the service on the channel of KAN-20, in addition to the alerts of AC-014.7 and AC-014.8 (brief 91).",
+      "AC-016.16": "IF at least 3 AI calls failed in the last 10 minutes and more than half of all AI calls did, THEN THE monitoring SHALL raise the alert \"AI not answering\" on the channel of KAN-20, and the alert SHALL resolve by itself once that no longer holds.",
       "AC-017.1": "WHEN  runs for a Suspended Workspace, THE script SHALL, through the backend's  profile, replace that Workspace's database and object-key prefix with those of the snapshot, apply the tenant changelog to it as the owner user, check that  holds that Workspace's id, and leave the Workspace Suspended, without touching any other Workspace or the catalog row's connection data (user decision 6A, 06/12).",
       "AC-017.2": "IF  is missing or blank, THEN THE script SHALL refuse, name the rule, change nothing and exit with a non-zero status.",
       "AC-017.3": "IF the Workspace is Active, unknown, or the snapshot holds no dump of it, THEN THE script SHALL refuse, change nothing and exit with a non-zero status; the Operator suspends the Workspace first (in the Console or with ).",
@@ -936,16 +940,16 @@
     }
   },
   "search": {
-    "specHash": "dadacbf8e1e7e73c7bedeecc1aad8f5509c238b668f8a5951c78c34fcd669a50",
-    "approvedAt": "2026-12-24T04:21:16.300Z",
+    "specHash": "bd94b39c7f27c2eeea7130fb88405e970feda987c51ef022d96a9efdadc0c72e",
+    "approvedAt": "2026-12-24T14:39:44.796Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a Ticket Resolver or Project Manager opens  with no query, THE web app SHALL show",
       "AC-001.2": "WHEN the screen is opened with no query, filter, page or sort in the URL, THE web app SHALL call",
-      "AC-001.3": "THE web app SHALL show each row's No. as its position in the whole list ((page − 1) × 20 + its",
+      "AC-001.3": "THE web app SHALL show each row's Title as a link to 5.5 Ticket Detail of that Solution (), the",
       "AC-001.6": "THE Department filter SHALL offer \"All Departments\" (the default) and each Department of the filter",
-      "AC-001.7": "THE Source filter SHALL offer \"All\" (the default) and the five source labels; THE Status filter",
-      "AC-001.8": "THE columns Title, Project, Review due date and Updated SHALL be sortable, and No. SHALL not be; WHEN the user",
+      "AC-001.7": "THE Source filter SHALL offer \"All\" (the default) and the five source labels (Solution Form · Jira import · CSV ·",
+      "AC-001.8": "THE columns Title, Project, Review due and Updated SHALL be sortable; WHEN the user",
       "AC-001.9": "THE table SHALL show \"Total N items\" and pagination of 20 rows per page; WHEN the user picks a page,",
       "AC-001.10": "THE Project, Department, Status, Solution scope, Source, Mine, page and sort SHALL be kept in the URL,",
       "AC-001.11": "WHILE the list is loading, THE web app SHALL show the loading state of the table (Figma 6.2 (c)).",
@@ -958,6 +962,7 @@
       "AC-001.18": "WHEN the user opens  or , THE web app SHALL replace the URL with ,",
       "AC-001.19": "WHEN the Solutions screen opens, THE web app SHALL call  once and",
       "AC-001.20": "IF loading the filter options fails with an error other than 401, THEN THE web app SHALL offer only",
+      "AC-001.21": "THE web app SHALL show the filters Project, Status and Mine at once, and Department, Visible to and",
       "AC-002.1": "WHEN the URL of  has a non-blank query, THE web app SHALL show the Search box and the",
       "AC-002.2": "WHILE the URL has no query, or only white space, THE web app SHALL not call the search API and SHALL",
       "AC-002.3": "WHEN the user presses Enter in the Search box with a non-blank text, THE web app SHALL call",
@@ -969,7 +974,8 @@
       "AC-002.9": "THE results SHALL show \"Total N items\" and pagination of 20 results per page; WHEN the user picks a",
       "AC-002.10": "THE query, the filters of AC-001.10 and the page SHALL be kept in the URL, so that a reload or a",
       "AC-002.11": "WHILE a search is loading, THE web app SHALL show the loading state in the results area (Figma",
-      "AC-002.12": "WHEN the API returns no result, THE web app SHALL show MSG04 (\"No results found.\") in the results",
+      "AC-002.12": "WHEN the API returns no result, THE web app SHALL show MSG_NEW_SEARCH_1 ('No Solution matches",
+      "AC-002.18": "WHILE the search has no result, THE web app SHALL offer \"Ask the Chatbot\", which opens the Knowledge",
       "AC-002.13": "IF the search fails with an error other than 401, THEN THE web app SHALL show the error state in",
       "AC-002.14": "THE web app SHALL show the title, the excerpt and every text field as plain text, never as HTML.",
       "AC-002.15": "IF a result's  is null (the ticket has no resolved date), THEN THE web app SHALL show",
@@ -1074,8 +1080,8 @@
     }
   },
   "dashboard-audit": {
-    "specHash": "d0046cac1aec95cd34958bd93ed49697ef374acc644305d830c83957ba0c7fac",
-    "approvedAt": "2026-12-24T10:47:01.428Z",
+    "specHash": "4aea7632b4078aecdde3388a796b6204e1841cf8099259417fa060d0c3785105",
+    "approvedAt": "2026-12-24T14:50:12.829Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN an Admin opens , THE frontend SHALL show screen 9.2 with the columns , , ,  and .",
@@ -1140,7 +1146,7 @@
       "AC-005.3": "IF a custom range is incomplete, reversed, in the future or longer than 366 days, THEN THE web app SHALL",
       "AC-005.4": "WHERE the user is an Admin, THE web app SHALL offer All Departments (default) or one Department, and a",
       "AC-005.5": "THE web app SHALL keep the period, the dates, the Department and the Project in the URL, so they stay",
-      "AC-005.6": "THE web app SHALL draw the outcomes per day and per Project as bars, the approval, helpful and",
+      "AC-005.6": "THE web app SHALL draw the outcomes per day as the stacked columns of one chart 120 px high, with the values in",
       "AC-005.7": "WHILE the request is pending, THE web app SHALL show the existing LoadingState; IF it fails, THEN THE",
       "AC-005.8": "IF a section has nothing to show for the period, THEN THE web app SHALL show MSG04 in that section.",
       "AC-005.9": "WHERE the user is a Project Manager, THE web app SHALL open the Ticket Detail when a ticket of the top or",
@@ -1178,10 +1184,10 @@
       "AC-007.9": "THE read model tables SHALL be written only by this job, SHALL hold no question, answer or Issue text, and the job's logs SHALL carry only Project keys, counts, the run outcome and HTTP status, never a Jira accountId or a question.",
       "AC-007.10": "WHILE the Workspace is Suspended, THE job SHALL skip that Workspace and record no run, so that the next run reads from the previous successful run.",
       "AC-008.1": "WHEN the figures are loaded, THE web app SHALL show in the Issue Assist section the rates solved automatically, Closed for no response, handed to a person and waiting, the suggestion accuracy, the coverage with each Project's threshold and threshold changes, MTTR, baseline MTTR, MTTR reduction and waiting time avoided, and in the Chatbot section the deflection rate.",
-      "AC-008.2": "THE web app SHALL show beside every rate its numerator ÷ denominator, and beside MTTR, baseline MTTR, MTTR reduction and waiting time avoided the number of Issues they count (AC-006.12); THE web app SHALL list under each card, in one collapsible list, the formula text from the frontend catalog (Interface Contracts, \"Formulas\") of every rate and figure the card shows.",
+      "AC-008.2": "THE web app SHALL show beside every rate its numerator ÷ denominator, and beside MTTR, baseline MTTR, MTTR reduction and waiting time avoided the number of Issues they count (AC-006.12); THE web app SHALL list under the cards, in one collapsible list \"How these are calculated\", the formula text from the frontend catalog (Interface Contracts, \"Formulas\") of every rate and figure the cards show.",
       "AC-008.3": "THE web app SHALL show the current numbers of Solutions in Pending review, Expired and Needs update together, and the number of open Knowledge gap topics in the Knowledge gaps section.",
       "AC-008.4": "IF  is NOT_ENOUGH_DATA, THEN THE web app SHALL show MSG_NEW_DASHBOARD_1 in place of baseline MTTR, MTTR reduction and waiting time avoided, and SHALL list the Projects of the scope with no baseline.",
-      "AC-008.5": "THE web app SHALL show beside MTTR and the Chatbot deflection MSG_NEW_DASHBOARD_2 with , and beside the deflection the day  with the note that the last 3 days are not counted yet.",
+      "AC-008.5": "THE web app SHALL show above the figures, once, MSG_NEW_DASHBOARD_2 with , and beside the deflection the day  with the note that the last 3 days are not counted yet.",
       "AC-008.6": "IF  is true, THEN THE web app SHALL keep showing the figures of the latest successful run and show the warning MSG_NEW_DASHBOARD_3.",
       "AC-008.7": "IF  is null, THEN THE web app SHALL show MSG_NEW_DASHBOARD_4 in place of MTTR, the baseline figures, waiting time avoided and the deflection.",
       "AC-008.8": "IF a rate's value is null or  is null, THEN THE web app SHALL show MSG04 in its place with no formula parts.",
@@ -1317,8 +1323,8 @@
     }
   },
   "ticket-review": {
-    "specHash": "2d3603ea8ab5060076fd0a38e994fa8efd41f2a5ab66de019e3e8c9cbbd210bb",
-    "approvedAt": "2026-12-24T11:54:22.457Z",
+    "specHash": "138b24c90fbbe733904a1b8bb5274057ac492bd71496a11d5b657e55389f0bdd",
+    "approvedAt": "2026-12-24T14:39:45.108Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN the Review Queue loads, THE frontend and mock API SHALL return only Pending review Solution Form tickets in the current Workspace's Projects managed by the signed-in Project Manager, ordered by earliest review due date by default.",
@@ -1327,6 +1333,8 @@
       "AC-001.4": "IF the queue is empty or its request fails, THEN THE frontend SHALL show MSG13 or the catalog error with retry respectively; WHILE the initial request is pending, THE frontend SHALL show its loading state.",
       "AC-001.5": "IF a user is signed out or lacks Project Manager, THEN THE existing route guard SHALL deny queue access and THE mock API SHALL reject direct queue or decision calls without returning or changing another user's queue.",
       "AC-001.6": "WHEN cached eligibility is refreshing or a selected ticket is decided elsewhere, THE frontend SHALL reconcile selection only against fresh successful eligibility results and SHALL retain newly selected eligible ids while that refresh is pending.",
+      "AC-001.7": "THE Review Queue table SHALL show Ticket ID, Title, Review due, Project and Author, in that order, and fit a 1366 px wide screen without sideways scroll.",
+      "AC-001.8": "WHILE no ticket is selected, THE Waiting for review, Expired and Needs update tabs SHALL show no decision button; WHEN a ticket is selected, THE frontend SHALL show the buttons of that tab.",
       "AC-002.1": "WHEN Approve succeeds for eligible tickets, THE mock API SHALL publish every selected ticket, append one decision per ticket and remove them from the queue; THE frontend SHALL show MSG14 and clear the completed selection.",
       "AC-002.2": "WHEN two or more tickets are approved from the queue, THE frontend SHALL require MSG19 confirmation before submitting.",
       "AC-002.3": "WHEN one ticket is approved from the queue or Ticket Detail, THE frontend SHALL open the Approve dialog of AC-016.5 for that one ticket and SHALL allow a managing Project Manager to approve a ticket they authored.",
@@ -1363,7 +1371,7 @@
       "AC-007.6": "IF a list or eligibility request fails, THEN THE frontend SHALL show the catalog error and retry; WHILE initial loading is pending, THE frontend SHALL show loading; IF no Expired tickets match, THEN THE frontend SHALL show MSG04.",
       "AC-007.7": "WHEN send-back settles, THE frontend SHALL refresh affected Expired list/eligibility, Review Queue/eligibility, Ticket Detail and Ticket List queries; IF send-back fails, THEN THE frontend SHALL retain eligible selections and show its catalog error, reconciling stale selections after 404 or 409 without reporting a completed mutation as failed because a later refetch failed.",
       "AC-007.8": "IF the caller is signed out or lacks Project Manager, THEN THE route guard and mock API SHALL deny access; IF a caller forges another Project or Workspace's UUID, THEN THE mock API SHALL expose no foreign ticket data and perform no write.",
-      "AC-008.1": "WHEN Review History loads for a Project Manager, THE frontend and mock API SHALL list decision records only for the current Workspace's managed Projects, newest first, showing Date, Ticket ID, Title, Project, Decision, Project Manager, Author and Reason / comment, with links to the existing Ticket Detail.",
+      "AC-008.1": "WHEN Review History loads for a Project Manager, THE frontend and mock API SHALL list decision records only for the current Workspace's managed Projects, newest first, showing Date, Title, Project, Decision, Project Manager, Author and Reason / comment, with the Title as the link to the existing Ticket Detail.",
       "AC-008.2": "WHEN Department, decision, date range, page or supported sort changes, THE frontend SHALL preserve filters and pagination in the URL and request server-side results, resetting page when a filter changes; THE frontend SHALL retain the existing Department convention without a Project filter.",
       "AC-008.3": "WHEN both date endpoints are supplied, THE frontend and mock API SHALL filter inclusively by calendar date in Vietnam time; IF only one endpoint is supplied, a date is invalid or the start exceeds the end, THEN THE frontend SHALL show MSG39 without issuing the history query and THE mock API SHALL reject the invalid request without changing stored data.",
       "AC-008.4": "WHEN the history contains APPROVE, REJECT, REQUEST_CHANGES, UNPUBLISH, REPUBLISH or SEND_BACK, THE frontend SHALL display its decision label and applicable reason/comment as text, preserving distinct records for repeated decisions on the same ticket; THE frontend SHALL offer no edit, delete or decision mutation controls on this screen.",
@@ -1381,7 +1389,7 @@
       "AC-009.9": "THE production backend SHALL use database/02_tenant.sql as the reference for Review table structure and relationships. THE tenant changelog SHALL use UUID keys under the backend conventions for the shared ticket, evidence and review_decision tables. The Solution fields SHALL remain on ticket.",
       "AC-009.10": "WHEN the production web application loads or submits a Review action, THE frontend SHALL use the published OpenAPI operations and backend data through the existing generated client.",
       "AC-009.11": "WHEN a Solution Form ticket is first saved as Pending review or transitions back to Pending review, THE tenant database SHALL record that entry time in review_queue_entered_at. WHILE a ticket stays Pending review, THE system SHALL preserve that entry time and SHALL set the review due date by D-R8 (GBR-08, GBR-10).",
-      "AC-009.12": "WHEN the Review Queue returns a ticket, THE API SHALL expose the recorded entry time as enteredQueueAt. IF an older ticket has no recorded entry time, THEN THE API SHALL return null for enteredQueueAt and THE frontend SHALL show an empty value indicator.",
+      "AC-009.12": "WHEN the Review Queue returns a ticket, THE API SHALL expose the recorded entry time as enteredQueueAt. IF an older ticket has no recorded entry time, THEN THE API SHALL return null for enteredQueueAt and THE frontend SHALL still list the ticket.",
       "AC-009.13": "WHEN the verified writer of an issue's Solution Form ticket in Rejected requests , THE API SHALL return the latest Reject decision of that ticket as feedback with code  and params  (the reviewer's full name) and  (the stored reason); IF the reviewer's name is missing or blank, THEN THE API SHALL return no feedback, as it does for MSG64. For every member of the issue's Project the API SHALL also return, WHILE the issue's ticket is in Needs update, code  with param  (the text of its latest NEEDS_UPDATE decision); WHILE it is Unpublished with an open new version (ticket-repository D49), code  with no params; and WHILE it is Unpublished otherwise, code  with params  (the Unpublish decision's actor) and  (null when none) (jira-app AC-008.12, AC-008.13).",
       "AC-010.1": "WHEN a Reject or Request Changes decision commits, THE backend SHALL, after the commit and in the decision's Workspace, call  once per decided ticket with SOLUTION_REJECTED (text the stored reason) or SOLUTION_CHANGES_REQUESTED (text the stored comment), recipient the writer, target the Ticket with its source Jira issue key as  when it has one and is not of source Update (a new version is fixed on the web, ticket-repository AC-013.18);  composes and queues the email (N3, notification AC-005.2, AC-005.10). WHEN an Approve decision commits, THE backend SHALL call  with SOLUTION_APPROVED, recipient the writer.",
       "AC-010.3": "IF  throws or fails, THEN THE decision SHALL stay committed and THE API SHALL return the same success response (notification N9).",
@@ -1447,12 +1455,13 @@
       "AC-018.5": "IF a Ticket of a Still right request is not in Needs update or has an open new version, THEN THE API SHALL refuse the whole request with 409 and change no Ticket.",
       "AC-018.6": "WHEN Review History returns a NEEDS_UPDATE or STILL_RIGHT decision, THE API SHALL report it with that value and its stored text as reason, and the decision filter SHALL accept both values; a NEEDS_UPDATE decision with no user SHALL have actorName \"T-Solve\".",
       "AC-018.7": "IF the caller is unauthenticated, lacks Project Manager, or a Ticket belongs to a Project they do not manage or to another Workspace, THEN THE API SHALL refuse the list, the assignment and Still right with 401, 403 or 404 and expose no Ticket.",
-      "AC-018.8": "WHEN the Needs update tab loads, THE frontend SHALL show one row per Ticket with the fields of AC-018.1 and a link to its Ticket Detail; IF there is none, THEN it SHALL show MSG04.",
+      "AC-018.8": "WHEN the Needs update tab loads, THE frontend SHALL show one row per Ticket with the fields of AC-018.1, the assignee and the status of the open new version together under \"New version\", and a link to its Ticket Detail; IF there is none, THEN it SHALL show MSG04.",
       "AC-018.9": "WHILE a row is selected, THE frontend SHALL offer Assign update (a picker of the allowed accounts), Still right (a dialog with a required reason) and Withdraw (the existing Unpublish, ticket-repository AC-009.1, with MSG21); WHEN an action succeeds, THE frontend SHALL show its message and refresh the tab.",
       "AC-018.10": "IF an action is refused, THEN THE frontend SHALL show the message of the error (MSG06 when it names none) and refresh the tab.",
       "AC-019.1": "WHEN a Project Manager opens Review, THE frontend SHALL show the tabs Waiting for review, Expired, Needs update and History, the first selected by default, each tab with the content and behaviour of STORY-001 to STORY-013 and STORY-018.",
       "AC-019.2": "WHEN the user changes tab, THE frontend SHALL keep the tab in the URL, and the old routes of Review Queue, Expired Tickets and Review History SHALL open Review on their tab.",
       "AC-019.3": "IF the URL names an unknown tab, THEN THE frontend SHALL open Waiting for review.",
+      "AC-019.4": "THE tabs Waiting for review, Expired and Needs update SHALL show how many tickets wait there over all Departments, and count again after a decision and every 60 seconds; IF a count is zero or cannot be loaded, THEN THE tab SHALL show its name only.",
       "AC-020.1": "WHEN a Solution Form ticket or a ticket of source Update enters Pending review, THE backend SHALL call  with SOLUTION_WAITING_REVIEW, target the Ticket, recipients the Project Managers of its Project ().",
       "AC-020.2": "WHEN AC-017.3 moves a Ticket to Needs update, THE backend SHALL call  with SOLUTION_NEEDS_UPDATE, text the signal reason, recipients the writer and the Project Managers of its Project.",
       "AC-020.3": "WHEN AC-018.2 stores an update assignee, THE backend SHALL call  with SOLUTION_UPDATE_ASSIGNED, recipient the assignee.",
@@ -1660,15 +1669,15 @@
     }
   },
   "ticket-repository": {
-    "specHash": "86c7e3d216b9ab3a9b098faca7af671d6aa99b19c9618c502c3596bb913a8f35",
-    "approvedAt": "2026-12-24T11:54:22.649Z",
+    "specHash": "80ee699d4801311dfb17d3d64f023f64ea05b4333ef631f5fe2167b7d9c1eaef",
+    "approvedAt": "2026-12-24T14:45:11.826Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a Project Manager pulls issues for an Active Project they manage with a valid date range, THE system SHALL read from Jira the issues of the Project's Jira project whose resolution date falls within the range (both dates included, Vietnam time), skip every issue whose Jira key is already a Ticket ID, keep at most 100 issues ordered by resolution date oldest first, and create an Import Preview of source Jira with one row per kept issue, numbered from 1 in that order, each with the result Needs Solution.",
       "AC-001.2": "WHEN the Import Preview is created, THE system SHALL store on each row a snapshot of its issue — Ticket ID = Jira key, title = summary, description as plain text, author = assignee display name, resolved date, link to the issue in Jira, and every comment as plain text with its author and date — and SHALL not read the issue from Jira again for this preview.",
       "AC-001.3": "WHEN more than 100 issues without a Ticket match the date range, or the pull stops after 20 Jira pages with issues left to read, THE system SHALL return MSG35, with no count of the remaining issues (D8), with the preview.",
       "AC-001.4": "IF Resolved from or Resolved to is missing, THEN THE system SHALL reject the pull with MSG01 and call Jira not at all.",
-      "AC-001.5": "IF Resolved from is after Resolved to, or either date is after today (Vietnam time), THEN THE system SHALL reject the pull with MSG39 and call Jira not at all.",
+      "AC-001.5": "IF Resolved from is after Resolved to, or either date is after today (Vietnam time), THEN THE system SHALL reject the pull with MSG39 and call Jira not at all. THE Jira tab SHALL offer one date range field, \"Resolved between\", that keeps its two dates in order and refuses a date after today.",
       "AC-001.6": "IF no issue without a Ticket matches the date range, THEN THE system SHALL return MSG04 and create no preview.",
       "AC-001.7": "IF Jira rejects the service account credentials, does not answer within 30 seconds, returns an error (for 429 and 503: after the retries of AC-001.11), or the Jira connection is not configured, THEN THE system SHALL return MSG50 with an error message that contains no credential, create no preview, and record one Import Batch of source Jira with status Failed and 0 published.",
       "AC-001.8": "IF the selected Project is not managed by the caller or is not Active, THEN THE system SHALL reject the pull with HTTP 403 (MSG08), call Jira not at all and create no preview.",
@@ -1733,6 +1742,8 @@
       "AC-006.20": "IF a save or Save as draft fails after some of its files were stored, THEN THE system SHALL delete those files and keep the Draft and its Evidence as they were.",
       "AC-006.21": "IF the file storage is not configured or does not answer, THEN THE system SHALL reject a save or Save as draft that carries files with HTTP 503 and MSG06 and save nothing (D21).",
       "AC-006.22": "WHILE an entry has Evidence files, THE web app SHALL list them with their names under Evidence, let the Project Manager add files and remove files before saving, refuse a 6th file with MSG72 and a file of another type or larger than 10 MB with MSG34 before sending, and show a reopened Draft's files in the list.",
+      "AC-006.23": "THE button that publishes a manual entry SHALL be named \"Publish\", with the line \"Published at once, without review.\" beside it; IF the user leaves the form or opens another Draft while it holds typed text or files that are not saved, THEN THE web app SHALL ask MSG_NEW_LEAVE_1 first.",
+      "AC-006.24": "WHERE the user manages one Project only, THE Jira, CSV and Manual entry forms SHALL preselect it.",
       "AC-007.1": "WHEN a Project Manager requests Import History, THE system SHALL return the Import Batches of every Project where the caller is  in , newest first by creation time, page by page (page from 0, size 1–100, default 20) (D22).",
       "AC-007.2": "WHEN Import History returns an Import Batch, THE system SHALL include its creation time, Project Manager name (AC-007.3), Project, Department of the Project, source, Jira date range (Resolved from / Resolved to) or file name, published count, removed count, error count, status (Completed or Failed) and error code (AC-007.4) (D23).",
       "AC-007.3": "WHEN the stored  of an Import Batch is the id of an , THE system SHALL return that user's full name as the Project Manager; IF it is not a UUID or no  has that id, THEN THE system SHALL return the stored value unchanged (D24).",
@@ -1741,7 +1752,7 @@
       "AC-007.6": "IF the date from is after the date to, THEN THE system SHALL reject the request with HTTP 400 and MSG39.",
       "AC-007.7": "IF the caller does not have the Project Manager role, THEN THE system SHALL reject the request with HTTP 403 (MSG08).",
       "AC-007.8": "WHEN a Jira Finish succeeds or fails, or a Jira pull fails, THE system SHALL store the pull's Resolved from and Resolved to on the Import Batch it records (D25); Import Batches of other sources SHALL keep no date range.",
-      "AC-007.9": "WHEN the Import History screen loads, THE web app SHALL show one row per Import Batch with the columns of AC-007.2 — the date range for a Jira import and the file name for a CSV import in the same column — and the filters Project (the Projects the user manages), Source and Date range.",
+      "AC-007.9": "WHEN the History tab of Import loads, THE web app SHALL show one row per Import Batch with the columns of AC-007.2 except the Project Manager and the Department, the error as its message under the Status — the date range for a Jira import and the file name for a CSV import in the same column — and the filters Project (the Projects the user manages), Source and Date range.",
       "AC-007.10": "IF Import History returns no Import Batch, THEN THE web app SHALL show MSG04 \"No results found.\" instead of the table rows.",
       "AC-008.1": "WHEN a Ticket Resolver or Project Manager opens a Published ticket that the caller may use by its Solution scope (D52) — scope :  allows the caller the Department of the ticket's Project; scope : any Department; scope : the caller is a Resolver or Project Manager of the ticket's Project () — THE system SHALL return the Ticket Detail (D28; the rule of search's \"Usable by the user\").",
       "AC-008.2": "WHEN a ticket is not Published, THE system SHALL return its Ticket Detail only to its Solution writer ( = the caller), to a Project Manager who is  of the ticket's Project in  (D28), and, while the ticket has an open new version (D49), to the writer of that new version.",
@@ -2389,8 +2400,8 @@
     }
   },
   "knowledge-gap": {
-    "specHash": "542ef3fa8c3641c2a9d3fa576387fabc05dc6e717c4c12ce96ac2a50eb169dbf",
-    "approvedAt": "2026-12-24T01:57:04.361Z",
+    "specHash": "17b4543d97d247a84073d58f5734ece90ad79e29865bdf6de9e947185ab28136",
+    "approvedAt": "2026-12-24T14:45:11.961Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a  is published and its transaction commits, THE backend SHALL store",
@@ -2466,12 +2477,14 @@
       "AC-010.7": "IF an action answers an error, THEN THE web app SHALL show the error's message from the catalog",
       "AC-010.8": "IF the list or the detail fails to load, THEN THE web app SHALL show MSG06 with a retry, and IF the",
       "AC-010.9": "THE web app SHALL show every title and example as text, never as HTML.",
-      "AC-010.10": "THE MSW mock SHALL serve the endpoints of Interface Contracts with seeded topics of two Departments,"
+      "AC-010.10": "THE MSW mock SHALL serve the endpoints of Interface Contracts with seeded topics of two Departments,",
+      "AC-010.11": "WHERE the user is a Project Manager, THE detail of an open topic SHALL offer \"Write Solution\", which opens",
+      "AC-010.12": "WHERE the user is a Knowledge Manager, THE detail of an open topic SHALL offer \"Upload document\", which"
     }
   },
   "platform-console": {
-    "specHash": "1c39f8198441a7d26f402e06d9b9b04f38252bda256ff368f9b4b3dc2bb750f8",
-    "approvedAt": "2026-12-24T05:42:13.705Z",
+    "specHash": "d61f8395726b9061405fc661e9db6dedfb8cc368c1cda9838d9a5c92af2cc710",
+    "approvedAt": "2026-12-24T14:50:13.142Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a visitor sends  with a valid email whose domain is not a free-mail domain, THE backend SHALL store a new 6-digit code for that email (hash only), expire every earlier code of that email, queue one email whose subject starts with the code and whose body holds the code and a one-use \"Verify\" link, and answer 202 with an attempt id and the masked email (first letter, , ).",
@@ -2521,7 +2534,7 @@
       "AC-005.1": "WHEN an Operator sends  + id +  with a reason of 1–500 characters and the version they saw, THE backend SHALL move the Sign-up from PENDING_APPROVAL to REJECTED with the reason, Operator and time, release its hold, record  with the reason in the Operator Audit, and queue the email of AC-003.3.",
       "AC-005.2": "IF the reason is blank or longer than 500 characters, THEN THE backend SHALL answer 400 on field  ( or \"The reason must be at most 500 characters.\") and change nothing.",
       "AC-005.3": "IF the Sign-up is not PENDING_APPROVAL or the version differs, THEN THE backend SHALL answer as AC-004.4 says.",
-      "AC-006.1": "WHEN an Operator opens the Console home, THE Console SHALL show the number of Active Workspaces, of Suspended Workspaces, of Workspaces flagged \"Failing\" and of Sign-ups in PENDING_APPROVAL, each opening its filtered list when clicked.",
+      "AC-006.1": "WHEN an Operator opens the Console home, THE Console SHALL open Workspaces and show on top of its table the number of Active Workspaces, of Suspended Workspaces, of Workspaces flagged \"Failing\" and of Sign-ups in PENDING_APPROVAL, each opening its filtered list when clicked.",
       "AC-006.2": "IF Prometheus cannot be reached, THEN THE \"Failing\" count SHALL show \"—\" and THE Workspace and Sign-up counts, which come from the catalog, SHALL still show.",
       "AC-007.1": "WHEN an Operator opens Workspaces, THE Console SHALL list every Workspace with company name, site name and Google domain together, status, users (Active Accounts), requests per minute (mean of the last 5 minutes), error rate (share of 5xx responses in the last 5 minutes), users active in 24 hours, jobs waiting now, jobs failed in 24 hours, AI calls since 00:00 Asia/Ho_Chi_Minh, storage (database plus object storage) and the time and result of the last synchronisation with its ticket tracker (T-Solve works with several ticket trackers, so the Console names none).",
       "AC-007.2": "THE load columns SHALL be read from Prometheus with the queries of the metrics  publishes per Workspace, the source Grafana uses (brief story 90); THE users column SHALL come from the Workspace through the port of \"Required from other modules\".",

@@ -13,7 +13,7 @@ import { rules } from '@/shared/forms';
 import { MESSAGES, msg } from '@/shared/messages';
 import { paths } from '@/shared/routing';
 import { AppForm, CsvUpload, FormField } from '@/shared/ui';
-import { useManagedProjectOptions } from '../hooks/useManagedProjects';
+import { onlyProjectId, useManagedProjectOptions } from '../hooks/useManagedProjects';
 import { saveTextFile } from '../lib/save-text-file';
 
 const TEMPLATE_FILE_NAME = 'ticket-import-template.csv';
@@ -79,6 +79,7 @@ export function CsvImportForm() {
         <FormField<UploadCsvImportBody>
           name="projectId"
           label="Project"
+          initialValue={onlyProjectId(projects)}
           rules={[rules.required('Project')]}
         >
           <Select options={projects} virtual={false} />

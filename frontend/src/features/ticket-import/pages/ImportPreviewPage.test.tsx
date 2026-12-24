@@ -88,15 +88,7 @@ describe('ImportPreviewPage', () => {
 
     // AC-009.2 & AC-009.3: Table columns, row content, Removed disabled checkbox and paging.
     const table = screen.getByRole('table', { name: 'Import rows' });
-    for (const column of [
-      'Ticket ID',
-      'Title',
-      'Author',
-      'Resolved date',
-      'Solution',
-      'Result',
-      'Error details',
-    ]) {
+    for (const column of ['Ticket ID', 'Title', 'Author', 'Resolved', 'Solution', 'Result']) {
       expect(within(table).getByRole('columnheader', { name: column })).toBeInTheDocument();
     }
     expect(within(table).getAllByRole('checkbox', { name: /^Select row/ })).toHaveLength(20);
@@ -137,7 +129,7 @@ describe('ImportPreviewPage', () => {
     expect(remove).toBeEnabled();
 
     // AC-009.4, AC-010.1, AC-010.2: Read-only popup with all fields, then Close keeping selection.
-    fireEvent.click(within(rowOf(2)).getByRole('button', { name: 'Preview' }));
+    fireEvent.click(within(rowOf(2)).getByRole('button', { name: /^Preview / }));
     let dialog = await activeDialog('Import Ticket Preview');
     await within(dialog).findByText('ITSUP-0872');
     for (const text of [
@@ -182,7 +174,7 @@ describe('ImportPreviewPage', () => {
 
     // AC-010.3: Row load error stays inside the popup and recovers on Try again.
     server.use(http.get('*/api/v1/imports/previews/1/rows/:rowNo', () => problem(500)));
-    fireEvent.click(within(rowOf(1)).getByRole('button', { name: 'Preview' }));
+    fireEvent.click(within(rowOf(1)).getByRole('button', { name: /^Preview / }));
     dialog = await activeDialog('Import Ticket Preview');
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(msg('MSG06'));
     expect(screen.getByRole('table', { name: 'Import rows' })).toBeInTheDocument();
@@ -486,7 +478,7 @@ describe('ImportPreviewPage', () => {
 
     async function openSolutionPopup(rowNo: number, ticketId = 'ITSUP-0871') {
       const view = await openPreview();
-      fireEvent.click(within(rowOf(rowNo)).getByRole('button', { name: 'Preview' }));
+      fireEvent.click(within(rowOf(rowNo)).getByRole('button', { name: /^Preview / }));
       const dialog = await activeDialog('Import Ticket Preview');
       await within(dialog).findByText(ticketId);
       return { ...view, dialog };
@@ -702,7 +694,7 @@ describe('ImportPreviewPage', () => {
 
       // A selected row saved via Preview is counted as Valid by Fill solution.
       fireEvent.click(screen.getByLabelText('Select row 8'));
-      fireEvent.click(within(rowOf(8)).getByRole('button', { name: 'Preview' }));
+      fireEvent.click(within(rowOf(8)).getByRole('button', { name: /^Preview / }));
       const rowDialog = await activeDialog('Import Ticket Preview');
       await within(rowDialog).findByText('ITSUP-0908');
       writeSolution(rowDialog);
@@ -721,7 +713,7 @@ describe('ImportPreviewPage', () => {
       const first = await openPreview();
 
       // Error row stays read-only.
-      fireEvent.click(within(rowOf(2)).getByRole('button', { name: 'Preview' }));
+      fireEvent.click(within(rowOf(2)).getByRole('button', { name: /^Preview / }));
       let dialog = await activeDialog('Import Ticket Preview');
       await within(dialog).findByText('ITSUP-0872');
       expect(within(dialog).queryByRole('button', { name: 'Apply' })).toBeNull();
@@ -733,7 +725,7 @@ describe('ImportPreviewPage', () => {
 
       // Needs Solution row load error inside SolutionFormModal recovers on Try again.
       server.use(http.get('*/api/v1/imports/previews/1/rows/:rowNo', () => problem(500, 'MSG06')));
-      fireEvent.click(within(rowOf(1)).getByRole('button', { name: 'Preview' }));
+      fireEvent.click(within(rowOf(1)).getByRole('button', { name: /^Preview / }));
       dialog = await activeDialog('Import Ticket Preview');
       expect(await within(dialog).findByRole('alert')).toHaveTextContent(msg('MSG06'));
       server.resetHandlers();
@@ -788,7 +780,7 @@ describe('ImportPreviewPage', () => {
       await openPreview();
       fireEvent.click(screen.getByLabelText('Select row 1'));
       fireEvent.click(screen.getByLabelText('Select row 7'));
-      fireEvent.click(within(rowOf(1)).getByRole('button', { name: 'Preview' }));
+      fireEvent.click(within(rowOf(1)).getByRole('button', { name: /^Preview / }));
       const popup = await activeDialog('Import Ticket Preview');
       await within(popup).findByText('ITSUP-0871');
 
@@ -891,7 +883,7 @@ describe('ImportPreviewPage', () => {
       await openPreview();
       fireEvent.click(screen.getByRole('listitem', { name: '2' }));
       await screen.findByLabelText('Select row 21');
-      fireEvent.click(within(rowOf(21)).getByRole('button', { name: 'Preview' }));
+      fireEvent.click(within(rowOf(21)).getByRole('button', { name: /^Preview / }));
       const dialog = await activeDialog('Import Ticket Preview');
       await within(dialog).findByText('ITSUP-0921');
       writeSolution(dialog);

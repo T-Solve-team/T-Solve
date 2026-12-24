@@ -4,7 +4,6 @@ import {
   CheckSquareOutlined,
   DashboardOutlined,
   FileSearchOutlined,
-  HistoryOutlined,
   ImportOutlined,
   MessageOutlined,
   QuestionCircleOutlined,
@@ -27,12 +26,7 @@ const KNOWLEDGE_GAPS = {
   path: paths.knowledgeGaps,
   icon: QuestionCircleOutlined,
 };
-const IMPORT_TICKETS = { label: 'Import Tickets', path: paths.importTickets, icon: ImportOutlined };
-const IMPORT_HISTORY = {
-  label: 'Import History',
-  path: paths.importHistory,
-  icon: HistoryOutlined,
-};
+const IMPORT = { label: 'Import', path: paths.importTickets, icon: ImportOutlined };
 const DASHBOARD = {
   label: 'Knowledge Dashboard',
   path: paths.knowledgeDashboard,
@@ -74,8 +68,7 @@ export const MENUS: Record<Role, readonly MenuEntry[]> = {
     REVIEW,
     SOLUTIONS,
     KNOWLEDGE_GAPS,
-    IMPORT_TICKETS,
-    IMPORT_HISTORY,
+    IMPORT,
     ISSUE_ASSIST,
     // AC-004.5: no Triage History item while it is hidden (KAN-491)
     ...(TRIAGE_HISTORY_ENABLED ? [TRIAGE_HISTORY] : []),

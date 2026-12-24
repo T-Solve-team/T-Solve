@@ -75,8 +75,7 @@ describe('KnowledgeGapsPage', () => {
       'Title',
       'Department',
       'Status',
-      'Last 30 days',
-      'Total signals',
+      'Signals (30 days)',
       'Last signal',
       'Assignee',
       'Due date',
@@ -105,8 +104,7 @@ describe('KnowledgeGapsPage', () => {
     expect(firstRow).toHaveTextContent('IT');
     expect(within(firstRow).getByText('Open')).toBeInTheDocument();
     expect(within(firstRow).queryByText('Reopened')).not.toBeInTheDocument();
-    expect(firstRow).toHaveTextContent('9');
-    expect(firstRow).toHaveTextContent('14');
+    expect(firstRow).toHaveTextContent('9 (14 total)');
     expect(firstRow).toHaveTextContent(formatDateTime(itOverdue.lastSignalAt));
     expect(firstRow).toHaveTextContent('Phạm Quốc Bảo');
     expect(firstRow).toHaveTextContent(formatIsoDay(itOverdue.dueDate));
@@ -119,8 +117,7 @@ describe('KnowledgeGapsPage', () => {
     expect(secondRow).toHaveTextContent('HR');
     expect(within(secondRow).getByText('Open')).toBeInTheDocument();
     expect(within(secondRow).getByText('Reopened')).toBeInTheDocument();
-    expect(secondRow).toHaveTextContent('7');
-    expect(secondRow).toHaveTextContent('11');
+    expect(secondRow).toHaveTextContent('7 (11 total)');
     expect(secondRow).toHaveTextContent(formatDateTime(hrReopened.lastSignalAt));
     expect(secondRow).toHaveTextContent('Đỗ Minh Quân');
     expect(within(secondRow).queryByText('Overdue')).not.toBeInTheDocument();

@@ -1,4 +1,5 @@
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { DashboardOutcomes } from '@/shared/api';
 import { msg } from '@/shared/messages';
 import { renderWithProviders } from '@/test/render';
@@ -28,7 +29,7 @@ const OUTCOMES: DashboardOutcomes = {
 };
 
 describe('OutcomesSection', () => {
-  it('AC-005.6 AC-005.8 shows totals, the approval rate and bars per day and Project, and MSG04 without an outcome', () => {
+  it('AC-005.6 AC-005.8 draws the days as columns of one chart with the values in a table, shows totals, the approval rate and bars per Project, and MSG04 without an outcome', async () => {
     const view = renderWithProviders(<OutcomesSection outcomes={OUTCOMES} />);
     // A StatCard (a card inside the section card): BarList legends repeat some labels.
     expect(
@@ -38,9 +39,27 @@ describe('OutcomesSection', () => {
       'aria-valuenow',
       '50',
     );
-    expect(screen.getByRole('list', { name: 'Outcomes per day' })).toHaveTextContent(
-      '01/11/2026Approved 4 · Rejected 2 · Changes requested 1',
+    const chart = screen.getByRole('img', { name: /^Outcomes per day/ });
+    expect(chart).toHaveAccessibleName(
+      'Outcomes per day, 01/11/2026 to 02/11/2026: Approved 6, Rejected 2, Changes requested 4. Most in one day: 7',
     );
+    const first = screen.getByTitle('01/11/2026: Approved 4, Rejected 2, Changes requested 1');
+    expect(
+      Array.from(first.querySelectorAll('span')).map((part) =>
+        Math.round(parseFloat(part.style.height)),
+      ),
+    ).toEqual([57, 29, 14]);
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Show data' }));
+    expect(
+      within(screen.getByRole('table', { name: 'Outcomes per day' }))
+        .getAllByRole('row')
+        .map((row) =>
+          within(row)
+            .queryAllByRole('cell')
+            .map((cell) => cell.textContent),
+        ),
+    ).toEqual([[], ['01/11/2026', '4', '2', '1'], ['02/11/2026', '2', '0', '3']]);
     expect(screen.getByRole('list', { name: 'Outcomes per Project' })).toHaveTextContent(
       'ITSUPApproved 6 · Rejected 2 · Changes requested 4',
     );

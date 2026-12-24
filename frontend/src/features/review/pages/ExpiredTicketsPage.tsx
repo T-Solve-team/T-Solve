@@ -25,9 +25,10 @@ const columns: DataTableColumn<ExpiredTicketItem>[] = [
   {
     key: 'title',
     title: 'Title',
-    width: 280,
+    width: 230,
+    ellipsis: false,
     sortable: true,
-    render: (_, t) => cells.text(t.title),
+    render: (_, t) => t.title,
   },
   {
     key: 'project',
@@ -36,7 +37,7 @@ const columns: DataTableColumn<ExpiredTicketItem>[] = [
     sortable: true,
     render: (_, t) => cells.text(t.project.name),
   },
-  { key: 'source', title: 'Source', width: 140, render: (_, t) => TICKET_SOURCE_LABELS[t.source] },
+  { key: 'source', title: 'Source', width: 120, render: (_, t) => TICKET_SOURCE_LABELS[t.source] },
   {
     key: 'expiredAt',
     title: 'Expired on',
@@ -47,7 +48,7 @@ const columns: DataTableColumn<ExpiredTicketItem>[] = [
   {
     key: 'previousStatus',
     title: 'Previous status',
-    width: 180,
+    width: 160,
     render: (_, t) => <StatusTag status={t.previousStatus} />,
   },
 ];
@@ -133,9 +134,11 @@ function ExpiredTicketsContent({ departmentId }: { departmentId: string | undefi
             onClear={() => setSelection([])}
           />
         </Flex>
-        <Button type="primary" loading={sendBack.isPending} disabled={disabled} onClick={submit}>
-          Send back to queue
-        </Button>
+        {selected.length > 0 && (
+          <Button type="primary" loading={sendBack.isPending} disabled={disabled} onClick={submit}>
+            Send back to queue
+          </Button>
+        )}
       </Flex>
       {ids.isError && <ErrorState error={ids.error} onRetry={() => void ids.refetch()} />}
       <div className={styles.card}>
@@ -157,7 +160,7 @@ function ExpiredTicketsContent({ departmentId }: { departmentId: string | undefi
             // Ant Design clears descending next; map that to ascending so BUG-095 cannot trap the default sort.
             list.setSort(sort ?? { field: 'expiredAt', order: 'asc' });
           }}
-          scrollX={1088}
+          scrollX={998}
           rowSelection={{
             selectedRowKeys: selected,
             preserveSelectedRowKeys: true,

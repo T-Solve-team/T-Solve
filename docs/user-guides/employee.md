@@ -64,7 +64,7 @@ See the [Ticket Resolver guide](resolver.md) for those tasks.
 4. Select a numbered reference in the answer to highlight its source.
 5. Select a linked **Wiki document** title to read the document.
 6. For **Solution from a ticket**, read **Root cause** and **Resolution steps** directly below the citation.
-   Check **Workaround** and **Scope of applicability** when shown.
+   Check **Workaround** and **Scope** when shown.
 
 **Result**
 
@@ -281,7 +281,7 @@ Screenshot: Notifications, Unread selected with the individual and bulk actions 
 All signed-in employees.
 
 1. Select your name in the header.
-2. Select **Log out**. You can also find **Log out** under **Account** on **My Profile**.
+2. Select **Log out**.
 
 **Result**
 

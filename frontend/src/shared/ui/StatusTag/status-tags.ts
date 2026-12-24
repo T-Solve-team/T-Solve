@@ -40,6 +40,11 @@ export const STATUS_TAGS = {
   // Wiki document from a linked Confluence space (wiki AC-009.19); colours are placeholders until the Figma kit sets them.
   CONFLUENCE: { label: 'Confluence', color: 'blue' },
   NOT_AT_SOURCE: { label: 'No longer at the source', color: 'orange' },
+  // Knowledge gap (knowledge-gap AC-010.2)
+  OPEN: { label: 'Open', color: 'blue' },
+  CLOSED: { label: 'Closed', color: 'green' },
+  REOPENED: { label: 'Reopened', color: 'orange' },
+  OVERDUE: { label: 'Overdue', color: 'red' },
   // AI Ticket Triage class (GBR-35). Colours are placeholders until the Figma kit sets them (design).
   SIMPLE: { label: 'Simple', color: 'green' },
   COMPLEX: { label: 'Complex', color: 'orange' },

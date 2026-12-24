@@ -54,7 +54,9 @@ describe('NeedsUpdateTab', () => {
     expect(within(firstRow).getByText('Nguyễn Thị Thu Hà')).toBeInTheDocument();
     expect(within(firstRow).getByText('2 reports · 33% helpful (6) · 2 wrong')).toBeInTheDocument();
     expect(screen.getByText('ITNET-2002 v2')).toBeInTheDocument();
-    expect(screen.getByText('Draft')).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('row', { name: /ITNET-2002/ })).getByText(/Draft$/),
+    ).toBeInTheDocument();
     expect(screen.queryByText('HRHELP-2004 v1')).not.toBeInTheDocument();
 
     fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Department' }));
@@ -114,13 +116,13 @@ describe('NeedsUpdateTab', () => {
     fireEvent.click(screen.getByTitle('2'));
     await waitFor(() => expect(view.router.state.location.search).toContain('page=2'));
     expect(await screen.findByText('ITNET-2002 v2')).toBeInTheDocument();
-    // writer, entry time, assignee and open version are all missing
+    // writer, entry time and new version are all missing
     expect(within(screen.getByRole('row', { name: /ITNET-2002/ })).getAllByText('—')).toHaveLength(
-      4,
+      3,
     );
     expect(screen.getByText('0 selected')).toBeInTheDocument();
     expect(check('ITNET-2002')).not.toBeChecked();
-    expect(button('Withdraw')).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Withdraw' })).not.toBeInTheDocument();
 
     fireEvent.click(check('ITNET-2002'));
     expect(screen.getByText('1 selected')).toBeInTheDocument();
@@ -167,14 +169,14 @@ describe('NeedsUpdateTab', () => {
     renderNeedsUpdateTab();
     await screen.findByText('ITSUP-2001 v1');
 
+    for (const name of ['Assign update', 'Still right', 'Withdraw']) {
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+    }
+
+    fireEvent.click(check('ITSUP-2001'));
     const assignBtn = button('Assign update');
     const stillRightBtn = button('Still right');
     const withdrawBtn = button('Withdraw');
-    expect(assignBtn).toBeDisabled();
-    expect(stillRightBtn).toBeDisabled();
-    expect(withdrawBtn).toBeDisabled();
-
-    fireEvent.click(check('ITSUP-2001'));
     expect(assignBtn).toBeEnabled();
     expect(stillRightBtn).toBeEnabled();
     expect(withdrawBtn).toBeEnabled();
@@ -207,7 +209,9 @@ describe('NeedsUpdateTab', () => {
       await screen.findByText(msg('MSG_NEW_REVIEW_3', { name: 'Ngô Thị Mai' })),
     ).toBeInTheDocument();
     await waitFor(() => expect(screen.getByText('0 selected')).toBeInTheDocument());
-    expect(await screen.findByText('Ngô Thị Mai')).toBeInTheDocument();
+    expect(
+      await within(screen.getByRole('row', { name: /ITSUP-2001/ })).findByText('Ngô Thị Mai'),
+    ).toBeInTheDocument();
   });
 
   it('AC-018.9 AC-018.10 refuses Still right for a ticket with an open new version, then confirms with a required reason, renders an HTML reason as text (E19), shows MSG_NEW_REVIEW_4 and refreshes', async () => {
@@ -268,8 +272,8 @@ describe('NeedsUpdateTab', () => {
     renderNeedsUpdateTab();
     await screen.findByText('ITSUP-2001 v1');
 
-    const withdrawBtn = button('Withdraw');
     fireEvent.click(check('ITSUP-2001'));
+    const withdrawBtn = button('Withdraw');
     fireEvent.click(withdrawBtn);
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(msg('MSG21'))).toBeInTheDocument();

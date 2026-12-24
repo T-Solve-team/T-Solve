@@ -378,6 +378,7 @@ describe('message catalog', () => {
       'MSG_NEW_KG_2',
       'MSG_NEW_KG_3',
       'MSG_NEW_KG_4',
+      'MSG_NEW_SEARCH_1',
       'MSG_NEW_TRIAGE_1',
       'MSG_NEW_TRIAGE_2',
       // workspace STORY-016, STORY-017 (KAN-507): Working hours, provisional until System_Messages numbers them.
