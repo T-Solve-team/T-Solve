@@ -15,6 +15,7 @@ import vn.tsolve.chatbot.answer.service.AskConversationLinks;
 import vn.tsolve.common.security.TSolveUser;
 import vn.tsolve.jiraapp.dto.AiReply;
 import vn.tsolve.jiraapp.dto.IssueAssistPart;
+import vn.tsolve.jiraapp.dto.PossibleDuplicate;
 import vn.tsolve.jiraapp.dto.SourceSolution;
 import vn.tsolve.ticket.dto.OpenableSolution;
 import vn.tsolve.ticket.service.SolutionFormTicketService;
@@ -46,7 +47,7 @@ class IssueAssistPanelReaderTest {
 
     private void detail(Instant at, String commentId, BigDecimal confidence, UUID best, boolean asked) {
         when(issueAssist.detail(KEY, USER))
-                .thenReturn(Optional.of(new PanelDetail(at, commentId, confidence, best, asked)));
+                .thenReturn(Optional.of(new PanelDetail(at, commentId, confidence, best, asked, null, false)));
     }
 
     @Test
@@ -72,7 +73,8 @@ class IssueAssistPanelReaderTest {
                                 88,
                                 new SourceSolution(BEST, "Reset VPN profile", ORIGIN + "/tickets/" + BEST, true)),
                         false,
-                        false));
+                        false,
+                        null));
     }
 
     @Test
@@ -80,7 +82,7 @@ class IssueAssistPanelReaderTest {
         detail(null, "10042", CONFIDENCE, BEST, true);
         when(origins.of(CLOUD)).thenReturn(Optional.empty());
 
-        assertThat(reader.read(USER, KEY, CLOUD)).isEqualTo(new IssueAssistPart(false, null, null, true, false));
+        assertThat(reader.read(USER, KEY, CLOUD)).isEqualTo(new IssueAssistPart(false, null, null, true, false, null));
     }
 
     @Test
@@ -89,7 +91,22 @@ class IssueAssistPanelReaderTest {
         when(askLogs.hasLog(KEY)).thenReturn(true);
 
         assertThat(reader.read(USER, KEY, CLOUD))
-                .isEqualTo(new IssueAssistPart(false, ORIGIN + "/issue-assist/SAM1-11", null, true, true));
+                .isEqualTo(new IssueAssistPart(false, ORIGIN + "/issue-assist/SAM1-11", null, true, true, null));
+    }
+
+    @Test
+    void showsAnOpenDuplicateWithoutAReply_AC_015_20_AC_015_21() {
+        when(issueAssist.detail(KEY, USER))
+                .thenReturn(Optional.of(new PanelDetail(null, null, CONFIDENCE, null, false, "SAM1-7", true)));
+
+        assertThat(reader.read(USER, KEY, CLOUD))
+                .isEqualTo(new IssueAssistPart(
+                        false,
+                        ORIGIN + "/issue-assist/SAM1-11",
+                        null,
+                        false,
+                        false,
+                        new PossibleDuplicate("SAM1-7", true)));
     }
 
     @Test

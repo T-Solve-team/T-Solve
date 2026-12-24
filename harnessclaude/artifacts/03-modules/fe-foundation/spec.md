@@ -10,6 +10,7 @@ owner: BA
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-24 | STORY-011 | AC-011.3 to AC-011.5 name the codes the backend sends (MSG151 unknown, MSG150 suspended); the page keeps the texts of MSG119 and MSG120 | BUG-567: the backend never sends MSG119 or MSG120, so the site page never appeared. System audit, under the user's delegation of 23/12 |
 | 2026-12-16 | STORY-006 | **MSG128 in the catalog (platform-console KAN-536).** AC-006.1 also keeps MSG128, the toast after an Operator approves a Sign-up. No criterion added or removed | User, 2026-12-16 (KAN-536); fe-foundation owner Hiếu to be told |
 | 2026-12-17 | STORY-002, STORY-005 | **Public answer page (tracker KAN-566).** New AC-002.6: a public screen opens signed in or out, outside the AppShell, with no redirect. AC-005.1 adds the tracker's answer page `/answer/:token` (public), outside the 34 SRS screens. | The Reporter opens the Solved / Not solved link of the Automatic comment from Jira, signed in to T-Solve or not (tracker STORY-017, design "Web answer page") |
 | 2026-12-17 | STORY-004, STORY-005 | **Jira Integration for Admins again (project-integration WP-07, KAN-574).** AC-004.1: the Admin menu gets Jira Integration after Workspace Settings. AC-005.1: 3.1 Jira Integration and 3.2 Project Detail allow Admin and Project Manager. This follows the project-integration redesign of 2026-12-06 (AC-001.1, AC-013.7, AC-017.4: an Admin activates and deactivates the Jira site projects on `/jira-integration` and opens any Project Detail), which came after the 2026-12-01 change below; the backend already allows it | Cross-spec conflict found while building project-integration Tasks 23–24; user approval pending |
@@ -287,14 +288,14 @@ owner: BA
     host (`VITE_API_BASE_URL` is removed). The Platform Console API `/api/v1/console/**` and the sign-up API
     `/api/v1/signups/**` bind no Workspace (platform-console AC-011.1, AC-011.2; platform AC-002.26): there a Workspace
     id is the Workspace an Operator acts on and a site name is the one a company asks for, so they are left out.
-  - AC-011.3: IF any API response has the code MSG119, THEN THE web app SHALL show a full page with MSG119 in
+  - AC-011.3: IF any API response has the code MSG151 (platform AC-002.4 to AC-002.7) or MSG119, THEN THE web app SHALL show a full page with MSG119 in
     place of every screen of the Workspace app, Login included, with no menu, no user menu and no Try again.
-  - AC-011.4: IF any API response has the code MSG120, THEN THE web app SHALL show a full page with MSG120 in
+  - AC-011.4: IF any API response has the code MSG150 (platform AC-002.4 to AC-002.7) or MSG120, THEN THE web app SHALL show a full page with MSG120 in
     place of every screen of the Workspace app in the same way, whether a user is signed in or not.
-  - AC-011.5: WHEN MSG119 or MSG120 arrives while a user is signed in, THE web app SHALL drop every cached query
+  - AC-011.5: WHEN one of those codes arrives while a user is signed in, THE web app SHALL drop every cached query
     and mutation and SHALL show no toast or dialog for that error, only the page of AC-011.3 or AC-011.4.
   - AC-011.6: WHERE mock mode is on, THE dev user switcher SHALL offer "Unknown site" and "Suspended Workspace",
-    which make every mock API request answer MSG119 or MSG120, and THE test helpers SHALL accept
+    which make every mock API request answer MSG151 or MSG150, and THE test helpers SHALL accept
     `{ site: 'unknown' }` and `{ site: 'suspended' }` for the same answers.
 
 ### STORY-012: Sign in through the central sign-in

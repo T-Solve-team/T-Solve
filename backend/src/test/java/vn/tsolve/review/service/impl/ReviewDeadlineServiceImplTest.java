@@ -14,6 +14,7 @@ import org.springframework.mock.env.MockEnvironment;
 import vn.tsolve.review.config.ReviewDeadlineNoticeDays;
 import vn.tsolve.review.dto.DeadlineNearTicket;
 import vn.tsolve.review.repository.ReviewExpiryRepository;
+import vn.tsolve.support.FixedWorkingHours;
 
 class ReviewDeadlineServiceImplTest {
     private final ReviewExpiryRepository repository = mock(ReviewExpiryRepository.class);
@@ -28,7 +29,8 @@ class ReviewDeadlineServiceImplTest {
         var service = new ReviewDeadlineServiceImpl(
                 repository,
                 new ReviewDeadlineNoticeDays(
-                        new MockEnvironment().withProperty("tsolve.review.deadline-notice-days", days)));
+                        new MockEnvironment().withProperty("tsolve.review.deadline-notice-days", days)),
+                FixedWorkingHours.DEFAULT);
 
         assertThat(service.deadlineNear(today)).isEqualTo(found);
         verify(repository).deadlineNear(today, expectedThrough);

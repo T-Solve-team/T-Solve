@@ -11,8 +11,10 @@ import vn.tsolve.chatbot.answer.service.AskConversationLinks;
 import vn.tsolve.common.security.TSolveUser;
 import vn.tsolve.jiraapp.dto.AiReply;
 import vn.tsolve.jiraapp.dto.IssueAssistPart;
+import vn.tsolve.jiraapp.dto.PossibleDuplicate;
 import vn.tsolve.jiraapp.dto.SourceSolution;
 import vn.tsolve.ticket.service.SolutionFormTicketService;
+import vn.tsolve.triage.dto.IssueAssistDecision;
 import vn.tsolve.triage.dto.PanelDetail;
 import vn.tsolve.triage.service.IssueAssistPanel;
 
@@ -58,11 +60,14 @@ class IssueAssistPanelReader {
             boolean hasAskLog = askLogs.hasLog(issueKey);
             // An issue linked to an Ask T-Solve conversation was asked first, whatever its classification (AC-015.15).
             boolean askedFirst = detail.askedFirst() || hasAskLog;
-            if (reply == null && !askedFirst) {
+            PossibleDuplicate duplicate = detail.duplicateIssueKey() == null
+                    ? null
+                    : new PossibleDuplicate(detail.duplicateIssueKey(), detail.canDecideDuplicate());
+            if (reply == null && !askedFirst && duplicate == null) {
                 return null;
             }
             String detailUrl = origin == null ? null : origin + issueAssist.detailPath(issueKey);
-            return new IssueAssistPart(false, detailUrl, reply, askedFirst, hasAskLog);
+            return new IssueAssistPart(false, detailUrl, reply, askedFirst, hasAskLog, duplicate);
         } catch (RuntimeException e) {
             log.warn(
                     "Issue Assist part unavailable for {}: {}",
@@ -70,6 +75,11 @@ class IssueAssistPanelReader {
                     e.getClass().getSimpleName());
             return IssueAssistPart.failed();
         }
+    }
+
+    /** AC-015.22 to AC-015.24: triage checks the Resolver and the open duplicate, and answers each refusal. */
+    void decideDuplicate(TSolveUser user, String issueKey, String decision) {
+        issueAssist.decideDuplicate(issueKey, user, new IssueAssistDecision(decision));
     }
 
     private SourceSolution source(TSolveUser user, UUID ticketId, String origin) {
