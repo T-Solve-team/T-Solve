@@ -11,7 +11,7 @@ import {
   type FormInstance,
 } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { useLocation, useNavigate, useSearchParams, type Location } from 'react-router';
 import {
   getGetManualTicketDraftQueryKey,
@@ -50,20 +50,25 @@ const DATE_FORMAT = 'DD/MM/YYYY';
 const isFuture = (date: Dayjs) =>
   date.format('YYYY-MM-DD') > dayjs().tz(APP_TIME_ZONE).format('YYYY-MM-DD');
 
+type ManualEntryFormProps = {
+  /** The form keeps the id of the Draft it holds here; the page sets it to null when that Draft is deleted. */
+  openDraftIdRef: RefObject<number | null>;
+};
+
 /**
  * Manual entry tab of 5.1 Import Tickets — UC-22, STORY-006. With `?draftId=N` it first loads that Manual Draft
  * (AC-006.11); the form is mounted again for each Draft so it starts from the Draft's fields.
  */
-export function ManualEntryForm() {
+export function ManualEntryForm({ openDraftIdRef }: ManualEntryFormProps) {
   const [searchParams] = useSearchParams();
   const draftId = Number(searchParams.get('draftId')) || null;
   const draft = useGetManualTicketDraft(draftId ?? 0, { query: { enabled: draftId !== null } });
 
-  if (draftId === null) return <ManualEntryFields />;
+  if (draftId === null) return <ManualEntryFields openDraftIdRef={openDraftIdRef} />;
   if (draft.isPending) return <LoadingState />;
   if (draft.isError && !draft.data)
     return <ErrorState error={draft.error} onRetry={() => void draft.refetch()} />;
-  return <ManualEntryFields key={draftId} draft={draft.data} />;
+  return <ManualEntryFields key={draftId} draft={draft.data} openDraftIdRef={openDraftIdRef} />;
 }
 
 function toValues(draft: ManualTicketDraft): ManualValues {
@@ -99,11 +104,9 @@ function typedText({ projectId: _projectId, files, ...entry }: Partial<ManualVal
   return filled.length > 0 || fileNames.length > 0 ? JSON.stringify([filled, fileNames]) : '';
 }
 
-/** Another Draft takes the form over. A Draft the user has just deleted takes its form along without a question. */
 const opensOtherDraft = (current: Location, next: Location) =>
-  !(next.state as { draftDeleted?: boolean } | null)?.draftDeleted &&
   new URLSearchParams(current.search).get('draftId') !==
-    new URLSearchParams(next.search).get('draftId');
+  new URLSearchParams(next.search).get('draftId');
 
 /** Server field errors under their fields; `solution` (the total Solution length) under the first section. */
 function showFieldErrors(form: FormInstance<ManualValues>, error: ApiError): string[] {
@@ -130,7 +133,10 @@ function showFieldErrors(form: FormInstance<ManualValues>, error: ApiError): str
  * Ticket (MSG32, form cleared), Save as draft keeps it as a Manual Draft (MSG41). A rejection shows each message
  * at its field and keeps every value (AC-006.14).
  */
-function ManualEntryFields({ draft }: { draft?: ManualTicketDraft }) {
+function ManualEntryFields({
+  draft,
+  openDraftIdRef,
+}: ManualEntryFormProps & { draft?: ManualTicketDraft }) {
   const [form] = Form.useForm<ManualValues>();
   const navigate = useNavigate();
   const location = useLocation();
@@ -148,7 +154,12 @@ function ManualEntryFields({ draft }: { draft?: ManualTicketDraft }) {
   const isSending = useRef(false);
   // The text of the last Save as draft: only what came after it can be lost.
   const savedText = useRef('');
+  useEffect(() => {
+    openDraftIdRef.current = draftId;
+  }, [draftId, openDraftIdRef]);
   const hasChanges = () => {
+    // Its Draft was just deleted from the list: the text goes with it, without a second question.
+    if (draftId !== null && openDraftIdRef.current === null) return false;
     const text = typedText(form.getFieldsValue());
     return form.isFieldsTouched() && text !== '' && text !== savedText.current;
   };
