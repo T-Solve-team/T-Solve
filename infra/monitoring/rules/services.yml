@@ -34,8 +34,22 @@ groups:
 
       # Platform AC-016.16: the AI server may answer its health check and still fail every call (no GPU memory, a model
       # that was not pulled, a queue that is always full). Three failures keep one unlucky question from raising it.
+      # A counter appears with its first call, and increase() does not see that first value: the calls of a series younger
+      # than the window are added as its lowest value.
+      - record: tsolve:ai_calls_failed_10m
+        expr: >-
+          (sum(increase(tsolve_ai_calls_total{status="failure"}[10m])) or vector(0))
+          + (sum(min_over_time(tsolve_ai_calls_total{status="failure"}[10m])
+          unless tsolve_ai_calls_total{status="failure"} offset 10m) or vector(0))
+
+      - record: tsolve:ai_calls_10m
+        expr: >-
+          (sum(increase(tsolve_ai_calls_total[10m])) or vector(0))
+          + (sum(min_over_time(tsolve_ai_calls_total[10m])
+          unless tsolve_ai_calls_total offset 10m) or vector(0))
+
+      # Rounded: increase() extrapolates, so three calls may read as 2.98.
       - record: tsolve:ai_failing
         expr: >-
-          sum(increase(tsolve_ai_calls_total{status="failure"}[10m])) >= 3
-          and sum(increase(tsolve_ai_calls_total{status="failure"}[10m]))
-          > 0.5 * sum(increase(tsolve_ai_calls_total[10m]))
+          round(tsolve:ai_calls_failed_10m) >= 3
+          and tsolve:ai_calls_failed_10m > 0.5 * tsolve:ai_calls_10m

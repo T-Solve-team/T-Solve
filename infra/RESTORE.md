@@ -237,7 +237,7 @@ and investigate before retrying. Never run a blanket reset or restore over an ex
 Use a clean replacement server for **the same environment only**. Recover the server configuration,
 credentials, original catalog key and other application keys from separate custody. Follow README sections
 3–4 to initialize the database roles, empty databases, template and Garage. Leave application traffic,
-backend, console, worker and timers off. This backup excludes Redis, whose content is sessions only: everyone signs in again.
+backend, console, worker, Keycloak and timers off. This backup excludes Redis, whose content is sessions only: everyone signs in again.
 
 Use the step 2 restic helper with an authorized token and restore the complete successful snapshot,
 without the two include filters. Use the original env file and Compose helper for this server.
@@ -253,8 +253,8 @@ done
 
 # Keycloak: into the empty database, before the Keycloak service starts for the first time. A started Keycloak has
 # already imported the realm files, and the restore would stop on its tables.
-name="$(setting KEYCLOAK_DB_NAME)"; name="${name:-keycloak}"
-user="$(setting KEYCLOAK_DB_USER)"; user="${user:-keycloak}"
+name="$(setting KEYCLOAK_DB_NAME || echo keycloak)"
+user="$(setting KEYCLOAK_DB_USER || echo keycloak)"
 dc exec -T db pg_restore -U "$user" -d "$name" --exit-on-error --single-transaction \
   --no-owner --no-acl <"$dest/backup/$name.dump"
 ```

@@ -384,3 +384,26 @@ tests:
       - expr: count(tsolve:ai_failing)
         eval_time: 5m
         exp_samples: []
+
+  - name: AC-016.16 the first failure of three workspaces, each a new series
+    interval: 15s
+    input_series:
+      - series: 'tsolve_ai_calls_total{job="backend", workspace="acme", status="failure"}'
+        values: '_x20 1x80'
+      - series: 'tsolve_ai_calls_total{job="backend", workspace="beta", status="failure"}'
+        values: '_x22 1x80'
+      - series: 'tsolve_ai_calls_total{job="worker", workspace="acme", status="failure"}'
+        values: '_x24 1x80'
+    promql_expr_test:
+      - expr: count(tsolve:ai_failing)
+        eval_time: 5m30s
+        exp_samples: []
+      - expr: count(tsolve:ai_failing)
+        eval_time: 7m
+        exp_samples:
+          - labels: '{}'
+            value: 1
+      # nothing failed for 10 minutes: the old counters stay, the alert does not
+      - expr: count(tsolve:ai_failing)
+        eval_time: 18m
+        exp_samples: []
