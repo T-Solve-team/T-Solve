@@ -626,7 +626,7 @@
         "ci-images": "pending",
         "staging-servers": "pending",
         "edge-caddy": "pending",
-        "staging-cd": "in-progress",
+        "staging-cd": "passing",
         "demo-seed-workspaces": "passing",
         "local-data-plane": "passing",
         "registry-db": "passing",
@@ -673,7 +673,7 @@
         "console-workspace-create": "in-progress",
         "console-service": "passing"
       },
-      "lastUpdated": "2026-12-24T15:43:18.497Z",
+      "lastUpdated": "2026-12-24T17:23:25.462Z",
       "branch": "feat/platform",
       "repos": [
         "default"

@@ -10,6 +10,7 @@ owner: BA
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-25 | STORY-010 | AC-010.2, AC-010.3, AC-010.5, AC-010.6 and Interface Contracts follow the deploy as it is built: an SSH key that runs only the deploy script, images built on the server, migrations at backend start, no seed step, staging on `tsolve.io.vn`. No criterion added or removed | The deploy differs since KAN-14 (user decision 13/11) and the spec was left unchanged then. The demo seed stays a step by hand, so that a deploy never touches demo data during a test. User decision 25/12 (KAN-263) |
 | 2026-12-24 | STORY-010 | New AC-010.13 and AC-010.14: CD also applies changed monitoring files (Prometheus, Loki, Alloy, Grafana), and turns the run red, with the app still deployed, when monitoring does not start | Operator dashboard review of 24/12: the alert "AI not answering" (AC-016.16) was merged but never reached staging, because CD skips the monitoring stack and does not say so. User decision 24/12 (KAN-263) |
 | 2026-12-24 | STORY-015 | AC-015.9: the pages follow the Solutions screen, which replaced Ticket List and Search. New AC-015.13 and AC-015.14: the main flow and the Chatbot answer, end to end | Roadmap review of 24/12: the suite had not run since the screens were merged, and nothing tested the product's main loop on a real database. User decision 24/12 |
 | 2026-12-24 | STORY-014, STORY-016 | AC-014.1: the nightly backup also dumps the Keycloak database and keeps one snapshot a week for four weeks. New AC-016.16: the alert "AI not answering" | Roadmap review of 24/12: losing the server lost every sign-in, a mistake noticed after a week could not be undone, and nobody was told when the AI failed. User decision 24/12 |
@@ -314,17 +315,19 @@ owner: BA
   backend and everyone tests the same build.
 - Acceptance:
   - AC-010.1: WHEN a pull request into `main` is opened or updated, THE CI SHALL run the frontend job and the backend job (`mvn -B verify`, Testcontainers included). The required checks (frontend, backend, PR title, gitleaks) SHALL block the merge while one is red (KAN-6).
-  - AC-010.2: WHEN a commit lands on `main`, THE CD workflow SHALL build the backend and web app images and push them to GHCR tagged `sha-` plus the commit SHA and `staging` (KAN-8, KAN-9).
-  - AC-010.3: WHEN the images are pushed, THE CD workflow SHALL deploy staging through the self-hosted deploy runner, in this order (KAN-14):
-    1. pull the `staging` images;
-    2. apply the catalog changelog, then the tenant changelog to every Workspace database, as the owner user;
-    3. start the stack;
-    4. wait for every health check;
-    5. run the demo seed (STORY-012; staging only, design decision P7);
-    6. run the smoke test.
+  - AC-010.2: WHEN CD deploys a commit, THE deploy script SHALL build the backend and web app images on the server from that commit, without an image registry (KAN-8, KAN-14).
+  - AC-010.3: WHEN CI has passed for a commit pushed to `main`, THE CD workflow SHALL deploy that commit to staging with an SSH key that can run only the deploy script, in this order (KAN-14):
+    1. build the images (AC-010.2);
+    2. start the backend, which applies the catalog changelog and then the tenant changelog to every Workspace database (AC-008.4), the worker, the web app and the Console;
+    3. wait for their health checks;
+    4. run the smoke test.
+
+    A deploy never runs the demo seed (STORY-012): a person runs `infra/seed/run-seed.sh` on staging when it is needed.
   - AC-010.4: THE smoke test SHALL call `https://api.` plus the staging base domain plus `/actuator/health` and expect UP. It SHALL load one staging Workspace site's page (200) and call its `/api/v1/me` expecting 401 with `code` `MSG07`, which proves the resolver found the Workspace.
-  - AC-010.5: IF a build, a migration, a health check, the seed or the smoke test fails, THEN THE CD workflow SHALL fail with the failing step, and for a migration the failing Workspace, in its log.
-  - AC-010.6: THE staging environment SHALL use the hosts `*.staging.tsolve.io.vn`, `admin.staging.tsolve.io.vn`, `api.staging.tsolve.io.vn` and `login.staging.tsolve.io.vn`, with the base domain `staging.tsolve.io.vn` given by `TSOLVE_SITE_ORIGIN_TEMPLATE` = `https://{slug}.staging.tsolve.io.vn` (AC-002.2; decision Q11). The site name `staging` is reserved (D44 (25/10); AC-002.6, AC-013.3), so no production Workspace can own `staging.tsolve.io.vn`.
+  - AC-010.5: IF a build, a migration, a health check or the smoke test fails, THEN THE CD workflow SHALL fail with the failing step in its log.
+    For a migration, the backend's own log on the server names the failing Workspace. CD does not copy that log, because the logs of a public repository are public.
+  - AC-010.6: THE staging environment SHALL use the hosts `*.tsolve.io.vn`, `admin.tsolve.io.vn`, `api.tsolve.io.vn` and `login.tsolve.io.vn`, with the base domain `tsolve.io.vn` given by `TSOLVE_SITE_ORIGIN_TEMPLATE` = `https://{slug}.tsolve.io.vn` (AC-002.2).
+    Production does not exist yet. If it takes `tsolve.io.vn`, staging moves to `staging.tsolve.io.vn` first (decision Q11); the site name `staging` stays reserved for that (D44 (25/10); AC-002.6, AC-013.3).
   - AC-010.7: THE staging secrets SHALL live only in the server's `.env` (mode 600, owned by the deploy user) and in GitHub secrets, never in the repository.
   - AC-010.8: THE staging stack SHALL have a memory and CPU limit and a health check on every container, and restart `unless-stopped` (KAN-12).
   - AC-010.9: THE application VPS SHALL refuse password login over SSH and allow key login only. Only ports 22, 80 and 443 SHALL be open to the internet (KAN-10).
@@ -707,8 +710,8 @@ tables only (AC-001.33).
 **Deployment:**
 - Hosts: the bare base domain (sign-up), `www.` (redirect), `<site name>.`, `admin.`, `login.` and `api.`, under the
   base domain.
-- Images on GHCR: `tsolve-backend` (also the worker, `worker` profile, and the ops script, `ops` profile) and
-  `tsolve-frontend`. Caddy runs as an image with the rate-limit module.
+- Images, built on the server (AC-010.2): the backend (also the worker, `worker` profile, and the ops script, `ops`
+  profile) and the web app. Caddy runs as an image with the rate-limit module.
 - Compose and Caddy files under `infra/`, plus `docker-compose.yml` for local use. Services: PostgreSQL 16 with
   pgvector, Redis (one container, persistence), Garage, backend, worker, web app, Caddy, and Ollama (local only).
   Docker Compose is the deployment of the MVP and the demo; the HLA's Kubernetes deployment is the target (H-Q1).
@@ -762,7 +765,7 @@ tables only (AC-001.33).
 - `jira-app` (Đặng Tấn Bình):
   - sends the Forge Invocation Token on every Forge Remote call to `api.`;
   - points the installed and uninstalled lifecycle events at `POST /api/v1/jira-app/lifecycle`;
-  - uses one remote base URL per Forge environment (staging: `api.staging.tsolve.io.vn`).
+  - uses one remote base URL per Forge environment (staging: `api.tsolve.io.vn`).
 - Every module with tables: follows AC-001.20 for each new table and, when built, takes its legacy tables off the
   allow-list (AC-001.21). It contributes its demo data through a `DemoSeedContributor`.
 - `ai` (Trần Hải Anh): reads `OLLAMA_BASE_URL`; the model names come from the benchmark (KAN-140); counts each call

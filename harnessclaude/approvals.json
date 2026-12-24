@@ -711,8 +711,8 @@
     }
   },
   "platform": {
-    "specHash": "bb40a72754d410d9177f972400e134831b57f4267ed41fd5821fc8b89cc68a8b",
-    "approvedAt": "2026-12-24T16:48:20.225Z",
+    "specHash": "a2e8a0915e0f324ce27c4a23886f8815fb869b5c708ec34b997287e2eb4c8d4b",
+    "approvedAt": "2026-12-24T17:23:16.892Z",
     "by": "user",
     "acs": {
       "AC-001.15": "THE catalog database (the Platform / Tenant Registry of the HLA, named ) SHALL hold the table  with  (UUID, primary key),  (not null, unique),  ( or , not null),  (not null, unique),  (not null),  (not null, encrypted as AC-001.24 says),  (the tenant changelog version last applied to that database, not null),  (nullable),  (nullable, unique),  and  (, not null) (GBR-24, GBR-37).",
@@ -833,11 +833,11 @@
       "AC-009.11": "WHEN a request comes to , THE Caddy SHALL send  to the Console process (the backend image with the  profile) and every other path to the web app, which serves the Platform Console for that host; a stack without a Console process (the local stack) sends  to the backend web process (HLA, 3/11; this restores AC-009.3 under a new id).",
       "AC-009.12": "WHEN a request comes to the bare base domain, THE Caddy SHALL send  to the backend web process with the original  header and every other path to the web app, which serves the sign-up pages of  for that host (ADR-0006; user decision 8A, 06/12).",
       "AC-010.1": "WHEN a pull request into  is opened or updated, THE CI SHALL run the frontend job and the backend job (, Testcontainers included). The required checks (frontend, backend, PR title, gitleaks) SHALL block the merge while one is red (KAN-6).",
-      "AC-010.2": "WHEN a commit lands on , THE CD workflow SHALL build the backend and web app images and push them to GHCR tagged  plus the commit SHA and  (KAN-8, KAN-9).",
-      "AC-010.3": "WHEN the images are pushed, THE CD workflow SHALL deploy staging through the self-hosted deploy runner, in this order (KAN-14):",
+      "AC-010.2": "WHEN CD deploys a commit, THE deploy script SHALL build the backend and web app images on the server from that commit, without an image registry (KAN-8, KAN-14).",
+      "AC-010.3": "WHEN CI has passed for a commit pushed to , THE CD workflow SHALL deploy that commit to staging with an SSH key that can run only the deploy script, in this order (KAN-14):",
       "AC-010.4": "THE smoke test SHALL call  plus the staging base domain plus  and expect UP. It SHALL load one staging Workspace site's page (200) and call its  expecting 401 with  , which proves the resolver found the Workspace.",
-      "AC-010.5": "IF a build, a migration, a health check, the seed or the smoke test fails, THEN THE CD workflow SHALL fail with the failing step, and for a migration the failing Workspace, in its log.",
-      "AC-010.6": "THE staging environment SHALL use the hosts , ,  and , with the base domain  given by  =  (AC-002.2; decision Q11). The site name  is reserved (D44 (25/10); AC-002.6, AC-013.3), so no production Workspace can own .",
+      "AC-010.5": "IF a build, a migration, a health check or the smoke test fails, THEN THE CD workflow SHALL fail with the failing step in its log.",
+      "AC-010.6": "THE staging environment SHALL use the hosts , ,  and , with the base domain  given by  =  (AC-002.2).",
       "AC-010.7": "THE staging secrets SHALL live only in the server's  (mode 600, owned by the deploy user) and in GitHub secrets, never in the repository.",
       "AC-010.8": "THE staging stack SHALL have a memory and CPU limit and a health check on every container, and restart  (KAN-12).",
       "AC-010.9": "THE application VPS SHALL refuse password login over SSH and allow key login only. Only ports 22, 80 and 443 SHALL be open to the internet (KAN-10).",
