@@ -38,34 +38,36 @@ export default function AnswerPage() {
     <Flex justify="center" className={styles.page}>
       <div className={styles.card}>
         <SectionCard>
-          {answer.isSuccess ? (
-            <AnswerResult view={answer.data} token={token} />
-          ) : link.isPending ? (
-            <LoadingState />
-          ) : link.isError ? (
-            <Alert
-              type="error"
-              showIcon
-              title={link.error.status === 404 ? TEXTS.invalidLink : msg('MSG06')}
-            />
-          ) : link.data.confirmable ? (
-            <Flex vertical gap="middle" align="start">
-              <Confirmation link={link.data} />
-              <Button type="primary" size="large" loading={answer.isPending} onClick={confirm}>
-                {link.data.answer === 'SOLVED' ? TEXTS.solvedButton : TEXTS.notSolvedButton}
-              </Button>
-              {answer.isError && (
-                <Flex vertical gap="small">
-                  <Alert type="error" showIcon title={msg('MSG06')} />
-                  {answer.error.status === 503 && (
-                    <Typography.Text>{TEXTS.tryLater}</Typography.Text>
-                  )}
-                </Flex>
-              )}
-            </Flex>
-          ) : (
-            <AnswerResult view={{ ...link.data, recorded: false }} token={token} />
-          )}
+          <div aria-live="polite">
+            {answer.isSuccess ? (
+              <AnswerResult view={answer.data} token={token} />
+            ) : link.isPending ? (
+              <LoadingState />
+            ) : link.isError ? (
+              <Alert
+                type="error"
+                showIcon
+                title={link.error.status === 404 ? TEXTS.invalidLink : msg('MSG06')}
+              />
+            ) : link.data.confirmable ? (
+              <Flex vertical gap="middle" align="start">
+                <Confirmation link={link.data} />
+                <Button type="primary" size="large" loading={answer.isPending} onClick={confirm}>
+                  {link.data.answer === 'SOLVED' ? TEXTS.solvedButton : TEXTS.notSolvedButton}
+                </Button>
+                {answer.isError && (
+                  <Flex vertical gap="small">
+                    <Alert type="error" showIcon title={msg('MSG06')} />
+                    {answer.error.status === 503 && (
+                      <Typography.Text>{TEXTS.tryLater}</Typography.Text>
+                    )}
+                  </Flex>
+                )}
+              </Flex>
+            ) : (
+              <AnswerResult view={{ ...link.data, recorded: false }} token={token} />
+            )}
+          </div>
         </SectionCard>
       </div>
     </Flex>
