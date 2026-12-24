@@ -22,6 +22,7 @@ import org.springframework.security.web.authentication.AuthenticationFailureHand
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
 import org.springframework.stereotype.Component;
 import vn.tsolve.identity.account.AccountSignInService;
+import vn.tsolve.identity.session.KeycloakLogoutUrlBuilder;
 import vn.tsolve.identity.session.OperatorAllowList;
 import vn.tsolve.identity.session.SessionCookie;
 import vn.tsolve.identity.session.SessionEnded;
@@ -34,10 +35,11 @@ import vn.tsolve.identity.signin.port.WorkspaceRef;
 /**
  * Ends the Keycloak callback on a Workspace site (AC-001.6, .7, .8, .9, .10, .11, .14, .53, .55, .74). Every answer
  * expires the auth-request cookie. A failed request check answers MSG141; a wrong Organization or {@code hd} MSG122;
- * a Workspace that is not Active MSG120; a missing email claim or a failed Account step MSG06; no Account MSG09; a
- * deactivated Account MSG10. Only the first failure is reported (AC-001.14). A passing sign-in creates the session
- * at once (AC-001.16, .18): a 302 to the kept {@code return_to} (or {@code /}) with {@code __Host-TSOLVE_SESSION}; a
- * failing session store answers MSG06 and creates no session.
+ * a Workspace that is not Active MSG120; a missing email claim or a failed Account step MSG06; an Account mismatch
+ * MSG09 through Keycloak logout (AC-001.84); a deactivated Account MSG10. Only the first failure is reported
+ * (AC-001.14). A passing sign-in creates the session at once (AC-001.16, .18) and redirects to the kept
+ * {@code return_to} (or {@code /}) with {@code __Host-TSOLVE_SESSION}. A failing session store answers MSG06 and
+ * creates no session.
  */
 @Component
 public class OidcCallbackHandler implements AuthenticationSuccessHandler, AuthenticationFailureHandler {
@@ -66,6 +68,7 @@ public class OidcCallbackHandler implements AuthenticationSuccessHandler, Authen
     private final SessionCookie sessionCookies;
     private final IdentityClock clock;
     private final OperatorAllowList operators;
+    private final KeycloakLogoutUrlBuilder logoutUrls;
     private final ApplicationEventPublisher events;
 
     public OidcCallbackHandler(
@@ -77,8 +80,10 @@ public class OidcCallbackHandler implements AuthenticationSuccessHandler, Authen
             SessionCookie sessionCookies,
             IdentityClock clock,
             OperatorAllowList operators,
+            KeycloakLogoutUrlBuilder logoutUrls,
             ApplicationEventPublisher events) {
         this.operators = operators;
+        this.logoutUrls = logoutUrls;
         this.events = events;
         this.workspaces = workspaces;
         this.hosts = hosts;
@@ -163,7 +168,10 @@ public class OidcCallbackHandler implements AuthenticationSuccessHandler, Authen
         if (result.status() == AccountSignInService.Status.DEACTIVATED) {
             redirect(response, "/login?error=MSG10");
         } else if (result.status() != AccountSignInService.Status.SIGNED_IN) {
-            redirect(response, "/login?error=MSG09");
+            response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
+            redirect(
+                    response,
+                    logoutUrls.forRefusedAccount(token.getTokenValue(), request).toString());
         } else {
             startSession(request, response, workspace, result.accountId(), token.getTokenValue());
         }

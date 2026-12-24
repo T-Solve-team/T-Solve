@@ -2,7 +2,6 @@ package vn.tsolve.platform.metrics;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assertions.within;
 import static org.awaitility.Awaitility.await;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -145,19 +144,33 @@ class WorkspaceGaugeCollectorIT {
     }
 
     @Test
-    @DisplayName("AC-016.5 AC-016.7 database size is read by the Registry user (pg_read_all_stats) per Workspace")
-    void publishesEachDatabaseSizeReadByTheRegistryUser_AC_016_5_AC_016_7() {
-        run(shared, sharedJobs.dataSource(), GarageTestBase.endpoint(), harness -> {
+    @DisplayName("AC-016.5 AC-016.7 BUG-544 the exact database size is read by the Registry user (pg_read_all_stats) "
+            + "per Workspace")
+    void publishesEachDatabaseSizeReadByTheRegistryUser_AC_016_5_AC_016_7_BUG_544() throws Exception {
+        // Autovacuum grows and shrinks a database that was ever connected to, between any two readings (BUG-544). It
+        // skips one that never was: nobody may connect to these two, so their sizes are exact.
+        TwoWorkspaceDatabases databases = TwoWorkspaceDatabases.create("wgz");
+        String copyOfA = databases.databaseName(databases.a()) + "_copy";
+        try (Connection superuser = PostgresTestBase.superuserConnection("postgres");
+                Statement statement = superuser.createStatement()) {
+            statement.execute("CREATE DATABASE \"" + copyOfA + "\" TEMPLATE \"" + databases.databaseName(databases.a())
+                    + "\" ALLOW_CONNECTIONS false");
+        }
+        databases.setDbName(databases.a(), copyOfA);
+        databases.setDbName(databases.b(), "template0");
+        long sizeOfA = databaseSize(copyOfA);
+        long sizeOfB = databaseSize("template0");
+        assertThat(sizeOfA).as("different sizes, so a swap is seen").isNotEqualTo(sizeOfB);
+
+        run(databases, sharedJobs.dataSource(), GarageTestBase.endpoint(), harness -> {
             harness.collector.refresh();
 
-            for (UUID id : List.of(shared.a(), shared.b())) {
-                Gauge gauge = single(harness.meters, DATABASE_BYTES, shared.siteName(id));
-                long expected = databaseSize(shared.databaseName(id));
-                assertThat(expected).isPositive();
-                // 4 pages of slack: the server can write a page between the two readings
-                assertThat(gauge.value()).isPositive().isCloseTo(expected, within(32768.0));
-                assertThat(tags(gauge)).containsOnlyKeys("workspace");
-            }
+            Gauge gaugeOfA = single(harness.meters, DATABASE_BYTES, databases.siteName(databases.a()));
+            Gauge gaugeOfB = single(harness.meters, DATABASE_BYTES, databases.siteName(databases.b()));
+            assertThat(gaugeOfA.value()).isEqualTo(sizeOfA);
+            assertThat(gaugeOfB.value()).isEqualTo(sizeOfB);
+            assertThat(tags(gaugeOfA)).containsOnlyKeys("workspace");
+            assertThat(tags(gaugeOfB)).containsOnlyKeys("workspace");
         });
     }
 

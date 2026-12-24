@@ -19,11 +19,13 @@ const TYPE_LABELS: Record<ImportSource, string> = {
   MANUAL: 'Manual',
 };
 
+type DraftsListProps = { onDeleted: (previewId: number) => void };
+
 /**
  * Drafts of 5.1 Import Tickets — SRS III.5.1, AC-004.2…AC-004.5: the caller's own Drafts, newest first; Open goes
  * to the Import Preview (a Manual Draft: the Manual entry tab, AC-006.11), Delete asks MSG42 first.
  */
-export function DraftsList() {
+export function DraftsList({ onDeleted }: DraftsListProps) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { query: drafts, rows } = useOwnDrafts();
@@ -37,7 +39,10 @@ export function DraftsList() {
   const remove = useDeleteImportDraft({
     mutation: {
       onSettled: () => setToDelete(null),
-      onSuccess: () => queryClient.invalidateQueries({ queryKey: getListImportDraftsQueryKey() }),
+      onSuccess: (_, { previewId }) => {
+        onDeleted(previewId);
+        return queryClient.invalidateQueries({ queryKey: getListImportDraftsQueryKey() });
+      },
     },
   });
 
