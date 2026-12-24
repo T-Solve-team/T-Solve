@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -45,7 +46,11 @@ import vn.tsolve.ticket.dto.SolutionSections;
 import vn.tsolve.ticket.entity.TicketStatus;
 import vn.tsolve.ticket.service.SolutionDraftService;
 import vn.tsolve.ticket.service.SolutionFormTicketService;
+import vn.tsolve.tracker.dto.IssueOutcome;
+import vn.tsolve.tracker.dto.IssueOutcomeView;
+import vn.tsolve.tracker.dto.IssueTimelineEntry;
 import vn.tsolve.tracker.dto.JiraAccount;
+import vn.tsolve.tracker.service.IssueOutcomes;
 import vn.tsolve.tracker.service.IssueStatusChanges;
 import vn.tsolve.tracker.service.JiraServiceAccount;
 import vn.tsolve.tracker.service.TrackerIssueService;
@@ -75,6 +80,7 @@ class IssueUpdatedServiceImplTest {
     private final TrackerIssueService issues = mock(TrackerIssueService.class);
     private final SolutionFormAi formAi = mock(SolutionFormAi.class);
     private final IssueStatusChanges statusChanges = mock(IssueStatusChanges.class);
+    private final IssueOutcomes outcomes = mock(IssueOutcomes.class);
     private final TenantScope tenantScope = new TenantScope() {
         @Override
         public UUID currentWorkspaceId() {
@@ -99,7 +105,8 @@ class IssueUpdatedServiceImplTest {
             statuses,
             issues,
             formAi,
-            statusChanges);
+            statusChanges,
+            outcomes);
 
     @BeforeEach
     void aConnectedSiteAndProject() {
@@ -290,6 +297,32 @@ class IssueUpdatedServiceImplTest {
         verify(drafts).recordIssueStatus(any());
     }
 
+    @Test
+    void createsNoDraftWhenTSolveClosedTheIssueOrLinkedItAsADuplicate_AC_005_13() throws Exception {
+        given(outcomes.of(ISSUE))
+                .willReturn(Optional.of(outcome(IssueOutcome.SOLVED_AUTOMATICALLY)))
+                .willReturn(Optional.of(outcome(IssueOutcome.CLOSED_NO_RESPONSE)))
+                .willReturn(Optional.of(outcome(IssueOutcome.HANDED_TO_PERSON)));
+        given(outcomes.timeline(ISSUE)).willReturn(List.of(entry("COMMENTED"), entry("DUPLICATE_LINKED")));
+
+        for (int move = 0; move < 3; move++) {
+            service.receive(SITE, event("done", "jira-assignee"));
+            assertThat(lastRecorded()).isEqualTo(new IssueStatusChange(PROJECT, ISSUE, true, null, null));
+        }
+
+        verifyNoInteractions(formAi);
+        verify(statusChanges, org.mockito.Mockito.times(3)).movedIntoDone(eq(ISSUE), any());
+    }
+
+    @Test
+    void keepsTheDraftWhenTheOutcomeCannotBeRead_AC_005_13() throws Exception {
+        willThrow(new IllegalStateException("db down")).given(outcomes).of(ISSUE);
+
+        service.receive(SITE, event("done", "jira-assignee"));
+
+        assertThat(recorded()).isEqualTo(new IssueStatusChange(PROJECT, ISSUE, true, ASSIGNEE.id(), ISSUE_TEXT));
+    }
+
     private IssueStatusChange recorded() {
         ArgumentCaptor<IssueStatusChange> change = ArgumentCaptor.forClass(IssueStatusChange.class);
         verify(drafts).recordIssueStatus(change.capture());
@@ -300,6 +333,14 @@ class IssueUpdatedServiceImplTest {
         ArgumentCaptor<IssueStatusChange> change = ArgumentCaptor.forClass(IssueStatusChange.class);
         verify(drafts, org.mockito.Mockito.atLeastOnce()).recordIssueStatus(change.capture());
         return change.getValue();
+    }
+
+    private static IssueOutcomeView outcome(IssueOutcome outcome) {
+        return new IssueOutcomeView(outcome, null, null, null, null);
+    }
+
+    private static IssueTimelineEntry entry(String type) {
+        return new IssueTimelineEntry(type, Instant.parse("2026-12-24T00:00:00Z"), "T-Solve", null, null, null, null);
     }
 
     private static IssueUpdatedPayload event(String category, String assignee) throws Exception {

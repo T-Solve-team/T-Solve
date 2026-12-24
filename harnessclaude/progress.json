@@ -571,15 +571,16 @@
         "ask-conversation-link-forge": "evaluating",
         "ask-log-modal": "evaluating",
         "finish-security-level": "evaluating",
-        "panel-reporter-answer": "passing"
+        "panel-reporter-answer": "passing",
+        "no-draft-when-tsolve-closed": "in-progress"
       },
-      "lastUpdated": "2026-12-23T23:26:36.519Z",
+      "lastUpdated": "2026-12-24T15:30:34.109Z",
       "branch": "feat/KAN-337-jira-app-reject-reason",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "63cb7d91a54c047dad30422129d53462c0724e77"
+        "default": "658a91b9012e2a1b83791b509b4662e51e1df9d1"
       }
     },
     "dashboard-audit": {

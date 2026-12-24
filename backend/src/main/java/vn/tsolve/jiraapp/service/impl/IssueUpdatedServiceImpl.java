@@ -1,7 +1,9 @@
 package vn.tsolve.jiraapp.service.impl;
 
 import java.time.Instant;
+import java.util.EnumSet;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.regex.Pattern;
@@ -24,6 +26,10 @@ import vn.tsolve.ticket.dto.IssueStatusChange;
 import vn.tsolve.ticket.dto.SolutionSections;
 import vn.tsolve.ticket.service.SolutionDraftService;
 import vn.tsolve.ticket.service.SolutionFormTicketService;
+import vn.tsolve.tracker.dto.IssueOutcome;
+import vn.tsolve.tracker.dto.IssueOutcomeView;
+import vn.tsolve.tracker.dto.TimelineEventType;
+import vn.tsolve.tracker.service.IssueOutcomes;
 import vn.tsolve.tracker.service.IssueStatusChanges;
 import vn.tsolve.tracker.service.JiraServiceAccount;
 import vn.tsolve.tracker.service.TrackerIssueService;
@@ -40,6 +46,8 @@ public class IssueUpdatedServiceImpl implements IssueUpdatedService {
     private static final Logger log = LoggerFactory.getLogger(IssueUpdatedServiceImpl.class);
     private static final Pattern ISSUE_KEY = Pattern.compile("^[A-Z][A-Z0-9_]*-[1-9][0-9]*$");
     private static final int MAX_KEY_LENGTH = 50;
+    private static final Set<IssueOutcome> CLOSED_BY_TSOLVE =
+            EnumSet.of(IssueOutcome.SOLVED_AUTOMATICALLY, IssueOutcome.CLOSED_NO_RESPONSE);
 
     private final JiraWorkspaceLookup workspaces;
     private final TenantScope tenantScope;
@@ -53,6 +61,7 @@ public class IssueUpdatedServiceImpl implements IssueUpdatedService {
     private final TrackerIssueService issues;
     private final SolutionFormAi formAi;
     private final IssueStatusChanges statusChanges;
+    private final IssueOutcomes outcomes;
 
     public IssueUpdatedServiceImpl(
             JiraWorkspaceLookup workspaces,
@@ -66,7 +75,8 @@ public class IssueUpdatedServiceImpl implements IssueUpdatedService {
             JiraStatusClient statuses,
             TrackerIssueService issues,
             SolutionFormAi formAi,
-            IssueStatusChanges statusChanges) {
+            IssueStatusChanges statusChanges,
+            IssueOutcomes outcomes) {
         this.workspaces = workspaces;
         this.tenantScope = tenantScope;
         this.projects = projects;
@@ -79,6 +89,7 @@ public class IssueUpdatedServiceImpl implements IssueUpdatedService {
         this.issues = issues;
         this.formAi = formAi;
         this.statusChanges = statusChanges;
+        this.outcomes = outcomes;
     }
 
     @Override
@@ -108,15 +119,16 @@ public class IssueUpdatedServiceImpl implements IssueUpdatedService {
         boolean movedIntoDone = done
                 && !wasDone(
                         workspace.get(), before.get().recorded(), change.get().from());
+        boolean offersDraft = movedIntoDone && !closedByTSolve(workspace.get(), issueKey);
         String description = AdfText.issueText(event.description());
         Optional<UUID> created = tenantScope.runIn(workspace.get(), () -> {
-            Optional<UUID> owner = movedIntoDone ? owner(caller, event, project, issueKey) : Optional.empty();
+            Optional<UUID> owner = offersDraft ? owner(caller, event, project, issueKey) : Optional.empty();
             SolutionSections sections = owner.isPresent() ? IssueText.sections(event.summary(), description) : null;
             boolean isCreated = drafts.recordIssueStatus(
                     new IssueStatusChange(project, issueKey, done, owner.orElse(null), sections));
             return isCreated ? owner : Optional.<UUID>empty();
         });
-        log.info("Issue status recorded: {} done={} draftOffered={}", issueKey, done, movedIntoDone);
+        log.info("Issue status recorded: {} done={} draftOffered={}", issueKey, done, offersDraft);
         boolean movedOutOfDone = !done && before.get().recorded().orElse(false);
         tellTracker(workspace.get(), issueKey, movedIntoDone, movedOutOfDone);
         created.ifPresent(
@@ -161,6 +173,28 @@ public class IssueUpdatedServiceImpl implements IssueUpdatedService {
                     });
         } catch (RejectedExecutionException e) {
             log.info("Issue AI draft not started, pool full: {}", issueKey);
+        }
+    }
+
+    // AC-005.13: T-Solve solved or closed the issue itself, or linked it as a duplicate, so no Draft. A failed read
+    // counts as "not closed by T-Solve" and keeps the Draft (design "Change 2026-12-24"); it never fails the webhook.
+    private boolean closedByTSolve(UUID workspace, String issueKey) {
+        try {
+            return tenantScope.runIn(workspace, () -> {
+                Optional<IssueOutcome> outcome = outcomes.of(issueKey).map(IssueOutcomeView::outcome);
+                if (outcome.filter(CLOSED_BY_TSOLVE::contains).isPresent()) {
+                    return true;
+                }
+                return outcomes.timeline(issueKey).stream()
+                        .anyMatch(entry ->
+                                TimelineEventType.DUPLICATE_LINKED.name().equals(entry.type()));
+            });
+        } catch (RuntimeException e) {
+            log.warn(
+                    "Issue outcome not read for {}, Draft kept: {}",
+                    issueKey,
+                    e.getClass().getSimpleName());
+            return false;
         }
     }
 
