@@ -1,7 +1,7 @@
 {
   "fe-foundation": {
     "specHash": "9c2b264988908d234c501de888e3861efc8637aee418faf974a00d20b005667f",
-    "approvedAt": "2026-12-24T05:42:13.511Z",
+    "approvedAt": "2026-12-24T11:40:00.448Z",
     "by": "user",
     "acs": {
       "AC-001.1": "THE web app SHALL know exactly five roles — , , ,",
@@ -1069,8 +1069,8 @@
     }
   },
   "dashboard-audit": {
-    "specHash": "a06c68da4cc9ef450a5d12022ffcea681ab782f63d9f1883e7ab0415fadf2e60",
-    "approvedAt": "2026-12-16T11:25:34.735Z",
+    "specHash": "d0046cac1aec95cd34958bd93ed49697ef374acc644305d830c83957ba0c7fac",
+    "approvedAt": "2026-12-24T10:47:01.428Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN an Admin opens , THE frontend SHALL show screen 9.2 with the columns , , ,  and .",
@@ -1172,13 +1172,13 @@
       "AC-007.8": "IF the tracker read fails for a Project, THEN THE job SHALL keep that Project's stored rows unchanged, record the run as failed and read the Project again from its previous successful run at the next run; IF the job fails as a whole, THEN THE worker SHALL retry it as other tenant jobs and the read model SHALL stay as it was.",
       "AC-007.9": "THE read model tables SHALL be written only by this job, SHALL hold no question, answer or Issue text, and the job's logs SHALL carry only Project keys, counts, the run outcome and HTTP status, never a Jira accountId or a question.",
       "AC-007.10": "WHILE the Workspace is Suspended, THE job SHALL skip that Workspace and record no run, so that the next run reads from the previous successful run.",
-      "AC-008.1": "WHEN the figures are loaded, THE web app SHALL show in the Issue Assist section the rates solved automatically, Closed for no response, handed to a person and waiting, the suggestion accuracy, the coverage with each Project's threshold and threshold changes, MTTR, baseline MTTR, MTTR reduction and hours saved, and in the Chatbot section the deflection rate.",
-      "AC-008.2": "THE web app SHALL show beside every rate its numerator ÷ denominator, and beside MTTR, baseline MTTR, MTTR reduction and hours saved the number of Issues they count (AC-006.12); THE web app SHALL list under each card, in one collapsible list, the formula text from the frontend catalog (Interface Contracts, \"Formulas\") of every rate and figure the card shows.",
+      "AC-008.1": "WHEN the figures are loaded, THE web app SHALL show in the Issue Assist section the rates solved automatically, Closed for no response, handed to a person and waiting, the suggestion accuracy, the coverage with each Project's threshold and threshold changes, MTTR, baseline MTTR, MTTR reduction and waiting time avoided, and in the Chatbot section the deflection rate.",
+      "AC-008.2": "THE web app SHALL show beside every rate its numerator ÷ denominator, and beside MTTR, baseline MTTR, MTTR reduction and waiting time avoided the number of Issues they count (AC-006.12); THE web app SHALL list under each card, in one collapsible list, the formula text from the frontend catalog (Interface Contracts, \"Formulas\") of every rate and figure the card shows.",
       "AC-008.3": "THE web app SHALL show the current numbers of Solutions in Pending review, Expired and Needs update together, and the number of open Knowledge gap topics in the Knowledge gaps section.",
-      "AC-008.4": "IF  is NOT_ENOUGH_DATA, THEN THE web app SHALL show MSG_NEW_DASHBOARD_1 in place of baseline MTTR, MTTR reduction and hours saved, and SHALL list the Projects of the scope with no baseline.",
+      "AC-008.4": "IF  is NOT_ENOUGH_DATA, THEN THE web app SHALL show MSG_NEW_DASHBOARD_1 in place of baseline MTTR, MTTR reduction and waiting time avoided, and SHALL list the Projects of the scope with no baseline.",
       "AC-008.5": "THE web app SHALL show beside MTTR and the Chatbot deflection MSG_NEW_DASHBOARD_2 with , and beside the deflection the day  with the note that the last 3 days are not counted yet.",
       "AC-008.6": "IF  is true, THEN THE web app SHALL keep showing the figures of the latest successful run and show the warning MSG_NEW_DASHBOARD_3.",
-      "AC-008.7": "IF  is null, THEN THE web app SHALL show MSG_NEW_DASHBOARD_4 in place of MTTR, the baseline figures, hours saved and the deflection.",
+      "AC-008.7": "IF  is null, THEN THE web app SHALL show MSG_NEW_DASHBOARD_4 in place of MTTR, the baseline figures, waiting time avoided and the deflection.",
       "AC-008.8": "IF a rate's value is null or  is null, THEN THE web app SHALL show MSG04 in its place with no formula parts.",
       "AC-008.9": "THE web app SHALL show a negative MTTR reduction as an increase of the mean time to resolve, with the same formula.",
       "AC-008.10": "WHEN mock mode is on, THE feature's MSW handler SHALL answer the new groups for every section, including a scope with NOT_ENOUGH_DATA, a failed latest run and no run yet.",
