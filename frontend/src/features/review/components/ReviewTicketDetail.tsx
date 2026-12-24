@@ -45,11 +45,10 @@ export function ReviewTicketDetail({
   const canSubmit = canDecide && !detail.isFetching;
   const neighbours = useQueueNeighbours(ticketId, canDecide);
 
-  /** AC-006.7: on to the next waiting ticket. It replaces this page, so Back still leads to the list. */
+  /** AC-006.7: on to the next waiting ticket, or to the queue when there is none or it is not known. It replaces this page, so Back still leads to the list. */
   function finishDecision() {
     setDialog(null);
-    if (!neighbours) return;
-    const following = neighbours.nextId ?? neighbours.previousId;
+    const following = neighbours?.nextId ?? neighbours?.previousId;
     void navigate(following ? paths.ticketDetail(following) : paths.reviewTab('queue'), {
       replace: true,
     });

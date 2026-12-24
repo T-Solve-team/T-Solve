@@ -392,6 +392,18 @@ describe('Ticket Detail review', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/review'));
   });
 
+  it('AC-006.7 returns to the queue when the list of waiting tickets could not be loaded', async () => {
+    trimReviewStore({ pending: 2 });
+    server.use(http.get('*/api/v1/review-queue/ticket-ids', () => problem(500)));
+    const user = userEvent.setup();
+    const { router } = renderApp(detailPath());
+    await user.click(await screen.findByRole('button', { name: 'Reject' }, { timeout: 5000 }));
+    const dialog = within(await screen.findByRole('dialog'));
+    await user.type(dialog.getByRole('textbox', { name: 'Reason' }), 'Not reusable');
+    await user.click(dialog.getByRole('button', { name: 'Reject' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/review'));
+  });
+
   it('AC-006.7 returns to the queue after the last waiting ticket', async () => {
     trimReviewStore({ pending: 1 });
     const user = userEvent.setup();
