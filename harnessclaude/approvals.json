@@ -1511,7 +1511,7 @@
   },
   "triage": {
     "specHash": "ffe920b42a63968c23d5044c58e60f5eee5eca9023de98536e69d5f8b16d3835",
-    "approvedAt": "2026-12-24T04:44:29.551Z",
+    "approvedAt": "2026-12-24T04:46:43.728Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a Project Manager opens , THE frontend SHALL show screen 10.1 with columns Issue, Sources, Suggested solution and Reporter's answer, ordered by newest result first.",
