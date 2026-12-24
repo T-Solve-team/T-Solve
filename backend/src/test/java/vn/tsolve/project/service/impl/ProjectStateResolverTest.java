@@ -2,6 +2,7 @@ package vn.tsolve.project.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import java.util.LinkedHashSet;
@@ -79,9 +80,12 @@ class ProjectStateResolverTest {
                                 p -> given(p.projectManagers(PROJECT)).willReturn(Set.of()),
                         ProjectState.WAITING_TO_COMPLETE),
                 Arguments.of(
-                        "has no department",
+                        "has no department", null, (Consumer<ProjectPeople>) p -> {}, ProjectState.WAITING_TO_COMPLETE),
+                Arguments.of(
+                        "has managers but its department is still pending sync",
                         null,
-                        (Consumer<ProjectPeople>) p -> {},
+                        (Consumer<ProjectPeople>)
+                                p -> lenient().when(p.projectManagers(PROJECT)).thenReturn(Set.of(PM_ALICE, PM_BOB)),
                         ProjectState.WAITING_TO_COMPLETE));
     }
 

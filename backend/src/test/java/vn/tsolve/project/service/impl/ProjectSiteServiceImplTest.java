@@ -542,21 +542,22 @@ class ProjectSiteServiceImplTest {
                     given(test.settings.findDetailByJiraProjectKey("OLD")).willReturn(Optional.empty());
                     given(test.tracker.findProject("OLD")).willReturn(TrackerProjectLookup.found("CANON", List.of()));
                     given(test.settings.findDetailByJiraProjectKey("CANON")).willReturn(Optional.of(active));
-                }),
-                Arguments.of("requested and canonical keys belong to distinct removed projects", "OLD", (Consumer<
-                                ProjectSiteServiceImplTest>)
-                        test -> {
-                            ProjectDetailRow removedOld =
-                                    detail(PROJ_REMOVED, "OLD", ProjectStatus.REMOVED, DEPT_OPS, "Operations");
-                            ProjectDetailRow removedCanon =
-                                    detail(PROJ_GONE_REMOVED, "NEWKEY", ProjectStatus.REMOVED, DEPT_OPS, "Operations");
-                            given(test.settings.findDetailByJiraProjectKey("OLD"))
-                                    .willReturn(Optional.of(removedOld));
-                            given(test.tracker.findProject("OLD"))
-                                    .willReturn(TrackerProjectLookup.found("NEWKEY", List.of()));
-                            given(test.settings.findDetailByJiraProjectKey("NEWKEY"))
-                                    .willReturn(Optional.of(removedCanon));
-                        }));
+                }));
+    }
+
+    @Test
+    void refusesKeysOfTwoDistinctRemovedProjectsBeforeTheTransaction_AC_014_7() {
+        given(settings.findDetailByJiraProjectKey("OLD"))
+                .willReturn(Optional.of(detail(PROJ_REMOVED, "OLD", ProjectStatus.REMOVED, DEPT_OPS, "Operations")));
+        given(tracker.findProject("OLD")).willReturn(TrackerProjectLookup.found("NEWKEY", List.of()));
+        given(settings.findDetailByJiraProjectKey("NEWKEY"))
+                .willReturn(Optional.of(
+                        detail(PROJ_GONE_REMOVED, "NEWKEY", ProjectStatus.REMOVED, DEPT_OPS, "Operations")));
+
+        assertThatThrownBy(() -> service.activateProject(new ActivateProjectRequest("OLD")))
+                .isInstanceOfSatisfying(BusinessRuleException.class, e -> assertThat(e.getCode())
+                        .isEqualTo("MSG_NEW_PI_7"));
+        verifyNoInteractions(transactionManager, audit, syncRequests);
     }
 
     @Test
