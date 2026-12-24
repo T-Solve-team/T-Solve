@@ -99,9 +99,11 @@ function typedText({ projectId: _projectId, files, ...entry }: Partial<ManualVal
   return filled.length > 0 || fileNames.length > 0 ? JSON.stringify([filled, fileNames]) : '';
 }
 
+/** Another Draft takes the form over. A Draft the user has just deleted takes its form along without a question. */
 const opensOtherDraft = (current: Location, next: Location) =>
+  !(next.state as { draftDeleted?: boolean } | null)?.draftDeleted &&
   new URLSearchParams(current.search).get('draftId') !==
-  new URLSearchParams(next.search).get('draftId');
+    new URLSearchParams(next.search).get('draftId');
 
 /** Server field errors under their fields; `solution` (the total Solution length) under the first section. */
 function showFieldErrors(form: FormInstance<ManualValues>, error: ApiError): string[] {

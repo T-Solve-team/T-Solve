@@ -452,6 +452,28 @@ describe('ManualEntryForm', () => {
     expect(screen.getByLabelText('Title')).toHaveValue('Saved edit');
   });
 
+  it('AC-008.9 starts an empty form when the Draft open in it is deleted from the list', async () => {
+    const { router } = await openManualTab();
+    await chooseProject();
+    setFields({ Title: 'Soon deleted' });
+    fireEvent.click(screen.getByRole('button', { name: 'Save as draft' }));
+    await screen.findByText(msg('MSG41'));
+    await openManualDraft();
+    await waitFor(() => expect(screen.getByLabelText('Title')).toHaveValue('Soon deleted'));
+    setFields({ Title: 'Changed, then deleted' });
+
+    fireEvent.click(screen.getByRole('tab', { name: /^Drafts/ }));
+    const row = await screen.findByRole('row', { name: /Manual/ });
+    fireEvent.click(within(row).getByRole('button', { name: /^Delete Draft/ }));
+    fireEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }),
+    );
+    await waitFor(() => expect(router.state.location.search).toBe('?tab=drafts'));
+    expect(screen.queryByText(msg('MSG_NEW_LEAVE_1'))).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'New import' }));
+    await waitFor(() => expect(screen.getByLabelText('Title')).toHaveValue(''));
+  });
+
   it('AC-006.11 AC-006.12 Open on a Manual Draft goes to the Manual entry tab with its id; reopening it after Save shows MSG04 instead of cached fields', async () => {
     const { router } = await openManualTab();
     await chooseProject();

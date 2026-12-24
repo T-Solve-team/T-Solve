@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Button, Flex } from 'antd';
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import {
   getListImportDraftsQueryKey,
   useDeleteImportDraft,
@@ -25,6 +25,7 @@ const TYPE_LABELS: Record<ImportSource, string> = {
  */
 export function DraftsList() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const { query: drafts, rows } = useOwnDrafts();
   const [toDelete, setToDelete] = useState<ImportDraftSummary | null>(null);
@@ -37,7 +38,19 @@ export function DraftsList() {
   const remove = useDeleteImportDraft({
     mutation: {
       onSettled: () => setToDelete(null),
-      onSuccess: () => queryClient.invalidateQueries({ queryKey: getListImportDraftsQueryKey() }),
+      onSuccess: (_, { previewId }) => {
+        // The Draft open in Manual entry behind this list is gone: its form goes with it (AC-008.9).
+        if (searchParams.get('draftId') === String(previewId)) {
+          setSearchParams(
+            (params) => {
+              params.delete('draftId');
+              return params;
+            },
+            { replace: true, state: { draftDeleted: true } },
+          );
+        }
+        return queryClient.invalidateQueries({ queryKey: getListImportDraftsQueryKey() });
+      },
     },
   });
 
