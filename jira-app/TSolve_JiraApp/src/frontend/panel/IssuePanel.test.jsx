@@ -108,6 +108,48 @@ describe('IssuePanel', () => {
     expect(screen.queryAllByRole('link')).toHaveLength(0);
   });
 
+  it.each([
+    ['done', true, 'No Solution for this issue yet.'],
+    ['indeterminate', true, 'No Solution for this issue yet. A Solution can be written when the issue is Done.'],
+  ])('AC-008.17 says there is no Solution when nothing else shows (%s)', async (category, linked, text) => {
+    issueIn(category);
+    await show({ ...PANEL, linked, mayOpenForm: false });
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['CHANGES_REQUESTED', 'Changes requested.'],
+    ['REJECTED', 'Solution rejected.'],
+  ])('AC-008.17 names the status %s when there is no feedback for the viewer', async (ticketStatus, text) => {
+    getReviewFeedback.mockRejectedValue(new Error('no feedback'));
+    await show({ ...PANEL, ticketStatus, mayOpenForm: false });
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(screen.queryByText(/^No Solution for this issue yet/)).not.toBeInTheDocument();
+  });
+
+  it('AC-008.17 names Changes requested beside the button when the feedback cannot be read', async () => {
+    getReviewFeedback.mockRejectedValue(new Error('down'));
+    await show({ ...PANEL, ticketStatus: 'CHANGES_REQUESTED', mayResubmit: true, mayOpenForm: false });
+    expect(await screen.findByText('Changes requested.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: PANEL_LABELS.editAndResubmit })).toBeInTheDocument();
+  });
+
+  it('AC-008.17 shows no empty text beside Write Solution', async () => {
+    await show(PANEL);
+    expect(screen.getByRole('button', { name: PANEL_LABELS.writeSolution })).toBeInTheDocument();
+    expect(screen.queryByText(/^No Solution for this issue yet/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['MSG150', 'MSG150'],
+    ['MSG08', 'MSG06'],
+  ])('AC-008.18 a refusal with %s shows %s', async (code, shown) => {
+    getIssuePanel.mockRejectedValue(Object.assign(new Error(code), { code }));
+    render(<IssuePanel />);
+    expect(await screen.findByText(message(shown))).toBeInTheDocument();
+  });
+
   it('AC-008.2 shows MSG65 while the ticket is in Pending review', async () => {
     await show({ ...PANEL, ticketStatus: 'PENDING_REVIEW', mayOpenForm: false });
 
