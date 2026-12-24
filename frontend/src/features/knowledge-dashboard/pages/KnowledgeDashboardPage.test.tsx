@@ -78,7 +78,7 @@ describe('KnowledgeDashboardPage', () => {
       screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent),
     ).toEqual([
       'What Issue Assist did',
-      'Time saved',
+      'Resolution time',
       'Chatbot',
       'Solutions',
       'Knowledge gaps',
