@@ -86,13 +86,13 @@ class MarkdownStripperTest {
     @org.junit.jupiter.params.provider.ValueSource(
             strings = {"2*3*4", "2**3**4", "Xóa /tmp/*.tmp và /var/log/*.gz", "src/**/*.ts, lib/**/*.ts", "số*lượng*giá"
             })
-    void keepsALiteralAsteriskAfterAWordCharacterOrSlash_BUG_517_AC_008_7(String text) {
+    void keepsALiteralAsteriskAfterALetterDigitOrSlash_BUG_517_AC_008_7(String text) {
         assertThat(stripper.strip(text)).isEqualTo(text);
     }
 
     @Test
     void stillStripsEmphasisNextToPunctuation_BUG_517_AC_008_7() {
-        assertThat(stripper.strip("(**Bước 1**): *mở* \"***VPN***\", rồi **bấm**."))
-                .isEqualTo("(Bước 1): mở \"VPN\", rồi bấm.");
+        assertThat(stripper.strip("(**Bước 1**): *mở* \"***VPN***\"; _**tắt**_, rồi **bấm**."))
+                .isEqualTo("(Bước 1): mở \"VPN\"; tắt, rồi bấm.");
     }
 }
