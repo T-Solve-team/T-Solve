@@ -16,7 +16,7 @@ describe('ApproveDialog', () => {
     expect(checkbox).not.toBeChecked();
     await user.click(checkbox);
     expect(checkbox).toBeChecked();
-    await user.click(screen.getByRole('button', { name: 'OK' }));
+    await user.click(screen.getByRole('button', { name: /^Approve / }));
     await waitFor(() => expect(onConfirm).toHaveBeenCalledWith(true));
 
     rerender(view({ isOpen: false, allProjectScoped: false }));
@@ -24,7 +24,7 @@ describe('ApproveDialog', () => {
     expect(
       await screen.findByRole('checkbox', { name: 'Use for the whole company' }),
     ).not.toBeChecked();
-    await user.click(screen.getByRole('button', { name: 'OK' }));
+    await user.click(screen.getByRole('button', { name: /^Approve / }));
     await waitFor(() => expect(onConfirm).toHaveBeenLastCalledWith(false));
 
     // every selected Ticket has scope PROJECT: the checkbox is disabled with the Jira restriction explanation
@@ -34,7 +34,7 @@ describe('ApproveDialog', () => {
     expect(locked).toBeDisabled();
     expect(locked).not.toBeChecked();
     expect(screen.getByText('Restricted in Jira: this Project only')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'OK' }));
+    await user.click(screen.getByRole('button', { name: /^Approve / }));
     await waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(3));
     expect(onConfirm).toHaveBeenLastCalledWith(false);
 

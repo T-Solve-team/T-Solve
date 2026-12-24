@@ -188,6 +188,7 @@ export function SolutionFormModal({
       <ConfirmDialog
         isOpen={replacement !== null}
         code="MSG36"
+        okText="Replace"
         params={{ count: replacement?.count ?? 0 }}
         onConfirm={() => {
           if (replacement) save(replacement.values);

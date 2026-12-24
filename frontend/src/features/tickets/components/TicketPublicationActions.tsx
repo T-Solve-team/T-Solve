@@ -92,6 +92,7 @@ export function TicketPublicationActions({ ticketId }: { ticketId: string }) {
       <ConfirmDialog
         isOpen={isAsking}
         code={isPublished ? 'MSG21' : 'MSG23'}
+        okText={isPublished ? 'Unpublish' : 'Re-publish'}
         isDanger={isPublished}
         isConfirming={action.isPending}
         onConfirm={() => action.mutate({ data: { ticketIds: [ticketId] } })}

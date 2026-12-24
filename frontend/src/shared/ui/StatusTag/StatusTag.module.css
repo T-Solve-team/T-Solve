@@ -3,3 +3,12 @@
   margin-inline-end: 0;
   border-radius: 999px;
 }
+
+/* antd's preset text of these two stays under 4.5 : 1 on its own background. */
+.green {
+  color: var(--ant-color-success-text);
+}
+
+.orange {
+  color: var(--ant-color-warning-text);
+}

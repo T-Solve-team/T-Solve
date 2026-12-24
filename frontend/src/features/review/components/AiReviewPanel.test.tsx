@@ -82,7 +82,9 @@ describe('AI check on Ticket Detail', () => {
     expect(screen.queryByText(msg('MSG_NEW_AI_REVIEW_1'))).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Approve' }));
-    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'OK' }));
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Approve ticket' }),
+    );
     expect(await screen.findByText(msg('MSG14', { count: 1 }))).toBeInTheDocument();
     expect(reviewStore.history).toHaveLength(1);
   });

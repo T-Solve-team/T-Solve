@@ -423,7 +423,7 @@ describe('ImportPreviewPage', () => {
 
     fireEvent.click(cancel);
     dialog = await activeDialog();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'OK' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Leave' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/import'));
     expect(confirms.count).toBe(0);
 
@@ -434,7 +434,7 @@ describe('ImportPreviewPage', () => {
     await screen.findByText('ITSUP-0871');
     await act(() => router.navigate('/my-profile'));
     dialog = await activeDialog();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'OK' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Leave' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/my-profile'));
 
     // BUG-123: 401 on Confirm shows only the MSG07 dialog, not a toast.
@@ -684,7 +684,7 @@ describe('ImportPreviewPage', () => {
 
       fireEvent.click(within(dialog).getByRole('button', { name: 'Apply' }));
       replace = await replacementDialog(3);
-      const ok = within(replace).getByRole('button', { name: 'OK' });
+      const ok = within(replace).getByRole('button', { name: 'Replace' });
       fireEvent.click(ok);
       fireEvent.click(ok);
 

@@ -18,11 +18,11 @@
 .company {
   background: var(--ant-color-success-bg);
   border-color: var(--ant-color-success-border);
-  color: var(--ant-color-success);
+  color: var(--ant-color-success-text);
 }
 
 .project {
   background: var(--ant-color-warning-bg);
   border-color: var(--ant-color-warning-border);
-  color: var(--ant-color-warning);
+  color: var(--ant-color-warning-text);
 }

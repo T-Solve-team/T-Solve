@@ -8,7 +8,11 @@ type StatusTagProps = { status: StatusTagStatus };
 export function StatusTag({ status }: StatusTagProps) {
   const { label, color } = STATUS_TAGS[status];
   return (
-    <Tag color={color} variant="outlined" className={styles.tag}>
+    <Tag
+      color={color}
+      variant="outlined"
+      className={[styles.tag, styles[color]].filter(Boolean).join(' ')}
+    >
       {label}
     </Tag>
   );

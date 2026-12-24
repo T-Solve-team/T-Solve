@@ -9,7 +9,8 @@ type ConfirmDialogProps = {
   params?: MsgParams;
   /** Figma "Danger confirm": destructive or final actions (guideline 09 §5). */
   isDanger?: boolean;
-  okText?: string;
+  /** The action itself ("Delete draft"), never a bare "OK" (guideline 09 §5). */
+  okText: string;
   /** The action is running: OK shows a spinner and cannot be clicked twice. */
   isConfirming?: boolean;
   onConfirm: () => void;
@@ -22,7 +23,7 @@ export function ConfirmDialog({
   code,
   params,
   isDanger = false,
-  okText = 'OK',
+  okText,
   isConfirming = false,
   onConfirm,
   onCancel,

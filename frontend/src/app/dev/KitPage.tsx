@@ -150,6 +150,7 @@ export function KitPage() {
       <ConfirmDialog
         isOpen={dialog === 'confirm'}
         code="MSG19"
+        okText="Approve 3 tickets"
         params={{ count: 2 }}
         onConfirm={close}
         onCancel={close}

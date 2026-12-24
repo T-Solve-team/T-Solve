@@ -114,6 +114,7 @@ export function SpaceSettingsPage() {
         <ConfirmDialog
           isOpen
           code="MSG106"
+          okText="Remove access"
           params={{ grantee: selected.name, space_name: space.name }}
           isDanger
           isConfirming={revoke.isPending}

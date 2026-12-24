@@ -107,6 +107,7 @@ export function WikiDocumentPage() {
         <ConfirmDialog
           isOpen
           code="MSG100"
+          okText="Move to trash"
           params={{ title: data.title }}
           isDanger
           isConfirming={trash.isPending}

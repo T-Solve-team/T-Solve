@@ -547,7 +547,9 @@ describe('KnowledgeChatbotPage Jira issue creation', () => {
     const row = screen.getByRole('button', { name: NO_SOURCE_QUESTION }).closest('li');
     if (!row) throw new Error('Missing conversation row');
     await user.click(within(row).getByRole('button', { name: 'Delete' }));
-    await user.click(screen.getByRole('button', { name: 'OK' }));
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }),
+    );
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: NO_SOURCE_QUESTION })).not.toBeInTheDocument(),
     );
