@@ -2294,7 +2294,7 @@
   },
   "project-integration": {
     "specHash": "fe0a58221e1db0eb95a0e3f6a75166b16db8dafa27a9affc935f34e673e02384",
-    "approvedAt": "2026-12-07T19:18:56.565Z",
+    "approvedAt": "2026-12-24T01:37:15.577Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a Project Manager of the Project or an Admin requests , THE backend SHALL answer 200 with the Project id, Jira project key, Jira project name, Department name (or null), the full names of its Project Managers, the status ( or ) and its state (STORY-015).",
