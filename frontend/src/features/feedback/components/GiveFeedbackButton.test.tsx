@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { server } from '@/mocks/server';
@@ -53,27 +53,53 @@ function showTicket(status: TicketStatus = 'PUBLISHED') {
 }
 
 describe('GiveFeedbackButton', () => {
-  it.each([
-    ['Ticket Resolver', 'TICKET_RESOLVER'],
-    ['Project Manager', 'PROJECT_MANAGER'],
-  ] as const)(
-    'AC-003.12 shows Give feedback on a Published ticket for a %s (BUG-361)',
-    async (_label, role) => {
-      showTicket();
-      renderApp(paths.ticketDetail(TICKET_ID), { role });
-      expect(await screen.findByRole('button', BUTTON, TIMEOUT)).toBeInTheDocument();
-    },
-  );
+  it('AC-003.12 shows Give feedback to a Project Manager only while the ticket is Published, never while it loads or fails to load (BUG-361)', async () => {
+    let finish: (() => void) | undefined;
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const failToLoad = http.get(`*${TICKET_PATH}`, () => problem(404, 'MSG04'));
+    server.use(
+      http.get(`*${TICKET_PATH}`, async () => {
+        await pending;
+        return problem(404, 'MSG04');
+      }),
+    );
+    const { queryClient } = renderApp(paths.ticketDetail(TICKET_ID), { role: 'PROJECT_MANAGER' });
+    const reload = () =>
+      act(() =>
+        queryClient.invalidateQueries({ queryKey: getGetReviewTicketDetailQueryKey(TICKET_ID) }),
+      );
+    const noButton = () =>
+      waitFor(() => expect(screen.queryByRole('button', BUTTON)).not.toBeInTheDocument());
 
-  it.each(['PENDING_REVIEW', 'UNPUBLISHED'] as const)(
-    'AC-003.12 shows no Give feedback for a ticket that is not Published (%s) (BUG-361)',
-    async (status) => {
-      showTicket(status);
-      renderApp(paths.ticketDetail(TICKET_ID), { role: 'TICKET_RESOLVER' });
-      expect(await screen.findByText(TICKET_TITLE, {}, TIMEOUT)).toBeInTheDocument();
+    try {
+      expect(await screen.findByText('Loading ...', {}, TIMEOUT)).toBeInTheDocument();
       expect(screen.queryByRole('button', BUTTON)).not.toBeInTheDocument();
-    },
-  );
+    } finally {
+      finish?.();
+    }
+    expect(await screen.findByText(msg('MSG04'))).toBeInTheDocument();
+    expect(screen.queryByRole('button', BUTTON)).not.toBeInTheDocument();
+
+    for (const status of ['PENDING_REVIEW', 'UNPUBLISHED'] as const) {
+      showTicket();
+      await reload();
+      expect(await screen.findByRole('button', BUTTON)).toBeInTheDocument();
+      showTicket(status);
+      await reload();
+      await noButton();
+      expect(screen.getByText(TICKET_TITLE)).toBeInTheDocument();
+    }
+
+    // A failed refresh keeps the Published data in the cache, but hides the button.
+    showTicket();
+    await reload();
+    expect(await screen.findByRole('button', BUTTON)).toBeInTheDocument();
+    server.use(failToLoad);
+    await reload();
+    await noButton();
+  });
 
   it('AC-003.12 shows no Give feedback for a user without TICKET_RESOLVER or PROJECT_MANAGER (BUG-361)', async () => {
     showTicket();
@@ -91,30 +117,7 @@ describe('GiveFeedbackButton', () => {
     expect(screen.queryByRole('button', BUTTON)).not.toBeInTheDocument();
   });
 
-  it('AC-003.12 shows no Give feedback while the ticket loads or when it fails to load (BUG-361)', async () => {
-    let finish: (() => void) | undefined;
-    const pending = new Promise<void>((resolve) => {
-      finish = resolve;
-    });
-    server.use(
-      http.get(`*${TICKET_PATH}`, async () => {
-        await pending;
-        return problem(404, 'MSG04');
-      }),
-    );
-    renderApp(paths.ticketDetail(TICKET_ID), { role: 'TICKET_RESOLVER' });
-
-    try {
-      expect(await screen.findByText('Loading ...', {}, TIMEOUT)).toBeInTheDocument();
-      expect(screen.queryByRole('button', BUTTON)).not.toBeInTheDocument();
-    } finally {
-      finish?.();
-    }
-    expect(await screen.findByText(msg('MSG04'))).toBeInTheDocument();
-    expect(screen.queryByRole('button', BUTTON)).not.toBeInTheDocument();
-  });
-
-  it('AC-003.13 opens 8.1 Give Feedback for the ticket and sends the Feedback with its id (BUG-361)', async () => {
+  it('AC-003.12 AC-003.13 shows the button to a Ticket Resolver, opens 8.1 Give Feedback for the ticket and sends the Feedback with its id (BUG-361)', async () => {
     const readTicket = showTicket();
     const requests: Request[] = [];
     const recordFeedback = ({ request }: { request: Request }) => {
