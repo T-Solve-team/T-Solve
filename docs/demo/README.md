@@ -12,7 +12,7 @@ Bộ dữ liệu cho buổi demo và bảo vệ: một công ty có phòng IT h�
 1. Dùng một công ty sạch hoặc một Project riêng. Mã ticket là `DEMO-001` đến `DEMO-040`; nạp lần hai sẽ báo trùng.
 2. Đăng nhập bằng Project Manager, nạp `solutions.csv`. Preview phải ghi **Valid 40, Error 0**, sau đó chọn **Confirm**.
 3. Đăng nhập bằng Knowledge Manager, tải 6 tệp `.docx` lên. Chờ mọi tệp ở trạng thái **Indexed**.
-4. Chờ hệ thống tạo chỉ mục cho 40 lời giải, rồi tìm "máy in ra trang trắng". `DEMO-006` phải đứng đầu.
+4. Chờ hệ thống tạo chỉ mục cho 40 lời giải, rồi tìm "máy in ra trang trắng". `DEMO-006` (*Máy in tầng 5 in ra trang trắng*) phải đứng đầu.
 5. Trong **Project Detail**, bật Issue Assist cho Project.
 6. Chạy thử đủ 10 issue bên dưới một lần và ghi kết quả vào bảng cuối trang. Xóa hoặc đóng các issue thử trước buổi demo.
 
@@ -22,11 +22,11 @@ Gõ đúng câu ở cột *Nội dung*: các câu cố ý dùng từ khác với
 
 | # | Tiêu đề issue | Nội dung | Điều cần thấy |
 |---|---|---|---|
-| 1 | Làm việc ở nhà cứ bị văng khỏi mạng công ty | Tôi ngồi nhà, cứ khoảng 10 phút là bị thoát ra, vào lại thì được thêm 10 phút. | Bình luận tự động từ `DEMO-001`. Người báo bấm **Solved**: issue tự đóng |
-| 2 | Giấy in ra không có chữ gì | Máy in tầng 5 vừa thay mực, in ra toàn giấy trắng. | Gợi ý `DEMO-006` |
-| 3 | Mở thư cứ bắt nhập mật khẩu | Outlook trên máy tôi vài phút lại hiện ô đăng nhập, nhập đúng vẫn hỏi. | Gợi ý `DEMO-003`. Người báo bấm **Not solved**: issue chuyển cho người xử lý |
-| 4 | Mua điện thoại mới, không đăng nhập được | Ứng dụng lấy mã nằm trên điện thoại cũ đã bán. | Gợi ý `DEMO-017` |
-| 5 | Lỡ xóa thư mục hợp đồng trên ổ chung | Tôi xóa nhầm sáng nay, thùng rác không có. | Gợi ý `DEMO-019` |
+| 1 | Làm việc ở nhà cứ bị văng khỏi mạng công ty | Tôi ngồi nhà, cứ khoảng 10 phút là bị thoát ra, vào lại thì được thêm 10 phút. | Bình luận tự động từ `DEMO-001` (*Mất kết nối VPN sau đúng 10 phút khi làm việc ở nhà*). Người báo bấm **Solved**: issue tự đóng |
+| 2 | Giấy in ra không có chữ gì | Máy in tầng 5 vừa thay mực, in ra toàn giấy trắng. | Gợi ý `DEMO-006` (*Máy in tầng 5 in ra trang trắng*) |
+| 3 | Mở thư cứ bắt nhập mật khẩu | Outlook trên máy tôi vài phút lại hiện ô đăng nhập, nhập đúng vẫn hỏi. | Gợi ý `DEMO-003` (*Outlook hỏi mật khẩu liên tục sau khi chuyển sang Microsoft 365*). Người báo bấm **Not solved**: issue chuyển cho người xử lý |
+| 4 | Mua điện thoại mới, không đăng nhập được | Ứng dụng lấy mã nằm trên điện thoại cũ đã bán. | Gợi ý `DEMO-017` (*Đổi điện thoại mới nên không nhận được mã xác thực*) |
+| 5 | Lỡ xóa thư mục hợp đồng trên ổ chung | Tôi xóa nhầm sáng nay, thùng rác không có. | Gợi ý `DEMO-019` (*Xóa nhầm thư mục trên ổ dùng chung*) |
 | 6 | Chatbot: mượn máy chiếu thế nào? | Hỏi ở **Knowledge Chatbot**, không tạo issue. | Trả lời kèm nguồn là trang Wiki *Quy trình mượn thiết bị* |
 | 7 | Máy in tầng 5 in ra trắng tinh | Vẫn máy in tầng 5, giấy trắng. Tạo khi issue 2 còn mở. | Báo **có thể trùng** với issue 2 để người xử lý quyết định |
 | 8 | Cần cấu hình máy chủ báo cáo mới cho chi nhánh Đà Nẵng | Cần dựng máy chủ, phân quyền và nối dữ liệu từ ba hệ thống. | Không gợi ý bừa: giao cho người xử lý |
