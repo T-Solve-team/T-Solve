@@ -3,7 +3,7 @@
 How a person signs in to T-Solve, for developers. The decision and its reasons are in
 [ADR-0003](adr/0003-keycloak-sign-in.md); the steps to onboard a company (including the test sign-in) are in the
 [runbook](runbooks/onboard-company.md). The contract is `harnessclaude/artifacts/03-modules/identity/spec.md`
-(AC-001.1 to .72; the Keycloak ones are AC-001.52 to .72).
+(STORY-001, including AC-001.84 for refused accounts).
 
 ## The flow
 
@@ -17,7 +17,9 @@ How a person signs in to T-Solve, for developers. The decision and its reasons a
    request, the code exchange and ID token, the Organization and `hd`, Workspace Active, the Account, Account Active
    (AC-001.14). Only then does it create the Redis session (`__Host-TSOLVE_SESSION`).
 
-Anything that goes wrong in the callback redirects to `/login?error=MSGnn` on the Workspace site.
+For MSG09, the callback sends the browser through Keycloak logout so the next attempt can use another account.
+Keycloak returns to `/login?state=MSG09` on the same Workspace site. Other callback failures redirect directly to
+`/login?error=MSGnn`.
 
 ## The T-Solve theme
 

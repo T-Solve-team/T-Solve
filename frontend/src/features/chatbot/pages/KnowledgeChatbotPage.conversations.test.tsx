@@ -209,13 +209,17 @@ describe('KnowledgeChatbotPage saved conversations', () => {
       }),
     );
     await view.user.click(deleteButton(VPN));
-    await view.user.click(screen.getByRole('button', { name: 'OK' }));
+    await view.user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }),
+    );
     expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
     expect(titles()).toEqual(['expense', LEAVE, VPN]);
     expect(within(thread()).getByText(VPN)).toBeInTheDocument();
 
     const release = hold('delete', '*/api/v1/chatbot/conversations/:id');
-    await view.user.click(screen.getByRole('button', { name: 'OK' }));
+    await view.user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }),
+    );
     await waitFor(() => expect(requested.filter((r) => r.startsWith('DELETE'))).toHaveLength(2));
     await view.user.click(screen.getByRole('button', { name: 'Cancel' }));
     await view.user.keyboard('{Escape}');
@@ -229,7 +233,9 @@ describe('KnowledgeChatbotPage saved conversations', () => {
     await view.user.click(screen.getByRole('button', { name: LEAVE }));
     await loaded(/Public holidays/);
     await view.user.click(deleteButton('expense'));
-    await view.user.click(screen.getByRole('button', { name: /OK/ }));
+    await view.user.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: /Delete/ }),
+    );
     await waitFor(() => expect(titles()).toEqual([LEAVE]));
     expect(within(thread()).getByText(LEAVE)).toBeInTheDocument();
   });
@@ -252,7 +258,7 @@ describe('KnowledgeChatbotPage saved conversations', () => {
     await screen.findByTestId('pending-answer');
     for (const button of within(list()).getAllByRole('button')) expect(button).toBeDisabled();
     expect(newButton()).toBeDisabled();
-    await view.user.click(within(dialog).getByRole('button', { name: 'OK' }));
+    await view.user.click(within(dialog).getByRole('button', { name: 'Delete' }));
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(deletes).toHaveLength(0);
 
@@ -326,7 +332,9 @@ describe('KnowledgeChatbotPage saved conversations', () => {
 
     // P2: no row is skipped after a delete.
     await view.user.click(deleteButton('Q10'));
-    await view.user.click(screen.getByRole('button', { name: 'OK' }));
+    await view.user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }),
+    );
     await waitFor(() => expect(titles()).toHaveLength(11), { timeout: 5000 });
     expect(titles()[1]).toBe('Q09');
     expect(titles().at(-1)).toBe('Q00');

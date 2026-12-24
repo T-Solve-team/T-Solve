@@ -10,4 +10,5 @@ export { FileDropzone } from './FileDropzone';
 export { FormModal } from './FormModal';
 export { ScreenPlaceholder } from './ScreenPlaceholder';
 export { EmptyState, ErrorState, LoadingState } from './States';
+export { UnsavedChangesGuard } from './UnsavedChangesGuard';
 export { STATUS_TAGS, StatusTag, type StatusTagStatus } from './StatusTag';

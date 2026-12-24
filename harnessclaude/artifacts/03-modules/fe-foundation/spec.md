@@ -11,6 +11,7 @@ owner: BA
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
 | 2026-12-24 | STORY-011 | AC-011.3 to AC-011.5 name the codes the backend sends (MSG151 unknown, MSG150 suspended); the page keeps the texts of MSG119 and MSG120 | BUG-567: the backend never sends MSG119 or MSG120, so the site page never appeared. System audit, under the user's delegation of 23/12 |
+| 2026-12-22 | STORY-012 | **MSG09 also from `state` (KAN-433).** AC-012.3: Login shows MSG09 for `/login?state=MSG09`. No criterion added or removed | Keycloak returns the refused user through its logout, which passes back only `state` (identity AC-001.84); Hải Anh, 22/12 |
 | 2026-12-16 | STORY-006 | **MSG128 in the catalog (platform-console KAN-536).** AC-006.1 also keeps MSG128, the toast after an Operator approves a Sign-up. No criterion added or removed | User, 2026-12-16 (KAN-536); fe-foundation owner Hiếu to be told |
 | 2026-12-17 | STORY-002, STORY-005 | **Public answer page (tracker KAN-566).** New AC-002.6: a public screen opens signed in or out, outside the AppShell, with no redirect. AC-005.1 adds the tracker's answer page `/answer/:token` (public), outside the 34 SRS screens. | The Reporter opens the Solved / Not solved link of the Automatic comment from Jira, signed in to T-Solve or not (tracker STORY-017, design "Web answer page") |
 | 2026-12-17 | STORY-004, STORY-005 | **Jira Integration for Admins again (project-integration WP-07, KAN-574).** AC-004.1: the Admin menu gets Jira Integration after Workspace Settings. AC-005.1: 3.1 Jira Integration and 3.2 Project Detail allow Admin and Project Manager. This follows the project-integration redesign of 2026-12-06 (AC-001.1, AC-013.7, AC-017.4: an Admin activates and deactivates the Jira site projects on `/jira-integration` and opens any Project Detail), which came after the 2026-12-01 change below; the backend already allows it | Cross-spec conflict found while building project-integration Tasks 23–24; user approval pending |
@@ -32,6 +33,8 @@ owner: BA
 | 2026-11-12 | STORY-008 | AC-008.1 reworded (order: call, then clear); AC-008.2 reworded (navigate the browser to `logoutUrl`, full page load); new AC-008.4 (no usable `logoutUrl` or old 204: clear and go to Login, no error); AC-008.3 says Login inside the app; Interface: logout answers 200 `{ logoutUrl }` | `POST /api/v1/auth/logout` answers 200 `{ logoutUrl }` instead of 204 (identity Task 27, AC-002.1, AC-002.8; KAN-311, KAN-106) so Keycloak ends its own SSO session |
 | 2026-11-17 | STORY-006 | AC-006.7 reworded: the catalog also holds the provisional codes `MSG_NEW_5`, `MSG_NEW_6`, `MSG_NEW_7` (Chatbot greeting, off-topic, injection replies), and the list names `MSG_NEW_2` to `MSG_NEW_7` (`MSG_NEW_4` was already in the catalog and its test) | Chatbot KAN-243 needs three replies that System_Messages does not number; decision D3 gives them provisional keys (user, 17/11). MSG157/MSG158 are not used: the workspace spec plans them |
 | 2026-12-24 | STORY-006 | AC-006.1: the catalog holds MSG135 | The Console sign-in page shows it (platform-console AC-011.7, BUG-566). System audit, under the user's delegation of 23/12 |
+| 2026-12-24 | STORY-006 | New AC-006.10: `MSG_NEW_LEAVE_1`, asked before unsaved text is lost | Independent UI/UX review of 24/12 (ticket-repository AC-013.20) |
+| 2026-12-24 | STORY-004 | New AC-004.6 to AC-004.8: the menu in a drawer below 992 px, a link that skips the menu, and the focus after a page change | Independent UI/UX review: on a phone the menu took 252 of 375 px, and a keyboard user passed 24 stops before the content. User decision 24/12 |
 
 ## Requirements
 
@@ -138,6 +141,12 @@ owner: BA
     History request is sent.
     - Temporary: while hidden, this replaces the Triage History item of AC-004.1 and the 10.1 row of AC-005.1; both
       apply again once it is shown. The triage feature's code, the backend and the API contract do not change.
+  - AC-004.6: WHILE the window is narrower than 992 px, THE web app SHALL hide the side menu and show a button "Open menu"
+    in the header that opens the same menu in a drawer; WHEN the user goes to another page, THE web app SHALL close it.
+  - AC-004.7: THE first keyboard stop of every screen with the menu SHALL be a link "Skip to content", visible while it
+    has the focus, that moves the focus to the page content.
+  - AC-004.8: WHEN a page change removes the control that had the focus, THE web app SHALL move the focus to the title of
+    the new page.
 
 ### STORY-005: Route map with placeholders
 - As a feature owner, I want my screen's route, path, title, roles and menu entry to exist already so that I only
@@ -215,6 +224,9 @@ owner: BA
     MSG122, MSG123 and MSG141 (type inline) and MSG134 (type field, adding a user, UC-05).
   - AC-006.9: THE catalog SHALL hold `MSG_NEW_3` (type inline) until System_Messages numbers it (import-ticket-list
     D14), with the text `Ticket ID {ticket_id} appears more than once in this file.`
+  - AC-006.10: THE catalog SHALL hold `MSG_NEW_LEAVE_1` (type confirm) "Leave this page? Your unsaved changes will be
+    lost." until System_Messages numbers it; a form whose spec asks before unsaved text
+    is lost (ticket-repository AC-013.20) SHALL ask it through `UnsavedChangesGuard`.
 
 ### STORY-007: Triage status tags
 - As the Triage and Dashboard owners, I want ready-made tags for the triage class so that both screens show it the
@@ -312,7 +324,8 @@ owner: BA
     control or whitespace character; the backend checks it again).
   - AC-012.3: WHEN Login opens with `error` = MSG06, MSG09, MSG10, MSG122, MSG123 or MSG141, THE web app SHALL
     give the Login screen that code and its text to show inline, with `{google_domain}` of MSG122 filled from the
-    parameter `google_domain`.
+    parameter `google_domain`. WHEN Login opens with no `error` and with `state` = MSG09 (the return from Keycloak's
+    logout, identity AC-001.84), it SHALL give MSG09 the same way; any other `state` value gives no message.
   - AC-012.4: IF `error` holds another value, or MSG122 has no valid `google_domain`, THEN THE web app SHALL give
     the Login screen no message (a valid domain name is two or more dot-separated labels,
     the last one two or more letters only, e.g. `company.com`).

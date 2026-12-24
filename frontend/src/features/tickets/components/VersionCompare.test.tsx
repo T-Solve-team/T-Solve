@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { server } from '@/mocks/server';
@@ -160,7 +160,10 @@ describe('VersionList and VersionCompare', () => {
     expect(within(card).getByText('Bob Updater')).toBeInTheDocument();
 
     // Default comparison compares v2 (replacesTicketId) against v3 (current): changed words are marked.
+    expect(within(card).queryByTestId('version-compare')).toBeNull();
+    fireEvent.click(within(card).getByRole('button', { name: 'Compare versions' }));
     const compare = await within(card).findByTestId('version-compare', {}, TIMEOUT);
+    await waitFor(() => expect(compare.querySelector('del')).not.toBeNull(), TIMEOUT);
     const removedBefore = compare.querySelectorAll('del');
     const addedBefore = compare.querySelectorAll('ins');
     expect(Array.from(removedBefore).map((el) => el.textContent?.trim())).toContain('expired');
