@@ -84,7 +84,13 @@ class MarkdownStripperTest {
 
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(
-            strings = {"2*3*4", "2**3**4", "Xóa /tmp/*.tmp và /var/log/*.gz", "src/**/*.ts, lib/**/*.ts", "số*lượng*giá"
+            strings = {
+                "2*3*4",
+                "2**3**4",
+                "Xóa /tmp/*.tmp và /var/log/*.gz",
+                "src/**/*.ts, lib/**/*.ts",
+                "số*lượng*giá",
+                "/var/log/app_*.gz /var/log/db_*.gz"
             })
     void keepsALiteralAsteriskAfterALetterDigitOrSlash_BUG_517_AC_008_7(String text) {
         assertThat(stripper.strip(text)).isEqualTo(text);
