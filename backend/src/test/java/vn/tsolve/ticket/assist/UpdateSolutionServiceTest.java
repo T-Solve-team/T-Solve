@@ -114,7 +114,11 @@ class UpdateSolutionServiceTest {
         assertThat(draft.getWriterId()).isEqualTo(CALLER);
         assertThat(old.getStatus()).isEqualTo(TicketStatus.UNPUBLISHED);
         verify(events).publishEvent(new TicketsUnpublishedEvent(List.of(old.getId())));
-        verify(decisions).save(any(TicketDecision.class));
+        ArgumentCaptor<TicketDecision> decision = ArgumentCaptor.forClass(TicketDecision.class);
+        verify(decisions).save(decision.capture());
+        assertThat(decision.getValue())
+                .extracting("ticketId", "reviewerId", "decision")
+                .containsExactly(old.getId(), CALLER, TicketDecision.Decision.UNPUBLISH);
         verify(audit)
                 .record(
                         AuditAction.SOLUTION_VERSION_CHANGE,
@@ -186,32 +190,27 @@ class UpdateSolutionServiceTest {
         verifyNoInteractions(events, decisions, audit);
     }
 
-    @Test
-    void answersMsg06WhenTheOpenVersionIndexCatchesARacedStart_AC_013_3() {
-        Ticket old = ticket(1, TicketStatus.NEEDS_UPDATE, TicketSource.SOLUTION_FORM, null);
-        ReflectionTestUtils.setField(old, "writerId", CALLER);
-        lock(old);
-        Throwable root = new RuntimeException("duplicate uq_ticket_open_version");
-        when(tickets.saveAndFlush(any()))
-                .thenThrow(new DataIntegrityViolationException(null, new RuntimeException(null, root)));
-
-        assertThatThrownBy(() -> service.start(CALLER, "An", false, old.getId()))
-                .isInstanceOf(BusinessRuleException.class)
-                .extracting("code")
-                .isEqualTo("MSG06");
-        verifyNoInteractions(events, decisions, audit);
+    /** A start that the open version index catches answers MSG06; any other database error is rethrown as it is. */
+    static Stream<Arguments> databaseErrorsOfAStart() {
+        Throwable index = new RuntimeException("duplicate uq_ticket_open_version");
+        DataIntegrityViolationException other = new DataIntegrityViolationException("other constraint");
+        return Stream.of(
+                Arguments.of(new DataIntegrityViolationException(null, new RuntimeException(null, index)), "MSG06"),
+                Arguments.of(other, other));
     }
 
-    @Test
-    void rethrowsAnyOtherDatabaseErrorOfAStart_AC_013_3() {
+    @ParameterizedTest
+    @MethodSource("databaseErrorsOfAStart")
+    void answersMsg06OnlyWhenTheOpenVersionIndexCatchesARacedStart_AC_013_3_AC_013_4(
+            DataIntegrityViolationException error, Object expected) {
         Ticket old = ticket(1, TicketStatus.NEEDS_UPDATE, TicketSource.SOLUTION_FORM, null);
         ReflectionTestUtils.setField(old, "writerId", CALLER);
         lock(old);
-        DataIntegrityViolationException other = new DataIntegrityViolationException("other constraint");
-        when(tickets.saveAndFlush(any())).thenThrow(other);
+        when(tickets.saveAndFlush(any())).thenThrow(error);
 
         assertThatThrownBy(() -> service.start(CALLER, "An", false, old.getId()))
-                .isSameAs(other);
+                .extracting(e -> e instanceof CodedException coded ? coded.getCode() : e)
+                .isEqualTo(expected);
         verifyNoInteractions(events, decisions, audit);
     }
 
@@ -378,17 +377,21 @@ class UpdateSolutionServiceTest {
     }
 
     static Stream<Arguments> unsubmittableSections() {
+        List<Tuple> tooLong = List.of(tuple("solution", "MSG02"));
         return Stream.of(
-                Arguments.of("", null, List.of(tuple("rootCause", "MSG01"), tuple("resolutionSteps", "MSG01"))),
-                Arguments.of("a".repeat(5_001), "b".repeat(5_000), List.of(tuple("solution", "MSG02"))));
+                Arguments.of(null, "", null, List.of(tuple("rootCause", "MSG01"), tuple("resolutionSteps", "MSG01"))),
+                Arguments.of(null, "a".repeat(5_001), "b".repeat(5_000), tooLong),
+                // 10,001 characters only with the symptoms counted
+                Arguments.of("s", "a".repeat(5_000), "b".repeat(5_000), tooLong));
     }
 
     @ParameterizedTest
     @MethodSource("unsubmittableSections")
     void refusesToSubmitMissingSectionsOrAnOverlongSolution_AC_013_6(
-            String rootCause, String steps, List<Tuple> errors) {
+            String symptoms, String rootCause, String steps, List<Tuple> errors) {
         Ticket draft = ticket(2, TicketStatus.DRAFT, TicketSource.UPDATE, new UUID(13, 1));
         ReflectionTestUtils.setField(draft, "writerId", CALLER);
+        ReflectionTestUtils.setField(draft, "symptoms", symptoms);
         ReflectionTestUtils.setField(draft, "rootCause", rootCause);
         ReflectionTestUtils.setField(draft, "resolutionSteps", steps);
         lock(draft);
@@ -400,6 +403,36 @@ class UpdateSolutionServiceTest {
                 .extracting(FieldError::field, FieldError::code)
                 .containsExactlyElementsOf(errors);
         assertThat(draft.getStatus()).isEqualTo(TicketStatus.DRAFT);
+        verify(tickets, never()).setReviewDueDate(any(), any(), any());
+        verifyNoInteractions(events, audit);
+    }
+
+    static Stream<Arguments> submitsOfAnotherWriterOrAnUneditableVersion() {
+        // Both rows could move to Pending review, so only the writer and version checks refuse them.
+        return Stream.of(
+                Arguments.of(OTHER, TicketStatus.DRAFT, TicketSource.UPDATE, AccessDeniedException.class, null),
+                Arguments.of(CALLER, TicketStatus.EXPIRED, TicketSource.UPDATE, BusinessRuleException.class, "MSG06"),
+                Arguments.of(
+                        CALLER, TicketStatus.DRAFT, TicketSource.SOLUTION_FORM, BusinessRuleException.class, "MSG06"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("submitsOfAnotherWriterOrAnUneditableVersion")
+    void refusesASubmitByANonWriterOrOfAnUneditableTicket_AC_013_10_AC_013_11(
+            UUID writerId,
+            TicketStatus status,
+            TicketSource source,
+            Class<? extends RuntimeException> type,
+            String code) {
+        Ticket draft = ticket(2, status, source, new UUID(13, 1));
+        ReflectionTestUtils.setField(draft, "writerId", writerId);
+        lock(draft);
+
+        assertThatThrownBy(() -> service.submit(CALLER, draft.getId()))
+                .isInstanceOf(type)
+                .extracting(e -> e instanceof CodedException coded ? coded.getCode() : null)
+                .isEqualTo(code);
+        assertThat(draft.getStatus()).isEqualTo(status);
         verify(tickets, never()).setReviewDueDate(any(), any(), any());
         verifyNoInteractions(events, audit);
     }
@@ -473,12 +506,14 @@ class UpdateSolutionServiceTest {
 
     @Test
     void leavesTheChainAloneWhenTheRejectedTicketIsNotAVersion_AC_013_8() {
-        Ticket solutionForm = ticket(3, TicketStatus.REJECTED, TicketSource.SOLUTION_FORM, null);
+        // not of source Update, although it names a Ticket it replaces
+        Ticket solutionForm = ticket(3, TicketStatus.REJECTED, TicketSource.SOLUTION_FORM, new UUID(13, 1));
         Ticket orphanUpdate = ticket(6, TicketStatus.REJECTED, TicketSource.UPDATE, null);
         lock(solutionForm, orphanUpdate);
 
         service.onVersionRejected(List.of(solutionForm.getId(), orphanUpdate.getId()));
 
+        verify(tickets).lockForReview(anyCollection());
         verifyNoInteractions(events);
     }
 
