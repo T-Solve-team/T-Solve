@@ -233,6 +233,7 @@ public class IssueAssistServiceImpl implements IssueAssistService, IssueAssistLo
             throw switch (failure.getFailure()) {
                 case NOT_FOUND -> notFound();
                 case REFUSED -> forbidden();
+                case ALREADY_DECIDED -> new BusinessRuleException("MSG06", Map.of());
                 case LINK_TYPE_MISSING, JIRA_REFUSED, JIRA_UNAVAILABLE ->
                     new FieldMessageCodeException(HttpStatus.BAD_GATEWAY, "MSG06", Map.of(), null);
             };

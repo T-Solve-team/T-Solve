@@ -944,6 +944,46 @@ class SuggestionResultRepositoryIT {
     }
 
     @Test
+    void oneCallerHoldsTheDuplicateDecisionUntilItIsReleasedDecidedOrExpired_BUG_582() throws Exception {
+        UUID id = saved.getId();
+        Instant now = Instant.parse("2026-12-14T02:00:00Z");
+        Instant until = now.plusSeconds(120);
+
+        CyclicBarrier together = new CyclicBarrier(2);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<Integer> first = pool.submit(() -> {
+                together.await(10, TimeUnit.SECONDS);
+                return repository.claimDuplicateDecision(id, now, until);
+            });
+            Future<Integer> second = pool.submit(() -> {
+                together.await(10, TimeUnit.SECONDS);
+                return repository.claimDuplicateDecision(id, now, until);
+            });
+            assertThat(first.get(15, TimeUnit.SECONDS) + second.get(15, TimeUnit.SECONDS))
+                    .isEqualTo(1);
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(repository.claimDuplicateDecision(id, until, until.plusSeconds(120)))
+                .isZero();
+
+        // A server that stopped in the middle does not block the issue for good.
+        Instant afterExpiry = until.plusSeconds(1);
+        assertThat(repository.claimDuplicateDecision(id, afterExpiry, afterExpiry.plusSeconds(120)))
+                .isEqualTo(1);
+
+        repository.releaseDuplicateClaim(id);
+        assertThat(repository.claimDuplicateDecision(id, afterExpiry, afterExpiry.plusSeconds(120)))
+                .isEqualTo(1);
+
+        repository.markDuplicateDismissed(id);
+        repository.releaseDuplicateClaim(id);
+        assertThat(repository.claimDuplicateDecision(id, afterExpiry, afterExpiry.plusSeconds(120)))
+                .isZero();
+    }
+
+    @Test
     void resumeShiftsOnlyOnceForTwoTicks_AC_018_6() throws Exception {
         // Paused Mon 09:00 -> resumed Mon 13:00 Asia/Ho_Chi_Minh (+07:00): 4 working hours.
         Instant pausedAt = Instant.parse("2026-12-14T02:00:00Z");

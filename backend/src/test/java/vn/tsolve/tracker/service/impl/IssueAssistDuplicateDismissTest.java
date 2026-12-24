@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -96,6 +97,13 @@ class IssueAssistDuplicateDismissTest {
     @Mock
     private IssueAssistNotifier notifier;
 
+    @BeforeEach
+    void duplicateDecisionIsFree() {
+        lenient()
+                .when(suggestionResultRepository.claimDuplicateDecision(any(), any(), any()))
+                .thenReturn(1);
+    }
+
     @Test
     void recordsDismissedAndCallsPosterOnceForEligibleIssue_AC_020_2() {
         givenIssueRow(ISSUE_KEY, SUMMARY, null, "POSSIBLE_DUPLICATE", SUGGESTED_SOLUTION, false);
@@ -147,10 +155,12 @@ class IssueAssistDuplicateDismissTest {
     }
 
     @Test
-    void changesNothingAndPostsNothingAfterConfirm_E84_AC_020_2() {
+    void refusesAndPostsNothingAfterConfirm_E84_AC_020_2_BUG_582() {
         givenIssueRow(ISSUE_KEY, SUMMARY, "CONFIRMED", "POSSIBLE_DUPLICATE", SUGGESTED_SOLUTION, false);
 
-        serviceWithPoster().dismissDuplicate(ISSUE_KEY);
+        assertThatThrownBy(() -> serviceWithPoster().dismissDuplicate(ISSUE_KEY))
+                .isInstanceOfSatisfying(IssueAssistActionException.class, e -> assertThat(e.getFailure())
+                        .isEqualTo(Failure.ALREADY_DECIDED));
 
         verifyNoInteractions(recorder, automaticCommentPoster, serviceAccount, jira, notifier);
     }
