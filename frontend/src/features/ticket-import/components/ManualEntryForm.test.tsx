@@ -416,6 +416,16 @@ describe('ManualEntryForm', () => {
     expect(screen.getByText('second.txt')).toBeInTheDocument();
     expect(screen.getByLabelText('Title')).toHaveValue('Original title');
 
+    // AC-008.9: a look at the Drafts keeps the reopened Draft and what was changed in it, without a question.
+    setFields({ Title: 'Changed, not saved' });
+    fireEvent.click(screen.getByRole('tab', { name: /^Drafts/ }));
+    await screen.findByRole('table', { name: 'Drafts' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'New import' }));
+    await waitFor(() => expect(router.state.location.search).toMatch(/^\?draftId=\d+$/));
+    expect(screen.getByLabelText('Title')).toHaveValue('Changed, not saved');
+    expect(screen.getByText('first.log')).toBeInTheDocument();
+
     // Edit Title, remove a kept file, Save as draft, and reopen to verify persisted edits.
     setFields({ Title: 'Saved edit' });
     fireEvent.click(screen.getByRole('button', { name: 'Remove first.log' }));
@@ -426,6 +436,14 @@ describe('ManualEntryForm', () => {
     await waitFor(() =>
       expect(screen.getByRole('button', { name: /Save as draft$/ })).toBeEnabled(),
     );
+
+    // AC-006.23: a stored file taken out after the save is a change too.
+    fireEvent.click(screen.getByRole('button', { name: 'Remove second.txt' }));
+    act(() => void router.navigate('/solutions'));
+    const question = await screen.findByRole('dialog');
+    expect(question).toHaveTextContent(msg('MSG_NEW_LEAVE_1'));
+    fireEvent.click(within(question).getByRole('button', { name: 'Leave' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/solutions'));
 
     await act(() => router.navigate('/import?tab=manual'));
     await openManualDraft();
