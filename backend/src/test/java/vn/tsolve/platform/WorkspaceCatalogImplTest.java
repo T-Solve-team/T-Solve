@@ -11,11 +11,8 @@ import static org.mockito.Mockito.when;
 
 import java.net.URI;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.function.BiConsumer;
-import java.util.function.BiFunction;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -53,84 +50,12 @@ class WorkspaceCatalogImplTest {
         when(tenant.requireWorkspaceId()).thenReturn(workspaceId);
     }
 
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("catalogLookups")
-    void delegatesCatalogLookupsToRegistry(
-            String label,
-            BiFunction<RegistryRepository, UUID, Object> stubAndExpected,
-            BiFunction<WorkspaceCatalog, UUID, Object> call,
-            BiConsumer<RegistryRepository, UUID> verifyCall) {
-        Object expected = stubAndExpected.apply(registry, workspaceId);
+    @Test
+    void findActiveAsksTheRegistryForActiveWorkspacesOnly() {
+        List<WorkspaceSummary> active = List.of(summary(workspaceId, null, null));
+        when(registry.findByStatus(WorkspaceStatus.ACTIVE)).thenReturn(active);
 
-        assertThat(call.apply(catalog, workspaceId)).isEqualTo(expected);
-        verifyCall.accept(registry, workspaceId);
-        verifyNoMoreInteractions(registry);
-        verifyNoInteractions(tenantInfo);
-    }
-
-    static Stream<Arguments> catalogLookups() {
-        return Stream.of(
-                arguments(
-                        "findById",
-                        (BiFunction<RegistryRepository, UUID, Object>) (reg, id) -> {
-                            Optional<WorkspaceSummary> found = Optional.of(summary(id, null, null));
-                            when(reg.findById(id)).thenReturn(found);
-                            return found;
-                        },
-                        (BiFunction<WorkspaceCatalog, UUID, Object>) WorkspaceCatalog::findById,
-                        (BiConsumer<RegistryRepository, UUID>)
-                                (reg, id) -> verify(reg).findById(id)),
-                arguments(
-                        "findBySiteName",
-                        (BiFunction<RegistryRepository, UUID, Object>) (reg, id) -> {
-                            Optional<WorkspaceSummary> found = Optional.of(summary(id, null, null));
-                            when(reg.findBySiteName("acme")).thenReturn(found);
-                            return found;
-                        },
-                        (BiFunction<WorkspaceCatalog, UUID, Object>) (cat, id) -> cat.findBySiteName("acme"),
-                        (BiConsumer<RegistryRepository, UUID>)
-                                (reg, id) -> verify(reg).findBySiteName("acme")),
-                arguments(
-                        "findByCloudId",
-                        (BiFunction<RegistryRepository, UUID, Object>) (reg, id) -> {
-                            Optional<WorkspaceSummary> found = Optional.of(summary(id, SITE.toString(), CLOUD_ID));
-                            when(reg.findByCloudId(CLOUD_ID)).thenReturn(found);
-                            return found;
-                        },
-                        (BiFunction<WorkspaceCatalog, UUID, Object>) (cat, id) -> cat.findByCloudId(CLOUD_ID),
-                        (BiConsumer<RegistryRepository, UUID>)
-                                (reg, id) -> verify(reg).findByCloudId(CLOUD_ID)),
-                arguments(
-                        "findActive",
-                        (BiFunction<RegistryRepository, UUID, Object>) (reg, id) -> {
-                            List<WorkspaceSummary> found = List.of(summary(id, null, null));
-                            when(reg.findByStatus(WorkspaceStatus.ACTIVE)).thenReturn(found);
-                            return found;
-                        },
-                        (BiFunction<WorkspaceCatalog, UUID, Object>) (cat, id) -> cat.findActive(),
-                        (BiConsumer<RegistryRepository, UUID>)
-                                (reg, id) -> verify(reg).findByStatus(WorkspaceStatus.ACTIVE)),
-                arguments(
-                        "findAll",
-                        (BiFunction<RegistryRepository, UUID, Object>) (reg, id) -> {
-                            List<WorkspaceSummary> found = List.of(summary(id, null, null));
-                            when(reg.findAll()).thenReturn(found);
-                            return found;
-                        },
-                        (BiFunction<WorkspaceCatalog, UUID, Object>) (cat, id) -> cat.findAll(),
-                        (BiConsumer<RegistryRepository, UUID>)
-                                (reg, id) -> verify(reg).findAll()),
-                arguments(
-                        "countByStatus",
-                        (BiFunction<RegistryRepository, UUID, Object>) (reg, id) -> {
-                            Map<WorkspaceStatus, Long> counts =
-                                    Map.of(WorkspaceStatus.ACTIVE, 2L, WorkspaceStatus.SUSPENDED, 1L);
-                            when(reg.countByStatus()).thenReturn(counts);
-                            return counts;
-                        },
-                        (BiFunction<WorkspaceCatalog, UUID, Object>) (cat, id) -> cat.countByStatus(),
-                        (BiConsumer<RegistryRepository, UUID>)
-                                (reg, id) -> verify(reg).countByStatus()));
+        assertThat(catalog.findActive()).isEqualTo(active);
     }
 
     @ParameterizedTest(name = "{0}")

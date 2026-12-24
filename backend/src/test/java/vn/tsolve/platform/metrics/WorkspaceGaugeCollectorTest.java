@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.DisplayName;
@@ -32,6 +33,7 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.test.util.ReflectionTestUtils;
 import software.amazon.awssdk.services.s3.S3Client;
 import vn.tsolve.platform.config.StorageConfig;
 import vn.tsolve.platform.dto.WorkspaceStatus;
@@ -176,6 +178,10 @@ class WorkspaceGaugeCollectorTest {
 
             release.countDown();
             assertThat(warned.await(5, TimeUnit.SECONDS)).isTrue();
+            // a second run would wait in the one-thread runner: let the queue run dry first
+            ((ExecutorService) ReflectionTestUtils.getField(collector, "runner"))
+                    .submit(() -> {})
+                    .get(5, TimeUnit.SECONDS);
             verify(registry, times(1)).findAllConnections();
         } finally {
             release.countDown();

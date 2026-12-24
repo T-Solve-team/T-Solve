@@ -7,6 +7,7 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
@@ -82,6 +83,8 @@ class TenantMigratorTest {
         order.verify(registry).updateSchemaVersion(alpha.workspaceId(), "id-alpha");
         order.verify(runner).apply(SERVER + "db_bravo", "user_bravo", "fake-password-bravo");
         order.verify(registry).updateSchemaVersion(bravo.workspaceId(), "id-bravo");
+        verify(registry).updateSchemaVersion(eq(alpha.workspaceId()), any());
+        verify(registry).updateSchemaVersion(eq(bravo.workspaceId()), any());
         verifyNoMoreInteractions(runner);
     }
 
@@ -237,6 +240,7 @@ class TenantMigratorTest {
 
             assertThat(liquibases.constructed()).hasSize(1);
             verify(liquibases.constructed().getFirst()).setChangeLog(TENANT_CHANGELOG);
+            verify(connection).prepareStatement(contains("WHERE id NOT IN ("));
             verify(registry).updateSchemaVersion(alpha.workspaceId(), "080-latest");
             verifyNoInteractions(mockCipher);
         }
@@ -259,6 +263,7 @@ class TenantMigratorTest {
             assertThat(version).isEqualTo("C006-latest");
             assertThat(liquibases.constructed()).hasSize(1);
             verify(liquibases.constructed().getFirst()).setChangeLog(CATALOG_CHANGELOG);
+            verify(connection).prepareStatement("SELECT id FROM databasechangelog ORDER BY orderexecuted DESC LIMIT 1");
         }
     }
 

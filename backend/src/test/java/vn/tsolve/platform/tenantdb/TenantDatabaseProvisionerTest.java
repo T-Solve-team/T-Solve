@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -51,7 +50,8 @@ class TenantDatabaseProvisionerTest {
         when(tenantConnection.prepareStatement(anyString())).thenReturn(preparedStatement);
         driverManager = mockStatic(DriverManager.class);
         driverManager
-                .when(() -> DriverManager.getConnection(anyString(), eq("owner"), eq("secret")))
+                .when(() -> DriverManager.getConnection(
+                        "jdbc:postgresql://localhost:5432/ws_11111111222233334444555555555555", "owner", "secret"))
                 .thenReturn(tenantConnection);
         driverManager
                 .when(() -> DriverManager.getConnection("jdbc:postgresql://localhost:5432/postgres", "owner", "secret"))
@@ -163,7 +163,7 @@ class TenantDatabaseProvisionerTest {
     @MethodSource("createDatabaseFailures")
     void wrapsCreateDatabaseSqlFailures(
             String label, BiConsumer<Statement, Statement> failStatement, String expectedMessagePrefix) {
-        UUID workspaceId = UUID.randomUUID();
+        UUID workspaceId = UUID.fromString("11111111-2222-3333-4444-555555555555");
         failStatement.accept(adminStatement, tenantStatement);
 
         assertThatThrownBy(() -> provisioner.createDatabase(workspaceId))
@@ -214,7 +214,7 @@ class TenantDatabaseProvisionerTest {
 
     @Test
     void wrapsWriteIdentitySqlFailure() throws SQLException {
-        UUID workspaceId = UUID.randomUUID();
+        UUID workspaceId = UUID.fromString("11111111-2222-3333-4444-555555555555");
         SQLException failure = refusal("23505");
         when(preparedStatement.executeUpdate()).thenThrow(failure);
 

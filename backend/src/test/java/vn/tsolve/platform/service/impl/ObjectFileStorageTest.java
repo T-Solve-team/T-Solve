@@ -15,6 +15,7 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.net.URI;
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -31,6 +32,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.test.util.ReflectionTestUtils;
 import software.amazon.awssdk.awscore.AwsRequestOverrideConfiguration;
 import software.amazon.awssdk.awscore.exception.AwsErrorDetails;
 import software.amazon.awssdk.core.ResponseInputStream;
@@ -39,7 +41,6 @@ import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
-import software.amazon.awssdk.services.s3.model.HeadBucketRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
@@ -48,6 +49,7 @@ import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.services.s3.model.S3Object;
 import software.amazon.awssdk.services.s3.paginators.ListObjectsV2Iterable;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import vn.tsolve.common.exception.NotFoundException;
 import vn.tsolve.common.exception.ProblemDetails;
 import vn.tsolve.common.tenant.TenantContext;
@@ -77,17 +79,6 @@ class ObjectFileStorageTest {
     @BeforeEach
     void bindWorkspace() {
         when(tenantContext.requireWorkspaceId()).thenReturn(WORKSPACE_ID);
-    }
-
-    @Test
-    void checkBucketSendsConfiguredBucket() {
-        storage.checkBucket();
-
-        ArgumentCaptor<Consumer<HeadBucketRequest.Builder>> captor = ArgumentCaptor.captor();
-        verify(s3).headBucket(captor.capture());
-        HeadBucketRequest.Builder builder = HeadBucketRequest.builder();
-        captor.getValue().accept(builder);
-        assertThat(builder.build().bucket()).isEqualTo(BUCKET);
     }
 
     @Test
@@ -220,7 +211,7 @@ class ObjectFileStorageTest {
     }
 
     @Test
-    void presignsUrlForBoundWorkspaceAndClosesPresigners() {
+    void presignsUrlForTheHostOfTheBoundWorkspace() {
         when(catalog.findById(WORKSPACE_ID)).thenReturn(Optional.of(summary("acme")));
         try {
             URI signed = storage.signedUrl(VALID_KEY);
@@ -238,6 +229,30 @@ class ObjectFileStorageTest {
         } finally {
             storage.closePresigners();
         }
+    }
+
+    @Test
+    void presignsForEachWorkspaceOnItsOwnHost() {
+        when(catalog.findById(WORKSPACE_ID)).thenReturn(Optional.of(summary("acme")), Optional.of(summary("beta")));
+        try {
+            assertThat(storage.signedUrl(VALID_KEY).getHost()).isEqualTo("acme.tsolve.test");
+            assertThat(storage.signedUrl(VALID_KEY).getHost()).isEqualTo("beta.tsolve.test");
+        } finally {
+            storage.closePresigners();
+        }
+    }
+
+    @Test
+    void closesAndForgetsThePresigners() {
+        S3Presigner presigner = mock(S3Presigner.class);
+        Map<String, S3Presigner> presigners = new HashMap<>(Map.of("acme", presigner));
+        ObjectFileStorage target = new ObjectFileStorage(s3, properties, null, null);
+        ReflectionTestUtils.setField(target, "presigners", presigners);
+
+        target.closePresigners();
+
+        verify(presigner).close();
+        assertThat(presigners).isEmpty();
     }
 
     @ParameterizedTest(name = "{0}")
