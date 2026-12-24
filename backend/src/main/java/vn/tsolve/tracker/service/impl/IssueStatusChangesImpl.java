@@ -12,19 +12,24 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import vn.tsolve.tracker.client.TicketTrackerClient;
 import vn.tsolve.tracker.dto.ActorType;
 import vn.tsolve.tracker.dto.AnswerKind;
 import vn.tsolve.tracker.dto.IssueOutcome;
+import vn.tsolve.tracker.dto.JiraAccount;
 import vn.tsolve.tracker.dto.TimelineEvent;
 import vn.tsolve.tracker.dto.TimelineEventType;
 import vn.tsolve.tracker.entity.SuggestionResult;
+import vn.tsolve.tracker.event.IssueClosedEvent;
 import vn.tsolve.tracker.event.IssueReopenedEvent;
+import vn.tsolve.tracker.exception.JiraRejectedException;
 import vn.tsolve.tracker.exception.JiraUnavailableException;
 import vn.tsolve.tracker.repository.IssueAssistEventRepository;
 import vn.tsolve.tracker.repository.SuggestionResultRepository;
 import vn.tsolve.tracker.service.IssueAssistRecorder;
 import vn.tsolve.tracker.service.IssueHandover;
 import vn.tsolve.tracker.service.IssueStatusChanges;
+import vn.tsolve.tracker.service.JiraServiceAccount;
 
 /**
  * Reopen in Jira (TR6, STORY-019) and token expiry on Done (TR3). Reopening is Jira's business: T-Solve makes no
@@ -47,6 +52,8 @@ public class IssueStatusChangesImpl implements IssueStatusChanges {
     private final ApplicationEventPublisher events;
     private final AnswerFollowUpQueue followUps;
     private final IssueAssistEventRepository eventRepository;
+    private final JiraServiceAccount serviceAccount;
+    private final TicketTrackerClient jira;
     private final Duration reopenWindow;
 
     IssueStatusChangesImpl(
@@ -58,6 +65,8 @@ public class IssueStatusChangesImpl implements IssueStatusChanges {
             ApplicationEventPublisher events,
             AnswerFollowUpQueue followUps,
             IssueAssistEventRepository eventRepository,
+            JiraServiceAccount serviceAccount,
+            TicketTrackerClient jira,
             @Value("${tsolve.tracker.reopen-days:7}") int reopenDays) {
         if (reopenDays < 0) {
             throw new IllegalStateException("TRACKER_REOPEN_DAYS must be 0 or more");
@@ -70,6 +79,8 @@ public class IssueStatusChangesImpl implements IssueStatusChanges {
         this.events = events;
         this.followUps = followUps;
         this.eventRepository = eventRepository;
+        this.serviceAccount = serviceAccount;
+        this.jira = jira;
         this.reopenWindow = Duration.ofDays(reopenDays);
     }
 
@@ -86,6 +97,15 @@ public class IssueStatusChangesImpl implements IssueStatusChanges {
                     issueKey,
                     e.getClass().getSimpleName());
         }
+        try {
+            transactions.run(
+                    () -> events.publishEvent(new IssueClosedEvent(issueKey, IssueOutcome.CLOSED_IN_JIRA, null)));
+        } catch (RuntimeException e) {
+            log.warn(
+                    "Issue closed event not published for {}: {}",
+                    issueKey,
+                    e.getClass().getSimpleName());
+        }
     }
 
     @Override
@@ -94,6 +114,14 @@ public class IssueStatusChangesImpl implements IssueStatusChanges {
         try {
             Optional<SuggestionResult> found = repository.findByJiraIssueKey(issueKey);
             if (found.isEmpty() || !reopenedInTime(found.get(), at)) {
+                try {
+                    transactions.run(() -> events.publishEvent(new IssueReopenedEvent(issueKey, false)));
+                } catch (RuntimeException e) {
+                    log.warn(
+                            "Issue reopened event not published for {}: {}",
+                            issueKey,
+                            e.getClass().getSimpleName());
+                }
                 return;
             }
             row = found.get();
@@ -114,6 +142,8 @@ public class IssueStatusChangesImpl implements IssueStatusChanges {
      * Hands a reopened Issue to a Resolver with the outcome REOPENED and publishes the event, once: an Issue whose
      * outcome is already REOPENED, or that has no recorded REOPENED event, is left alone. Called again by the
      * follow-up job when Jira was unavailable (edge row 125); throws {@code JiraUnavailableException} for a retry.
+     * Reads Jira before hand-over, outside a transaction; if the Issue is Done again, publishes closed after
+     * reopened in the same transaction so triage ends closed.
      */
     void finishReopen(UUID suggestionId) {
         Optional<SuggestionResult> found = repository.findById(suggestionId);
@@ -128,12 +158,33 @@ public class IssueStatusChangesImpl implements IssueStatusChanges {
         if (!recorded) {
             return;
         }
+        boolean doneInJira = isDoneInJira(issueKey);
         handover.handOver(issueKey, IssueOutcome.REOPENED, CAUSE_REOPENED);
         boolean wrongSuggestion =
                 AnswerKind.fromStoredAnswer(row.getReporterAnswer()).orElse(null) == AnswerKind.SOLVED;
         // In a transaction, so after-commit listeners in triage run (AC-019.3).
-        transactions.run(() -> events.publishEvent(new IssueReopenedEvent(issueKey, wrongSuggestion)));
+        transactions.run(() -> {
+            events.publishEvent(new IssueReopenedEvent(issueKey, wrongSuggestion));
+            // BUG-556: a late reopen must leave triage closed when Jira is Done again.
+            if (doneInJira) {
+                events.publishEvent(new IssueClosedEvent(issueKey, IssueOutcome.CLOSED_IN_JIRA, null));
+            }
+        });
         log.info("Reopened {} handed over (wrong suggestion: {})", issueKey, wrongSuggestion);
+    }
+
+    private boolean isDoneInJira(String issueKey) {
+        Optional<JiraAccount> account = serviceAccount.current();
+        if (account.isEmpty()) {
+            return false;
+        }
+        try {
+            return "done"
+                    .equalsIgnoreCase(jira.issueState(account.get(), issueKey).statusCategoryKey());
+        } catch (JiraRejectedException e) {
+            log.warn("Reopen status read refused for {}: status {}", issueKey, e.getStatus());
+            return false;
+        }
     }
 
     // AC-019.2, AC-019.6: closed by T-Solve (which always sets closed_at), not already REOPENED, and moved out of

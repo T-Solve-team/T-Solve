@@ -157,6 +157,44 @@ public interface SuggestionResultRepository extends JpaRepository<SuggestionResu
             """)
     int stopRunningCountdown(@Param("id") UUID id);
 
+    /**
+     * Holds the Possible duplicate decision for one caller while it calls Jira, so two people cannot decide it at the
+     * same moment (BUG-582). Zero rows when it is decided or held; a claim nobody released ends at {@code claimedUntil}.
+     */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            update SuggestionResult r
+               set r.duplicateClaimedUntil = :claimedUntil
+             where r.id = :id
+               and r.duplicateDecision is null
+               and (r.duplicateClaimedUntil is null or r.duplicateClaimedUntil < :now)
+            """)
+    int claimDuplicateDecision(
+            @Param("id") UUID id, @Param("now") Instant now, @Param("claimedUntil") Instant claimedUntil);
+
+    /**
+     * The same claim for a dismissal. It may be repeated to send a missing Automatic comment, so only a confirmed
+     * duplicate or another caller's claim refuses it; two overlapping dismissals never post two comments (AC-016.3).
+     */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            update SuggestionResult r
+               set r.duplicateClaimedUntil = :claimedUntil
+             where r.id = :id
+               and (r.duplicateDecision is null or r.duplicateDecision <> 'CONFIRMED')
+               and (r.duplicateClaimedUntil is null or r.duplicateClaimedUntil < :now)
+            """)
+    int claimDuplicateDismissal(
+            @Param("id") UUID id, @Param("now") Instant now, @Param("claimedUntil") Instant claimedUntil);
+
+    /** Ends the claim of a duplicate decision, whether the decision was stored or not. */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update SuggestionResult r set r.duplicateClaimedUntil = null where r.id = :id")
+    int releaseDuplicateClaim(@Param("id") UUID id);
+
     /** Records a confirmed Possible duplicate decision once (AC-020.1). */
     @Transactional
     @Modifying(clearAutomatically = true, flushAutomatically = true)

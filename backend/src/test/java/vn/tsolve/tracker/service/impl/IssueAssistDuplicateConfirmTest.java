@@ -3,7 +3,9 @@ package vn.tsolve.tracker.service.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
@@ -21,6 +23,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Stream;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -77,6 +81,17 @@ class IssueAssistDuplicateConfirmTest {
 
     @Mock
     private IssueAssistNotifier notifier;
+
+    @BeforeEach
+    void duplicateDecisionIsFree() {
+        lenient()
+                .when(suggestionResultRepository.claimDuplicateDecision(any(), any(), any()))
+                .thenReturn(1);
+        // While the test's confirmation runs, a dismissal finds the claim taken.
+        lenient()
+                .when(suggestionResultRepository.claimDuplicateDismissal(any(), any(), any()))
+                .thenReturn(0);
+    }
 
     @Test
     void createsDuplicateLinkRecordsDuplicateLinkedAndPostsNoAutomaticComment_AC_020_1() {
@@ -282,7 +297,7 @@ class IssueAssistDuplicateConfirmTest {
     }
 
     @Test
-    void linksOnceAndSkipsJiraOnSecondConfirmWhenAlreadyConfirmed_E81_AC_020_1() {
+    void linksOnceAndRefusesTheSecondConfirm_E81_AC_020_1() {
         SuggestionResult pending = issueRow(ISSUE_KEY, SUMMARY, null);
         SuggestionResult confirmed = issueRow(ISSUE_KEY, SUMMARY, "CONFIRMED");
         given(suggestionResultRepository.findByJiraIssueKey(ISSUE_KEY))
@@ -292,12 +307,55 @@ class IssueAssistDuplicateConfirmTest {
 
         IssueAssistActionsImpl actions = service();
         actions.confirmDuplicate(ISSUE_KEY, OTHER_KEY);
-        actions.confirmDuplicate(ISSUE_KEY, OTHER_KEY);
+        assertAlreadyDecided(() -> actions.confirmDuplicate(ISSUE_KEY, OTHER_KEY));
 
         verify(jira, times(1)).issueLinkType(JIRA_ACCOUNT, "Duplicate");
         verify(jira, times(1)).linkIssues(JIRA_ACCOUNT, "Duplicate", ISSUE_KEY, OTHER_KEY);
         verify(recorder, times(1)).record(any(), any(), any(), any());
         verifyNoInteractions(ports, notifier);
+    }
+
+    @Test
+    void refusesEveryDecisionMadeWhileTheLinkIsBeingCreated_BUG_582() {
+        givenIssueRow(ISSUE_KEY, SUMMARY, null);
+        given(serviceAccount.current()).willReturn(Optional.of(JIRA_ACCOUNT));
+        given(jira.issueLinkType(JIRA_ACCOUNT, "Duplicate")).willReturn(Optional.of("Duplicate"));
+        given(suggestionResultRepository.claimDuplicateDecision(any(), eq(NOW), eq(NOW.plusSeconds(300))))
+                .willReturn(1, 0);
+        IssueAssistActionsImpl actions = service();
+        doAnswer(linking -> {
+                    // Two colleagues press the other button and the same button before Jira answers.
+                    assertAlreadyDecided(() -> actions.dismissDuplicate(ISSUE_KEY));
+                    assertAlreadyDecided(() -> actions.confirmDuplicate(ISSUE_KEY, OTHER_KEY));
+                    verify(suggestionResultRepository, never()).releaseDuplicateClaim(any());
+                    return null;
+                })
+                .when(jira)
+                .linkIssues(JIRA_ACCOUNT, "Duplicate", ISSUE_KEY, OTHER_KEY);
+
+        actions.confirmDuplicate(ISSUE_KEY, OTHER_KEY);
+
+        verify(jira, times(1)).linkIssues(any(), any(), any(), any());
+        verify(recorder, times(1)).record(any(), any(), any(), any());
+        verify(suggestionResultRepository, times(1)).releaseDuplicateClaim(any());
+        verifyNoInteractions(ports, notifier);
+    }
+
+    @Test
+    void freesTheDecisionWhenJiraRefusesTheLink_BUG_582() {
+        givenIssueRow(ISSUE_KEY, SUMMARY, null);
+        given(serviceAccount.current()).willReturn(Optional.of(JIRA_ACCOUNT));
+        given(jira.issueLinkType(JIRA_ACCOUNT, "Duplicate")).willThrow(new JiraRejectedException(403));
+        doThrow(new IllegalStateException("database down"))
+                .when(suggestionResultRepository)
+                .releaseDuplicateClaim(any());
+
+        // A claim that cannot be freed runs out by itself, so the caller still gets Jira's answer.
+        assertThatThrownBy(() -> service().confirmDuplicate(ISSUE_KEY, OTHER_KEY))
+                .isInstanceOfSatisfying(IssueAssistActionException.class, e -> assertThat(e.getFailure())
+                        .isEqualTo(Failure.JIRA_REFUSED));
+
+        verify(suggestionResultRepository).releaseDuplicateClaim(any());
     }
 
     @Test
@@ -365,6 +423,14 @@ class IssueAssistDuplicateConfirmTest {
         assertThat(IssueAssistActionsImpl.class.isAnnotationPresent(Transactional.class))
                 .isFalse();
         assertThat(confirmDuplicate.isAnnotationPresent(Transactional.class)).isFalse();
+    }
+
+    private static void assertAlreadyDecided(ThrowingCallable decision) {
+        assertThatThrownBy(decision).isInstanceOfSatisfying(IssueAssistActionException.class, e -> {
+            assertThat(e.getFailure()).isEqualTo(Failure.ALREADY_DECIDED);
+            assertThat(e.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+            assertThat(e.getCode()).isEqualTo("MSG06");
+        });
     }
 
     private void givenIssueRow(String issueKey, String summary, String duplicateDecision) {
