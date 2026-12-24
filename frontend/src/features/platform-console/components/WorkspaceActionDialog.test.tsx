@@ -35,7 +35,22 @@ describe('WorkspaceActionDialog', () => {
     await import('../pages/WorkspacesPage');
   });
 
-  it('AC-008.1 AC-008.5 AC-008.6 suspends with a preset reason, validates the form and handles 401, 502 and 409', async () => {
+  it('AC-011.8 opens the sign-in page, with no message of the dialog, when Suspend answers 401', async () => {
+    server.use(
+      http.post('*/api/v1/console/workspaces/:id/suspend', () => problem(401, 'MSG07'), {
+        once: true,
+      }),
+    );
+    const { user, dialog } = await openAction('Acme Corp', 'Suspend');
+    await chooseReason(user, 'Load affecting other Workspaces');
+    await user.click(within(dialog).getByRole('button', { name: 'Suspend' }));
+    expect(
+      await screen.findByRole('heading', { name: 'Sign in to T-Solve Console' }),
+    ).toBeVisible();
+    expect(screen.queryByText(msg('MSG06'))).not.toBeInTheDocument();
+  });
+
+  it('AC-008.1 AC-008.5 AC-008.6 suspends with a preset reason, validates the form and handles 502 and 409', async () => {
     let body: WorkspaceActionRequest | undefined;
     let loads = 0;
     const onRequest = async ({ request }: { request: Request }) => {
@@ -67,7 +82,6 @@ describe('WorkspaceActionDialog', () => {
         await within(second).findByText(msg('MSG01', { field_name: 'Note' })),
       ).toBeInTheDocument();
 
-      let saw401 = false;
       server.use(
         http.post(
           '*/api/v1/console/workspaces/:id/suspend',
@@ -77,14 +91,6 @@ describe('WorkspaceActionDialog', () => {
                 { field: 'note', code: 'MSG02', params: { field_name: 'Note', max_length: 500 } },
               ],
             }),
-          { once: true },
-        ),
-        http.post(
-          '*/api/v1/console/workspaces/:id/suspend',
-          () => {
-            saw401 = true;
-            return problem(401, 'MSG07');
-          },
           { once: true },
         ),
         http.post('*/api/v1/console/workspaces/:id/suspend', () => problem(502, 'MSG06'), {
@@ -111,13 +117,6 @@ describe('WorkspaceActionDialog', () => {
       expect(
         await within(second).findByText(msg('MSG02', { field_name: 'Note', max_length: 500 })),
       ).toBeInTheDocument();
-
-      await user.click(within(second).getByRole('button', { name: 'Suspend' }));
-      await waitFor(() => expect(saw401).toBe(true));
-      await waitFor(() =>
-        expect(within(second).getByRole('button', { name: 'Suspend' })).toBeEnabled(),
-      );
-      expect(screen.queryByText(msg('MSG06'))).not.toBeInTheDocument();
 
       await user.click(within(second).getByRole('button', { name: 'Suspend' }));
       expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
