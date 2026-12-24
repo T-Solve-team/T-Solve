@@ -33,6 +33,7 @@ import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import vn.tsolve.common.tenant.TenantContext;
+import vn.tsolve.common.util.LiveStreamEmitters;
 import vn.tsolve.identity.service.SessionStatusService;
 import vn.tsolve.identity.session.SessionEnded;
 import vn.tsolve.notification.repository.NotificationRepository;
@@ -85,7 +86,7 @@ public class NotificationStreamServiceImpl implements NotificationStreamService 
             SessionStatusService sessions,
             @Value("${tsolve.notification.stream.heartbeat:PT25S}") Duration heartbeat,
             @Value("${tsolve.notification.stream.reconcile:PT2S}") Duration reconcile) {
-        this(dataSource, tenant, repository, sessions, heartbeat, reconcile, SseEmitter::new);
+        this(dataSource, tenant, repository, sessions, heartbeat, reconcile, LiveStreamEmitters::open);
     }
 
     /** For a test that needs to see what an emitter was sent. */

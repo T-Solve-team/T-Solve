@@ -286,6 +286,7 @@ public class IssueAssistServiceImpl implements IssueAssistService, IssueAssistLo
         DirectoryAccount resolver = row.getResolverId() == null ? null : resolvers.get(row.getResolverId());
         return new IssueAssistSummary(
                 row.getJiraIssueKey(),
+                row.getIssueSummary(),
                 SuggestionResultServiceImpl.issueUrl(site, row.getJiraIssueKey()),
                 new SuggestionProject(projectId.toString(), projects.get(projectId)),
                 row.getCreatedAt(),
@@ -397,7 +398,11 @@ public class IssueAssistServiceImpl implements IssueAssistService, IssueAssistLo
 
     private static IssueOutcome outcomeFilter(String value) {
         try {
-            return value == null ? null : IssueOutcome.valueOf(value);
+            IssueOutcome outcome = value == null ? null : IssueOutcome.valueOf(value);
+            if (outcome == IssueOutcome.CLOSED_IN_JIRA) {
+                throw invalidFilter();
+            }
+            return outcome;
         } catch (IllegalArgumentException malformed) {
             throw invalidFilter();
         }
