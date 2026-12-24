@@ -49,6 +49,7 @@ class SolutionUseTrackerListenerTest {
 
     @Test
     void ignoresNullBestTicketIdOrBlankIssueKey_AC_014_3() {
+        new SolutionUseTrackerListener(uses).on(null);
         runner.run(context -> {
             context.publishEvent(new IssueClosedEvent("AUTO-3", IssueOutcome.SOLVED_AUTOMATICALLY, null));
             context.publishEvent(new IssueClosedEvent(null, IssueOutcome.SOLVED_AUTOMATICALLY, TICKET_ID));

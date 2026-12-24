@@ -14,31 +14,25 @@ async function errorOf(ticketId: string, body: TicketFeedbackRequest): Promise<A
 }
 
 describe('feedback mock handlers', () => {
-  it('AC-004.4 answers 204 for a valid body, also when it replaces an earlier Feedback', async () => {
+  it('AC-004.4 answers 204 for a valid or replacing body, 400 with MSG01 or MSG02 on the wrong field and 404 for a ticket that is not Published', async () => {
     await expect(giveFeedback(PUBLISHED_ID, { isHelpful: true })).resolves.toBeUndefined();
     await expect(
       giveFeedback(PUBLISHED_ID, { isHelpful: false, comment: 'x'.repeat(500) }),
     ).resolves.toBeUndefined();
-  });
 
-  it('AC-004.4 answers 400 with MSG01 on isHelpful when it is missing', async () => {
-    const error = await errorOf(PUBLISHED_ID, { comment: 'Hi' } as TicketFeedbackRequest);
-    expect(error.status).toBe(400);
-    expect(error.fieldErrors).toEqual([
+    const missing = await errorOf(PUBLISHED_ID, { comment: 'Hi' } as TicketFeedbackRequest);
+    expect(missing.status).toBe(400);
+    expect(missing.fieldErrors).toEqual([
       { field: 'isHelpful', code: 'MSG01', params: { field_name: 'Helpful?' } },
     ]);
-  });
 
-  it('AC-004.4 answers 400 with MSG02 on comment when it is longer than 500 characters', async () => {
-    const error = await errorOf(PUBLISHED_ID, { isHelpful: true, comment: 'x'.repeat(501) });
-    expect(error.status).toBe(400);
-    expect(error.fieldErrors).toEqual([
+    const tooLong = await errorOf(PUBLISHED_ID, { isHelpful: true, comment: 'x'.repeat(501) });
+    expect(tooLong.status).toBe(400);
+    expect(tooLong.fieldErrors).toEqual([
       { field: 'comment', code: 'MSG02', params: { field_name: 'Comment', max_length: 500 } },
     ]);
-  });
 
-  it('AC-004.4 answers 404 for an unknown or not Published ticket', async () => {
-    const error = await errorOf('00000000-0000-4000-8000-000000000999', { isHelpful: true });
-    expect(error.status).toBe(404);
+    const unknown = await errorOf('00000000-0000-4000-8000-000000000999', { isHelpful: true });
+    expect(unknown.status).toBe(404);
   });
 });

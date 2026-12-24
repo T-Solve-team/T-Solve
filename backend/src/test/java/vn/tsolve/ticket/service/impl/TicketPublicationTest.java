@@ -31,6 +31,7 @@ import vn.tsolve.common.audit.AuditAction;
 import vn.tsolve.common.audit.AuditService;
 import vn.tsolve.common.exception.BusinessRuleException;
 import vn.tsolve.common.exception.NotFoundException;
+import vn.tsolve.support.FixedWorkingHours;
 import vn.tsolve.ticket.entity.Ticket;
 import vn.tsolve.ticket.entity.TicketDecision;
 import vn.tsolve.ticket.entity.TicketSource;
@@ -61,6 +62,7 @@ class TicketPublicationTest {
             tickets,
             decisions,
             Clock.fixed(NOW, ZoneOffset.UTC),
+            new ReviewCalendar(FixedWorkingHours.DEFAULT),
             notifier,
             audit,
             new TicketTransitions(events),

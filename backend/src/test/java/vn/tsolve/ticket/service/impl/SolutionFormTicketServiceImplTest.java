@@ -23,6 +23,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.NullSource;
 import vn.tsolve.common.exception.CodedException;
+import vn.tsolve.support.FixedWorkingHours;
 import vn.tsolve.ticket.dto.OpenableSolution;
 import vn.tsolve.ticket.dto.SolutionFormSubmission;
 import vn.tsolve.ticket.dto.SolutionSections;
@@ -51,8 +52,8 @@ class SolutionFormTicketServiceImplTest {
     private final SolutionDraftRepository drafts = mock(SolutionDraftRepository.class);
     private final SolutionNotifier notifier = mock(SolutionNotifier.class);
     private final TicketOpenAccess openAccess = mock(TicketOpenAccess.class);
-    private final SolutionFormTicketServiceImpl service =
-            new SolutionFormTicketServiceImpl(tickets, drafts, CLOCK, notifier, openAccess);
+    private final SolutionFormTicketServiceImpl service = new SolutionFormTicketServiceImpl(
+            tickets, drafts, CLOCK, new ReviewCalendar(FixedWorkingHours.DEFAULT), notifier, openAccess);
 
     @ParameterizedTest
     @CsvSource(
@@ -107,7 +108,7 @@ class SolutionFormTicketServiceImplTest {
 
     @Test
     void AC_001_1_aResubmissionTellsTheProjectManagersWithTheStoredTitle() {
-        given(tickets.resubmitSolutionFormTicket(any(), any(), any(), any(), any(), any(), any(), any(), any()))
+        given(tickets.resubmitSolutionFormTicket(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .willReturn(Optional.of(TICKET));
         given(tickets.findById(TICKET)).willReturn(Optional.of(stored("Stored title")));
 
@@ -149,7 +150,8 @@ class SolutionFormTicketServiceImplTest {
                         null,
                         "Windows laptops",
                         "PROJECT",
-                        VIETNAM_TODAY);
+                        VIETNAM_TODAY,
+                        "1,2,3,4,5");
         verify(drafts).deleteDraft(WRITER, PROJECT, ISSUE);
     }
 
@@ -165,6 +167,7 @@ class SolutionFormTicketServiceImplTest {
                         any(),
                         any(),
                         eq("😀".repeat(200)),
+                        any(),
                         any(),
                         any(),
                         any(),
@@ -208,7 +211,8 @@ class SolutionFormTicketServiceImplTest {
                         null,
                         null,
                         "PROJECT",
-                        VIETNAM_TODAY);
+                        VIETNAM_TODAY,
+                        "1,2,3,4,5");
     }
 
     @Test
@@ -233,7 +237,7 @@ class SolutionFormTicketServiceImplTest {
 
         verify(tickets, never())
                 .insertSolutionFormTicket(
-                        any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+                        any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
         verify(drafts, never()).deleteDraft(any(), any(), any());
     }
 
@@ -265,7 +269,7 @@ class SolutionFormTicketServiceImplTest {
 
     @Test
     void resubmitsTheSameTicketWithANewDueDateAndDeletesTheDraft_AC_012_4() {
-        given(tickets.resubmitSolutionFormTicket(any(), any(), any(), any(), any(), any(), any(), any(), any()))
+        given(tickets.resubmitSolutionFormTicket(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .willReturn(Optional.of(TICKET));
 
         SubmittedSolutionTicket ticket = service.resubmit(submission("VPN drops", full()));
@@ -281,13 +285,14 @@ class SolutionFormTicketServiceImplTest {
                         null,
                         "Windows laptops",
                         "PROJECT",
-                        VIETNAM_TODAY);
+                        VIETNAM_TODAY,
+                        "1,2,3,4,5");
         verify(drafts).deleteDraft(WRITER, PROJECT, ISSUE);
     }
 
     @Test
     void refusesAResubmissionThatIsNoLongerInChangesRequestedWithMsg06_AC_012_5() {
-        given(tickets.resubmitSolutionFormTicket(any(), any(), any(), any(), any(), any(), any(), any(), any()))
+        given(tickets.resubmitSolutionFormTicket(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .willReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.resubmit(submission("VPN drops", full())))
@@ -328,13 +333,13 @@ class SolutionFormTicketServiceImplTest {
 
     private void givenInserted() {
         given(tickets.insertSolutionFormTicket(
-                        any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+                        any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .willReturn(Optional.of(TICKET));
     }
 
     private void givenNothingInserted() {
         given(tickets.insertSolutionFormTicket(
-                        any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+                        any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .willReturn(Optional.empty());
     }
 

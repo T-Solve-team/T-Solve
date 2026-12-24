@@ -7,6 +7,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
@@ -17,25 +18,34 @@ import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
 import org.apache.pdfbox.pdmodel.common.PDStream;
+import org.apache.pdfbox.pdmodel.encryption.AccessPermission;
+import org.apache.pdfbox.pdmodel.encryption.StandardProtectionPolicy;
 import org.apache.pdfbox.pdmodel.font.PDType1Font;
 import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
 import org.apache.pdfbox.text.PDFTextStripper;
+import org.apache.poi.openxml4j.util.ZipSecureFile;
 import org.apache.poi.xwpf.model.XWPFHeaderFooterPolicy;
 import org.apache.poi.xwpf.usermodel.XWPFDocument;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import vn.tsolve.common.exception.CodedException;
 
 class TextExtractorTest {
     private final TextCleaner cleaner = new TextCleaner();
     private final TextExtractor extractor = new TextExtractor(cleaner);
 
-    @Test
-    void extractsPdfAndDocxIgnoringExtensionCase_AC_004_1() throws IOException {
-        assertThat(extractor.extract(fixture("guide.pdf"), "GUIDE.PDF")).contains("Wiki guide with readable text.");
-        assertThat(extractor.extract(fixture("guide.docx"), "GUIDE.DOCX")).contains("DOCX guide with readable text.");
+    @ParameterizedTest
+    @CsvSource({
+        "guide.pdf, GUIDE.PDF, Wiki guide with readable text.",
+        "guide.docx, GUIDE.DOCX, DOCX guide with readable text."
+    })
+    void extractsPdfAndDocxIgnoringExtensionCase_AC_004_1(String fixtureName, String fileName, String expected)
+            throws IOException {
+        assertThat(extractor.extract(fixture(fixtureName), fileName)).contains(expected);
     }
 
     @Test
@@ -133,6 +143,9 @@ class TextExtractorTest {
                     .createParagraph()
                     .createRun()
                     .setText("Section footer");
+            var styled = document.createParagraph();
+            styled.getCTP().addNewPPr();
+            styled.createRun().setText("Styled text");
             var defaults = document.createHeaderFooterPolicy();
             defaults.createHeader(XWPFHeaderFooterPolicy.DEFAULT)
                     .createParagraph()
@@ -147,13 +160,23 @@ class TextExtractorTest {
         }
 
         assertThat(extractor.extract(bytes.toByteArray(), "manual.docx").strip())
-                .isEqualTo("Body text\nTable value");
+                .isEqualTo("Body text\nStyled text\nTable value");
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"encrypted.pdf", "image-only.pdf"})
-    void returnsNoTextForEncryptedAndScannedPdf_AC_004_2(String file) throws IOException {
-        assertThat(extractor.extract(fixture(file), file)).isEmpty();
+    @MethodSource("unreadableDocuments")
+    void returnsNoTextForUnreadableDocuments_AC_004_2(byte[] bytes, String fileName) {
+        assertThat(extractor.extract(bytes, fileName)).isEmpty();
+    }
+
+    private static Stream<Arguments> unreadableDocuments() throws IOException {
+        return Stream.of(
+                Arguments.of(fixture("encrypted.pdf"), "encrypted.pdf"),
+                Arguments.of(ownerEncryptedPdf(), "owner-encrypted.pdf"),
+                Arguments.of(fixture("image-only.pdf"), "image-only.pdf"),
+                Arguments.of("%PDF-broken".getBytes(StandardCharsets.US_ASCII), "broken.pdf"),
+                Arguments.of(new byte[] {'P', 'K', 3, 4}, "broken.docx"),
+                Arguments.of(docxWithText("   \t   "), "whitespace.docx"));
     }
 
     @Test
@@ -162,13 +185,6 @@ class TextExtractorTest {
             assertThat(document.getPage(0).getResources().getXObjectNames()).isNotEmpty();
         }
         assertThat(extractor.extract(fixture("image-only.pdf"), "image-only.pdf"))
-                .isEmpty();
-    }
-
-    @Test
-    void treatsParserErrorsAsUnreadable_AC_004_2() {
-        assertThat(extractor.extract("%PDF-broken".getBytes(), "broken.pdf")).isEmpty();
-        assertThat(extractor.extract(new byte[] {'P', 'K', 3, 4}, "broken.docx"))
                 .isEmpty();
     }
 
@@ -196,26 +212,11 @@ class TextExtractorTest {
 
     @Test
     void keepsPoiZipBombProtection_AC_004_2() throws IOException {
-        var bytes = new ByteArrayOutputStream();
-        try (var document = new XWPFDocument()) {
-            document.createParagraph().createRun().setText("readable ".repeat(250_000));
-            document.write(bytes);
-        }
-        assertThatThrownBy(() -> new XWPFDocument(new java.io.ByteArrayInputStream(bytes.toByteArray())))
+        byte[] bytes = docxWithText("readable ".repeat(250_000));
+        assertThatThrownBy(() -> new XWPFDocument(new ByteArrayInputStream(bytes)))
                 .hasStackTraceContaining("Zip bomb detected");
-        assertThat(extractor.extract(bytes.toByteArray(), "bomb.docx")).isEmpty();
-        assertThat(org.apache.poi.openxml4j.util.ZipSecureFile.getMinInflateRatio())
-                .isEqualTo(0.01);
-    }
-
-    @Test
-    void treatsWhitespaceOnlyTextAsUnreadable_AC_004_2() throws IOException {
-        var bytes = new ByteArrayOutputStream();
-        try (var document = new XWPFDocument()) {
-            document.createParagraph().createRun().setText("   \t   ");
-            document.write(bytes);
-        }
-        assertThat(extractor.extract(bytes.toByteArray(), "whitespace.docx")).isEmpty();
+        assertThat(extractor.extract(bytes, "bomb.docx")).isEmpty();
+        assertThat(ZipSecureFile.getMinInflateRatio()).isEqualTo(0.01);
     }
 
     @Test
@@ -231,22 +232,48 @@ class TextExtractorTest {
         assertThat(cleaner.clean("\u0000 \u0000")).isEmpty();
     }
 
-    @Test
-    void rejectsFalseMagicAndDisallowedExtensions_AC_004_4() throws IOException {
-        for (String name : new String[] {"fake.pdf", "guide.txt", "guide.docx", "guide"}) {
-            byte[] bytes = name.equals("fake.pdf") ? fixture(name) : fixture("guide.pdf");
-            assertThatThrownBy(() -> extractor.extract(bytes, name))
-                    .isInstanceOfSatisfying(CodedException.class, error -> {
-                        assertThat(error.getCode()).isEqualTo("MSG89");
-                        assertThat(error.getParams()).containsEntry("file_name", name);
-                    });
+    @ParameterizedTest
+    @MethodSource("invalidMagicOrExtensionCases")
+    void rejectsFalseMagicAndDisallowedExtensions_AC_004_4(byte[] bytes, String name) {
+        assertThatThrownBy(() -> extractor.extract(bytes, name)).isInstanceOfSatisfying(CodedException.class, error -> {
+            assertThat(error.getCode()).isEqualTo("MSG89");
+            assertThat(error.getParams()).containsEntry("file_name", name);
+        });
+    }
+
+    private static Stream<Arguments> invalidMagicOrExtensionCases() throws IOException {
+        byte[] validPdf = fixture("guide.pdf");
+        return Stream.of(
+                Arguments.of(fixture("fake.pdf"), "fake.pdf"),
+                Arguments.of(new byte[] {1, 2}, "short.pdf"),
+                Arguments.of(validPdf, "guide.txt"),
+                Arguments.of(validPdf, "guide.docx"),
+                Arguments.of(validPdf, "guide"));
+    }
+
+    private static byte[] fixture(String name) throws IOException {
+        try (var input = TextExtractorTest.class.getResourceAsStream("/wiki/" + name)) {
+            return input.readAllBytes();
         }
     }
 
-    private byte[] fixture(String name) throws IOException {
-        try (var input = getClass().getResourceAsStream("/wiki/" + name)) {
-            return input.readAllBytes();
+    private static byte[] docxWithText(String text) throws IOException {
+        var bytes = new ByteArrayOutputStream();
+        try (var document = new XWPFDocument()) {
+            document.createParagraph().createRun().setText(text);
+            document.write(bytes);
         }
+        return bytes.toByteArray();
+    }
+
+    private static byte[] ownerEncryptedPdf() throws IOException {
+        var bytes = new ByteArrayOutputStream();
+        try (var document = new PDDocument()) {
+            document.addPage(new PDPage());
+            document.protect(new StandardProtectionPolicy("owner", "", new AccessPermission()));
+            document.save(bytes);
+        }
+        return bytes.toByteArray();
     }
 
     private byte[] pdf(String[]... pages) throws IOException {
