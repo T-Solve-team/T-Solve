@@ -358,7 +358,11 @@ public class ReviewQueueEventServiceImpl implements ReviewQueueEventService {
             try {
                 emitter.send(event);
                 return true;
-            } catch (IOException | RuntimeException e) {
+            } catch (IOException clientGone) {
+                // Tomcat reports the lost connection itself; completing here too races with it (BUG-583)
+                end(false);
+                return false;
+            } catch (RuntimeException failure) {
                 end(true);
                 return false;
             }
