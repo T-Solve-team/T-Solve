@@ -1807,8 +1807,8 @@
     }
   },
   "jira-app": {
-    "specHash": "4eb4ff7d7ed33930f673727388746562f6a5661e9fb0051375288e145662bd6d",
-    "approvedAt": "2026-12-24T02:16:51.071Z",
+    "specHash": "3ad4334e39796d14392d7c563b9dd2ef216b99411812358a1dec1efc3954e210",
+    "approvedAt": "2026-12-24T05:12:15.805Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN the issue being viewed changes to a status of the Done status category, THE Jira App SHALL ask the server whether the form may open and open the form when it may.",
@@ -1865,6 +1865,8 @@
       "AC-008.14": "WHILE the issue's ticket is in Expired, THE panel SHALL show to every member \"Review overdue. A Project Manager can send it back to review.\" (a Jira App text — user, 2026-12-06) and SHALL offer no button that opens the form.",
       "AC-008.15": "IF the feedback of AC-008.12 or AC-008.13 cannot be read (the call fails, or the endpoint returns no feedback because the name or reason is missing), THEN THE panel SHALL still show the status — \"This Solution may be outdated or wrong.\" for Needs update, \"Solution withdrawn.\" for Unpublished — without the name or the reason, and show no error.",
       "AC-008.16": "THE server SHALL find the T-Solve user of every Jira App call — the panel, the Solution Form, the resubmission, the Issue Assist actions (STORY-015) and the Ask T-Solve answer (AC-010.4) — only as the Account that identity's  returns for the FIT's Jira account (identity AC-001.77, filled by the synchronisation, AC-013.6): no link, or a link to an Account that is not Active, means not linked; THE server SHALL read no  setting and SHALL ask identity for no link request.",
+      "AC-008.17": "WHEN the panel has nothing of this story, STORY-015 or STORY-016 to show, THE panel SHALL show \"No Solution for this issue yet.\", followed by \"A Solution can be written when the issue is Done.\" while the issue has no ticket and is not in a status of the Done status category; WHERE the ticket is in Changes requested or Rejected and AC-008.7 or AC-008.9 shows nothing (another writer's ticket, or feedback that cannot be read), it SHALL show \"Changes requested.\" or \"Solution rejected.\" instead (Jira App texts, not SRS messages).",
+      "AC-008.18": "IF the server refuses the call that loads the panel with MSG150 (a Suspended Workspace, platform AC-002.7), THEN THE panel SHALL show MSG150 in place of MSG06.",
       "AC-010.1": "THE Jira App SHALL show a project page titled \"Ask T-Solve\" in every Jira project of the site, with a question box, a send button and the note \"Answers from T-Solve Solutions and Wiki\".",
       "AC-010.2": "IF the open Jira project is not the Jira project of an Active T-Solve Project, THEN THE page SHALL show \"This Jira project is not connected to T-Solve.\" (a Jira App text, not an SRS message — user, 2026-11-17) instead of the question box, or MSG124 instead when the Jira site belongs to no Workspace, and SHALL still show \"Not solved, create ticket\", which opens the Create dialog of AC-010.9 with nothing prefilled.",
       "AC-010.3": "WHEN the user sends a question, THE Jira App SHALL call  with the question, as history the earlier turns of the conversation — at most the last 10 — and the conversation id, a new random UUID the page makes each time it opens (KAN-554), and then call  every 1.5 seconds until the job is  or .",
