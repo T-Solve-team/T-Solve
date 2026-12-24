@@ -2,8 +2,13 @@ package vn.tsolve.identity.mock;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.RETURNS_SELF;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -46,5 +51,23 @@ class MockUserListSeederTest {
         assertThatThrownBy(() -> seeder.run(new DefaultApplicationArguments())).isInstanceOf(RuntimeException.class);
 
         verifyNoInteractions(jdbc);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void seedsDepartmentsAccountsAndProjectsForKnownWorkspace() {
+        JdbcClient.StatementSpec spec = mock(JdbcClient.StatementSpec.class, RETURNS_SELF);
+        JdbcClient.MappedQuerySpec<UUID> uuidQuery = mock(JdbcClient.MappedQuerySpec.class);
+        when(jdbc.sql(anyString())).thenReturn(spec);
+        when(spec.query(UUID.class)).thenReturn(uuidQuery);
+        when(uuidQuery.single()).thenReturn(UUID.randomUUID());
+
+        var properties = new MockIdentityProperties("Admin@Acme.Test", InMemoryWorkspaceLookup.ACME.id(), "acme.test");
+        new MockUserListSeeder(scope, properties, jdbc).run(new DefaultApplicationArguments());
+
+        verify(spec, atLeastOnce()).param("email", "admin@acme.test");
+        verify(spec, atLeastOnce()).param("role", "ADMIN");
+        verify(spec, atLeastOnce()).param("key", "SUP");
+        verify(spec, atLeastOnce()).update();
     }
 }

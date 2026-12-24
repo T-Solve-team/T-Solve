@@ -9,11 +9,17 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import java.io.IOException;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -23,7 +29,10 @@ import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.Page;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.context.RequestAttributeSecurityContextRepository;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import vn.tsolve.common.exception.GlobalExceptionHandler;
@@ -113,15 +122,59 @@ class MockSignedInCallerFilterTest {
     @Test
     void skipsSignInPaths_KAN_297_Minor_6() {
         var filter = new MockSignedInCallerFilter(scope, reader, properties);
-        var signIn = new org.springframework.mock.web.MockHttpServletRequest("GET", "/api/v1/auth/sign-in/start");
+        var health = new MockHttpServletRequest("GET", "/actuator/health");
+        health.setRequestURI("/actuator/health");
+        var signIn = new MockHttpServletRequest("GET", "/api/v1/auth/sign-in/start");
         signIn.setRequestURI("/api/v1/auth/sign-in/start");
-        var callback = new org.springframework.mock.web.MockHttpServletRequest("GET", "/api/v1/auth/callback");
+        var callback = new MockHttpServletRequest("GET", "/api/v1/auth/callback");
         callback.setRequestURI("/api/v1/auth/callback");
-        var users = new org.springframework.mock.web.MockHttpServletRequest("GET", "/api/v1/users");
+        var users = new MockHttpServletRequest("GET", "/api/v1/users");
         users.setRequestURI("/api/v1/users");
+        assertThat(filter.shouldNotFilter(health)).isTrue();
         assertThat(filter.shouldNotFilter(signIn)).isTrue();
         assertThat(filter.shouldNotFilter(callback)).isTrue();
         assertThat(filter.shouldNotFilter(users)).isFalse();
+    }
+
+    @Test
+    void restoresPriorSecurityContextAttributeAfterFiltering() throws Exception {
+        var filter = new MockSignedInCallerFilter(scope, reader, properties);
+        when(reader.read(properties.accountEmail()))
+                .thenReturn(Optional.of(
+                        new TSolveUser(UUID.randomUUID(), properties.accountEmail(), "Admin", Set.of(Role.ADMIN))));
+        var request = new MockHttpServletRequest("GET", "/api/v1/users");
+        String attribute = RequestAttributeSecurityContextRepository.DEFAULT_REQUEST_ATTR_NAME;
+        Object previous = new Object();
+        request.setAttribute(attribute, previous);
+
+        filter.doFilterInternal(request, new MockHttpServletResponse(), (req, res) -> {
+            assertThat(req.getAttribute(attribute)).isNotSameAs(previous);
+        });
+
+        assertThat(request.getAttribute(attribute)).isSameAs(previous);
+    }
+
+    static Stream<Exception> chainFailures() {
+        return Stream.of(new IOException("io boom"), new ServletException("servlet boom"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("chainFailures")
+    void propagatesIoAndServletExceptionsFromFilterChain(Exception failure) {
+        var filter = new MockSignedInCallerFilter(scope, reader, properties);
+        when(reader.read(properties.accountEmail())).thenReturn(Optional.empty());
+        FilterChain failingChain = (req, res) -> {
+            if (failure instanceof IOException io) {
+                throw io;
+            }
+            throw (ServletException) failure;
+        };
+
+        assertThatThrownBy(() -> filter.doFilterInternal(
+                        new MockHttpServletRequest("GET", "/api/v1/users"),
+                        new MockHttpServletResponse(),
+                        failingChain))
+                .isSameAs(failure);
     }
 
     @Test

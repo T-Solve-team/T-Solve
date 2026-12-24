@@ -24,6 +24,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -198,6 +199,7 @@ class UserStatusUpdateServiceImplTest {
     }
 
     @ParameterizedTest
+    @NullSource
     @ValueSource(
             strings = {
                 "null",
@@ -220,13 +222,8 @@ class UserStatusUpdateServiceImplTest {
     void rejectsMalformedBeforeAdminChecks_AC_006_12_AC_006_16(String value) throws Exception {
         account(AccountStatus.ACTIVE, Role.ADMIN);
         when(write.activeAdminCount()).thenReturn(1L);
-        failure(mapper.readTree(value), "MSG06");
+        failure(value == null ? null : mapper.readTree(value), "MSG06");
         verify(write, never()).lockActiveAdmins();
-    }
-
-    @Test
-    void missingBody_AC_006_12() {
-        failure(null, "MSG06");
     }
 
     @Test
@@ -286,9 +283,20 @@ class UserStatusUpdateServiceImplTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"missingSpace", "duplicateSpace", "extraSpace", "badSpace", "badRecipient", "projectInput"})
+    @ValueSource(
+            strings = {
+                "missingSpace",
+                "duplicateSpace",
+                "extraSpace",
+                "badSpace",
+                "badRecipient",
+                "projectInput",
+                "unrelatedSpace"
+            })
     void exactEligibleChoicesRequired_AC_006_14(String invalid) {
-        options(true);
+        if (!"unrelatedSpace".equals(invalid)) {
+            options(true);
+        }
         ObjectNode body = handovers();
         switch (invalid) {
             case "projectInput" ->
@@ -308,14 +316,10 @@ class UserStatusUpdateServiceImplTest {
             case "badSpace" -> ((ObjectNode) body.withArray("spaceHandovers").get(0)).put("spaceId", "bad");
             case "badRecipient" ->
                 ((ObjectNode) body.withArray("spaceHandovers").get(0)).put("recipientId", "bad");
+            case "unrelatedSpace" -> {}
             default -> throw new AssertionError(invalid);
         }
         failure(body, "MSG01", Map.of("field_name", "Hand Over Responsibilities"), caller);
-    }
-
-    @Test
-    void unrelatedHandoversRejected_AC_006_14() {
-        failure(handovers(), "MSG01", Map.of("field_name", "Hand Over Responsibilities"), caller);
     }
 
     @Test
@@ -363,6 +367,32 @@ class UserStatusUpdateServiceImplTest {
         UserDetailResponse response = mock(UserDetailResponse.class);
         when(detail.getDetail(target, caller)).thenReturn(response);
         assertThat(service.update(target, body(status), caller)).isSameAs(response);
+        noWrites();
+    }
+
+    @Test
+    void closesCoveredSpacesOnDeactivatedNoOpWhenHandoverIsOpen_AC_006_16() {
+        when(read.account(target))
+                .thenReturn(Optional.of(new UserAccountResponse(
+                        target,
+                        "Target",
+                        "target@example.test",
+                        List.of(Role.EMPLOYEE),
+                        null,
+                        AccountStatus.DEACTIVATED,
+                        null,
+                        AccountSource.T_SOLVE,
+                        DeactivationReason.ADMIN,
+                        false,
+                        true)));
+        when(read.spaceHandoverOptions(target))
+                .thenReturn(List.of(
+                        new UserHandoverOptionsResponse.SpaceOption(new SpaceRefResponse(spaceId, "Wiki"), List.of())));
+        org.mockito.Mockito.doReturn(List.of()).when(write).soleManagedSpaces(eq(target), any());
+
+        service.update(target, body("DEACTIVATED"), caller);
+
+        verify(handovers).closeCoveredSpaces(List.of(spaceId));
         noWrites();
     }
 

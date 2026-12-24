@@ -1,6 +1,7 @@
 package vn.tsolve.identity.controller;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -9,7 +10,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -27,6 +30,11 @@ import vn.tsolve.common.exception.GlobalExceptionHandler;
 import vn.tsolve.common.security.Role;
 import vn.tsolve.common.security.SecurityConfig;
 import vn.tsolve.common.security.WithTSolveUser;
+import vn.tsolve.identity.account.AccountSource;
+import vn.tsolve.identity.account.AccountStatus;
+import vn.tsolve.identity.dto.SpaceRefResponse;
+import vn.tsolve.identity.dto.UserAccountResponse;
+import vn.tsolve.identity.dto.UserCreationOptionsResponse;
 import vn.tsolve.identity.service.UserCreationService;
 
 @WebMvcTest(
@@ -115,5 +123,45 @@ class UserCreationControllerTest {
         mvc.perform(get("/api/v1/users/creation-options"))
                 .andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.code").value("MSG06"));
+    }
+
+    @Test
+    @WithTSolveUser(roles = Role.ADMIN)
+    void createsAccountAndReturnsCreated_AC_005_9() throws Exception {
+        UUID id = UUID.randomUUID();
+        when(service.create(any()))
+                .thenReturn(new UserAccountResponse(
+                        id,
+                        null,
+                        "a@acme.test",
+                        List.of(Role.EMPLOYEE),
+                        null,
+                        AccountStatus.ACTIVE,
+                        null,
+                        AccountSource.T_SOLVE,
+                        null,
+                        false,
+                        false));
+        mvc.perform(post("/api/v1/users")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"a@acme.test\",\"roles\":[]}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(id.toString()))
+                .andExpect(jsonPath("$.email").value("a@acme.test"));
+        verify(service).create(any());
+    }
+
+    @Test
+    @WithTSolveUser(roles = Role.ADMIN)
+    void returnsCreationOptions_AC_005_15() throws Exception {
+        UUID spaceId = UUID.randomUUID();
+        when(service.creationOptions())
+                .thenReturn(new UserCreationOptionsResponse("acme.test", List.of(new SpaceRefResponse(spaceId, "IT"))));
+        mvc.perform(get("/api/v1/users/creation-options"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.companyDomain").value("acme.test"))
+                .andExpect(jsonPath("$.spaces[0].spaceId").value(spaceId.toString()));
+        verify(service).creationOptions();
     }
 }
