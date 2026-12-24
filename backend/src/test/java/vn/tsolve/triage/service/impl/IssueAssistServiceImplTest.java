@@ -394,6 +394,11 @@ class IssueAssistServiceImplTest {
         assertMessage(
                 HttpStatus.BAD_REQUEST,
                 "MSG06",
+                () -> service.list(
+                        EMPLOYEE, new IssueAssistQuery("CLOSED_IN_JIRA", null, null, null, null, null, null)));
+        assertMessage(
+                HttpStatus.BAD_REQUEST,
+                "MSG06",
                 () -> service.list(EMPLOYEE, new IssueAssistQuery(null, "unknown", null, null, null, null, null)));
         assertMessage(
                 HttpStatus.BAD_REQUEST,
@@ -510,6 +515,21 @@ class IssueAssistServiceImplTest {
         assertThat(service.detail(EMPLOYEE, KEY).timeline())
                 .extracting(IssueAssistDetail.TimelineEntry::reason)
                 .containsExactly("JIRA_REFUSED");
+    }
+
+    @Test
+    void answersAConflictWhenAColleagueDecidesAtTheSameMoment_BUG_582() {
+        actionRow(DUPLICATE);
+        when(roles.isResolver(ACCOUNT, PROJECT)).thenReturn(true);
+        doThrow(new IssueAssistActionException(IssueAssistActionException.Failure.ALREADY_DECIDED, KEY))
+                .when(actions)
+                .dismissDuplicate(KEY);
+
+        assertThatThrownBy(() -> service(email -> Set.of())
+                        .decideDuplicate(ACTING_RESOLVER, KEY, new IssueAssistDecision("DISMISS")))
+                .isInstanceOfSatisfying(
+                        vn.tsolve.common.exception.BusinessRuleException.class,
+                        refusal -> assertThat(refusal.getCode()).isEqualTo("MSG06"));
     }
 
     private ApplicationContextRunner issueAssistContext() {
