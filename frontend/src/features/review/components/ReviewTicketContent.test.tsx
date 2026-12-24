@@ -103,7 +103,7 @@ describe('ReviewTicketContent', () => {
     expect(screen.getByText('custom PROJECT')).toBeInTheDocument();
     expect(screen.getByText('Please clarify.')).toBeInTheDocument();
     expect(screen.getByRole('note')).toHaveTextContent(msg('MSG18'));
-    expect(screen.getByText(msg('MSG04'))).toBeInTheDocument();
+    expect(screen.getByText('No Evidence files.')).toBeInTheDocument();
 
     rerender(
       <MemoryRouter>
@@ -113,7 +113,7 @@ describe('ReviewTicketContent', () => {
       </MemoryRouter>,
     );
     expect(screen.getByText('not a url').closest('a')).toBeNull();
-    expect(screen.queryByText('Solution scope')).not.toBeInTheDocument();
+    expect(screen.queryByText('Visible to')).not.toBeInTheDocument();
 
     rerender(
       <MemoryRouter>

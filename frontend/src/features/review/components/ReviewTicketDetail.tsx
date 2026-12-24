@@ -1,14 +1,16 @@
-import { Button, Flex, Typography } from 'antd';
+import { Button, Flex } from 'antd';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { useGetReviewTicketDetail, type SolutionScope } from '@/shared/api';
 import { useSession } from '@/shared/auth';
 import { showMessage } from '@/shared/messages';
 import { paths } from '@/shared/routing';
-import { EmptyState, ErrorState, LoadingState } from '@/shared/ui';
+import { EmptyState, ErrorState, LoadingState, SectionCard } from '@/shared/ui';
+import { useQueueNeighbours } from '../hooks/useQueueNeighbours';
 import { useApproveSelectedTickets } from '../hooks/useReviewDecisions';
 import { AiReviewPanel } from './AiReviewPanel';
 import { ApproveDialog } from './ApproveDialog';
+import { BackLink } from './BackLink';
 import { RejectTicketModal } from './RejectTicketModal';
 import { RequestChangesModal } from './RequestChangesModal';
 import { ReviewTicketContent } from './ReviewTicketContent';
@@ -18,13 +20,17 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 export function ReviewTicketDetail({
   ticketId,
   renderSolutionScope,
+  actions,
 }: {
   ticketId: string;
+  /** The other features' buttons for this ticket; they stand beside the decisions. */
+  actions?: ReactNode;
   renderSolutionScope?: (scope: SolutionScope) => ReactNode;
 }) {
   const validId = UUID_PATTERN.test(ticketId);
   const detail = useGetReviewTicketDetail(ticketId, { query: { enabled: validId } });
   const { hasRole, isProjectManagerOf } = useSession();
+  const navigate = useNavigate();
   const approve = useApproveSelectedTickets();
   const submitting = useRef(false);
   const [dialog, setDialog] = useState<'approve' | 'reject' | 'changes' | null>(null);
@@ -37,6 +43,17 @@ export function ReviewTicketDetail({
         isProjectManagerOf(ticket.project.projectId) &&
         ticket.status === 'PENDING_REVIEW'));
   const canSubmit = canDecide && !detail.isFetching;
+  const neighbours = useQueueNeighbours(ticketId, canDecide);
+
+  /** AC-006.7: on to the next waiting ticket. It replaces this page, so Back still leads to the list. */
+  function finishDecision() {
+    setDialog(null);
+    if (!neighbours) return;
+    const following = neighbours.nextId ?? neighbours.previousId;
+    void navigate(following ? paths.ticketDetail(following) : paths.reviewTab('queue'), {
+      replace: true,
+    });
+  }
 
   useEffect(() => {
     if (detail.error && detail.error.status !== 403 && detail.error.status !== 404) {
@@ -50,7 +67,7 @@ export function ReviewTicketDetail({
     approve.mutate(
       { data: { ticketIds: [ticketId], useForWholeCompany } },
       {
-        onSuccess: () => setDialog(null),
+        onSuccess: finishDecision,
         onError: () => setDialog(null),
         onSettled: () => {
           submitting.current = false;
@@ -61,9 +78,60 @@ export function ReviewTicketDetail({
 
   return (
     <Flex vertical gap="large">
-      {hasRole('PROJECT_MANAGER') && (
-        <Link to={paths.reviewTab('queue')}>Back to Review Queue</Link>
-      )}
+      <Flex justify="space-between" align="center" gap="middle" wrap>
+        <Flex align="center" gap="middle" wrap>
+          <BackLink fallback={canDecide ? paths.reviewTab('queue') : paths.solutions} />
+          {neighbours && (
+            <nav aria-label="Review Queue">
+              <Flex align="center" gap="small">
+                <span>
+                  {neighbours.position} of {neighbours.total} waiting for review
+                </span>
+                {neighbours.previousId && (
+                  <Link to={paths.ticketDetail(neighbours.previousId)} replace>
+                    Previous
+                  </Link>
+                )}
+                {neighbours.nextId && (
+                  <Link to={paths.ticketDetail(neighbours.nextId)} replace>
+                    Next
+                  </Link>
+                )}
+              </Flex>
+            </nav>
+          )}
+        </Flex>
+        <Flex gap="small" wrap>
+          {actions}
+          {canDecide && (
+            <>
+              <Button
+                disabled={!canSubmit || approve.isPending || dialog !== null}
+                onClick={() => setDialog('changes')}
+              >
+                Request Changes
+              </Button>
+              <Button
+                danger
+                disabled={!canSubmit || approve.isPending || dialog !== null}
+                onClick={() => setDialog('reject')}
+              >
+                Reject
+              </Button>
+              <Button
+                aria-label="Approve"
+                aria-busy={approve.isPending}
+                type="primary"
+                loading={approve.isPending}
+                disabled={!canSubmit || approve.isPending || dialog !== null}
+                onClick={() => setDialog('approve')}
+              >
+                Approve
+              </Button>
+            </>
+          )}
+        </Flex>
+      </Flex>
       {detail.error?.status === 403 ? (
         <EmptyState code="MSG08" />
       ) : !validId || detail.error?.status === 404 ? (
@@ -75,38 +143,17 @@ export function ReviewTicketDetail({
       ) : (
         ticket && (
           <>
-            {canDecide && (
-              <Flex gap="small" wrap>
-                <Button
-                  aria-label="Approve"
-                  aria-busy={approve.isPending}
-                  type="primary"
-                  loading={approve.isPending}
-                  disabled={!canSubmit || approve.isPending || dialog !== null}
-                  onClick={() => setDialog('approve')}
-                >
-                  Approve
-                </Button>
-                <Button
-                  danger
-                  disabled={!canSubmit || approve.isPending || dialog !== null}
-                  onClick={() => setDialog('reject')}
-                >
-                  Reject
-                </Button>
-                <Button
-                  disabled={!canSubmit || approve.isPending || dialog !== null}
-                  onClick={() => setDialog('changes')}
-                >
-                  Request Changes
-                </Button>
-              </Flex>
-            )}
-            {canDecide && <AiReviewPanel ticketId={ticketId} />}
-            <Typography.Text type="secondary">
-              Used {ticket.useCount} {ticket.useCount === 1 ? 'time' : 'times'}
-            </Typography.Text>
-            <ReviewTicketContent ticket={ticket} renderSolutionScope={renderSolutionScope} />
+            <ReviewTicketContent
+              ticket={ticket}
+              renderSolutionScope={renderSolutionScope}
+              aside={
+                canDecide && (
+                  <SectionCard title="AI check">
+                    <AiReviewPanel ticketId={ticketId} />
+                  </SectionCard>
+                )
+              }
+            />
           </>
         )
       )}
@@ -127,7 +174,7 @@ export function ReviewTicketDetail({
           isOpen
           isDisabled={!canSubmit}
           onClose={() => setDialog(null)}
-          onRejected={() => setDialog(null)}
+          onRejected={finishDecision}
         />
       )}
       {dialog === 'changes' && (
@@ -136,7 +183,7 @@ export function ReviewTicketDetail({
           isOpen
           isDisabled={!canSubmit}
           onClose={() => setDialog(null)}
-          onSent={() => setDialog(null)}
+          onSent={finishDecision}
         />
       )}
     </Flex>

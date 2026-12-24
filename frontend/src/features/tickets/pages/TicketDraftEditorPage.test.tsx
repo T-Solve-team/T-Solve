@@ -277,6 +277,36 @@ describe('TicketDraftEditorPage', () => {
     expect(await screen.findByText('Pending review', {}, TIMEOUT)).toBeInTheDocument();
   });
 
+  it('AC-013.20 asks before leaving with unsaved text, in the app and when the tab closes, and leaves at once after Save', async () => {
+    const user = userEvent.setup();
+    const { router } = openEditor();
+    const title = await screen.findByLabelText('Title', {}, TIMEOUT);
+    const closeTab = () => {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(closeTab()).toBe(false);
+
+    await user.type(title, ' (macOS)');
+    expect(closeTab()).toBe(true);
+    const editorPath = router.state.location.pathname;
+    await user.click(screen.getByRole('link', { name: 'Back to Ticket Detail' }));
+    let dialog = within(await screen.findByRole('dialog', { name: msg('MSG_NEW_LEAVE_1') }));
+    await user.click(dialog.getByRole('button', { name: 'Cancel' }));
+    expect(router.state.location.pathname).toBe(editorPath);
+    expect(title).toHaveValue('VPN certificate renewal (macOS)');
+
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText(msg('MSG05'))).toBeInTheDocument();
+    expect(closeTab()).toBe(false);
+    await user.type(title, '!');
+    await user.click(screen.getByRole('link', { name: 'Back to Ticket Detail' }));
+    dialog = within(await screen.findByRole('dialog', { name: msg('MSG_NEW_LEAVE_1') }));
+    await user.click(dialog.getByRole('button', { name: 'Leave' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/tickets/${OLD_ID}`));
+  });
+
   it('AC-013.14 refuses a Solution over 10,000 characters, puts server field errors under their fields, shows other rejections and leaves a 401 to the session handler', async () => {
     const user = userEvent.setup();
     const { router, savedBodies, getSubmittedCount } = openEditor({ resolvedDate: null });
