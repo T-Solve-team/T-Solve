@@ -264,7 +264,7 @@ describe('DashboardFigures', () => {
     ).toBeInTheDocument();
   });
 
-  it('shows MSG04 for absent time figures, without their counts, bars or formulas (AC-005.8)', () => {
+  it('shows MSG04 for absent time figures, without their counts, bars or formulas (AC-005.8)', async () => {
     const noTimes = { mttrHours: null, mttrReduction: null, hoursSaved: null, resolvedIssues: 0 };
     const noBaseline = {
       baselineStatus: 'NOT_ENOUGH_DATA',
@@ -286,7 +286,11 @@ describe('DashboardFigures', () => {
     view.rerender(
       <DashboardFigures {...figures} issueAssist={{ ...issueAssist, ...noTimes, ...noBaseline }} />,
     );
-    expect(within(card()).queryByRole('button')).toBeNull();
+    await openFormulas();
+    expect(await screen.findByText(dashboardFormulas.accuracy.text)).toBeInTheDocument();
+    for (const key of ['hoursSaved', 'baselineMttr', 'mttr', 'mttrReduction'] as const) {
+      expect(screen.queryByText(dashboardFormulas[key].text)).toBeNull();
+    }
     expect(barWidths()).toEqual([]);
 
     // A mean of zero hours draws an empty bar, not a division by zero.

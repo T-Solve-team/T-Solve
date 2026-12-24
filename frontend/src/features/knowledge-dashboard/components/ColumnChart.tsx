@@ -15,6 +15,9 @@ type ColumnChartProps = {
   bars: Bar[];
 };
 
+/** From this many days on, the gaps between the columns would be wider than the columns. */
+const DENSE_FROM = 92;
+
 const total = (bar: Bar) => bar.values.reduce((sum, value) => sum + value, 0);
 
 /**
@@ -36,7 +39,9 @@ export function ColumnChart({ label, unit, series, bars: columns }: ColumnChartP
         role="img"
         aria-label={`${label}, ${first.label} to ${last.label}: ${sums.join(', ')}. Most in one day: ${max}`}
       >
-        <div className={styles.plot}>
+        <div
+          className={columns.length > DENSE_FROM ? `${styles.plot} ${styles.dense}` : styles.plot}
+        >
           {columns.map((bar) => (
             <div
               key={bar.key}

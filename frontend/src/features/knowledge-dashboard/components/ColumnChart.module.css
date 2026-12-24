@@ -6,6 +6,10 @@
   border-bottom: var(--ant-line-width) solid var(--ant-color-border);
 }
 
+.dense {
+  gap: 0;
+}
+
 .column {
   display: flex;
   flex: 1;
