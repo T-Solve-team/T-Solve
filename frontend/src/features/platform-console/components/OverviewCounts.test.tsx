@@ -8,14 +8,16 @@ import { renderApp } from '@/test/render';
 
 const CONSOLE = { host: 'admin.localhost' };
 
-describe('OverviewPage', () => {
+describe('OverviewCounts', () => {
   beforeAll(async () => {
-    await import('./OverviewPage');
+    await import('../pages/WorkspacesPage');
   });
 
-  it('AC-006.1 shows the four counts, each opening its filtered list', async () => {
+  it('AC-006.1 opens on the Workspaces with the four counts on top, each opening its filtered list', async () => {
     const user = userEvent.setup();
     const { router } = renderApp('/', CONSOLE);
+    await screen.findByRole('heading', { level: 1, name: 'Workspaces' }, { timeout: 5000 });
+    expect(router.state.location.pathname).toBe('/workspaces');
     await screen.findByText('Active Workspaces', {}, { timeout: 5000 });
     expect(screen.getByRole('link', { name: /Active Workspaces\s*3/ })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Suspended Workspaces\s*1/ })).toHaveAttribute(

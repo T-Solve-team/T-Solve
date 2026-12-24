@@ -57,7 +57,7 @@ Screenshot: Sign in to T-Solve, Google sign-in button
 Anyone signed in to T-Solve.
 
 1. Select your name in the header.
-2. Select **Log out**. You can also select **Log out** under **Account** on **My Profile**.
+2. Select **Log out**.
 
 **Result**
 

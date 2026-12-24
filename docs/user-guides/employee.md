@@ -281,7 +281,7 @@ Screenshot: Notifications, Unread selected with the individual and bulk actions 
 All signed-in employees.
 
 1. Select your name in the header.
-2. Select **Log out**. You can also find **Log out** under **Account** on **My Profile**.
+2. Select **Log out**.
 
 **Result**
 
