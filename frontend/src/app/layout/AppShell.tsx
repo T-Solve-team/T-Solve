@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { Outlet, useLocation } from 'react-router';
 import { NotificationBell } from '@/features/notifications';
 import { useSession } from '@/shared/auth';
+import { paths } from '@/shared/routing';
 import { usePageTitle } from '../router/usePageTitle';
 import { SideMenu } from './SideMenu';
 import { UserMenu } from './UserMenu';
@@ -19,15 +20,22 @@ export function AppShell() {
   const { session } = useSession();
   const title = usePageTitle();
   const { pathname } = useLocation();
-  // The drawer belongs to the page it was opened on: any navigation closes it.
-  const [menuOpenAt, setMenuOpenAt] = useState<string | null>(null);
+  const [isMenuOpen, setMenuOpen] = useState(false);
+  // Any navigation closes the drawer, Back and Forward included.
+  const [menuPath, setMenuPath] = useState(pathname);
+  if (menuPath !== pathname) {
+    setMenuPath(pathname);
+    setMenuOpen(false);
+  }
   const titleRef = useRef<HTMLHeadingElement>(null);
 
   // AC-004.8: when the control the user pressed went away with its page, focus would restart at the top of the document.
   const shownPath = useRef(pathname);
   useEffect(() => {
-    if (shownPath.current === pathname) return; // the first page keeps the browser's own start
+    const previous = shownPath.current;
     shownPath.current = pathname;
+    // The first page keeps the browser's own start; "/" only leads to it.
+    if (previous === pathname || previous === paths.home) return;
     if (document.activeElement === document.body) titleRef.current?.focus({ preventScroll: true });
   }, [pathname]);
 
@@ -61,7 +69,7 @@ export function AppShell() {
             className={styles.menuButton}
             icon={<MenuOutlined />}
             aria-label="Open menu"
-            onClick={() => setMenuOpenAt(pathname)}
+            onClick={() => setMenuOpen(true)}
           />
           <Typography.Title
             level={1}
@@ -75,20 +83,22 @@ export function AppShell() {
           <NotificationBell />
           <UserMenu fullName={session.user.fullName} />
         </Layout.Header>
-        <Layout.Content id={CONTENT_ID} tabIndex={-1} className={styles.content}>
+        <Layout.Content className={styles.content}>
+          {/* A mark, not the content itself: a focusable parent would take the focus of every click in it (BUG-089). */}
+          <div id={CONTENT_ID} tabIndex={-1} className={styles.contentStart} />
           <Outlet />
         </Layout.Content>
       </Layout>
       <Drawer
-        open={menuOpenAt === pathname}
+        open={isMenuOpen}
         placement="left"
         size={284}
         title="Menu"
         destroyOnHidden
-        onClose={() => setMenuOpenAt(null)}
+        onClose={() => setMenuOpen(false)}
       >
         <nav aria-label="Main">
-          <SideMenu roles={session.roles} />
+          <SideMenu roles={session.roles} onSelect={() => setMenuOpen(false)} />
         </nav>
       </Drawer>
     </Layout>

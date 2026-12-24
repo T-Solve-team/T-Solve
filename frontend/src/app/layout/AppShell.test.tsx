@@ -19,6 +19,16 @@ describe('AppShell', () => {
     await user.click(within(drawer).getByRole('link', { name: 'Issue Assist' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/issue-assist'));
     await waitFor(() => expect(document.querySelector('.ant-drawer-open')).toBeNull());
+
+    await act(() => router.navigate(-1));
+    await screen.findByRole('heading', { level: 1, name: 'Wiki Home' });
+    expect(document.querySelector('.ant-drawer-open')).toBeNull();
+
+    // The item of the page already shown navigates nowhere, but the menu still goes away.
+    await user.click(screen.getByRole('button', { name: 'Open menu' }));
+    const again = await screen.findByRole('dialog', { name: 'Menu' });
+    await user.click(within(again).getByRole('link', { name: 'Wiki' }));
+    await waitFor(() => expect(document.querySelector('.ant-drawer-open')).toBeNull());
   });
 
   it('AC-004.7 lets a keyboard user skip the menu, without a hash in the address', async () => {
@@ -29,8 +39,19 @@ describe('AppShell', () => {
     const skip = screen.getByRole('link', { name: 'Skip to content' });
     expect(skip).toHaveFocus();
     await user.keyboard('{Enter}');
-    expect(screen.getByRole('main')).toHaveFocus();
+    expect(document.getElementById('main-content')).toHaveFocus();
+    expect(screen.getByRole('main')).toContainElement(document.getElementById('main-content'));
     expect(router.state.location.hash).toBe('');
+  });
+
+  it('AC-004.7 AC-004.8 keeps the skip link first after the start page led on to the landing page', async () => {
+    const user = userEvent.setup();
+    const { router } = renderApp('/', { role: 'EMPLOYEE' });
+    await screen.findByRole('heading', { level: 1, name: 'Knowledge Chatbot' }, { timeout: 5000 });
+    expect(router.state.location.pathname).toBe('/chatbot');
+    expect(screen.getByRole('heading', { level: 1 })).not.toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole('link', { name: 'Skip to content' })).toHaveFocus();
   });
 
   it('AC-004.8 moves a lost focus to the new page title, and leaves a kept one alone', async () => {
