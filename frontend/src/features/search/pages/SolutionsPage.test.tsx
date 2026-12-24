@@ -75,6 +75,10 @@ function findOption(title: string): Promise<HTMLElement> {
   });
 }
 
+async function openMoreFilters(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: /^More filters/ }));
+}
+
 async function pick(user: ReturnType<typeof userEvent.setup>, label: string, option: string) {
   await user.click(screen.getByRole('combobox', { name: label }));
   await user.click(await findOption(option));
@@ -137,7 +141,11 @@ describe('SolutionsPage (table without a query)', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Solutions' })).toBeInTheDocument();
     const box = screen.getByRole('searchbox', { name: 'Search' });
     expect(box).toHaveAttribute('placeholder', 'For example: VPN drops every few minutes');
-    for (const label of ['Project', 'Department', 'Status', 'Solution scope', 'Source']) {
+    for (const label of ['Department', 'Visible to', 'Source']) {
+      expect(screen.queryByRole('combobox', { name: label })).not.toBeInTheDocument();
+    }
+    await openMoreFilters(user);
+    for (const label of ['Project', 'Department', 'Status', 'Visible to', 'Source']) {
       expect(screen.getByRole('combobox', { name: label })).toBeInTheDocument();
     }
     expect(screen.getByRole('switch', { name: 'Mine' })).not.toBeChecked();
@@ -149,18 +157,7 @@ describe('SolutionsPage (table without a query)', () => {
       within(table)
         .getAllByRole('columnheader')
         .map((h) => h.textContent),
-    ).toEqual([
-      'No.',
-      'Title',
-      'Project',
-      'Department',
-      'Scope',
-      'Source',
-      'Status',
-      'Helpful',
-      'Review due date',
-      'Updated',
-    ]);
+    ).toEqual(['Title', 'Project', 'Visible to', 'Status', 'Helpful', 'Review due', 'Updated']);
 
     const first = listRequests[0];
     expect(first?.get('page')).toBe('0');
@@ -188,14 +185,11 @@ describe('SolutionsPage (table without a query)', () => {
         .getAllByRole('cell')
         .map((c) => c.textContent),
     ).toEqual([
-      '2',
       'VPN disconnects every 10 minutes on home Wi-Fi',
       'ITSUP',
-      'IT',
       'Whole company',
-      'Solution Form',
       'Published',
-      '92% helpful (12)',
+      '92% (12)',
       '—',
       '02/10/2026 18:24',
     ]);
@@ -204,12 +198,9 @@ describe('SolutionsPage (table without a query)', () => {
         .getAllByRole('cell')
         .map((c) => c.textContent),
     ).toEqual([
-      '3',
       'VPN keeps dropping during Teams calls',
       'ITSUP',
-      'IT',
       'Department',
-      'Solution Form',
       'Pending review',
       '—',
       '05/10/2026 16:02',
@@ -218,22 +209,20 @@ describe('SolutionsPage (table without a query)', () => {
     const zeroHelpfulCells = within(rowOf('Remote desktop over VPN is very slow'))
       .getAllByRole('cell')
       .map((c) => c.textContent);
-    expect(zeroHelpfulCells[4]).toBe('This Project only');
-    expect(zeroHelpfulCells[7]).toBe('0% helpful (4)');
+    expect(zeroHelpfulCells[2]).toBe('This Project only');
+    expect(zeroHelpfulCells[4]).toBe('0% (4)');
 
     await user.click(box);
     await user.paste('x'.repeat(220));
     expect(box).toHaveValue('x'.repeat(200));
 
-    const sortable = ['Title', 'Project', 'Review due date', 'Updated'];
+    const sortable = ['Title', 'Project', 'Review due', 'Updated'];
     for (const header of within(table).getAllByRole('columnheader')) {
       expect(header.classList.contains('ant-table-column-has-sorters')).toBe(
         sortable.includes(header.textContent ?? ''),
       );
     }
-    await user.click(within(table).getByRole('columnheader', { name: 'No.' }));
-    expect(router.state.location.search).toBe('');
-    await user.click(within(table).getByRole('columnheader', { name: 'Review due date' }));
+    await user.click(within(table).getByRole('columnheader', { name: 'Review due' }));
     await waitFor(() => expect(router.state.location.search).toBe('?sort=reviewDueDate%2Casc'));
     await waitFor(() =>
       expect(dataRows()[0]).toHaveTextContent('VPN disconnects every 10 minutes on home Wi-Fi'),
@@ -250,18 +239,6 @@ describe('SolutionsPage (table without a query)', () => {
     await waitFor(() => expect(dataRows()).toHaveLength(10));
     expect(listRequests.at(-1)?.get('page')).toBe('1');
     expect(listRequests.at(-1)?.getAll('sort')).toEqual(['title,asc']);
-    expect(dataRows().map((row) => within(row).getAllByRole('cell')[0]?.textContent)).toEqual([
-      '21',
-      '22',
-      '23',
-      '24',
-      '25',
-      '26',
-      '27',
-      '28',
-      '29',
-      '30',
-    ]);
     unmount();
 
     await openSolutions('/solutions?q=%20%20', { role: 'TICKET_RESOLVER' });
@@ -275,6 +252,7 @@ describe('SolutionsPage (table without a query)', () => {
     const listRequests = recordTicketRequests();
     const searchRequests = recordSearchRequests();
     const { user, router } = await openSolutions('/solutions?page=2');
+    await openMoreFilters(user);
 
     const goToPage2 = async () => {
       await user.click(await screen.findByTitle('2'));
@@ -334,7 +312,7 @@ describe('SolutionsPage (table without a query)', () => {
     await waitFor(() => expect(screen.getByText('Total 30 items')).toBeInTheDocument());
 
     await goToPage2();
-    await user.click(screen.getByRole('combobox', { name: 'Solution scope' }));
+    await user.click(screen.getByRole('combobox', { name: 'Visible to' }));
     for (const label of ['All scopes', 'Department', 'Whole company', 'This Project only']) {
       expect(await findOption(label)).toBeInTheDocument();
     }
@@ -342,7 +320,7 @@ describe('SolutionsPage (table without a query)', () => {
     await waitFor(() => expect(router.state.location.search).toBe('?scope=COMPANY'));
     await waitFor(() => expect(listRequests.at(-1)?.get('scope')).toBe('COMPANY'));
     expect(listRequests.at(-1)?.get('page')).toBe('0');
-    await pick(user, 'Solution scope', 'All scopes');
+    await pick(user, 'Visible to', 'All scopes');
     await waitFor(() => expect(router.state.location.search).toBe(''));
     await waitFor(() => expect(screen.getByText('Total 30 items')).toBeInTheDocument());
 
@@ -371,7 +349,7 @@ describe('SolutionsPage (table without a query)', () => {
     await waitFor(() => expect(selected('Project')).toBe('ITSUP'));
     expect(selected('Department')).toBe('IT');
     expect(selected('Status')).toBe('Published');
-    expect(selected('Solution scope')).toBe('Whole company');
+    expect(selected('Visible to')).toBe('Whole company');
     expect(selected('Source')).toBe('Solution Form');
     expect(screen.getByRole('switch', { name: 'Mine' })).toBeChecked();
     expect(requests[0]?.get('projectId')).toBe(ITSUP_ID);
@@ -485,6 +463,7 @@ describe('SolutionsPage (table without a query)', () => {
       }),
     );
     const { user } = await openSolutions();
+    await openMoreFilters(user);
     await user.click(screen.getByRole('combobox', { name: 'Project' }));
     await findOption('ZETA');
     const projectLabels = [...document.querySelectorAll('.ant-select-item-option')].map(
@@ -506,6 +485,7 @@ describe('SolutionsPage (table without a query)', () => {
     server.use(http.get('*/api/v1/tickets/filter-options', () => problem(500)));
     const { user } = await openSolutions();
     expect(screen.getByText('Total 30 items')).toBeInTheDocument();
+    await openMoreFilters(user);
 
     await user.click(screen.getByRole('combobox', { name: 'Project' }));
     expect(await findOption('All Projects')).toBeInTheDocument();
@@ -524,7 +504,11 @@ describe('SolutionsPage (search mode)', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Solutions' })).toBeInTheDocument();
     const box = screen.getByRole('searchbox', { name: 'Search' });
     expect(box).toHaveValue('vpn');
-    for (const label of ['Project', 'Department', 'Status', 'Solution scope', 'Source']) {
+    for (const label of ['Department', 'Visible to', 'Source']) {
+      expect(screen.queryByRole('combobox', { name: label })).not.toBeInTheDocument();
+    }
+    await openMoreFilters(user);
+    for (const label of ['Project', 'Department', 'Status', 'Visible to', 'Source']) {
       expect(screen.getByRole('combobox', { name: label })).toBeInTheDocument();
     }
     expect(screen.getByRole('switch', { name: 'Mine' })).toBeInTheDocument();
@@ -678,7 +662,7 @@ describe('SolutionsPage (search mode)', () => {
     expect(requests.at(-1)?.get('page')).toBe('0');
   });
 
-  it('AC-002.10 AC-002.12 runs the search of a shared link, reflects filter values, caps q at 200, ignores invalid filters and shows MSG04 when empty', async () => {
+  it('AC-002.10 AC-002.12 runs the search of a shared link, reflects filter values, caps q at 200, ignores invalid filters and names the query when nothing matches', async () => {
     const requests = recordSearchRequests();
     const { unmount } = await openSearchResults(
       `/solutions?q=vpn&projectId=${ITNET_ID}&departmentId=${IT_ID}&status=PUBLISHED&scope=PROJECT&source=JIRA_IMPORT&mine=true`,
@@ -688,7 +672,7 @@ describe('SolutionsPage (search mode)', () => {
     await waitFor(() => expect(selected('Project')).toBe('ITNET'));
     expect(selected('Department')).toBe('IT');
     expect(selected('Status')).toBe('Published');
-    expect(selected('Solution scope')).toBe('This Project only');
+    expect(selected('Visible to')).toBe('This Project only');
     expect(selected('Source')).toBe('Jira import');
     expect(screen.getByRole('switch', { name: 'Mine' })).toBeChecked();
     unmount();
@@ -698,10 +682,46 @@ describe('SolutionsPage (search mode)', () => {
     expect(
       await within(
         await screen.findByRole('region', { name: 'Results' }, { timeout: 5000 }),
-      ).findByText(msg('MSG04')),
+      ).findByText(msg('MSG_NEW_SEARCH_1', { query: long.slice(0, 200) })),
     ).toBeInTheDocument();
     expect(requests.at(-1)?.toString()).toBe(`q=${long.slice(0, 200)}&page=0&size=20`);
     expect(screen.getByRole('searchbox', { name: 'Search' })).toHaveValue(long.slice(0, 200));
+  });
+
+  it('AC-001.12 AC-001.21 AC-002.12 AC-002.18 offers Clear filters and Ask the Chatbot when nothing matches, and counts the filters behind More filters', async () => {
+    const user = userEvent.setup();
+    const { router, unmount } = renderApp(`/solutions?q=zzzz&source=CSV&mine=true&page=2`);
+    expect(
+      await screen.findByText(msg('MSG_NEW_SEARCH_1', { query: 'zzzz' }), {}, { timeout: 5000 }),
+    ).toBeInTheDocument();
+    const more = screen.getByRole('button', { name: 'More filters (1)' });
+    expect(more).toHaveAttribute('aria-expanded', 'true');
+    await user.click(more);
+    expect(screen.queryByRole('combobox', { name: 'Source' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+    await waitFor(() => expect(router.state.location.search).toBe('?q=zzzz'));
+    expect(screen.getByRole('button', { name: 'More filters' })).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'Ask the Chatbot' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/chatbot'));
+    unmount();
+
+    server.use(
+      http.get('*/api/v1/tickets', ({ request }) =>
+        new URL(request.url).searchParams.has('status')
+          ? HttpResponse.json({
+              content: [],
+              page: { size: 20, number: 0, totalElements: 0, totalPages: 0 },
+            })
+          : undefined,
+      ),
+    );
+    const table = renderApp('/solutions?status=EXPIRED&sort=title%2Casc');
+    await findLoadedEmptyTable(); // antd lets no click through a table that still loads
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+    await waitFor(() => expect(table.router.state.location.search).toBe('?sort=title%2Casc'));
+    expect(await screen.findByText('Total 30 items')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument();
   });
 
   it('AC-002.11 AC-002.13 AC-002.14 AC-002.15 shows search loading, error with Try again, plain-text HTML and "Resolved —" for null resolvedAt (BUG-392)', async () => {

@@ -17,7 +17,7 @@ It also covers [tracking an issue](employee.md#track-an-issue-you-reported) and 
 Ticket Resolvers and Project Managers.
 
 1. Open **Solutions**. Leave **Search** empty to see the table.
-2. Choose **Project**, **Department**, **Status**, **Solution scope** or **Source** to narrow the list.
+2. Choose **Project** or **Status** to narrow the list. **More filters** adds **Department**, **Visible to** and **Source**.
    Under **Source**, choose **Solution Form**, **Jira import**, **CSV**, **Manual** or **Update**.
 3. Turn on **Mine** to see solutions you wrote. Turn it off to include other writers.
 4. Select **Title**, **Project**, **Review due date** or **Updated** in the header to sort.
@@ -309,7 +309,7 @@ A knowledge gap groups similar chatbot questions without answers and issues with
 
 1. Open **Knowledge gaps**. Under **Status**, choose **Open**, **Closed** or **All**.
 2. Select **Assigned to me**. Use **Department** to narrow the list.
-3. Check **Last 30 days**, **Total signals** and **Due date**. Look for **Overdue** or **Reopened**.
+3. Check **Signals (30 days)** and **Due date**. Look for **Overdue** or **Reopened**.
 4. Select a **Title** to read **Details** and any **Examples**. Select a linked issue key to open **Issue Assist**.
 5. Follow **Link** or **Previous link** when available. Select **Back to Knowledge gaps** to return.
 

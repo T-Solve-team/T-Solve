@@ -4,18 +4,21 @@ import {
   getGetReviewQueueTicketIdsQueryKey,
   getGetTicketsQueryKey,
   getGetReviewHistoryQueryKey,
+  getListNeedsUpdateTicketsQueryKey,
   useApproveTickets,
   useRejectTickets,
   useRequestTicketChanges,
 } from '@/shared/api';
 import { showMessage } from '@/shared/messages';
 
-/** Every decision changes the queue: refetch all its pages and the ids used by "Select all". */
+/** Every decision changes the queue and may change Needs update: refetch their pages and the ids used by "Select all". */
 function refreshQueue(queryClient: QueryClient) {
   const ticketRoot = getGetTicketsQueryKey()[0];
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: getGetReviewQueueQueryKey() }),
     queryClient.invalidateQueries({ queryKey: getGetReviewQueueTicketIdsQueryKey() }),
+    // A decision on a new version takes its older one out of Needs update, or puts it back.
+    queryClient.invalidateQueries({ queryKey: getListNeedsUpdateTicketsQueryKey() }),
     queryClient.invalidateQueries({
       predicate: ({ queryKey }) =>
         typeof queryKey[0] === 'string' &&

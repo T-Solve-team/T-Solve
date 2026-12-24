@@ -92,7 +92,11 @@ describe('Expired Tickets', () => {
       expect(await screen.findByText('24 selected')).toBeInTheDocument();
       const button = screen.getByRole('button', { name: 'Send back to queue' });
       await waitFor(() => expect(button).toBeEnabled());
-      const list = urls.filter((url) => url.pathname === '/api/v1/expired-tickets');
+      const list = urls.filter(
+        (url) =>
+          // size 1 is the count on the tab (AC-019.4)
+          url.pathname === '/api/v1/expired-tickets' && url.searchParams.get('size') !== '1',
+      );
       const ids = urls.filter((url) => url.pathname === '/api/v1/expired-tickets/ticket-ids');
       expect(list[0]?.searchParams.get('page')).toBe('0');
       expect(list[0]?.searchParams.get('size')).toBe('20');
@@ -210,11 +214,12 @@ describe('Expired Tickets', () => {
     expect(invalidations).toHaveBeenCalledWith({ queryKey: getGetExpiredTicketIdsQueryKey() });
     await refreshExpiredSelection(view.queryClient);
     await waitFor(() => expect(screen.getByText('0 selected')).toBeInTheDocument());
-    expect(button).toBeDisabled();
+    expect(button).not.toBeInTheDocument();
     expect(view.queryClient.isMutating()).toBe(0);
 
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Select EXP-322' }));
-    await waitFor(() => expect(button).toBeEnabled());
+    const again = screen.getByRole('button', { name: 'Send back to queue' });
+    await waitFor(() => expect(again).toBeEnabled());
     let sends = 0;
     server.use(
       http.post('*/api/v1/reviews/send-back', async () => {
@@ -224,9 +229,9 @@ describe('Expired Tickets', () => {
         return HttpResponse.json({ count: 1 });
       }),
     );
-    fireEvent.click(button);
-    fireEvent.click(button);
-    await waitFor(() => expect(button).toBeDisabled());
+    fireEvent.click(again);
+    fireEvent.click(again);
+    await waitFor(() => expect(again).toBeDisabled());
     expect(await screen.findByText(msg('MSG25', { count: 1 }))).toBeInTheDocument();
     await waitFor(() =>
       expect(view.queryClient.isMutating() + view.queryClient.isFetching()).toBe(0),

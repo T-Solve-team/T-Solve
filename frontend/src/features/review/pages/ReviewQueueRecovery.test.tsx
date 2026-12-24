@@ -87,6 +87,7 @@ describe('Review Queue decision recovery', () => {
     const { user } = await openQueue();
     for (const name of ['Select ITSUP-1031', 'Select ITSUP-1102'])
       await user.click(screen.getByRole('checkbox', { name }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Approve' })).toBeEnabled());
     await user.click(screen.getByRole('button', { name: 'Approve' }));
     await user.click(await okButton());
     await waitFor(() =>

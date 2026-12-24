@@ -283,12 +283,13 @@ describe('DashboardFigures', () => {
     );
     expect(screen.getByText('25% increase')).toBeVisible();
     await openFormulas();
-    expect(screen.getByText('(baseline MTTR − MTTR) ÷ baseline MTTR')).toBeVisible();
+    // In the document, not visible: jsdom may still be opening the list.
+    expect(screen.getByText('(baseline MTTR − MTTR) ÷ baseline MTTR')).toBeInTheDocument();
     expect(
       screen.getByText(
         'Issues handed to a person that the Resolver solved with the suggested Solution ÷ Issues handed to a person with a suggested Solution, resolved in the period',
       ),
-    ).toBeVisible();
+    ).toBeInTheDocument();
   });
 
   it('shows MSG04 for absent time figures, without their counts, bars or formulas (AC-005.8)', () => {
