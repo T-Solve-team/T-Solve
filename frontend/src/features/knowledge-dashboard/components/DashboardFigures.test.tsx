@@ -71,13 +71,11 @@ function getFigureCard(name: string) {
 
 async function openFormulas() {
   const user = userEvent.setup();
-  for (const toggle of screen.getAllByRole('button', { name: /\bFormulas?$/ })) {
-    await user.click(toggle);
-  }
+  await user.click(screen.getByRole('button', { name: /How these are calculated$/ }));
 }
 
 describe('DashboardFigures', () => {
-  it('shows MSG04 in each card without figures, then every figure with its time (AC-005.8, AC-008.1, AC-008.3, AC-008.5)', () => {
+  it('shows MSG04 in each card without figures, then every figure with its time once (AC-005.8, AC-008.1, AC-008.3, AC-008.5)', () => {
     const view = renderWithProviders(<DashboardFigures />);
     expect(screen.getAllByText(msg('MSG04'))).toHaveLength(5);
 
@@ -124,15 +122,13 @@ describe('DashboardFigures', () => {
 
     const message = 'Figures from Jira and the Chatbot as of 11/12/2026 02:10.';
     expect(screen.getByRole('alert')).toHaveTextContent(message);
-    for (const name of ['Resolution time', 'Chatbot']) {
-      expect(within(screen.getByRole('region', { name })).getByText(message)).toBeVisible();
-    }
+    expect(screen.getAllByText(message)).toHaveLength(1);
     expect(
       screen.getByText('Counted through 08/12/2026 · the last 3 days are not counted yet.'),
     ).toBeVisible();
   });
 
-  it('AC-008.2 shows rate parts and Issue counts with one collapsible formula list per card', async () => {
+  it('AC-008.2 shows rate parts and Issue counts with one collapsible formula list for all of them', async () => {
     const user = userEvent.setup();
     const view = renderFigures();
     for (const [key, parts] of [
@@ -155,36 +151,13 @@ describe('DashboardFigures', () => {
     expect(timeSaved.getByText('Baseline MTTR · 21 Issues / MTTR · 16 Issues')).toBeVisible();
     expect(timeSaved.getByText('8 Issues solved automatically')).toBeVisible();
 
-    for (const [name, keys] of [
-      [
-        'What Issue Assist did',
-        [
-          'solvedAutomatically',
-          'closedNoResponse',
-          'handedToPerson',
-          'waiting',
-          'accuracy',
-          'coverage',
-          'resolverUse',
-        ],
-      ],
-      ['Resolution time', ['mttr', 'baselineMttr', 'mttrReduction', 'hoursSaved']],
-      ['Chatbot', ['deflection']],
-    ] as const) {
-      const card = getFigureCard(name);
-      const toggle = within(card).getByRole('button', { name: /^Formulas?$/ });
-      expect(toggle).toHaveAttribute('aria-expanded', 'false');
-      await user.click(toggle);
-      expect(toggle).toHaveAttribute('aria-expanded', 'true');
-
-      const lists = card.querySelectorAll('dl');
-      expect(lists).toHaveLength(1);
-      const definitions = within(lists.item(0)).getAllByRole('definition', { hidden: true });
-      expect(definitions).toHaveLength(keys.length);
-      expect(definitions.map((definition) => definition.textContent)).toEqual(
-        expect.arrayContaining(keys.map((key) => dashboardFormulas[key].text)),
-      );
-    }
+    const toggle = screen.getByRole('button', { name: 'How these are calculated' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    const terms = (list: HTMLElement[]) => list.map((item) => item.textContent);
+    const texts = terms(screen.getAllByRole('definition', { hidden: true }));
+    for (const { text } of Object.values(dashboardFormulas)) expect(texts).toContain(text);
     view.rerender(
       <DashboardFigures
         {...figures}
@@ -283,12 +256,12 @@ describe('DashboardFigures', () => {
     );
     expect(screen.getByText('25% increase')).toBeVisible();
     await openFormulas();
-    expect(screen.getByText('(baseline MTTR − MTTR) ÷ baseline MTTR')).toBeVisible();
+    expect(screen.getByText('(baseline MTTR − MTTR) ÷ baseline MTTR')).toBeInTheDocument();
     expect(
       screen.getByText(
         'Issues handed to a person that the Resolver solved with the suggested Solution ÷ Issues handed to a person with a suggested Solution, resolved in the period',
       ),
-    ).toBeVisible();
+    ).toBeInTheDocument();
   });
 
   it('shows MSG04 for absent time figures, without their counts, bars or formulas (AC-005.8)', () => {
@@ -313,7 +286,7 @@ describe('DashboardFigures', () => {
     view.rerender(
       <DashboardFigures {...figures} issueAssist={{ ...issueAssist, ...noTimes, ...noBaseline }} />,
     );
-    expect(within(card()).queryByRole('button', { name: /^Formulas?$/ })).toBeNull();
+    expect(within(card()).queryByRole('button')).toBeNull();
     expect(barWidths()).toEqual([]);
 
     // A mean of zero hours draws an empty bar, not a division by zero.

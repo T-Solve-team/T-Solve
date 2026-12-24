@@ -449,8 +449,8 @@
     }
   },
   "identity": {
-    "specHash": "81651ae2ca154c792c4cc377ed90542f41a8f27ab566ae4257eaeeaba3f55620",
-    "approvedAt": "2026-12-24T04:21:16.123Z",
+    "specHash": "783d360420880a475f1bd939296414b307b6941ce18410ad0c8d13e4f50f7177",
+    "approvedAt": "2026-12-24T11:25:12.590Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a browser opens  on a Workspace site whose Workspace passes AC-001.48, THE backend SHALL save an authorization request for the Workspace that the platform resolved from the host (AC-001.53) and answer 302 to the authorization endpoint of the Keycloak realm  ( + ;  in production), without a signed-in user.",
@@ -519,7 +519,7 @@
       "AC-002.4": "WHILE a Workspace session is past a limit of AC-001.23 and no request uses it, THE backend SHALL still remove it from the shared session store and publish  with  at most 15 minutes after the limit passed.",
       "AC-002.5": "WHEN a user logs out, THE backend SHALL keep every Jira account link of the Account unchanged.",
       "AC-002.6": "IF  comes with no valid session, THEN THE backend SHALL answer 401 with   (be-foundation AC-002.4) and publish no event. The web app still clears its data and opens Login (fe-foundation AC-008.3).",
-      "AC-002.7": "THE My Profile screen SHALL have a \"Log out\" button that signs out through fe-foundation's , exactly like the user menu (fe-foundation AC-008.1 to AC-008.3).",
+      "AC-002.7": "THE user menu SHALL be the one place to log out (fe-foundation AC-008.1 to AC-008.3); THE My Profile screen SHALL have no \"Log out\" button of its own.",
       "AC-002.8": "THE  SHALL be built only from the session's own  and the site of the request, never from a request parameter, and the web app SHALL navigate the browser to it so that Keycloak ends its own SSO session (K10, fe-foundation , change request KAN-198).",
       "AC-003.1": "WHEN a signed-in user opens My Profile (), THE web app SHALL show, read-only and from the session (fe-foundation AC-001.2):",
       "AC-003.2": "WHERE the user is a Knowledge Manager, THE My Profile screen SHALL list \"Spaces I manage\" from the session's managed Spaces.",
@@ -1073,8 +1073,8 @@
     }
   },
   "dashboard-audit": {
-    "specHash": "d0046cac1aec95cd34958bd93ed49697ef374acc644305d830c83957ba0c7fac",
-    "approvedAt": "2026-12-24T10:47:01.428Z",
+    "specHash": "4aea7632b4078aecdde3388a796b6204e1841cf8099259417fa060d0c3785105",
+    "approvedAt": "2026-12-24T11:25:12.407Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN an Admin opens , THE frontend SHALL show screen 9.2 with the columns , , ,  and .",
@@ -1139,7 +1139,7 @@
       "AC-005.3": "IF a custom range is incomplete, reversed, in the future or longer than 366 days, THEN THE web app SHALL",
       "AC-005.4": "WHERE the user is an Admin, THE web app SHALL offer All Departments (default) or one Department, and a",
       "AC-005.5": "THE web app SHALL keep the period, the dates, the Department and the Project in the URL, so they stay",
-      "AC-005.6": "THE web app SHALL draw the outcomes per day and per Project as bars, the approval, helpful and",
+      "AC-005.6": "THE web app SHALL draw the outcomes per day as the stacked columns of one chart 120 px high, with the values in",
       "AC-005.7": "WHILE the request is pending, THE web app SHALL show the existing LoadingState; IF it fails, THEN THE",
       "AC-005.8": "IF a section has nothing to show for the period, THEN THE web app SHALL show MSG04 in that section.",
       "AC-005.9": "WHERE the user is a Project Manager, THE web app SHALL open the Ticket Detail when a ticket of the top or",
@@ -1177,10 +1177,10 @@
       "AC-007.9": "THE read model tables SHALL be written only by this job, SHALL hold no question, answer or Issue text, and the job's logs SHALL carry only Project keys, counts, the run outcome and HTTP status, never a Jira accountId or a question.",
       "AC-007.10": "WHILE the Workspace is Suspended, THE job SHALL skip that Workspace and record no run, so that the next run reads from the previous successful run.",
       "AC-008.1": "WHEN the figures are loaded, THE web app SHALL show in the Issue Assist section the rates solved automatically, Closed for no response, handed to a person and waiting, the suggestion accuracy, the coverage with each Project's threshold and threshold changes, MTTR, baseline MTTR, MTTR reduction and waiting time avoided, and in the Chatbot section the deflection rate.",
-      "AC-008.2": "THE web app SHALL show beside every rate its numerator ÷ denominator, and beside MTTR, baseline MTTR, MTTR reduction and waiting time avoided the number of Issues they count (AC-006.12); THE web app SHALL list under each card, in one collapsible list, the formula text from the frontend catalog (Interface Contracts, \"Formulas\") of every rate and figure the card shows.",
+      "AC-008.2": "THE web app SHALL show beside every rate its numerator ÷ denominator, and beside MTTR, baseline MTTR, MTTR reduction and waiting time avoided the number of Issues they count (AC-006.12); THE web app SHALL list under the cards, in one collapsible list \"How these are calculated\", the formula text from the frontend catalog (Interface Contracts, \"Formulas\") of every rate and figure the cards show.",
       "AC-008.3": "THE web app SHALL show the current numbers of Solutions in Pending review, Expired and Needs update together, and the number of open Knowledge gap topics in the Knowledge gaps section.",
       "AC-008.4": "IF  is NOT_ENOUGH_DATA, THEN THE web app SHALL show MSG_NEW_DASHBOARD_1 in place of baseline MTTR, MTTR reduction and waiting time avoided, and SHALL list the Projects of the scope with no baseline.",
-      "AC-008.5": "THE web app SHALL show beside MTTR and the Chatbot deflection MSG_NEW_DASHBOARD_2 with , and beside the deflection the day  with the note that the last 3 days are not counted yet.",
+      "AC-008.5": "THE web app SHALL show above the figures, once, MSG_NEW_DASHBOARD_2 with , and beside the deflection the day  with the note that the last 3 days are not counted yet.",
       "AC-008.6": "IF  is true, THEN THE web app SHALL keep showing the figures of the latest successful run and show the warning MSG_NEW_DASHBOARD_3.",
       "AC-008.7": "IF  is null, THEN THE web app SHALL show MSG_NEW_DASHBOARD_4 in place of MTTR, the baseline figures, waiting time avoided and the deflection.",
       "AC-008.8": "IF a rate's value is null or  is null, THEN THE web app SHALL show MSG04 in its place with no formula parts.",
@@ -2476,8 +2476,8 @@
     }
   },
   "platform-console": {
-    "specHash": "1c39f8198441a7d26f402e06d9b9b04f38252bda256ff368f9b4b3dc2bb750f8",
-    "approvedAt": "2026-12-24T05:42:13.705Z",
+    "specHash": "d61f8395726b9061405fc661e9db6dedfb8cc368c1cda9838d9a5c92af2cc710",
+    "approvedAt": "2026-12-24T11:25:12.773Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a visitor sends  with a valid email whose domain is not a free-mail domain, THE backend SHALL store a new 6-digit code for that email (hash only), expire every earlier code of that email, queue one email whose subject starts with the code and whose body holds the code and a one-use \"Verify\" link, and answer 202 with an attempt id and the masked email (first letter, , ).",
@@ -2527,7 +2527,7 @@
       "AC-005.1": "WHEN an Operator sends  + id +  with a reason of 1–500 characters and the version they saw, THE backend SHALL move the Sign-up from PENDING_APPROVAL to REJECTED with the reason, Operator and time, release its hold, record  with the reason in the Operator Audit, and queue the email of AC-003.3.",
       "AC-005.2": "IF the reason is blank or longer than 500 characters, THEN THE backend SHALL answer 400 on field  ( or \"The reason must be at most 500 characters.\") and change nothing.",
       "AC-005.3": "IF the Sign-up is not PENDING_APPROVAL or the version differs, THEN THE backend SHALL answer as AC-004.4 says.",
-      "AC-006.1": "WHEN an Operator opens the Console home, THE Console SHALL show the number of Active Workspaces, of Suspended Workspaces, of Workspaces flagged \"Failing\" and of Sign-ups in PENDING_APPROVAL, each opening its filtered list when clicked.",
+      "AC-006.1": "WHEN an Operator opens the Console home, THE Console SHALL open Workspaces and show on top of its table the number of Active Workspaces, of Suspended Workspaces, of Workspaces flagged \"Failing\" and of Sign-ups in PENDING_APPROVAL, each opening its filtered list when clicked.",
       "AC-006.2": "IF Prometheus cannot be reached, THEN THE \"Failing\" count SHALL show \"—\" and THE Workspace and Sign-up counts, which come from the catalog, SHALL still show.",
       "AC-007.1": "WHEN an Operator opens Workspaces, THE Console SHALL list every Workspace with company name, site name and Google domain together, status, users (Active Accounts), requests per minute (mean of the last 5 minutes), error rate (share of 5xx responses in the last 5 minutes), users active in 24 hours, jobs waiting now, jobs failed in 24 hours, AI calls since 00:00 Asia/Ho_Chi_Minh, storage (database plus object storage) and the time and result of the last synchronisation with its ticket tracker (T-Solve works with several ticket trackers, so the Console names none).",
       "AC-007.2": "THE load columns SHALL be read from Prometheus with the queries of the metrics  publishes per Workspace, the source Grafana uses (brief story 90); THE users column SHALL come from the Workspace through the port of \"Required from other modules\".",

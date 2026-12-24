@@ -105,9 +105,7 @@ type Person = {
   name: string;
   email: string;
   roles: string;
-  /** The Department row (a Project Manager only); null = no row. */
-  department: string | null;
-  /** The Departments row; null = no row. */
+  /** The Department or Departments row; null = no row. */
   departments: string | null;
   /** The Projects table as [Jira key, Department, role] rows; null = the empty state MSG143. */
   projects: string[][] | null;
@@ -123,7 +121,6 @@ const PEOPLE: Person[] = [
     name: 'Trần Thị Lan',
     email: 'lan.tran@company.example',
     roles: 'Employee',
-    department: null,
     departments: null,
     projects: null,
     managed: null,
@@ -134,7 +131,6 @@ const PEOPLE: Person[] = [
     name: 'Phạm Quốc Bảo',
     email: 'bao.pham@company.example',
     roles: 'Employee, Ticket Resolver',
-    department: null,
     departments: 'IT',
     projects: [['ITSUP', 'IT', 'Ticket Resolver']],
     managed: null,
@@ -145,7 +141,6 @@ const PEOPLE: Person[] = [
     name: 'Ngô Thị Mai',
     email: 'mai.ngo@company.example',
     roles: 'Employee, Ticket Resolver',
-    department: null,
     departments: 'IT, HR',
     projects: [
       ['ITSUP', 'IT', 'Ticket Resolver'],
@@ -159,7 +154,6 @@ const PEOPLE: Person[] = [
     name: 'Đỗ Minh Quân',
     email: 'quan.do@company.example',
     roles: 'Employee, Project Manager',
-    department: 'IT',
     departments: 'IT',
     projects: [
       ['ITSUP', 'IT', 'Project Manager'],
@@ -173,7 +167,6 @@ const PEOPLE: Person[] = [
     name: 'Lê Thu Hương',
     email: 'huong.le@company.example',
     roles: 'Employee, Knowledge Manager',
-    department: null,
     departments: null,
     projects: null,
     managed: 'IT Space',
@@ -184,7 +177,6 @@ const PEOPLE: Person[] = [
     name: 'Nguyễn Văn An',
     email: 'an.nguyen@company.example',
     roles: 'Employee, Admin',
-    department: null,
     departments: null,
     projects: null,
     managed: null,
@@ -195,7 +187,6 @@ const PEOPLE: Person[] = [
     name: 'Võ Thanh Tâm',
     email: 'tam.vo@company.example',
     roles: 'Employee, Project Manager, Knowledge Manager',
-    department: 'HR',
     departments: 'HR',
     projects: [['HRHELP', 'HR', 'Project Manager']],
     managed: 'HR Space',
@@ -206,7 +197,6 @@ const PEOPLE: Person[] = [
     name: 'Hoàng Minh Đức',
     email: 'duc.hoang@company.example',
     roles: 'Employee, Ticket Resolver, Admin',
-    department: null,
     departments: 'IT',
     projects: [['ITSUP', 'IT', 'Ticket Resolver']],
     managed: null,
@@ -221,20 +211,21 @@ describe('MyProfilePage', () => {
     dismissAcknowledgement('MSG07');
   });
 
-  it('AC-003.1 AC-003.2 AC-003.3 AC-003.15 AC-003.16 AC-003.25 AC-002.7 edge 53 edge 54 edge 58 edge 72 edge 76 edge 81 shows each fixture user their Account, Projects (or MSG143) and Spaces cards, and the My Solutions link to those who write Solutions', async () => {
+  it('AC-003.1 AC-003.2 AC-003.3 AC-003.15 AC-003.16 AC-003.25 AC-002.7 edge 53 edge 54 edge 58 edge 76 edge 81 shows each fixture user their Account, Projects (or MSG143) and Spaces cards, and the My Solutions link to those who write Solutions', async () => {
     for (const person of PEOPLE) {
       const { container, router, unmount } = renderApp('/profile', { user: person.user });
       const card = await findAccountCard();
 
-      // AC-003.1: from the session, read-only; the Department row is for a Project Manager only.
+      // AC-003.1: from the session, read-only; one row for every Department.
       expect(card.getByText('Account')).toBeVisible();
       expect(card.getByText(person.name)).toBeInTheDocument();
       expect(card.getByText(person.email)).toBeInTheDocument();
       expect(fieldValue(card, 'Roles')).toBe(person.roles);
-      expect(fieldValue(card, 'Department')).toBe(person.department);
-      expect(fieldValue(card, 'Departments')).toBe(person.departments);
-      // AC-002.7: the Log out button.
-      expect(card.getByRole('button', { name: 'Log out' })).toBeInTheDocument();
+      const isOne = !person.departments?.includes(',');
+      expect(fieldValue(card, 'Department')).toBe(isOne ? person.departments : null);
+      expect(fieldValue(card, 'Departments')).toBe(isOne ? null : person.departments);
+      // AC-002.7: Log out is in the user menu only.
+      expect(card.queryByRole('button', { name: 'Log out' })).not.toBeInTheDocument();
 
       // AC-003.1 / AC-003.16: the Projects table by Jira key, or MSG143 and no table.
       expect(await screen.findByText('Projects', { exact: true })).toBeInTheDocument();
@@ -320,8 +311,8 @@ describe('MyProfilePage', () => {
     }
   });
 
-  it('edge 54 edge 55 hides the Department row for a non-PM whose session carries a department, and shows five Roles in ROLES order whatever the order in /me', async () => {
-    meAs('tr', { department: MOCK_USERS.pm.department });
+  it('edge 54 edge 55 leaves out the department of a session without the Project Manager role, and shows five Roles in ROLES order whatever the order in /me', async () => {
+    meAs('tr', { department: MOCK_USERS.pm.department, departments: [] });
     const first = renderApp('/profile', { user: 'tr' });
     const card = await findAccountCard();
     expect(card.getByText('Phạm Quốc Bảo')).toBeInTheDocument();
@@ -450,12 +441,14 @@ describe('MyProfilePage', () => {
   });
 
   describe('AC-002.7 Log out', () => {
-    it('AC-002.7 edge 80 one click sends one logout request, opens Login and leaves no profile data in the cache or the document, and Back shows no profile', async () => {
+    it('AC-002.7 edge 80 the user menu on My Profile sends one logout request, opens Login and leaves no profile data in the cache or the document, and Back shows no profile', async () => {
       const user = userEvent.setup();
       const spy = signOutSpy();
       const { router, queryClient } = renderApp('/profile', { user: 'pm-km' });
       const card = await findAccountCard();
-      await user.click(card.getByRole('button', { name: 'Log out' }));
+      expect(card.getByText('tam.vo@company.example')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: /Võ Thanh Tâm/ }));
+      await user.click(await screen.findByText('Log out'));
       await waitFor(() => expect(router.state.location.pathname).toBe('/login'));
       expect(spy.calls).toBe(1);
       const leftovers = queryClient
@@ -469,39 +462,6 @@ describe('MyProfilePage', () => {
       await router.navigate(-1);
       expect(router.state.location.pathname).toBe('/login');
       expect(screen.queryByText('tam.vo@company.example')).not.toBeInTheDocument();
-    });
-
-    it('AC-002.7 edge 57 a double click sends one logout request while the button is loading and leaves no profile data behind', async () => {
-      const user = userEvent.setup();
-      const spy = signOutSpy({ delayMs: 150 });
-      const { router, queryClient } = renderApp('/profile', { user: 'pm-km' });
-      const card = await findAccountCard();
-      await user.dblClick(card.getByRole('button', { name: 'Log out' }));
-      await waitFor(() =>
-        expect(
-          within(screen.getByRole('region', { name: 'Account' })).getByRole('button', {
-            name: /Log out/,
-          }),
-        ).toHaveClass('ant-btn-loading'),
-      );
-      await waitFor(() => expect(router.state.location.pathname).toBe('/login'));
-      expect(spy.calls).toBe(1);
-      expect(queryClient.getQueryData(SESSION_QUERY_KEY)).toBeNull();
-      expect(screen.queryByText('Võ Thanh Tâm')).not.toBeInTheDocument();
-      expect(screen.queryByText('tam.vo@company.example')).not.toBeInTheDocument();
-    });
-
-    it('AC-002.7 edge 72 the Log out button is reachable with Tab and runs with Enter, and Login still opens when logout fails (fe-foundation AC-008.3)', async () => {
-      const user = userEvent.setup();
-      const spy = signOutSpy({ fail: true });
-      const { router } = renderApp('/profile', { user: 'km' });
-      const card = await findAccountCard();
-      const button = card.getByRole('button', { name: 'Log out' });
-      for (let i = 0; i < 40 && document.activeElement !== button; i += 1) await user.tab();
-      expect(button).toHaveFocus();
-      await user.keyboard('{Enter}');
-      await waitFor(() => expect(router.state.location.pathname).toBe('/login'));
-      expect(spy.calls).toBe(1);
     });
   });
 });

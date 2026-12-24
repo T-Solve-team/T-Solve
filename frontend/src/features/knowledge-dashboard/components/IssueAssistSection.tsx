@@ -5,7 +5,6 @@ import { msg } from '@/shared/messages';
 import { DataTable, EmptyState, SectionCard, type DataTableColumn } from '@/shared/ui';
 import { dashboardFormulas } from '../catalog';
 import styles from './DashboardFigures.module.css';
-import { FormulaList } from './FormulaList';
 import { RateFigure } from './RateFigure';
 
 const outcomes = ['solvedAutomatically', 'closedNoResponse', 'handedToPerson', 'waiting'] as const;
@@ -50,10 +49,6 @@ export function IssueAssistSection({ issueAssist }: { issueAssist?: DashboardIss
 function IssueAssistFigures({ figures }: { figures: DashboardIssueAssist }) {
   const total = figures.withAutomaticComment;
   const availableOutcomes = outcomes.filter((key) => figures[key].value !== null);
-  const formulas = [
-    ...availableOutcomes,
-    ...otherRates.filter((key) => (figures[key]?.value ?? null) !== null),
-  ];
   return (
     <Flex vertical gap="middle">
       <div>
@@ -116,7 +111,6 @@ function IssueAssistFigures({ figures }: { figures: DashboardIssueAssist }) {
         rows={figures.thresholds}
         rowKey={(project) => project.projectId}
       />
-      <FormulaList formulas={formulas} />
     </Flex>
   );
 }

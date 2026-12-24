@@ -6,7 +6,6 @@ import { useConsoleSignInGuard } from '../hooks/useConsoleSignInGuard';
 import styles from './ConsoleLayout.module.css';
 
 const MENU = [
-  { path: '/', label: 'Overview' },
   { path: '/workspaces', label: 'Workspaces' },
   { path: '/signups', label: 'Sign-ups' },
   { path: '/audit', label: 'Operator Audit' },
@@ -19,11 +18,7 @@ export function ConsoleLayout() {
   const signOut = useSignOut();
   const [signingOut, setSigningOut] = useState(false);
   useConsoleSignInGuard();
-  // The longest menu path the current path starts with; "/" matches every path.
-  const selected = MENU.reduce(
-    (best, entry) => (pathname.startsWith(entry.path) ? entry.path : best),
-    '/',
-  );
+  const selected = MENU.find((entry) => pathname.startsWith(entry.path))?.path;
 
   async function handleSignOut() {
     setSigningOut(true);
@@ -37,7 +32,7 @@ export function ConsoleLayout() {
         <Menu
           mode="inline"
           aria-label="Console menu"
-          selectedKeys={[selected]}
+          selectedKeys={selected ? [selected] : []}
           items={MENU.map(({ path, label }) => ({
             key: path,
             label: <Link to={path}>{label}</Link>,

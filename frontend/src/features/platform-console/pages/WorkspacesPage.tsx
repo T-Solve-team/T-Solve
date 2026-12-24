@@ -5,6 +5,7 @@ import { useSearchParams } from 'react-router';
 import type { WorkspaceLoadRow } from '@/shared/api';
 import { formatDateTime, parseSort, sortToParam } from '@/shared/lib';
 import { ErrorState, LoadingState } from '@/shared/ui';
+import { OverviewCounts } from '../components/OverviewCounts';
 import { WorkspaceActionDialog } from '../components/WorkspaceActionDialog';
 import { WorkspaceFilters } from '../components/WorkspaceFilters';
 import { WorkspaceTable } from '../components/WorkspaceTable';
@@ -49,6 +50,7 @@ export function WorkspacesPage() {
   return (
     <Flex vertical gap="large">
       <Typography.Title level={1}>Workspaces</Typography.Title>
+      <OverviewCounts />
       <Flex justify="space-between" align="center" gap="middle" wrap>
         <WorkspaceFilters
           values={{ status, health, q }}
