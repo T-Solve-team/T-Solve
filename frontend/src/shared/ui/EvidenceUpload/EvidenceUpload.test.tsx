@@ -52,6 +52,7 @@ describe('EvidenceUpload', () => {
       />,
     );
 
+    expect(input()).toHaveAttribute('accept', '.png,.jpg,.jpeg,.pdf,.docx,.xlsx,.txt,.log');
     await user.upload(input(), [file('photo.JPEG', TEN_MB), file('report.log')]);
     expect(await screen.findByText('photo.JPEG')).toBeInTheDocument();
     expect(screen.getByText('report.log')).toBeInTheDocument();

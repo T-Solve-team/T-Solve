@@ -35,16 +35,14 @@ describe('GuestOnly with the cookie of another Workspace site', () => {
         return problem(401, 'MSG123');
       }),
     );
-    const { router } = renderApp('/login?error=MSG123', { role: null });
+    const { router, queryClient } = renderApp('/login?error=MSG123', { role: null });
     const navigations: string[] = [];
     const unsubscribe = router.subscribe((state) => {
       navigations.push(`${state.location.pathname}${state.location.search}`);
     });
 
     await waitFor(() => expect(meAnswered).toBe(true), { timeout: 5000 });
-    await act(async () => {
-      await Promise.resolve();
-    });
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
     unsubscribe();
 
     expect(router.state.location.pathname).toBe('/login');

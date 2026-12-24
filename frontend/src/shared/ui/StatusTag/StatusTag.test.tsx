@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render } from '@testing-library/react';
 import { StatusTag } from './StatusTag';
 import { STATUS_TAGS, type StatusTagStatus } from './status-tags';
 
@@ -25,15 +25,13 @@ describe('StatusTag', () => {
     expectTypeOf<'SENSITIVE'>().not.toMatchTypeOf<StatusTagStatus>();
     expectTypeOf<'SIMPLE'>().toMatchTypeOf<StatusTagStatus>();
 
-    render(
-      <>
-        {entries.map(([status]) => (
-          <StatusTag key={status} status={status as StatusTagStatus} />
-        ))}
-      </>,
-    );
+    expect(STATUS_TAGS.SIMPLE.label).toBe('Simple');
+    expect(STATUS_TAGS.COMPLEX.label).toBe('Complex');
+    // One at a time, so a tag that shows the label of another status fails.
     for (const [status, { label }] of entries) {
-      expect(screen.getByText(label), status).toBeInTheDocument();
+      const { container, unmount } = render(<StatusTag status={status as StatusTagStatus} />);
+      expect(container, status).toHaveTextContent(label);
+      unmount();
     }
   });
 });
