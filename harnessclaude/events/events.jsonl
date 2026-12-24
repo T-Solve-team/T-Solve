@@ -4108,6 +4108,8 @@
 {"ts":"2026-12-24T15:30:34.110Z","type":"commit-recorded","module":"jira-app","repo":"default","sha":"658a91b9012e2a1b83791b509b4662e51e1df9d1"}
 {"ts":"2026-12-24T15:20:09.241Z","type":"quick-opened","what":"Point the GPU tunnel at Ollama port 11434 on the GPU server instead of 11435 (KAN-599)","files":["infra/compose.staging.yml","infra/README.md","infra/staging.env.example","docs/bug-log.md"]}
 {"ts":"2026-12-24T15:24:07.380Z","type":"quick-closed","what":"Point the GPU tunnel at Ollama port 11434 on the GPU server instead of 11435 (KAN-599)","files":["infra/compose.staging.yml","infra/README.md","infra/staging.env.example","docs/bug-log.md"]}
+{"ts":"2026-12-24T15:40:27.039Z","type":"feature-status","module":"identity","feature":"platform-adapters","from":"pending","to":"in-progress"}
+{"ts":"2026-12-24T15:40:27.089Z","type":"feature-status","module":"identity","feature":"platform-adapters","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-24T15:43:15.799Z","type":"feature-status","module":"fe-foundation","feature":"catalog-msg-new-3","from":"evaluating","to":"passing"}
 {"ts":"2026-12-24T15:43:15.853Z","type":"feature-status","module":"identity","feature":"profile-account","from":"evaluating","to":"passing"}
 {"ts":"2026-12-24T15:43:15.910Z","type":"feature-status","module":"identity","feature":"profile-viewable-spaces","from":"evaluating","to":"passing"}
@@ -4183,3 +4185,5 @@
 {"ts":"2026-12-24T15:43:19.529Z","type":"feature-status","module":"tracker","feature":"answer-page","from":"evaluating","to":"passing"}
 {"ts":"2026-12-24T15:43:19.582Z","type":"feature-status","module":"tracker","feature":"issue-reopen-recorded","from":"evaluating","to":"passing"}
 {"ts":"2026-12-24T15:43:19.657Z","type":"feature-status","module":"ticket-review","feature":"jira-feedback-member-codes","from":"evaluating","to":"passing"}
+{"ts":"2026-12-24T15:55:41.650Z","type":"spec-approved","module":"identity","specHash":"b1dc1a17ee9a723fab2c01396afa894c756d9086e7cb6426e4117df9ce08f4e2"}
+{"ts":"2026-12-24T15:55:41.796Z","type":"spec-approved","module":"platform","specHash":"ca59064324c0581ea34806e0abbab70cd03c661b044683487b041acfe9f2d777"}
