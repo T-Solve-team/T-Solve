@@ -172,6 +172,20 @@ class CountdownServiceImplTest {
     }
 
     @Test
+    void looksAtNoCommentsWhileTheClosingSettingCannotBeRead_AC_018_4() {
+        givenActiveWorkspaceWithWorkingHours();
+        SuggestionResult row = dueRow(1, "CLOSE_DUE");
+        given(suggestionResultRepository.findDueCountdowns(any(), any())).willReturn(List.of(row));
+        given(suggestionResultRepository.findCommentChecks(any(), any())).willReturn(List.of(row));
+        given(ports.autoClose(PROJECT_ID)).willThrow(new IllegalStateException("settings unavailable"));
+
+        service().tick(MON_09);
+
+        verify(suggestionResultRepository, never()).claimCommentCheck(any(), any(), any());
+        verifyNoInteractions(jira, stopCheck);
+    }
+
+    @Test
     void oneFailedCommentCheckDoesNotStopTheOthersAndAnotherTicksRowIsSkipped_AC_018_4() {
         givenActiveWorkspaceWithWorkingHours();
         List<SuggestionResult> rows = List.of(dueRow(1, "PENDING"), dueRow(2, "PENDING"), dueRow(3, "PENDING"));

@@ -164,9 +164,11 @@ public class CountdownServiceImpl implements CountdownService {
             }
             String issueKey = row.getJiraIssueKey();
             try {
-                boolean closing = autoCloseCache
-                        .computeIfAbsent(row.getProjectId(), ports::autoClose)
-                        .enabled();
+                AutoClose autoClose = autoCloseCache.computeIfAbsent(row.getProjectId(), ports::autoClose);
+                if (autoClose == AUTO_CLOSE_DISABLED) {
+                    continue; // The setting could not be read in this tick: "off" is not known to be true.
+                }
+                boolean closing = autoClose.enabled();
                 Instant dueAt = row.getCountdownDueAt();
                 boolean isDue = dueAt != null && !dueAt.isAfter(now);
                 if (closing && isDue) {
