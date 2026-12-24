@@ -111,6 +111,7 @@ export function UserStatusActions({ user }: UserStatusActionsProps) {
         <ConfirmDialog
           isOpen={dialog === 'confirm'}
           code="MSG57"
+          okText="Deactivate"
           params={{ user_name: user.fullName ?? user.email }}
           isDanger
           isConfirming={change.isPending}

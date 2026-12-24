@@ -93,6 +93,7 @@ export function TrashTable({ spaceId, isReadOnly = false }: TrashTableProps) {
         <ConfirmDialog
           isOpen
           code="MSG103"
+          okText="Delete permanently"
           params={{ title: selected.title }}
           isDanger
           isConfirming={permanent.isPending}

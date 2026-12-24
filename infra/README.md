@@ -827,6 +827,15 @@ result but exits 1: the output says the action is not in the Operator Audit, so 
 again. The `ops` profile refuses a command without `TSOLVE_OPS_ACTOR`, which `workspace.sh` sets to the OS user. On the
 VPS that is the shared `deploy` user, so an entry does not name a person (accepted limit).
 
+### Demo Workspaces (dev and staging)
+
+`infra/seed/run-seed.sh` creates the Workspaces of `infra/seed/demo-workspaces.json` through the same provisioning as
+`workspace.sh create`. It leaves a Workspace whose site name exists unchanged and says so, stops at the first failure
+and prints no address or password. The env file must hold `TSOLVE_ENVIRONMENT=dev` or `TSOLVE_ENVIRONMENT=staging`;
+with any other value the script and the backend both refuse, before any database is touched. Each new Workspace queues
+the invitation email of its first Admin, so check that the addresses in the file are yours before you run it on a stack
+that sends email.
+
 ### Orphan databases
 
 A failed `create` undoes its own work. If the undo failed too (the output says so), a database stays that no Registry

@@ -51,7 +51,9 @@ describe('TrashTable in Space Settings', () => {
     const user = userEvent.setup();
     const view = renderApp(paths.wikiDocument(ID), { role: 'KNOWLEDGE_MANAGER' });
     await user.click(await screen.findByRole('button', { name: 'Delete' }, { timeout: 5000 }));
-    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'OK' }));
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Move to trash' }),
+    );
     await waitFor(() => expect(view.router.state.location.pathname).toBe(paths.wikiHome));
     await waitFor(() => expect(view.queryClient.isFetching()).toBe(0));
     expect(screen.queryByRole('link', { name: item.title })).not.toBeInTheDocument();
@@ -73,12 +75,16 @@ describe('TrashTable in Space Settings', () => {
     // AC-005.16: the restored document is trashed again, deleted permanently and then unavailable.
     await act(() => view.router.navigate(paths.wikiDocument(ID)));
     await user.click(await screen.findByRole('button', { name: 'Delete' }));
-    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'OK' }));
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Move to trash' }),
+    );
     await waitFor(() => expect(view.router.state.location.pathname).toBe(paths.wikiHome));
     await waitFor(() => expect(view.queryClient.isFetching()).toBe(0));
     await act(() => view.router.navigate(trashPath));
     await user.click(await screen.findByRole('button', { name: 'Delete permanently' }));
-    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'OK' }));
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete permanently' }),
+    );
     expect(await screen.findByText(msg('MSG05'))).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     await act(() => view.router.navigate(paths.wikiDocument(ID)));
@@ -274,7 +280,7 @@ describe('TrashTable in Space Settings', () => {
     await user.click(within(await rowOf(c)).getByRole('button', { name: 'Delete permanently' }));
     let confirm = await screen.findByRole('dialog');
     expect(confirm).toHaveTextContent(msg('MSG103', { title: c.title }));
-    await user.dblClick(within(confirm).getByRole('button', { name: 'OK' }));
+    await user.dblClick(within(confirm).getByRole('button', { name: 'Delete permanently' }));
     await waitFor(() => expect(remove).toHaveBeenCalledExactlyOnceWith(c.documentId));
     expect(screen.queryByText(msg('MSG05'))).not.toBeInTheDocument();
     releaseRemove();
@@ -284,11 +290,13 @@ describe('TrashTable in Space Settings', () => {
     // E: a failed permanent delete keeps the confirmation and the row, and can be retried.
     await user.click(within(await rowOf(e)).getByRole('button', { name: 'Delete permanently' }));
     confirm = await screen.findByRole('dialog');
-    await user.click(within(confirm).getByRole('button', { name: 'OK' }));
+    await user.click(within(confirm).getByRole('button', { name: 'Delete permanently' }));
     expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
     expect(screen.getByRole('row', { name: /Guide E/ })).toBeInTheDocument();
     expect(screen.getAllByText(msg('MSG05'))).toHaveLength(1);
-    const retryE = within(screen.getByRole('dialog')).getByRole('button', { name: 'OK' });
+    const retryE = within(screen.getByRole('dialog')).getByRole('button', {
+      name: 'Delete permanently',
+    });
     await waitFor(() => expect(retryE).toBeEnabled());
     await user.click(retryE);
     await waitFor(() => expect(screen.getAllByText(msg('MSG05'))).toHaveLength(2));
