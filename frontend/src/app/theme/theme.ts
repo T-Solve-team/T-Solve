@@ -4,17 +4,20 @@ import type { ThemeConfig } from 'antd';
  * Ant Design theme = Figma kit v4, page "00 Cover · Design System", section STYLES (guideline 07 §2).
  * The only place colours, fonts and shadows are defined. antd exposes every token as a CSS variable
  * (e.g. var(--ant-color-primary)) for CSS Modules.
+ * Every text colour keeps a contrast of at least 4.5 : 1 on the backgrounds it is used on (WCAG AA, 24/12).
  * Not taken from Figma: disabled/hover/layout/tooltip backgrounds — antd defaults (decision FE-02).
  */
-const PRIMARY = '#5577FF';
+const PRIMARY = '#4260E8';
 const PRIMARY_BG = '#EEF1FF';
-const TEXT_SECONDARY = '#8E92BC';
+const TEXT_SECONDARY = '#63678F';
 
 export const theme: ThemeConfig = {
   token: {
     // Colour styles
     colorPrimary: PRIMARY, // brand/primary
-    colorPrimaryHover: '#7792FF', // brand/primary-hover
+    colorPrimaryHover: '#3550D0', // brand/primary-hover
+    colorLinkHover: '#3550D0',
+    colorPrimaryBorder: PRIMARY, // the keyboard focus outline
     colorPrimaryBg: PRIMARY_BG, // brand/primary-bg
     colorInfo: PRIMARY, // info
     colorInfoBg: PRIMARY_BG, // info-bg
@@ -22,15 +25,21 @@ export const theme: ThemeConfig = {
     colorSuccess: '#52C41A',
     colorSuccessBg: '#F6FFED',
     colorSuccessBorder: '#B7EB8F',
+    colorSuccessText: '#237804',
     colorWarning: '#FAAD14',
     colorWarningBg: '#FFFBE6',
     colorWarningBorder: '#FFE58F',
-    colorError: '#FF4D4F',
-    colorErrorHover: '#FF7875',
+    colorWarningText: '#AD4E00',
+    colorError: '#D4282B',
+    colorErrorHover: '#B81F22',
+    colorErrorText: '#C62326',
     colorErrorBg: '#FFF2F0',
     colorErrorBorder: '#FFCCC7',
     colorText: '#060606', // text/primary
     colorTextSecondary: TEXT_SECONDARY, // text/secondary
+    colorTextTertiary: TEXT_SECONDARY,
+    colorTextDescription: TEXT_SECONDARY, // labels of a value
+    colorTextPlaceholder: '#70749A',
     colorTextLightSolid: '#FFFFFF', // text/inverse
     colorBorder: '#D0D5DD', // border
     colorBorderSecondary: '#F0F0F0', // border/secondary
@@ -56,7 +65,7 @@ export const theme: ThemeConfig = {
     // Effect styles
     boxShadowTertiary: '0 2px 8px 0 rgba(0, 0, 0, 0.06)', // shadow/card
     boxShadowSecondary: '0 6px 16px 0 rgba(0, 0, 0, 0.12)', // shadow/popup
-    controlOutline: 'rgba(85, 119, 255, 0.15)', // focus-ring
+    controlOutline: 'rgba(66, 96, 232, 0.15)', // focus-ring
     controlOutlineWidth: 2,
   },
   components: {

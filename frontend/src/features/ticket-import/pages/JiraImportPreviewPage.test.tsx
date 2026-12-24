@@ -228,7 +228,7 @@ describe('Import Preview of a Jira pull', () => {
       );
       if (!(question instanceof HTMLElement)) throw new Error('no MSG36 dialog');
       expect(posts).toHaveLength(0);
-      await user.click(within(question).getByRole('button', { name: 'OK' }));
+      await user.click(within(question).getByRole('button', { name: 'Replace' }));
 
       await waitFor(() => expect(statCard('Valid')).toHaveTextContent('3'));
       expect(posts).toEqual(['/api/v1/imports/previews/1/fill-solution']);
@@ -264,7 +264,7 @@ describe('Import Preview of a Jira pull', () => {
 
       await user.click(cancel);
       dialog = await activeDialog();
-      await user.click(within(dialog).getByRole('button', { name: 'OK' }));
+      await user.click(within(dialog).getByRole('button', { name: 'Leave' }));
 
       await waitFor(() => expect(router.state.location.pathname).toBe('/import'));
       expect(posts).toHaveLength(0);
@@ -278,7 +278,7 @@ describe('Import Preview of a Jira pull', () => {
       dialog = await activeDialog();
       expect(dialog).toHaveTextContent(msg('MSG37'));
       expect(router.state.location.pathname).toBe('/import/preview');
-      await user.click(within(dialog).getByRole('button', { name: 'OK' }));
+      await user.click(within(dialog).getByRole('button', { name: 'Leave' }));
 
       await waitFor(() => expect(router.state.location.pathname).toBe('/my-profile'));
     });
@@ -289,7 +289,7 @@ describe('Import Preview of a Jira pull', () => {
 
       await user.click(screen.getByRole('button', { name: 'Cancel' }));
       const dialog = await screen.findByRole('dialog');
-      await user.click(within(dialog).getByRole('button', { name: 'OK' }));
+      await user.click(within(dialog).getByRole('button', { name: 'Leave' }));
 
       await waitFor(() => expect(router.state.location.pathname).toBe('/import'));
       const drafts = await screen.findByRole('table', { name: 'Drafts' });

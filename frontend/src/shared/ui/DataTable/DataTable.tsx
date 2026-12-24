@@ -1,5 +1,5 @@
 import { Table, type TableColumnType, type TableProps } from 'antd';
-import type { Key } from 'react';
+import { cloneElement, isValidElement, type Key, type ReactElement, type ReactNode } from 'react';
 import type { ApiError } from '@/shared/api';
 import { PAGE_SIZE, type TableSort } from '@/shared/lib';
 import type { MsgCode, MsgParams } from '@/shared/messages';
@@ -27,6 +27,9 @@ type DataTableProps<T> = {
   /** Empty message of this screen (SRS); default MSG04. */
   emptyCode?: MsgCode;
   emptyParams?: MsgParams;
+  /** What is empty, in words, and the next step (see EmptyState). */
+  emptyText?: string;
+  emptyAction?: ReactNode;
   /** Server-side paging, 20 rows per page; `page` counts from 1 like the UI. */
   pagination?: { page: number; total: number; onChange: (page: number) => void };
   sort?: TableSort | null;
@@ -35,6 +38,15 @@ type DataTableProps<T> = {
   /** Total width of the columns: wider than the screen → the table scrolls sideways (min 1366 px). */
   scrollX?: number;
 };
+
+const ARROW_NAMES: Record<string, string> = { prev: 'Previous page', next: 'Next page' };
+
+/** antd's two pager arrows are icons only: screen readers need their names. */
+function namePagerArrows(_page: number, type: string, element: ReactNode): ReactNode {
+  const name = ARROW_NAMES[type];
+  if (!name || !isValidElement(element)) return element;
+  return cloneElement(element as ReactElement<{ 'aria-label'?: string }>, { 'aria-label': name });
+}
 
 /**
  * Figma "Web/Table" (Header Cell, Cell) + "Web/Pagination" (guideline 07 §3). Loading, error and empty
@@ -50,6 +62,8 @@ export function DataTable<T extends object>({
   onRetry,
   emptyCode = 'MSG04',
   emptyParams,
+  emptyText,
+  emptyAction,
   pagination,
   sort,
   onSortChange,
@@ -90,7 +104,11 @@ export function DataTable<T extends object>({
       onChange={handleChange}
       tableLayout="fixed"
       scroll={scrollX ? { x: scrollX } : undefined}
-      locale={{ emptyText: <EmptyState code={emptyCode} params={emptyParams} /> }}
+      locale={{
+        emptyText: (
+          <EmptyState code={emptyCode} params={emptyParams} text={emptyText} action={emptyAction} />
+        ),
+      }}
       showSorterTooltip={false}
       pagination={
         pagination
@@ -101,6 +119,7 @@ export function DataTable<T extends object>({
               onChange: pagination.onChange,
               showSizeChanger: false,
               showTotal: formatTotal,
+              itemRender: namePagerArrows,
             }
           : false
       }

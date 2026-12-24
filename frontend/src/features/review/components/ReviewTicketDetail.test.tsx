@@ -227,7 +227,9 @@ describe('Ticket Detail review', () => {
       }),
     );
     await user.click(approve);
-    const okButton = within(await screen.findByRole('dialog')).getByRole('button', { name: 'OK' });
+    const okButton = within(await screen.findByRole('dialog')).getByRole('button', {
+      name: 'Approve ticket',
+    });
     try {
       await user.dblClick(okButton);
       await waitFor(() => expect(calls).toBe(1));
@@ -246,7 +248,9 @@ describe('Ticket Detail review', () => {
 
     server.resetHandlers();
     await user.click(approve);
-    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'OK' }));
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Approve ticket' }),
+    );
     expect(await screen.findByText(msg('MSG14', { count: 1 }))).toBeInTheDocument();
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument(),
