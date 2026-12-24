@@ -177,6 +177,11 @@ class TenantResolverFilterTest {
         assertThat(holder.currentWorkspaceId()).isEmpty();
 
         int lookupsBeforeError = catalog.totalLookups();
+        MockHttpServletRequest unboundAsync = get(LOGIN, "/api/v1/me");
+        unboundAsync.setDispatcherType(DispatcherType.ASYNC);
+        assertPassedUntouched(filter, unboundAsync);
+        assertThat(catalog.totalLookups()).isEqualTo(lookupsBeforeError);
+
         request.setDispatcherType(DispatcherType.ERROR);
         request.setAttribute(RequestDispatcher.ERROR_REQUEST_URI, "/api/v1/me");
         request.setRequestURI("/error");
@@ -188,9 +193,9 @@ class TenantResolverFilterTest {
     }
 
     @Test
-    @DisplayName(
-            "AC-002.4 AC-002.5 AC-002.7 AC-002.9 AC-013.11 edge 18 refuses unknown, bad-label and Suspended hosts before the chain")
-    void refusesUnknownBadLabelAndSuspendedBeforeTheChain_AC_002_4_AC_002_5_AC_002_7_AC_002_9_AC_013_11()
+    @DisplayName("AC-002.4 AC-002.5 AC-002.6 AC-002.7 AC-002.9 AC-013.11 edge 18 edge 99 refuses unknown, bad-label, "
+            + "reserved-non-site and Suspended hosts before the chain")
+    void refusesUnknownBadLabelAndSuspendedBeforeTheChain_AC_002_4_AC_002_5_AC_002_6_AC_002_7_AC_002_9_AC_013_11()
             throws Exception {
         TenantResolverFilter filter = filter(providerWith(catalog));
         String tooLong = "a".repeat(64);
@@ -213,6 +218,18 @@ class TenantResolverFilterTest {
             withSession.addHeader("Authorization", "Bearer a-token");
             assertRefused(filter, withSession, 403, "MSG150");
         }
+        int lookupsBeforeNonSite = catalog.totalLookups();
+        for (String host : List.of(
+                "www.tsolve.io.vn",
+                "WWW.tsolve.io.vn:443",
+                "staging.tsolve.io.vn",
+                "a.b.tsolve.io.vn",
+                "acme.example.com")) {
+            assertRefused(filter, get(host, "/api/v1/me"), 404, "MSG151");
+        }
+        assertThat(catalog.totalLookups())
+                .as("no lookup for a host that is no site")
+                .isEqualTo(lookupsBeforeNonSite);
         assertThat(catalog.lookups("nosuch")).as("one lookup per request").isEqualTo(3);
         assertThat(catalog.lookups("acme")).as("one lookup per request").isEqualTo(3);
 
@@ -416,24 +433,6 @@ class TenantResolverFilterTest {
         assertThat(catalog.totalLookups()).isEqualTo(1);
     }
 
-    @Test
-    @DisplayName("AC-002.6 AC-002.26 edge 99 still refuses www, staging, deep and foreign hosts without a lookup")
-    void refusesWwwStagingDeepAndForeignWithoutALookup_AC_002_6() throws Exception {
-        TenantResolverFilter filter = filter(providerWith(catalog));
-
-        for (String host : List.of(
-                "www.tsolve.io.vn",
-                "WWW.tsolve.io.vn:443",
-                "staging.tsolve.io.vn",
-                "a.b.tsolve.io.vn",
-                "acme.example.com")) {
-            assertRefused(filter, get(host, "/api/v1/me"), 404, "MSG151");
-        }
-        assertThat(catalog.totalLookups())
-                .as("no lookup for a host that is no site")
-                .isZero();
-    }
-
     private TenantResolverFilter filter(ObjectProvider<WorkspaceCatalog> provider) {
         return filter("https://{slug}.tsolve.io.vn", provider);
     }
@@ -578,6 +577,11 @@ class TenantResolverFilterTest {
 
         @Override
         public List<WorkspaceSummary> findActive() {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public List<UUID> findAllIdsOldestFirst() {
             throw new UnsupportedOperationException();
         }
 

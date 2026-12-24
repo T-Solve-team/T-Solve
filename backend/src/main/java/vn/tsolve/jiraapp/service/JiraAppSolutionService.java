@@ -35,4 +35,10 @@ public interface JiraAppSolutionService {
     IssuePanelResponse panel(JiraAppPrincipal caller, String issueKey);
 
     SuggestionAnswerResponse answerSuggestion(JiraAppPrincipal caller, String issueKey, AnswerKind answer);
+
+    /**
+     * Confirms ({@code CONFIRM}) or dismisses ({@code DISMISS}) the issue's Possible duplicate as the linked Account of
+     * the caller, refused with 403 MSG08 without one (AC-015.22 to AC-015.24).
+     */
+    void decideDuplicate(JiraAppPrincipal caller, String issueKey, String decision);
 }

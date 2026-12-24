@@ -32,10 +32,10 @@ const NOT_IN_REPORT3 = ['MSG142', 'MSG143'];
 
 /** AC-006.1: a code whose Context starts "Retired" (edge case 20) is not in the catalog. */
 const isRetired = ({ context }: Report3Message) => /^Retired\b/.test(context);
-/** AC-006.1: the Platform Console codes MSG127, MSG133 and MSG135-MSG137 (their own module). */
+/** AC-006.1: the Platform Console codes MSG127, MSG133, MSG136 and MSG137 (their own module). */
 const isPlatformConsole = (code: string) => {
   const n = Number(code.slice(3));
-  return n === 127 || n === 133 || (n >= 135 && n <= 137);
+  return n === 127 || n === 133 || n === 136 || n === 137;
 };
 
 const webMessages = Object.entries(report3).filter(
@@ -104,10 +104,10 @@ describe('message catalog', () => {
       expect(MESSAGES).not.toHaveProperty(code);
   });
 
-  it('AC-006.1 treats exactly 16 codes as Retired and 5 as Platform Console, and holds 108 web codes', () => {
+  it('AC-006.1 treats exactly 16 codes as Retired and 4 as Platform Console, and holds 109 web codes', () => {
     expect(Object.values(report3).filter(isRetired)).toHaveLength(16);
-    expect(Object.keys(report3).filter(isPlatformConsole)).toHaveLength(5);
-    expect(webMessages).toHaveLength(108);
+    expect(Object.keys(report3).filter(isPlatformConsole)).toHaveLength(4);
+    expect(webMessages).toHaveLength(109);
   });
 
   it('AC-006.8 holds MSG119, MSG120, MSG122, MSG123 and MSG141 as inline and MSG134 as field with the Report3 text', () => {
@@ -350,6 +350,8 @@ describe('message catalog', () => {
       'MSG_NEW_7',
       // import-ticket-list STORY-019: before Confirm or Finish with AI drafts not opened.
       'MSG_NEW_IMPORT_1',
+      // fe-foundation AC-006.10: leaving a form with unsaved text.
+      'MSG_NEW_LEAVE_1',
       // import-ticket-list STORY-018: another AI fill runs in the Workspace.
       'MSG_NEW_IMPORT_2',
       'MSG_NEW_IDENTITY_1',
@@ -376,6 +378,7 @@ describe('message catalog', () => {
       'MSG_NEW_KG_2',
       'MSG_NEW_KG_3',
       'MSG_NEW_KG_4',
+      'MSG_NEW_SEARCH_1',
       'MSG_NEW_TRIAGE_1',
       'MSG_NEW_TRIAGE_2',
       // workspace STORY-016, STORY-017 (KAN-507): Working hours, provisional until System_Messages numbers them.

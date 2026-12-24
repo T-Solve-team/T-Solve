@@ -1,11 +1,11 @@
-import { Checkbox, Flex } from 'antd';
+import { Flex } from 'antd';
 import type { ApiError, ReviewQueueItem } from '@/shared/api';
-import { TICKET_SOURCE_LABELS, type TableSort } from '@/shared/lib';
+import type { TableSort } from '@/shared/lib';
 import { paths } from '@/shared/routing';
 import { cells, DataTable, type DataTableColumn } from '@/shared/ui';
 import { VersionTag } from './VersionTag';
 
-/** Figma 7.1 columns and widths (SRS 7.1 Ticket table). Sort keys are the API field names. */
+/** The columns a Project Manager decides by; the rest is on Ticket Detail (AC-001.7). Sort keys are the API field names. */
 const COLUMNS: DataTableColumn<ReviewQueueItem>[] = [
   {
     key: 'sourceTicketId',
@@ -24,9 +24,17 @@ const COLUMNS: DataTableColumn<ReviewQueueItem>[] = [
   {
     key: 'title',
     title: 'Title',
-    width: 242,
+    width: 280,
+    ellipsis: false,
     sortable: true,
-    render: (_, t) => cells.text(t.title),
+    render: (_, t) => t.title,
+  },
+  {
+    key: 'reviewDueDate',
+    title: 'Review due',
+    width: 150,
+    sortable: true,
+    render: (_, t) => cells.dateTime(t.reviewDueDate),
   },
   {
     key: 'project',
@@ -36,34 +44,14 @@ const COLUMNS: DataTableColumn<ReviewQueueItem>[] = [
     render: (_, t) => cells.text(t.project.name),
   },
   {
-    key: 'source',
-    title: 'Source',
-    width: 120,
-    render: (_, t) => TICKET_SOURCE_LABELS[t.source],
-  },
-  {
     key: 'authorName',
     title: 'Author',
     width: 150,
     sortable: true,
     render: (_, t) => cells.text(t.authorName),
   },
-  {
-    key: 'enteredQueueAt',
-    title: 'Entered queue',
-    width: 146,
-    sortable: true,
-    render: (_, t) => cells.dateTime(t.enteredQueueAt) || '—',
-  },
-  {
-    key: 'reviewDueDate',
-    title: 'Review due date',
-    width: 146,
-    sortable: true,
-    render: (_, t) => cells.dateTime(t.reviewDueDate),
-  },
 ];
-const TABLE_WIDTH = 48 + 150 + 242 + 120 + 120 + 150 + 146 + 146; // Figma: 1092 + version tag
+const TABLE_WIDTH = 48 + 150 + 280 + 150 + 120 + 150;
 
 type ReviewQueueTableProps = {
   rows: ReviewQueueItem[] | undefined;
@@ -78,8 +66,6 @@ type ReviewQueueTableProps = {
   selectedIds: string[];
   onSelectionChange: (ids: string[]) => void;
   isDisabled?: boolean;
-  /** Header checkbox (callout 2/3): every ticket in the queue, on every page (SRS 7.1). */
-  onSelectAll: (isChecked: boolean) => void;
 };
 
 /** The ticket table of the Review Queue, with row selection across pages. */
@@ -95,10 +81,8 @@ export function ReviewQueueTable({
   onSortChange,
   selectedIds,
   onSelectionChange,
-  onSelectAll,
   isDisabled = false,
 }: ReviewQueueTableProps) {
-  const isAllSelected = total > 0 && selectedIds.length >= total;
   return (
     <DataTable<ReviewQueueItem>
       label="Review Queue tickets"
@@ -115,22 +99,14 @@ export function ReviewQueueTable({
       scrollX={TABLE_WIDTH}
       rowSelection={{
         selectedRowKeys: selectedIds,
-        preserveSelectedRowKeys: true, // the selection survives paging
+        preserveSelectedRowKeys: true, // the selection survives paging; the header takes the page shown (AC-001.3)
         columnWidth: 48,
         onChange: (keys) => onSelectionChange(keys.map(String)),
+        getTitleCheckboxProps: () => ({ 'aria-label': 'Select this page' }),
         getCheckboxProps: (t) => ({
           'aria-label': `Select ${t.sourceTicketId}`,
           disabled: isDisabled,
         }),
-        columnTitle: (
-          <Checkbox
-            aria-label="Select all"
-            checked={isAllSelected}
-            indeterminate={selectedIds.length > 0 && !isAllSelected}
-            disabled={total === 0 || isDisabled}
-            onChange={(event) => onSelectAll(event.target.checked)}
-          />
-        ),
       }}
     />
   );

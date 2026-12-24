@@ -10,6 +10,7 @@ owner: BA
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-23 | STORY-003 | New AC-003.8: `/me` answers `timeZone`, the Workspace's time zone | The dashboard and the Knowledge gap due date now follow the Workspace's Working hours (BUG-575), and the web app must compute "today" in the same zone, or the backend refuses the range. Independent review of PR #695, under the user's delegation of 23/12 |
 | 2026-10-23 | STORY-001..STORY-004 | Initial spec from Report3 (GBR-28, System_Messages, UC-35, Architecture diagram) and the planning decisions Q1–Q7 | The backend base every module builds on (KAN-68); fixes BUG-001 |
 | 2026-10-23 | STORY-002 | AC-002.7 and AC-002.8 also name `/v3/api-docs.yaml`; AC-002.13 covers a signed-in user only (no signed-in user → AC-002.4) | Plan review: `npm run api:pull` downloads `/v3/api-docs.yaml`, which `/v3/api-docs/**` does not match; AC-002.13 contradicted AC-002.4 for a request with no user and no token |
 | 2026-10-25 | STORY-003, STORY-004 | AC-003.6 reworded (ids are UUID strings, as the fe-foundation contract says); AC-004.6 and AC-004.7 reworded (`audit_events` under the platform tenant-table convention replaces `audit_event`, whose dev rows are dropped); AC-004.8 reworded (also AC-004.9 and AC-004.10); new AC-004.9 (the bound Workspace is stored) and AC-004.10 (no Workspace bound: throw, store nothing); Interface Contracts: the principal's `id` is a `UUID`, `platform` required | Change request KAN-196 Q2 (the user, 25/10): UUID primary keys and plural table names in every module (Phan_cong v6 §1); `audit_event` leaves the platform legacy allow-list now that be-foundation is built (platform AC-001.8, AC-001.11); SPEC-P1-7 (U1 = A, U2 = A) |
@@ -138,6 +139,7 @@ owner: BA
   - AC-003.6: THE response of `/me` SHALL match the `CurrentUser` schema of `frontend/openapi/tsolve-api.yaml`
     (field names, nullability, `Role` and `ProjectRole` values), with every id (`user.id`, `departmentId`,
     `projectId`, `spaceId`) a UUID string as the fe-foundation Interface Contracts give it (KAN-196 Q2).
+  - AC-003.8: WHEN `/me` is answered, THE backend SHALL set `timeZone` to the IANA time zone of the Workspace's Working hours (workspace AC-018.1), or `Asia/Ho_Chi_Minh` WHILE no Working hours are provided; THE web app SHALL use it for "today" wherever the backend checks a date against the Workspace's days.
 
 ### STORY-004: Audit events
 - As an Admin, I want every listed action recorded once, with who did it to what and when, and never changed, so

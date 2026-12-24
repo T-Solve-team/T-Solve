@@ -16,8 +16,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -27,6 +30,7 @@ import org.springframework.http.MediaType;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultMatcher;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import vn.tsolve.ai.exception.AiUnavailableException;
 import vn.tsolve.chatbot.answer.dto.ChatbotAnswerResponse;
@@ -91,14 +95,20 @@ class JiraAppQuestionControllerTest {
                                 "VPN fails", List.of(new ChatbotTurnRequest("q", "a")), UUID.fromString(CONVERSATION)));
     }
 
-    @Test
-    void readsTheCompletedAnswer_AC_010_4() throws Exception {
-        when(questions.result(CALLER, JOB_ID)).thenReturn(new JiraAppQuestionJobResult(JiraAppJobStatus.DONE, ANSWER));
+    static Stream<ChatbotAnswerResponse> completedAnswers() {
+        return Stream.of(ANSWER, new ChatbotAnswerResponse(ANSWER.answerId(), Outcome.NO_SOURCE, "", List.of()));
+    }
+
+    @ParameterizedTest
+    @MethodSource("completedAnswers")
+    void readsTheCompletedAnswerWithOrWithoutASource_AC_010_4_AC_010_7(ChatbotAnswerResponse answer) throws Exception {
+        when(questions.result(CALLER, JOB_ID)).thenReturn(new JiraAppQuestionJobResult(JiraAppJobStatus.DONE, answer));
         mvc.perform(get(QUESTIONS + "/" + JOB_ID).with(authentication(fit())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("DONE"))
-                .andExpect(jsonPath("$.answer.answerId").value(ANSWER.answerId().toString()))
-                .andExpect(jsonPath("$.answer.text").value(ANSWER.text()))
+                .andExpect(jsonPath("$.answer.answerId").value(answer.answerId().toString()))
+                .andExpect(jsonPath("$.answer.outcome").value(answer.outcome().name()))
+                .andExpect(jsonPath("$.answer.text").value(answer.text()))
                 .andExpect(jsonPath("$.answer.citations").isArray());
         verify(questions).result(CALLER, JOB_ID);
     }
@@ -122,43 +132,40 @@ class JiraAppQuestionControllerTest {
                 .andExpect(jsonPath("$.code").value("MSG06"));
     }
 
-    @Test
-    void refusesAJobReadWithoutFit_AC_010_16() throws Exception {
-        mvc.perform(get(QUESTIONS + "/" + JOB_ID)).andExpect(status().isUnauthorized());
-        verifyNoInteractions(questions);
-    }
-
-    @Test
-    void answersNoSource_AC_010_7() throws Exception {
-        when(questions.result(CALLER, JOB_ID))
-                .thenReturn(new JiraAppQuestionJobResult(
-                        JiraAppJobStatus.DONE,
-                        new ChatbotAnswerResponse(ANSWER.answerId(), Outcome.NO_SOURCE, "", List.of())));
-        mvc.perform(get(QUESTIONS + "/" + JOB_ID).with(authentication(fit())))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.answer.outcome").value("NO_SOURCE"));
+    static Stream<MockHttpServletRequestBuilder> callsWithoutFit() {
+        return Stream.of(
+                get(QUESTIONS + "/" + JOB_ID),
+                post(QUESTIONS)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"question\":\"VPN fails\",\"history\":[]}"),
+                get(ELIGIBILITY));
     }
 
     @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "{\"history\":[]}",
-                "{\"question\":null,\"history\":[]}",
-                "{\"question\":\" \\n \",\"history\":[]}"
-            })
-    void rejectsABlankQuestion_AC_010_5(String body) throws Exception {
-        mvc.perform(ask(body))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("MSG01"))
-                .andExpect(jsonPath("$.fieldErrors[0].field").value("question"));
+    @MethodSource("callsWithoutFit")
+    void refusesACallWithoutFit_AC_010_16(MockHttpServletRequestBuilder call) throws Exception {
+        mvc.perform(call).andExpect(status().isUnauthorized());
         verifyNoInteractions(questions);
     }
 
-    @Test
-    void rejectsAQuestionLongerThan1000Characters_AC_010_5() throws Exception {
-        mvc.perform(ask("{\"question\":\"" + "a".repeat(1001) + "\",\"history\":[]}"))
+    static Stream<Arguments> badQuestions() {
+        String turns = String.join(",", Collections.nCopies(11, "{\"question\":\"q\",\"answer\":\"a\"}"));
+        return Stream.of(
+                Arguments.of("{\"history\":[]}", "MSG01", "question"),
+                Arguments.of("{\"question\":null,\"history\":[]}", "MSG01", "question"),
+                Arguments.of("{\"question\":\" \\n \",\"history\":[]}", "MSG01", "question"),
+                Arguments.of("{\"question\":\"" + "a".repeat(1001) + "\",\"history\":[]}", "MSG02", "question"),
+                Arguments.of("{\"question\":\"VPN fails\",\"history\":[" + turns + "]}", "MSG02", "history"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("badQuestions")
+    void rejectsABlankOrTooLongQuestionAndTooMuchHistory_AC_010_3_AC_010_5(String body, String code, String field)
+            throws Exception {
+        mvc.perform(ask(body))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("MSG02"));
+                .andExpect(jsonPath("$.code").value(code))
+                .andExpect(jsonPath("$.fieldErrors[0].field").value(field));
         verifyNoInteractions(questions);
     }
 
@@ -170,34 +177,28 @@ class JiraAppQuestionControllerTest {
                 .andExpect(status().isAccepted());
     }
 
-    @Test
-    void rejectsMoreThanTenHistoryTurns_AC_010_3() throws Exception {
-        String turns = String.join(",", Collections.nCopies(11, "{\"question\":\"q\",\"answer\":\"a\"}"));
-
-        mvc.perform(ask("{\"question\":\"VPN fails\",\"history\":[" + turns + "]}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("MSG02"))
-                .andExpect(jsonPath("$.fieldErrors[0].field").value("history"));
-        verifyNoInteractions(questions);
+    static Stream<Arguments> refusedQuestions() {
+        ResultMatcher noParam = jsonPath("$.params.tracker_name").doesNotExist();
+        return Stream.of(
+                Arguments.of(
+                        new JiraSiteNotConnectedException(),
+                        403,
+                        "MSG124",
+                        jsonPath("$.params.tracker_name").value("Jira")),
+                Arguments.of(new JiraIssueAccessDeniedException(), 403, "MSG08", noParam),
+                Arguments.of(new AiUnavailableException(), 503, "MSG06", noParam));
     }
 
-    @Test
-    void answers403Msg124ForASiteOfNoWorkspace_AC_010_11() throws Exception {
-        when(questions.start(eq(CALLER), any())).thenThrow(new JiraSiteNotConnectedException());
+    @ParameterizedTest
+    @MethodSource("refusedQuestions")
+    void answersTheMessageCodeWhenAQuestionIsRefused_AC_010_11_AC_010_18(
+            RuntimeException refusal, int httpStatus, String code, ResultMatcher params) throws Exception {
+        when(questions.start(eq(CALLER), any())).thenThrow(refusal);
 
         mvc.perform(ask("{\"question\":\"VPN fails\",\"history\":[]}"))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("MSG124"))
-                .andExpect(jsonPath("$.params.tracker_name").value("Jira"));
-    }
-
-    @Test
-    void answers403Msg08ForAProjectThatIsNotConnected_AC_010_11() throws Exception {
-        when(questions.start(eq(CALLER), any())).thenThrow(new JiraIssueAccessDeniedException());
-
-        mvc.perform(ask("{\"question\":\"VPN fails\",\"history\":[]}"))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("MSG08"));
+                .andExpect(status().is(httpStatus))
+                .andExpect(jsonPath("$.code").value(code))
+                .andExpect(params);
     }
 
     @Test
@@ -232,36 +233,12 @@ class JiraAppQuestionControllerTest {
     }
 
     @Test
-    void answers503Msg06WhenThePoolIsFull_AC_010_18() throws Exception {
-        when(questions.start(eq(CALLER), any())).thenThrow(new AiUnavailableException());
-
-        mvc.perform(ask("{\"question\":\"VPN fails\",\"history\":[]}"))
-                .andExpect(status().isServiceUnavailable())
-                .andExpect(jsonPath("$.code").value("MSG06"));
-    }
-
-    @Test
-    void rejectsAQuestionWithoutFit() throws Exception {
-        mvc.perform(post(QUESTIONS)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"question\":\"VPN fails\",\"history\":[]}"))
-                .andExpect(status().isUnauthorized());
-        verifyNoInteractions(questions);
-    }
-
-    @Test
     void reportsWhetherTheProjectIsConnected_AC_010_14() throws Exception {
         when(questions.eligibility(CALLER)).thenReturn(new JiraAskerEligibility(Status.PROJECT_NOT_CONNECTED));
 
         mvc.perform(get(ELIGIBILITY).with(authentication(fit())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("PROJECT_NOT_CONNECTED"));
-    }
-
-    @Test
-    void rejectsAnEligibilityCallWithoutFit() throws Exception {
-        mvc.perform(get(ELIGIBILITY)).andExpect(status().isUnauthorized());
-        verifyNoInteractions(questions);
     }
 
     // Every question carries the page's conversation id (AC-010.3); the tests vary the other fields.

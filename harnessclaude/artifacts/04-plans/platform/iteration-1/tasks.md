@@ -1904,6 +1904,9 @@ no trigger from pull requests (Edge #49).
 **Estimated size:** medium
 **Done when:** a merge to `main` ends with a green smoke test on staging.
 
+**Note (24/12, KAN-263):** `deploy.sh` also applies the monitoring files (AC-010.13, AC-010.14), as its last step, so a
+failure there leaves the application deployed. Test: `infra/tests/deploy-docker-config.test.sh`.
+
 **Note (from the Task 11a review, KAN-475):** when `up --wait` fails, `deploy.sh` prints `docker compose logs --tail=100 backend` so CD names the failing site (AC-010.5).
 
 ---

@@ -10,6 +10,7 @@ owner: BA
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-24 | STORY-001 | AC-001.11: the last section of a cited Solution is labelled "Scope", like on every other screen | UI review of 24/12. User decision 24/12 |
 | 2026-10-23 | STORY-001..STORY-004 | Initial spec from Report3 (UC-51–53, GBR-36), SRS §III.12.1 and Figma 12.1 | Plan the Knowledge Chatbot (KAN-69, KAN-48); the backend is mocked for now |
 | 2026-10-23 | STORY-001 | AC-001.13: a 401 signs the user out (MSG07) with no MSG06; a field error on another field than the question shows MSG06 | Review of KAN-71 (findings 1 and 3) |
 | 2026-10-23 | STORY-001 | AC-001.7: the box is emptied only if it still holds the sent question | Review of PR #51 (finding 1): a follow-up typed while waiting was erased |
@@ -146,7 +147,7 @@ owner: BA
   - AC-001.10: WHEN a citation is a ticket Solution, THE web app SHALL show "[n] Solution from a ticket", and SHALL
     show no ticket ID, link, title, Project, writer, snapshot or Evidence.
   - AC-001.11: THE web app SHALL show the Solution of a ticket Solution citation open under its "[n] Solution from a
-    ticket" line — Symptoms, Root cause, Resolution steps, Workaround and Scope of applicability, each only when
+    ticket" line — Symptoms, Root cause, Resolution steps, Workaround and Scope, each only when
     it has one (KAN-474) — with no Show or Hide button (KAN-380).
   - AC-001.12: WHEN the answer arrives with `outcome` `NO_SOURCE`, THE web app SHALL show MSG109 as the answer, with
     `{tracker_name}` filled as "Jira", and no citations.

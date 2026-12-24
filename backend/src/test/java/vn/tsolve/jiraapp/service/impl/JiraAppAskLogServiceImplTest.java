@@ -16,8 +16,12 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import vn.tsolve.chatbot.answer.dto.AskLogEntry;
 import vn.tsolve.chatbot.answer.service.AskConversationLinks;
 import vn.tsolve.common.exception.NotFoundException;
@@ -68,23 +72,21 @@ class JiraAppAskLogServiceImplTest {
         when(projects.findActivePublicIdByJiraProjectKey("SAM1")).thenReturn(Optional.of(PROJECT));
     }
 
-    @Test
-    void linksNothingWithoutTheWorkspacesJiraAccount_AC_010_21() {
-        when(serviceAccount.current()).thenReturn(Optional.empty());
-
-        service.linkIssues(CALLER, CONVERSATION, List.of("12002"));
-
-        verify(links, never()).link(any(), any());
+    static Stream<Arguments> nothingToLink() {
+        return Stream.of(Arguments.of(Optional.empty(), true), Arguments.of(Optional.of(ACCOUNT), false));
     }
 
-    @Test
-    void linksNothingForAConversationWithoutAnswersInTheProject_AC_010_21_E8() {
-        when(serviceAccount.current()).thenReturn(Optional.of(ACCOUNT));
-        when(links.hasAnswers(CONVERSATION, PROJECT)).thenReturn(false);
+    @ParameterizedTest
+    @MethodSource("nothingToLink")
+    void linksNothingWithoutTheJiraAccountOrAnswersInTheProject_AC_010_21_E8(
+            Optional<JiraAccount> account, boolean hasAnswers) {
+        when(serviceAccount.current()).thenReturn(account);
+        when(links.hasAnswers(CONVERSATION, PROJECT)).thenReturn(hasAnswers);
 
         service.linkIssues(CALLER, CONVERSATION, List.of("12002"));
 
         verify(issues, never()).find(any(), any());
+        verify(links, never()).link(any(), any());
     }
 
     @Test

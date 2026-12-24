@@ -5,6 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.DayOfWeek;
+import java.time.LocalTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -36,6 +39,8 @@ import vn.tsolve.common.session.lookup.ManagedSpaceLookup;
 import vn.tsolve.common.session.lookup.ProjectMembershipLookup;
 import vn.tsolve.common.session.lookup.WorkspaceStatusLookup;
 import vn.tsolve.common.session.service.impl.SessionServiceImpl;
+import vn.tsolve.common.workspace.WorkingHours;
+import vn.tsolve.common.workspace.WorkingHoursSettings;
 
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
@@ -69,12 +74,19 @@ class SessionServiceImplTest {
     @Mock
     private WorkspaceStatusLookup workspaceLookup;
 
+    @Mock
+    private ObjectProvider<WorkingHours> workingHoursProvider;
+
+    @Mock
+    private WorkingHours workingHours;
+
     private SessionServiceImpl service;
 
     @BeforeEach
     void signIn() {
         signInWith(Set.of(Role.ADMIN, Role.TICKET_RESOLVER));
-        service = new SessionServiceImpl(departmentProvider, projectProvider, spaceProvider, workspaceProvider);
+        service = new SessionServiceImpl(
+                departmentProvider, projectProvider, spaceProvider, workspaceProvider, workingHoursProvider);
     }
 
     @AfterEach
@@ -175,6 +187,18 @@ class SessionServiceImplTest {
         assertThat(me.projects()).isNotNull().isEmpty();
         assertThat(me.managedSpaces()).isNotNull().isEmpty();
         assertThat(me.workspaceReady()).isFalse();
+        assertThat(me.timeZone()).isEqualTo("Asia/Ho_Chi_Minh");
+    }
+
+    @Test
+    void answersTheWorkspacesOwnTimeZone_AC_003_8_BUG_575() {
+        allLookupsPresent();
+        when(workingHoursProvider.getIfAvailable()).thenReturn(workingHours);
+        when(workingHours.current())
+                .thenReturn(new WorkingHoursSettings(
+                        LocalTime.of(9, 0), LocalTime.of(18, 0), Set.of(DayOfWeek.MONDAY), ZoneId.of("Europe/London")));
+
+        assertThat(service.getMe().timeZone()).isEqualTo("Europe/London");
     }
 
     @Test

@@ -180,6 +180,41 @@ groups:
           severity: warning
           service: redis
 
+      # AC-016.16: the chatbot, the classification and the search by meaning all stop working when the AI fails.
+      - uid: tsolve-ai-failing
+        title: AI not answering
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: count(tsolve:ai_failing)
+              instant: true
+              intervalMs: 1000
+              maxDataPoints: 43200
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]
+              refId: C
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: More than half of the AI calls of the last 10 minutes failed. Check the GPU server and its tunnel.
+        labels:
+          severity: critical
+          service: ai
+
       # One query per service: the series keeps its `service` label, so the message names what is down.
       - uid: tsolve-service-down
         title: Service down

@@ -13,6 +13,7 @@ import { trimReviewStore } from '../test-utils';
 import { ExpiredTicketsPage } from './ExpiredTicketsPage';
 import { ReviewHistoryPage } from './ReviewHistoryPage';
 import { ReviewQueuePage } from './ReviewQueuePage';
+import { offPageText } from '../lib/offPageText';
 
 const clients = new Set<ReturnType<typeof renderApp>['queryClient']>();
 
@@ -82,7 +83,9 @@ function commentDialog(field: HTMLElement) {
 }
 
 const okButton = async () =>
-  within(await screen.findByRole('dialog')).getByRole('button', { name: /^(?:loading\s+)?OK$/ });
+  within(await screen.findByRole('dialog')).getByRole('button', {
+    name: /^(?:loading\s+)?Approve (?:ticket|\d+ tickets)$/,
+  });
 
 describe('ReviewQueuePage', () => {
   afterEach(async () => {
@@ -98,7 +101,29 @@ describe('ReviewQueuePage', () => {
     await import('./ReviewPage');
   });
 
-  it('AC-001.1 AC-001.3 BUG-004 BUG-017 lists the pending tickets of my Projects, earliest review due date first, 20 per page, ignores a departmentId that is not a UUID and selects, then unselects, every ticket in the queue', async () => {
+  it('AC-001.7 AC-001.8 shows the five columns a decision needs, and the decision buttons only while a ticket is selected', async () => {
+    trimReviewStore();
+    await openQueue();
+    const table = screen.getByRole('table');
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((header) => header.textContent)
+        .filter(Boolean),
+    ).toEqual(['Ticket ID', 'Title', 'Review due', 'Project', 'Author']);
+
+    const names = ['Request Changes', 'Reject', 'Approve'];
+    for (const name of names) expect(screen.queryByRole('button', { name })).toBeNull();
+    const row = screen.getByRole('checkbox', { name: 'Select ITSUP-1031' });
+    fireEvent.click(row);
+    for (const name of names) {
+      await waitFor(() => expect(screen.getByRole('button', { name })).toBeEnabled());
+    }
+    fireEvent.click(row);
+    for (const name of names) expect(screen.queryByRole('button', { name })).toBeNull();
+  });
+
+  it('AC-001.1 AC-001.3 BUG-004 BUG-017 lists the pending tickets of my Projects, earliest review due date first, 20 per page, ignores a departmentId that is not a UUID and selects the page shown, then every ticket of the queue as a separate step, and clears it', async () => {
     const queueUrls: URL[] = [];
     const onRequest = ({ request }: { request: Request }) => {
       const url = new URL(request.url);
@@ -116,12 +141,24 @@ describe('ReviewQueuePage', () => {
       expect(queueUrls.length).toBeGreaterThan(0);
       expect(queueUrls.some((url) => url.searchParams.has('departmentId'))).toBe(false);
 
-      await clickControl(screen.getByRole('checkbox', { name: 'Select all' }));
+      await clickControl(screen.getByRole('checkbox', { name: 'Select this page' }));
+      expect(await screen.findByText('20 selected')).toBeInTheDocument();
+      await clickControl(await screen.findByRole('button', { name: 'Select all 58' }));
       await act(async () => {
         await queryClient.ensureQueryData(getGetReviewQueueTicketIdsQueryOptions());
       });
       expect(await screen.findByText('58 selected')).toBeInTheDocument();
-      await clickControl(screen.getByRole('checkbox', { name: 'Select all' }));
+      expect(screen.queryByRole('button', { name: 'Select all 58' })).toBeNull();
+      await clickControl(screen.getByRole('button', { name: 'Approve' }));
+      expect(await screen.findByText(offPageText(38))).toBeInTheDocument();
+      await clickControl(screen.getByRole('button', { name: 'Cancel' }));
+      await clickControl(screen.getByRole('button', { name: 'Reject' }));
+      expect(await screen.findByRole('button', { name: 'Clear' })).toBeDisabled();
+      await waitFor(() => expect(screen.getAllByText(offPageText(38)).length).toBeGreaterThan(0));
+      const cancels = screen.getAllByRole('button', { name: 'Cancel' });
+      await clickControl(cancels[cancels.length - 1] as HTMLElement);
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Clear' })).toBeEnabled());
+      await clickControl(screen.getByRole('button', { name: 'Clear' }));
       expect(await screen.findByText('0 selected')).toBeInTheDocument();
     } finally {
       server.events.removeListener('request:start', onRequest);
@@ -147,7 +184,7 @@ describe('ReviewQueuePage', () => {
     expect(await screen.findByRole('link', { name: 'ITSUP-1031' })).toBeInTheDocument();
   });
 
-  it('AC-001.4 AC-009.10 AC-009.12 shows MSG13 when no tickets are waiting, the error in place with Try again, and a dash when the API returns no entry time', async () => {
+  it('AC-001.4 AC-009.10 AC-009.12 shows MSG13 when no tickets are waiting, the error in place with Try again, and the ticket after a retry even without an entry time', async () => {
     trimReviewStore();
     const { queryClient } = await openQueue();
     const refresh = () =>
@@ -177,7 +214,7 @@ describe('ReviewQueuePage', () => {
       }),
     );
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(await screen.findByRole('row', { name: /ITSUP-1031/ })).toHaveTextContent('—');
+    expect(await screen.findByRole('row', { name: /ITSUP-1031/ })).toBeInTheDocument();
   });
 
   it('AC-002.1 AC-002.2 AC-002.3 AC-002.5 BUG-100 asks MSG19, cancels without writes, approves one ticket and then two with MSG14', async () => {

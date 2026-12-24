@@ -15,7 +15,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
@@ -26,6 +30,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import vn.tsolve.common.exception.BusinessRuleException;
 import vn.tsolve.common.exception.FieldMessageCodeException;
 import vn.tsolve.common.security.Role;
@@ -70,12 +75,19 @@ class IssueAssistControllerTest {
                 .andExpect(jsonPath("$.page.size").value(20));
     }
 
-    @Test
-    void requiresASessionForTheResultList_AC_009_6() throws Exception {
-        mvc.perform(get(LIST))
+    @ParameterizedTest
+    @MethodSource("unauthenticatedRequests")
+    void requiresASession_AC_009_6(MockHttpServletRequestBuilder request) throws Exception {
+        mvc.perform(request)
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("MSG07"));
-        verifyNoInteractions(issueAssist);
+        verifyNoInteractions(issueAssist, wrongMarks);
+    }
+
+    private static Stream<MockHttpServletRequestBuilder> unauthenticatedRequests() {
+        return Stream.of(
+                get(LIST),
+                post(MARK).with(csrf()).contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"OTHER\"}"));
     }
 
     @Test
@@ -83,6 +95,7 @@ class IssueAssistControllerTest {
     void returnsSummaryFieldsAtTheTopLevelOfDetail_AC_009_4() throws Exception {
         var summary = new IssueAssistSummary(
                 "ITSUP-1",
+                "VPN drops",
                 null,
                 new SuggestionProject(ACCOUNT_ID, "ITSUP"),
                 Instant.EPOCH,
@@ -148,55 +161,33 @@ class IssueAssistControllerTest {
         verify(wrongMarks).mark(ACCOUNT_ID, "ITSUP-1", new WrongMarkRequest("OTHER", "Already tried."));
     }
 
-    @Test
-    void refusesACallerWithoutASession() throws Exception {
-        mvc.perform(post(MARK)
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"reason\":\"OTHER\"}"))
-                .andExpect(status().isUnauthorized());
-        verifyNoInteractions(wrongMarks);
-    }
-
-    @Test
+    @ParameterizedTest
+    @MethodSource("wrongMarkErrors")
     @WithTSolveUser(id = ACCOUNT_ID, roles = Role.PROJECT_MANAGER)
-    void answersANonResolverWith403Msg08_AC_008_6_E13() throws Exception {
-        doThrow(new FieldMessageCodeException(HttpStatus.FORBIDDEN, "MSG08", Map.of(), null))
-                .when(wrongMarks)
-                .mark(eq(ACCOUNT_ID), eq("ITSUP-1"), any());
+    void mapsWrongMarkErrorsToStatusAndCode_AC_008_4_AC_008_5_AC_008_6_E13(
+            String body, RuntimeException error, int expectedStatus, String expectedCode) throws Exception {
+        doThrow(error).when(wrongMarks).mark(eq(ACCOUNT_ID), eq("ITSUP-1"), any());
+
         mvc.perform(post(MARK)
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"reason\":\"INCORRECT\"}"))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("MSG08"));
+                        .content(body))
+                .andExpect(status().is(expectedStatus))
+                .andExpect(jsonPath("$.code").value(expectedCode));
     }
 
-    @Test
-    @WithTSolveUser(id = ACCOUNT_ID, roles = Role.TICKET_RESOLVER)
-    void answersASecondMarkWith409Msg06_AC_008_4() throws Exception {
-        doThrow(new BusinessRuleException("MSG06", Map.of()))
-                .when(wrongMarks)
-                .mark(eq(ACCOUNT_ID), eq("ITSUP-1"), any());
-        mvc.perform(post(MARK)
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"reason\":\"INCORRECT\"}"))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("MSG06"));
-    }
-
-    @Test
-    @WithTSolveUser(id = ACCOUNT_ID, roles = Role.TICKET_RESOLVER)
-    void answersABadReasonWith400Msg01_AC_008_5() throws Exception {
-        doThrow(new FieldMessageCodeException(HttpStatus.BAD_REQUEST, "MSG01", Map.of(), "reason"))
-                .when(wrongMarks)
-                .mark(eq(ACCOUNT_ID), eq("ITSUP-1"), any());
-        mvc.perform(post(MARK)
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"reason\":\"WRONG\"}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("MSG01"));
+    private static Stream<Arguments> wrongMarkErrors() {
+        return Stream.of(
+                Arguments.of(
+                        "{\"reason\":\"INCORRECT\"}",
+                        new FieldMessageCodeException(HttpStatus.FORBIDDEN, "MSG08", Map.of(), null),
+                        403,
+                        "MSG08"),
+                Arguments.of("{\"reason\":\"INCORRECT\"}", new BusinessRuleException("MSG06", Map.of()), 409, "MSG06"),
+                Arguments.of(
+                        "{\"reason\":\"WRONG\"}",
+                        new FieldMessageCodeException(HttpStatus.BAD_REQUEST, "MSG01", Map.of(), "reason"),
+                        400,
+                        "MSG01"));
     }
 }

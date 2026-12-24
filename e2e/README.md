@@ -1,4 +1,4 @@
-# Local E2E smoke (KAN-186 / AC-015.8–AC-015.12)
+# Local E2E tests (KAN-186 / AC-015.8–AC-015.14)
 
 Use Node 24 LTS, Java 21, Maven 3.9+, and Docker Desktop. Run only against the disposable local dev database.
 The suite checks the stack, inserts missing fixtures, signs in once through real Keycloak and fake Google as
@@ -37,13 +37,10 @@ the owner, `DB_MIGRATION_USER` / `DB_MIGRATION_PASSWORD`, so set them in `.env` 
 development").
 
 `dev` seeds Alice (Admin) and Bob. `SEARCH_DEV_SCOPE=all` is the existing local demo adapter needed for the ticket
-to be visible. `/me` reads company-information readiness from the Workspace module's lookup, and a fresh dev database
-has no company information, so `dev` does not make Alice ready. Once per database, before the first `npm run e2e`,
-sign in as `alice@acme.test` in the browser, open Workspace Setup (`/workspace-setup`), fill the form (company name,
-Jira site address) and click Save; the smoke then passes the setup guard. These settings are for this local smoke only.
+to be visible. The fixture fills in the company information that Workspace Setup asks for, when it is missing.
 The fixture uses the current single `DB_*` dev database; it is not a two-database isolation fixture. It adds missing
-Ticket Resolver / Project Manager roles, the `E2E ACME` Department and `E2EACME` Project, and a Published ticket if
-none exists. It preserves existing accounts, roles and data, and never upgrades an existing draft ticket.
+Ticket Resolver / Project Manager roles, the `E2E ACME` Department and `E2EACME` Project with Alice as its Project
+Manager, a Published ticket if none exists, and for each run one Solution in Needs update for the main flow. It preserves existing accounts, roles and data, and never upgrades an existing draft ticket.
 
 In another terminal, use the frontend commands from the root README:
 
@@ -92,6 +89,17 @@ The BETA test first confirms Alice's ACME session works, then explicitly forward
 which would not test backend session binding. This smoke checks 401 and absence of BETA identity/session data;
 the separate backend isolation IT covers data isolation across two Workspace databases.
 
+## What the tests cover
+
+- `smoke.spec.ts`: the main pages open with real data (AC-015.9).
+- `main-flow.spec.ts`: a reported Solution gets a new version, the Project Manager approves it, a search finds only the
+  new version, and a rating shows on the Solutions screen (AC-015.13).
+- The same file asks the Chatbot about that Solution (AC-015.14). It needs the AI server and is skipped by default: set
+  `E2E_AI=1` when `OLLAMA_BASE_URL` answers and the Solution has been embedded.
+- `site-bound-session.spec.ts`: a session of one company is refused on the site of another (AC-015.10).
+
+Jira is not part of the local stack: comments, answers from the issue and the Jira App are checked on staging.
+
 ## Stack-free checks
 
 From `e2e/`:
@@ -106,9 +114,7 @@ The separate stack-check config runs the decision, real probe-loop/setup-abort, 
 global setup or database. Probe tests use throwaway local servers and empty storage state and need no browser.
 The site-request helper tests use a browser cookie jar: first run `npx playwright install chromium`, or set
 `$env:E2E_BROWSER_CHANNEL='msedge'` in PowerShell to use installed Edge before running the stack-check command.
-The main listing includes these tests plus the six smoke/session tests and does not execute setup.
+The main listing includes these tests plus the smoke, main-flow and session tests and does not execute setup.
 From the repo root, the equivalent typecheck is `e2e/node_modules/.bin/tsc --noEmit -p e2e`.
 
-No Docker/browser smoke run was performed in the authoring sandbox. The live result/report and the dated harness
-evaluation record must be produced on a machine running the stack; listing and typechecking do not establish an
-AC-015.9/AC-015.10 pass.
+Last full run: 24/12/2026, on a fresh database with Edge: 7 passed, the Chatbot answer skipped.

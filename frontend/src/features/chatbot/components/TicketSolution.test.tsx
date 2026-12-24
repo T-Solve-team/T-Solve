@@ -17,7 +17,7 @@ describe('TicketSolution', () => {
     expect(screen.getByText('Root cause')).toBeInTheDocument();
     expect(screen.getByText('Resolution steps')).toBeInTheDocument();
     expect(screen.queryByText('Symptoms')).not.toBeInTheDocument();
-    expect(screen.queryByText('Scope of applicability')).not.toBeInTheDocument();
+    expect(screen.queryByText('Scope')).not.toBeInTheDocument();
     expect(screen.queryByText('Needs update')).not.toBeInTheDocument();
     expect(screen.queryByText('This Solution may be outdated or wrong')).not.toBeInTheDocument();
 

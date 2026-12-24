@@ -101,7 +101,8 @@ class TicketIdTakenIT {
                         null,
                         null,
                         "DEPARTMENT",
-                        LocalDate.of(2026, 12, 7)));
+                        LocalDate.of(2026, 12, 7),
+                        "1,2,3,4,5"));
         assertThat(rejected).isEmpty();
 
         var inserted = scope.runIn(
@@ -118,7 +119,8 @@ class TicketIdTakenIT {
                         null,
                         null,
                         "DEPARTMENT",
-                        LocalDate.of(2026, 12, 7)));
+                        LocalDate.of(2026, 12, 7),
+                        "1,2,3,4,5"));
         assertThat(inserted).isPresent();
     }
 

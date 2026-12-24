@@ -30,12 +30,16 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -170,31 +174,34 @@ class ProjectSyncListenerTest {
                 .contains(WORKSPACE.toString()));
     }
 
-    @Test
-    void keepsStoredDepartmentWhileCategoriesUnavailable_AC_015_2() {
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("noDepartmentChangeCases")
+    void skipsWriteAndAuditWhenNoDepartmentChanges_AC_015_2_AC_015_3(
+            String scenario, Consumer<ProjectSyncListenerTest> setup) {
         given(trackerProjects.listProjects()).willReturn(FOUND_PROJECTS);
-        given(settings.findActive()).willReturn(List.of(activeRow(PROJECT_A, DEPT_A, null)));
-        given(departmentDecider.decide(PROJECT_A, null)).willReturn(Optional.empty());
-
-        listener.onJiraSyncFinished(new JiraSyncFinished(WORKSPACE, RUN_ID));
-
-        verify(settings, never()).updateDepartment(any(), any(), any());
-        verifyNoInteractions(auditLog, notificationService, transactionManager);
-    }
-
-    @Test
-    void skipsWriteAndAuditWhenDecidedDepartmentMatchesStored_AC_015_3() {
-        given(trackerProjects.listProjects()).willReturn(FOUND_PROJECTS);
-        given(settings.findActive())
-                .willReturn(List.of(activeRow(PROJECT_A, DEPT_A, null), activeRow(PROJECT_B, null, null)));
-        given(departmentDecider.decide(PROJECT_A, null)).willReturn(Optional.of(DEPT_A));
-        given(departmentDecider.decide(PROJECT_B, null)).willReturn(Optional.empty());
+        setup.accept(this);
 
         listener.onJiraSyncFinished(new JiraSyncFinished(WORKSPACE, RUN_ID));
 
         verify(settings, never()).updateDepartment(any(), any(), any());
         verify(settings, never()).clearDefaultResolver(any(), any());
         verifyNoInteractions(auditLog, notificationService, transactionManager);
+    }
+
+    private static Stream<Arguments> noDepartmentChangeCases() {
+        return Stream.of(
+                Arguments.of("keeps stored department while categories unavailable", (Consumer<ProjectSyncListenerTest>)
+                        test -> {
+                            given(test.settings.findActive()).willReturn(List.of(activeRow(PROJECT_A, DEPT_A, null)));
+                            given(test.departmentDecider.decide(PROJECT_A, null))
+                                    .willReturn(Optional.empty());
+                        }),
+                Arguments.of("decided department matches stored", (Consumer<ProjectSyncListenerTest>) test -> {
+                    given(test.settings.findActive())
+                            .willReturn(List.of(activeRow(PROJECT_A, DEPT_A, null), activeRow(PROJECT_B, null, null)));
+                    given(test.departmentDecider.decide(PROJECT_A, null)).willReturn(Optional.of(DEPT_A));
+                    given(test.departmentDecider.decide(PROJECT_B, null)).willReturn(Optional.empty());
+                }));
     }
 
     @ParameterizedTest
@@ -235,8 +242,10 @@ class ProjectSyncListenerTest {
         });
     }
 
-    @Test
-    void clearsStaleDefaultResolverAuditsAndNotifiesProjectManagersAfterCommit_AC_020_3() {
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("clearedResolverTitleCases")
+    void clearsStaleDefaultResolverAuditsAndNotifiesProjectManagersAfterCommit_AC_020_3(
+            String scenario, Optional<String> jiraKey, String expectedTitle) {
         given(trackerProjects.listProjects()).willReturn(FOUND_PROJECTS);
         given(settings.findActive())
                 .willReturn(List.of(
@@ -246,13 +255,13 @@ class ProjectSyncListenerTest {
         given(people.resolvers(PROJECT_A)).willReturn(Set.of(ACTIVE_RESOLVER));
         given(people.resolvers(PROJECT_B)).willReturn(Set.of(ACTIVE_RESOLVER));
         given(settings.clearDefaultResolver(PROJECT_A, STALE_RESOLVER)).willReturn(1);
-        given(settings.findJiraProjectKey(PROJECT_A)).willReturn(Optional.of("OPS"));
+        given(settings.findJiraProjectKey(PROJECT_A)).willReturn(jiraKey);
         given(people.projectManagers(PROJECT_A)).willReturn(Set.of(PM_A, PM_B));
 
         listener.onJiraSyncFinished(new JiraSyncFinished(WORKSPACE, RUN_ID));
 
-        NotificationTarget expectedTarget =
-                new NotificationTarget(NotificationTargetType.PROJECT, PROJECT_A.toString(), "OPS", null, null, null);
+        NotificationTarget expectedTarget = new NotificationTarget(
+                NotificationTargetType.PROJECT, PROJECT_A.toString(), expectedTitle, null, null, null);
         InOrder order = inOrder(trackerProjects, transactionManager, settings, auditLog, notificationService);
         order.verify(trackerProjects).listProjects();
         order.verify(transactionManager).getTransaction(any());
@@ -268,6 +277,38 @@ class ProjectSyncListenerTest {
                         ProjectSyncListener.DEFAULT_RESOLVER_CLEARED_TEXT,
                         RUN_ID + ":" + PROJECT_A);
         verify(settings, never()).clearDefaultResolver(eq(PROJECT_B), any());
+    }
+
+    private static Stream<Arguments> clearedResolverTitleCases() {
+        return Stream.of(
+                Arguments.of("uses Jira key when non-blank", Optional.of("OPS"), "OPS"),
+                Arguments.of(
+                        "falls back to project id when Jira key is blank", Optional.of("   "), PROJECT_A.toString()));
+    }
+
+    @Test
+    void skipsNotificationWhenClearRaceLostOrNoProjectManagersExist_AC_020_3() {
+        given(trackerProjects.listProjects()).willReturn(FOUND_PROJECTS);
+        given(settings.findActive())
+                .willReturn(List.of(
+                        activeRow(PROJECT_A, DEPT_A, STALE_RESOLVER), activeRow(PROJECT_B, DEPT_B, STALE_RESOLVER)));
+        given(departmentDecider.decide(PROJECT_A, null)).willReturn(Optional.of(DEPT_A));
+        given(departmentDecider.decide(PROJECT_B, null)).willReturn(Optional.of(DEPT_B));
+        given(people.resolvers(PROJECT_A)).willReturn(Set.of());
+        given(people.resolvers(PROJECT_B)).willReturn(Set.of());
+        given(settings.clearDefaultResolver(PROJECT_A, STALE_RESOLVER)).willReturn(0);
+        given(settings.clearDefaultResolver(PROJECT_B, STALE_RESOLVER)).willReturn(1);
+        given(settings.findJiraProjectKey(PROJECT_B)).willReturn(Optional.of("SUP"));
+        given(people.projectManagers(PROJECT_B)).willReturn(Set.of());
+
+        listener.onJiraSyncFinished(new JiraSyncFinished(WORKSPACE, RUN_ID));
+
+        verify(settings, never()).findJiraProjectKey(PROJECT_A);
+        verify(auditLog, never())
+                .record(anyString(), anyString(), eq(clearedResolverDetail(PROJECT_A, STALE_RESOLVER)));
+        verify(auditLog)
+                .record("TRACKER_CONFIGURATION_CHANGE", "Jira sync", clearedResolverDetail(PROJECT_B, STALE_RESOLVER));
+        verifyNoInteractions(notificationService);
     }
 
     @Test

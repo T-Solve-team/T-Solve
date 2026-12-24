@@ -22,6 +22,7 @@ import type {
   AskLogEntry,
   ChatbotRating,
   ConversationIssues,
+  DuplicateDecisionRequest,
   IssueCreatedPayload,
   IssuePanel,
   IssueUpdatedPayload,
@@ -334,6 +335,13 @@ export const getGetIssuePanelResponseMock = (
       ]),
       askedFirst: faker.datatype.boolean(),
       hasAskLog: faker.datatype.boolean(),
+      duplicate: faker.helpers.arrayElement([
+        {
+          issueKey: faker.string.alpha({ length: { min: 10, max: 20 } }),
+          mayDecide: faker.datatype.boolean(),
+        },
+        null,
+      ]),
     },
     null,
   ]),
@@ -747,6 +755,29 @@ export const getAnswerSuggestionMockHandler = (
     options,
   );
 };
+
+export const getDecideIssueDuplicateMockHandler = (
+  overrideResponse?:
+    | void
+    | ((
+        info: Parameters<HttpResponseResolver<{ issueKey: string }, DuplicateDecisionRequest>>[0],
+      ) => Promise<void> | void),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post<{ issueKey: string }, DuplicateDecisionRequest>(
+    '*/api/v1/jira-app/issues/:issueKey/duplicate',
+    async (
+      info: Parameters<HttpResponseResolver<{ issueKey: string }, DuplicateDecisionRequest>>[0],
+    ) => {
+      if (typeof overrideResponse === 'function') {
+        await overrideResponse(info);
+      }
+
+      return new HttpResponse(null, { status: 204 });
+    },
+    options,
+  );
+};
 export const getJiraAppMock = () => [
   getGetJiraReviewFeedbackMockHandler(),
   getReceiveIssueCreatedMockHandler(),
@@ -765,4 +796,5 @@ export const getJiraAppMock = () => [
   getGetIssueAskLogMockHandler(),
   getGetIssuePanelMockHandler(),
   getAnswerSuggestionMockHandler(),
+  getDecideIssueDuplicateMockHandler(),
 ];

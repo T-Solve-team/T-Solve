@@ -1,5 +1,6 @@
 package vn.tsolve.identity.account;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -25,6 +26,16 @@ public interface AccountRepository extends JpaRepository<Account, UUID> {
     int bindKeycloakSub(@Param("id") UUID id, @Param("sub") String sub);
 
     long countByStatus(AccountStatus status);
+
+    interface AccountEmail {
+        UUID getId();
+
+        String getEmail();
+    }
+
+    /** Every Account, Deactivated included (AC-005.18). */
+    @Query("select a.id as id, a.email as email from Account a order by a.id")
+    List<AccountEmail> findAllEmails();
 
     /** Accounts of any status whose last sign-in is at or after the cutoff (AC-001.81). */
     @Query("select count(a) from Account a where a.lastSignInAt >= :since")

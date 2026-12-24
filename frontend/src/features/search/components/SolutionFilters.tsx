@@ -1,4 +1,5 @@
-import { Flex, Input, Select, Switch } from 'antd';
+import { DownOutlined, UpOutlined } from '@ant-design/icons';
+import { Button, Flex, Input, Select, Switch } from 'antd';
 import { useState } from 'react';
 import {
   SolutionScope,
@@ -76,6 +77,10 @@ export function SolutionFilters({
     setText(q);
   }
 
+  // The filters used less often stay behind "More filters", open at once when the link already sets one (AC-001.21).
+  const moreCount = [departmentId, scope, source].filter((value) => value !== undefined).length;
+  const [showMore, setShowMore] = useState(moreCount > 0);
+
   return (
     <Flex vertical gap="middle">
       <Input.Search
@@ -110,21 +115,6 @@ export function SolutionFilters({
           />
         </div>
         <div className={styles.filter}>
-          <label htmlFor="solutions-department">Department</label>
-          <Select<string>
-            id="solutions-department"
-            className={styles.department}
-            size="small"
-            variant="borderless"
-            value={departmentId ?? ALL}
-            onChange={(value) => onChange('departmentId', fromOption(value))}
-            options={[
-              { value: ALL, label: 'All Departments' },
-              ...departments.map((d) => ({ value: d.departmentId, label: d.name })),
-            ]}
-          />
-        </div>
-        <div className={styles.filter}>
           <label htmlFor="solutions-status">Status</label>
           <Select<string>
             id="solutions-status"
@@ -136,30 +126,6 @@ export function SolutionFilters({
             options={hasQuery ? SEARCH_STATUS_OPTIONS : STATUS_OPTIONS}
           />
         </div>
-        <div className={styles.filter}>
-          <label htmlFor="solutions-scope">Solution scope</label>
-          <Select<string>
-            id="solutions-scope"
-            className={styles.scope}
-            size="small"
-            variant="borderless"
-            value={scope ?? ALL}
-            onChange={(value) => onChange('scope', fromOption(value))}
-            options={SCOPE_OPTIONS}
-          />
-        </div>
-        <div className={styles.filter}>
-          <label htmlFor="solutions-source">Source</label>
-          <Select<string>
-            id="solutions-source"
-            className={styles.source}
-            size="small"
-            variant="borderless"
-            value={source ?? ALL}
-            onChange={(value) => onChange('source', fromOption(value))}
-            options={SOURCE_OPTIONS}
-          />
-        </div>
         <div className={`${styles.filter} ${styles.mine}`}>
           <label htmlFor="solutions-mine">Mine</label>
           <Switch
@@ -169,6 +135,59 @@ export function SolutionFilters({
             onChange={(checked) => onChange('mine', checked ? 'true' : null)}
           />
         </div>
+        <Button
+          type="text"
+          className={styles.more}
+          aria-expanded={showMore}
+          icon={showMore ? <UpOutlined aria-hidden /> : <DownOutlined aria-hidden />}
+          iconPlacement="end"
+          onClick={() => setShowMore((shown) => !shown)}
+        >
+          {moreCount > 0 ? `More filters (${moreCount})` : 'More filters'}
+        </Button>
+        {showMore && (
+          <>
+            <div className={styles.filter}>
+              <label htmlFor="solutions-department">Department</label>
+              <Select<string>
+                id="solutions-department"
+                className={styles.department}
+                size="small"
+                variant="borderless"
+                value={departmentId ?? ALL}
+                onChange={(value) => onChange('departmentId', fromOption(value))}
+                options={[
+                  { value: ALL, label: 'All Departments' },
+                  ...departments.map((d) => ({ value: d.departmentId, label: d.name })),
+                ]}
+              />
+            </div>
+            <div className={styles.filter}>
+              <label htmlFor="solutions-scope">Visible to</label>
+              <Select<string>
+                id="solutions-scope"
+                className={styles.scope}
+                size="small"
+                variant="borderless"
+                value={scope ?? ALL}
+                onChange={(value) => onChange('scope', fromOption(value))}
+                options={SCOPE_OPTIONS}
+              />
+            </div>
+            <div className={styles.filter}>
+              <label htmlFor="solutions-source">Source</label>
+              <Select<string>
+                id="solutions-source"
+                className={styles.source}
+                size="small"
+                variant="borderless"
+                value={source ?? ALL}
+                onChange={(value) => onChange('source', fromOption(value))}
+                options={SOURCE_OPTIONS}
+              />
+            </div>
+          </>
+        )}
       </div>
     </Flex>
   );

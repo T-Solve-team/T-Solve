@@ -194,6 +194,25 @@ _Was Task 42 on the branch; renumbered when `main` took that number._
 
 ---
 
+## Task 44: No Draft when T-Solve closed the issue itself (AC-005.13, KAN-567)
+
+**Story:** STORY-005
+**Feature:** no-draft-when-tsolve-closed
+**Description:** In `IssueUpdatedServiceImpl.receive`, on a move into Done, read tracker `IssueOutcomes` in the
+site's Workspace; outcome SOLVED_AUTOMATICALLY or CLOSED_NO_RESPONSE, or a DUPLICATE_LINKED timeline entry → record
+the Done state with no Draft owner (no Draft, no AI draft). A failed read keeps the Draft and logs a warning (design
+"Change 2026-12-24", E20–E23). Branch `fix/KAN-567-jira-app-no-draft-when-tsolve-closed`.
+**Files:**
+- Modify: `jiraapp/service/impl/IssueUpdatedServiceImpl.java`
+- Test: `test/jiraapp/service/impl/IssueUpdatedServiceImplTest.java` (`_AC_005_13`, the fewest tests with full
+  coverage: Solved automatically, Closed for no response and Duplicate linked → no Draft and no AI draft; a failed
+  read → Draft. No result → Draft stays covered by the AC-005.7 test, a move not into Done by the AC-005.9 tests),
+  `test/jiraapp/service/impl/IssueUpdatedServiceImplEventTest.java` (constructor)
+**Dependencies:** none (tracker `IssueOutcomes` is on `main`)
+**Estimated size:** small
+
+---
+
 ## Later parts of KAN-554 (not in this iteration)
 
 Part 2 (Possible duplicate: "Link as duplicate" / "Not a duplicate") keeps the feature `issue-assist-actions-backend`

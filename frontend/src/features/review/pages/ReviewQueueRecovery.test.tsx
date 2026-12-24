@@ -44,7 +44,7 @@ function deferred() {
 
 const okButton = async () =>
   within(await screen.findByRole('dialog')).getByRole('button', {
-    name: /^(?:loading\s+)?OK$/,
+    name: /^(?:loading\s+)?Approve (?:ticket|\d+ tickets)$/,
   });
 
 describe('Review Queue decision recovery', () => {
@@ -59,10 +59,10 @@ describe('Review Queue decision recovery', () => {
     clients.clear();
   });
 
-  function queueResponse(rows = [first, second]) {
+  function queueResponse(rows = [first, second], total = rows.length) {
     return HttpResponse.json({
       content: rows,
-      page: { size: 20, number: 0, totalElements: rows.length, totalPages: 1 },
+      page: { size: 20, number: 0, totalElements: total, totalPages: Math.ceil(total / 20) },
     });
   }
 
@@ -87,6 +87,7 @@ describe('Review Queue decision recovery', () => {
     const { user } = await openQueue();
     for (const name of ['Select ITSUP-1031', 'Select ITSUP-1102'])
       await user.click(screen.getByRole('checkbox', { name }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Approve' })).toBeEnabled());
     await user.click(screen.getByRole('button', { name: 'Approve' }));
     await user.click(await okButton());
     await waitFor(() =>
@@ -160,7 +161,8 @@ describe('Review Queue decision recovery', () => {
     );
     const { user, router } = await openQueue();
     try {
-      await user.click(screen.getByRole('checkbox', { name: 'Select all' }));
+      await user.click(screen.getByRole('checkbox', { name: 'Select ITSUP-1031' }));
+      await user.click(screen.getByRole('button', { name: 'Select all 2' }));
       await user.click(screen.getByRole('combobox', { name: 'Department' }));
       await user.click(await screen.findByTitle('IT'));
       await waitFor(() => expect(router.state.location.search).toContain(departmentId));
@@ -182,13 +184,14 @@ describe('Review Queue decision recovery', () => {
 
   it('AC-001.3 AC-005.2 shows a failed ticket-id load with Try again, then keeps 501 selected ids and disables every decision with accessible limit guidance', async () => {
     server.use(
-      http.get('*/api/v1/review-queue', () => queueResponse([first])),
+      http.get('*/api/v1/review-queue', () => queueResponse([first], 501)),
       http.get('*/api/v1/review-queue/ticket-ids', () => problem(500)),
     );
     const { user } = await openQueue();
-    await user.click(screen.getByRole('checkbox', { name: 'Select all' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Select this page' }));
+    await user.click(screen.getByRole('button', { name: 'Select all 501' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(msg('MSG06'));
-    expect(screen.getByText('0 selected')).toBeInTheDocument();
+    expect(screen.getByText('1 selected')).toBeInTheDocument();
 
     server.use(
       http.get('*/api/v1/review-queue/ticket-ids', () =>
@@ -197,7 +200,7 @@ describe('Review Queue decision recovery', () => {
     );
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
-    await user.click(screen.getByRole('checkbox', { name: 'Select all' }));
+    await user.click(screen.getByRole('button', { name: 'Select all 501' }));
     expect(await screen.findByRole('status')).toHaveTextContent('501 selected / 500 maximum');
     for (const name of ['Approve', 'Reject', 'Request Changes'])
       expect(screen.getByRole('button', { name })).toBeDisabled();

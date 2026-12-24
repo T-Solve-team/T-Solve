@@ -120,6 +120,10 @@ export const getListIssueAssistResponseMock = (
   content: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
     () => ({
       issueKey: faker.string.alpha({ length: { min: 10, max: 50 } }),
+      issueSummary: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        null,
+      ]),
       jiraIssueUrl: faker.helpers.arrayElement([faker.internet.url(), null]),
       project: {
         projectId: faker.string.uuid(),
@@ -184,6 +188,10 @@ export const getGetIssueAssistResponseIssueAssistDuplicateMock = (
 export const getGetIssueAssistResponseMock = (): IssueAssistDetail => ({
   ...{
     issueKey: faker.string.alpha({ length: { min: 10, max: 50 } }),
+    issueSummary: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      null,
+    ]),
     jiraIssueUrl: faker.helpers.arrayElement([faker.internet.url(), null]),
     project: {
       projectId: faker.string.uuid(),

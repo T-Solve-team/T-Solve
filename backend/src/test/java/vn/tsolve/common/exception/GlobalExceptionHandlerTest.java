@@ -20,6 +20,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.jayway.jsonpath.JsonPath;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Constraint;
 import jakarta.validation.ConstraintValidator;
 import jakarta.validation.ConstraintValidatorContext;
@@ -32,6 +33,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import java.io.IOException;
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
@@ -45,6 +47,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.MessageSourceResolvable;
 import org.springframework.context.support.DefaultMessageSourceResolvable;
@@ -54,6 +57,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
@@ -78,6 +82,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
@@ -270,6 +275,34 @@ class GlobalExceptionHandlerTest {
         ILoggingEvent debug = handlerLog(Level.DEBUG);
         assertThat(debug.getFormattedMessage()).contains(id);
         assertThat(debug.getThrowableProxy().getMessage()).contains(PERSONAL_DATA);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/test/stream-closed", "/test/response-gone"})
+    void answersNothingAndLogsNoErrorWhenTheClientLeft_BUG_583(String path) throws Exception {
+        mvc.perform(get(path)).andExpect(content().string(""));
+
+        assertThat(handlerLog.list).extracting(ILoggingEvent::getLevel).containsOnly(Level.DEBUG);
+    }
+
+    @Test
+    void stillReportsAServersOwnIoFailure_BUG_583() throws Exception {
+        mvc.perform(get("/test/io"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.code").value("MSG06"));
+
+        assertThat(handlerLog(Level.ERROR).getFormattedMessage()).contains(IOException.class.getName());
+    }
+
+    @Test
+    void reportsAnIoFailureBeforeTheStreamStarted_BUG_583() {
+        var response = new MockHttpServletResponse();
+        response.setContentType("text/event-stream");
+
+        var answer = new GlobalExceptionHandler().handleIo(new IOException("Disk failure"), response);
+
+        assertThat(answer.getStatus()).isEqualTo(500);
+        assertThat(handlerLog(Level.ERROR).getFormattedMessage()).contains(IOException.class.getName());
     }
 
     private ILoggingEvent handlerLog(Level level) {
@@ -554,6 +587,23 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/test/boom")
         void boom() {
             throw new IllegalStateException("Lookup failed for " + PERSONAL_DATA);
+        }
+
+        @GetMapping("/test/stream-closed")
+        void streamClosed(HttpServletResponse response) throws IOException {
+            response.setContentType("text/event-stream;charset=UTF-8");
+            response.flushBuffer();
+            throw new IOException("Broken pipe");
+        }
+
+        @GetMapping("/test/response-gone")
+        void responseGone() throws IOException {
+            throw new AsyncRequestNotUsableException("Response not usable after response errors.");
+        }
+
+        @GetMapping("/test/io")
+        void io() throws IOException {
+            throw new IOException("Disk failure");
         }
 
         @GetMapping("/test/param")

@@ -37,6 +37,7 @@ import vn.tsolve.review.dto.ReviewExpiryJobRequest;
 import vn.tsolve.review.service.ReviewDeadlineNotifier;
 import vn.tsolve.review.service.ReviewDeadlineService;
 import vn.tsolve.review.service.ReviewExpiryService;
+import vn.tsolve.support.FixedWorkingHours;
 import vn.tsolve.worker.config.JobRunrRuntime;
 import vn.tsolve.worker.service.impl.TenantExecutionServiceImpl;
 import vn.tsolve.worker.support.FixedWorkerTenantService;
@@ -53,7 +54,14 @@ class ReviewExpiryJobHandlerTest {
     private final ReviewDeadlineService deadlines = mock(ReviewDeadlineService.class);
     private final ReviewDeadlineNotifier notifier = mock(ReviewDeadlineNotifier.class);
     private final ReviewExpiryJobHandler handler = new ReviewExpiryJobHandler(
-            tenants, new TenantExecutionServiceImpl(tenants), expiry, deadlines, notifier, runtime, clock);
+            tenants,
+            new TenantExecutionServiceImpl(tenants),
+            expiry,
+            deadlines,
+            notifier,
+            runtime,
+            clock,
+            FixedWorkingHours.DEFAULT);
 
     private DeadlineNearTicket near(String key) {
         return new DeadlineNearTicket(

@@ -62,6 +62,11 @@ public class WorkspaceCatalogImpl implements WorkspaceCatalog {
     }
 
     @Override
+    public List<UUID> findAllIdsOldestFirst() {
+        return registry.findAllIdsOldestFirst();
+    }
+
+    @Override
     public Map<WorkspaceStatus, Long> countByStatus() {
         return registry.countByStatus();
     }

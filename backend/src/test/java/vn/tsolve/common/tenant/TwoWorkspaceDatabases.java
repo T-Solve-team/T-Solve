@@ -135,6 +135,27 @@ public final class TwoWorkspaceDatabases {
         registryUpdate("DELETE FROM tenant_workspace WHERE workspace_id = ?", id);
     }
 
+    /** Test-only (KAN-247): makes the Registry row of one Workspace this many days old. */
+    public void setAge(UUID id, int days) throws SQLException {
+        registryUpdate(
+                "UPDATE tenant_workspace SET created_at = now() - make_interval(days => ?) WHERE workspace_id = ?",
+                days,
+                id);
+    }
+
+    /** Test-only (KAN-247): the emails the Registry holds, each with its Workspace. */
+    public Map<String, UUID> claimedEmails() throws SQLException {
+        Map<String, UUID> claimed = new HashMap<>();
+        try (Connection registry = registryConnection();
+                Statement statement = registry.createStatement();
+                ResultSet rows = statement.executeQuery("SELECT email, workspace_id FROM workspace_email")) {
+            while (rows.next()) {
+                claimed.put(rows.getString(1), rows.getObject(2, UUID.class));
+            }
+        }
+        return claimed;
+    }
+
     void allowConnections(UUID id, boolean allowed) throws SQLException {
         allow(databases.get(id).database, allowed);
     }

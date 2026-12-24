@@ -70,7 +70,8 @@ class SessionControllerTest {
                         List.of(new ProjectMembership(
                                 PROJECT_ID, "KAN", DEPARTMENT_ID, "Engineering", ProjectRole.PROJECT_MANAGER)),
                         List.of(new SpaceRef(SPACE_ID, "Engineering wiki")),
-                        true));
+                        true,
+                        "Asia/Tokyo"));
 
         mvc.perform(get("/api/v1/me"))
                 .andExpect(status().isOk())
@@ -91,7 +92,8 @@ class SessionControllerTest {
                 .andExpect(jsonPath("$.projects[0].roleInProject").value("PROJECT_MANAGER"))
                 .andExpect(jsonPath("$.managedSpaces[0].spaceId").value(SPACE_ID.toString()))
                 .andExpect(jsonPath("$.managedSpaces[0].name").value("Engineering wiki"))
-                .andExpect(jsonPath("$.workspaceReady").value(true));
+                .andExpect(jsonPath("$.workspaceReady").value(true))
+                .andExpect(jsonPath("$.timeZone").value("Asia/Tokyo"));
     }
 
     @Test
@@ -105,7 +107,8 @@ class SessionControllerTest {
                         List.of(),
                         List.of(),
                         List.of(),
-                        false));
+                        false,
+                        "Asia/Tokyo"));
 
         mvc.perform(get("/api/v1/me"))
                 .andExpect(status().isOk())

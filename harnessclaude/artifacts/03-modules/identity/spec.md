@@ -15,7 +15,11 @@ UC-04…07 (KAN-107…110, owner Phạm Tùng Dương) are the frontend/MSW deli
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-24 | STORY-002, STORY-003 | AC-002.7: Log out is in the user menu only, no longer also on My Profile. AC-003.1: one row for the Departments | UI review of 24/12: two Log out buttons on one screen, and "Department" and "Departments" with the same value. User decision 24/12 |
+| 2026-12-23 | STORY-003 | **My Solutions leaves My Profile.** Retired AC-003.6, .8, .9, .11 to .13 and .17 to .24 with `GET /api/v1/me/solutions`, `GET /api/v1/me/solutions/summary` and the written-ticket lookup; AC-003.7, .10 and .14 name the Spaces only; new AC-003.25: a link "My Solutions" to `/solutions?mine=true` | The Solutions screen with Mine and all eight statuses already answers "what happened to my work" (search Purpose 8 and Out of Scope proposed this change); a second list would leave out Drafts and Needs update. User, 23/12: "build it only if it is needed, where it fits the user"; independent UX review the same night |
+| 2026-12-23 | STORY-001 | New AC-001.83: `JiraAccountLinkLookup.trackerAccountId(UUID accountId)` answers the ticket tracker account an Account is linked to, for the tracker's port `ResolverJiraAccounts`; Interface Contracts follow | tracker iteration-2 OD4, option (a) (user decision 09/12): without it a hand-over never assigned the default or recommended Resolver in Jira. User, 23/12: spec change approved |
 | 2026-12-23 | STORY-005, STORY-013 | **The `workspace_email` adapter and backfill (KAN-247, Task 14b).** AC-005.16: a claim is never released, so a failed save keeps the email reserved for that Workspace; `release` leaves the port; the interim accept-all note is removed. AC-013.5: the same for the Jira sync. New AC-005.18 to AC-005.20: the backfill at every start of the web process | User (Hiếu), 23/12 |
+| 2026-12-22 | STORY-001 | **A refused account no longer sticks (KAN-433, BUG-248).** New AC-001.84: MSG09 goes through the Keycloak end-session URL and comes back as `/login?state=MSG09`. AC-001.12, AC-001.42 and AC-001.56 reworded to match. `/login` is already an allowed logout address, so no Keycloak setting changes | Keycloak kept the refused account signed in, so the next sign-in reused it; Hải Anh, 22/12 |
 | 2026-12-15 | STORY-010 | New AC-010.11: `AccountEmailLookup.emailOf(workspaceId, accountId)` returns an Account's email for platform's invitation job; Interface Contracts follow | KAN-256 Task 8b: the job carries only ids (platform AC-013.17), so the handler needs the email; Hiếu, 15/12 (Q5 = B) |
 | 2026-12-14 | STORY-015 | New AC-015.11: `DepartmentNames.names(Set<UUID>)` answers the names of Departments of any status, Deleted included, for knowledge-gap's `GapDepartmentNames` (OD5-A); Interface Contracts follow | Identity iteration-2 plan (#558) NEEDS CLARIFICATION for Task 64; user decision 14/12 (Phạm Tùng Dương): answer A |
 | 2026-12-08 | STORY-015 | New AC-015.8 (`KnowledgeGapAssignees` for knowledge-gap), AC-015.9 (`JiraSync.requestRun()`, the "Sync now" of AC-013.2 as a Java call) and AC-015.10 (event `JiraSyncFinished` after a succeeded run) for project-integration; Interface Contracts follow. Decision ID1 confirmed: project-integration builds `ProjectResolvers` from `ProjectRoles` | Cross-check of the Issue Assist specs (`02-discovery/issue-assist-spec-conflicts.md` B6, B8; fix F-B): project-integration and knowledge-gap called ports identity did not offer. User, 08/12: fix them all |
@@ -197,7 +201,7 @@ Planning note, 2026-10-29: the user selected waiting for KAN-109 and KAN-110 to 
   - AC-001.9: IF the code exchange with Keycloak fails, or the ID token fails verification (signature, issuer equal to the realm `tsolve`, audience `tsolve-web`, expiry, nonce, or `email_verified` not true), THEN THE backend SHALL redirect to `/login?error=MSG06` on the Workspace site and create no session.
   - AC-001.10: IF the callback's Workspace is not Active, THEN THE backend SHALL redirect to `/login?error=MSG120` on its Workspace site and create no session.
   - AC-001.11: IF the ID token's `organization` claim does not name the Keycloak Organization of the callback's Workspace, or its `hd` claim is missing or differs (ignoring case) from the Workspace's Google domain, THEN THE backend SHALL redirect to `/login?error=MSG122&google_domain=<the Workspace's Google domain>` on its Workspace site and create no session (GBR-03, D22); both claims are required.
-  - AC-001.12: IF the Workspace's database has no Account whose Keycloak `sub` equals the token's `sub` and no Account with no `sub` yet whose email equals the verified email (compared ignoring case), THEN THE backend SHALL redirect to `/login?error=MSG09` on its Workspace site and create no session.
+  - AC-001.12: IF the Workspace's database has no Account whose Keycloak `sub` equals the token's `sub` and no Account with no `sub` yet whose email equals the verified email (compared ignoring case), THEN THE backend SHALL refuse the sign-in with MSG09 through the Keycloak end-session URL (AC-001.84) and create no session.
   - AC-001.13: IF the matched Account is Deactivated, THEN THE backend SHALL redirect to `/login?error=MSG10` on its Workspace site and create no session.
   - AC-001.14: THE callback SHALL check a Workspace sign-in in this order and report only the first failure: the saved authorization request (MSG141; AC-001.6), the Keycloak result and ID token (MSG06; AC-001.8, AC-001.9), the Organization and `hd` (MSG122), Workspace Active (MSG120), the Account match (MSG09; AC-001.12, AC-001.56), Account Active (MSG10).
   - AC-001.15: THE callback SHALL look up the Account only in the database of the callback's Workspace, reached through that Workspace's tenant context bound before the transaction, so an Account of another Workspace is never found or changed (GBR-37).
@@ -227,14 +231,15 @@ Planning note, 2026-10-29: the user selected waiting for KAN-109 and KAN-110 to 
   - AC-001.34: THE backend SHALL apply the limits of AC-001.23 to AC-001.25 to Operator sessions as well.
   - AC-001.40: THE Login screen (1.1.1) SHALL show one button "Sign in with Google" and a message area, and no email, password or sign-up field.
   - AC-001.41: WHEN the user clicks "Sign in with Google", THE Login screen SHALL start the sign-in through fe-foundation's `startSignIn` with the `returnTo` of the Login URL.
-  - AC-001.42: WHEN the Login URL has `error` set to MSG06, MSG09, MSG10, MSG122, MSG123 or MSG141, THE Login screen SHALL show that message's catalog text in its message area, as given by fe-foundation's `useSignInMessage` (AC-012.3), with `{google_domain}` filled in from `google_domain` for MSG122. MSG122 SHALL be shown only with a valid `google_domain` (fe-foundation AC-012.4). `error=MSG120` SHALL leave the message area empty; on a suspended Workspace the web app shows the MSG120 full page instead (fe-foundation AC-011.4).
+  - AC-001.42: WHEN the Login URL has `error` set to MSG06, MSG09, MSG10, MSG122, MSG123 or MSG141, THE Login screen SHALL show that message's catalog text in its message area, as given by fe-foundation's `useSignInMessage` (AC-012.3), with `{google_domain}` filled in from `google_domain` for MSG122. MSG122 SHALL be shown only with a valid `google_domain` (fe-foundation AC-012.4). `error=MSG120` SHALL leave the message area empty; on a suspended Workspace the web app shows the MSG120 full page instead (fe-foundation AC-011.4). `state=MSG09` without `error` SHALL show MSG09 (AC-001.84, fe-foundation AC-012.3).
+  - AC-001.84: WHEN the callback refuses a Workspace sign-in with MSG09, THE backend SHALL redirect to the end-session URL of the realm `tsolve` built as in AC-002.8 from the verified ID token of that callback, with `post_logout_redirect_uri` set to `/login` on the same Workspace site and `state` set to `MSG09`, so that Keycloak ends its SSO session, returns the browser to `/login?state=MSG09`, and the next sign-in does not reuse the refused account. The redirect SHALL carry `Cache-Control: no-store`, and THE backend SHALL never log the URL.
   - AC-001.43: IF the Login URL has an `error` value that is not one of the codes of AC-001.42, THEN THE Login screen SHALL show an empty message area.
   - AC-001.48: IF `GET /api/v1/auth/sign-in` on a Workspace site resolves a Workspace that has no Google domain or has no Keycloak Organization id, THEN THE backend SHALL answer 302 to `/login?error=MSG141` on that Workspace site, create no authorization request, and log a `WARN` entry that names only the Workspace id.
   - AC-001.52: THE authorization request that sign-in start sends to Keycloak SHALL carry `client_id` `tsolve-web`, `response_type` `code`, `scope` `openid email profile`, a random `state` value, a random nonce, a PKCE `S256` code challenge, the redirect URI of AC-001.54 and `kc_idp_hint` set to `google-<slug>` (the alias of AC-001.58), and the PKCE verifier and the nonce SHALL stay on the server (K5, K7, D9).
   - AC-001.53: THE backend SHALL keep each authorization request only on the server, in Redis, under a key that is the SHA-256 of a random 32-byte value (base64url) that sign-in start sets in the cookie `__Host-TSOLVE_AUTHREQ` (HttpOnly, Secure, SameSite=Lax, Path `/`, no Domain attribute, Max-Age 600 seconds) in the same 302, sent with `Cache-Control: no-store`; the request SHALL hold the target, the Workspace id, the state, the nonce, the PKCE verifier and the kept `returnTo`, SHALL be read and deleted in one step so that it is usable once, and the callback SHALL expire the cookie (`Max-Age=0`) in every answer it gives.
   - AC-001.54: THE backend SHALL send and accept, as the redirect URI of a Workspace sign-in, only `https://<slug>.tsolve.io.vn/api/v1/auth/callback` of the Workspace site that started it (the site's own origin, exact match, no wildcard), and SHALL answer 404 to the callback path on any host that is neither a Workspace site nor the Platform Console origin (K5).
   - AC-001.55: THE sign-in start and the callback SHALL create no replica-local HTTP session and keep no `SecurityContext` outside Redis, so that any API replica can answer the callback (K7).
-  - AC-001.56: IF binding the token's `sub` to the Account matched by email fails, because that Account already holds a different `sub` or the `sub` is already held by another row (the unique index), THEN THE backend SHALL redirect to `/login?error=MSG09` on its Workspace site, create no session, change no Account, and log one `WARN` entry that names only the Account id the bind was tried on; the bind is a conditional update (`WHERE id = :id AND keycloak_sub IS NULL`), so of two racing first sign-ins the later loses; when the token's `sub` is already bound to an Account, the user signs in as that Account and an Account with the same email and no `sub` is not modified (K8, Q11).
+  - AC-001.56: IF binding the token's `sub` to the Account matched by email fails, because that Account already holds a different `sub` or the `sub` is already held by another row (the unique index), THEN THE backend SHALL refuse the sign-in with MSG09 through the Keycloak end-session URL (AC-001.84), create no session, change no Account, and log one `WARN` entry that names only the Account id the bind was tried on; the bind is a conditional update (`WHERE id = :id AND keycloak_sub IS NULL`), so of two racing first sign-ins the later loses; when the token's `sub` is already bound to an Account, the user signs in as that Account and an Account with the same email and no `sub` is not modified (K8, Q11).
   - AC-001.74: IF the Account step of the callback fails itself (the database is unavailable, `AccountSignInService.signIn` throws, or the verified ID token has `email_verified` true but no `email`), THEN THE callback SHALL redirect to `/login?error=MSG06` on its Workspace site, expire the sign-in cookie (AC-001.53), create no session, log one `ERROR` entry that names only the Workspace id (no email, no `sub`, no name) and never answer with a 500; the order and the first-failure rule of AC-001.14 are unchanged.
   - AC-001.57: THE identity module SHALL declare the port `WorkspaceSignInProvisioner` with `provision(workspaceId, siteName, googleDomain)`, which returns the Keycloak Organization id, `check(workspaceId)`, which reports which of the four Keycloak objects of AC-001.58 exist, and `remove(workspaceId)`, which the platform's `WorkspaceProvisioning` calls when it creates, checks, undoes or removes a Workspace (K6); `siteName` is the `<slug>` of AC-001.58, and `check` and `remove` take only the Workspace id and find the Organization and the identity provider by the tag that `provision` put on them (AC-001.58).
   - AC-001.58: WHEN `provision` runs, THE Keycloak adapter SHALL create through the Keycloak Admin REST API, in the realm `tsolve`: one Organization whose domain is the Workspace's Google domain; one Google identity provider with the alias `google-<slug>`, the Google client id and secret of the provisioning profile, `hostedDomain` set to the Workspace's Google domain and the link to that Organization, hidden on the login page; and, in the client `tsolve-web`, the exact redirect URI of AC-001.54 and the post-logout redirect URI `https://<slug>.tsolve.io.vn/login` (K2, K3, K5). The Organization alias SHALL be the `<slug>`; the Organization SHALL carry the attribute `tsolve.workspace-id` and the identity provider SHALL carry the config key `tsolve.workspace-id`, both set to the Workspace id. The identity provider SHALL copy the broker settings of `google-acme`: type `google`, first-broker-login flow `tsolve first broker login`, the `hd` identity provider mapper, `trustEmail` true and `syncMode` IMPORT (AC-001.64, AC-001.65). The origin `https://<slug>.tsolve.io.vn` of the two URIs SHALL come from the configured template `TSOLVE_SITE_ORIGIN_TEMPLATE` (production `https://{slug}.tsolve.io.vn`; dev and tests `http://{slug}.localhost:8080`). WHEN `provision` runs for a Workspace that is already provisioned with a different Google domain or slug, THE adapter SHALL throw and change nothing (no update path).
@@ -255,6 +260,7 @@ Planning note, 2026-10-29: the user selected waiting for KAN-109 and KAN-110 to 
   - AC-001.80: THE Keycloak realm `tsolve-ops` SHALL also have the confidential client `grafana`, with the standard flow only, PKCE `S256`, the exact redirect URI `https://grafana.<base>/login/generic_oauth`, the `email` claim and `email_verified` in the token, and the second factor of AC-001.66 for every user (platform WP-11; platform Task 33; AC-001.66 is unchanged).
   - AC-001.81: THE backend SHALL publish the gauge `tsolve_active_users_24h` with the label `workspace` (the site name) for every Workspace of the catalog, equal to the number of that Workspace's Accounts whose last sign-in time is within the last 24 hours, refreshed once at start-up and then every `TENANT_METRICS_INTERVAL_MINUTES` minutes (default 15), and SHALL put no email, Account id or other UUID in any label (platform WP-11; platform AC-016.7).
   - AC-001.82: IF reading one Workspace's count for AC-001.81 fails, THEN THE backend SHALL leave out only that Workspace's gauge and log the site name and the gauge name, with no email or Account id (platform WP-11).
+  - AC-001.83: WHEN another module asks `JiraAccountLinkLookup.trackerAccountId` for an Account, THE backend SHALL answer, in the Workspace bound by `TenantScope`, the ticket tracker account id that Account is linked to, whatever the Account's status, and nothing when the Account id is null, unknown or not linked.
 
 ### STORY-002: Log out
 - As an Employee, I want to log out so that my session ends and the next person at this computer sees nothing of
@@ -266,46 +272,31 @@ Planning note, 2026-10-29: the user selected waiting for KAN-109 and KAN-110 to 
   - AC-002.4: WHILE a Workspace session is past a limit of AC-001.23 and no request uses it, THE backend SHALL still remove it from the shared session store and publish `SessionEnded` with `EXPIRED` at most 15 minutes after the limit passed.
   - AC-002.5: WHEN a user logs out, THE backend SHALL keep every Jira account link of the Account unchanged.
   - AC-002.6: IF `POST /api/v1/auth/logout` comes with no valid session, THEN THE backend SHALL answer 401 with `code` `MSG07` (be-foundation AC-002.4) and publish no event. The web app still clears its data and opens Login (fe-foundation AC-008.3).
-  - AC-002.7: THE My Profile screen SHALL have a "Log out" button that signs out through fe-foundation's `useSignOut()`, exactly like the user menu (fe-foundation AC-008.1 to AC-008.3).
+  - AC-002.7: THE user menu SHALL be the one place to log out (fe-foundation AC-008.1 to AC-008.3); THE My Profile screen SHALL have no "Log out" button of its own.
   - AC-002.8: THE `logoutUrl` SHALL be built only from the session's own `id_token_hint` and the site of the request, never from a request parameter, and the web app SHALL navigate the browser to it so that Keycloak ends its own SSO session (K10, fe-foundation `useSignOut`, change request KAN-198).
 
 ### STORY-003: My profile with solution history
-- As an Employee, I want to see my account, what I can reach and the Solutions I wrote with their status, so that I
+- As an Employee, I want to see my account and what I can reach, with a way to the Solutions I wrote, so that I
   know my Roles, Departments, Projects and Spaces and can follow what happened to my work. (KAN-160)
 - Acceptance:
   - AC-003.1: WHEN a signed-in user opens My Profile (`/profile`), THE web app SHALL show, read-only and from the session (fe-foundation AC-001.2):
     - full name and email;
     - the Roles with the labels of fe-foundation AC-001.1 (Employee always);
-    - the Department (only for a Project Manager) and the Departments;
+    - the Departments in one row, a Project Manager's own Department first, each name once; the row is labelled "Department" when there is one;
     - the Projects, each with its Department and the user's role in it (the empty case is AC-003.16).
   - AC-003.2: WHERE the user is a Knowledge Manager, THE My Profile screen SHALL list "Spaces I manage" from the session's managed Spaces.
   - AC-003.3: WHEN My Profile opens, THE web app SHALL load `GET /api/v1/me/spaces` and list "Spaces I can view" by name (the loading and empty states are AC-003.15).
   - AC-003.4: WHEN a signed-in user calls `GET /api/v1/me/spaces`, THE backend SHALL answer 200 with a list of `SpaceRef` (`spaceId`, `name`), sorted by name, exactly as the viewable Space lookup returns them for the signed-in Account.
   - AC-003.5: WHILE the viewable Space lookup has no implementation (`wiki` not built), THE backend SHALL answer `GET /api/v1/me/spaces` with 200 and an empty list.
-  - AC-003.6: WHEN a signed-in Ticket Resolver or Project Manager calls `GET /api/v1/me/solutions` with `page` (from 0, default 0), `size` (1 to 100, default 20) and the optional filters of AC-003.19, THE backend SHALL answer 200 with a `MySolutionPage`: that page of the written-ticket lookup for the signed-in Account, newest `updatedAt` first.
-  - AC-003.7: THE backend SHALL call the written-ticket lookup (list and summary) and the viewable Space lookup only with the signed-in Account's id, in its own Workspace, and SHALL take no user id or Workspace from the request (GBR-37).
-  - AC-003.8: WHILE the written-ticket lookup has no implementation (`ticket-repository` not built), THE backend SHALL answer `GET /api/v1/me/solutions` with 200 and an empty page, and `GET /api/v1/me/solutions/summary` with 200, all six counts 0 and no Projects.
-  - AC-003.9: IF `page` is negative, `size` is below 1 or above 100, `status` is not a `TicketStatus`, `projectId` is not a UUID, `from` or `to` is not a date (YYYY-MM-DD), or `to` is before `from`, THEN THE backend SHALL answer 400 with a `fieldErrors` entry for that parameter (`to` when it is before `from`) with `code` `MSG06` (be-foundation AC-001.5).
-  - AC-003.10: IF nobody is signed in, THEN THE backend SHALL answer `GET /api/v1/me/solutions`, `GET /api/v1/me/solutions/summary` and `GET /api/v1/me/spaces` with 401 and `code` `MSG07`; this check comes before AC-003.17. Every signed-in user (Employee) SHALL be allowed to call `GET /api/v1/me/spaces`.
-  - AC-003.11: WHEN My Solutions has rows, THE My Profile screen SHALL list them with the columns Ticket ID, Title, Project, Status (a Status Tag, fe-foundation STORY-007), Latest decision (AC-003.23) and Date (`updatedAt`, dd/MM/yyyy), with paging of 20 rows.
-  - AC-003.12: WHEN the user clicks the Ticket ID of a row whose `canOpen` is true, THE web app SHALL open Ticket Detail at `/tickets/:ticketId`. The Ticket ID of a row whose `canOpen` is false SHALL not be a link.
-  - AC-003.13: WHILE My Solutions has no rows, whether the user has no Solutions or the filters match none, THE My Profile screen SHALL show MSG04 in the table area and still show the counters and the filters.
-  - AC-003.14: IF loading the My Solutions table, the My Solutions counters or "Spaces I can view" fails, THEN THE My Profile screen SHALL show MSG06 in the failing part only (the counters, the table or the Spaces card) and still show the account information of AC-003.1 and the other parts.
-    - A 403 on `GET /api/v1/me/solutions` or `GET /api/v1/me/solutions/summary` while the page is open (for example the Role was removed) is the exception: the My Solutions section SHALL show MSG08 in an `ErrorState` in that section only, and the other cards stay; any other failure still shows MSG06.
+  - AC-003.7: THE backend SHALL call the viewable Space lookup only with the signed-in Account's id, in its own Workspace, and SHALL take no user id or Workspace from the request (GBR-37).
+  - AC-003.10: IF nobody is signed in, THEN THE backend SHALL answer `GET /api/v1/me/spaces` with 401 and `code` `MSG07`. Every signed-in user (Employee) SHALL be allowed to call it.
+  - AC-003.14: IF loading "Spaces I can view" fails, THEN THE My Profile screen SHALL show MSG06 in the Spaces card only and still show the account information of AC-003.1 and the other cards.
   - AC-003.15: THE My Profile screen SHALL always show the Spaces card, whatever the user's Roles:
     - WHILE "Spaces I can view" loads, the card shows a loading spinner at once, with no delay;
     - WHEN "Spaces I can view" has loaded and is empty, the card shows, under "Spaces I can view", the grey text MSG142 ("No Spaces found");
     - "Spaces I manage" shows only for a Knowledge Manager with managed Spaces (AC-003.2); when loading fails, AC-003.14 applies.
   - AC-003.16: THE My Profile screen SHALL always show the Projects card; WHEN the user has no Projects, it SHALL show, in place of the table, the grey text MSG143 ("Not a member of any Project.").
-  - AC-003.17: IF a signed-in user who is neither a Ticket Resolver nor a Project Manager (by the Account's current Roles, checked on every call) calls `GET /api/v1/me/solutions` or `GET /api/v1/me/solutions/summary`, THEN THE backend SHALL answer 403 with `code` `MSG08`.
-  - AC-003.18: WHEN a signed-in Ticket Resolver or Project Manager calls `GET /api/v1/me/solutions/summary` (`getMySolutionSummary`), THE backend SHALL answer 200 with a `MySolutionSummary`: `counts` with all six statuses (the number of the Account's Solutions in each status, ignoring every filter) and `projects`, the distinct Projects of those Solutions as `ProjectRef` (`projectId`, `name`) sorted by name.
-  - AC-003.19: WHEN `GET /api/v1/me/solutions` has `status`, `projectId`, `from` or `to`, THE backend SHALL return only the Solutions with exactly that status and that Project, and whose `updatedAt` falls inside the inclusive whole days `from` to `to` in the Workspace's local time (Asia/Ho_Chi_Minh); each filter is optional and they combine with AND; a well-formed `projectId` that is not one of the user's Projects gives an empty page.
-  - AC-003.20: THE My Profile screen SHALL show the My Solutions section (counters, filters and table) only WHEN the session's Roles include Ticket Resolver or Project Manager; otherwise it SHALL not render the section at all and SHALL send neither My Solutions request.
-  - AC-003.21: WHEN the My Solutions section is shown, THE My Profile screen SHALL show six counters with the Status Tag labels, each the count of AC-003.18 and ignoring the filters; WHILE the counters load they SHALL show a loading spinner at once, with no delay; the counters are not clickable.
-  - AC-003.22: WHEN the My Solutions section is shown, THE My Profile screen SHALL show three filters: Status (single select, "All statuses" by default, then the six statuses), Project (single select, "All Projects" by default, from `projects` of AC-003.18) and Date range (dd/MM/yyyy, `to` not before `from`), each clearable and labelled "Status", "Project" and "Date range"; the filters SHALL live in the URL (`status`, `projectId`, `from`, `to`) next to `page`, any filter change SHALL reset to page 1, going back from Ticket Detail SHALL keep the filters and the page, and an invalid value in the URL SHALL be dropped silently.
-  - AC-003.23: THE My Solutions table SHALL show in the Latest decision column the comment of the Solution's latest review decision on one line, with an ellipsis and the full text in a tooltip, or "—" WHEN there is no decision or the decision has no comment.
-  - AC-003.24: WHILE My Solutions is temporarily hidden (KAN-489), THE My Profile screen SHALL not render the My Solutions section for any Role and SHALL send neither My Solutions request.
-    - Temporary: nothing implements the written-ticket lookup and `getMySolutionSummary` is not built (KAN-335). While hidden, this replaces what AC-003.11 to AC-003.14 and AC-003.20 to AC-003.23 require of the My Solutions section on the screen; those criteria apply again once the section is shown. The rest of My Profile, the API contract and the backend criteria do not change.
+  - AC-003.25: WHERE the session's Roles include Ticket Resolver or Project Manager, THE My Profile screen SHALL show in the Account card a link "My Solutions" that opens the Solutions screen with the Mine filter on (`/solutions?mine=true`, search AC-001.17); otherwise it SHALL show no such link.
 
 ### STORY-004: View Workspace users (KAN-107 / UC-04)
 - As an Admin, I want to search and filter the users of my Workspace so that I can manage their accounts.
@@ -562,7 +553,7 @@ Planning note, 2026-10-29: the user selected waiting for KAN-109 and KAN-110 to 
 
 ## Retired ids
 
-These acceptance-criterion ids are retired and never reused. STORY-001: AC-001.2, AC-001.4, AC-001.5, AC-001.17, AC-001.19, AC-001.35, AC-001.36, AC-001.37, AC-001.39, AC-001.44, AC-001.45, AC-001.46, AC-001.47, AC-001.49, AC-001.50, AC-001.51 (K1–K14, Changelog 2026-11-05), AC-001.73 (Q4 revised: a Workspace is Active at creation; no `PENDING_SIGN_IN` status). Issue Assist redesign, WP-09 (Changelog 2026-12-05): AC-001.38, AC-001.69, AC-001.70, AC-001.71, AC-001.72, AC-001.75 (the manual Jira link, decision ID15); AC-007.5 and AC-007.18 (Resolver removal, decision ID4); STORY-008 and all its ids AC-008.1 to AC-008.9 (Project handover, decision ID2).
+These acceptance-criterion ids are retired and never reused. STORY-003 (My Solutions, Changelog 2026-12-23): AC-003.6, AC-003.8, AC-003.9, AC-003.11, AC-003.12, AC-003.13, AC-003.17, AC-003.18, AC-003.19, AC-003.20, AC-003.21, AC-003.22, AC-003.23, AC-003.24. STORY-001: AC-001.2, AC-001.4, AC-001.5, AC-001.17, AC-001.19, AC-001.35, AC-001.36, AC-001.37, AC-001.39, AC-001.44, AC-001.45, AC-001.46, AC-001.47, AC-001.49, AC-001.50, AC-001.51 (K1–K14, Changelog 2026-11-05), AC-001.73 (Q4 revised: a Workspace is Active at creation; no `PENDING_SIGN_IN` status). Issue Assist redesign, WP-09 (Changelog 2026-12-05): AC-001.38, AC-001.69, AC-001.70, AC-001.71, AC-001.72, AC-001.75 (the manual Jira link, decision ID15); AC-007.5 and AC-007.18 (Resolver removal, decision ID4); STORY-008 and all its ids AC-008.1 to AC-008.9 (Project handover, decision ID2).
 
 ## Out of Scope
 - The invitation email, the job that carries it (`InvitationJobQueue`) and its retries → `platform` (the queue) and `worker` (the handler); the Platform Console screen and endpoint that start a creation → `platform-console` (platform AC-013.17, AC-013.18, AC-013.20).
@@ -588,8 +579,7 @@ These acceptance-criterion ids are retired and never reused. STORY-001: AC-001.2
 - The landing page per Role, menus and the Workspace Setup redirect → `fe-foundation` (AC-003.1, AC-003.2, done).
 - Clearing the chat history in the browser → `fe-foundation` AC-008.1 and `chatbot` AC-002.7. What the chatbot
   backend deletes on `SessionEnded` → `chatbot` (Trần Hải Anh).
-- Which Tickets count as written by the user, and the GBR-02 visibility of each row → `ticket-repository` (the
-  written-ticket lookup). Which Spaces a user can view → `wiki` (the viewable Space lookup).
+- The list of the Solutions a user wrote → `search` (the Mine filter, AC-001.17, AC-006.4). Which Spaces a user can view → `wiki` (the viewable Space lookup).
 - For STORY-011 (KAN-118, decision Q3 of 10/11): replacing the per-module access ports with `ScopeAccessService` —
   `ticket` `ProjectAccess` / `StubProjectAccess`, `review` `ReviewWorkspaceAccess`, `triage` `ManagedProjects`, `search`
   `VisibleScope` — is a follow-up of each module; View granted on a Space to a Department or a user by its Knowledge
@@ -624,32 +614,7 @@ These acceptance-criterion ids are retired and never reused. STORY-001: AC-001.2
 | Workspace site, `admin.` | `GET /api/v1/auth/sign-in?returnTo=<path>` (full-page navigation, no session needed) | 302 to Keycloak's authorization endpoint (realm `tsolve`; `tsolve-ops` on `admin.`) with `Set-Cookie: __Host-TSOLVE_AUTHREQ` (AC-001.1, AC-001.28, AC-001.53); a Workspace with no Google domain, no Organization id or not ready: 302 `/login?error=MSG141` (AC-001.48) |
 | Workspace site, `admin.` | `GET /api/v1/auth/callback?code=…&state=…` (needs the `__Host-TSOLVE_AUTHREQ` cookie, AC-001.6) | the session is created here: sets `__Host-TSOLVE_SESSION`, 302 to `returnTo` or `/` (AC-001.18, AC-001.29); failure 302 `/login?error=…`; every answer expires `__Host-TSOLVE_AUTHREQ` (AC-001.53). On `login.` (Keycloak's host) the backend serves nothing |
 | Workspace site, `admin.` | `POST /api/v1/auth/logout` (CSRF) | 200 `{ logoutUrl }` (AC-002.1); the endpoints `GET /api/v1/auth/authorize` and `GET /api/v1/auth/complete` no longer exist (K12) |
-| Workspace site | `GET /api/v1/me/solutions?page&size&status&projectId&from&to` (`operationId` `getMySolutions`; 403 `MSG08` without the role) | `MySolutionPage` |
-| Workspace site | `GET /api/v1/me/solutions/summary` (`operationId` `getMySolutionSummary`; 403 `MSG08` without the role) | `MySolutionSummary` |
 | Workspace site | `GET /api/v1/me/spaces` (`operationId` `getMyViewableSpaces`) | `SpaceRef[]` |
-
-**Schemas:**
-
-  ```yaml
-  MySolutionPage: { content: MySolution[], page: PageMetadata }   # both required, as ReviewQueuePage
-  MySolution:
-    required: [ticketId, ticketKey, title, projectId, projectName, status, updatedAt, canOpen, latestDecision]
-    ticketId:    string (uuid)   # path id of Ticket Detail
-    ticketKey:   string     # the Ticket ID
-    title:       string
-    projectId:   string (uuid)
-    projectName: string
-    status:      TicketStatus
-    updatedAt:   date-time
-    canOpen:     boolean    # true when UC-24 lets this user open the Ticket
-    latestDecision: { action: ReviewDecision, comment: string|null, decidedAt: date-time } | null   # required key; null = no decision yet; an Expired Solution keeps its last reviewer decision
-  ReviewDecision: enum [APPROVE, REQUEST_CHANGES, REJECT]   # ticket-review's decisions
-  ProjectRef:     { projectId: string (uuid), name: string }
-  MySolutionSummary:   # both required
-    counts:   { PENDING_REVIEW, CHANGES_REQUESTED, PUBLISHED, REJECTED, EXPIRED, UNPUBLISHED: integer }   # all six required
-    projects: ProjectRef[]
-  TicketStatus: enum [PENDING_REVIEW, CHANGES_REQUESTED, PUBLISHED, REJECTED, EXPIRED, UNPUBLISHED]   # GBR-07
-  ```
 
 **Sign-in error codes:**
 - Sent back as `/login?error=<code>` on the Workspace site: MSG06, MSG09, MSG10, MSG120, MSG122 (with
@@ -671,6 +636,7 @@ These acceptance-criterion ids are retired and never reused. STORY-001: AC-001.2
   called by `platform`'s `WorkspaceProvisioning`.
 - `JiraAccountLinkLookup`: the Account linked to a ticket tracker account in a Workspace, for `jira-app`. The
   table is `jira_account_links` (D1); one link per ticket tracker account per Workspace.
+  `trackerAccountId(UUID accountId)` answers the other direction for the tracker's hand-over (AC-001.83).
 - `AccountDirectory`:
   - for `platform-console`: the number of Active and Deactivated Accounts of a Workspace (UC-54), and whether
     any Admin of a Workspace has signed in (D14, UC-56);
@@ -796,13 +762,6 @@ tables below have no `workspace_id`; the Workspace is the database the tenant co
 - `fe-foundation` change request KAN-198: `startSignIn(returnTo)` (full-page `GET /api/v1/auth/sign-in`),
   `useSignInMessage()`, the catalog codes of AC-001.42, the global 401 handling, and the
   `X-TSolve-Background: 1` header on requests the web app sends on its own.
-- `ticket-repository` (Đặng Nhật Minh, KAN-132): a written-ticket lookup in `common`. Given an Account and a
-  page and the filters of AC-003.19, it returns the Tickets whose Solution that Account wrote, as `MySolution` rows (with `projectId` and `latestDecision`), and a summary of the six counts and the Projects (AC-003.18):
-  - no Drafts (GBR-26);
-  - none of a Deleted Department (GBR-17);
-  - none after the Ticket Resolver Role is removed, unless the Account is a Project Manager (GBR-02, D32); the My Solutions section is shown to exactly these two Roles (AC-003.20), so a Project Manager who used to resolve still sees the history;
-  - still listed after the Account leaves the Project (GBR-02);
-  - `canOpen` as UC-24 decides.
 - `wiki` (Đặng Nhật Minh): a viewable Space lookup in `common`. It returns the Spaces the Account or its
   Department has View access to, plus the Spaces it manages (Permission Matrix footnote ⁸).
 - `jira-app` (Đặng Tấn Bình): asks for sign-in links only after verifying the Forge Invocation Token, and opens

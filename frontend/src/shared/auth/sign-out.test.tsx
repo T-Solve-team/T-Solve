@@ -96,29 +96,19 @@ describe('log out', () => {
     window.sessionStorage.clear();
   });
 
-  it('AC-008.1 calls the logout API, then drops all cached and session-only data of the user', async () => {
+  it('AC-008.1 AC-008.2 calls the logout API first, drops all cached and session-only data afterwards, then navigates the browser to logoutUrl', async () => {
     let logoutCalls = 0;
-    logoutAnswers(() => {
-      logoutCalls++;
-      return HttpResponse.json({ logoutUrl: KEYCLOAK_LOGOUT_URL });
-    });
-    storeBrowserData();
-    const { queryClient } = renderApp('/search', { role: 'TICKET_RESOLVER' });
-    queryClient.setQueryData(['tickets', 'cached'], ['ITSUP-1031']);
-    queryClient.getMutationCache().build(queryClient, { mutationKey: ['tickets', 'reject'] });
-    expect(queryClient.getMutationCache().getAll()).toHaveLength(1);
-
-    await logOut(MOCK_USERS.tr.user.fullName);
-
-    await waitFor(() => expect(logoutCalls).toBe(1));
-    await waitFor(() => expect(assign).toHaveBeenCalled());
-    expectClearedLocally(queryClient);
-  });
-
-  it('AC-008.1 asks the server first and clears afterwards (order)', async () => {
     const holder: { queryClient?: QueryClient } = {};
     const seenWhileInFlight: { query?: unknown; storage?: string | null } = {};
+    const atTheCall: { query?: unknown; storage?: string | null; session?: unknown } = {};
+    restoreLocation();
+    assign = stubLocationAssign(() => {
+      atTheCall.query = holder.queryClient?.getQueryData(['tickets', 'cached']);
+      atTheCall.storage = window.sessionStorage.getItem(`${SESSION_STORAGE_PREFIX}chatbot.history`);
+      atTheCall.session = holder.queryClient?.getQueryData(SESSION_QUERY_KEY);
+    });
     logoutAnswers(() => {
+      logoutCalls++;
       seenWhileInFlight.query = holder.queryClient?.getQueryData(['tickets', 'cached']);
       seenWhileInFlight.storage = window.sessionStorage.getItem(
         `${SESSION_STORAGE_PREFIX}chatbot.history`,
@@ -126,27 +116,27 @@ describe('log out', () => {
       return HttpResponse.json({ logoutUrl: KEYCLOAK_LOGOUT_URL });
     });
     storeBrowserData();
-    const rendered = renderApp('/search', { role: 'TICKET_RESOLVER' });
-    const queryClient = rendered.queryClient;
+    const { queryClient } = renderApp('/search', { role: 'TICKET_RESOLVER' });
     holder.queryClient = queryClient;
     queryClient.setQueryData(['tickets', 'cached'], ['ITSUP-1031']);
+    queryClient.getMutationCache().build(queryClient, { mutationKey: ['tickets', 'reject'] });
+    expect(queryClient.getMutationCache().getAll()).toHaveLength(1);
 
     await logOut(MOCK_USERS.tr.user.fullName);
 
-    await waitFor(() => expect(assign).toHaveBeenCalled());
-    expect(seenWhileInFlight.query).toEqual(['ITSUP-1031']);
-    expect(seenWhileInFlight.storage).toBe('[{"q":"VPN?"}]');
-    expect(queryClient.getQueryData(['tickets', 'cached'])).toBeUndefined();
-    expect(window.sessionStorage.getItem(`${SESSION_STORAGE_PREFIX}chatbot.history`)).toBeNull();
+    await waitFor(() => expect(logoutCalls).toBe(1));
+    await waitFor(() => expect(assign).toHaveBeenCalledTimes(1));
+    expect(seenWhileInFlight).toEqual({ query: ['ITSUP-1031'], storage: '[{"q":"VPN?"}]' });
+    expect(assign).toHaveBeenCalledWith(KEYCLOAK_LOGOUT_URL);
+    expect(atTheCall).toEqual({ query: undefined, storage: null, session: null });
+    expectClearedLocally(queryClient);
+    expectNoErrorShown();
   });
 
-  it('AC-008.1 a user who signs in after a logout sees no data of the previous user', async () => {
+  it('AC-008.1 AC-008.4 clears everything on 204, goes to Login in the app without error, and a user who signs in afterwards sees no data of the previous user', async () => {
     logoutAnswers(answer204);
-    storeBrowserData();
-    const { router, queryClient } = renderApp('/search', { role: 'TICKET_RESOLVER' });
-    queryClient.setQueryData(['tickets', 'cached'], ['ITSUP-1031']);
-    await logOut(MOCK_USERS.tr.user.fullName);
-    await waitFor(() => expect(router.state.location.pathname).toBe('/login'));
+    const { router, queryClient } = await signedInThenLogOut();
+    await expectLoginInApp(assign, router, queryClient);
 
     // Sign in the Knowledge Manager as the dev user switcher does (a test shortcut; the Login page itself is built).
     await act(async () => {
@@ -169,30 +159,6 @@ describe('log out', () => {
     expect(window.sessionStorage.getItem(`${SESSION_STORAGE_PREFIX}chatbot.history`)).toBeNull();
     expect(window.localStorage.getItem(`${SESSION_STORAGE_PREFIX}draft`)).toBeNull();
     expect(screen.queryByText(MOCK_USERS.tr.user.fullName)).not.toBeInTheDocument();
-  });
-
-  it('AC-008.2 navigates the browser to logoutUrl with a full page load once the data is dropped', async () => {
-    const holder: { queryClient?: QueryClient } = {};
-    const atTheCall: { query?: unknown; storage?: string | null; session?: unknown } = {};
-    restoreLocation();
-    assign = stubLocationAssign(() => {
-      atTheCall.query = holder.queryClient?.getQueryData(['tickets', 'cached']);
-      atTheCall.storage = window.sessionStorage.getItem(`${SESSION_STORAGE_PREFIX}chatbot.history`);
-      atTheCall.session = holder.queryClient?.getQueryData(SESSION_QUERY_KEY);
-    });
-    logoutAnswers(answer200({ logoutUrl: KEYCLOAK_LOGOUT_URL }));
-    storeBrowserData();
-    const rendered = renderApp('/search', { role: 'TICKET_RESOLVER' });
-    const queryClient = rendered.queryClient;
-    holder.queryClient = queryClient;
-    queryClient.setQueryData(['tickets', 'cached'], ['ITSUP-1031']);
-
-    await logOut(MOCK_USERS.tr.user.fullName);
-
-    await waitFor(() => expect(assign).toHaveBeenCalledTimes(1));
-    expect(assign).toHaveBeenCalledWith(KEYCLOAK_LOGOUT_URL);
-    expect(atTheCall).toEqual({ query: undefined, storage: null, session: null });
-    expectNoErrorShown();
   });
 
   it('AC-008.3 still signs out locally and shows Login in the app when the logout request fails', async () => {
@@ -227,91 +193,49 @@ describe('log out', () => {
     expect(assign).not.toHaveBeenCalled();
   });
 
-  it('AC-008.4 204 (old answer): clears everything, goes to Login in the app, shows no error', async () => {
-    logoutAnswers(answer204);
-    const { router, queryClient } = await signedInThenLogOut();
-
-    await expectLoginInApp(assign, router, queryClient);
-  });
-
-  it('AC-008.4 200 without logoutUrl (empty object): clears everything, goes to Login, shows no error', async () => {
-    logoutAnswers(answer200({}));
-    const { router, queryClient } = await signedInThenLogOut();
-
-    await expectLoginInApp(assign, router, queryClient);
-  });
-
-  it.each([
-    ['a number', 42],
-    ['null', null],
-    ['an object', { href: 'https://auth.tsolve.io.vn/' }],
-  ])('edge 1 logoutUrl that is not a string (%s) is not used', async (_name, logoutUrl) => {
-    logoutAnswers(answer200({ logoutUrl }));
-    const { router, queryClient } = await signedInThenLogOut();
-
-    await expectLoginInApp(assign, router, queryClient);
-  });
-
-  it.each(['/login', '//evil.example', 'logout'])(
-    'edge 2 relative or protocol-relative logoutUrl (%s) is not used',
-    async (logoutUrl) => {
-      logoutAnswers(answer200({ logoutUrl }));
-      const { router, queryClient } = await signedInThenLogOut();
-
-      await expectLoginInApp(assign, router, queryClient);
-    },
-  );
-
-  it.each(['javascript:alert(1)', 'data:text/html,x', 'ftp://host/x', 'file:///etc/passwd'])(
-    'edge 3 logoutUrl with another scheme (%s) is not used',
-    async (logoutUrl) => {
-      logoutAnswers(answer200({ logoutUrl }));
-      const { router, queryClient } = await signedInThenLogOut();
-
-      await expectLoginInApp(assign, router, queryClient);
-      for (const [url] of assign.mock.calls) expect(url).not.toMatch(/^javascript:/i);
-    },
-  );
-});
-
-describe('useSignOut result', () => {
-  let assign: ReturnType<typeof stubLocationAssign>;
-
-  beforeEach(() => {
-    assign = stubLocationAssign();
-  });
-  afterEach(() => {
-    restoreLocation();
-    window.sessionStorage.clear();
-  });
-
-  function setup() {
+  it('AC-008.4 edge 1 edge 2 edge 3 edge 4 useSignOut navigates only on an absolute http(s) logoutUrl, clears local data and never throws', async () => {
     const queryClient = createTestQueryClient();
     const wrapper = ({ children }: { children: ReactNode }) => (
       <AppProviders queryClient={queryClient}>{children}</AppProviders>
     );
-    return renderHook(() => useSignOut(), { wrapper });
-  }
+    const { result } = renderHook(() => useSignOut(), { wrapper });
 
-  it.each([
-    ['a valid URL', () => HttpResponse.json({ logoutUrl: KEYCLOAK_LOGOUT_URL }), true],
-    ['a 500 answer', () => problem(500), false],
-    ['a network error', () => HttpResponse.error(), false],
-    ['a 204 answer', answer204, false],
-    ['an empty logoutUrl', () => HttpResponse.json({ logoutUrl: '' }), false],
-  ])(
-    'edge 4 useSignOut returns true when it navigated away and false otherwise, and never throws (%s)',
-    async (_name, resolver, navigated) => {
+    const cases: readonly (readonly [string, () => Response, boolean])[] = [
+      ['https logoutUrl', answer200({ logoutUrl: KEYCLOAK_LOGOUT_URL }), true],
+      ['http logoutUrl', answer200({ logoutUrl: 'http://auth.localhost/logout' }), true],
+      ['204 answer', answer204, false],
+      ['empty object', answer200({}), false],
+      ['empty logoutUrl', answer200({ logoutUrl: '' }), false],
+      ['a number', answer200({ logoutUrl: 42 }), false],
+      ['null', answer200({ logoutUrl: null }), false],
+      ['an object', answer200({ logoutUrl: { href: 'https://auth.tsolve.io.vn/' } }), false],
+      ['relative /login', answer200({ logoutUrl: '/login' }), false],
+      ['protocol-relative', answer200({ logoutUrl: '//evil.example' }), false],
+      ['relative logout', answer200({ logoutUrl: 'logout' }), false],
+      ['javascript scheme', answer200({ logoutUrl: 'javascript:alert(1)' }), false],
+      ['data scheme', answer200({ logoutUrl: 'data:text/html,x' }), false],
+      ['ftp scheme', answer200({ logoutUrl: 'ftp://host/x' }), false],
+      ['file scheme', answer200({ logoutUrl: 'file:///etc/passwd' }), false],
+      ['500 answer', () => problem(500), false],
+      ['network error', () => HttpResponse.error(), false],
+    ];
+
+    for (const [label, resolver, navigated] of cases) {
+      assign.mockClear();
+      storeBrowserData();
+      queryClient.setQueryData(['tickets', 'cached'], ['ITSUP-1031']);
+      queryClient.getMutationCache().build(queryClient, { mutationKey: ['tickets', 'reject'] });
       logoutAnswers(resolver);
-      const { result } = setup();
 
       let returned: unknown;
       await act(async () => {
         returned = await result.current();
       });
 
-      expect(returned).toBe(navigated);
-      expect(assign).toHaveBeenCalledTimes(navigated ? 1 : 0);
-    },
-  );
+      expect(returned, label).toBe(navigated);
+      expect(assign, label).toHaveBeenCalledTimes(navigated ? 1 : 0);
+      expectClearedLocally(queryClient);
+      for (const [url] of assign.mock.calls) expect(url).not.toMatch(/^javascript:/i);
+    }
+  });
 });

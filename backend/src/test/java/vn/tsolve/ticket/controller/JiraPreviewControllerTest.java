@@ -19,7 +19,12 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -66,39 +71,25 @@ class JiraPreviewControllerTest {
     @MockBean
     private AiFillService aiFills;
 
-    @Test
+    /** Missing, blank or Unicode-space-only sections; the blank symptoms and scope of the first body are optional. */
+    @ParameterizedTest
+    @ValueSource(strings = {"""
+        {"rowNumbers":[1,2],"symptoms":"   ","rootCause":null,"resolutionSteps":"","scope":"\\t"}
+        """, """
+        {"rowNumbers":[1],"symptoms":"Error 500","rootCause":"\\u3000","resolutionSteps":" \\u2003 ","scope":"All"}
+        """})
     @WithMockUser(username = "pm@company.vn", roles = "PROJECT_MANAGER")
-    void fillSolutionNamesAllMissingSectionsAndChangesNoRow_AC_002_4() throws Exception {
+    void fillSolutionRejectsSectionsOfUnicodeSpacesOnly_AC_002_4_BUG_187(String body) throws Exception {
         mvc.perform(post("/api/v1/imports/previews/42/fill-solution")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"rowNumbers":[1,2],"symptoms":"   ","rootCause":null,
-                                 "resolutionSteps":"","scope":"\\t"}
-                                """))
+                        .content(body))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("MSG01"))
                 .andExpect(jsonPath("$.fieldErrors[*].field").value(containsInAnyOrder("rootCause", "resolutionSteps")))
                 .andExpect(jsonPath("$.fieldErrors[*].params.field_name")
                         .value(containsInAnyOrder("rootCause", "resolutionSteps")))
                 .andExpect(jsonPath("$.fieldErrors[*].code").value(everyItem(is("MSG01"))));
-        verifyNoInteractions(previews);
-    }
-
-    @Test
-    @WithMockUser(username = "pm@company.vn", roles = "PROJECT_MANAGER")
-    void fillSolutionRejectsSectionsOfUnicodeSpacesOnly_AC_002_4_BUG_187() throws Exception {
-        mvc.perform(post("/api/v1/imports/previews/42/fill-solution")
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"rowNumbers":[1],"symptoms":"Error 500","rootCause":"\\u3000",
-                                 "resolutionSteps":" \\u2003 ","scope":"All"}
-                                """))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("MSG01"))
-                .andExpect(
-                        jsonPath("$.fieldErrors[*].field").value(containsInAnyOrder("rootCause", "resolutionSteps")));
         verifyNoInteractions(previews);
     }
 
@@ -131,6 +122,30 @@ class JiraPreviewControllerTest {
         assertThat(request.getValue().workaround()).isNull();
     }
 
+    static Stream<Arguments> fillFailures() {
+        return Stream.of(
+                Arguments.of(new SolutionTooLongException(10_000), 400, "MSG02"),
+                Arguments.of(new NotFoundException("Import preview 42"), 404, "MSG04"),
+                Arguments.of(new ProjectAccessDeniedException(), 403, "MSG08"),
+                Arguments.of(new BusinessRuleException("MSG06", Map.of()), 409, "MSG06"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("fillFailures")
+    @WithMockUser(username = "pm@company.vn", roles = "PROJECT_MANAGER")
+    void fillSolutionMapsServiceFailures_AC_002_3_AC_002_5_AC_002_8_AC_002_9(
+            RuntimeException failure, int httpStatus, String code) throws Exception {
+        when(previews.fillSolution(eq("pm@company.vn"), eq(42L), any())).thenThrow(failure);
+
+        mvc.perform(post("/api/v1/imports/previews/42/fill-solution")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"rowNumbers\":[1]," + SOLUTION + "}"))
+                .andExpect(status().is(httpStatus))
+                .andExpect(jsonPath("$.code").value(code));
+    }
+
+    /** The limit and its field travel with MSG02. */
     @Test
     @WithMockUser(username = "pm@company.vn", roles = "PROJECT_MANAGER")
     void fillSolutionMapsTooLongToMsg02_AC_002_5() throws Exception {
@@ -141,51 +156,8 @@ class JiraPreviewControllerTest {
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"rowNumbers\":[1]," + SOLUTION + "}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("MSG02"))
                 .andExpect(jsonPath("$.params.field_name").value("Solution"))
                 .andExpect(jsonPath("$.params.max_length").value(10_000));
-    }
-
-    @Test
-    @WithMockUser(username = "pm@company.vn", roles = "PROJECT_MANAGER")
-    void fillSolutionMapsMissingPreviewToMsg04_AC_002_8() throws Exception {
-        when(previews.fillSolution(eq("pm@company.vn"), eq(42L), any()))
-                .thenThrow(new NotFoundException("Import preview 42"));
-
-        mvc.perform(post("/api/v1/imports/previews/42/fill-solution")
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"rowNumbers\":[1]," + SOLUTION + "}"))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").value("MSG04"));
-    }
-
-    @Test
-    @WithMockUser(username = "pm@company.vn", roles = "PROJECT_MANAGER")
-    void fillSolutionMapsLostProjectAccessToMsg08_AC_002_9() throws Exception {
-        when(previews.fillSolution(eq("pm@company.vn"), eq(42L), any())).thenThrow(new ProjectAccessDeniedException());
-
-        mvc.perform(post("/api/v1/imports/previews/42/fill-solution")
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"rowNumbers\":[1]," + SOLUTION + "}"))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("MSG08"));
-    }
-
-    @Test
-    @WithMockUser(username = "pm@company.vn", roles = "PROJECT_MANAGER")
-    void fillSolutionMapsIneligibleRowsToConflict_AC_002_3() throws Exception {
-        when(previews.fillSolution(eq("pm@company.vn"), eq(42L), any()))
-                .thenThrow(new BusinessRuleException("MSG06", Map.of()));
-
-        mvc.perform(post("/api/v1/imports/previews/42/fill-solution")
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"rowNumbers\":[1]," + SOLUTION + "}"))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("MSG06"));
     }
 
     @Test

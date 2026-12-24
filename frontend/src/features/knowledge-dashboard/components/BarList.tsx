@@ -1,7 +1,7 @@
 import { Typography } from 'antd';
 import styles from './BarList.module.css';
-
-const SERIES_CLASSES = [styles.series0, styles.series1, styles.series2];
+import { ChartLegend } from './ChartLegend';
+import { SERIES_CLASSES } from './series-classes';
 
 export type Bar = { key: string; label: string; values: number[] };
 
@@ -21,14 +21,7 @@ export function BarList({ label, series, bars }: BarListProps) {
   const max = Math.max(1, ...bars.map((bar) => bar.values.reduce((sum, value) => sum + value, 0)));
   return (
     <div>
-      <div className={styles.legend} aria-hidden>
-        {series.map((name, index) => (
-          <Typography.Text key={name} type="secondary">
-            <span className={`${styles.swatch} ${SERIES_CLASSES[index]}`} />
-            {name}
-          </Typography.Text>
-        ))}
-      </div>
+      <ChartLegend series={series} />
       <ul aria-label={label} className={styles.list}>
         {bars.map((bar) => (
           <li key={bar.key} className={styles.row}>

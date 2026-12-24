@@ -21,12 +21,16 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 import org.mockito.Mock;
@@ -105,13 +109,11 @@ class ProjectSiteServiceImplTest {
     @Mock
     private JiraSyncRequests syncRequests;
 
-    private ProjectStateResolver stateResolver;
-
     private ProjectSiteServiceImpl service;
 
     @BeforeEach
     void setUp() {
-        stateResolver = new ProjectStateResolver(people);
+        ProjectStateResolver stateResolver = new ProjectStateResolver(people);
         service = new ProjectSiteServiceImpl(
                 scope, tracker, settings, stateResolver, audit, transactionManager, syncRequests);
         TSolveUser admin = new TSolveUser(ADMIN, "admin@example.test", "Admin", Set.of(Role.ADMIN));
@@ -241,16 +243,28 @@ class ProjectSiteServiceImplTest {
         verifyNoInteractions(people);
     }
 
-    @Test
-    void refusesInactiveOrNonAdminCallerBeforeCallingJira_AC_013_5() {
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("adminOnlyOperations")
+    void refusesInactiveOrNonAdminCallerBeforeCallingJira_AC_013_5_AC_014_9_AC_016_2(
+            String operation, Consumer<ProjectSiteServiceImpl> call) {
         given(settings.isActiveAdmin(ADMIN)).willReturn(false);
 
-        assertThatThrownBy(() -> service.listSiteProjects())
+        assertThatThrownBy(() -> call.accept(service))
                 .isInstanceOfSatisfying(ProjectAccessDeniedException.class, error -> {
                     assertThat(error.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
                     assertThat(error.getCode()).isEqualTo("MSG08");
                 });
-        verifyNoInteractions(tracker, people);
+        verifyNoInteractions(tracker, people, audit, transactionManager, syncRequests);
+    }
+
+    private static Stream<Arguments> adminOnlyOperations() {
+        return Stream.of(
+                Arguments.of("listSiteProjects", (Consumer<ProjectSiteServiceImpl>)
+                        ProjectSiteServiceImpl::listSiteProjects),
+                Arguments.of("activateProject", (Consumer<ProjectSiteServiceImpl>)
+                        s -> s.activateProject(new ActivateProjectRequest("OPS"))),
+                Arguments.of(
+                        "deactivateProject", (Consumer<ProjectSiteServiceImpl>) s -> s.deactivateProject(PROJ_ACTIVE)));
     }
 
     @Test
@@ -268,6 +282,38 @@ class ProjectSiteServiceImplTest {
 
         assertThatThrownBy(() -> service.listSiteProjects()).isSameAs(failure);
         verifyNoInteractions(settings, tracker, people);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("inTxAdminRevokedCases")
+    void refusesCallerWhoseAdminRoleIsRevokedBeforeWriteTransaction_AC_014_9_AC_016_2(
+            String operation, Consumer<ProjectSiteServiceImplTest> setup, Consumer<ProjectSiteServiceImpl> call) {
+        given(settings.isActiveAdmin(ADMIN)).willReturn(true, false);
+        setup.accept(this);
+
+        assertThatThrownBy(() -> call.accept(service))
+                .isInstanceOfSatisfying(ProjectAccessDeniedException.class, error -> {
+                    assertThat(error.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+                    assertThat(error.getCode()).isEqualTo("MSG08");
+                });
+        verify(transactionManager).getTransaction(any());
+        verifyNoInteractions(audit, syncRequests);
+    }
+
+    private static Stream<Arguments> inTxAdminRevokedCases() {
+        return Stream.of(
+                Arguments.of(
+                        "activateProject",
+                        (Consumer<ProjectSiteServiceImplTest>) test -> {
+                            given(test.settings.findDetailByJiraProjectKey("OPS"))
+                                    .willReturn(Optional.empty());
+                            given(test.tracker.findProject("OPS"))
+                                    .willReturn(TrackerProjectLookup.found("OPS", List.of()));
+                        },
+                        (Consumer<ProjectSiteServiceImpl>) s -> s.activateProject(new ActivateProjectRequest("OPS"))),
+                Arguments.of("deactivateProject", (Consumer<ProjectSiteServiceImplTest>) test -> {}, (Consumer<
+                                ProjectSiteServiceImpl>)
+                        s -> s.deactivateProject(PROJ_ACTIVE)));
     }
 
     @Test
@@ -302,14 +348,12 @@ class ProjectSiteServiceImplTest {
         order.verify(syncRequests).requestRun();
     }
 
-    @Test
-    void reactivatesRemovedProjectKeepingIdAndUpdatingRenamedCanonicalKey_AC_014_2_AC_014_3_W_E2() {
-        ProjectDetailRow removed = detail(PROJ_REMOVED, "OLD", ProjectStatus.REMOVED, DEPT_OPS, "Operations");
-        ProjectDetailRow reactivated = detail(PROJ_REMOVED, "NEWKEY", ProjectStatus.ACTIVE, DEPT_OPS, "Operations");
-        given(settings.findDetailByJiraProjectKey("OLD")).willReturn(Optional.of(removed));
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("reactivationCases")
+    void reactivatesRemovedProjectKeepingIdAndUpdatingRenamedCanonicalKey_AC_014_2_AC_014_3_W_E2(
+            String scenario, Consumer<ProjectSiteServiceImplTest> setup) {
+        setup.accept(this);
         given(tracker.findProject("OLD")).willReturn(TrackerProjectLookup.found("NEWKEY", List.of()));
-        given(settings.findDetailByJiraProjectKey("NEWKEY")).willReturn(Optional.empty());
-        given(settings.findDetailByProjectId(PROJ_REMOVED)).willReturn(Optional.of(removed), Optional.of(reactivated));
         given(settings.reactivateProject(PROJ_REMOVED, "NEWKEY")).willReturn(1);
         given(people.projectManagers(PROJ_REMOVED)).willReturn(Set.of(PM_ALICE));
         given(people.departmentOf(PM_ALICE))
@@ -329,6 +373,36 @@ class ProjectSiteServiceImplTest {
                         PROJ_REMOVED,
                         Map.of("operation", "ACTIVATE", "jiraProjectKey", "NEWKEY"));
         verify(syncRequests).requestRun();
+    }
+
+    private static Stream<Arguments> reactivationCases() {
+        return Stream.of(
+                Arguments.of("removed row still stored under old key", (Consumer<ProjectSiteServiceImplTest>) test -> {
+                    ProjectDetailRow removed =
+                            detail(PROJ_REMOVED, "OLD", ProjectStatus.REMOVED, DEPT_OPS, "Operations");
+                    ProjectDetailRow reactivated =
+                            detail(PROJ_REMOVED, "NEWKEY", ProjectStatus.ACTIVE, DEPT_OPS, "Operations");
+                    given(test.settings.findDetailByJiraProjectKey("OLD")).willReturn(Optional.of(removed));
+                    given(test.settings.findDetailByJiraProjectKey("NEWKEY")).willReturn(Optional.empty());
+                    given(test.settings.findDetailByProjectId(PROJ_REMOVED))
+                            .willReturn(Optional.of(removed), Optional.of(reactivated));
+                }),
+                Arguments.of(
+                        "same removed row renamed concurrently during Jira lookup",
+                        (Consumer<ProjectSiteServiceImplTest>) test -> {
+                            ProjectDetailRow removedOld =
+                                    detail(PROJ_REMOVED, "OLD", ProjectStatus.REMOVED, DEPT_OPS, "Operations");
+                            ProjectDetailRow removedNew =
+                                    detail(PROJ_REMOVED, "NEWKEY", ProjectStatus.REMOVED, DEPT_OPS, "Operations");
+                            ProjectDetailRow reactivated =
+                                    detail(PROJ_REMOVED, "NEWKEY", ProjectStatus.ACTIVE, DEPT_OPS, "Operations");
+                            given(test.settings.findDetailByJiraProjectKey("OLD"))
+                                    .willReturn(Optional.of(removedOld), Optional.empty());
+                            given(test.settings.findDetailByJiraProjectKey("NEWKEY"))
+                                    .willReturn(Optional.of(removedNew));
+                            given(test.settings.findDetailByProjectId(PROJ_REMOVED))
+                                    .willReturn(Optional.of(removedNew), Optional.of(reactivated));
+                        }));
     }
 
     @Test
@@ -376,30 +450,28 @@ class ProjectSiteServiceImplTest {
         verifyNoInteractions(tracker, audit, transactionManager, syncRequests);
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = Outcome.class,
-            names = {"NOT_FOUND", "DENIED"})
-    void refusesMissingOrDeniedJiraProjectOnActivateWithMsg48_AC_014_6(Outcome outcome) {
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("failedJiraLookupCases")
+    void refusesFailedJiraLookupOnActivate_AC_014_6(
+            Outcome outcome,
+            Class<? extends RuntimeException> expectedType,
+            String expectedCode,
+            Map<String, Object> expectedParams) {
         given(settings.findDetailByJiraProjectKey("OPS")).willReturn(Optional.empty());
         given(tracker.findProject("OPS")).willReturn(TrackerProjectLookup.failed(outcome));
 
         assertThatThrownBy(() -> service.activateProject(new ActivateProjectRequest("OPS")))
-                .isInstanceOfSatisfying(BusinessRuleException.class, e -> {
-                    assertThat(e.getCode()).isEqualTo("MSG48");
-                    assertThat(e.getParams()).containsEntry("tracker_name", "Jira");
-                });
+                .isInstanceOf(expectedType)
+                .extracting("code", "params")
+                .containsExactly(expectedCode, expectedParams);
         verifyNoInteractions(audit, transactionManager, syncRequests);
     }
 
-    @Test
-    void refusesUnavailableJiraOnActivateWith503Msg06_AC_014_6() {
-        given(settings.findDetailByJiraProjectKey("OPS")).willReturn(Optional.empty());
-        given(tracker.findProject("OPS")).willReturn(TrackerProjectLookup.failed(Outcome.UNAVAILABLE));
-
-        assertThatThrownBy(() -> service.activateProject(new ActivateProjectRequest("OPS")))
-                .isInstanceOf(ProjectTrackerUnavailableException.class);
-        verifyNoInteractions(audit, transactionManager, syncRequests);
+    private static Stream<Arguments> failedJiraLookupCases() {
+        return Stream.of(
+                Arguments.of(Outcome.NOT_FOUND, BusinessRuleException.class, "MSG48", Map.of("tracker_name", "Jira")),
+                Arguments.of(Outcome.DENIED, BusinessRuleException.class, "MSG48", Map.of("tracker_name", "Jira")),
+                Arguments.of(Outcome.UNAVAILABLE, ProjectTrackerUnavailableException.class, "MSG06", Map.of()));
     }
 
     @Test
@@ -413,38 +485,91 @@ class ProjectSiteServiceImplTest {
         verifyNoInteractions(tracker, audit, transactionManager, syncRequests);
     }
 
-    @Test
-    void mapsLostInsertRaceAndCanonicalDuplicateKeyToMsgNewPi7_AC_014_7_W_E1() {
-        given(settings.findDetailByJiraProjectKey("OPS")).willReturn(Optional.empty());
-        given(tracker.findProject("OPS")).willReturn(TrackerProjectLookup.found("OPS", List.of()));
-        given(settings.insertActivatedProject("OPS")).willReturn(Optional.empty());
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("activationConflictCases")
+    void mapsActivationConflictsAndCanonicalCollisionsToMsgNewPi7_AC_014_6_AC_014_7_W_E1_W_E2(
+            String scenario, String requestedKey, Consumer<ProjectSiteServiceImplTest> setup) {
+        setup.accept(this);
 
-        assertThatThrownBy(() -> service.activateProject(new ActivateProjectRequest("OPS")))
-                .isInstanceOfSatisfying(BusinessRuleException.class, e -> assertThat(e.getCode())
-                        .isEqualTo("MSG_NEW_PI_7"));
-        verifyNoInteractions(audit, syncRequests);
-
-        ProjectDetailRow removed = detail(PROJ_REMOVED, "OLD", ProjectStatus.REMOVED, DEPT_OPS, "Operations");
-        given(settings.findDetailByJiraProjectKey("OLD")).willReturn(Optional.of(removed));
-        given(tracker.findProject("OLD")).willReturn(TrackerProjectLookup.found("NEWKEY", List.of()));
-        given(settings.findDetailByJiraProjectKey("NEWKEY")).willReturn(Optional.empty());
-        given(settings.findDetailByProjectId(PROJ_REMOVED)).willReturn(Optional.of(removed));
-        given(settings.reactivateProject(PROJ_REMOVED, "NEWKEY"))
-                .willThrow(new DuplicateKeyException("duplicate key violates \"uq_project_jira_key\""));
-
-        assertThatThrownBy(() -> service.activateProject(new ActivateProjectRequest("OLD")))
+        assertThatThrownBy(() -> service.activateProject(new ActivateProjectRequest(requestedKey)))
                 .isInstanceOfSatisfying(BusinessRuleException.class, e -> assertThat(e.getCode())
                         .isEqualTo("MSG_NEW_PI_7"));
         verifyNoInteractions(audit, syncRequests);
     }
 
+    private static Stream<Arguments> activationConflictCases() {
+        return Stream.of(
+                Arguments.of("lost insert race", "OPS", (Consumer<ProjectSiteServiceImplTest>) test -> {
+                    given(test.settings.findDetailByJiraProjectKey("OPS")).willReturn(Optional.empty());
+                    given(test.tracker.findProject("OPS")).willReturn(TrackerProjectLookup.found("OPS", List.of()));
+                    given(test.settings.insertActivatedProject("OPS")).willReturn(Optional.empty());
+                }),
+                Arguments.of(
+                        "canonical DuplicateKeyException on reactivate", "OLD", (Consumer<ProjectSiteServiceImplTest>)
+                                test -> {
+                                    ProjectDetailRow removed =
+                                            detail(PROJ_REMOVED, "OLD", ProjectStatus.REMOVED, DEPT_OPS, "Operations");
+                                    given(test.settings.findDetailByJiraProjectKey("OLD"))
+                                            .willReturn(Optional.of(removed));
+                                    given(test.tracker.findProject("OLD"))
+                                            .willReturn(TrackerProjectLookup.found("NEWKEY", List.of()));
+                                    given(test.settings.findDetailByJiraProjectKey("NEWKEY"))
+                                            .willReturn(Optional.empty());
+                                    given(test.settings.findDetailByProjectId(PROJ_REMOVED))
+                                            .willReturn(Optional.of(removed));
+                                    given(test.settings.reactivateProject(PROJ_REMOVED, "NEWKEY"))
+                                            .willThrow(new DuplicateKeyException(
+                                                    "duplicate key violates \"uq_project_jira_key\""));
+                                }),
+                Arguments.of(
+                        "lost reactivate race returning zero", "OLD", (Consumer<ProjectSiteServiceImplTest>) test -> {
+                            ProjectDetailRow removed =
+                                    detail(PROJ_REMOVED, "OLD", ProjectStatus.REMOVED, DEPT_OPS, "Operations");
+                            given(test.settings.findDetailByJiraProjectKey("OLD"))
+                                    .willReturn(Optional.of(removed));
+                            given(test.tracker.findProject("OLD"))
+                                    .willReturn(TrackerProjectLookup.found("NEWKEY", List.of()));
+                            given(test.settings.findDetailByJiraProjectKey("NEWKEY"))
+                                    .willReturn(Optional.empty());
+                            given(test.settings.findDetailByProjectId(PROJ_REMOVED))
+                                    .willReturn(Optional.of(removed));
+                            given(test.settings.reactivateProject(PROJ_REMOVED, "NEWKEY"))
+                                    .willReturn(0);
+                        }),
+                Arguments.of("canonical key already active", "OLD", (Consumer<ProjectSiteServiceImplTest>) test -> {
+                    ProjectDetailRow active =
+                            detail(PROJ_ACTIVE, "CANON", ProjectStatus.ACTIVE, DEPT_OPS, "Operations");
+                    given(test.settings.findDetailByJiraProjectKey("OLD")).willReturn(Optional.empty());
+                    given(test.tracker.findProject("OLD")).willReturn(TrackerProjectLookup.found("CANON", List.of()));
+                    given(test.settings.findDetailByJiraProjectKey("CANON")).willReturn(Optional.of(active));
+                }));
+    }
+
     @Test
-    void refusesNonAdminActivateBeforeJira_AC_014_9() {
-        given(settings.isActiveAdmin(ADMIN)).willReturn(false);
+    void refusesKeysOfTwoDistinctRemovedProjectsBeforeTheTransaction_AC_014_7() {
+        given(settings.findDetailByJiraProjectKey("OLD"))
+                .willReturn(Optional.of(detail(PROJ_REMOVED, "OLD", ProjectStatus.REMOVED, DEPT_OPS, "Operations")));
+        given(tracker.findProject("OLD")).willReturn(TrackerProjectLookup.found("NEWKEY", List.of()));
+        given(settings.findDetailByJiraProjectKey("NEWKEY"))
+                .willReturn(Optional.of(
+                        detail(PROJ_GONE_REMOVED, "NEWKEY", ProjectStatus.REMOVED, DEPT_OPS, "Operations")));
+
+        assertThatThrownBy(() -> service.activateProject(new ActivateProjectRequest("OLD")))
+                .isInstanceOfSatisfying(BusinessRuleException.class, e -> assertThat(e.getCode())
+                        .isEqualTo("MSG_NEW_PI_7"));
+        verifyNoInteractions(transactionManager, audit, syncRequests);
+    }
+
+    @Test
+    void rethrowsUnrelatedDuplicateKeyExceptionOnActivate_AC_014_7() {
+        DuplicateKeyException error = new DuplicateKeyException("duplicate key violates \"other_constraint\"");
+        given(settings.findDetailByJiraProjectKey("OPS")).willReturn(Optional.empty());
+        given(tracker.findProject("OPS")).willReturn(TrackerProjectLookup.found("OPS", List.of()));
+        given(settings.insertActivatedProject("OPS")).willThrow(error);
 
         assertThatThrownBy(() -> service.activateProject(new ActivateProjectRequest("OPS")))
-                .isInstanceOf(ProjectAccessDeniedException.class);
-        verifyNoInteractions(tracker, audit, transactionManager, syncRequests);
+                .isSameAs(error);
+        verifyNoInteractions(audit, syncRequests);
     }
 
     @Test
@@ -474,23 +599,56 @@ class ProjectSiteServiceImplTest {
         verifyNoInteractions(tracker, syncRequests);
     }
 
-    @Test
-    void refusesDeactivateWhenAlreadyRemovedUnknownOrNotAdmin_AC_016_2() {
-        ProjectDetailRow removed = detail(PROJ_REMOVED, "OLD", ProjectStatus.REMOVED, DEPT_OPS, "Operations");
-        given(settings.findDetailByProjectId(PROJ_REMOVED)).willReturn(Optional.of(removed));
-        assertThatThrownBy(() -> service.deactivateProject(PROJ_REMOVED))
-                .isInstanceOfSatisfying(BusinessRuleException.class, e -> assertThat(e.getCode())
-                        .isEqualTo("MSG06"));
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("deactivateRefusalCases")
+    void refusesDeactivateWhenUnknownAlreadyRemovedOrRaceLost_AC_016_2(
+            String scenario,
+            UUID projectId,
+            Consumer<ProjectSiteServiceImplTest> setup,
+            Class<? extends RuntimeException> expectedType,
+            String expectedCode) {
+        setup.accept(this);
 
-        given(settings.findDetailByProjectId(PROJ_GONE_ACTIVE)).willReturn(Optional.empty());
-        assertThatThrownBy(() -> service.deactivateProject(PROJ_GONE_ACTIVE))
-                .isInstanceOfSatisfying(
-                        NotFoundException.class, e -> assertThat(e.getCode()).isEqualTo("MSG04"));
-
-        given(settings.isActiveAdmin(ADMIN)).willReturn(false);
-        assertThatThrownBy(() -> service.deactivateProject(PROJ_ACTIVE))
-                .isInstanceOf(ProjectAccessDeniedException.class);
+        assertThatThrownBy(() -> service.deactivateProject(projectId))
+                .isInstanceOf(expectedType)
+                .extracting("code")
+                .isEqualTo(expectedCode);
         verifyNoInteractions(audit, tracker, syncRequests);
+    }
+
+    private static Stream<Arguments> deactivateRefusalCases() {
+        return Stream.of(
+                Arguments.of(
+                        "already removed",
+                        PROJ_REMOVED,
+                        (Consumer<ProjectSiteServiceImplTest>) test -> {
+                            ProjectDetailRow removed =
+                                    detail(PROJ_REMOVED, "OLD", ProjectStatus.REMOVED, DEPT_OPS, "Operations");
+                            given(test.settings.findDetailByProjectId(PROJ_REMOVED))
+                                    .willReturn(Optional.of(removed));
+                        },
+                        BusinessRuleException.class,
+                        "MSG06"),
+                Arguments.of(
+                        "unknown project",
+                        PROJ_GONE_ACTIVE,
+                        (Consumer<ProjectSiteServiceImplTest>)
+                                test -> given(test.settings.findDetailByProjectId(PROJ_GONE_ACTIVE))
+                                        .willReturn(Optional.empty()),
+                        NotFoundException.class,
+                        "MSG04"),
+                Arguments.of(
+                        "concurrent deactivation race returning zero",
+                        PROJ_ACTIVE,
+                        (Consumer<ProjectSiteServiceImplTest>) test -> {
+                            ProjectDetailRow active =
+                                    detail(PROJ_ACTIVE, "OPS", ProjectStatus.ACTIVE, DEPT_OPS, "Operations");
+                            given(test.settings.findDetailByProjectId(PROJ_ACTIVE))
+                                    .willReturn(Optional.of(active));
+                            given(test.settings.deactivateProject(PROJ_ACTIVE)).willReturn(0);
+                        },
+                        BusinessRuleException.class,
+                        "MSG06"));
     }
 
     private static ProjectDetailRow detail(

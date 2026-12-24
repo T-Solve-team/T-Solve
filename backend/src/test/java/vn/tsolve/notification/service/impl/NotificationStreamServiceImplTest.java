@@ -226,8 +226,8 @@ class NotificationStreamServiceImplTest {
     @ParameterizedTest
     @EnumSource(HeartbeatFailure.class)
     @Timeout(30)
-    void AC_002_8_AC_002_10_closesStreamWhenHeartbeatFails(HeartbeatFailure mode) throws Exception {
-        wireHealthyConnection();
+    void AC_002_8_AC_002_10_BUG_583_endsStreamWhenHeartbeatFails(HeartbeatFailure mode) throws Exception {
+        var fake = wireHealthyConnection();
         var account = UUID.randomUUID();
         var failSession = new AtomicBoolean();
         when(sessions.isLive("s1", WORKSPACE, account)).thenAnswer(call -> {
@@ -249,7 +249,13 @@ class NotificationStreamServiceImplTest {
 
         mode.trigger(failSession, emitter);
 
-        assertThat(emitter.completed.await(20, TimeUnit.SECONDS)).isTrue();
+        assertThat(fake.closed.await(20, TimeUnit.SECONDS)).isTrue();
+        if (mode == HeartbeatFailure.SEND_IO_ERROR) {
+            // the client is gone: the container ends the request, a second completion would race with it
+            assertThat(emitter.completed.getCount()).isEqualTo(1);
+        } else {
+            assertThat(emitter.completed.await(20, TimeUnit.SECONDS)).isTrue();
+        }
     }
 
     @Test
@@ -340,7 +346,7 @@ class NotificationStreamServiceImplTest {
                 when(sessions.isLive("s1", WORKSPACE, account)).thenReturn(false);
             }
         },
-        SEND_IO_AND_COMPLETE_RUNTIME_ERROR {
+        SEND_AND_COMPLETE_RUNTIME_ERROR {
             @Override
             void configure(
                     UUID account,
@@ -349,7 +355,7 @@ class NotificationStreamServiceImplTest {
                     CapturingEmitter emitter) {
                 when(repository.count(account, true)).thenReturn(1L);
                 when(sessions.isLive("s1", WORKSPACE, account)).thenReturn(true);
-                emitter.nextSendFailure = new IOException("socket closed");
+                emitter.nextSendFailure = new IllegalStateException("not writable");
                 emitter.completeRuntimeFailure = new IllegalStateException("already gone");
             }
         },
@@ -556,7 +562,7 @@ class NotificationStreamServiceImplTest {
         final AtomicReference<Runnable> completionCallback = new AtomicReference<>();
         final AtomicReference<Runnable> timeoutCallback = new AtomicReference<>();
         final AtomicReference<Consumer<Throwable>> errorCallback = new AtomicReference<>();
-        volatile IOException nextSendFailure;
+        volatile Exception nextSendFailure;
         volatile RuntimeException completeRuntimeFailure;
 
         CapturingEmitter() {
@@ -580,10 +586,13 @@ class NotificationStreamServiceImplTest {
 
         @Override
         public void send(SseEventBuilder builder) throws IOException {
-            IOException failure = nextSendFailure;
+            Exception failure = nextSendFailure;
             if (failure != null) {
                 nextSendFailure = null;
-                throw failure;
+                if (failure instanceof IOException io) {
+                    throw io;
+                }
+                throw (RuntimeException) failure;
             }
             var text = new StringBuilder();
             builder.build().forEach(part -> text.append(part.getData()));

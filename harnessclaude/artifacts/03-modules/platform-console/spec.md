@@ -12,6 +12,7 @@ owner: BA
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-24 | STORY-006 | AC-006.1: the counts stand on top of the Workspaces screen, which is the Console home; the Overview page goes | UI review of 24/12: a page with four numbers that all led to another page. User decision 24/12 |
 | 2026-12-06 | STORY-001..STORY-011 | Initial spec v2 (WP-12, KAN-511): company sign-up on `tsolve.io.vn/signup` with an emailed 6-digit code, Operator approval through `WorkspaceProvisioning`, overview counts, Workspace load table read from Prometheus with a Grafana link, suspend / reactivate with a reason and a customer email, resending the first-Admin invitation, Operator Audit, Console access. Decisions C1–C12 | Issue Assist redesign, brief `02-discovery/issue-assist-redesign.md` stories 83–89 and 93, handoff WP-12, ADR-0006; user decisions 06/12 recorded in `grilling-decisions.md` (Q1–Q26) |
 | 2026-12-21 | STORY-009 | API row `POST /workspaces/<id>/invitation` lists 404, 409 `MSG140` or `MSG06`, 502 `MSG06` (no criterion changed) | Merged backend and contract answer these; Đặng Tấn Bình approved the 404 and 502 additions on 2026-12-21; Task 7 review informational finding 2 |
 
@@ -30,6 +31,7 @@ owner: BA
 | 2026-12-16 | STORY-001 | Interface Contracts: the redirect of `GET /links/<token>` is named: `/signup/company#token=…` when valid, `/signup/link?reason=…&email=<masked>` otherwise. No criterion changed | User decision 16/12 (KAN-536): the token stays out of logs and `Referer` (NFR 4) |
 | 2026-12-20 | STORY-011, STORY-012 (new) | AC-011.3 reworded: `/` on the base domain shows the landing page instead of redirecting to `/signup`. New STORY-012 (AC-012.1–AC-012.7): the landing page that introduces T-Solve to IT support leads and leads to the sign-up. The sign-up steps of STORY-001 and STORY-002 are restyled in the same base-domain style (C17); no sign-up criterion changed | User request 20/12 (KAN-589): a landing page with the features and a link to sign-up, and a sign-up that is less plain; design approved in the Impeccable review (direction "Service manual", verdict ship) |
 | 2026-12-23 | STORY-004 | AC-004.4: 409 texts for a replaced Sign-up and one pending again (BUG-542). AC-004.5 and AC-004.6: a field refusal shows the message of its field and offers Reject, not "Try again". AC-004.7: the timeout check approves only a Workspace with its first Admin recorded, else the Sign-up stays PROVISIONING. New AC-004.10 (creation that succeeds after a new decision). Interface Contracts list the answers the server already gives. All of it must be in the code before the `console` service goes live on staging | Decisions Q14–Q17 of Hiếu, 2026-12-22 (KAN-601; review of PR #646, findings 2, 3, 6, 8) |
+| 2026-12-24 | STORY-011 | Add AC-011.7 to AC-011.9: the Console sign-in page, the way to it on 401, and Sign out | BUG-566: identity sends the Operator to `/login` on `admin.`, which was a 404 page. System audit, under the user's delegation of 23/12 |
 
 ## Decisions (2026-12-06)
 
@@ -165,7 +167,7 @@ security rules.
 - As a Platform Operator, I want counts of Workspaces by status and of Sign-ups waiting, so that I see the platform
   at a glance.
 - Acceptance:
-  - AC-006.1: WHEN an Operator opens the Console home, THE Console SHALL show the number of Active Workspaces, of Suspended Workspaces, of Workspaces flagged "Failing" and of Sign-ups in PENDING_APPROVAL, each opening its filtered list when clicked.
+  - AC-006.1: WHEN an Operator opens the Console home, THE Console SHALL open Workspaces and show on top of its table the number of Active Workspaces, of Suspended Workspaces, of Workspaces flagged "Failing" and of Sign-ups in PENDING_APPROVAL, each opening its filtered list when clicked.
   - AC-006.2: IF Prometheus cannot be reached, THEN THE "Failing" count SHALL show "—" and THE Workspace and Sign-up counts, which come from the catalog, SHALL still show.
 
 ### STORY-007: Workspace load table (brief 87, 89)
@@ -225,6 +227,9 @@ security rules.
   - AC-011.4: THE Console SHALL offer no action that deletes a Workspace, changes its site name, edits an Admin, or reads data inside a Workspace beyond the counts of STORY-007 (GBR-37, GBR-38).
   - AC-011.5: EVERY state-changing Console request SHALL carry the CSRF token of the Operator session; IF it is missing, THEN THE backend SHALL answer 403 and change nothing.
   - AC-011.6: IF a browser opens a path of the base domain other than `/`, `/signup` and its steps, THEN THE web app SHALL show the 404 page and no Workspace or Console screen.
+  - AC-011.7: THE Console SHALL have a sign-in page at `/login` with one "Sign in with Google" button, which starts the sign-in of identity AC-001.28 with the kept `returnTo`; WHERE the address has `error=MSG135` or `error=MSG06` (identity AC-001.30, AC-001.31), it SHALL show that message, and nothing for any other code.
+  - AC-011.8: WHEN any Console request answers 401, THE web app SHALL open `/login` with the current page as `returnTo`, and with `error=MSG135` when that is the answer's code (identity AC-001.33).
+  - AC-011.9: THE Console menu SHALL offer "Sign out", which ends the Operator session (identity AC-002.1) and loads the sign-out address of the answer, or opens `/login` when there is none.
 
 ### STORY-012: Landing page on the base domain (KAN-589)
 As the lead of an IT support team, I want a page that shows what T-Solve does before I sign up, so that I can decide to create a Workspace for my company.
