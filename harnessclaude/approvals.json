@@ -446,8 +446,8 @@
     }
   },
   "identity": {
-    "specHash": "3047fe6fc7b0bebf073e55855f87022e6dd20976e1cdfb9f8cc7fa45f1776054",
-    "approvedAt": "2026-12-24T00:24:52.948Z",
+    "specHash": "81651ae2ca154c792c4cc377ed90542f41a8f27ab566ae4257eaeeaba3f55620",
+    "approvedAt": "2026-12-24T04:21:16.123Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a browser opens  on a Workspace site whose Workspace passes AC-001.48, THE backend SHALL save an authorization request for the Workspace that the platform resolved from the host (AC-001.53) and answer 302 to the authorization endpoint of the Keycloak realm  ( + ;  in production), without a signed-in user.",
@@ -523,25 +523,12 @@
       "AC-003.3": "WHEN My Profile opens, THE web app SHALL load  and list \"Spaces I can view\" by name (the loading and empty states are AC-003.15).",
       "AC-003.4": "WHEN a signed-in user calls , THE backend SHALL answer 200 with a list of  (, ), sorted by name, exactly as the viewable Space lookup returns them for the signed-in Account.",
       "AC-003.5": "WHILE the viewable Space lookup has no implementation ( not built), THE backend SHALL answer  with 200 and an empty list.",
-      "AC-003.6": "WHEN a signed-in Ticket Resolver or Project Manager calls  with  (from 0, default 0),  (1 to 100, default 20) and the optional filters of AC-003.19, THE backend SHALL answer 200 with a : that page of the written-ticket lookup for the signed-in Account, newest  first.",
-      "AC-003.7": "THE backend SHALL call the written-ticket lookup (list and summary) and the viewable Space lookup only with the signed-in Account's id, in its own Workspace, and SHALL take no user id or Workspace from the request (GBR-37).",
-      "AC-003.8": "WHILE the written-ticket lookup has no implementation ( not built), THE backend SHALL answer  with 200 and an empty page, and  with 200, all six counts 0 and no Projects.",
-      "AC-003.9": "IF  is negative,  is below 1 or above 100,  is not a ,  is not a UUID,  or  is not a date (YYYY-MM-DD), or  is before , THEN THE backend SHALL answer 400 with a  entry for that parameter ( when it is before ) with   (be-foundation AC-001.5).",
-      "AC-003.10": "IF nobody is signed in, THEN THE backend SHALL answer ,  and  with 401 and  ; this check comes before AC-003.17. Every signed-in user (Employee) SHALL be allowed to call .",
-      "AC-003.11": "WHEN My Solutions has rows, THE My Profile screen SHALL list them with the columns Ticket ID, Title, Project, Status (a Status Tag, fe-foundation STORY-007), Latest decision (AC-003.23) and Date (, dd/MM/yyyy), with paging of 20 rows.",
-      "AC-003.12": "WHEN the user clicks the Ticket ID of a row whose  is true, THE web app SHALL open Ticket Detail at . The Ticket ID of a row whose  is false SHALL not be a link.",
-      "AC-003.13": "WHILE My Solutions has no rows, whether the user has no Solutions or the filters match none, THE My Profile screen SHALL show MSG04 in the table area and still show the counters and the filters.",
-      "AC-003.14": "IF loading the My Solutions table, the My Solutions counters or \"Spaces I can view\" fails, THEN THE My Profile screen SHALL show MSG06 in the failing part only (the counters, the table or the Spaces card) and still show the account information of AC-003.1 and the other parts.",
+      "AC-003.7": "THE backend SHALL call the viewable Space lookup only with the signed-in Account's id, in its own Workspace, and SHALL take no user id or Workspace from the request (GBR-37).",
+      "AC-003.10": "IF nobody is signed in, THEN THE backend SHALL answer  with 401 and  . Every signed-in user (Employee) SHALL be allowed to call it.",
+      "AC-003.14": "IF loading \"Spaces I can view\" fails, THEN THE My Profile screen SHALL show MSG06 in the Spaces card only and still show the account information of AC-003.1 and the other cards.",
       "AC-003.15": "THE My Profile screen SHALL always show the Spaces card, whatever the user's Roles:",
       "AC-003.16": "THE My Profile screen SHALL always show the Projects card; WHEN the user has no Projects, it SHALL show, in place of the table, the grey text MSG143 (\"Not a member of any Project.\").",
-      "AC-003.17": "IF a signed-in user who is neither a Ticket Resolver nor a Project Manager (by the Account's current Roles, checked on every call) calls  or , THEN THE backend SHALL answer 403 with  .",
-      "AC-003.18": "WHEN a signed-in Ticket Resolver or Project Manager calls  (), THE backend SHALL answer 200 with a :  with all six statuses (the number of the Account's Solutions in each status, ignoring every filter) and , the distinct Projects of those Solutions as  (, ) sorted by name.",
-      "AC-003.19": "WHEN  has , ,  or , THE backend SHALL return only the Solutions with exactly that status and that Project, and whose  falls inside the inclusive whole days  to  in the Workspace's local time (Asia/Ho_Chi_Minh); each filter is optional and they combine with AND; a well-formed  that is not one of the user's Projects gives an empty page.",
-      "AC-003.20": "THE My Profile screen SHALL show the My Solutions section (counters, filters and table) only WHEN the session's Roles include Ticket Resolver or Project Manager; otherwise it SHALL not render the section at all and SHALL send neither My Solutions request.",
-      "AC-003.21": "WHEN the My Solutions section is shown, THE My Profile screen SHALL show six counters with the Status Tag labels, each the count of AC-003.18 and ignoring the filters; WHILE the counters load they SHALL show a loading spinner at once, with no delay; the counters are not clickable.",
-      "AC-003.22": "WHEN the My Solutions section is shown, THE My Profile screen SHALL show three filters: Status (single select, \"All statuses\" by default, then the six statuses), Project (single select, \"All Projects\" by default, from  of AC-003.18) and Date range (dd/MM/yyyy,  not before ), each clearable and labelled \"Status\", \"Project\" and \"Date range\"; the filters SHALL live in the URL (, , , ) next to , any filter change SHALL reset to page 1, going back from Ticket Detail SHALL keep the filters and the page, and an invalid value in the URL SHALL be dropped silently.",
-      "AC-003.23": "THE My Solutions table SHALL show in the Latest decision column the comment of the Solution's latest review decision on one line, with an ellipsis and the full text in a tooltip, or \"—\" WHEN there is no decision or the decision has no comment.",
-      "AC-003.24": "WHILE My Solutions is temporarily hidden (KAN-489), THE My Profile screen SHALL not render the My Solutions section for any Role and SHALL send neither My Solutions request.",
+      "AC-003.25": "WHERE the session's Roles include Ticket Resolver or Project Manager, THE My Profile screen SHALL show in the Account card a link \"My Solutions\" that opens the Solutions screen with the Mine filter on (, search AC-001.17); otherwise it SHALL show no such link.",
       "AC-004.1": "WHEN an Admin opens , THE frontend SHALL display a User List containing only accounts returned for the current Workspace.",
       "AC-004.2": "WHEN an Admin submits a search or changes role, status or Department filters, THE frontend SHALL request and display the matching users using URL-backed filter state.",
       "AC-004.3": "WHEN an Admin changes the page or sort order, THE frontend SHALL request the corresponding results with 20 rows per page by default and preserve that state in the URL.",
@@ -943,8 +930,8 @@
     }
   },
   "search": {
-    "specHash": "ecf3dd035137baed5a8793a2ec16c4261cd38d9b17675dff6ef20ce225873b95",
-    "approvedAt": "2026-12-19T20:56:16.379Z",
+    "specHash": "dadacbf8e1e7e73c7bedeecc1aad8f5509c238b668f8a5951c78c34fcd669a50",
+    "approvedAt": "2026-12-24T04:21:16.300Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a Ticket Resolver or Project Manager opens  with no query, THE web app SHALL show",
@@ -2137,7 +2124,7 @@
   },
   "wiki": {
     "specHash": "1d5df921ae08d088a4e537ed04a03847dce1189205ef622e73c66bad47c2cc8a",
-    "approvedAt": "2026-12-24T04:21:40.452Z",
+    "approvedAt": "2026-12-24T04:31:59.306Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN the view rule is evaluated for a user and a Space, THE system SHALL grant View only if the user is Active, the Space is Active, its Department is Active, and one of these holds: the user is the Space's Knowledge Manager (a  row and the role ); one of the user's Departments (AC-001.2) is the Space's Department; one of the user's Departments has a permission on the Space; the user has their own permission on the Space.",
