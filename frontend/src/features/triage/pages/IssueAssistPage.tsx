@@ -85,7 +85,6 @@ export default function IssueAssistPage() {
           <h2 id="issue-assist-heading">Issue Assist</h2>
           <IssueAssistFilters
             filters={filters}
-            hasDateFilter={search.has('from') || search.has('to')}
             projects={projects}
             onChange={(change) => setSearch((current) => updateIssueAssistFilters(current, change))}
           />

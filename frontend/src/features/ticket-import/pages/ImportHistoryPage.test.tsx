@@ -1,12 +1,14 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
+import { MemoryRouter } from 'react-router';
 import { server } from '@/mocks/server';
-import type { ImportHistoryItem, ImportHistoryPage } from '@/shared/api';
+import type { ImportHistoryItem, ImportHistoryPage as ImportHistoryResponse } from '@/shared/api';
 import { problem } from '@/shared/api/mocks';
 import { formatDateTime } from '@/shared/lib';
 import { msg } from '@/shared/messages';
-import { renderApp } from '@/test/render';
+import { renderApp, renderWithProviders } from '@/test/render';
+import { ImportHistoryPage } from './ImportHistoryPage';
 
 const PROJECT = '00000000-0000-4000-8000-000000000101';
 const JIRA: ImportHistoryItem = {
@@ -36,26 +38,45 @@ const CSV: ImportHistoryItem = {
   publishedCount: 0,
   errorCode: 'MSG33',
 };
+const CSV_NO_FILE: ImportHistoryItem = { ...CSV, batchId: 4, fileName: null };
 const MANUAL: ImportHistoryItem = { ...CSV, batchId: 1, source: 'MANUAL', fileName: null };
-const EMPTY: ImportHistoryPage = {
+const EMPTY: ImportHistoryResponse = {
   content: [],
   page: { size: 20, number: 0, totalElements: 0, totalPages: 0 },
 };
 
-function history(content: ImportHistoryItem[], total = content.length): ImportHistoryPage {
+function history(content: ImportHistoryItem[], total = content.length): ImportHistoryResponse {
   return {
     content,
     page: { size: 20, number: 0, totalElements: total, totalPages: Math.ceil(total / 20) },
   };
 }
 
+/** Records the requests of the history list; every answer is the given page. */
+function serveHistory(page: ImportHistoryResponse) {
+  const requests: URL[] = [];
+  server.use(
+    http.get('*/api/v1/imports/history', ({ request }) => {
+      requests.push(new URL(request.url));
+      return HttpResponse.json(page);
+    }),
+  );
+  return requests;
+}
+
 describe('ImportHistoryPage', () => {
+  beforeAll(async () => {
+    await import('./ImportHistoryPage');
+  });
+
   it('AC-007.9 shows every column, Jira date range, CSV file name and Manual placeholder', async () => {
     server.use(
-      http.get('*/api/v1/imports/history', () => HttpResponse.json(history([JIRA, CSV, MANUAL]))),
+      http.get('*/api/v1/imports/history', () =>
+        HttpResponse.json(history([JIRA, CSV, CSV_NO_FILE, MANUAL])),
+      ),
     );
     renderApp('/import/history');
-    const table = await screen.findByRole('table', { name: 'Import History' }, { timeout: 5000 });
+    const table = await screen.findByRole('table', { name: 'Import History' });
     for (const name of [
       'Date',
       'Project Manager',
@@ -82,19 +103,16 @@ describe('ImportHistoryPage', () => {
     expect(csv).toHaveTextContent('Failed');
     expect(csv).toHaveTextContent('MSG33');
     expect(manual).toHaveTextContent('—');
+    // A CSV batch without a file name shows a dash like the Manual one.
+    expect(within(table).getAllByText('—').length).toBeGreaterThanOrEqual(2);
   });
 
-  it('AC-007.9 sends Project and source selections with dates and resets paging', async () => {
+  it('AC-007.9 AC-007.10 shows MSG04 for an empty page, sends Project and source selections with dates and resets paging', async () => {
     const user = userEvent.setup();
-    const requests: URL[] = [];
-    server.use(
-      http.get('*/api/v1/imports/history', ({ request }) => {
-        requests.push(new URL(request.url));
-        return HttpResponse.json(EMPTY);
-      }),
-    );
+    const requests = serveHistory(EMPTY);
     const { router } = renderApp('/import/history?page=2&dateFrom=2026-11-05&dateTo=2026-11-06');
-    await screen.findByText(msg('MSG04'), {}, { timeout: 5000 });
+    expect(await screen.findByText(msg('MSG04'))).toBeInTheDocument();
+    expect(screen.queryByText('resolved-tickets.csv')).not.toBeInTheDocument();
     expect(requests[0]?.searchParams.get('page')).toBe('1');
     expect(requests[0]?.searchParams.get('size')).toBe('20');
     await user.click(screen.getByRole('combobox', { name: 'Project' }));
@@ -111,19 +129,35 @@ describe('ImportHistoryPage', () => {
     expect(new URLSearchParams(router.state.location.search).has('page')).toBe(false);
   });
 
+  it('AC-007.9 clears both dates with the clear icon of the date range, then the Project and Source filters back to all', async () => {
+    const user = userEvent.setup();
+    const requests = serveHistory(EMPTY);
+    renderApp(
+      `/import/history?projectId=${PROJECT}&source=CSV&dateFrom=2026-11-05&dateTo=2026-11-06`,
+    );
+    await screen.findByText(msg('MSG04'));
+    const clearRange = screen.getByLabelText('close-circle');
+    fireEvent.mouseDown(clearRange);
+    fireEvent.mouseUp(clearRange);
+    fireEvent.click(clearRange);
+    await waitFor(() => expect(requests.at(-1)?.searchParams.has('dateFrom')).toBe(false));
+    expect(requests.at(-1)?.searchParams.has('dateTo')).toBe(false);
+
+    await user.click(screen.getByRole('combobox', { name: 'Project' }));
+    await user.click(await screen.findByRole('option', { name: 'All managed Projects' }));
+    await waitFor(() => expect(requests.at(-1)?.searchParams.has('projectId')).toBe(false));
+    await user.click(screen.getByRole('combobox', { name: 'Source' }));
+    await user.click(await screen.findByRole('option', { name: 'All sources' }));
+    await waitFor(() => expect(requests.at(-1)?.searchParams.has('source')).toBe(false));
+  });
+
   it('AC-007.9 sends picked calendar days with the other filters and clears both dates', async () => {
     const user = userEvent.setup();
-    const requests: URL[] = [];
-    server.use(
-      http.get('*/api/v1/imports/history', ({ request }) => {
-        requests.push(new URL(request.url));
-        return HttpResponse.json(EMPTY);
-      }),
-    );
+    const requests = serveHistory(EMPTY);
     renderApp(
       `/import/history?page=2&projectId=${PROJECT}&source=CSV&dateFrom=2026-11-05&dateTo=2026-11-06`,
     );
-    await screen.findByText(msg('MSG04'), {}, { timeout: 5000 });
+    await screen.findByText(msg('MSG04'));
     await user.click(screen.getByLabelText('Date range'));
     await user.click(await screen.findByTitle('2026-11-01'));
     await user.click(await screen.findByTitle('2026-11-03'));
@@ -142,7 +176,7 @@ describe('ImportHistoryPage', () => {
   it('AC-007.9 offers only managed Projects and the three import sources', async () => {
     const user = userEvent.setup();
     renderApp('/import/history', { user: 'pm-km' });
-    await screen.findByText(msg('MSG04'), {}, { timeout: 5000 });
+    await screen.findByText(msg('MSG04'));
     await user.click(screen.getByRole('combobox', { name: 'Project' }));
     expect(await screen.findByRole('option', { name: 'HRHELP · HR' })).toBeInTheDocument();
     expect(screen.queryByRole('option', { name: 'ITSUP · IT' })).not.toBeInTheDocument();
@@ -153,9 +187,19 @@ describe('ImportHistoryPage', () => {
     expect(screen.queryByRole('option', { name: 'Solution Form' })).not.toBeInTheDocument();
   });
 
+  it('AC-007.9 renders an empty Project filter before the session is loaded', () => {
+    renderWithProviders(
+      <MemoryRouter>
+        <ImportHistoryPage />
+      </MemoryRouter>,
+      { role: 'PROJECT_MANAGER' },
+    );
+    expect(screen.getByRole('combobox', { name: 'Project' })).toBeInTheDocument();
+  });
+
   it('AC-007.9 loads the registered mock history with twenty rows per page', async () => {
     renderApp('/import/history');
-    const table = await screen.findByRole('table', { name: 'Import History' }, { timeout: 5000 });
+    const table = await screen.findByRole('table', { name: 'Import History' });
     expect(await screen.findByText('Total 25 items')).toBeInTheDocument();
     expect(within(table).getAllByText('Đỗ Minh Quân')).toHaveLength(20);
   });
@@ -173,7 +217,7 @@ describe('ImportHistoryPage', () => {
     );
     const user = userEvent.setup();
     renderApp(`/import/history?projectId=${PROJECT}&source=CSV`);
-    await screen.findByText('Jira import', {}, { timeout: 5000 });
+    await screen.findByText('Jira import');
     await user.click(screen.getByTitle('Next Page'));
     await screen.findByText('resolved-tickets.csv');
     expect(requests.at(-1)?.searchParams.get('page')).toBe('1');
@@ -190,16 +234,10 @@ describe('ImportHistoryPage', () => {
     );
     const user = userEvent.setup();
     renderApp('/import/history');
-    expect(await screen.findByText(msg('MSG06'), {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
     fails = false;
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText(msg('MSG04'))).toBeInTheDocument();
-  });
-
-  it('AC-007.10 shows MSG04 for an empty page', async () => {
-    server.use(http.get('*/api/v1/imports/history', () => HttpResponse.json(EMPTY)));
-    renderApp('/import/history');
-    expect(await screen.findByText(msg('MSG04'), {}, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.queryByText('resolved-tickets.csv')).not.toBeInTheDocument();
   });
 });

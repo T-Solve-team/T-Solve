@@ -8,6 +8,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -22,12 +23,16 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -178,30 +183,25 @@ class WikiTrashServiceImplTest {
         verify(audit).record(AuditAction.PUBLISH, "WIKI_DOCUMENT", id, details("RESTORE", "Guide"));
     }
 
-    @Test
-    void skipsTakenRestoredSuffixes_AC_005_6() {
+    @ParameterizedTest
+    @MethodSource("takenTitles")
+    void skipsTakenRestoredSuffixesAndShortensLongTitles_AC_005_6(String title, List<String> taken, String expected) {
         deleted();
-        when(documents.existsBySpaceIdAndFolderIdAndStatusAndTitleIgnoreCase(42L, folder, Status.PUBLISHED, "Guide"))
-                .thenReturn(true);
-        when(documents.existsBySpaceIdAndFolderIdAndStatusAndTitleIgnoreCase(
-                        42L, folder, Status.PUBLISHED, "Guide (restored)"))
-                .thenReturn(true);
+        ReflectionTestUtils.setField(document, "title", title);
+        for (String used : taken) {
+            when(documents.existsBySpaceIdAndFolderIdAndStatusAndTitleIgnoreCase(42L, folder, Status.PUBLISHED, used))
+                    .thenReturn(true);
+        }
         var result = service.restore(user, id);
-        assertThat(result.title()).isEqualTo("Guide (restored 2)");
+        assertThat(result.title()).isEqualTo(expected).hasSizeLessThanOrEqualTo(200);
         assertThat(result.renamed()).isTrue();
         assertThat(document.getTitle()).isEqualTo(result.title());
     }
 
-    @Test
-    void shortensTwoHundredCharacterTitleBeforeAppendingSuffix_AC_005_6() {
-        deleted();
-        ReflectionTestUtils.setField(document, "title", "x".repeat(200));
-        when(documents.existsBySpaceIdAndFolderIdAndStatusAndTitleIgnoreCase(
-                        42L, folder, Status.PUBLISHED, "x".repeat(200)))
-                .thenReturn(true);
-        var result = service.restore(user, id);
-        assertThat(result.title()).isEqualTo("x".repeat(189) + " (restored)").hasSize(200);
-        assertThat(result.renamed()).isTrue();
+    private static Stream<Arguments> takenTitles() {
+        return Stream.of(
+                Arguments.of("Guide", List.of("Guide", "Guide (restored)"), "Guide (restored 2)"),
+                Arguments.of("x".repeat(200), List.of("x".repeat(200)), "x".repeat(189) + " (restored)"));
     }
 
     @Test
@@ -284,14 +284,7 @@ class WikiTrashServiceImplTest {
                 .when(documents)
                 .flush();
         service.deletePermanently(user, id);
-        verify(audit).record(AuditAction.DELETE, "WIKI_DOCUMENT", id, details("PERMANENT", "Guide"));
         verify(search).findDocumentSpace(id);
-    }
-
-    @Test
-    void permanentlyDeletesAndCleansFileOnlyAfterCommit_AC_005_8_AC_005_11() {
-        deleted();
-        service.deletePermanently(user, id);
         verify(documents).delete(document);
         verify(documents).flush();
         verify(audit).record(AuditAction.DELETE, "WIKI_DOCUMENT", id, details("PERMANENT", "Guide"));
@@ -360,10 +353,27 @@ class WikiTrashServiceImplTest {
                         .isEqualTo("MSG84"));
         assertThat(TransactionSynchronizationManager.getSynchronizations()).isEmpty();
         verifyNoInteractions(audit, jobs, storage);
-        var unrelated = new DataIntegrityViolationException("other constraint");
-        doThrow(unrelated).when(documents).saveAndFlush(document);
+    }
+
+    @Test
+    void rethrowsAnyOtherIntegrityFailureOnRestore_AC_005_17() {
         deleted();
+        var unrelated = new DataIntegrityViolationException(
+                "other", new ConstraintViolationException("other", null, "unrelated_key"));
+        doThrow(unrelated).when(documents).saveAndFlush(document);
         assertThatThrownBy(() -> service.restore(user, id)).isSameAs(unrelated);
+        verifyNoInteractions(audit, jobs, storage);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"TRASH", "RESTORE", "PERMANENT"})
+    void refusesEveryChangeInAConfluenceLinkedSpace(String operation) {
+        when(access.isConfluenceLinked(42)).thenReturn(true);
+        assertThatThrownBy(() -> act(operation))
+                .isInstanceOfSatisfying(BusinessRuleException.class, error -> assertThat(error.getCode())
+                        .isEqualTo("MSG06"));
+        verify(documents, never()).findForIndexing(any());
+        verifyNoInteractions(audit, storage, jobs);
     }
 
     @ParameterizedTest
@@ -387,6 +397,10 @@ class WikiTrashServiceImplTest {
     }
 
     private void act(String operation) {
+        act(service, operation);
+    }
+
+    private void act(WikiTrashServiceImpl service, String operation) {
         switch (operation) {
             case "TRASH" -> service.trash(user, id);
             case "RESTORE" -> service.restore(user, id);
@@ -395,8 +409,9 @@ class WikiTrashServiceImplTest {
         }
     }
 
-    @Test
-    void startsAndDeletesWithoutFileStorageOrWorker_BUG_307() {
+    @ParameterizedTest
+    @CsvSource({"PERMANENT, 1", "RESTORE, 0"})
+    void startsAndDeletesWithoutFileStorageOrWorker_BUG_307(String operation, int deletes) {
         var bare = new WikiTrashServiceImpl(
                 documents,
                 access,
@@ -406,9 +421,9 @@ class WikiTrashServiceImplTest {
                 provider(TenantJobService.class, null),
                 provider(WebJobQueue.class, null));
         deleted();
-        bare.deletePermanently(user, id);
-        commit();
-        verify(documents).delete(document);
+        act(bare, operation);
+        assertThatCode(this::commit).doesNotThrowAnyException();
+        verify(documents, times(deletes)).delete(document);
     }
 
     @Test

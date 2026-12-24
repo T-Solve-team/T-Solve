@@ -228,7 +228,7 @@ class JiraAppSolutionServiceImplTest {
     @Test
     void showsTheScopeOfAPublishedTicketAndTheIssueAssistPartToAMember_AC_008_10_AC_015_1() {
         givenContext(member());
-        IssueAssistPart part = new IssueAssistPart(false, null, null, true, false);
+        IssueAssistPart part = new IssueAssistPart(false, null, null, true, false, null);
         given(tickets.findStatus(ISSUE)).willReturn(Optional.of(TicketStatus.PUBLISHED));
         given(tickets.findPublishedScope(ISSUE)).willReturn(Optional.of(SolutionScope.PROJECT));
         given(issueAssist.read(USER, ISSUE, CALLER.cloudId())).willReturn(part);
@@ -236,6 +236,18 @@ class JiraAppSolutionServiceImplTest {
         assertThat(service.panel(CALLER, ISSUE))
                 .isEqualTo(new IssuePanelResponse(
                         true, TicketStatus.PUBLISHED, false, false, false, SolutionScope.PROJECT, part, null));
+    }
+
+    @Test
+    void decidesADuplicateAsTheLinkedMemberOnly_AC_015_22_AC_015_24() {
+        givenContext(member());
+        service.decideDuplicate(CALLER, ISSUE, "CONFIRM");
+        verify(issueAssist).decideDuplicate(USER, ISSUE, "CONFIRM");
+
+        givenContext(new JiraIssueContext(Optional.of(USER), Optional.of(PROJECT), false));
+        assertThatThrownBy(() -> service.decideDuplicate(CALLER, ISSUE, "DISMISS"))
+                .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+        verify(issueAssist, org.mockito.Mockito.never()).decideDuplicate(USER, ISSUE, "DISMISS");
     }
 
     @Test

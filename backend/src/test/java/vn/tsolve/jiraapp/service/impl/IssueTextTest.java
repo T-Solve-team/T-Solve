@@ -3,20 +3,25 @@ package vn.tsolve.jiraapp.service.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import vn.tsolve.ticket.dto.SolutionSections;
 
 class IssueTextTest {
 
-    @Test
-    void putsTheSummaryABlankLineAndTheDescriptionInSymptoms_AC_002_1() {
-        assertThat(IssueText.sections(" VPN drops ", "After sleep\n"))
-                .isEqualTo(new SolutionSections("VPN drops\n\nAfter sleep", "", "", "", ""));
-    }
-
-    @Test
-    void usesTheSummaryAloneWhenTheDescriptionIsEmpty_AC_002_1() {
-        assertThat(IssueText.sections("VPN drops", null)).isEqualTo(new SolutionSections("VPN drops", "", "", "", ""));
-        assertThat(IssueText.sections("VPN drops", "  ")).isEqualTo(new SolutionSections("VPN drops", "", "", "", ""));
+    @ParameterizedTest
+    @CsvSource(
+            nullValues = "NULL",
+            value = {
+                "' VPN drops ', 'After sleep\n', 'VPN drops\n\nAfter sleep'",
+                "VPN drops, NULL, VPN drops",
+                "VPN drops, '  ', VPN drops",
+                "NULL, After sleep, After sleep",
+                "'  ', After sleep, After sleep"
+            })
+    void putsTheTextsThatAreNotBlankInSymptomsABlankLineApart_AC_002_1(
+            String summary, String description, String expected) {
+        assertThat(IssueText.sections(summary, description)).isEqualTo(new SolutionSections(expected, "", "", "", ""));
     }
 
     @Test

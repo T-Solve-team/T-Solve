@@ -2,9 +2,11 @@ package vn.tsolve.identity.repository;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
+import vn.tsolve.common.session.dto.DepartmentRef;
 import vn.tsolve.common.session.dto.ProjectMembership;
 import vn.tsolve.common.session.dto.ProjectRole;
 
@@ -69,6 +71,14 @@ public class ScopeAccessRepository {
             WHERE u.id = :accountId AND
             """ + COUNTED_MEMBERSHIP + " ORDER BY lower(p.jira_project_key), p.public_id";
 
+    private static final String MANAGER_DEPARTMENT = """
+            SELECT d.public_id, d.name
+            FROM app_user u
+            JOIN department d ON d.department_id = u.department_id AND d.status = 'ACTIVE'
+            WHERE u.id = :accountId AND EXISTS (
+                SELECT 1 FROM user_role r WHERE r.user_id = u.id AND r.role = 'PROJECT_MANAGER')
+            """;
+
     private final NamedParameterJdbcTemplate jdbc;
 
     public ScopeAccessRepository(NamedParameterJdbcTemplate jdbc) {
@@ -95,6 +105,17 @@ public class ScopeAccessRepository {
                         rs.getObject("department_public_id", UUID.class),
                         rs.getString("department_name"),
                         ProjectRole.valueOf(rs.getString("role_in_project"))));
+    }
+
+    /** The Active Department of a Project Manager; empty for everyone else. */
+    public Optional<DepartmentRef> managerDepartment(UUID accountId) {
+        return jdbc
+                .query(
+                        MANAGER_DEPARTMENT,
+                        Map.of("accountId", accountId),
+                        (rs, row) -> new DepartmentRef(rs.getObject("public_id", UUID.class), rs.getString("name")))
+                .stream()
+                .findFirst();
     }
 
     public boolean space(UUID accountId, UUID spaceId) {
