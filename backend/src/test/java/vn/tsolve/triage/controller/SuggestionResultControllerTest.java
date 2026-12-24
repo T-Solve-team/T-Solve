@@ -12,11 +12,12 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.security.test.context.support.WithMockUser;
@@ -28,6 +29,7 @@ import vn.tsolve.common.security.SecurityConfig;
 import vn.tsolve.common.security.WithTSolveUser;
 import vn.tsolve.triage.dto.HistoryQuery;
 import vn.tsolve.triage.dto.SuggestionProject;
+import vn.tsolve.triage.dto.SuggestionResultDetail;
 import vn.tsolve.triage.dto.SuggestionResultSummary;
 import vn.tsolve.triage.exception.InvalidHistoryFilterException;
 import vn.tsolve.triage.exception.ProjectNotManagedException;
@@ -50,8 +52,10 @@ class SuggestionResultControllerTest {
     private SuggestionResultService results;
 
     @Test
-    @WithMockUser(username = PM, roles = "PROJECT_MANAGER")
-    void returnsThePagedHistoryOfTheSignedInManager_AC_003_1() throws Exception {
+    @WithTSolveUser(
+            id = ACCOUNT_ID,
+            roles = {Role.TICKET_RESOLVER, Role.PROJECT_MANAGER})
+    void returnsThePagedHistoryForAProjectManagerWithCombinedRoles_AC_003_1() throws Exception {
         SuggestionResultSummary row = new SuggestionResultSummary(
                 "ITSUP-1",
                 null,
@@ -61,7 +65,8 @@ class SuggestionResultControllerTest {
                 1,
                 "Check the VPN.",
                 null);
-        when(results.history(eq(PM), any())).thenReturn(new PageImpl<>(List.of(row), PageRequest.of(0, 20), 1));
+        HistoryQuery query = new HistoryQuery(null, "NONE", "2026-11-01", "2026-11-02", null, null, null);
+        when(results.history(ACCOUNT_ID, query)).thenReturn(new PageImpl<>(List.of(row), PageRequest.of(0, 20), 1));
 
         mvc.perform(get(LIST)
                         .param("answer", "NONE")
@@ -76,18 +81,6 @@ class SuggestionResultControllerTest {
     }
 
     @Test
-    @WithTSolveUser(
-            id = ACCOUNT_ID,
-            roles = {Role.TICKET_RESOLVER, Role.PROJECT_MANAGER})
-    void allowsTheHistoryListWithCombinedRoles_AC_003_1() throws Exception {
-        when(results.history(eq(ACCOUNT_ID), any(HistoryQuery.class))).thenReturn(Page.empty(PageRequest.of(0, 20)));
-
-        mvc.perform(get(LIST))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.page.totalElements").value(0));
-    }
-
-    @Test
     @WithTSolveUser(id = ACCOUNT_ID, roles = Role.PROJECT_MANAGER)
     void AC_003_7_routesProjectsToTheOptionsListInsteadOfIssueDetail() throws Exception {
         String projectId = "00000000-0000-4000-8000-000000000101";
@@ -99,33 +92,20 @@ class SuggestionResultControllerTest {
                 .andExpect(jsonPath("$[0].key").value("ITSUP"));
     }
 
-    @Test
-    void AC_003_7_requiresASessionForProjectOptions() throws Exception {
-        mvc.perform(get(PROJECTS))
+    @ParameterizedTest
+    @ValueSource(strings = {LIST, PROJECTS})
+    void requiresASessionForHistoryAndProjectOptions_AC_003_3_AC_003_7(String path) throws Exception {
+        mvc.perform(get(path))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("MSG07"));
         verifyNoInteractions(results);
     }
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(strings = {LIST, PROJECTS})
     @WithTSolveUser(id = ACCOUNT_ID, roles = Role.TICKET_RESOLVER)
-    void AC_003_7_requiresProjectManagerForProjectOptions() throws Exception {
-        mvc.perform(get(PROJECTS))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("MSG08"));
-        verifyNoInteractions(results);
-    }
-
-    @Test
-    void refusesACallerWithoutASession_AC_003_3() throws Exception {
-        mvc.perform(get(LIST)).andExpect(status().isUnauthorized());
-        verifyNoInteractions(results);
-    }
-
-    @Test
-    @WithMockUser(username = "resolver@example.test", roles = "TICKET_RESOLVER")
-    void refusesTheListToANonProjectManagerWithMsg08_AC_003_3() throws Exception {
-        mvc.perform(get(LIST))
+    void requiresProjectManagerForHistoryAndProjectOptions_AC_003_3_AC_003_7(String path) throws Exception {
+        mvc.perform(get(path))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("MSG08"));
         verifyNoInteractions(results);
@@ -152,6 +132,28 @@ class SuggestionResultControllerTest {
         mvc.perform(get(LIST).param("page", "first"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("MSG06"));
+    }
+
+    @Test
+    @WithTSolveUser(id = ACCOUNT_ID, roles = Role.PROJECT_MANAGER)
+    void returnsTheDetailForAProjectManager_AC_004_1() throws Exception {
+        SuggestionResultDetail detail = new SuggestionResultDetail(
+                "ITSUP-1",
+                "https://acme.atlassian.net/browse/ITSUP-1",
+                new SuggestionProject("p-1", "ITSUP"),
+                Instant.parse("2026-11-01T10:00:00Z"),
+                2,
+                0,
+                "Check the VPN.",
+                "YES",
+                "Check the VPN.",
+                List.of());
+        when(results.detail(ACCOUNT_ID, true, "ITSUP-1")).thenReturn(detail);
+
+        mvc.perform(get(LIST + "/ITSUP-1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.issueKey").value("ITSUP-1"))
+                .andExpect(jsonPath("$.suggestedSolution").value("Check the VPN."));
     }
 
     @Test

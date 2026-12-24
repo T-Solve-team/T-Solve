@@ -145,9 +145,12 @@ function ImportPreview({ previewId }: { previewId: number }) {
     selectedRows.length > 0 &&
     selectedRows.every((row) => row.status === 'NEEDS_SOLUTION' || row.status === 'VALID');
   // A row of a file without Solutions that can take a Solution opens with its sections as fields (AC-015.2).
-  const isWritable =
+  const writableRowNo =
     isWithoutSolution &&
-    (previewRow?.status === 'NEEDS_SOLUTION' || previewRow?.status === 'VALID');
+    previewRow !== null &&
+    (previewRow.status === 'NEEDS_SOLUTION' || previewRow.status === 'VALID')
+      ? previewRow.rowNo
+      : null;
   return (
     <Flex vertical gap="middle">
       <SectionCard title="Summary">
@@ -238,13 +241,13 @@ function ImportPreview({ previewId }: { previewId: number }) {
       </SectionCard>
       <ImportTicketPreviewModal
         previewId={previewId}
-        rowNo={isWritable ? null : (previewRow?.rowNo ?? null)}
+        rowNo={writableRowNo === null ? (previewRow?.rowNo ?? null) : null}
         onClose={() => setPreviewRow(null)}
       />
       <SolutionFormModal
         key={isFillOpen ? 'selection' : 'row'}
         previewId={previewId}
-        rowNo={isWritable ? (previewRow?.rowNo ?? null) : null}
+        rowNo={writableRowNo}
         rowNumbers={isFillOpen ? selectedRowNos : undefined}
         onSuccess={() => {
           if (isFillOpen) setSelectedRows([]);
