@@ -1,7 +1,7 @@
 {
   "fe-foundation": {
-    "specHash": "0618cef4f917ee61c39e14e5e1a53a4fc54592ee56612ac3f28c9dac6f7325a0",
-    "approvedAt": "2026-12-19T04:28:33.489Z",
+    "specHash": "c2dce0250b9580936b57e35313fe8ec36a0dcf385ea71e8e6c84648f863e8630",
+    "approvedAt": "2026-12-24T00:08:42.975Z",
     "by": "user",
     "acs": {
       "AC-001.1": "THE web app SHALL know exactly five roles — , , ,",
@@ -2462,8 +2462,8 @@
     }
   },
   "platform-console": {
-    "specHash": "12b7860c3278c5a1210ad76936a89f25af54145b64c81dc6c2ca57a092f15334",
-    "approvedAt": "2026-12-22T18:32:18.369Z",
+    "specHash": "1c39f8198441a7d26f402e06d9b9b04f38252bda256ff368f9b4b3dc2bb750f8",
+    "approvedAt": "2026-12-24T00:08:43.144Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a visitor sends  with a valid email whose domain is not a free-mail domain, THE backend SHALL store a new 6-digit code for that email (hash only), expire every earlier code of that email, queue one email whose subject starts with the code and whose body holds the code and a one-use \"Verify\" link, and answer 202 with an attempt id and the masked email (first letter, , ).",
@@ -2549,6 +2549,9 @@
       "AC-011.4": "THE Console SHALL offer no action that deletes a Workspace, changes its site name, edits an Admin, or reads data inside a Workspace beyond the counts of STORY-007 (GBR-37, GBR-38).",
       "AC-011.5": "EVERY state-changing Console request SHALL carry the CSRF token of the Operator session; IF it is missing, THEN THE backend SHALL answer 403 and change nothing.",
       "AC-011.6": "IF a browser opens a path of the base domain other than ,  and its steps, THEN THE web app SHALL show the 404 page and no Workspace or Console screen.",
+      "AC-011.7": "THE Console SHALL have a sign-in page at  with one \"Sign in with Google\" button, which starts the sign-in of identity AC-001.28 with the kept ; WHERE the address has  or  (identity AC-001.30, AC-001.31), it SHALL show that message, and nothing for any other code.",
+      "AC-011.8": "WHEN any Console request answers 401, THE web app SHALL open  with the current page as , and with  when that is the answer's code (identity AC-001.33).",
+      "AC-011.9": "THE Console menu SHALL offer \"Sign out\", which ends the Operator session (identity AC-002.1) and loads the sign-out address of the answer, or opens  when there is none.",
       "AC-012.1": "WHEN the landing page opens, THE first screen SHALL show the headline \"The service manual your team writes by closing tickets.\", the line \"T-Solve turns resolved tickets into reviewed Solutions your team finds on the next ticket.\", a \"Work email\" field and the action \"Create your workspace\".",
       "AC-012.2": "WHEN the visitor submits a landing-page email field holding one valid email address, THE web app SHALL open the email step  with that address filled in (trimmed, lower case).",
       "AC-012.3": "IF the submitted value is empty or not one valid email address, THEN THE field SHALL show \"Enter a valid email address, like name@company.com.\" and THE page SHALL stay; the free-mail refusal stays with the email step (AC-001.4).",

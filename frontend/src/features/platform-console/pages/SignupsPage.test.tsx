@@ -110,6 +110,16 @@ describe('SignupsPage', () => {
     await waitFor(() => expect(screen.queryByText('Hooli')).not.toBeInTheDocument());
   });
 
+  it('AC-011.8 opens the sign-in page, with no message of this page, when Approve answers 401', async () => {
+    server.use(http.post(APPROVE_URL, () => problem(401, 'MSG07'), { once: true }));
+    const { user } = await open();
+    await user.click(rowOf('Hooli').getByRole('button', { name: 'Approve' }));
+    expect(
+      await screen.findByRole('heading', { name: 'Sign in to T-Solve Console' }),
+    ).toBeVisible();
+    expect(screen.queryByText(msg('MSG06'))).not.toBeInTheDocument();
+  });
+
   it('AC-004.4 AC-004.5 AC-004.6 tells who acted first, why the create failed, and offers Reject with the taken name prefilled', async () => {
     server.use(
       http.post(
@@ -129,7 +139,6 @@ describe('SignupsPage', () => {
         { once: true },
       ),
       http.post(APPROVE_URL, () => problem(500, 'MSG06'), { once: true }),
-      http.post(APPROVE_URL, () => problem(401, 'MSG07'), { once: true }),
     );
     const { user } = await open();
     const approve = async () => {
@@ -159,7 +168,6 @@ describe('SignupsPage', () => {
     );
     await approve();
     expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
-    await approve(); // 401: the session dialog takes it, no toast of the page
     await user.click(rowOf('Acme Again').getByRole('button', { name: /Approve/ }));
     await refused(msg('MSG125'));
     await user.click(await offeredReject());
@@ -325,7 +333,6 @@ describe('SignupsPage', () => {
         { once: true },
       ),
       http.post(REJECT_URL, () => problem(500, 'MSG06'), { once: true }),
-      http.post(REJECT_URL, () => problem(401, 'MSG07'), { once: true }),
       http.post(
         REJECT_URL,
         () => problem(409, undefined, { params: { status: 'APPROVED', ...CONFLICT } }),
@@ -356,7 +363,6 @@ describe('SignupsPage', () => {
     await user.type(reason, '.');
     await send();
     expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
-    await send(); // 401: left to the session dialog
     await send();
     expect(
       await dialog.findByText(

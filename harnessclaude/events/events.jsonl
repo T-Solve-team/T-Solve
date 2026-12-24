@@ -3863,3 +3863,5 @@
 {"ts":"2026-12-23T14:55:05.757Z","type":"feature-status","module":"platform-console","feature":"signup-review-fixes","from":"evaluating","to":"passing"}
 {"ts":"2026-12-23T16:38:53.717Z","type":"spec-approved","module":"identity","specHash":"020a9030a67912b5c14ec7f5449722fc2eb0b8bf055bf6fbc52cd423b2f4abf3"}
 {"ts":"2026-12-23T16:39:28.339Z","type":"spec-approved","module":"platform","specHash":"e125d2a37e38d0121f69b0b9a7da2bfed3f889637d3362b1a04292010ae006eb"}
+{"ts":"2026-12-24T00:08:42.978Z","type":"spec-approved","module":"fe-foundation","specHash":"c2dce0250b9580936b57e35313fe8ec36a0dcf385ea71e8e6c84648f863e8630"}
+{"ts":"2026-12-24T00:08:43.147Z","type":"spec-approved","module":"platform-console","specHash":"1c39f8198441a7d26f402e06d9b9b04f38252bda256ff368f9b4b3dc2bb750f8"}
