@@ -122,6 +122,104 @@ class CountdownServiceImplTest {
     }
 
     @Test
+    void looksForTheReportersCommentWhetherAutomaticClosingIsOnOrOff_AC_018_4() {
+        givenActiveWorkspaceWithWorkingHours();
+        UUID projectOff = UUID.fromString("5b0e7a1c-3f2d-4e8b-9c11-2a7d4f6e8b02");
+        SuggestionResult off = countdownRow(
+                SUGGESTION_1, projectOff, "ITOFF-1", IssueOutcome.WAITING_FOR_REPORTER, "PENDING", MON_09, null);
+        Instant dueSoon = MON_09.plus(Duration.ofMinutes(10));
+        SuggestionResult on = countdownRow(
+                SUGGESTION_2, "ITSUP-2", IssueOutcome.WAITING_FOR_REPORTER, "REMINDER_DUE", MON_09, dueSoon);
+        given(suggestionResultRepository.findCommentChecks(MON_09, PageRequest.of(0, 50)))
+                .willReturn(List.of(off, on));
+        // The look at a row never outlasts its own due step.
+        given(suggestionResultRepository.claimCommentCheck(SUGGESTION_1, MON_09, MON_09.plus(Duration.ofMinutes(25))))
+                .willReturn(1);
+        given(suggestionResultRepository.claimCommentCheck(SUGGESTION_2, MON_09, dueSoon))
+                .willReturn(1);
+        given(jira.issueState(eq(JIRA_ACCOUNT), any())).willReturn(OPEN_ISSUE);
+        given(ports.autoClose(projectOff)).willReturn(new AutoClose(false, 8, 16));
+        given(ports.autoClose(PROJECT_ID)).willReturn(new AutoClose(true, 8, 16));
+
+        service().tick(MON_09);
+
+        verify(stopCheck).checkReporterComment(off, OPEN_ISSUE, JIRA_ACCOUNT, MON_09);
+        verify(stopCheck).check(on, OPEN_ISSUE, JIRA_ACCOUNT, MON_09);
+        verifyNoInteractions(reminderStep, closeStep);
+    }
+
+    @Test
+    void stillLooksWhenClosingWasSwitchedOffAfterTheStepCameDue_AC_018_4() {
+        givenActiveWorkspaceWithWorkingHours();
+        UUID projectOff = UUID.fromString("5b0e7a1c-3f2d-4e8b-9c11-2a7d4f6e8b02");
+        Instant overdue = MON_09.minus(Duration.ofHours(3));
+        SuggestionResult off = countdownRow(
+                SUGGESTION_1, projectOff, "ITOFF-1", IssueOutcome.WAITING_FOR_REPORTER, "CLOSE_DUE", MON_09, overdue);
+        SuggestionResult on =
+                countdownRow(SUGGESTION_2, "ITSUP-2", IssueOutcome.WAITING_FOR_REPORTER, "CLOSE_DUE", MON_09, overdue);
+        given(suggestionResultRepository.findCommentChecks(any(), any())).willReturn(List.of(on, off));
+        given(suggestionResultRepository.claimCommentCheck(SUGGESTION_1, MON_09, MON_09.plus(Duration.ofMinutes(25))))
+                .willReturn(1);
+        given(jira.issueState(JIRA_ACCOUNT, "ITOFF-1")).willReturn(OPEN_ISSUE);
+        given(ports.autoClose(projectOff)).willReturn(new AutoClose(false, 8, 16));
+        given(ports.autoClose(PROJECT_ID)).willReturn(new AutoClose(true, 8, 16));
+
+        service().tick(MON_09);
+
+        verify(stopCheck).checkReporterComment(off, OPEN_ISSUE, JIRA_ACCOUNT, MON_09);
+        // Closing is on: the due step owns this row.
+        verify(suggestionResultRepository, never()).claimCommentCheck(eq(SUGGESTION_2), any(), any());
+    }
+
+    @Test
+    void looksAtNoCommentsWhileTheClosingSettingCannotBeRead_AC_018_4() {
+        givenActiveWorkspaceWithWorkingHours();
+        SuggestionResult row = dueRow(1, "CLOSE_DUE");
+        given(suggestionResultRepository.findDueCountdowns(any(), any())).willReturn(List.of(row));
+        given(suggestionResultRepository.findCommentChecks(any(), any())).willReturn(List.of(row));
+        given(ports.autoClose(PROJECT_ID)).willThrow(new IllegalStateException("settings unavailable"));
+
+        service().tick(MON_09);
+
+        verify(suggestionResultRepository, never()).claimCommentCheck(any(), any(), any());
+        verifyNoInteractions(jira, stopCheck);
+    }
+
+    @Test
+    void oneFailedCommentCheckDoesNotStopTheOthersAndAnotherTicksRowIsSkipped_AC_018_4() {
+        givenActiveWorkspaceWithWorkingHours();
+        List<SuggestionResult> rows = List.of(dueRow(1, "PENDING"), dueRow(2, "PENDING"), dueRow(3, "PENDING"));
+        given(suggestionResultRepository.findCommentChecks(any(), any())).willReturn(rows);
+        given(suggestionResultRepository.claimCommentCheck(any(), any(), any())).willReturn(1, 0, 1);
+        given(jira.issueState(JIRA_ACCOUNT, "ITSUP-1")).willThrow(new JiraRejectedException(404));
+        given(jira.issueState(JIRA_ACCOUNT, "ITSUP-3")).willReturn(OPEN_ISSUE);
+        given(ports.autoClose(PROJECT_ID)).willReturn(new AutoClose(false, 8, 16));
+
+        service().tick(MON_09);
+
+        verify(stopCheck).checkReporterComment(rows.get(2), OPEN_ISSUE, JIRA_ACCOUNT, MON_09);
+        verify(jira, never()).issueState(JIRA_ACCOUNT, "ITSUP-2");
+    }
+
+    @Test
+    void pausesWhenJiraRefusesTheCredentialsDuringACommentCheck_AC_018_4_AC_018_6() {
+        givenActiveWorkspaceWithWorkingHours();
+        List<SuggestionResult> rows = List.of(dueRow(1, "PENDING"), dueRow(2, "PENDING"));
+        given(ports.autoClose(PROJECT_ID)).willReturn(new AutoClose(false, 8, 16));
+        given(suggestionResultRepository.findCommentChecks(any(), any())).willReturn(rows);
+        given(suggestionResultRepository.claimCommentCheck(any(), any(), any())).willReturn(1);
+        given(jira.issueState(JIRA_ACCOUNT, "ITSUP-1")).willThrow(new JiraRejectedException(401));
+        CountdownPause pause = CountdownPause.unpaused();
+        given(pauseRepository.findBySingletonTrueForUpdate()).willReturn(Optional.of(pause));
+
+        service().tick(MON_09);
+
+        assertThat(pause.getJiraLostAt()).isEqualTo(MON_09);
+        verify(jira, never()).issueState(JIRA_ACCOUNT, "ITSUP-2");
+        verifyNoInteractions(stopCheck);
+    }
+
+    @Test
     void scansPendingCountdownsAcrossMultiplePagesByIdCursor_AC_018_3() {
         givenActiveWorkspaceWithWorkingHours();
         List<PendingCountdown> firstPage = new ArrayList<>();

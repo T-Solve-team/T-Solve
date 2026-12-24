@@ -997,6 +997,44 @@ class SuggestionResultRepositoryIT {
     }
 
     @Test
+    void findsWaitingIssuesWhoseCommentsAreDueForALookLongestUnreadFirst_AC_018_4() {
+        Instant now = Instant.parse("2026-12-14T02:00:00Z");
+        PageRequest page = PageRequest.of(0, 50);
+        SuggestionResult running =
+                repository.saveAndFlush(new SuggestionResult(projectId, "ITSUP-2", "Wifi drops", "Needs reset.", now));
+        for (SuggestionResult row : List.of(saved, running)) {
+            repository.updateOutcome(row.getId(), IssueOutcome.WAITING_FOR_REPORTER);
+            repository.markCountdownPending(row.getId(), now);
+        }
+        Instant dueAt = now.plus(Duration.ofHours(8));
+        repository.startCountdown(running.getId(), dueAt);
+
+        assertThat(repository.claimCommentCheck(saved.getId(), now, now.plus(Duration.ofMinutes(25))))
+                .isEqualTo(1);
+        assertThat(repository.claimCommentCheck(saved.getId(), now, now.plus(Duration.ofMinutes(25))))
+                .isZero();
+        assertThat(repository.findCommentChecks(now, page))
+                .extracting(SuggestionResult::getId)
+                .containsExactly(running.getId());
+
+        // Never looked at comes before looked at long ago, also once its own step is due.
+        Instant later = now.plus(Duration.ofMinutes(30));
+        assertThat(repository.findCommentChecks(later, page))
+                .extracting(SuggestionResult::getId)
+                .containsExactly(running.getId(), saved.getId());
+        assertThat(repository.findCommentChecks(dueAt.plusSeconds(1), page))
+                .extracting(SuggestionResult::getId)
+                .containsExactly(running.getId(), saved.getId());
+
+        repository.updateOutcome(saved.getId(), IssueOutcome.HANDED_TO_PERSON);
+        assertThat(repository.findCommentChecks(dueAt, page))
+                .extracting(SuggestionResult::getId)
+                .containsExactly(running.getId());
+        assertThat(repository.claimCommentCheck(saved.getId(), dueAt, dueAt.plusSeconds(60)))
+                .isZero();
+    }
+
+    @Test
     void resumeShiftsOnlyOnceForTwoTicks_AC_018_6() throws Exception {
         // Paused Mon 09:00 -> resumed Mon 13:00 Asia/Ho_Chi_Minh (+07:00): 4 working hours.
         Instant pausedAt = Instant.parse("2026-12-14T02:00:00Z");

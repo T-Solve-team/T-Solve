@@ -96,15 +96,7 @@ class CountdownStopCheck {
         Instant since = sinceTime(row, now);
         List<TrackerCommentMeta> commentsAfter = commentsAfter(account, issueKey, since);
 
-        String reporterAccountId = state.reporterAccountId();
-        if (reporterAccountId != null
-                && !reporterAccountId.isBlank()
-                && hasCommentBy(commentsAfter, reporterAccountId)) {
-            // Hand over first; IssueAssistRecorder sets countdown_state = STOPPED when HANDED_TO_PERSON is recorded
-            // (AC-018.4, edge row 105). If handOver throws JiraUnavailableException, nothing is recorded and the next
-            // tick retries.
-            handover.handOver(issueKey, IssueOutcome.HANDED_TO_PERSON, CAUSE_REPORTER_COMMENTED);
-            log.info("Stopped countdown via hand-over for {}: {}", issueKey, CAUSE_REPORTER_COMMENTED);
+        if (handedOverForReporterComment(issueKey, state, commentsAfter)) {
             return true;
         }
 
@@ -124,6 +116,36 @@ class CountdownStopCheck {
         }
 
         return false;
+    }
+
+    /**
+     * The check of a Project with automatic closing off, where no countdown runs: only the Reporter's own comment
+     * matters (AC-018.3, AC-018.4). Returns {@code true} when the Issue needs no further look.
+     */
+    boolean checkReporterComment(SuggestionResult row, TrackerIssueState state, JiraAccount account, Instant now) {
+        String issueKey = row.getJiraIssueKey();
+        if (STATUS_CATEGORY_DONE.equalsIgnoreCase(state.statusCategoryKey())) {
+            // No countdown was running, so there is nothing to tell on the timeline.
+            suggestionResultRepository.stopRunningCountdown(row.getId());
+            return true;
+        }
+        return handedOverForReporterComment(issueKey, state, commentsAfter(account, issueKey, sinceTime(row, now)));
+    }
+
+    private boolean handedOverForReporterComment(
+            String issueKey, TrackerIssueState state, List<TrackerCommentMeta> commentsAfter) {
+        String reporterAccountId = state.reporterAccountId();
+        if (reporterAccountId == null
+                || reporterAccountId.isBlank()
+                || !hasCommentBy(commentsAfter, reporterAccountId)) {
+            return false;
+        }
+        // Hand over first; IssueAssistRecorder sets countdown_state = STOPPED when HANDED_TO_PERSON is recorded
+        // (AC-018.4, edge row 105). If handOver throws JiraUnavailableException, nothing is recorded and a later
+        // tick retries.
+        handover.handOver(issueKey, IssueOutcome.HANDED_TO_PERSON, CAUSE_REPORTER_COMMENTED);
+        log.info("Stopped countdown via hand-over for {}: {}", issueKey, CAUSE_REPORTER_COMMENTED);
+        return true;
     }
 
     private List<TrackerCommentMeta> commentsAfter(JiraAccount account, String issueKey, Instant since) {
