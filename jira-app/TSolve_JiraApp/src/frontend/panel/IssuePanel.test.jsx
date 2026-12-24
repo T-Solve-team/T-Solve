@@ -118,6 +118,16 @@ describe('IssuePanel', () => {
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
+  it.each([
+    ['CHANGES_REQUESTED', 'Changes requested.'],
+    ['REJECTED', 'Solution rejected.'],
+  ])('AC-008.17 names the status %s when there is no feedback for the viewer', async (ticketStatus, text) => {
+    getReviewFeedback.mockRejectedValue(new Error('no feedback'));
+    await show({ ...PANEL, ticketStatus, mayOpenForm: false });
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(screen.queryByText(/^No Solution for this issue yet/)).not.toBeInTheDocument();
+  });
+
   it('AC-008.17 shows no empty text beside Write Solution', async () => {
     await show(PANEL);
     expect(screen.getByRole('button', { name: PANEL_LABELS.writeSolution })).toBeInTheDocument();

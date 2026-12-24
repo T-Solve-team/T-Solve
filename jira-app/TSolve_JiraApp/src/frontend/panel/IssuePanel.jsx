@@ -12,7 +12,7 @@ import { message } from '../messages';
 import { AskLogModal } from './AskLogModal';
 import { IssueAssistPart } from './IssueAssistPart';
 import { ReporterQuestion } from './ReporterQuestion';
-import { PANEL_TEXTS, publishedText, statusNotice } from './panelTexts';
+import { emptyText, publishedText, statusNotice } from './panelTexts';
 
 export const PANEL_LABELS = {
   writeSolution: 'Write Solution',
@@ -140,13 +140,14 @@ export function IssuePanel() {
   const done = issue?.category === DONE;
   const notice = statusNotice(panel.ticketStatus, feedback);
   const writerFeedback = WRITER_FEEDBACK.includes(feedback?.code) ? feedback : null;
-  const mayWrite = done && (panel.hasDraft || panel.mayOpenForm);
-  const empty =
-    !panel.ticketStatus && !mayWrite && !writerFeedback && !panel.mayResubmit && !reporterQuestion && !panel.issueAssist;
+  // Whether the panel already says what the state of the Solution is, or offers a next step.
+  const says = notice || writerFeedback || ['PENDING_REVIEW', 'PUBLISHED'].includes(panel.ticketStatus);
+  const offers = panel.mayResubmit || (done && (panel.hasDraft || panel.mayOpenForm));
+  const empty = !says && !offers && (panel.ticketStatus || (!reporterQuestion && !panel.issueAssist));
   return (
     <Stack space="space.200">
       {reporterQuestion}
-      {empty && <Text>{done ? PANEL_TEXTS.noSolution : PANEL_TEXTS.noSolutionOpen}</Text>}
+      {empty && <Text>{emptyText(panel.ticketStatus, done)}</Text>}
       {panel.ticketStatus === 'PENDING_REVIEW' && (
         <SectionMessage appearance="information">
           <Text>{message('MSG65')}</Text>

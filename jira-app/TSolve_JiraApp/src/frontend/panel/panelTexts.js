@@ -7,6 +7,9 @@ export const PANEL_TEXTS = {
   newVersion: 'A new version of this Solution is being written.',
   withdrawn: 'Solution withdrawn.',
   expired: 'Review overdue. A Project Manager can send it back to review.',
+  // A ticket whose feedback the viewer does not get: another writer's, or one that cannot be read (AC-008.17).
+  changesRequested: 'Changes requested.',
+  rejected: 'Solution rejected.',
   // Nothing else to show (AC-008.17; system audit, 2026-12-24).
   noSolution: 'No Solution for this issue yet.',
   noSolutionOpen: 'No Solution for this issue yet. A Solution can be written when the issue is Done.',
@@ -74,4 +77,14 @@ export function formatTime(iso, timeZone) {
       .map((part) => [part.type, part.value]),
   );
   return `${parts.day}/${parts.month} ${parts.hour}:${parts.minute}`;
+}
+
+/**
+ * The text of a panel with no Solution status and no action to show (AC-008.17). `done`: the issue is in the Done
+ * status category.
+ */
+export function emptyText(status, done) {
+  if (status === 'CHANGES_REQUESTED') return PANEL_TEXTS.changesRequested;
+  if (status === 'REJECTED') return PANEL_TEXTS.rejected;
+  return status || done ? PANEL_TEXTS.noSolution : PANEL_TEXTS.noSolutionOpen;
 }
