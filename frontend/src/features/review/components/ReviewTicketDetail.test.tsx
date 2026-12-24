@@ -381,12 +381,26 @@ describe('Ticket Detail review', () => {
     expect(await screen.findByText('1 of 58 waiting for review')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Approve' }));
-    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'OK' }));
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Approve ticket' }),
+    );
     await waitFor(() => expect(router.state.location.pathname).toBe(second));
     expect(await screen.findByText('1 of 57 waiting for review')).toBeInTheDocument();
     expect(reviewStore.history).toHaveLength(1);
 
     await act(() => router.navigate(-1));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/review'));
+  });
+
+  it('AC-006.7 returns to the queue when the list of waiting tickets could not be loaded', async () => {
+    trimReviewStore({ pending: 2 });
+    server.use(http.get('*/api/v1/review-queue/ticket-ids', () => problem(500)));
+    const user = userEvent.setup();
+    const { router } = renderApp(detailPath());
+    await user.click(await screen.findByRole('button', { name: 'Reject' }, { timeout: 5000 }));
+    const dialog = within(await screen.findByRole('dialog'));
+    await user.type(dialog.getByRole('textbox', { name: 'Reason' }), 'Not reusable');
+    await user.click(dialog.getByRole('button', { name: 'Reject' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/review'));
   });
 
