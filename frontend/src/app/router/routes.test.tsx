@@ -54,6 +54,7 @@ describe('routing and access', () => {
       await router.navigate('/no-such-screen');
     });
     expect(await screen.findByText('This page does not exist.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Go to the start page' })).toHaveAttribute('href', '/');
 
     await act(async () => {
       await router.navigate('/wiki/documents/42');

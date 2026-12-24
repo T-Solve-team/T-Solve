@@ -1,7 +1,7 @@
 {
   "fe-foundation": {
-    "specHash": "a5b08807932ce9f0bc2b16955e2315f0aa711dcaafd0d88fe3e7135c379def9f",
-    "approvedAt": "2026-12-24T11:21:33.562Z",
+    "specHash": "3816bbb9d6998773bc28aea893422339db9e9b50beb5f5bca51176d6fffa2c5f",
+    "approvedAt": "2026-12-24T11:54:22.832Z",
     "by": "user",
     "acs": {
       "AC-001.1": "THE web app SHALL know exactly five roles — , , ,",
@@ -27,6 +27,9 @@
       "AC-004.3": "WHEN the current path is a detail screen, THE menu SHALL highlight the item whose path is the longest",
       "AC-004.4": "IF no menu item matches the current path, THEN THE menu SHALL highlight no item.",
       "AC-004.5": "WHILE Triage History is temporarily hidden (KAN-491), THE web app SHALL show no Triage History menu",
+      "AC-004.6": "WHILE the window is narrower than 992 px, THE web app SHALL hide the side menu and show a button \"Open menu\"",
+      "AC-004.7": "THE first keyboard stop of every screen with the menu SHALL be a link \"Skip to content\", visible while it",
+      "AC-004.8": "WHEN a page change removes the control that had the focus, THE web app SHALL move the focus to the title of",
       "AC-005.1": "THE web app SHALL have the routed screens of this table, with these paths, titles and roles:",
       "AC-005.2": "THE web app SHALL give these popups no path and SHALL name each in the  of its feature:",
       "AC-005.3": "WHILE a placeholder screen is not built by its module, THE web app SHALL show a placeholder with the",
@@ -1314,7 +1317,7 @@
   },
   "ticket-review": {
     "specHash": "2d3603ea8ab5060076fd0a38e994fa8efd41f2a5ab66de019e3e8c9cbbd210bb",
-    "approvedAt": "2026-12-24T11:21:33.230Z",
+    "approvedAt": "2026-12-24T11:54:22.457Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN the Review Queue loads, THE frontend and mock API SHALL return only Pending review Solution Form tickets in the current Workspace's Projects managed by the signed-in Project Manager, ordered by earliest review due date by default.",
@@ -1657,7 +1660,7 @@
   },
   "ticket-repository": {
     "specHash": "86c7e3d216b9ab3a9b098faca7af671d6aa99b19c9618c502c3596bb913a8f35",
-    "approvedAt": "2026-12-24T11:21:33.395Z",
+    "approvedAt": "2026-12-24T11:54:22.649Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a Project Manager pulls issues for an Active Project they manage with a valid date range, THE system SHALL read from Jira the issues of the Project's Jira project whose resolution date falls within the range (both dates included, Vietnam time), skip every issue whose Jira key is already a Ticket ID, keep at most 100 issues ordered by resolution date oldest first, and create an Import Preview of source Jira with one row per kept issue, numbered from 1 in that order, each with the result Needs Solution.",
