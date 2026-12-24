@@ -33,7 +33,14 @@ class CurrentUserSchemaTest {
         // Every field is required in the contract; department is required and nullable.
         assertThat(required("CurrentUser"))
                 .containsExactlyInAnyOrder(
-                        "user", "roles", "department", "departments", "projects", "managedSpaces", "workspaceReady");
+                        "user",
+                        "roles",
+                        "department",
+                        "departments",
+                        "projects",
+                        "managedSpaces",
+                        "workspaceReady",
+                        "timeZone");
         assertThat(required("UserSummary")).containsExactlyInAnyOrder("id", "fullName", "email");
         assertThat(required("ProjectMembership"))
                 .containsExactlyInAnyOrder(
