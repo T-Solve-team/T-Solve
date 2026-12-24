@@ -1,6 +1,7 @@
 package vn.tsolve.tracker.service.impl;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -37,8 +38,10 @@ public class IssueAssistActionsImpl implements IssueAssistActions {
     private static final int MAX_ISSUE_KEY_LENGTH = 50;
     private static final Pattern ISSUE_KEY_PATTERN = Pattern.compile("^[A-Z][A-Z0-9_]+-[0-9]+$");
     private static final String DUPLICATE_LINK_TYPE = "Duplicate";
-    private static final String DUPLICATE_CONFIRMED = "CONFIRMED";
     private static final String DUPLICATE_DISMISSED = "DISMISSED";
+    /** Longer than the Jira calls of one decision, the Automatic comment included, take with their timeouts. */
+    private static final Duration DUPLICATE_CLAIM = Duration.ofMinutes(5);
+
     private static final String DEDUPE_DUPLICATE_LINKED = "duplicate-linked";
     private static final String DEDUPE_DUPLICATE_DISMISSED = "duplicate-dismissed";
     private static final String REASON_POSSIBLE_DUPLICATE = "POSSIBLE_DUPLICATE";
@@ -159,10 +162,21 @@ public class IssueAssistActionsImpl implements IssueAssistActions {
         SuggestionResult row = suggestionResultRepository
                 .findByJiraIssueKey(issueKey)
                 .orElseThrow(() -> new IssueAssistActionException(Failure.NOT_FOUND, issueKey));
-        if (DUPLICATE_CONFIRMED.equals(row.getDuplicateDecision())) {
-            return;
+        Instant claimedAt = clock.instant();
+        if (row.getDuplicateDecision() != null
+                || suggestionResultRepository.claimDuplicateDecision(
+                                row.getId(), claimedAt, claimedAt.plus(DUPLICATE_CLAIM))
+                        == 0) {
+            throw new IssueAssistActionException(Failure.ALREADY_DECIDED, issueKey);
         }
+        try {
+            linkDuplicate(issueKey, duplicateOfKey);
+        } finally {
+            releaseDuplicateClaim(row, issueKey);
+        }
+    }
 
+    private void linkDuplicate(String issueKey, String duplicateOfKey) {
         Optional<JiraAccount> account = serviceAccount.current();
         if (account.isEmpty()) {
             log.warn("Confirm duplicate unavailable for {}: {}", issueKey, REASON_JIRA_NOT_CONNECTED);
@@ -231,10 +245,19 @@ public class IssueAssistActionsImpl implements IssueAssistActions {
         SuggestionResult row = suggestionResultRepository
                 .findByJiraIssueKey(issueKey)
                 .orElseThrow(() -> new IssueAssistActionException(Failure.NOT_FOUND, issueKey));
-        if (DUPLICATE_CONFIRMED.equals(row.getDuplicateDecision())) {
-            return;
+        Instant claimedAt = clock.instant();
+        if (suggestionResultRepository.claimDuplicateDismissal(row.getId(), claimedAt, claimedAt.plus(DUPLICATE_CLAIM))
+                == 0) {
+            throw new IssueAssistActionException(Failure.ALREADY_DECIDED, issueKey);
         }
+        try {
+            dismissAndComment(row, issueKey);
+        } finally {
+            releaseDuplicateClaim(row, issueKey);
+        }
+    }
 
+    private void dismissAndComment(SuggestionResult row, String issueKey) {
         if (!DUPLICATE_DISMISSED.equals(row.getDuplicateDecision())) {
             Instant now = clock.instant();
             TimelineEvent dismissed = new TimelineEvent(
@@ -269,6 +292,18 @@ public class IssueAssistActionsImpl implements IssueAssistActions {
                     e.getStatus() == 0 ? "none" : e.getStatus());
             recordDuplicateActionFailed(issueKey, REASON_JIRA_UNAVAILABLE);
             throw new IssueAssistActionException(Failure.JIRA_UNAVAILABLE, issueKey);
+        }
+    }
+
+    private void releaseDuplicateClaim(SuggestionResult row, String issueKey) {
+        try {
+            suggestionResultRepository.releaseDuplicateClaim(row.getId());
+        } catch (RuntimeException e) {
+            // The claim runs out by itself; the caller must still get the result of the decision.
+            log.warn(
+                    "Failed to release the duplicate claim of {} ({})",
+                    issueKey,
+                    e.getClass().getSimpleName());
         }
     }
 

@@ -812,7 +812,8 @@
         "issue-reopen-recorded": "evaluating",
         "auto-assign-jira-reads": "passing",
         "auto-assign-handover": "passing",
-        "issue-history": "evaluating"
+        "issue-history": "evaluating",
+        "jira-done-events": "passing"
       },
       "lastUpdated": "2026-12-23T15:26:12.216Z",
       "branch": "feat/tracker",
@@ -820,7 +821,7 @@
         "default"
       ],
       "lastCommit": {
-        "default": "7420dd91fe89844542e2c13f0b36b30d787c2c32"
+        "default": "33fe061a43ce985d63e8865f9f1fe66369e42427"
       }
     },
     "ticket-review": {
