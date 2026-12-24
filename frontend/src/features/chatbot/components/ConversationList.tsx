@@ -125,6 +125,7 @@ export function ConversationList({
       <ConfirmDialog
         isOpen={deleting !== null}
         code="MSG103"
+        okText="Delete"
         isDanger
         params={{ title: deleting?.title ?? '' }}
         isConfirming={remove.isPending}

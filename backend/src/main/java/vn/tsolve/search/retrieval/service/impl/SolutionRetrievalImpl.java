@@ -7,6 +7,7 @@ import org.springframework.transaction.annotation.Transactional;
 import vn.tsolve.search.embedding.repository.PgVector;
 import vn.tsolve.search.retrieval.dto.RetrievedSolution;
 import vn.tsolve.search.retrieval.dto.RetrievedTicketSolution;
+import vn.tsolve.search.retrieval.dto.SimilarJiraTicket;
 import vn.tsolve.search.retrieval.repository.SolutionRetrievalRepository;
 import vn.tsolve.search.retrieval.service.SolutionRetrieval;
 
@@ -53,6 +54,19 @@ public class SolutionRetrievalImpl implements SolutionRetrieval {
                         blankToNull(row.getScopeOfApplicability()),
                         row.getSolutionScope(),
                         row.getSimilarity()))
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<SimilarJiraTicket> nearestJiraTicketsOfProject(
+            UUID projectId, float[] queryVector, double minSimilarity, int limit) {
+        if (projectId == null) {
+            throw new IllegalArgumentException("Invalid retrieval arguments");
+        }
+        String vector = checkedVector(queryVector, minSimilarity, limit);
+        return repository.nearestJiraTicketsOfProject(projectId, vector, minSimilarity, limit).stream()
+                .map(row -> new SimilarJiraTicket(row.getIssueKey(), row.getSimilarity()))
                 .toList();
     }
 

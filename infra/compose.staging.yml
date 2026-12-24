@@ -2,9 +2,9 @@
 #
 #   docker compose -f infra/compose.staging.yml --env-file /srv/tsolve/staging/.env up -d --build --wait
 #
-# All settings come from ONE env file (template: infra/staging.env.example). Compose reads it twice: `--env-file`
-# fills the ${...} below, `env_file:` hands every name to the backend containers. The path is TSOLVE_ENV_FILE
-# (default /srv/tsolve/staging/.env); when you use another path, set TSOLVE_ENV_FILE in your shell as well.
+# All settings come from ONE env file (template: infra/staging.env.example). Compose reads it with `--env-file`, which
+# fills the ${...} and the names without a value below; no container gets the whole file. The path is TSOLVE_ENV_FILE
+# (default /srv/tsolve/staging/.env) for the scripts of this folder.
 #
 # Only Caddy publishes ports to the world (80, 443). The one other published port is Keycloak on the VPS loopback
 # (127.0.0.1:8081) for the SSH tunnel to its Admin Console. Data lives in named volumes.
@@ -16,35 +16,125 @@ x-logging: &logging
     max-size: "10m"
     max-file: "3"
 
+# What the backend containers get from the env file: only the names listed here. A name without a value takes the value of
+# the env file, and stays unset when the file does not have it, so the default of application.yml holds. A new setting
+# of the backend goes into one of these lists (infra/tests/service-env.test.sh fails until it does); a secret goes into
+# the smallest one.
 x-backend-env: &backend-env
-  env_file:
-    - ${TSOLVE_ENV_FILE:-/srv/tsolve/staging/.env}
+  AI_BATCH_PERMIT_WAIT:
+  AI_CHAT_TIMEOUT:
+  AI_CONNECT_TIMEOUT:
+  AI_EMBED_TIMEOUT:
+  AI_MAX_CONCURRENT:
+  AI_MERGE_SIMILARITY:
+  AI_PERMIT_WAIT:
+  CHATBOT_ASK_TIMEOUT:
+  CHATBOT_CONVERSATION_CLEANUP_CRON:
+  CHATBOT_CONVERSATION_RETENTION:
+  CHATBOT_MIN_SIMILARITY:
+  CHATBOT_SOURCE_LIMIT:
+  CONSOLE_FAILING_ERROR_RATE:
+  CONSOLE_HEAVY_JOBS_WAITING:
+  CONSOLE_HEAVY_RPM:
+  CONSOLE_PROMETHEUS_URL:
+  CONSOLE_REFRESH_SECONDS:
+  CONSOLE_STALE_SYNC_HOURS:
+  CORS_ALLOWED_ORIGINS:
+  DB_NAME:
+  DB_PASSWORD:
+  DB_USER:
+  DOCLING_BASE_URL:
+  FILE_STORAGE_ACCESS_KEY:
+  FILE_STORAGE_BUCKET:
+  FILE_STORAGE_ENDPOINT:
+  FILE_STORAGE_MAX_BYTES:
+  FILE_STORAGE_PUBLIC_URL_PATTERN:
+  FILE_STORAGE_SECRET_KEY:
+  FILE_STORAGE_URL_TTL_SECONDS:
+  FORGE_JWKS_URI:
+  IDENTITY_JIRA_SYNC_INTERVAL_MINUTES:
+  JIRA_APP_ASK_THREADS:
+  JIRA_APP_ASK_TIMEOUT:
+  JIRA_APP_REWRITE_THREADS:
+  JIRA_APP_REWRITE_TIMEOUT:
+  JOBS_DB_PASSWORD:
+  JOBS_DB_URL:
+  JOBS_DB_USER:
+  KEYCLOAK_CONSOLE_CLIENT_SECRET:
+  KEYCLOAK_WEB_CLIENT_SECRET:
+  KNOWLEDGE_GAP_JOIN_SIMILARITY:
+  KNOWLEDGE_GAP_REOPEN_DAYS:
+  KNOWLEDGE_GAP_REOPEN_SIGNALS:
+  OLLAMA_BASE_URL:
+  OLLAMA_CHAT_MODEL:
+  OLLAMA_EMBED_MODEL:
+  PLATFORM_OPERATOR_EMAILS:
+  REDIS_PASSWORD:
+  REGISTRY_DB_PASSWORD:
+  REGISTRY_DB_USER:
+  REVIEW_DEADLINE_NOTICE_DAYS:
+  REVIEW_NEEDS_UPDATE_HELPFUL_RATE:
+  REVIEW_NEEDS_UPDATE_MIN_RATINGS:
+  REVIEW_NEEDS_UPDATE_WRONG_DAYS:
+  REVIEW_NEEDS_UPDATE_WRONG_MARKS:
+  SEARCH_DEV_SCOPE:
+  SEARCH_EMBED_BATCH:
+  SEARCH_EMBED_CATCH_UP_DELAY:
+  SEARCH_MIN_SIMILARITY:
+  SIGNUP_CLEANUP_INTERVAL:
+  SIGNUP_CODE_MAX_ATTEMPTS:
+  SIGNUP_CODE_MAX_PER_EMAIL_HOUR:
+  SIGNUP_CODE_MAX_PER_IP_HOUR:
+  SIGNUP_CODE_RESEND_SECONDS:
+  SIGNUP_CODE_RETENTION:
+  SIGNUP_CODE_TTL_MINUTES:
+  SIGNUP_EMAIL_CHECK_MAX_PER_IP_MINUTE:
+  SIGNUP_FREE_EMAIL_DOMAINS:
+  SIGNUP_MX_TIMEOUT:
+  SIGNUP_PROVISIONING_TIMEOUT_MINUTES:
+  SIGNUP_SITE_CHECK_MAX_PER_TOKEN_MINUTE:
+  SIGNUP_VERIFIED_MINUTES:
+  SUGGESTION_MIN_SIMILARITY:
+  TENANT_DB_NAME_PREFIX:
+  TENANT_DB_TEMPLATE:
+  TENANT_METRICS_INTERVAL_MINUTES:
+  TRACKER_AUTO_ASSIGN_ENABLED:
+  TRACKER_AUTO_ASSIGN_LOAD_PENALTY:
+  TRACKER_AUTO_ASSIGN_MIN_SCORE:
+  TRACKER_AUTO_ASSIGN_MIN_SIMILARITY:
+  TRACKER_REOPEN_DAYS:
+  TRIAGE_DUPLICATE_SIMILARITY:
+  TSOLVE_ADMIN_ORIGIN:
+  TSOLVE_JIRA_APP_ID:
+  TSOLVE_LOGIN_ORIGIN:
+  TSOLVE_SESSION_SWEEP_CRON:
+  TSOLVE_SITE_ORIGIN_TEMPLATE:
+  TSOLVE_STUB_INACTIVE_PROJECTS:
+  TSOLVE_STUB_JIRA_KEYS:
+  TSOLVE_STUB_PROJECTS:
+  TSOLVE_WORKER_CONNECTION_TIMEOUT:
+  TSOLVE_WORKER_COUNT:
+  TSOLVE_WORKER_EMAIL_BACKOFF:
+  TSOLVE_WORKER_EMAIL_BATCH_SIZE:
+  TSOLVE_WORKER_EMAIL_INTERVAL:
+  TSOLVE_WORKER_EMAIL_LEASE:
+  TSOLVE_WORKER_EMAIL_RETENTION:
+  WIKI_CONFLUENCE_SYNC_INTERVAL:
+  WIKI_SEARCH_MIN_SIMILARITY:
+  WORKSPACE_SECRET_KEY:
 
-# The env file also holds secrets the backend never uses (the Postgres superuser, the Keycloak database, the Google
-# client, the provisioner client, Grafana, Garage and the Postgres monitoring role). `environment:` wins over
-# `env_file:`, so blank them here. Blank KEYCLOAK_ADMIN_CLIENT_SECRET / GOOGLE_* keep Keycloak provisioning off in the
-# long-running processes; only the one-off `ops` service gets them, to set up a company's sign-in.
-x-no-unrelated-secrets-ops: &no-unrelated-secrets-ops
-  POSTGRES_PASSWORD: ""
-  KEYCLOAK_DB_PASSWORD: ""
-  GRAFANA_ADMIN_PASSWORD: ""
-  GRAFANA_ALERT_WEBHOOK_URL: ""
-  GRAFANA_OIDC_CLIENT_SECRET: ""
-  GARAGE_RPC_SECRET: ""
-  GARAGE_ADMIN_TOKEN: ""
-  GARAGE_METRICS_TOKEN: ""
-  PG_MONITOR_USER: ""
-  PG_MONITOR_PASSWORD: ""
-
-x-no-unrelated-secrets: &no-unrelated-secrets
-  <<: *no-unrelated-secrets-ops
-  GOOGLE_CLIENT_ID: ""
-  GOOGLE_CLIENT_SECRET: ""
-  KEYCLOAK_ADMIN_CLIENT_SECRET: ""
+# The owner of the Workspace databases: the migration at the start of `backend` and `console`, and `console` and `ops`
+# creating a database.
+x-db-owner-env: &db-owner-env
+  DB_MIGRATION_USER:
+  DB_MIGRATION_PASSWORD:
 
 services:
   caddy:
-    image: caddy:2.11.7-alpine
+    # Built when the server has no image with this tag: a new version in caddy/Dockerfile needs a new tag here.
+    build:
+      context: ./caddy
+    image: tsolve-caddy:2.11.9-ratelimit-5625512
     restart: unless-stopped
     mem_limit: ${CADDY_MEM_LIMIT:-128m}
     ports:
@@ -55,6 +145,12 @@ services:
       TSOLVE_DOMAIN: ${TSOLVE_DOMAIN:?set TSOLVE_DOMAIN in the env file}
       TSOLVE_SITE_HOSTS: ${TSOLVE_SITE_HOSTS:?set TSOLVE_SITE_HOSTS in the env file}
       ACME_EMAIL: ${ACME_EMAIL:-}
+      # Edge limits (platform AC-014.9 to AC-014.11; infra/README.md, "Edge limits")
+      EDGE_MAX_BODY_BYTES: ${EDGE_MAX_BODY_BYTES:-105906176}
+      EDGE_TIMEOUT_SECONDS: ${EDGE_TIMEOUT_SECONDS:-60}
+      EDGE_RATE_WINDOW_SECONDS: ${EDGE_RATE_WINDOW_SECONDS:-10}
+      EDGE_RATE_PER_IP: ${EDGE_RATE_PER_IP:-300}
+      EDGE_RATE_PER_SITE: ${EDGE_RATE_PER_SITE:-3000}
     volumes:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
@@ -91,7 +187,8 @@ services:
       - -c
       - maintenance_work_mem=128MB
       - -c
-      # Budget (platform edge #15): 25 Workspace pools of 5 in two processes, the Registry, Jobs, Keycloak and migrations
+      # Budget (platform edge #15): 20 Workspace pools (5 in backend and worker, 2 in console), the Registry, Jobs,
+      # Keycloak and migrations
       - max_connections=300
     environment:
       POSTGRES_USER: postgres
@@ -286,11 +383,11 @@ services:
     image: tsolve-backend:staging
     restart: unless-stopped
     mem_limit: ${BACKEND_MEM_LIMIT:-1536m}
-    <<: *backend-env
     environment:
       # The web process runs with NO Spring profile (never dev, never identity-mock).
       SPRING_PROFILES_ACTIVE: ""
-      <<: *no-unrelated-secrets
+      <<: [*backend-env, *db-owner-env]
+      SIGNUP_TOKEN_SECRET:
       REGISTRY_DB_URL: ${REGISTRY_DB_URL:?set REGISTRY_DB_URL in the env file}
       CATALOG_SECRET_KEY: ${CATALOG_SECRET_KEY:?set CATALOG_SECRET_KEY in the env file}
       # The web process only queues the Reject / Request Changes email in the Jobs outbox (BUG-339); the worker sends it.
@@ -339,10 +436,24 @@ services:
     image: tsolve-backend:staging
     restart: unless-stopped
     mem_limit: ${WORKER_MEM_LIMIT:-1g}
-    <<: *backend-env
     environment:
       SPRING_PROFILES_ACTIVE: worker
-      <<: *no-unrelated-secrets
+      <<: *backend-env
+      # Checked at the start of every process that serves HTTP
+      SIGNUP_TOKEN_SECRET:
+      # Only this process sends email
+      SMTP_CONNECT_TIMEOUT_MS:
+      SMTP_READ_TIMEOUT_MS:
+      SMTP_WRITE_TIMEOUT_MS:
+      SPRING_MAIL_HOST:
+      SPRING_MAIL_PASSWORD:
+      SPRING_MAIL_PORT:
+      SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH:
+      SPRING_MAIL_PROPERTIES_MAIL_SMTP_SSL_CHECKSERVERIDENTITY:
+      SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE:
+      SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_REQUIRED:
+      SPRING_MAIL_USERNAME:
+      TSOLVE_SMTP_FROM:
       REGISTRY_DB_URL: ${REGISTRY_DB_URL:?set REGISTRY_DB_URL in the env file}
       CATALOG_SECRET_KEY: ${CATALOG_SECRET_KEY:?set CATALOG_SECRET_KEY in the env file}
       TSOLVE_WORKER_ENABLED: "true"
@@ -371,16 +482,67 @@ services:
       start_period: 60s
     logging: *logging
 
+  # The Platform Console: the backend image with the console profile. Caddy sends /api/* on admin. here. It creates,
+  # suspends and reactivates Workspaces, so it gets the Keycloak provisioning and Google credentials.
+  console:
+    image: tsolve-backend:staging
+    restart: unless-stopped
+    mem_limit: ${CONSOLE_MEM_LIMIT:-1g}
+    environment:
+      SPRING_PROFILES_ACTIVE: console
+      # It migrates and creates Workspace databases, so it gets the owner's login as well
+      <<: [*backend-env, *db-owner-env]
+      # Checked at the start of every process that serves HTTP
+      SIGNUP_TOKEN_SECRET:
+      # It sets up a company's sign-in, like the one-off `ops` service
+      GOOGLE_CLIENT_ID:
+      GOOGLE_CLIENT_SECRET:
+      KEYCLOAK_ADMIN_CLIENT_SECRET:
+      # Caddy answers 404 to /admin on login.<domain>, so the Admin API is called on the stack network
+      KEYCLOAK_ADMIN_BASE_URL: http://keycloak:8080
+      REGISTRY_DB_URL: ${REGISTRY_DB_URL:?set REGISTRY_DB_URL in the env file}
+      CATALOG_SECRET_KEY: ${CATALOG_SECRET_KEY:?set CATALOG_SECRET_KEY in the env file}
+      # The Console's link to Grafana's "Tenant load" dashboard; {siteName} is replaced by the backend.
+      GRAFANA_TENANT_DASHBOARD_URL: "${GRAFANA_TENANT_DASHBOARD_URL:-https://grafana.${TSOLVE_DOMAIN}/d/tenant-load?var-workspace={siteName}}"
+      DB_HOST: db
+      DB_PORT: "5432"
+      TENANT_DB_HOST: db
+      TENANT_DB_PORT: "5432"
+      # Small pools: a third process shares max_connections (platform edge #15)
+      TENANT_DB_POOL_MAX: "2"
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      SERVER_PORT: "8080"
+      JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=65"
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+      garage-init:
+        condition: service_completed_successfully
+      backend:
+        condition: service_healthy
+    networks: [tsolve]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:8080/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 60s
+    logging: *logging
+
   # One-off Workspace operations (create, suspend, reactivate): run through infra/ops/workspace.sh, never by `up` or CD.
   # It uses the image CD built for the backend.
   ops:
     profiles: ["ops"]
     image: tsolve-backend:staging
     mem_limit: 1g
-    <<: *backend-env
     environment:
       SPRING_PROFILES_ACTIVE: ops
-      <<: *no-unrelated-secrets-ops
+      <<: [*backend-env, *db-owner-env]
+      # Only this one-off service and `console` set up a company's sign-in, so only they get these
+      GOOGLE_CLIENT_ID:
+      GOOGLE_CLIENT_SECRET:
+      KEYCLOAK_ADMIN_CLIENT_SECRET:
       # Caddy answers 404 to /admin on login.<domain>, so the Admin API is called on the stack network
       KEYCLOAK_ADMIN_BASE_URL: http://keycloak:8080
       REGISTRY_DB_URL: ${REGISTRY_DB_URL:?set REGISTRY_DB_URL in the env file}
@@ -433,6 +595,7 @@ services:
   # SSH tunnel to the GPU server: gpu.internal:11434 is its Ollama, gpu.internal:5001 its docling-serve (KAN-376).
   # Both listen only on the GPU server's loopback and have no auth, so this tunnel is the only way in. No port is
   # published here: only the tsolve network reaches it. The key and known_hosts come from GPU_TUNNEL_DIR (README §5).
+  # On the GPU server Ollama listens on 11435, not its default 11434.
   gpu-tunnel:
     image: alpine:3.22
     profiles: ["gpu"]
@@ -459,7 +622,7 @@ services:
         apk add --no-cache openssh-client >/dev/null
         exec ssh -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 \
           -o StrictHostKeyChecking=yes -p "$$GPU_SSH_PORT" \
-          -L 0.0.0.0:11434:127.0.0.1:11434 -L 0.0.0.0:5001:127.0.0.1:5001 "$$GPU_SSH_USER@$$GPU_SSH_HOST"
+          -L 0.0.0.0:11434:127.0.0.1:11435 -L 0.0.0.0:5001:127.0.0.1:5001 "$$GPU_SSH_USER@$$GPU_SSH_HOST"
     networks:
       tsolve:
         aliases: [gpu.internal]

@@ -40,6 +40,7 @@ export const TIMELINE_LABELS: ReadonlyMap<string, string> = new Map([
   ['CLOSED', 'Issue closed'],
   ['CLOSED_NO_RESPONSE', 'Closed, no response'],
   ['REMINDED', 'Reporter reminded'],
+  ['AUTO_ASSIGNED', 'Auto-assigned by similar tickets'],
   ['HANDED_OVER', 'Handed to a Resolver'],
   ['REASSIGNED', 'Reassigned'],
   ['COUNTDOWN_STOPPED', 'Countdown stopped'],

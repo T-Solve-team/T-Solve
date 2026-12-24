@@ -12,5 +12,6 @@ public enum TimelineEventType {
     DUPLICATE_LINKED,
     DUPLICATE_DISMISSED,
     ACTION_FAILED,
-    REOPENED
+    REOPENED,
+    AUTO_ASSIGNED
 }

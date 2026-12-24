@@ -4,7 +4,7 @@ import java.util.Map;
 import org.springframework.http.HttpStatus;
 import vn.tsolve.common.exception.MessageCodeException;
 
-/** An answer page error (STORY-017). Carries only the status and code, never the token or the reason text. */
+/** An answer error (STORY-010, STORY-017). Never includes a token or reason text. */
 public class IssueAnswerException extends MessageCodeException {
 
     private static final String MSG06 = "MSG06";
@@ -23,7 +23,11 @@ public class IssueAnswerException extends MessageCodeException {
         return new IssueAnswerException(HttpStatus.SERVICE_UNAVAILABLE, MSG06, null);
     }
 
-    /** A reason for a Solved token, before the answer, or a second one (edge row 116). */
+    public static IssueAnswerException notReporter() {
+        return new IssueAnswerException(HttpStatus.FORBIDDEN, "MSG08", null);
+    }
+
+    /** An unavailable panel answer or a reason that cannot be added (edge row 116). */
     public static IssueAnswerException conflict() {
         return new IssueAnswerException(HttpStatus.CONFLICT, MSG06, null);
     }

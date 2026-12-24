@@ -13,7 +13,7 @@ set -euo pipefail
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 compose_file="${TSOLVE_COMPOSE_FILE:-$root/infra/compose.staging.yml}"
-export TSOLVE_ENV_FILE="${TSOLVE_ENV_FILE:-/srv/tsolve/staging/.env}" # the compose file's env_file reads it too
+export TSOLVE_ENV_FILE="${TSOLVE_ENV_FILE:-/srv/tsolve/staging/.env}"
 
 if [[ ! -f "$TSOLVE_ENV_FILE" ]]; then
     echo "workspace: no env file at $TSOLVE_ENV_FILE (set TSOLVE_ENV_FILE)" >&2

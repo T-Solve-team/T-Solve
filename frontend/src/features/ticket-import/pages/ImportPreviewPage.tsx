@@ -6,7 +6,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import {
   getGetImportPreviewQueryKey,
   getGetImportPreviewRowsQueryKey,
-  useGetImportPreview,
   type ApiError,
   type ImportPreviewRowSummary,
 } from '@/shared/api';
@@ -14,10 +13,16 @@ import { formatDate, TICKET_SOURCE_LABELS } from '@/shared/lib';
 import { isMsgCode, msg, showMessage } from '@/shared/messages';
 import { paths } from '@/shared/routing';
 import { ConfirmDialog, ErrorState, LoadingState, SectionCard, StatCard } from '@/shared/ui';
+import { AiFillBar } from '../components/AiFillBar';
 import { ImportPreviewTable } from '../components/ImportPreviewTable';
 import { ImportTicketPreviewModal } from '../components/ImportTicketPreviewModal';
 import { SolutionFormModal } from '../components/SolutionFormModal';
-import { useConfirmPreview, useRemovePreviewRows, useSaveDraft } from '../hooks/useImportPreview';
+import {
+  useConfirmPreview,
+  useImportPreview,
+  useRemovePreviewRows,
+  useSaveDraft,
+} from '../hooks/useImportPreview';
 
 /** The address keeps the preview id (D11); anything but a positive whole number opens Import Tickets (AC-009.11). */
 export function ImportPreviewPage() {
@@ -30,7 +35,11 @@ export function ImportPreviewPage() {
 function ImportPreview({ previewId }: { previewId: number }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const preview = useGetImportPreview(previewId);
+  const preview = useImportPreview(previewId);
+  // 404 carries MSG04 and 403 MSG08. Neither changes on a retry (AC-009.12). Any other error of a later read keeps
+  // the screen: a failed refresh during AI fill must not close an open popup with a half-written Solution.
+  const isFinalError = preview.error?.status === 404 || preview.error?.status === 403;
+  const isShown = preview.data !== undefined && !isFinalError;
   const remove = useRemovePreviewRows(previewId);
   const confirm = useConfirmPreview();
   const saveDraft = useSaveDraft(previewId);
@@ -39,6 +48,7 @@ function ImportPreview({ previewId }: { previewId: number }) {
   >([]);
   const selectedRowNos = selectedRows.map((row) => row.rowNo);
   const [isFillOpen, setIsFillOpen] = useState(false);
+  const [isAskingUnopened, setIsAskingUnopened] = useState(false);
   const [previewRow, setPreviewRow] = useState<ImportPreviewRowSummary | null>(null);
 
   // A double click reaches the handler twice before `isPending` renders: one Confirm only (AC-009.8).
@@ -50,9 +60,7 @@ function ImportPreview({ previewId }: { previewId: number }) {
   // moves from one previewId to another on this page (Upload always starts from Import Tickets).
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) =>
-      preview.isSuccess &&
-      !isFinished.current &&
-      currentLocation.pathname !== nextLocation.pathname,
+      isShown && !isFinished.current && currentLocation.pathname !== nextLocation.pathname,
   );
 
   /** To Import Tickets without MSG37. The preview is gone, so browser Back must not show it from the cache. */
@@ -81,12 +89,12 @@ function ImportPreview({ previewId }: { previewId: number }) {
   });
 
   if (preview.isPending) return <LoadingState />;
-  if (preview.isError) {
-    const { error } = preview;
-    // 404 carries MSG04 and 403 MSG08. Neither changes on a retry (AC-009.12).
-    const isFinal = error.status === 404 || error.status === 403;
+  if (!isShown) {
     return (
-      <ErrorState error={error} onRetry={isFinal ? undefined : () => void preview.refetch()} />
+      <ErrorState
+        error={preview.error}
+        onRetry={isFinalError ? undefined : () => void preview.refetch()}
+      />
     );
   }
 
@@ -125,6 +133,8 @@ function ImportPreview({ previewId }: { previewId: number }) {
     errorCount,
     removedCount,
     needsSolutionCount,
+    aiFill,
+    aiDraftedNotOpenedCount = 0,
     message,
   } = preview.data;
   const isWithoutSolution = importType === 'WITHOUT_SOLUTION';
@@ -134,11 +144,13 @@ function ImportPreview({ previewId }: { previewId: number }) {
   const canFill =
     selectedRows.length > 0 &&
     selectedRows.every((row) => row.status === 'NEEDS_SOLUTION' || row.status === 'VALID');
-  const replaceCount = selectedRows.filter((row) => row.status === 'VALID').length;
   // A row of a file without Solutions that can take a Solution opens with its sections as fields (AC-015.2).
-  const isWritable =
+  const writableRowNo =
     isWithoutSolution &&
-    (previewRow?.status === 'NEEDS_SOLUTION' || previewRow?.status === 'VALID');
+    previewRow !== null &&
+    (previewRow.status === 'NEEDS_SOLUTION' || previewRow.status === 'VALID')
+      ? previewRow.rowNo
+      : null;
   return (
     <Flex vertical gap="middle">
       <SectionCard title="Summary">
@@ -154,6 +166,9 @@ function ImportPreview({ previewId }: { previewId: number }) {
           )}
           <Flex gap="middle" wrap>
             <StatCard label="Valid" value={validCount} />
+            {aiDraftedNotOpenedCount > 0 && (
+              <StatCard label="Not opened" value={aiDraftedNotOpenedCount} />
+            )}
             {!isJira && <StatCard label="Error" value={errorCount} />}
             <StatCard label="Removed" value={removedCount} />
             {isWithoutSolution && <StatCard label="Needs Solution" value={needsSolutionCount} />}
@@ -168,7 +183,7 @@ function ImportPreview({ previewId }: { previewId: number }) {
       </SectionCard>
       <SectionCard>
         <Flex vertical gap="middle">
-          <Flex gap="small">
+          <Flex gap="small" align="center">
             {isWithoutSolution && (
               <Button
                 disabled={!canFill || remove.isPending || confirm.isPending}
@@ -184,9 +199,11 @@ function ImportPreview({ previewId }: { previewId: number }) {
             >
               Remove
             </Button>
+            {isWithoutSolution && <AiFillBar previewId={previewId} preview={preview.data} />}
           </Flex>
           <ImportPreviewTable
             previewId={previewId}
+            isAiFillRunning={aiFill?.status === 'RUNNING'}
             selectedRowNos={selectedRowNos}
             onSelectionChange={(rows) =>
               setSelectedRows(rows.map(({ rowNo, status }) => ({ rowNo, status })))
@@ -212,7 +229,10 @@ function ImportPreview({ previewId }: { previewId: number }) {
                 validCount === 0 || isConfirmBlocked || remove.isPending || saveDraft.isPending
               }
               loading={confirm.isPending}
-              onClick={handleConfirm}
+              // Drafts nobody opened are published only after a question (AC-019.7).
+              onClick={() =>
+                aiDraftedNotOpenedCount > 0 ? setIsAskingUnopened(true) : handleConfirm()
+              }
             >
               {isJira ? 'Finish' : 'Confirm'}
             </Button>
@@ -221,24 +241,16 @@ function ImportPreview({ previewId }: { previewId: number }) {
       </SectionCard>
       <ImportTicketPreviewModal
         previewId={previewId}
-        rowNo={isWritable ? null : (previewRow?.rowNo ?? null)}
+        rowNo={writableRowNo === null ? (previewRow?.rowNo ?? null) : null}
         onClose={() => setPreviewRow(null)}
       />
       <SolutionFormModal
         key={isFillOpen ? 'selection' : 'row'}
         previewId={previewId}
-        rowNo={isWritable ? (previewRow?.rowNo ?? null) : null}
+        rowNo={writableRowNo}
         rowNumbers={isFillOpen ? selectedRowNos : undefined}
-        replaceCount={isFillOpen ? replaceCount : 0}
         onSuccess={() => {
           if (isFillOpen) setSelectedRows([]);
-          else {
-            setSelectedRows((rows) =>
-              rows.map((row) =>
-                row.rowNo === previewRow?.rowNo ? { ...row, status: 'VALID' } : row,
-              ),
-            );
-          }
         }}
         onPublished={(published) =>
           // The row has left the preview, so it can no longer be unchecked in the table (BUG-349).
@@ -251,8 +263,20 @@ function ImportPreview({ previewId }: { previewId: number }) {
         }}
       />
       <ConfirmDialog
+        isOpen={isAskingUnopened}
+        code="MSG_NEW_IMPORT_1"
+        okText="Publish anyway"
+        params={{ count: aiDraftedNotOpenedCount }}
+        onConfirm={() => {
+          setIsAskingUnopened(false);
+          handleConfirm();
+        }}
+        onCancel={() => setIsAskingUnopened(false)}
+      />
+      <ConfirmDialog
         isOpen={blocker.state === 'blocked'}
         code="MSG37"
+        okText="Leave"
         isDanger
         onConfirm={() => blocker.proceed?.()}
         onCancel={() => blocker.reset?.()}

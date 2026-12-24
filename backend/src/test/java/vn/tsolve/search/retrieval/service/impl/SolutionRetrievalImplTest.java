@@ -22,6 +22,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import vn.tsolve.search.embedding.repository.PgVector;
 import vn.tsolve.search.retrieval.dto.RetrievedSolution;
 import vn.tsolve.search.retrieval.dto.RetrievedTicketSolution;
+import vn.tsolve.search.retrieval.dto.SimilarJiraTicket;
 import vn.tsolve.search.retrieval.repository.SolutionRetrievalRepository;
 import vn.tsolve.search.retrieval.service.SolutionRetrieval;
 
@@ -140,9 +141,49 @@ class SolutionRetrievalImplTest {
         assertThat(SolutionRetrieval.class.getMethod(
                         "nearestInProjectDepartment", UUID.class, float[].class, double.class, int.class))
                 .isNotNull();
-        assertThat(SolutionRetrieval.class.getDeclaredMethods()).hasSize(2);
+        // nearestJiraTicketsOfProject (STORY-016) is the third method.
+        assertThat(SolutionRetrieval.class.getDeclaredMethods()).hasSize(3);
         assertThat(SolutionRetrievalImpl.class.getDeclaredFields())
                 .allSatisfy(field -> assertThat(field.getType()).isEqualTo(SolutionRetrievalRepository.class));
+    }
+
+    @ParameterizedTest
+    @MethodSource("badArguments")
+    void rejectsBadArgumentsBeforeQueryingJiraTickets_AC_016_4(UUID project, float[] vector, double minimum, int size) {
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> retrieval.nearestJiraTicketsOfProject(project, vector, minimum, size));
+        verifyNoInteractions(repository);
+    }
+
+    @Test
+    void takesNoUserAndEmbedsNothingForJiraTickets_AC_016_5() throws Exception {
+        when(repository.nearestJiraTicketsOfProject(any(UUID.class), anyString(), anyDouble(), anyInt()))
+                .thenReturn(List.of());
+
+        assertThat(retrieval.nearestJiraTicketsOfProject(PROJECT, vector(), 0, 1))
+                .isEmpty();
+        verify(repository).nearestJiraTicketsOfProject(PROJECT, PgVector.literal(vector()), 0, 1);
+        assertThat(SolutionRetrieval.class.getMethod(
+                        "nearestJiraTicketsOfProject", UUID.class, float[].class, double.class, int.class))
+                .isNotNull();
+        assertThat(SolutionRetrievalImpl.class.getDeclaredFields())
+                .hasSize(1)
+                .allSatisfy(field -> assertThat(field.getType()).isEqualTo(SolutionRetrievalRepository.class));
+    }
+
+    @Test
+    void returnsOnlyTheJiraKeyAndSimilarity_AC_016_2() {
+        var row = mock(SolutionRetrievalRepository.JiraTicketRow.class);
+        when(row.getIssueKey()).thenReturn("SUP-1");
+        when(row.getSimilarity()).thenReturn(0.9);
+        when(repository.nearestJiraTicketsOfProject(any(UUID.class), anyString(), anyDouble(), anyInt()))
+                .thenReturn(List.of(row));
+
+        assertThat(retrieval.nearestJiraTicketsOfProject(PROJECT, vector(), 0.5, 20))
+                .containsExactly(new SimilarJiraTicket("SUP-1", 0.9));
+        verify(repository).nearestJiraTicketsOfProject(PROJECT, PgVector.literal(vector()), 0.5, 20);
+        assertThat(Arrays.stream(SimilarJiraTicket.class.getRecordComponents()).map(component -> component.getName()))
+                .containsExactly("issueKey", "similarity");
     }
 
     private static float[] vector() {

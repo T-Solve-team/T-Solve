@@ -25,6 +25,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -103,6 +104,31 @@ class JiraClientCountdownTest {
                         new TrackerCommentMeta("acc-reporter", Instant.parse("2026-12-09T10:30:00Z")),
                         new TrackerCommentMeta("acc-resolver", Instant.parse("2026-12-09T10:05:00.500Z")),
                         new TrackerCommentMeta(null, Instant.parse("2026-12-09T10:00:01Z")));
+        jira.verify();
+    }
+
+    // A non-boolean isLast is ignored: the total ends the read.
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "COMMENTS | {\"comments\":[]} | 0",
+                "COMMENTS | {\"isLast\":\"yes\",\"total\":1,\"comments\":[{\"author\":{\"accountId\":\"a\"},"
+                        + "\"created\":\"2026-12-09T11:00:00Z\"}]} | 1",
+                "CHANGELOG | {\"values\":[]} | 0"
+            })
+    void stopsAtAnEmptyPageOrAtTheLastPageMarkedByJira_E102_AC_018_4_AC_018_5(String list, String body, int size) {
+        boolean comments = "COMMENTS".equals(list);
+        jira.expect(requestTo(comments ? commentsUrl(0) : changelogUrl(0)))
+                .andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
+
+        assertThat(
+                        comments
+                                ? client.commentAuthorsSince(ACCOUNT, "ITSUP-1", SINCE)
+                                        .size()
+                                : client.assigneeChangesSince(ACCOUNT, "ITSUP-1", SINCE)
+                                        .size())
+                .isEqualTo(size);
         jira.verify();
     }
 
@@ -501,63 +527,42 @@ class JiraClientCountdownTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {400, 401, 403, 404})
-    void reportsClientErrorsAsRejectedWithoutBody_AC_013_7_AC_021_7(int status) {
+    // Status 0 stands for a read timeout (no answer at all).
+    @ValueSource(ints = {400, 401, 403, 404, 500, 503, 429, 0})
+    void reportsRefusalsAsRejectedAndOutagesAsUnavailableWithoutBodyOrCause_AC_013_7_AC_021_7(int status) {
         String body = "secret-token bot@acme.test JIRA-BODY-SECRET";
         JsonNode propertyValue = MAPPER.createObjectNode().put("reminded", "2026-12-09T17:00:00Z");
 
-        assertRejected(commentsUrl(0), status, body, () -> client.commentAuthorsSince(ACCOUNT, "ITSUP-1", SINCE));
-        assertRejected(changelogUrl(0), status, body, () -> client.assigneeChangesSince(ACCOUNT, "ITSUP-1", SINCE));
+        assertFailure(commentsUrl(0), status, body, () -> client.commentAuthorsSince(ACCOUNT, "ITSUP-1", SINCE));
+        assertFailure(changelogUrl(0), status, body, () -> client.assigneeChangesSince(ACCOUNT, "ITSUP-1", SINCE));
         if (status != 404) {
-            assertRejected(PROPERTY_URL, status, body, () -> client.issueProperty(ACCOUNT, "ITSUP-1", "tsolve.assist"));
+            assertFailure(PROPERTY_URL, status, body, () -> client.issueProperty(ACCOUNT, "ITSUP-1", "tsolve.assist"));
         }
-        assertRejected(
+        assertFailure(
                 PROPERTY_URL,
                 status,
                 body,
                 () -> client.setIssueProperty(ACCOUNT, "ITSUP-1", "tsolve.assist", propertyValue));
-        assertRejected(
+        assertFailure(
                 COMMENT_URL, status, body, () -> client.addComment(ACCOUNT, "ITSUP-1", List.of("Reminder"), true));
-        assertRejected(TRANSITIONS_URL, status, body, () -> client.doneTransition(ACCOUNT, "ITSUP-1"));
-        assertRejected(TRANSITIONS_URL, status, body, () -> client.transition(ACCOUNT, "ITSUP-1", "31"));
+        assertFailure(TRANSITIONS_URL, status, body, () -> client.doneTransition(ACCOUNT, "ITSUP-1"));
+        assertFailure(TRANSITIONS_URL, status, body, () -> client.transition(ACCOUNT, "ITSUP-1", "31"));
     }
 
-    @ParameterizedTest
-    @ValueSource(ints = {500, 503, 429})
-    void reportsServerErrorsAndRateLimitsAsUnavailableWithoutBody_AC_013_7_AC_021_7(int status) {
-        String body = "secret-token bot@acme.test JIRA-BODY-SECRET";
-        JsonNode propertyValue = MAPPER.createObjectNode().put("reminded", "2026-12-09T17:00:00Z");
-
-        assertUnavailable(commentsUrl(0), status, body, () -> client.commentAuthorsSince(ACCOUNT, "ITSUP-1", SINCE));
-        assertUnavailable(changelogUrl(0), status, body, () -> client.assigneeChangesSince(ACCOUNT, "ITSUP-1", SINCE));
-        assertUnavailable(PROPERTY_URL, status, body, () -> client.issueProperty(ACCOUNT, "ITSUP-1", "tsolve.assist"));
-        assertUnavailable(
-                PROPERTY_URL,
-                status,
-                body,
-                () -> client.setIssueProperty(ACCOUNT, "ITSUP-1", "tsolve.assist", propertyValue));
-        assertUnavailable(
-                COMMENT_URL, status, body, () -> client.addComment(ACCOUNT, "ITSUP-1", List.of("Reminder"), true));
-        assertUnavailable(TRANSITIONS_URL, status, body, () -> client.doneTransition(ACCOUNT, "ITSUP-1"));
-        assertUnavailable(TRANSITIONS_URL, status, body, () -> client.transition(ACCOUNT, "ITSUP-1", "31"));
-    }
-
-    @Test
-    void reportsTimeoutAsUnavailableWithoutCauseOrBody_AC_013_7_AC_021_7() {
-        JsonNode propertyValue = MAPPER.createObjectNode().put("reminded", "2026-12-09T17:00:00Z");
-
-        assertTimeout(commentsUrl(0), () -> client.commentAuthorsSince(ACCOUNT, "ITSUP-1", SINCE));
-        assertTimeout(changelogUrl(0), () -> client.assigneeChangesSince(ACCOUNT, "ITSUP-1", SINCE));
-        assertTimeout(PROPERTY_URL, () -> client.issueProperty(ACCOUNT, "ITSUP-1", "tsolve.assist"));
-        assertTimeout(PROPERTY_URL, () -> client.setIssueProperty(ACCOUNT, "ITSUP-1", "tsolve.assist", propertyValue));
-        assertTimeout(COMMENT_URL, () -> client.addComment(ACCOUNT, "ITSUP-1", List.of("Reminder"), true));
-        assertTimeout(TRANSITIONS_URL, () -> client.doneTransition(ACCOUNT, "ITSUP-1"));
-        assertTimeout(TRANSITIONS_URL, () -> client.transition(ACCOUNT, "ITSUP-1", "31"));
+    private void assertFailure(String url, int status, String body, Runnable call) {
+        if (status == 0) {
+            assertTimeout(url, call);
+        } else if (status >= 500 || status == 429) {
+            assertUnavailable(url, status, body, call);
+        } else {
+            assertRejected(url, status, body, call);
+        }
     }
 
     @Test
     void reportsMalformedResponsesAsUnavailable_AC_013_7() {
         for (String badComments : List.of(
+                "",
                 "{}",
                 "{\"comments\":null}",
                 "{\"comments\":[{\"author\":{\"accountId\":\"a\"}}]}",
@@ -578,6 +583,7 @@ class JiraClientCountdownTest {
             assertMalformed(PROPERTY_URL, badProperty, () -> client.issueProperty(ACCOUNT, "ITSUP-1", "tsolve.assist"));
         }
         for (String badTransitions : List.of(
+                "",
                 "{}",
                 "{\"transitions\":null}",
                 "{\"transitions\":[{\"id\":\"\",\"to\":{\"statusCategory\":{\"key\":\"done\"}}}]}",
@@ -587,6 +593,8 @@ class JiraClientCountdownTest {
         }
         assertMalformed(
                 COMMENT_URL, "{}", () -> client.addComment(ACCOUNT, "ITSUP-1", List.of("T-Solve reminder:"), true));
+        assertMalformed(
+                COMMENT_URL, "", () -> client.addComment(ACCOUNT, "ITSUP-1", List.of("T-Solve reminder:"), true));
     }
 
     @Test

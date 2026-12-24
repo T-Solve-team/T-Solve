@@ -332,6 +332,7 @@ class JiraPreviewServiceTest {
 
     @Test
     void returnsTheFullSnapshotIncludingJiraLinkAndComments_AC_002_2() {
+        when(previews.lockByIdAndOwner(ID, PM)).thenReturn(Optional.of(preview));
         when(rows.findById(new ImportPreviewRow.Id(ID, 1))).thenReturn(Optional.of(issue(1)));
 
         var response = service.row(PM, ID, 1);

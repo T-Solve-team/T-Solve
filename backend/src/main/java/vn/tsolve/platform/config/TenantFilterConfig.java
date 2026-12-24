@@ -11,18 +11,32 @@ import org.springframework.boot.autoconfigure.security.SecurityProperties;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import vn.tsolve.common.security.JiraAppWorkspaceGuard;
 import vn.tsolve.common.security.SecurityProblemWriter;
 import vn.tsolve.common.tenant.ThreadLocalTenantContext;
+import vn.tsolve.platform.dto.WorkspaceStatus;
 import vn.tsolve.platform.service.WorkspaceCatalog;
 import vn.tsolve.platform.web.HostClassifier;
 import vn.tsolve.platform.web.TenantResolverFilter;
 
-/** Registers the web Tenant Resolver before Spring Security (AC-002.8). */
+/** Registers the web Tenant Resolver and supplies the Jira App chain's suspension check. */
 @Configuration(proxyBeanMethods = false)
 public class TenantFilterConfig {
 
     private static final Logger LOG = LoggerFactory.getLogger(TenantFilterConfig.class);
     private static final String TEMPLATE = "${TSOLVE_SITE_ORIGIN_TEMPLATE:}";
+
+    @Bean
+    JiraAppWorkspaceGuard.SuspensionLookup jiraAppSuspensionLookup(ObjectProvider<WorkspaceCatalog> catalog) {
+        return cloudId -> {
+            WorkspaceCatalog workspaces = catalog.getIfAvailable();
+            return workspaces != null
+                    && workspaces
+                            .findByCloudId(cloudId)
+                            .filter(workspace -> workspace.status() == WorkspaceStatus.SUSPENDED)
+                            .isPresent();
+        };
+    }
 
     @Bean
     FilterRegistrationBean<TenantResolverFilter> tenantResolverRegistration(

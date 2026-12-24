@@ -3,6 +3,7 @@ package vn.tsolve.console.config;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import org.springframework.http.HttpStatus;
@@ -30,7 +31,14 @@ class BaseDomainOnlyFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         if (hosts == null || !(hosts.classify(request.getHeader("Host")) instanceof HostKind.BaseDomain)) {
-            problems.write(request, response, HttpStatus.NOT_FOUND, SecurityProblemWriter.MSG06);
+            // SecurityProblemWriter uses the URI as the problem instance. It can contain a one-use secret.
+            var safe = new HttpServletRequestWrapper(request) {
+                @Override
+                public String getRequestURI() {
+                    return "/api/v1/signups";
+                }
+            };
+            problems.write(safe, response, HttpStatus.NOT_FOUND, SecurityProblemWriter.MSG06);
             return;
         }
         chain.doFilter(request, response);

@@ -277,6 +277,36 @@ describe('TicketDraftEditorPage', () => {
     expect(await screen.findByText('Pending review', {}, TIMEOUT)).toBeInTheDocument();
   });
 
+  it('AC-013.20 asks before leaving with unsaved text, in the app and when the tab closes, and leaves at once after Save', async () => {
+    const user = userEvent.setup();
+    const { router } = openEditor();
+    const title = await screen.findByLabelText('Title', {}, TIMEOUT);
+    const closeTab = () => {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(closeTab()).toBe(false);
+
+    await user.type(title, ' (macOS)');
+    expect(closeTab()).toBe(true);
+    const editorPath = router.state.location.pathname;
+    await user.click(screen.getByRole('link', { name: 'Back to Ticket Detail' }));
+    let dialog = within(await screen.findByRole('dialog', { name: msg('MSG_NEW_LEAVE_1') }));
+    await user.click(dialog.getByRole('button', { name: 'Cancel' }));
+    expect(router.state.location.pathname).toBe(editorPath);
+    expect(title).toHaveValue('VPN certificate renewal (macOS)');
+
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText(msg('MSG05'))).toBeInTheDocument();
+    expect(closeTab()).toBe(false);
+    await user.type(title, '!');
+    await user.click(screen.getByRole('link', { name: 'Back to Ticket Detail' }));
+    dialog = within(await screen.findByRole('dialog', { name: msg('MSG_NEW_LEAVE_1') }));
+    await user.click(dialog.getByRole('button', { name: 'Leave' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/tickets/${OLD_ID}`));
+  });
+
   it('AC-013.14 refuses a Solution over 10,000 characters, puts server field errors under their fields, shows other rejections and leaves a 401 to the session handler', async () => {
     const user = userEvent.setup();
     const { router, savedBodies, getSubmittedCount } = openEditor({ resolvedDate: null });
@@ -373,7 +403,7 @@ describe('TicketDraftEditorPage', () => {
 
     await user.click(screen.getByRole('button', { name: 'Abandon' }));
     const dialog = await screen.findByRole('dialog');
-    const ok = within(dialog).getByRole('button', { name: 'OK' });
+    const ok = within(dialog).getByRole('button', { name: 'Delete draft' });
     // Two confirmations at the same time send one request.
     act(() => {
       ok.click();
@@ -432,13 +462,17 @@ describe('TicketDraftEditorPage', () => {
       }),
     );
     await user.click(screen.getByRole('button', { name: 'Abandon' }));
-    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'OK' }));
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete draft' }),
+    );
     expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
     expect(getAbandonedCount()).toBe(0);
     expect(router.state.location.pathname).toBe(`/tickets/${DRAFT_ID}/edit`);
 
     await user.click(screen.getByRole('button', { name: 'Abandon' }));
-    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'OK' }));
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete draft' }),
+    );
     await waitFor(() => expect(getAbandonedCount()).toBe(1));
     await waitFor(() => expect(router.state.location.pathname).not.toContain('/edit'));
   });
@@ -503,5 +537,65 @@ describe('TicketDraftEditorPage', () => {
 
     await waitFor(() => expect(router.state.location.pathname).toBe(`/tickets/${DRAFT_ID}`));
     expect(await screen.findByText('Pending review', {}, TIMEOUT)).toBeInTheDocument();
+  });
+  it('AC-013.18 AC-013.19 opens a version in Changes requested with MSG64 above the sections and no Abandon, requires both sections on Save, keeps the content on 409 and shows Pending review after Submit', async () => {
+    const user = userEvent.setup();
+    const sentBack = {
+      status: 'CHANGES_REQUESTED',
+      lastReviewComment: 'Add the macOS keychain step',
+      lastReviewerName: 'Lan Manager',
+    } as const;
+    const { router, savedBodies, getSubmittedCount } = openEditor(sentBack);
+
+    const rootCause = await screen.findByLabelText('Root cause', {}, TIMEOUT);
+    expect(
+      screen.getByText(
+        msg('MSG64', { manager_name: 'Lan Manager', comment: 'Add the macOS keychain step' }),
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Submit' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Abandon' })).not.toBeInTheDocument();
+
+    // Outside Draft both required sections stay: an empty Root cause is refused before anything is sent (AC-013.5).
+    await user.clear(rootCause);
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText(msg('MSG01', { field_name: 'Root cause' }))).toBeInTheDocument();
+    expect(savedBodies).toEqual([]);
+
+    // The version expired meanwhile: MSG06, the editor stays open with what was typed.
+    await user.type(rootCause, 'Keychain blocks the renewed certificate');
+    server.use(
+      http.post('*/api/v1/tickets/:ticketId/submit', () => problem(409, 'MSG06'), { once: true }),
+    );
+    const before = toastsWith(msg('MSG06'));
+    await user.click(screen.getByRole('button', { name: 'Submit' }));
+    await waitFor(() => expect(toastsWith(msg('MSG06'))).toBe(before + 1), TIMEOUT);
+    expect(router.state.location.pathname).toBe(`/tickets/${DRAFT_ID}/edit`);
+    expect(screen.getByLabelText('Root cause')).toHaveValue(
+      'Keychain blocks the renewed certificate',
+    );
+
+    // Role queries are slow on the whole app; the button text finds it once Submit is no longer loading.
+    await waitFor(
+      () => expect(screen.getByText('Submit').closest('button')).toBeEnabled(),
+      TIMEOUT,
+    );
+    await user.click(screen.getByText('Submit'));
+    await waitFor(
+      () => expect(router.state.location.pathname).toBe(`/tickets/${DRAFT_ID}`),
+      TIMEOUT,
+    );
+    expect(getSubmittedCount()).toBe(1);
+    expect(savedBodies.at(-1)?.rootCause).toBe('Keychain blocks the renewed certificate');
+  });
+
+  it('AC-013.18 sends a Solution Form ticket in Changes requested to Ticket Detail instead of the editor', async () => {
+    const { router } = openEditor({ status: 'CHANGES_REQUESTED', source: 'SOLUTION_FORM' });
+
+    await waitFor(
+      () => expect(router.state.location.pathname).toBe(`/tickets/${DRAFT_ID}`),
+      TIMEOUT,
+    );
   });
 });

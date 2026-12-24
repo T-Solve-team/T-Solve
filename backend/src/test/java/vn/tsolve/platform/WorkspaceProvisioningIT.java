@@ -46,6 +46,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import vn.tsolve.platform.dto.WorkspaceStatus;
 import vn.tsolve.platform.dto.WorkspaceSummary;
+import vn.tsolve.platform.exception.WorkspaceCreationFailedException;
 import vn.tsolve.platform.registry.RegistryRepository;
 import vn.tsolve.platform.service.InvitationJobQueue;
 import vn.tsolve.platform.service.WorkspaceProvisioning;
@@ -213,6 +214,9 @@ class WorkspaceProvisioningIT extends AbstractWorkspaceProvisioningIT {
                 () -> service.create("fail-step-" + failingStep, "fail@test.local", "fail.test", "Fail Co"));
 
         assertThat(failure).isNotNull();
+        assertThat(failure)
+                .isInstanceOfSatisfying(WorkspaceCreationFailedException.class, creation -> assertThat(creation.step())
+                        .isEqualTo(failingStep));
         assertThat(failure.getMessage()).containsIgnoringCase("step " + failingStep);
 
         UUID id = capturedId.get();

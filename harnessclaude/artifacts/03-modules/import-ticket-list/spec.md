@@ -14,6 +14,7 @@ The web app screens (STORY-008..010) follow the SRS v3460 screen layouts III.5.1
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-24 | STORY-008, STORY-009 | One Import screen: AC-008.1 reworded and new AC-008.9 (tabs New import, Drafts and History). AC-009.2: the row errors stand under the Result. AC-009.4: the Title opens the Import Ticket Preview popup, the Preview column goes | UI review of 24/12: two menu items for one job, Drafts hidden under a form, and a preview table 1.6 screens wide. User decision 24/12 |
 | 2026-11-06 | STORY-004 | Use UUID keys in the after-commit event and preserve existing import data during the shared Ticket upgrade | KAN-24 uses the shared Ticket table and UUID key convention |
 | 2026-10-21 | STORY-001..006 | Initial spec for KAN-31 CSV import | — |
 | 2026-10-21 | STORY-001, STORY-002 | AC-001.1 returns the first page of rows; AC-002.8 lists rows page by page with Solution sections cut to 200 characters; new AC-002.11 (row filter by result) | Risk review: 5,000 rows × 10,000 characters made one response tens of MB |
@@ -30,6 +31,9 @@ The web app screens (STORY-008..010) follow the SRS v3460 screen layouts III.5.1
 | 2026-12-07 | STORY-018, STORY-019 (new) | **AI fill on the Import Preview (Issue Assist redesign, WP-03, KAN-502).** New STORY-018 (AC-018.1 to AC-018.16): the Project Manager starts "AI fill" on a preview of a file without Solutions or a Jira preview; a background job drafts up to 100 Needs Solution rows one at a time through `ai` `SolutionAiService.draftBatch` (title, description, and Jira comments), marks each drafted row "AI drafted", keeps the `ai` sensitive-data findings on the row, can be stopped, and stops when the preview ends; a confirmed AI-drafted row is Published as any other row. New STORY-019 (AC-019.1 to AC-019.8): AI fill button, progress and Stop, the "AI drafted" and "Not opened" tags, the findings in the popup, and the warning `MSG_NEW_5` "N AI-drafted rows not opened" before Confirm or Finish. Requirement 5, Non-Functional 4, Out of Scope, Interface Contracts, Required from other modules and New messages follow. Story 55 (Security Level → Project scope) is already `ticket-repository` AC-011.2 and AC-011.3 | Brief `02-discovery/issue-assist-redesign.md` stories 51–55 and "AI drafts" decision; handoff WP-03; `ai` STORY-009 (WP-02). Decisions A1–A10 taken without the PO (user rule 11/11) and listed for the PO to decide in `artifacts/04-plans/import-ticket-list/ai-fill-decisions.md`; changing one changes only the criteria named there |
 | 2026-12-07 | none (Required from other modules) | The `BatchProgress` contract asked of `ai` (decision A5) is now `ai` AC-009.4; the stop-gap "one row at a time" sentence removed. No criterion changed | `02-discovery/issue-assist-spec-conflicts.md` D7 |
 | 2026-11-27 | STORY-001, STORY-002, STORY-013 | D1, D4, AC-001.5, AC-002.2, AC-013.2: `symptoms` and `scope` are optional (column and value); only `root_cause` and `resolution_steps` are required. | User decision 2026-11-27 (KAN-474): a Solution requires only Root cause and Resolution steps; Symptoms, Workaround and Scope of applicability may be empty, everywhere a Solution is written. An empty section is stored as null and not shown, as Workaround already was. |
+| 2026-12-13 | AC-019.7 | The warning before Confirm or Finish is `MSG_NEW_IMPORT_1`, not `MSG_NEW_5`; its text and the behaviour are unchanged. Messages and Definition of Done follow | `MSG_NEW_5` has been the Chatbot greeting since 2026-11-17 (chatbot KAN-243, fe-foundation AC-006.7); user, 2026-12-13 |
+| 2026-12-15 | STORY-018, STORY-019 | New AC-018.17 and AC-018.18: one running AI fill per Workspace; a second start is rejected with `MSG_NEW_IMPORT_2`, and a run without progress for 1 hour no longer blocks. New AC-019.9: MSG36 also counts selected rows that hold an incomplete AI draft. New messages and Definition of Done follow. A busy AI server is handled in `ai` AC-009.8, so AC-018.6 is unchanged. Interface Contracts: `symptoms` and `scope` of `fill-solution` are optional, as AC-013.2 already says since 2026-11-27 | Evaluation of Tasks 37 and 38: several runs could hold all 4 worker threads, and Fill solution replaced an incomplete AI draft without asking (user decisions 2026-12-15) |
+| 2026-12-16 | STORY-018 | AC-018.17 reworded: the limit of one AI fill per Workspace counts a run until its background job has ended, also after Stop or when its preview is gone. AC-018.18 reworded: the 1 hour also covers a run that no job picked up. The text of `MSG_NEW_IMPORT_2` follows | Review of Task 42: a stopped run keeps its worker thread until its current row ends, so starting and stopping several times could still hold all 4 threads (user decision 2026-12-16) |
 
 ## Decisions taken while planning (2026-10-21, with the user)
 | # | Question | Decision |
@@ -160,7 +164,7 @@ The web app screens (STORY-008..010) follow the SRS v3460 screen layouts III.5.1
 ### STORY-008: Import Tickets screen — CSV tab (web app, III.5.1)
 - As a Project Manager, I want a screen to pick my Project and a CSV file so that I can start an import without calling the API.
 - Acceptance:
-  - AC-008.1: WHEN a Project Manager opens Import Tickets, THE web app SHALL show the tabs Jira, CSV and Manual entry with CSV selected; the Jira tab and the Drafts list behave as `ticket-repository` STORY-001 and STORY-004 say, and the Manual entry tab as `ticket-repository` STORY-006 says.
+  - AC-008.1: WHEN a Project Manager opens Import, THE web app SHALL show the tab New import with the tabs Jira, CSV and Manual entry, CSV selected; the Jira tab and the Drafts list behave as `ticket-repository` STORY-001 and STORY-004 say, and the Manual entry tab as `ticket-repository` STORY-006 says.
   - AC-008.2: THE web app SHALL offer in the Project drop-down only the Projects of the signed-in user whose role in the Project is Project Manager, each shown with its Jira project key and Department name.
   - AC-008.3: WHEN the Project Manager clicks Download template, THE web app SHALL save the file returned by the template endpoint as `ticket-import-template.csv`.
   - AC-008.4: IF the Project Manager clicks Upload without a Project or without a file, THEN THE web app SHALL show MSG01 at each missing field and send nothing.
@@ -168,14 +172,15 @@ The web app screens (STORY-008..010) follow the SRS v3460 screen layouts III.5.1
   - AC-008.6: WHEN the upload succeeds, THE web app SHALL open the Import Preview of the new preview (`/import/preview?previewId=<id>`).
   - AC-008.7: IF the upload is rejected, THEN THE web app SHALL show the message the backend returned (MSG27, MSG28, MSG29 with the missing columns, MSG04 or MSG08) and stay on Import Tickets with the chosen Project and file kept.
   - AC-008.8: WHILE the upload is in progress, THE web app SHALL show Upload as loading and not send a second upload.
+  - AC-008.9: THE Import screen SHALL have the tabs New import (`/import`), Drafts (`/import?tab=drafts`, with the number of Drafts when there are any) and History (`/import/history`), and one menu item, Import; WHEN the user looks at Drafts and comes back, THE New import tab SHALL still hold what was typed.
 
 ### STORY-009: Import Preview screen (web app, III.5.2)
 - As a Project Manager, I want to review, remove and confirm the rows on screen so that only the tickets I choose are published.
 - Acceptance:
   - AC-009.1: WHEN the Import Preview opens with a preview id, THE web app SHALL show a Summary with the file name, the number of Valid, Error and Removed rows, and MSG30 when at least one row is Error.
-  - AC-009.2: THE web app SHALL list the rows page by page with the columns: a selection checkbox, Ticket ID, Title, Author, Resolved date, Solution (the sections Symptoms, Root cause, Resolution steps, Workaround and Scope as returned), Result (Valid / Error / Removed) and Error details (each row error as its MSG text, from the message catalog with the returned parameters).
+  - AC-009.2: THE web app SHALL list the rows page by page with the columns: a selection checkbox, Ticket ID, Title, Author, Resolved date, Solution (the sections Symptoms, Root cause, Resolution steps, Workaround and Scope as returned), and Result (Valid / Error / Removed, and under it each row error as its MSG text, from the message catalog with the returned parameters). The table SHALL fit a 1366 px wide screen without sideways scroll.
   - AC-009.3: WHEN the Project Manager selects rows and clicks Remove, THE web app SHALL remove those rows, refresh the Summary and the rows, and clear the selection; Remove SHALL be disabled while no row is selected, and Removed rows SHALL not be selectable.
-  - AC-009.4: WHEN the Project Manager clicks Preview on a row, THE web app SHALL open the Import Ticket Preview popup of that row.
+  - AC-009.4: WHEN the Project Manager clicks the Title of a row, THE web app SHALL open the Import Ticket Preview popup of that row.
   - AC-009.5: WHILE the preview has no Valid row, THE web app SHALL disable Confirm.
   - AC-009.6: WHEN Confirm succeeds, THE web app SHALL show MSG32 with the created and skipped counts and open Import Tickets.
   - AC-009.7: IF Confirm is rejected (MSG30, MSG33 or MSG40), THEN THE web app SHALL show the message the backend returned and stay on the Import Preview.
@@ -278,6 +283,8 @@ The web app screens (STORY-008..010) follow the SRS v3460 screen layouts III.5.1
   - AC-018.14: THE `ImportPreviewResponse` SHALL hold `aiFill` (null until AI fill is first started, otherwise its status `RUNNING`, `DONE` or `STOPPED`, done and total) and `aiDraftedNotOpenedCount` (rows AI drafted, not Removed and not opened); each row of the rows list SHALL hold `aiFillStatus` (null, `DRAFTING` or `FAILED`), `aiDrafted`, `opened` and the number of findings; the row detail SHALL also hold the findings and `aiChecked`.
   - AC-018.15: WHEN Confirm (AC-014.2), Finish (`ticket-repository` AC-003.1) or the publication of one row (AC-017.1) saves an AI-drafted row, THE system SHALL save it as any Valid row — Published, with an approve decision by the Project Manager — and SHALL keep no AI mark and no finding on the Ticket.
   - AC-018.16: WHEN a preview is deleted, THE system SHALL delete the AI fill state and the findings of its rows with it.
+  - AC-018.17: IF the Project Manager starts AI fill while the background job of an earlier AI fill of the same Workspace has not ended, also after that AI fill was stopped (AC-018.8) or its preview was confirmed, finished, deleted or replaced (AC-018.9), THEN THE system SHALL reject the start with HTTP 409 (`MSG_NEW_IMPORT_2`) and change nothing; WHEN two starts arrive at the same time, THE system SHALL accept only one of them.
+  - AC-018.18: IF the job that blocks a start (AC-018.17) has made no progress for 1 hour, counted from the start of its AI fill while no row has a result, THEN THE system SHALL end that AI fill as AC-018.10 says for a job that ended early when it is still `RUNNING`, let that job store nothing more, and accept the start.
 
 ### STORY-019: AI fill on the Import Preview screen (web app)
 - As a Project Manager, I want to start and follow AI fill on the Import Preview, see which rows AI drafted and what it may have leaked, and be warned before I publish drafts I have not read, so that I do not publish unread drafts by mistake.
@@ -289,8 +296,9 @@ The web app screens (STORY-008..010) follow the SRS v3460 screen layouts III.5.1
   - AC-019.4: IF starting or stopping AI fill is rejected, THEN THE web app SHALL show the message the backend returned and refresh the Summary.
   - AC-019.5: THE web app SHALL show in the rows list and in the popup an "AI drafted" tag on an AI-drafted row, a "Not opened" tag WHILE it is not opened, a "Drafting…" tag on a Drafting row, an "AI could not draft" tag on a row so marked, and a warning icon with the number of findings on a row that has findings.
   - AC-019.6: WHEN the popup opens an AI-drafted row, THE web app SHALL show its Solution sections as editable fields filled with the draft (AC-015.2, `ticket-repository` STORY-002) and, above them, each finding as "Possible <kind> in <section>: <masked excerpt>"; WHILE `aiChecked` is false, it SHALL also show "AI could not check this text; only the patterns were checked."
-  - AC-019.7: WHEN the Project Manager clicks Confirm or Finish while `aiDraftedNotOpenedCount` is above 0, THE web app SHALL ask `MSG_NEW_5` with that number and send the Confirm or Finish only on confirmation; on refusal it SHALL send nothing and keep the Import Preview as it was.
+  - AC-019.7: WHEN the Project Manager clicks Confirm or Finish while `aiDraftedNotOpenedCount` is above 0, THE web app SHALL ask `MSG_NEW_IMPORT_1` with that number and send the Confirm or Finish only on confirmation; on refusal it SHALL send nothing and keep the Import Preview as it was.
   - AC-019.8: WHILE the Summary is shown, THE web app SHALL show the number of AI-drafted rows not opened next to the Valid count when it is above 0.
+  - AC-019.9: WHEN the Project Manager applies Fill solution to selected rows of a preview of a file without Solutions or of a Jira preview, THE web app SHALL count in the number of MSG36 (AC-015.5, `ticket-repository` AC-002.6) also each selected Needs Solution row that holds at least one stored Solution section of an AI draft.
 
 ## Out of Scope
 - AI fill (STORY-018): starting it by itself when a preview is created (A1, the Project Manager starts it); more than 100 rows per run (A2, the Project Manager starts it again for the next ones); rows of a file with Solutions, Error and Removed rows, and manual entry; a merge check against existing Solutions (`ai` Out of Scope); choosing the model or the prompt per Project; an AI mark or the findings on the Published Ticket (A8); blocking Confirm because of a finding or an unopened draft (A7, A9: warnings only).
@@ -319,7 +327,7 @@ All under `/api/v1`, role Project Manager, errors as RFC 9457 `ProblemDetail` wi
 | `GET /imports/previews/{previewId}/rows` | `page`, `size` (≤ 100), `status`? (Valid, Error, Removed, Needs Solution) | paged `ImportPreviewRowSummary` (Solution sections cut to 200 characters) |
 | `GET /imports/previews/{previewId}/rows/{rowNo}` | — | `ImportPreviewRowResponse` (full row, read-only) |
 | `POST /imports/previews/{previewId}/remove-rows` | `{ rowNumbers: [] }` | `ImportPreviewResponse` |
-| `POST /imports/previews/{previewId}/fill-solution` | `{ rowNumbers: [], symptoms, rootCause, resolutionSteps, workaround?, scope }` | `ImportPreviewResponse` (STORY-013; one row or several) |
+| `POST /imports/previews/{previewId}/fill-solution` | `{ rowNumbers: [], symptoms?, rootCause, resolutionSteps, workaround?, scope? }` | `ImportPreviewResponse` (STORY-013; one row or several) |
 | `POST /imports/previews/{previewId}/confirm` | — | `ImportResultResponse` (importBatchId, created, skipped, message MSG32) |
 | `POST /imports/previews/{previewId}/rows/{rowNo}/publish` | — | `ImportResultResponse` (created 1, skipped 0, message MSG32) (STORY-017) |
 | `POST /imports/previews/{previewId}/ai-fill` | — | 202 `ImportPreviewResponse` (STORY-018) |
@@ -346,7 +354,8 @@ Contract pair WP-02 ↔ WP-03 (decision A5), agreed in `ai` AC-009.4 on 07/12: `
 |---|---|---|
 | `MSG_NEW_3` | Inline (error row in the preview) | *Ticket ID [ticket_id] appears more than once in this file.* (placeholder written as in SRS V.2 with braces; provisional key until System_Messages numbers it, D14) |
 | `MSG_NEW_4` | Inline (Import Preview of a file without Solutions) | *[count] row(s) still need a Solution or have errors. Write their Solutions or remove them before you confirm.* (placeholder written as in SRS V.2 with braces; provisional key until System_Messages numbers it, D20) |
-| `MSG_NEW_5` | Confirm dialog (Import Preview, before Confirm or Finish) | *[count] AI-drafted row(s) have not been opened. Publish them anyway?* (provisional key until System_Messages numbers it, like `MSG_NEW_3`; decision A9) |
+| `MSG_NEW_IMPORT_1` | Confirm dialog (Import Preview, before Confirm or Finish) | *[count] AI-drafted row(s) have not been opened. Publish them anyway?* (provisional key until System_Messages numbers it, like `MSG_NEW_3`; decision A9) |
+| `MSG_NEW_IMPORT_2` | Toast (Import Preview, AI fill) | *An AI fill is still running or stopping in this Workspace. Try again in a few minutes.* (provisional key until System_Messages numbers it) |
 
 ## Definition of Done
 - [ ] Every acceptance criterion has a test whose name starts with its AC id
@@ -356,7 +365,7 @@ Contract pair WP-02 ↔ WP-03 (decision A5), agreed in `ai` AC-009.4 on 07/12: `
 - [ ] The SRS owner is told about D1 (GBR-33 fix), `MSG_NEW_3` and MSG39 used for the resolved date (D14), and about the new import type: UC-21, the CSV sentence of the business rules ("each row must contain the required Solution sections") and `MSG_NEW_4` (D15–D20)
 - [ ] Web app: `npm run format:check`, `lint`, `typecheck`, `test` and `build` pass, and `npm run generate:api` leaves no diff in `src/shared/api/generated`
 - [ ] AI fill (STORY-018) is tested with a stubbed `SolutionAiService`; no test calls Ollama
-- [ ] The SRS owner is told about AI fill on UC-20 / UC-21 and `MSG_NEW_5`
+- [ ] The SRS owner is told about AI fill on UC-20 / UC-21 and `MSG_NEW_IMPORT_1` and `MSG_NEW_IMPORT_2`
 - [ ] The pull request asks the FE Lead to review `src/shared/ui/CsvUpload` (D12) and `src/shared/ui/DetailModal` (design D15)
 
 <!-- ACCEPTANCE CRITERIA: one testable statement per item, id AC-<story>.<n> (never reuse a

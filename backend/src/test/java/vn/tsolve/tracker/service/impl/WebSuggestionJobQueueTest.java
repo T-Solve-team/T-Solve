@@ -25,14 +25,12 @@ class WebSuggestionJobQueueTest {
     private WebJobQueue jobs;
 
     @Test
-    void queuesOnlyTheReferenceForTheWorker_AC_011_10_BUG_342() {
+    void queuesOnlyTheReferenceForTheWorkerAndLogsWithoutThrowingWhenItCannotBeQueued_AC_011_10_AC_011_11_BUG_342(
+            CapturedOutput output) {
         new WebSuggestionJobQueue(jobs).enqueue(REQUEST);
 
         verify(jobs).enqueue("tracker.suggestion", SUGGESTION);
-    }
 
-    @Test
-    void logsWithoutThrowingWhenTheJobCannotBeQueued_AC_011_11_BUG_342(CapturedOutput output) {
         given(jobs.enqueue(SuggestionJobHandler.TYPE, SUGGESTION))
                 .willThrow(new IllegalStateException("No single Workspace to queue the job for"));
 

@@ -140,14 +140,14 @@ unchanged. Edge cases 31–32.
 
 **Story:** STORY-010
 **Feature:** suggestion-answer
-**Description:** MSG81 in panel data when the principal is the reporter and the issue's `suggestion_result` has a
-suggested solution and no answer (even if unlinked); POST suggestion-answer: reporter check via Jira read with
-the request's system token (403 MSG08 otherwise), unanswered check (409 MSG06), store `reporter_answer` and its
-time in `suggestion_result` (needs `answered_at` from the DB owner), return MSG82/MSG83. Edge cases 33–34.
-**Files:**
-- Modify: `tracker/controller/JiraAppIssueController.java`, `tracker/service/impl/JiraPanelServiceImpl.java`, `tracker/entity/SuggestionResult.java`
-- Create: `tracker/dto/SuggestionAnswerRequest.java`, `tracker/dto/SuggestionAnswerResponse.java`
-- Test: `tracker/service/impl/JiraPanelServiceAnswerTest.java`
+**Description:** Rewritten 2026-12-19 (KAN-353, spec AC-010.3–010.7). MSG81 with the answers Solved / Not solved
+in panel data when the principal is the Reporter and the issue's `suggestion_result` has a posted Automatic comment
+and no answer, even if unlinked (AC-010.5). `POST …/suggestion-answer` (`{answer: SOLVED | NOT_SOLVED}`): reporter
+check (403 MSG08, AC-010.3), suggestion + unanswered check across both channels (409 MSG06, AC-010.4); then reuse the
+answer-page service path of STORY-017 — Solved = AC-017.1 (+ AC-017.6), Not solved = AC-017.2 — so both answer
+tokens are invalidated, and return MSG82 / MSG83 (AC-010.6, AC-010.7). No duplicate answer logic. Edge cases 33–34.
+**Files:** the existing Jira App issue controller and panel service, the STORY-017 answer service (extract the
+shared record-answer step if needed), new request / response DTOs, OpenAPI entry; tests named with the AC ids.
 **Dependencies:** Task 11
 **Estimated size:** small
 

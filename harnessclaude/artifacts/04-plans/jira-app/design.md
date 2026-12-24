@@ -247,3 +247,8 @@ one `jira:globalPage`.
 The form opens with the issue text (no AI draft, no MSG67); a Forge trigger on `avi:jira:updated:issue` creates a
 Draft for the assignee (else the mover) when an issue moves into Done and records each issue's Done state, which the
 daily reminder now requires. Details and decisions: `iteration-2/design.md`, "Change — 2026-11-18".
+
+## Change 2026-12-16: Finish respects the issue's security level (BUG-495, KAN-537)
+At Finish and at a resubmission the server reads the issue's security level from Jira and hands the Solution scope to
+`ticket-repository` (AC-004.16 to AC-004.18, AC-012.8). Details: `iteration-3/design.md`, "Change 2026-12-16"; the
+Jira reader and the storage are in ticket-repository's master design, "Change 2026-12-16".

@@ -12,7 +12,9 @@ owner: BA
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-24 | STORY-006 | AC-006.1: the counts stand on top of the Workspaces screen, which is the Console home; the Overview page goes | UI review of 24/12: a page with four numbers that all led to another page. User decision 24/12 |
 | 2026-12-06 | STORY-001..STORY-011 | Initial spec v2 (WP-12, KAN-511): company sign-up on `tsolve.io.vn/signup` with an emailed 6-digit code, Operator approval through `WorkspaceProvisioning`, overview counts, Workspace load table read from Prometheus with a Grafana link, suspend / reactivate with a reason and a customer email, resending the first-Admin invitation, Operator Audit, Console access. Decisions C1–C12 | Issue Assist redesign, brief `02-discovery/issue-assist-redesign.md` stories 83–89 and 93, handoff WP-12, ADR-0006; user decisions 06/12 recorded in `grilling-decisions.md` (Q1–Q26) |
+| 2026-12-21 | STORY-009 | API row `POST /workspaces/<id>/invitation` lists 404, 409 `MSG140` or `MSG06`, 502 `MSG06` (no criterion changed) | Merged backend and contract answer these; Đặng Tấn Bình approved the 404 and 502 additions on 2026-12-21; Task 7 review informational finding 2 |
 
 | 2026-12-06 | STORY-001, STORY-004 | AC-001.14 reworded (plain warning that T-Solve signs in with Google Workspace only); new AC-004.9 (Operator warning and prefilled Reject reason for a Sign-up whose email is not on Google); C15; Microsoft sign-in added to Out of Scope and proposed to the PO | Business-flow review: `fpt.com` runs on Microsoft 365; user decision 06/12 (Q30) |
 
@@ -27,6 +29,9 @@ owner: BA
 | 2026-12-16 | STORY-006, STORY-007 | AC-007.6: the single filter (All, Has a problem, Active, Suspended) becomes combined filters, Status and Health with several values each, plus the search, kept in the address, with "Clear filters"; the Overview counts open these filters (AC-006.1 unchanged) | User decision 16/12 (KAN-555): filter by several criteria at once |
 | 2026-12-16 | STORY-007 | AC-007.1: "last Jira synchronisation" becomes "last synchronisation with its ticket tracker"; the column and the flag reasons say "tracker", not Jira | User decision 16/12 (KAN-555): T-Solve integrates with several ticket trackers |
 | 2026-12-16 | STORY-001 | Interface Contracts: the redirect of `GET /links/<token>` is named: `/signup/company#token=…` when valid, `/signup/link?reason=…&email=<masked>` otherwise. No criterion changed | User decision 16/12 (KAN-536): the token stays out of logs and `Referer` (NFR 4) |
+| 2026-12-20 | STORY-011, STORY-012 (new) | AC-011.3 reworded: `/` on the base domain shows the landing page instead of redirecting to `/signup`. New STORY-012 (AC-012.1–AC-012.7): the landing page that introduces T-Solve to IT support leads and leads to the sign-up. The sign-up steps of STORY-001 and STORY-002 are restyled in the same base-domain style (C17); no sign-up criterion changed | User request 20/12 (KAN-589): a landing page with the features and a link to sign-up, and a sign-up that is less plain; design approved in the Impeccable review (direction "Service manual", verdict ship) |
+| 2026-12-23 | STORY-004 | AC-004.4: 409 texts for a replaced Sign-up and one pending again (BUG-542). AC-004.5 and AC-004.6: a field refusal shows the message of its field and offers Reject, not "Try again". AC-004.7: the timeout check approves only a Workspace with its first Admin recorded, else the Sign-up stays PROVISIONING. New AC-004.10 (creation that succeeds after a new decision). Interface Contracts list the answers the server already gives. All of it must be in the code before the `console` service goes live on staging | Decisions Q14–Q17 of Hiếu, 2026-12-22 (KAN-601; review of PR #646, findings 2, 3, 6, 8) |
+| 2026-12-24 | STORY-011 | Add AC-011.7 to AC-011.9: the Console sign-in page, the way to it on 401, and Sign out | BUG-566: identity sends the Operator to `/login` on `admin.`, which was a 404 page. System audit, under the user's delegation of 23/12 |
 
 ## Decisions (2026-12-06)
 
@@ -50,8 +55,9 @@ security rules.
 | C15 | Companies not on Google Workspace (e.g. `fpt.com`, whose MX is Microsoft 365) | Known product limit: T-Solve signs in with Google only (ADR-0003). The sign-up warns in plain words and is not refused; the Operator sees the warning and a prefilled Reject reason (AC-001.14, AC-004.9). Sign-in with Microsoft is proposed to the PO for a later version; no change to WP-12 scope (Q30, user decision 06/12). |
 | C17 | When to check Google Workspace | On the email step, before the code is sent, through a public email check: MX records are public DNS data, so checking early reveals nothing new, and a company on Microsoft 365 learns of the limit before it reads any email. Whether a domain already has a Workspace stays hidden until the code is right (C6) (user decision 06/12). |
 | C13 | Bots on the code request | No CAPTCHA: the per-email and per-IP limits and the emailed code are the protection (Q8; Turnstile was chosen, then cut on 06/12 because the customer gains nothing from it). |
+| C17 | Base-domain style (20/12, KAN-589) | The landing page and the sign-up steps on the bare base domain use their own "Service manual" style: white paper, navy line drawings with hatching, blue #2F4FE0 actions, caution yellow notes, Archivo condensed for headings and Inter for text, corners up to 4px. The Workspace app and the Console keep the app theme. The style is recorded in `04-plans/platform-console/landing-design.md`. |
 | C16 | Scope trim (06/12) | Keep every feature the defence board asked for and every one that makes the customer's life easier; cut what the customer never sees: Turnstile, masking Sign-up emails after 90 days, CSV export of the Operator Audit, the Workspace Audit Log entry on suspend (the Admin email already tells the company). All four are listed under Out of Scope. |
-| C14 | Builder check (06/12) | AC-001.11: the polling page receives its own verification token when the email is verified on another device. AC-004.7: a timed-out PROVISIONING whose Workspace was in fact created becomes APPROVED, not PENDING_APPROVAL, so a re-approve never collides with its own Workspace. |
+| C14 | Builder check (06/12) | AC-001.11: the polling page receives its own verification token when the email is verified on another device. AC-004.7: a timed-out PROVISIONING whose Workspace was in fact created becomes APPROVED, not PENDING_APPROVAL, so a re-approve never collides with its own Workspace. Refined 22/12: only once that Workspace has its first Admin recorded (AC-004.7). |
 | C12 | Operator Audit | Append-only, kept forever, filterable on screen; a Sign-up's email is stored masked in it (Q9, trimmed by C16). |
 
 ## Requirements
@@ -142,12 +148,13 @@ security rules.
   - AC-004.1: WHEN an Operator opens Sign-ups, THE Console SHALL list the Sign-ups in PENDING_APPROVAL and PROVISIONING, oldest first, each with the company name, site name, Google domain, email, time, status, the label "MX is not Google" when flagged, and the label "Being approved by `<Operator>`" while PROVISIONING; a tab SHALL list REJECTED and APPROVED ones, newest first.
   - AC-004.2: WHEN an Operator sends `POST /api/v1/console/signups/` + id + `/approve` with the version they saw, THE backend SHALL in one short transaction move the Sign-up from PENDING_APPROVAL to PROVISIONING with that Operator and time (only if status and version still match), then call `WorkspaceProvisioning.create(siteName, email, googleDomain, companyName)` outside that transaction.
   - AC-004.3: WHEN `create` returns, THE backend SHALL move the Sign-up to APPROVED with the Workspace id, record `SIGNUP_APPROVED` in the Operator Audit, and answer 200 with the Workspace site address; THE Console SHALL show "Workspace created. Its site is `<address>`." (`MSG128`).
-  - AC-004.4: IF the Sign-up's status or version no longer matches when the Operator approves or rejects, THEN THE backend SHALL change nothing and answer 409 with the current status, the Operator who acted and the time, and THE Console SHALL show "This sign-up was already `<approved / rejected / being approved>` by `<Operator>` at `<time>`." and reload the row (C9).
-  - AC-004.5: IF `create` fails (platform undoes its steps, AC-013.6), THEN THE backend SHALL move the Sign-up back to PENDING_APPROVAL keeping its hold, record `SIGNUP_APPROVE_FAILED` with the failing step in the Operator Audit, and answer 502 with the step; THE Console SHALL show "The workspace could not be created (`<step>`). Nothing was kept. Try again." with Approve enabled.
-  - AC-004.6: IF `create` fails because the site name or the Google domain is taken by a Workspace (for example one made by the ops script), THEN THE answer SHALL say which one, and THE Console SHALL offer Reject with the reason prefilled "The site name `<name>` is no longer available. Please sign up again with another site name." (or the Google-domain wording).
-  - AC-004.7: IF a Sign-up stays in PROVISIONING longer than `SIGNUP_PROVISIONING_TIMEOUT_MINUTES` (default 10), THEN a recurring check SHALL look up the catalog: WHERE a Workspace with the Sign-up's site name and Google domain exists, it SHALL move the Sign-up to APPROVED with that Workspace id and record `SIGNUP_APPROVED`; otherwise it SHALL move it back to PENDING_APPROVAL and record `SIGNUP_APPROVE_FAILED` with the step "timeout".
+  - AC-004.4: IF the Sign-up's status or version no longer matches when the Operator approves or rejects, THEN THE backend SHALL change nothing and answer 409 with the current status, the Operator who acted and the time, and THE Console SHALL show the text of that status and reload the row (C9): for APPROVED, REJECTED or PROVISIONING, "This sign-up was already `<approved / rejected / being approved>` by `<Operator>` at `<time>`."; for REPLACED, "This Sign-up was replaced by a newer one."; for PENDING_APPROVAL, "This Sign-up is pending again. Review it once more.".
+  - AC-004.5: IF `create` fails (platform undoes its steps, AC-013.6), THEN THE backend SHALL move the Sign-up back to PENDING_APPROVAL keeping its hold, record `SIGNUP_APPROVE_FAILED` with the failing step in the Operator Audit, and answer 502 with the step; THE Console SHALL show "The workspace could not be created (`<step>`). Nothing was kept. Try again." with Approve enabled, except for a field refusal (AC-004.6).
+  - AC-004.6: IF `create` refuses a field (platform AC-013.13), THEN THE answer SHALL name the field and its message, and THE Console SHALL show that message without "Try again" and offer Reject, with Approve still enabled on the row; the message is `MSG155` for an email of another Workspace, `MSG125` or `MSG138` for a site name or Google domain that a Workspace holds (for example one made by the ops script), `MSG139` or `MSG126` for a reserved or invalid site name, and otherwise the sentence of the refusal. WHERE a Workspace holds the site name or the Google domain, the Reject reason SHALL be prefilled "The site name `<name>` is no longer available. Please sign up again with another site name." (or the Google-domain wording).
+  - AC-004.7: IF a Sign-up stays in PROVISIONING longer than `SIGNUP_PROVISIONING_TIMEOUT_MINUTES` (default 10), THEN a recurring check SHALL look up the catalog: WHERE a Workspace with the Sign-up's site name and Google domain has its first Admin recorded, it SHALL move the Sign-up to APPROVED with that Workspace id and record `SIGNUP_APPROVED`; WHERE that Workspace has no first Admin recorded, it SHALL leave the Sign-up in PROVISIONING and log an ERROR with ids only (operations clean it up); WHERE no such Workspace exists, it SHALL move the Sign-up back to PENDING_APPROVAL and record `SIGNUP_APPROVE_FAILED` with the step "timeout".
   - AC-004.8: WHILE a Sign-up is PROVISIONING, THE Console SHALL disable its Approve and Reject buttons.
   - AC-004.9: WHERE a Sign-up carries `mxNotGoogle`, THE Console SHALL show "This company's email does not seem to run on Google Workspace; its people may not be able to sign in." next to Approve, and its Reject dialog SHALL open with the reason prefilled "T-Solve can only sign people in with Google Workspace for now, and your company's email does not run on Google. We will contact you when other sign-in options are available." (C15).
+  - AC-004.10: IF `create` succeeds after its Sign-up was decided again, THEN THE backend SHALL change nothing in the Sign-up, log an ERROR with the Sign-up id and the Workspace id, and answer that approve request 409 as AC-004.4 says; this excludes a Sign-up that the timeout check (AC-004.7) has already approved with that same Workspace, where THE backend SHALL answer 200 as AC-004.3 says.
 
 ### STORY-005: Reject a Sign-up (brief 85)
 - As a Platform Operator, I want to reject a Sign-up with a reason, so that the company knows what to fix.
@@ -160,7 +167,7 @@ security rules.
 - As a Platform Operator, I want counts of Workspaces by status and of Sign-ups waiting, so that I see the platform
   at a glance.
 - Acceptance:
-  - AC-006.1: WHEN an Operator opens the Console home, THE Console SHALL show the number of Active Workspaces, of Suspended Workspaces, of Workspaces flagged "Failing" and of Sign-ups in PENDING_APPROVAL, each opening its filtered list when clicked.
+  - AC-006.1: WHEN an Operator opens the Console home, THE Console SHALL open Workspaces and show on top of its table the number of Active Workspaces, of Suspended Workspaces, of Workspaces flagged "Failing" and of Sign-ups in PENDING_APPROVAL, each opening its filtered list when clicked.
   - AC-006.2: IF Prometheus cannot be reached, THEN THE "Failing" count SHALL show "—" and THE Workspace and Sign-up counts, which come from the catalog, SHALL still show.
 
 ### STORY-007: Workspace load table (brief 87, 89)
@@ -216,10 +223,25 @@ security rules.
 - Acceptance:
   - AC-011.1: THE endpoints `/api/v1/console/**` SHALL be served only on `admin.` and only to an Operator session (identity AC-001.29); every other caller SHALL get 401 or 403 `MSG08`, and an Operator session whose email left the allow-list SHALL get identity AC-001.33.
   - AC-011.2: THE endpoints `/api/v1/signups/**` SHALL be served only on the base domain, without a session, and SHALL bind no Workspace.
-  - AC-011.3: WHEN a browser opens `https://tsolve.io.vn/`, THE web app SHALL redirect to `/signup`.
+  - AC-011.3: WHEN a browser opens `https://tsolve.io.vn/`, THE web app SHALL show the landing page of STORY-012.
   - AC-011.4: THE Console SHALL offer no action that deletes a Workspace, changes its site name, edits an Admin, or reads data inside a Workspace beyond the counts of STORY-007 (GBR-37, GBR-38).
   - AC-011.5: EVERY state-changing Console request SHALL carry the CSRF token of the Operator session; IF it is missing, THEN THE backend SHALL answer 403 and change nothing.
   - AC-011.6: IF a browser opens a path of the base domain other than `/`, `/signup` and its steps, THEN THE web app SHALL show the 404 page and no Workspace or Console screen.
+  - AC-011.7: THE Console SHALL have a sign-in page at `/login` with one "Sign in with Google" button, which starts the sign-in of identity AC-001.28 with the kept `returnTo`; WHERE the address has `error=MSG135` or `error=MSG06` (identity AC-001.30, AC-001.31), it SHALL show that message, and nothing for any other code.
+  - AC-011.8: WHEN any Console request answers 401, THE web app SHALL open `/login` with the current page as `returnTo`, and with `error=MSG135` when that is the answer's code (identity AC-001.33).
+  - AC-011.9: THE Console menu SHALL offer "Sign out", which ends the Operator session (identity AC-002.1) and loads the sign-out address of the answer, or opens `/login` when there is none.
+
+### STORY-012: Landing page on the base domain (KAN-589)
+As the lead of an IT support team, I want a page that shows what T-Solve does before I sign up, so that I can decide to create a Workspace for my company.
+
+- Acceptance criteria:
+  - AC-012.1: WHEN the landing page opens, THE first screen SHALL show the headline "The service manual your team writes by closing tickets.", the line "T-Solve turns resolved tickets into reviewed Solutions your team finds on the next ticket.", a "Work email" field and the action "Create your workspace".
+  - AC-012.2: WHEN the visitor submits a landing-page email field holding one valid email address, THE web app SHALL open the email step `/signup` with that address filled in (trimmed, lower case).
+  - AC-012.3: IF the submitted value is empty or not one valid email address, THEN THE field SHALL show "Enter a valid email address, like name@company.com." and THE page SHALL stay; the free-mail refusal stays with the email step (AC-001.4).
+  - AC-012.4: THE page SHALL explain the loop in four chapters, in this order: the Solution written in the ticket tracker when the ticket is resolved (Solution Form, Rewrite with AI, Finish); the review by a Project Manager, stating that an unreviewed Solution never appears in search, the chatbot or a ticket; finding Solutions by search and asking the Knowledge Chatbot, whose answers cite only sources the asker may read; and the suggestion on the next ticket with "Solved" and "Not solved".
+  - AC-012.5: THE page SHALL speak of "your ticket tracker" and name Jira Cloud only as the tracker available now; it SHALL name no other tracker and show no prices, customers, usage numbers or test results.
+  - AC-012.6: EVERY figure drawn with sample data SHALL carry the label "Demo data", or "Illustration" for a figure with no data, in its caption.
+  - AC-012.7: THE running header and the closing section SHALL each offer "Create your workspace" leading to `/signup`, and the header's chapter links SHALL scroll to their chapter.
 
 ## Out of Scope
 - An Operator form that creates a Workspace directly (the ops script remains, platform STORY-013).
@@ -258,9 +280,9 @@ security rules.
 | `GET /overview` | counts (STORY-006) |
 | `GET /workspaces` | rows with load, flags, reasons, `loadAvailable` (STORY-007) |
 | `POST /workspaces/<id>/suspend` · `/reactivate` `{reasonCode, note, shareReason, version}` | 200 · 400 · 409 · 502 (STORY-008) |
-| `POST /workspaces/<id>/invitation` | 200 · 409 `MSG140` (STORY-009) |
+| `POST /workspaces/<id>/invitation` | 200 · 404 · 409 `MSG140` or `MSG06` · 502 `MSG06` (STORY-009) — 404 unknown Workspace id; 409 `MSG140` an Admin has signed in; 409 `MSG06` no first Admin recorded; 502 `MSG06` the invitation could not be queued or the identity read failed (no audit entry, nothing sent) |
 | `GET /signups?status=` | Sign-ups (AC-004.1) |
-| `POST /signups/<id>/approve` `{version}` · `/reject` `{reason, version}` | 200 · 400 · 409 · 502 (STORY-004, STORY-005) |
+| `POST /signups/<id>/approve` `{version}` · `/reject` `{reason, version}` | 200 · 400 · 404 · 409 · 502 (STORY-004, STORY-005) — 400 also on approve without a version; 404 `MSG04` unknown Sign-up id (both routes); 409 `params.status` is `PENDING_APPROVAL`, `PROVISIONING`, `APPROVED`, `REJECTED` or `REPLACED`, and `params.operator` is "Unknown operator" when no Operator is recorded (AC-004.4); 502 (approve) `params.step` is `0` to `6` or `unknown` (`timeout` appears only in the Operator Audit), and a field refusal also names the field and its message (AC-004.6) |
 | `GET /audit` | entries (STORY-010) |
 
 **Tables (catalog database):** `workspace_signup` (status, version, company name, site name, email, Google domain,
@@ -280,7 +302,7 @@ tries, created, expires, consumed, replaced), `operator_audit_entry` (append-onl
 `vn.tsolve.platform.service`; the actor is `ops-script:<os user>`, the action is the ops command name, the result is
 `DONE`, `REFUSED: <rule>` or `FAILED: <step>`; a failure reaches the caller as an exception (AC-010.8–AC-010.10).
 
-**Messages:** existing `MSG01`, `MSG08`, `MSG125`, `MSG126`, `MSG128`–`MSG132`, `MSG138`–`MSG140`, `MSG150`; new
+**Messages:** existing `MSG01`, `MSG08`, `MSG125`, `MSG126`, `MSG128`–`MSG132`, `MSG138`–`MSG140`, `MSG150`, `MSG155`, `MSG04`; new
 texts are quoted in the criteria. No longer used by the Console: `MSG133`, `MSG134`, `MSG136`, `MSG137`.
 
 ### Required from other modules

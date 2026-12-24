@@ -6,6 +6,7 @@
  *
  * OpenAPI spec version: 0.1.0-stub
  */
+import type { AiFillState } from './aiFillState';
 import type { ImportPreviewRowPage } from './importPreviewRowPage';
 import type { ImportSource } from './importSource';
 import type { ImportType } from './importType';
@@ -44,4 +45,10 @@ export interface ImportPreviewResponse {
   /** MSG30 with {count} when at least one row is an Error (CSV); MSG35 when more Jira issues match the date range; otherwise null. */
   message?: MessageRef | null;
   rows: ImportPreviewRowPage;
+  /** Null until AI fill is first started on this preview (AC-018.14). */
+  aiFill?: AiFillState | null;
+  /** Rows AI drafted, not Removed and not opened (AC-019.7, AC-019.8). */
+  aiDraftedNotOpenedCount?: number;
+  /** Rows the next AI fill would mark (Needs Solution, neither Drafting nor AI drafted) (AC-019.1). */
+  aiFillEligibleCount?: number;
 }

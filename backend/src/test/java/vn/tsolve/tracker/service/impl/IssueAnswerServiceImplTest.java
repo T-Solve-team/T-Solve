@@ -32,9 +32,11 @@ import org.mockito.quality.Strictness;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.http.HttpStatus;
 import vn.tsolve.tracker.client.TicketTrackerClient;
 import vn.tsolve.tracker.dto.ActorType;
 import vn.tsolve.tracker.dto.AnswerKind;
+import vn.tsolve.tracker.dto.IssueAnswerPreview;
 import vn.tsolve.tracker.dto.IssueAnswerView;
 import vn.tsolve.tracker.dto.IssueNotice;
 import vn.tsolve.tracker.dto.IssueOutcome;
@@ -64,6 +66,7 @@ class IssueAnswerServiceImplTest {
     private static final UUID BEST_TICKET = UUID.fromString("3a7c1e90-5b2d-4f6a-8c13-9e0d2b4f6a71");
     private static final UUID PM = UUID.fromString("bbbbbbbb-cccc-dddd-eeee-ffffffffffff");
     private static final String KEY = "ITSUP-1";
+    private static final String REPORTER = "acc-reporter";
     private static final String TOKEN = "t".repeat(43);
     private static final JiraAccount ACCOUNT =
             new JiraAccount("https://acme.atlassian.net", "1324a887-45db-1bf4-1e99-ef0ff456d421", "secret-token");
@@ -106,6 +109,11 @@ class IssueAnswerServiceImplTest {
     @BeforeEach
     void setUp() {
         row = waiting(null);
+        given(row.hasSuggestion()).willReturn(true);
+        given(row.hasComment()).willReturn(true);
+        given(repository.findByJiraIssueKey(KEY)).willReturn(Optional.of(row));
+        given(repository.lockForAnswer(SUGGESTION_ID)).willReturn(Optional.of(row));
+        given(repository.recordAnswer(eq(SUGGESTION_ID), anyString(), any())).willReturn(1);
         given(repository.findById(SUGGESTION_ID)).willReturn(Optional.of(row));
         given(serviceAccount.current()).willReturn(Optional.of(ACCOUNT));
         given(jira.issueState(ACCOUNT, KEY)).willReturn(state("indeterminate"));
@@ -113,6 +121,107 @@ class IssueAnswerServiceImplTest {
         given(jira.doneTransition(ACCOUNT, KEY)).willReturn(Optional.of("31"));
         given(repository.markSolvedAutomatically(eq(SUGGESTION_ID), any())).willReturn(1);
         given(ports.projectManagers(PROJECT)).willReturn(Set.of(PM));
+    }
+
+    @Test
+    void AC_010_3_nonReporterGets403Msg08BeforeSuggestionLookup() {
+        assertThatThrownBy(() -> service().answerFromPanel(KEY, "another", AnswerKind.SOLVED))
+                .isInstanceOfSatisfying(IssueAnswerException.class, error -> {
+                    assertThat(error.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+                    assertThat(error.getCode()).isEqualTo("MSG08");
+                });
+        verifyNoInteractions(repository, tokens, recorder, handover, events);
+    }
+
+    @Test
+    void AC_010_4_noResultNoSolutionOrEarlierAnswerConflictsWithoutWriting() {
+        SuggestionResult missing = waiting(null);
+        given(repository.findByJiraIssueKey(KEY)).willReturn(Optional.empty(), Optional.of(missing), Optional.of(row));
+        given(row.getReporterAnswer()).willReturn("YES", "NO");
+        for (int i = 0; i < 4; i++) {
+            assertPanelConflict();
+        }
+        verify(repository, never()).recordAnswer(any(), any(), any());
+        verifyNoInteractions(tokens, recorder, handover, events);
+    }
+
+    @Test
+    void AC_010_4_tokenWonWhilePanelWasReadingJira() {
+        given(repository.lockForAnswer(SUGGESTION_ID)).willReturn(Optional.empty());
+        assertPanelConflict();
+        verify(repository, never()).recordAnswer(any(), anyString(), any());
+        verifyNoInteractions(tokens, recorder, handover, events);
+    }
+
+    @Test
+    void AC_010_4_losingPanelSubmissionDoesNotRepeatActions() {
+        given(repository.recordAnswer(eq(SUGGESTION_ID), anyString(), any())).willReturn(0);
+        assertPanelConflict();
+        verifyNoInteractions(tokens, recorder, handover, events);
+    }
+
+    @Test
+    void AC_010_5_onlyCurrentReporterSeesQuestionForUnansweredPostedComment() {
+        given(row.hasComment()).willReturn(false, true);
+        assertThat(service().canAnswerFromPanel(KEY, REPORTER)).isFalse();
+        given(row.getReporterAnswer()).willReturn("NO", null, null);
+        assertThat(service().canAnswerFromPanel(KEY, REPORTER)).isFalse();
+        verifyNoInteractions(jira);
+        assertThat(service().canAnswerFromPanel(KEY, "another")).isFalse();
+        assertThat(service().canAnswerFromPanel(KEY, REPORTER)).isTrue();
+        given(jira.issueState(ACCOUNT, KEY)).willThrow(new JiraUnavailableException(503));
+        assertThat(service().canAnswerFromPanel(KEY, REPORTER)).isFalse();
+        verifyNoInteractions(tokens, recorder);
+    }
+
+    @Test
+    void AC_010_6_AC_017_1_panelSolvedExpiresBothTokensClosesAndPublishes() {
+        panelAnswer(AnswerKind.SOLVED);
+        verify(jira).transition(ACCOUNT, KEY, "31");
+        verify(repository).markSolvedAutomatically(eq(SUGGESTION_ID), any());
+        verify(events).publishEvent(new IssueClosedEvent(KEY, IssueOutcome.SOLVED_AUTOMATICALLY, BEST_TICKET));
+        assertThat(recordedEvents())
+                .extracting(TimelineEvent::type)
+                .containsExactly(TimelineEventType.ANSWERED, TimelineEventType.CLOSED);
+        verifyNoInteractions(handover);
+    }
+
+    @Test
+    void AC_010_6_AC_017_6_panelSolvedKeepsAnswerAndNotifiesManagersWhenDoneFails() {
+        given(jira.doneTransition(ACCOUNT, KEY)).willReturn(Optional.empty());
+        panelAnswer(AnswerKind.SOLVED);
+        assertThat(recordedEvents())
+                .extracting(TimelineEvent::reason)
+                .containsExactly("SOLVED", "SOLVED_NO_DONE_TRANSITION");
+        verify(handover).handOver(KEY, IssueOutcome.HANDED_TO_PERSON, "SOLVED_CLOSE_FAILED");
+        verify(notifier).actionFailed(any(), eq(Set.of(PM)), anyString(), anyString());
+        verifyNoInteractions(events);
+    }
+
+    @Test
+    void AC_010_7_AC_017_2_panelNotSolvedExpiresBothTokensAndHandsOver() {
+        panelAnswer(AnswerKind.NOT_SOLVED);
+        verify(handover).handOver(KEY, IssueOutcome.HANDED_TO_PERSON, "REPORTER_NOT_SOLVED");
+        verify(jira, never()).transition(any(), any(), any());
+        verifyNoInteractions(events);
+    }
+
+    private void panelAnswer(AnswerKind kind) {
+        SuggestionResult answered = waiting(kind.storedAnswer());
+        given(repository.findById(SUGGESTION_ID)).willReturn(Optional.of(answered));
+        service().answerFromPanel(KEY, REPORTER, kind);
+        Instant at = recordedEvents().getFirst().at();
+        verify(repository).recordAnswer(SUGGESTION_ID, kind.storedAnswer(), at);
+        verify(tokens).expireAll(SUGGESTION_ID, at);
+        verify(tokens, never()).claim(any(), any());
+    }
+
+    private void assertPanelConflict() {
+        assertThatThrownBy(() -> service().answerFromPanel(KEY, REPORTER, AnswerKind.NOT_SOLVED))
+                .isInstanceOfSatisfying(IssueAnswerException.class, error -> {
+                    assertThat(error.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(error.getCode()).isEqualTo("MSG06");
+                });
     }
 
     @Test
@@ -151,8 +260,22 @@ class IssueAnswerServiceImplTest {
     }
 
     @Test
+    void openingALinkRecordsNothingAndReadsNoJira_AC_017_3() {
+        IssueAnswerToken token = token(AnswerKind.SOLVED, null, null);
+
+        assertThat(service().preview(TOKEN))
+                .isEqualTo(new IssueAnswerPreview(KEY, "VPN drops", AnswerKind.SOLVED, true, false));
+
+        verify(tokens, never()).claim(eq(token), any());
+        verify(repository, never()).recordAnswer(any(), any(), any());
+        verifyNoInteractions(jira, recorder, handover, events, followUps);
+    }
+
+    @Test
     void anUnknownOrMalformedTokenIs404_AC_017_4_E114_E115() {
         given(tokens.find(TOKEN)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service().preview(TOKEN)).isInstanceOf(IssueAnswerException.class);
 
         assertThatThrownBy(() -> service().answer(TOKEN))
                 .isInstanceOf(IssueAnswerException.class)
@@ -179,27 +302,27 @@ class IssueAnswerServiceImplTest {
         IssueAnswerView view = service().answer(TOKEN);
 
         assertThat(view).isEqualTo(new IssueAnswerView(KEY, "VPN drops", AnswerKind.NOT_SOLVED, false, reasonAllowed));
+        assertThat(service().preview(TOKEN))
+                .isEqualTo(new IssueAnswerPreview(KEY, "VPN drops", AnswerKind.NOT_SOLVED, false, reasonAllowed));
         verifyNoInteractions(jira, recorder, handover);
         verify(tokens, never()).claim(any(), any());
     }
 
     @Test
-    void anIssueThatNoLongerWaitsRecordsNothing_E110() {
+    void anIssueThatNoLongerWaitsOrIsClosedInJiraRecordsNothingAndExpiresTheTokens_TR3_E110() {
         token(AnswerKind.SOLVED, null, null);
         SuggestionResult closed = waiting(null);
         given(closed.getOutcome()).willReturn(IssueOutcome.CLOSED_NO_RESPONSE);
         given(repository.findById(SUGGESTION_ID)).willReturn(Optional.of(closed));
 
-        IssueAnswerView view = service().answer(TOKEN);
+        IssueAnswerView noLongerWaiting = service().answer(TOKEN);
 
-        assertThat(view.recorded()).isFalse();
-        assertThat(view.answer()).isNull();
+        assertThat(noLongerWaiting.recorded()).isFalse();
+        assertThat(noLongerWaiting.answer()).isNull();
         verify(tokens, never()).claim(any(), any());
-    }
 
-    @Test
-    void anIssueClosedInJiraExpiresTheTokensAndRecordsNothing_TR3_E110() {
-        token(AnswerKind.SOLVED, null, null);
+        // The Issue is closed in Jira: the tokens expire.
+        given(repository.findById(SUGGESTION_ID)).willReturn(Optional.of(row));
         given(jira.issueState(ACCOUNT, KEY)).willReturn(state("done"));
 
         IssueAnswerView view = service().answer(TOKEN);
@@ -227,6 +350,20 @@ class IssueAnswerServiceImplTest {
     }
 
     @Test
+    void AC_010_4_AC_017_4_lostAnswerWriteDoesNotRunFollowUp_BUG_518() {
+        token(AnswerKind.SOLVED, null, null);
+        given(repository.recordAnswer(eq(SUGGESTION_ID), anyString(), any())).willReturn(0);
+        SuggestionResult winner = waiting("NO");
+        given(repository.findById(SUGGESTION_ID)).willReturn(Optional.of(row), Optional.of(winner));
+
+        IssueAnswerView view = service().answer(TOKEN);
+
+        assertThat(view.recorded()).isFalse();
+        assertThat(view.answer()).isEqualTo(AnswerKind.NOT_SOLVED);
+        verifyNoInteractions(recorder, handover, events);
+    }
+
+    @Test
     void theSecondTabGetsTheEarlierAnswer_E109() {
         token(AnswerKind.NOT_SOLVED, null, null);
         given(tokens.claim(any(), any())).willReturn(false);
@@ -238,6 +375,20 @@ class IssueAnswerServiceImplTest {
         assertThat(view).isEqualTo(new IssueAnswerView(KEY, "VPN drops", AnswerKind.SOLVED, false, false));
         verify(repository, never()).recordAnswer(any(), anyString(), any());
         verifyNoInteractions(recorder, handover);
+    }
+
+    @Test
+    void anIssueACountdownStepClosedWhileTheAnswerCameInCountsAsSolved_BUG_503() {
+        token(AnswerKind.SOLVED, null, null);
+        answeredAfterClaim(AnswerKind.SOLVED);
+        given(jira.issueState(ACCOUNT, KEY)).willReturn(state("indeterminate"), state("done"));
+        given(jira.doneTransition(ACCOUNT, KEY)).willReturn(Optional.empty());
+
+        assertThat(service().answer(TOKEN).recorded()).isTrue();
+
+        verify(repository).markSolvedAutomatically(eq(SUGGESTION_ID), any());
+        verify(jira, never()).transition(any(), any(), any());
+        verifyNoInteractions(handover, notifier);
     }
 
     @Test

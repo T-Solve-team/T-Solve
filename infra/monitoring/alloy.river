@@ -20,8 +20,10 @@ prometheus.exporter.postgres "server" {
 
 // "jobs": the jobs user on its own database. Only pg_up is used from it. The cluster-wide series are stored twice (KAN-273
 // review N1, left as is): Alloy refuses disable_default_metrics without a custom_queries_config_path file.
+// The collectors are the defaults minus `database` and `wal`, which need pg_monitor (KAN-572); recheck on an Alloy upgrade.
 prometheus.exporter.postgres "jobs" {
-  data_source_names = ["postgresql://" + sys.env("JOBS_DB_USER") + ":" + sys.env("JOBS_DB_PASSWORD") + "@db:5432/" + sys.env("JOBS_DB_NAME") + "?sslmode=disable"]
+  data_source_names  = ["postgresql://" + sys.env("JOBS_DB_USER") + ":" + sys.env("JOBS_DB_PASSWORD") + "@db:5432/" + sys.env("JOBS_DB_NAME") + "?sslmode=disable"]
+  enabled_collectors = ["locks", "replication", "replication_slot", "roles", "stat_bgwriter", "stat_database", "stat_user_tables", "statio_user_tables"]
 }
 
 discovery.relabel "postgres_server" {
@@ -98,6 +100,29 @@ prometheus.scrape "garage" {
   metrics_path    = "/metrics"
   scrape_interval = "15s"
   bearer_token    = sys.env("GARAGE_METRICS_TOKEN")
+  forward_to      = [prometheus.remote_write.prometheus.receiver]
+}
+
+prometheus.exporter.unix "backup" {
+  set_collectors = ["textfile"]
+
+  textfile {
+    directory = "/etc/alloy/backup-metrics"
+  }
+}
+
+discovery.relabel "backup" {
+  targets = prometheus.exporter.unix.backup.targets
+
+  rule {
+    target_label = "job"
+    replacement  = "backup"
+  }
+}
+
+prometheus.scrape "backup" {
+  targets         = discovery.relabel.backup.output
+  scrape_interval = "15s"
   forward_to      = [prometheus.remote_write.prometheus.receiver]
 }
 

@@ -110,11 +110,19 @@ public class WikiTrashServiceImpl implements WikiTrashService {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void afterCommit() {
-                    TenantJobService worker = jobs.getIfAvailable();
-                    WebJobQueue web = webJobs.getIfAvailable();
-                    if (worker != null) worker.enqueueFromRequest("wiki-index", documentId);
-                    else if (web != null) web.enqueue("wiki-index", documentId);
-                    else log.warn("No worker configured; restored Wiki document {} stays unindexed", documentId);
+                    try {
+                        TenantJobService worker = jobs.getIfAvailable();
+                        WebJobQueue web = webJobs.getIfAvailable();
+                        if (worker != null) worker.enqueueFromRequest("wiki-index", documentId);
+                        else if (web != null) web.enqueue("wiki-index", documentId);
+                        else log.warn("No worker configured; restored Wiki document {} stays unindexed", documentId);
+                    } catch (RuntimeException failure) {
+                        // The restore has committed, so an indexing failure must not fail the request.
+                        log.warn(
+                                "Could not enqueue wiki-index for restored Wiki document {} ({})",
+                                documentId,
+                                failure.getClass().getSimpleName());
+                    }
                 }
             });
         }
@@ -152,6 +160,7 @@ public class WikiTrashServiceImpl implements WikiTrashService {
             }
             throw new NotFoundException("MSG110", Map.of());
         }
+        if (access.isConfluenceLinked(space.spaceId())) throw new BusinessRuleException("MSG06", Map.of());
         // Share the indexer's row lock so indexing and trash transitions cannot overwrite each other.
         WikiDocument document =
                 documents.findForIndexing(documentId).orElseThrow(() -> new NotFoundException("MSG110", Map.of()));

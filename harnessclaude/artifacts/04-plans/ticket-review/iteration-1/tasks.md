@@ -481,3 +481,21 @@ feedback. The OpenAPI `code` enum gains the three codes. Test first.
 **Estimated size:** small
 **Verification:** tests named AC-009.13; the writer's MSG64 and REJECTED tests unchanged; a non-member gets no
 feedback; `generate:api` with no diff; `sdd.ts trace ticket-review STORY-009`.
+
+---
+
+## Task 32: No "Update in Jira" for a new version (KAN-585)
+
+**Story:** STORY-010
+**Feature:** update-version-email-no-jira
+**Description:** `SolutionNotifier.decided` gives the target no `jiraIssueKey` when the decided Ticket is of source
+Update, so notification AC-005.10 composes its SOLUTION_REJECTED and SOLUTION_CHANGES_REQUESTED email with only "Open
+in T-Solve" (AC-010.1, ticket-repository D58). The source ticket key stays for display. Test first.
+**Files:**
+- Modify: `backend/src/main/java/vn/tsolve/ticket/service/impl/SolutionNotifier.java`
+- Test: the `SolutionNotifier` unit test (create it if there is none) — AC-010.1: Solution Form ticket keeps
+  `jiraIssueKey`, Update ticket gets none
+**Covers:** AC-010.1
+**Dependencies:** none
+**Estimated size:** small
+**Verification:** test named AC-010.1; `mvn verify`; `sdd.ts trace ticket-review STORY-010`.

@@ -11,6 +11,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.StringJoiner;
+import java.util.function.BiFunction;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -81,6 +82,16 @@ public class SensitiveDataScannerImpl implements SensitiveDataScanner {
 
     @Override
     public ScanResult scan(SolutionSections sections) {
+        return scan(sections, llmClient::chat);
+    }
+
+    @Override
+    public ScanResult scanInBatch(SolutionSections sections) {
+        return scan(sections, llmClient::chatInBatch);
+    }
+
+    private ScanResult scan(
+            SolutionSections sections, BiFunction<List<ChatMessage>, Map<String, Object>, String> chat) {
         Map<SolutionSection, String> texts = sectionTexts(sections);
         List<LocatedFinding> matches = new ArrayList<>();
         texts.forEach((section, text) -> {
@@ -100,7 +111,7 @@ public class SensitiveDataScannerImpl implements SensitiveDataScanner {
                 List<ChatMessage> messages = List.of(
                         new ChatMessage(ChatMessage.Role.SYSTEM, SYSTEM_PROMPT),
                         new ChatMessage(ChatMessage.Role.USER, userPrompt(texts)));
-                matches.addAll(readFindings(llmClient.chat(messages, JSON_SCHEMA), texts, matches));
+                matches.addAll(readFindings(chat.apply(messages, JSON_SCHEMA), texts, matches));
             } catch (RuntimeException | JsonProcessingException failure) {
                 return result(matches, failure);
             }

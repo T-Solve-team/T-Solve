@@ -3,6 +3,8 @@ package vn.tsolve.console.config;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.boot.autoconfigure.security.SecurityProperties;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
@@ -25,14 +27,23 @@ public class SignupSecurityConfig {
 
     public static final String PATHS = "/api/v1/signups/**";
 
+    // Reject a wrong host before even the tenant resolver can echo a secret URL in its refusal (BUG-519).
+    @Bean
+    FilterRegistrationBean<BaseDomainOnlyFilter> signupHostGuard(
+            ObjectMapper mapper, @Value("${TSOLVE_SITE_ORIGIN_TEMPLATE:}") String template) {
+        var registration = new FilterRegistrationBean<>(
+                new BaseDomainOnlyFilter(hostsOrNull(template), new SecurityProblemWriter(mapper)));
+        registration.addUrlPatterns("/api/v1/signups/*");
+        registration.setOrder(SecurityProperties.DEFAULT_FILTER_ORDER - 11);
+        return registration;
+    }
+
     @Bean
     @Order(2)
     SecurityFilterChain signupSecurityChain(
-            HttpSecurity http, ObjectMapper mapper, @Value("${TSOLVE_SITE_ORIGIN_TEMPLATE:}") String siteOriginTemplate)
-            throws Exception {
-        var filter = new BaseDomainOnlyFilter(hostsOrNull(siteOriginTemplate), new SecurityProblemWriter(mapper));
+            HttpSecurity http, FilterRegistrationBean<BaseDomainOnlyFilter> signupHostGuard) throws Exception {
         return http.securityMatcher(PATHS)
-                .addFilterBefore(filter, SecurityContextHolderFilter.class)
+                .addFilterBefore(signupHostGuard.getFilter(), SecurityContextHolderFilter.class)
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .requestCache(AbstractHttpConfigurer::disable)

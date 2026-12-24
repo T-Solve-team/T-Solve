@@ -19,11 +19,15 @@ import com.github.tomakehurst.wiremock.WireMockServer;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import vn.tsolve.ai.exception.AiUnavailableException;
@@ -46,6 +50,7 @@ class OllamaEmbeddingClientTest {
                 Duration.ofSeconds(5),
                 2,
                 Duration.ofSeconds(1),
+                Duration.ofSeconds(5),
                 new SimpleMeterRegistry());
         client = new OllamaEmbeddingClient(http, "bge-m3");
     }
@@ -56,20 +61,32 @@ class OllamaEmbeddingClientTest {
     }
 
     /** One vector per first value, each of the given length, filled with that value. */
-    private void answer(int length, double... firstValues) {
+    private static String vectorsJson(int length, double... firstValues) {
         ObjectNode body = JSON.createObjectNode();
         ArrayNode embeddings = body.putArray("embeddings");
         for (double value : firstValues) {
             ArrayNode vector = embeddings.addArray();
-            for (int i = 0; i < length; i++) vector.add(value);
+            for (int i = 0; i < length; i++) {
+                vector.add(value);
+            }
         }
-        ollama.stubFor(post("/api/embed").willReturn(okJson(body.toString())));
+        return body.toString();
+    }
+
+    private static String vectorWithInvalidFirstElement(JsonNode invalid) {
+        ObjectNode body = JSON.createObjectNode();
+        ArrayNode vector = body.putArray("embeddings").addArray();
+        vector.add(invalid);
+        for (int i = 1; i < 1024; i++) {
+            vector.add(0.1);
+        }
+        return body.toString();
     }
 
     @Test
     @DisplayName("AC-002.1 embeds every text in one call to /api/embed and keeps their order")
     void embedsInOneCallInOrder() {
-        answer(1024, 0.25, -0.5);
+        ollama.stubFor(post("/api/embed").willReturn(okJson(vectorsJson(1024, 0.25, -0.5))));
 
         List<float[]> vectors = client.embed(List.of("máy in lỗi", "printer error"));
 
@@ -81,41 +98,25 @@ class OllamaEmbeddingClientTest {
                 .withRequestBody(equalToJson("{\"model\":\"bge-m3\",\"input\":[\"máy in lỗi\",\"printer error\"]}")));
     }
 
-    @Test
-    @DisplayName("AC-002.2 / edge 13 fewer vectors than texts is a failure")
-    void fewerVectorsFails(CapturedOutput output) {
-        answer(1024, 0.1);
+    @ParameterizedTest
+    @MethodSource("malformedResponses")
+    @DisplayName("AC-002.2 / AC-003.6 / edge 12 / edge 13 malformed embedding responses fail and log only a failure")
+    void malformedResponseFails(List<String> texts, String body, CapturedOutput output) {
+        ollama.stubFor(post("/api/embed").willReturn(okJson(body)));
 
-        assertThatThrownBy(() -> client.embed(List.of("a", "b"))).isInstanceOf(AiUnavailableException.class);
+        assertThatThrownBy(() -> client.embed(texts)).isInstanceOf(AiUnavailableException.class);
         assertThat(output).contains("op=embed", "outcome=failed error=AiUnavailableException");
         assertThat(output).doesNotContain("outcome=ok");
     }
 
-    @Test
-    @DisplayName("AC-002.2 / edge 12 a vector that is not 1024 long is a failure")
-    void wrongLengthFails(CapturedOutput output) {
-        answer(768, 0.1);
-
-        assertThatThrownBy(() -> client.embed(List.of("a"))).isInstanceOf(AiUnavailableException.class);
-        assertThat(output).contains("op=embed", "outcome=failed error=AiUnavailableException");
-        assertThat(output).doesNotContain("outcome=ok");
-    }
-
-    @Test
-    @DisplayName("AC-002.2 / AC-003.6 non-numeric and null vector elements fail and log only a failure")
-    void nonNumericVectorElementFails(CapturedOutput output) {
-        for (JsonNode invalid : List.of(TextNode.valueOf("bad"), NullNode.getInstance())) {
-            ObjectNode body = JSON.createObjectNode();
-            ArrayNode vector = body.putArray("embeddings").addArray();
-            vector.add(invalid);
-            for (int i = 1; i < 1024; i++) vector.add(0.1);
-            ollama.resetAll();
-            ollama.stubFor(post("/api/embed").willReturn(okJson(body.toString())));
-
-            assertThatThrownBy(() -> client.embed(List.of("a"))).isInstanceOf(AiUnavailableException.class);
-        }
-        assertThat(output).contains("op=embed", "outcome=failed error=AiUnavailableException");
-        assertThat(output).doesNotContain("outcome=ok");
+    private static Stream<Arguments> malformedResponses() {
+        return Stream.of(
+                Arguments.of(List.of("a"), "{}"),
+                Arguments.of(List.of("a", "b"), vectorsJson(1024, 0.1)),
+                Arguments.of(List.of("a"), "{\"embeddings\":[\"bad\"]}"),
+                Arguments.of(List.of("a"), vectorsJson(768, 0.1)),
+                Arguments.of(List.of("a"), vectorWithInvalidFirstElement(TextNode.valueOf("bad"))),
+                Arguments.of(List.of("a"), vectorWithInvalidFirstElement(NullNode.getInstance())));
     }
 
     @Test

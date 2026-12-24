@@ -51,6 +51,21 @@ class JiraClientUserEmailTest {
         jira.verify();
     }
 
+    @Test
+    void throwsUnavailableWhenJiraDoesNotAnswer_AC_011_12() {
+        jira.expect(requestTo(USER_URL)).andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+
+        assertThatThrownBy(() -> client.userEmail(ACCOUNT, "acc-reporter"))
+                .isInstanceOf(JiraUnavailableException.class);
+    }
+
+    @Test
+    void asksNothingForABlankAccountId_AC_011_12() {
+        assertThat(client.userEmail(ACCOUNT, " ")).isEmpty();
+        assertThat(client.userEmail(ACCOUNT, null)).isEmpty();
+        jira.verify();
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"", "{}", "{\"emailAddress\": \"\"}"})
     void givesNoEmailWhenJiraHidesIt_AC_011_12(String body) {
@@ -65,20 +80,5 @@ class JiraClientUserEmailTest {
         jira.expect(requestTo(USER_URL)).andRespond(withStatus(HttpStatus.valueOf(status)));
 
         assertThat(client.userEmail(ACCOUNT, "acc-reporter")).isEmpty();
-    }
-
-    @Test
-    void throwsUnavailableWhenJiraDoesNotAnswer_AC_011_12() {
-        jira.expect(requestTo(USER_URL)).andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
-
-        assertThatThrownBy(() -> client.userEmail(ACCOUNT, "acc-reporter"))
-                .isInstanceOf(JiraUnavailableException.class);
-    }
-
-    @Test
-    void asksNothingForABlankAccountId_AC_011_12() {
-        assertThat(client.userEmail(ACCOUNT, " ")).isEmpty();
-        assertThat(client.userEmail(ACCOUNT, null)).isEmpty();
-        jira.verify();
     }
 }

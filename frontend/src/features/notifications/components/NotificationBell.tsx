@@ -21,6 +21,9 @@ export function NotificationBell() {
   useNotificationStream();
   // A failed count keeps the last one shown and shows no error (AC-002.5): only `data` is read.
   const unread = useGetUnreadNotificationCount().data?.count ?? 0;
+  // Read here, not in the panel: antd freezes the content of a closed popover, so the panel never sees `open`
+  // turn false and would not load again when it is reopened (BUG-577).
+  const newest = useNewestNotifications(open);
   const label = unread > BADGE_CAP ? `${BADGE_CAP}+` : String(unread);
 
   return (
@@ -29,7 +32,7 @@ export function NotificationBell() {
       placement="bottomRight"
       open={open}
       onOpenChange={setOpen}
-      content={<BellPanel open={open} onClose={() => setOpen(false)} />}
+      content={<BellPanel newest={newest} onClose={() => setOpen(false)} />}
     >
       <Button
         type="text"
@@ -45,12 +48,20 @@ export function NotificationBell() {
   );
 }
 
-function BellPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const openNotification = useOpenNotification();
-  const newest = useListNotifications(
+function useNewestNotifications(enabled: boolean) {
+  return useListNotifications(
     { page: 0, size: BELL_PAGE_SIZE },
-    { query: { enabled: open, staleTime: 0 } },
+    { query: { enabled, staleTime: 0 } },
   );
+}
+
+type BellPanelProps = {
+  newest: ReturnType<typeof useNewestNotifications>;
+  onClose: () => void;
+};
+
+function BellPanel({ newest, onClose }: BellPanelProps) {
+  const openNotification = useOpenNotification();
   const rows = newest.data?.content ?? [];
 
   return (

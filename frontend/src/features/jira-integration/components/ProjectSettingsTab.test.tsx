@@ -42,6 +42,47 @@ describe('ProjectSettingsTab', () => {
     server.events.removeAllListeners();
   });
 
+  it('AC-018.11 shows the answered issues and the Solved share of each threshold, or Not enough data', async () => {
+    await openSettings();
+    const table = await screen.findByRole('table', { name: 'Accuracy by threshold' });
+    const rows = within(table).getAllByRole('row').slice(1);
+    expect(
+      rows.map((row) =>
+        within(row)
+          .getAllByRole('cell')
+          .map((cell) => cell.textContent),
+      ),
+    ).toEqual([
+      ['0.70', '40', '85%'],
+      ['0.80', '25', '92%'],
+    ]);
+  });
+
+  it('AC-018.11 says Not enough data below 30 answers', async () => {
+    await openSettings(ITNET_ID);
+    expect(await screen.findByText('Not enough data')).toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: 'Accuracy by threshold' })).not.toBeInTheDocument();
+  });
+
+  it('AC-018.12 shows MSG06 in place of the table and keeps the tab usable', async () => {
+    server.use(http.get('*/api/v1/projects/:projectId/suggestion-accuracy', () => problem(500)));
+    await openSettings();
+    const section = screen.getByRole('region', { name: 'Accuracy by threshold' });
+    expect(await within(section).findByRole('alert')).toHaveTextContent(msg('MSG06'));
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+  });
+
+  it('AC-018.12 shows an Admin no table and sends no request', async () => {
+    let calls = 0;
+    server.events.on('request:start', ({ request }) => {
+      if (request.url.includes('/suggestion-accuracy')) calls += 1;
+    });
+    renderApp(`${paths.projectDetail(ITSUP_ID)}?tab=settings`, { role: 'ADMIN' });
+    await screen.findByRole('switch', { name: 'Issue Assist' }, { timeout: 5000 });
+    expect(screen.queryByRole('region', { name: 'Accuracy by threshold' })).not.toBeInTheDocument();
+    expect(calls).toBe(0);
+  });
+
   it('AC-018.7 AC-019.6 AC-021.3 shows every setting, the help texts and the default placeholders', async () => {
     await openSettings();
 
@@ -122,7 +163,8 @@ describe('ProjectSettingsTab', () => {
     await user.click(screen.getByRole('combobox', { name: 'Default Resolver' }));
     await user.click(await screen.findByTitle('Trần Thị Lan'));
     await user.click(screen.getByRole('combobox', { name: 'Confidence threshold' }));
-    await user.click(await screen.findByTitle('0.80'));
+    const options = await screen.findAllByTitle('0.80'); // also a cell of the accuracy table
+    await user.click(options[options.length - 1] as HTMLElement);
     await user.click(screen.getByRole('button', { name: 'Save' }));
 
     expect(await screen.findByText(msg('MSG05'))).toBeInTheDocument();

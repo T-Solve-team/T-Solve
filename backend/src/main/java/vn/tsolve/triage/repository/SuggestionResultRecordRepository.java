@@ -70,6 +70,12 @@ public interface SuggestionResultRecordRepository
             """, nativeQuery = true)
     List<WrongMarkRow> wrongMarks(@Param("issueKey") String issueKey);
 
+    @Query(value = """
+            select exists (
+                select 1 from ticket where public_id in (:ticketIds) and solution_scope = 'PROJECT')
+            """, nativeQuery = true)
+    boolean hasProjectScopeTicket(@Param("ticketIds") Collection<UUID> ticketIds);
+
     static Specification<SuggestionResultRecord> visibleIssues(Set<UUID> projects, Set<String> reportedKeys) {
         return (root, query, cb) -> cb.or(
                 projects.isEmpty() ? cb.disjunction() : root.get("projectId").in(projects),

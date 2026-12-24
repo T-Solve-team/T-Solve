@@ -66,38 +66,41 @@ class NotificationEmailEnqueuerBugTest {
                 "https://{slug}.tsolve.test");
     }
 
-    private static NotificationStored stored(UUID notificationId) {
+    private static NotificationStored.Entry entry(UUID notificationId) {
         var target = new NotificationTarget(
                 NotificationTargetType.SOLUTION, UUID.randomUUID().toString(), "Private title", "SRC-1", "SRC-1", null);
-        return new NotificationStored(
+        return new NotificationStored.Entry(
+                notificationId,
                 UUID.randomUUID(),
-                List.of(new NotificationStored.Entry(
-                        notificationId,
-                        UUID.randomUUID(),
-                        NotificationType.SOLUTION_REJECTED,
-                        target,
-                        "Private reason",
-                        Instant.now())));
+                NotificationType.SOLUTION_REJECTED,
+                target,
+                "Private reason",
+                Instant.now());
+    }
+
+    private static NotificationStored stored(UUID notificationId) {
+        return new NotificationStored(UUID.randomUUID(), List.of(entry(notificationId)));
     }
 
     @Test
-    void AC_005_6_BUG_341_namesTheNotificationWhenTheOutboxRejectsTheEmail(CapturedOutput output) {
-        doAnswer(call -> {
-                    ((Runnable) call.getArgument(1)).run();
-                    return null;
-                })
-                .when(tenant)
-                .runIn(any(UUID.class), any(Runnable.class));
-        when(accounts.findActive(any()))
-                .thenReturn(Optional.of(new TSolveUser(UUID.randomUUID(), ADDRESS, "Linh", Set.of())));
-        when(outbox.queue(any())).thenThrow(new InvalidOutboundEmailException());
-        var id = UUID.randomUUID();
+    void AC_005_6_BUG_226_BUG_341_logsNotificationWithoutPiiAndContinuesAfterPerEmailRejection(CapturedOutput output) {
+        runInlineWithAnActiveAccount();
+        when(outbox.queue(any()))
+                .thenReturn(UUID.randomUUID())
+                .thenThrow(new InvalidOutboundEmailException())
+                .thenReturn(UUID.randomUUID());
+        var firstId = UUID.randomUUID();
+        var secondId = UUID.randomUUID();
+        var thirdId = UUID.randomUUID();
 
-        enqueuer().onStored(stored(id));
+        enqueuer()
+                .onStored(new NotificationStored(
+                        UUID.randomUUID(), List.of(entry(firstId), entry(secondId), entry(thirdId))));
 
+        verify(outbox, times(3)).queue(any());
         assertThat(output.getAll())
-                .contains("Notification email not queued", "SOLUTION_REJECTED", id.toString())
-                .doesNotContain(ADDRESS, "Private title", "Private reason");
+                .contains("Notification email not queued", "SOLUTION_REJECTED", secondId.toString())
+                .doesNotContain(ADDRESS, "Private title", "Private reason", firstId.toString(), thirdId.toString());
     }
 
     @Test
@@ -117,18 +120,10 @@ class NotificationEmailEnqueuerBugTest {
     }
 
     private static NotificationStored storedIn(UUID workspaceId, int count) {
-        var target = new NotificationTarget(
-                NotificationTargetType.SOLUTION, UUID.randomUUID().toString(), "Private title", "SRC-1", "SRC-1", null);
         return new NotificationStored(
                 workspaceId,
                 IntStream.range(0, count)
-                        .mapToObj(i -> new NotificationStored.Entry(
-                                UUID.randomUUID(),
-                                UUID.randomUUID(),
-                                NotificationType.SOLUTION_REJECTED,
-                                target,
-                                "Private reason",
-                                Instant.now()))
+                        .mapToObj(i -> entry(UUID.randomUUID()))
                         .toList());
     }
 
@@ -188,16 +183,5 @@ class NotificationEmailEnqueuerBugTest {
                         .count())
                 .isEqualTo(1);
         assertThat(output.getAll()).contains("3 of 3").doesNotContain(ADDRESS, "Private");
-    }
-
-    /** BUG-226: a per-email rejection is not an outage; the other emails still go out. */
-    @Test
-    void AC_005_6_BUG_226_continuesAfterAPerEmailFailure() {
-        runInlineWithAnActiveAccount();
-        when(outbox.queue(any())).thenThrow(new InvalidOutboundEmailException()).thenReturn(UUID.randomUUID());
-
-        enqueuer().onStored(storedIn(UUID.randomUUID(), 2));
-
-        verify(outbox, times(2)).queue(any());
     }
 }

@@ -2,8 +2,6 @@ package vn.tsolve.ticket.service.impl;
 
 import java.time.Clock;
 import java.time.Instant;
-import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
@@ -40,7 +38,6 @@ public class UpdateSolutionServiceImpl implements UpdateSolutionService {
     private static final int DESCRIPTION_MAX = 10_000;
     private static final int SOLUTION_MAX = 10_000;
     private static final int WRITER_MAX = 255;
-    private static final ZoneId BUSINESS_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     private static final String TARGET_TYPE = "TICKET";
     private static final String OPEN_VERSION_INDEX = "uq_ticket_open_version";
 
@@ -49,18 +46,21 @@ public class UpdateSolutionServiceImpl implements UpdateSolutionService {
     private final TicketTransitions transitions;
     private final AuditService audit;
     private final Clock clock;
+    private final ReviewCalendar calendar;
 
     public UpdateSolutionServiceImpl(
             TicketRepository tickets,
             TicketDecisionRepository decisions,
             TicketTransitions transitions,
             AuditService audit,
-            Clock clock) {
+            Clock clock,
+            ReviewCalendar calendar) {
         this.tickets = tickets;
         this.decisions = decisions;
         this.transitions = transitions;
         this.audit = audit;
         this.clock = clock;
+        this.calendar = calendar;
     }
 
     @Override
@@ -107,6 +107,10 @@ public class UpdateSolutionServiceImpl implements UpdateSolutionService {
         if (request.description() != null && length(request.description().strip()) > DESCRIPTION_MAX) {
             errors.add(tooLong("description", DESCRIPTION_MAX));
         }
+        // Outside Draft the schema requires both sections (changeset 071), so a sent-back version keeps them.
+        if (draft.getStatus() == TicketStatus.CHANGES_REQUESTED) {
+            errors.addAll(missingRequiredSections(request.rootCause(), request.resolutionSteps()));
+        }
         if (!errors.isEmpty()) {
             throw new InvalidFieldsException(errors);
         }
@@ -128,13 +132,8 @@ public class UpdateSolutionServiceImpl implements UpdateSolutionService {
     public void submit(UUID accountId, UUID draftId) {
         Ticket draft = writableDraft(accountId, draftId);
         Ticket.Solution solution = draft.getSolution();
-        List<FieldError> errors = new ArrayList<>();
-        if (isBlank(solution.rootCause())) {
-            errors.add(new FieldError("rootCause", "MSG01", Map.of("field_name", "rootCause")));
-        }
-        if (isBlank(solution.resolutionSteps())) {
-            errors.add(new FieldError("resolutionSteps", "MSG01", Map.of("field_name", "resolutionSteps")));
-        }
+        List<FieldError> errors =
+                new ArrayList<>(missingRequiredSections(solution.rootCause(), solution.resolutionSteps()));
         int total = length(solution.symptoms())
                 + length(solution.rootCause())
                 + length(solution.resolutionSteps())
@@ -149,7 +148,9 @@ public class UpdateSolutionServiceImpl implements UpdateSolutionService {
         }
         Instant now = clock.instant();
         transitions.move(List.of(draft), TicketStatus.PENDING_REVIEW, now);
-        tickets.setReviewDueDate(draft.getId(), LocalDate.ofInstant(now, BUSINESS_ZONE));
+        // A version sent back by Request Changes leaves the comment behind once it is resubmitted (AC-013.6).
+        draft.recordReviewFeedback(TicketStatus.PENDING_REVIEW, null);
+        tickets.setReviewDueDate(draft.getId(), calendar.dateOf(now), calendar.weekdays());
         audit(Step.SUBMIT, draft.getId(), draft.getReplacesTicketId());
     }
 
@@ -192,14 +193,17 @@ public class UpdateSolutionServiceImpl implements UpdateSolutionService {
         transitions.move(replaced, TicketStatus.NEEDS_UPDATE, clock.instant());
     }
 
-    /** The Draft of a save or submit: only its writer, and only while it is a Draft (AC-013.10, AC-013.11). */
+    /**
+     * The new version of a save or submit: only its writer, and only while it is editable — a Draft, or sent back by
+     * Request Changes (AC-013.10, AC-013.11, D58). The row lock makes an expiry wait or win before the status check.
+     */
     private Ticket writableDraft(UUID accountId, UUID draftId) {
         Objects.requireNonNull(accountId, "Verified Account is required");
         Ticket draft = lockOne(draftId);
         if (!Objects.equals(draft.getWriterId(), accountId)) {
             throw new AccessDeniedException("Draft writer required");
         }
-        if (draft.getStatus() != TicketStatus.DRAFT || draft.getReplacesTicketId() == null) {
+        if (!draft.isEditableNewVersion()) {
             throw new BusinessRuleException("MSG06", Map.of());
         }
         return draft;
@@ -246,6 +250,18 @@ public class UpdateSolutionServiceImpl implements UpdateSolutionService {
             }
         }
         return false;
+    }
+
+    /** MSG01 for an empty Root cause and an empty Resolution steps, in that order (AC-013.5, AC-013.6). */
+    private static List<FieldError> missingRequiredSections(String rootCause, String resolutionSteps) {
+        List<FieldError> errors = new ArrayList<>();
+        if (isBlank(rootCause)) {
+            errors.add(new FieldError("rootCause", "MSG01", Map.of("field_name", "rootCause")));
+        }
+        if (isBlank(resolutionSteps)) {
+            errors.add(new FieldError("resolutionSteps", "MSG01", Map.of("field_name", "resolutionSteps")));
+        }
+        return errors;
     }
 
     private static FieldError tooLong(String field, int max) {

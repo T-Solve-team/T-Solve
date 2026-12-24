@@ -44,6 +44,8 @@ import org.testcontainers.utility.DockerImageName;
             "PLATFORM_OPERATOR_EMAILS=ops@example.test",
             "CORS_ALLOWED_ORIGINS=http://localhost:5173",
             "server.port=0",
+            "spring.mail.host=127.0.0.1",
+            "spring.mail.port=1",
             "DB_HOST=unused",
             "DB_PORT=0",
             "DB_NAME=unused",
@@ -146,5 +148,12 @@ class RedisWiringIT {
         mvc.perform(get("/actuator/health"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("UP"));
+    }
+
+    @Test
+    @DisplayName("BUG-368 health stays UP without a mail component when SMTP is unreachable")
+    void keepsHealthUpWithoutMail_BUG_368() {
+        assertThat(health.health().getStatus()).isEqualTo(Status.UP);
+        assertThat(health.healthForPath("mail")).isNull();
     }
 }

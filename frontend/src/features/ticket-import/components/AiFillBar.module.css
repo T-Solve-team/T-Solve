@@ -1,0 +1,4 @@
+/* The progress bar takes the free width, so the text would wrap and push the toolbar apart. */
+.progressText {
+  white-space: nowrap;
+}

@@ -55,6 +55,7 @@ function ReviewQueueContent({ departmentId }: { departmentId: string | undefined
     selectedIds.length === 0 || selectedIds.length > MAX_REVIEW_SELECTION || !eligibility.isFresh;
   const visibleRows = queue.data?.content ?? [];
   const selectedVisibleRows = visibleRows.filter((row) => selectedIds.includes(row.ticketId));
+  const offPageCount = selectedIds.length - selectedVisibleRows.length;
   const allProjectScoped =
     selectedIds.length > 0 &&
     selectedVisibleRows.length === selectedIds.length &&
@@ -70,11 +71,7 @@ function ReviewQueueContent({ departmentId }: { departmentId: string | undefined
     setSelectedIds([]); // a selection belongs to the filter it was made in
   }
 
-  async function handleSelectAll(isChecked: boolean) {
-    if (!isChecked) {
-      setSelectedIds([]);
-      return;
-    }
+  async function handleSelectAll() {
     setSelectingAll(true);
     try {
       setSelectedIds(await eligibility.loadAll());
@@ -112,6 +109,10 @@ function ReviewQueueContent({ departmentId }: { departmentId: string | undefined
         departmentId={departmentId}
         onDepartmentChange={handleDepartmentChange}
         selectedCount={selectedIds.length}
+        total={queue.data?.page.totalElements ?? 0}
+        isSelectionLocked={approve.isPending || isSelectingAll || openDialog !== null}
+        onSelectAll={() => void handleSelectAll()}
+        onClearSelection={() => setSelectedIds([])}
         isDisabled={invalidSelection || approve.isPending || isSelectingAll || openDialog !== null}
         onRequestChanges={() => setOpenDialog('requestChanges')}
         onReject={() => setOpenDialog('reject')}
@@ -134,22 +135,21 @@ function ReviewQueueContent({ departmentId }: { departmentId: string | undefined
           selectedIds={selectedIds}
           isDisabled={approve.isPending || isSelectingAll || openDialog !== null}
           onSelectionChange={setSelectedIds}
-          onSelectAll={(isChecked) => void handleSelectAll(isChecked)}
         />
       </div>
 
       <ApproveDialog
         isOpen={openDialog === 'confirmApprove'}
         count={selectedIds.length}
+        offPageCount={offPageCount}
         allProjectScoped={allProjectScoped}
         isSubmitting={approve.isPending || invalidSelection}
         onConfirm={runApprove}
-        onCancel={() => {
-          if (!submitting.current) setOpenDialog(null);
-        }}
+        onCancel={() => setOpenDialog(null)}
       />
       <RejectTicketModal
         ticketIds={selectedIds}
+        offPageCount={offPageCount}
         isDisabled={invalidSelection}
         isOpen={openDialog === 'reject'}
         onClose={() => setOpenDialog(null)}
@@ -157,6 +157,7 @@ function ReviewQueueContent({ departmentId }: { departmentId: string | undefined
       />
       <RequestChangesModal
         ticketIds={selectedIds}
+        offPageCount={offPageCount}
         isDisabled={invalidSelection}
         isOpen={openDialog === 'requestChanges'}
         onClose={() => setOpenDialog(null)}

@@ -84,14 +84,14 @@ done
 if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
 
 # --------------------------------------------------------------------------------------------------------------------
-NAME="edge 132 backend and worker receive no Grafana secret"
+NAME="edge 132 backend, worker and console receive no Grafana secret"
 DETAIL=""
-# Both load the whole env file, so a secret they do not use must be set to "" in their environment.
-for service in backend worker; do
-  BLANKED="$(yq_of infra/compose.staging.yml ".services.$service.environment
-    | to_entries | .[] | select(.value == \"\") | .key")"
+# They get only the names their environment lists (KAN-563).
+for service in backend worker console; do
+  LISTED="$(yq_of infra/compose.staging.yml "explode(.) | .services.$service.environment | keys | .[]")"
+  grep -qx DB_PASSWORD <<<"$LISTED" || DETAIL+=" [$service: the environment cannot be read]"
   for secret in GRAFANA_ADMIN_PASSWORD GRAFANA_ALERT_WEBHOOK_URL GRAFANA_OIDC_CLIENT_SECRET; do
-    grep -qx "$secret" <<<"$BLANKED" || DETAIL+=" [$service: $secret is not set to \"\"]"
+    ! grep -qx "$secret" <<<"$LISTED" || DETAIL+=" [$service: gets $secret]"
   done
 done
 if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
@@ -303,6 +303,42 @@ else
     grep -qE 'address[[:space:]]*=[[:space:]]*"http://keycloak:[0-9]+/health/live"' <<<"$ADDRESSES" ||
       DETAIL+=" [the keycloak probe target is not http://keycloak:<port>/health/live: '${ADDRESSES//$'\n'/ }']"
     ! grep -q '/health/ready' <<<"$BLOCK" || DETAIL+=" [the keycloak probe block still mentions /health/ready]"
+  fi
+  if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
+fi
+
+# --------------------------------------------------------------------------------------------------------------------
+NAME="BUG-537 KAN-572 the jobs exporter runs without the wal and database collectors; the server exporter keeps the defaults"
+if [[ ! -f "$ALLOY" ]]; then
+  bad "$NAME: $ALLOY does not exist"
+else
+  DETAIL=""
+  # pg_block NAME: the block `prometheus.exporter.postgres "NAME" { ... }` without its comment lines
+  pg_block() {
+    tr -d '\r' <"$ALLOY" | grep -vE '^[[:space:]]*//' |
+      awk -v head="prometheus.exporter.postgres \"$1\" {" '$0 == head {on=1} on {print} on && /^\}/ {exit}'
+  }
+  BLOCK="$(pg_block jobs)"
+  if [[ -z "$BLOCK" ]]; then
+    DETAIL+=" [no block 'prometheus.exporter.postgres \"jobs\"' in $ALLOY]"
+  else
+    LIST="$(tr '\n' ' ' <<<"$BLOCK" | grep -oE 'enabled_collectors[[:space:]]*=[[:space:]]*\[[^]]*\]' || true)"
+    if [[ -z "$LIST" ]]; then
+      DETAIL+=" [the jobs exporter has no enabled_collectors]"
+    else
+      # the defaults of the Alloy v1.10.0 exporter minus `database` and `wal`, which need pg_monitor
+      WANT="locks replication replication_slot roles stat_bgwriter stat_database stat_user_tables statio_user_tables"
+      GOT="$(grep -oE '"[^"]*"' <<<"$LIST" | tr -d '"' | LC_ALL=C sort | tr '\n' ' ' || true)"
+      [[ "${GOT% }" == "$WANT" ]] || DETAIL+=" [jobs enabled_collectors: expected '$WANT', got '${GOT% }']"
+      ! grep -qE '"(wal|database)"' <<<"$LIST" || DETAIL+=" [jobs enabled_collectors still has wal or database]"
+    fi
+    ! grep -qE '^[[:space:]]*autodiscovery[[:space:]]*\{' <<<"$BLOCK" || DETAIL+=" [the jobs exporter has an autodiscovery block]"
+  fi
+  SERVER_BLOCK="$(pg_block server)"
+  if [[ -z "$SERVER_BLOCK" ]]; then
+    DETAIL+=" [no block 'prometheus.exporter.postgres \"server\"' in $ALLOY]"
+  else
+    ! grep -q 'enabled_collectors' <<<"$SERVER_BLOCK" || DETAIL+=" [the server exporter sets enabled_collectors, so it loses the defaults]"
   fi
   if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
 fi

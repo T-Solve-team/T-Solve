@@ -3,6 +3,7 @@ package vn.tsolve.tracker.service.impl;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -18,6 +19,7 @@ import vn.tsolve.tracker.dto.HandoverResult;
 import vn.tsolve.tracker.dto.IssueNotice;
 import vn.tsolve.tracker.dto.IssueOutcome;
 import vn.tsolve.tracker.dto.JiraAccount;
+import vn.tsolve.tracker.dto.Recommendation;
 import vn.tsolve.tracker.dto.TimelineEvent;
 import vn.tsolve.tracker.dto.TimelineEventType;
 import vn.tsolve.tracker.dto.TrackerIssueState;
@@ -54,6 +56,7 @@ public class IssueHandoverImpl implements IssueHandover {
     private final IssueAssistPorts ports;
     private final IssueAssistRecorder recorder;
     private final IssueAssistNotifier notifier;
+    private final ResolverRecommender recommender;
     private final Clock clock;
 
     @Autowired
@@ -64,7 +67,8 @@ public class IssueHandoverImpl implements IssueHandover {
             JiraAccountLinkLookup jiraAccountLinks,
             IssueAssistPorts ports,
             IssueAssistRecorder recorder,
-            IssueAssistNotifier notifier) {
+            IssueAssistNotifier notifier,
+            ResolverRecommender recommender) {
         this(
                 suggestionResultRepository,
                 serviceAccount,
@@ -73,6 +77,7 @@ public class IssueHandoverImpl implements IssueHandover {
                 ports,
                 recorder,
                 notifier,
+                recommender,
                 Clock.systemUTC());
     }
 
@@ -84,6 +89,7 @@ public class IssueHandoverImpl implements IssueHandover {
             IssueAssistPorts ports,
             IssueAssistRecorder recorder,
             IssueAssistNotifier notifier,
+            ResolverRecommender recommender,
             Clock clock) {
         this.suggestionResultRepository = suggestionResultRepository;
         this.serviceAccount = serviceAccount;
@@ -92,6 +98,7 @@ public class IssueHandoverImpl implements IssueHandover {
         this.ports = ports;
         this.recorder = recorder;
         this.notifier = notifier;
+        this.recommender = recommender;
         this.clock = clock;
     }
 
@@ -159,6 +166,12 @@ public class IssueHandoverImpl implements IssueHandover {
             return new HandoverResult(HandoverResult.Status.KEPT_ASSIGNEE, linkedResolver, reason);
         }
 
+        // No assignee: the Resolver who solved the most similar tickets, before the default Resolver (AC-023.1).
+        Optional<Recommendation> recommended = recommender.recommend(account.get(), row, projectKey(state, issueKey));
+        if (recommended.isPresent()) {
+            return autoAssign(account.get(), row, outcome, normalizedCause, recommended.get(), notice);
+        }
+
         Optional<UUID> defaultResolver = ports.defaultResolver(projectId);
         if (defaultResolver.isPresent()) {
             UUID chosen = defaultResolver.get();
@@ -208,6 +221,44 @@ public class IssueHandoverImpl implements IssueHandover {
                 IssueAssistReasons.text(REASON_NO_RESOLVER),
                 failedEventKey(suggestionId, REASON_NO_RESOLVER, normalizedCause));
         return new HandoverResult(HandoverResult.Status.UNASSIGNED, null, REASON_NO_RESOLVER);
+    }
+
+    private HandoverResult autoAssign(
+            JiraAccount account,
+            SuggestionResult row,
+            IssueOutcome outcome,
+            String cause,
+            Recommendation recommended,
+            IssueNotice notice) {
+        String issueKey = row.getJiraIssueKey();
+        UUID chosen = recommended.resolverId();
+        try {
+            jira.assign(account, issueKey, recommended.jiraAccountId());
+        } catch (JiraRejectedException e) {
+            // AC-023.7: as AC-021.5 with the recommended Resolver.
+            log.warn("Auto-assign for {}: {} (status {})", issueKey, REASON_ASSIGNEE_REFUSED, e.getStatus());
+            return recordActionFailed(row, outcome, cause, chosen, REASON_ASSIGNEE_REFUSED, notice);
+        } catch (JiraUnavailableException e) {
+            log.warn(
+                    "Hand-over for {} deferred: Jira assign unavailable (status {})",
+                    issueKey,
+                    e.getStatus() == 0 ? "nothing" : e.getStatus());
+            throw e;
+        }
+        Instant now = clock.instant();
+        TimelineEvent autoAssigned = new TimelineEvent(
+                TimelineEventType.AUTO_ASSIGNED,
+                now,
+                ActorType.SYSTEM,
+                null,
+                chosen,
+                null,
+                String.format(Locale.ROOT, "%.2f", recommended.score()),
+                null,
+                "auto-assign:" + cause);
+        recorder.record(issueKey, outcome, chosen, List.of(autoAssigned, handedOverEvent(now, chosen, null, cause)));
+        notifier.handedOver(notice, Set.of(chosen), handoverEventKey(row.getId(), cause));
+        return new HandoverResult(HandoverResult.Status.AUTO_ASSIGNED, chosen, null);
     }
 
     private HandoverResult recordActionFailed(

@@ -65,6 +65,67 @@ class EmailOutboxIT {
     private static final Instant NOW = Instant.parse("2026-11-14T00:00:00Z");
 
     @Test
+    @DisplayName("AC-004.13 AC-004.9 AC-004.12 deliver the suspension notice and hold ordinary mail")
+    void deliversSuspensionWhileHoldingTenantMail_AC_004_13() throws Exception {
+        var dataSource = jobs();
+        var jdbc = new JdbcTemplate(dataSource);
+        var repository = new EmailOutboxRepository(dataSource);
+        var tenants =
+                new FixedWorkerTenantService(Set.of(), Set.of(WORKSPACE), new ThreadLocalTenantContext(id -> true));
+        var mailpit = WorkerMailpit.instance();
+        mailpit.clear();
+        UUID tenantId = queue(repository, tenants, "Ordinary workspace mail");
+        var notice = new OutboundEmail(
+                "admin@example.test",
+                "Your T-Solve workspace sample was suspended",
+                "The workspace was suspended at 00:00 UTC for operational reasons. "
+                        + "Contact your T-Solve representative for assistance.",
+                null);
+        EmailOutboxService service = new EmailOutboxServiceImpl(repository, tenants, clock);
+
+        assertThat(tenants.currentWorkspaceId()).isEmpty();
+        UUID platformId = service.queuePlatform(notice);
+
+        assertThat(tenants.currentWorkspaceId()).isEmpty();
+        assertThat(platformId).isNotNull().isNotEqualTo(tenantId);
+        assertThat(jdbc.queryForObject("select count(*) from email_outbox", Integer.class))
+                .isEqualTo(2);
+        String rowById = "select * from email_outbox where email_outbox_id = ?";
+        var pending = jdbc.queryForMap(rowById, platformId);
+        assertThat(pending)
+                .containsEntry("workspace_id", null)
+                .containsEntry("status", "PENDING")
+                .containsEntry("attempt_count", 0)
+                .containsEntry("claimed_at", null)
+                .containsEntry("finished_at", null)
+                .containsEntry("recipient", notice.recipient())
+                .containsEntry("subject", notice.subject())
+                .containsEntry("body_text", notice.bodyText())
+                .containsEntry("body_html", notice.bodyHtml());
+        assertThat(((Timestamp) pending.get("created_at")).toInstant()).isEqualTo(NOW);
+        assertThat(((Timestamp) pending.get("next_attempt_at")).toInstant()).isEqualTo(NOW);
+
+        dispatcher(repository, tenants, mailpit.sender()).run(new EmailOutboxDispatchRequest());
+
+        var sent = jdbc.queryForMap(rowById, platformId);
+        assertThat(sent)
+                .containsEntry("workspace_id", null)
+                .containsEntry("status", "SENT")
+                .containsEntry("attempt_count", 1)
+                .containsEntry("claimed_at", null);
+        assertThat(((Timestamp) sent.get("finished_at")).toInstant()).isEqualTo(NOW);
+        var message = mailpit.onlyMessage();
+        assertThat(message.getAllRecipients()).extracting(Object::toString).containsExactly(notice.recipient());
+        assertThat(message.getSubject()).isEqualTo(notice.subject());
+        assertThat(jdbc.queryForMap(rowById, tenantId))
+                .containsEntry("workspace_id", WORKSPACE)
+                .containsEntry("status", "PENDING")
+                .containsEntry("attempt_count", 0)
+                .containsEntry("claimed_at", null)
+                .containsEntry("finished_at", null);
+    }
+
+    @Test
     @DisplayName("AC-004.1 Jobs Liquibase stores one complete PENDING row and survives a second startup")
     void queuesInJobsDatabase() {
         var database = WorkerJobsDatabase.instance();
@@ -131,6 +192,17 @@ class EmailOutboxIT {
             Duration.ofDays(30));
 
     private final MutableClock clock = new MutableClock();
+
+    @Test
+    void allowsPlatformRowWithoutWorkspace_AC_004_13() throws Exception {
+        var db = jobs();
+        var repository = new EmailOutboxRepository(db);
+        var id = UUID.randomUUID();
+        repository.insert(id, null, new OutboundEmail("writer@example.test", "Subject", "Text", null), NOW);
+        assertThat(new JdbcTemplate(db).queryForMap("select * from email_outbox where email_outbox_id = ?", id))
+                .containsEntry("workspace_id", null)
+                .containsEntry("status", "PENDING");
+    }
 
     private DriverManagerDataSource jobs() throws Exception {
         var database = WorkerJobsDatabase.instance();
@@ -396,42 +468,70 @@ class EmailOutboxIT {
         var tenants =
                 new FixedWorkerTenantService(Set.of(WORKSPACE), Set.of(), new ThreadLocalTenantContext(id -> true));
         UUID id = queue(repository, tenants, "Refused message");
-        // Reserve an ephemeral local port, then close it so SMTP connections are refused.
+        assertRefusedSmtpRetries(jdbc, repository, tenants, id, WORKSPACE);
+    }
+
+    @Test
+    @DisplayName("AC-004.13 AC-004.7 AC-004.12 retry platform SMTP failures to FAILED")
+    void retriesRefusedPlatformSmtp_AC_004_13() throws Exception {
+        var dataSource = jobs();
+        var jdbc = new JdbcTemplate(dataSource);
+        var repository = new EmailOutboxRepository(dataSource);
+        var tenants =
+                new FixedWorkerTenantService(Set.of(), Set.of(WORKSPACE), new ThreadLocalTenantContext(id -> true));
+        EmailOutboxService service = new EmailOutboxServiceImpl(repository, tenants, clock);
+        assertThat(tenants.currentWorkspaceId()).isEmpty();
+        UUID id =
+                service.queuePlatform(new OutboundEmail("admin@example.test", "Refused platform notice", "Text", null));
+        assertThat(tenants.currentWorkspaceId()).isEmpty();
+
+        assertRefusedSmtpRetries(jdbc, repository, tenants, id, null);
+    }
+
+    private void assertRefusedSmtpRetries(
+            JdbcTemplate jdbc, EmailOutboxRepository repository, WorkerTenantService tenants, UUID id, UUID workspaceId)
+            throws Exception {
+        // Close the ephemeral port so SMTP connections are refused.
+        int port;
         try (var refusing = ServerSocketChannel.open()) {
             refusing.bind(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0));
-            int port = ((InetSocketAddress) refusing.getLocalAddress()).getPort();
-            refusing.close();
-            var mail = new JavaMailSenderImpl();
-            mail.setHost(InetAddress.getLoopbackAddress().getHostAddress());
-            mail.setPort(port);
-            mail.getJavaMailProperties().put("mail.smtp.connectiontimeout", "1000");
-            mail.getJavaMailProperties().put("mail.smtp.timeout", "1000");
-            mail.getJavaMailProperties().put("mail.smtp.writetimeout", "1000");
-            var handler = dispatcher(repository, tenants, new SmtpEmailSender(mail, "worker@example.test"));
-            for (int attempt = 1; attempt <= 3; attempt++) {
-                handler.run(new EmailOutboxDispatchRequest());
-                var row = jdbc.queryForMap("select * from email_outbox where email_outbox_id = ?", id);
-                assertThat(row)
-                        .containsEntry("attempt_count", attempt)
-                        .containsEntry("claimed_at", null)
-                        .containsEntry("status", attempt == 3 ? "FAILED" : "PENDING");
-                if (attempt < 3) {
-                    handler.run(new EmailOutboxDispatchRequest());
-                    assertThat(jdbc.queryForObject(
-                                    "select attempt_count from email_outbox where email_outbox_id = ?",
-                                    Integer.class,
-                                    id))
-                            .isEqualTo(attempt);
-                    clock.now = clock.now.plus(Duration.ofMinutes(attempt == 1 ? 5 : 15));
-                    assertThat(((Timestamp) row.get("next_attempt_at")).toInstant())
-                            .isEqualTo(clock.now);
-                }
-            }
-            assertThat(jdbc.queryForMap("select * from email_outbox where email_outbox_id = ?", id))
-                    .containsEntry("status", "FAILED")
-                    .containsEntry("attempt_count", 3)
-                    .containsEntry("claimed_at", null);
+            port = ((InetSocketAddress) refusing.getLocalAddress()).getPort();
         }
+        var mail = new JavaMailSenderImpl();
+        mail.setHost(InetAddress.getLoopbackAddress().getHostAddress());
+        mail.setPort(port);
+        mail.getJavaMailProperties().put("mail.smtp.connectiontimeout", "1000");
+        mail.getJavaMailProperties().put("mail.smtp.timeout", "1000");
+        mail.getJavaMailProperties().put("mail.smtp.writetimeout", "1000");
+        var handler = dispatcher(repository, tenants, new SmtpEmailSender(mail, "worker@example.test"));
+        String rowById = "select * from email_outbox where email_outbox_id = ?";
+        assertThat(jdbc.queryForMap(rowById, id)).containsEntry("workspace_id", workspaceId);
+        for (int minutes : List.of(5, 15)) {
+            int attempt = minutes == 5 ? 1 : 2;
+            handler.run(new EmailOutboxDispatchRequest());
+            var pending = jdbc.queryForMap(rowById, id);
+            assertThat(pending)
+                    .containsEntry("workspace_id", workspaceId)
+                    .containsEntry("status", "PENDING")
+                    .containsEntry("attempt_count", attempt)
+                    .containsEntry("claimed_at", null)
+                    .containsEntry("finished_at", null);
+            handler.run(new EmailOutboxDispatchRequest());
+            assertThat(jdbc.queryForMap(rowById, id)).isEqualTo(pending);
+            clock.now = clock.now.plus(Duration.ofMinutes(minutes));
+            assertThat(((Timestamp) pending.get("next_attempt_at")).toInstant()).isEqualTo(clock.now);
+        }
+        handler.run(new EmailOutboxDispatchRequest());
+        var failed = jdbc.queryForMap(rowById, id);
+        assertThat(failed)
+                .containsEntry("workspace_id", workspaceId)
+                .containsEntry("status", "FAILED")
+                .containsEntry("attempt_count", 3)
+                .containsEntry("claimed_at", null);
+        assertThat(((Timestamp) failed.get("finished_at")).toInstant()).isEqualTo(clock.now);
+        clock.now = clock.now.plus(Duration.ofMinutes(20));
+        handler.run(new EmailOutboxDispatchRequest());
+        assertThat(jdbc.queryForMap(rowById, id)).isEqualTo(failed);
     }
 
     @Test

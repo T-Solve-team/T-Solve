@@ -45,23 +45,17 @@ class IssueAssistRoutingTest {
     @Mock
     private IssueAssistRecorder recorder;
 
-    @Test
-    void postsTheAutomaticCommentForASimpleIssue_AC_016_1() {
-        stored(row("SIMPLE", null, true, false));
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"SIMPLE"})
+    void postsTheAutomaticCommentForASimpleIssueOrASuggestionStoredBeforeClassifications_AC_016_1_E121(
+            String classification) {
+        stored(row(classification, null, true, false));
 
         routing().route(SUGGESTION_ID);
 
         verify(ports).postAutomaticComment(SUGGESTION_ID, KEY);
         verifyNoInteractions(handover, recorder);
-    }
-
-    @Test
-    void postsTheAutomaticCommentForASuggestionStoredBeforeClassifications_E121() {
-        stored(row(null, null, true, false));
-
-        routing().route(SUGGESTION_ID);
-
-        verify(ports).postAutomaticComment(SUGGESTION_ID, KEY);
     }
 
     @Test

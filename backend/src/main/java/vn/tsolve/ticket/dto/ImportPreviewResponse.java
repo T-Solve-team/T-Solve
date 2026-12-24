@@ -28,8 +28,12 @@ public record ImportPreviewResponse(
         long removedCount,
         long needsSolutionCount,
         MessageRef message,
-        PagedModel<ImportPreviewRowSummary> rows) {
+        PagedModel<ImportPreviewRowSummary> rows,
+        AiFillState aiFill,
+        long aiDraftedNotOpenedCount,
+        long aiFillEligibleCount) {
 
+    /** A preview just created: AI fill never ran, so every Needs Solution row is eligible. */
     public static ImportPreviewResponse of(
             ImportPreview preview,
             long validCount,
@@ -37,6 +41,18 @@ public record ImportPreviewResponse(
             long removedCount,
             long needsSolutionCount,
             Page<ImportPreviewRowSummary> rows) {
+        return of(preview, validCount, errorCount, removedCount, needsSolutionCount, rows, 0, needsSolutionCount);
+    }
+
+    public static ImportPreviewResponse of(
+            ImportPreview preview,
+            long validCount,
+            long errorCount,
+            long removedCount,
+            long needsSolutionCount,
+            Page<ImportPreviewRowSummary> rows,
+            long aiDraftedNotOpenedCount,
+            long aiFillEligibleCount) {
         MessageRef message = null;
         if (errorCount > 0) {
             message = new MessageRef("MSG30", Map.of("count", errorCount));
@@ -57,6 +73,9 @@ public record ImportPreviewResponse(
                 removedCount,
                 needsSolutionCount,
                 message,
-                new PagedModel<>(rows));
+                new PagedModel<>(rows),
+                AiFillState.of(preview),
+                aiDraftedNotOpenedCount,
+                aiFillEligibleCount);
     }
 }

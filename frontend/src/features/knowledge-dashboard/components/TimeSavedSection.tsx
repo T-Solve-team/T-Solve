@@ -2,37 +2,29 @@ import { Flex, Typography } from 'antd';
 import type { DashboardIssueAssist } from '@/shared/api';
 import { msg } from '@/shared/messages';
 import { EmptyState, SectionCard } from '@/shared/ui';
-import { dashboardFormulas, dashboardMessages, type DashboardFormula } from '../catalog';
+import { dashboardFormulas, dashboardMessages } from '../catalog';
 import styles from './DashboardFigures.module.css';
-import { FormulaList } from './FormulaList';
 
 type TimeSavedSectionProps = {
   issueAssist?: DashboardIssueAssist | null;
   latestRun?: string | null;
-  runNote?: string;
 };
 
-export function TimeSavedSection({ issueAssist, latestRun, runNote }: TimeSavedSectionProps) {
+export function TimeSavedSection({ issueAssist, latestRun }: TimeSavedSectionProps) {
   return (
-    <SectionCard title="Time saved">
+    <SectionCard title="Resolution time">
       {!issueAssist || latestRun === undefined ? (
         <EmptyState />
       ) : latestRun === null ? (
         <Typography.Text>{dashboardMessages.MSG_NEW_DASHBOARD_4}</Typography.Text>
       ) : (
-        <TimeSavedFigures figures={issueAssist} runNote={runNote} />
+        <TimeSavedFigures figures={issueAssist} />
       )}
     </SectionCard>
   );
 }
 
-function TimeSavedFigures({
-  figures,
-  runNote,
-}: {
-  figures: DashboardIssueAssist;
-  runNote?: string;
-}) {
+function TimeSavedFigures({ figures }: { figures: DashboardIssueAssist }) {
   const hasBaseline = figures.baselineStatus === 'AVAILABLE';
   const { mttrHours, resolvedIssues, baselineIssues, projectsWithoutBaseline } = figures;
   const baselineHours = hasBaseline ? figures.baselineMttrHours : null;
@@ -40,11 +32,6 @@ function TimeSavedFigures({
   const hoursSaved = hasBaseline ? figures.hoursSaved : null;
   const maxHours = Math.max(baselineHours ?? 0, mttrHours ?? 0);
   const wholeScopeHasBaseline = hasBaseline && projectsWithoutBaseline.length === 0;
-  const formulas: DashboardFormula[] = [];
-  if (hoursSaved !== null) formulas.push('hoursSaved');
-  if (baselineHours !== null) formulas.push('baselineMttr');
-  if (mttrHours !== null) formulas.push('mttr');
-  if (reduction !== null) formulas.push('mttrReduction');
 
   return (
     <Flex vertical gap="middle">
@@ -85,7 +72,6 @@ function TimeSavedFigures({
         maxHours={maxHours}
         series={styles.handed}
       />
-      <Typography.Text type="secondary">{runNote}</Typography.Text>
       {hasBaseline && (
         <Flex vertical>
           <Typography.Text type="secondary">
@@ -117,7 +103,6 @@ function TimeSavedFigures({
           ))}
         </Flex>
       )}
-      <FormulaList formulas={formulas} />
     </Flex>
   );
 }

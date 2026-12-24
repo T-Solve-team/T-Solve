@@ -3,6 +3,7 @@ import * as auditLog from '@/features/audit-log/mocks/handlers';
 import * as auth from '@/features/auth/mocks/handlers';
 import * as chatbot from '@/features/chatbot/mocks/handlers';
 import * as feedback from '@/features/feedback/mocks/handlers';
+import * as issueAnswer from '@/features/issue-answer/mocks/handlers';
 import * as jiraIntegration from '@/features/jira-integration/mocks/handlers';
 import * as knowledgeDashboard from '@/features/knowledge-dashboard/mocks/handlers';
 import * as knowledgeGap from '@/features/knowledge-gap/mocks/handlers';
@@ -53,6 +54,7 @@ export const FEATURE_MOCKS = [
   notifications,
   platformConsole,
   signup,
+  issueAnswer,
 ];
 
 export const handlers: HttpHandler[] = [

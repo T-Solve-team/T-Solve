@@ -1,4 +1,5 @@
 import type {
+  AiFillState,
   ImportHistoryItem,
   ImportPreviewResponse,
   ImportPreviewRowPage,
@@ -156,7 +157,17 @@ export type MockPreview = Pick<
     Pick<ImportPreviewResponse, 'source' | 'resolvedFrom' | 'resolvedTo' | 'draftSavedAt'>
   > & {
     rows: ImportPreviewRowResponse[];
+    /** Null until AI fill is first started (AC-018.14). */
+    aiFill?: AiFillState | null;
   };
+
+/** At most this many rows per AI fill run (AC-018.1). */
+export const AI_FILL_MAX_ROWS = 100;
+
+/** A row the next AI fill would mark: Needs Solution, neither Drafting nor AI drafted (AC-018.1). */
+export function isAiFillEligible(row: ImportPreviewRowResponse): boolean {
+  return row.status === 'NEEDS_SOLUTION' && row.aiFillStatus !== 'DRAFTING' && !row.aiDrafted;
+}
 
 export function seedImport(
   previewId = 1,
@@ -236,7 +247,7 @@ export function rowPage(
 }
 
 /** Counts, MSG30 and the first page, as upload and `GET /imports/previews/{id}` return them. */
-export function previewResponse({ rows, ...preview }: MockPreview): ImportPreviewResponse {
+export function previewResponse({ rows, aiFill, ...preview }: MockPreview): ImportPreviewResponse {
   const count = (status: ImportPreviewRowSummary['status']) =>
     rows.filter((row) => row.status === status).length;
   const errorCount = count('ERROR');
@@ -248,6 +259,11 @@ export function previewResponse({ rows, ...preview }: MockPreview): ImportPrevie
     needsSolutionCount: count('NEEDS_SOLUTION'),
     message: errorCount > 0 ? { code: 'MSG30', params: { count: errorCount } } : null,
     rows: rowPage(rows),
+    aiFill: aiFill ?? null,
+    aiDraftedNotOpenedCount: rows.filter(
+      (row) => row.aiDrafted && !row.opened && row.status !== 'REMOVED',
+    ).length,
+    aiFillEligibleCount: rows.filter(isAiFillEligible).length,
   };
 }
 

@@ -61,7 +61,7 @@ class JiraRestIssueCreatorTest {
     }
 
     @Test
-    void postsGatewayBearerTaskLabelsReporterAndAdf_AC_011_1() {
+    void postsGatewayBearerTaskLabelsReporterAndAdfWithoutLoggingSecrets_AC_011_1_AC_011_10(CapturedOutput output) {
         jira.expect(requestTo(URL))
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer " + TOKEN))
@@ -80,6 +80,7 @@ class JiraRestIssueCreatorTest {
                 .andRespond(withStatus(HttpStatus.CREATED)
                         .contentType(MediaType.APPLICATION_JSON)
                         .body("{\"key\":\"HELP-12\"}"));
+
         assertThat(creator.create(
                         ACCOUNT,
                         new NewIssue(
@@ -88,6 +89,7 @@ class JiraRestIssueCreatorTest {
                                 "First line\r\n \r\n  Second <line> & data\n",
                                 "linked-reporter")))
                 .isEqualTo(new CreatedIssue("HELP-12", SITE + "/browse/HELP-12"));
+        assertThat(output.getAll()).doesNotContain(TOKEN, "Summary as reviewed", "First line");
     }
 
     @ParameterizedTest
@@ -99,6 +101,7 @@ class JiraRestIssueCreatorTest {
                 .andRespond(withStatus(HttpStatus.CREATED)
                         .contentType(MediaType.APPLICATION_JSON)
                         .body("{\"key\":\"HELP-12\"}"));
+
         assertThat(creator.create(ACCOUNT, new NewIssue("HELP", SUMMARY, description, "linked-reporter"))
                         .issueKey())
                 .isEqualTo("HELP-12");
@@ -111,6 +114,7 @@ class JiraRestIssueCreatorTest {
                 .andRespond(withStatus(HttpStatus.CREATED)
                         .contentType(MediaType.APPLICATION_JSON)
                         .body("{\"key\":\"HELP-12\"}"));
+
         assertThat(creator.create(new JiraAccount(site, CLOUD, TOKEN), ISSUE).issueUrl())
                 .isEqualTo(SITE + "/browse/HELP-12");
     }
@@ -127,109 +131,162 @@ class JiraRestIssueCreatorTest {
                 });
     }
 
-    @ParameterizedTest
-    @MethodSource("refusedRequests")
-    void mapsReporterUnspecifiedAndOtherClientRefusals_AC_011_6(int status, String body) {
-        refuse(status, body);
-        assertFailure("MSG148", HttpStatus.BAD_GATEWAY);
+    @Test
+    void defaultConstructorRejectsNonCanonicalCloudId_AC_011_6() {
+        var defaultCreator = new JiraRestIssueCreator();
+
+        assertThatThrownBy(() -> defaultCreator.create(new JiraAccount(SITE, "bad-cloud", TOKEN), ISSUE))
+                .isInstanceOfSatisfying(ChatbotJiraException.class, failure -> {
+                    assertThat(failure.getCode()).isEqualTo("MSG148");
+                    assertThat(failure.getStatus()).isEqualTo(HttpStatus.BAD_GATEWAY);
+                    assertThat(failure.getCause()).isNull();
+                });
     }
 
-    private static Stream<Arguments> refusedRequests() {
+    static Stream<Arguments> httpRefusals() {
         return Stream.of(
-                Arguments.of(400, "{\"errors\":{\"reporter\":\"refused\"}}"),
-                Arguments.of(400, "{\"errors\":{\"summary\":\"refused\"}}"),
-                Arguments.of(400, "{\"errors\":{\"description\":\"refused\"}}"),
-                Arguments.of(400, "{\"errors\":{\"labels\":\"refused\"}}"),
-                Arguments.of(400, "{\"errorMessages\":[\"refused\"]}"),
-                Arguments.of(400, "{\"errors\":{}}"),
                 Arguments.of(
                         400,
-                        "{\"errors\":{\"summary\":\"refused\",\"description\":\"refused\",\"labels\":\"refused\"}}"),
-                Arguments.of(400, "not json"),
-                Arguments.of(401, "{}"),
-                Arguments.of(403, "{}"),
-                Arguments.of(404, "{}"),
-                Arguments.of(409, "{}"),
-                Arguments.of(422, "{}"),
-                Arguments.of(429, "{}"));
+                        "{\"errors\":{\"reporter\":\"" + TOKEN + SUMMARY + DESCRIPTION
+                                + "\"},\"errorMessages\":[\"error-message-text\"]}",
+                        "MSG148",
+                        HttpStatus.BAD_GATEWAY,
+                        "[reporter]"),
+                Arguments.of(
+                        400, "{\"errors\":{\"summary\":\"refused\"}}", "MSG148", HttpStatus.BAD_GATEWAY, "[summary]"),
+                Arguments.of(
+                        400,
+                        "{\"errors\":{\"description\":\"refused\"}}",
+                        "MSG148",
+                        HttpStatus.BAD_GATEWAY,
+                        "[description]"),
+                Arguments.of(
+                        400, "{\"errors\":{\"labels\":\"refused\"}}", "MSG148", HttpStatus.BAD_GATEWAY, "[labels]"),
+                Arguments.of(400, "{\"errorMessages\":[\"refused\"]}", "MSG148", HttpStatus.BAD_GATEWAY, "[]"),
+                Arguments.of(400, "{\"errors\":{}}", "MSG148", HttpStatus.BAD_GATEWAY, "[]"),
+                Arguments.of(400, "{\"errors\":[]}", "MSG148", HttpStatus.BAD_GATEWAY, "[]"),
+                Arguments.of(
+                        400,
+                        "{\"errors\":{\"summary\":\"refused\",\"description\":\"refused\",\"labels\":\"refused\"}}",
+                        "MSG148",
+                        HttpStatus.BAD_GATEWAY,
+                        "[description, labels, summary]"),
+                Arguments.of(400, "not json", "MSG148", HttpStatus.BAD_GATEWAY, "[]"),
+                Arguments.of(401, "{}", "MSG148", HttpStatus.BAD_GATEWAY, "[]"),
+                Arguments.of(403, "{}", "MSG148", HttpStatus.BAD_GATEWAY, "[]"),
+                Arguments.of(404, "{}", "MSG148", HttpStatus.BAD_GATEWAY, "[]"),
+                Arguments.of(409, "{}", "MSG148", HttpStatus.BAD_GATEWAY, "[]"),
+                Arguments.of(422, "{}", "MSG148", HttpStatus.BAD_GATEWAY, "[]"),
+                Arguments.of(429, "{}", "MSG148", HttpStatus.BAD_GATEWAY, "[]"),
+                Arguments.of(
+                        400,
+                        "{\"errors\":{\"issuetype\":\"required\",\"summary\":\"refused\"}}",
+                        "MSG157",
+                        HttpStatus.BAD_GATEWAY,
+                        "[issuetype, summary]"),
+                Arguments.of(
+                        400,
+                        "{\"errors\":{\"priority\":\"required\",\"summary\":\"refused\"}}",
+                        "MSG157",
+                        HttpStatus.BAD_GATEWAY,
+                        "[priority, summary]"),
+                Arguments.of(
+                        400,
+                        "{\"errors\":{\"project\":\"required\",\"summary\":\"refused\"}}",
+                        "MSG157",
+                        HttpStatus.BAD_GATEWAY,
+                        "[project, summary]"),
+                Arguments.of(
+                        400,
+                        "{\"errors\":{\"customfield_10001\":\"required\",\"summary\":\"refused\"}}",
+                        "MSG157",
+                        HttpStatus.BAD_GATEWAY,
+                        "[customfield_10001, summary]"),
+                Arguments.of(
+                        500,
+                        "{\"errors\":{\"reporter\":\"refused\"}}",
+                        "MSG149",
+                        HttpStatus.SERVICE_UNAVAILABLE,
+                        "[reporter]"),
+                Arguments.of(
+                        502,
+                        "{\"errors\":{\"reporter\":\"refused\"}}",
+                        "MSG149",
+                        HttpStatus.SERVICE_UNAVAILABLE,
+                        "[reporter]"),
+                Arguments.of(
+                        503,
+                        "{\"errors\":{\"reporter\":\"refused\"}}",
+                        "MSG149",
+                        HttpStatus.SERVICE_UNAVAILABLE,
+                        "[reporter]"),
+                Arguments.of(
+                        504,
+                        "{\"errors\":{\"reporter\":\"refused\"}}",
+                        "MSG149",
+                        HttpStatus.SERVICE_UNAVAILABLE,
+                        "[reporter]"));
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"issuetype", "priority", "project", "customfield_10001"})
-    void mapsMisconfiguredTaskOrRequiredField_AC_011_7(String field) {
-        refuse(400, "{\"errors\":{\"" + field + "\":\"required\",\"summary\":\"refused\"}}");
-        assertFailure("MSG157", HttpStatus.BAD_GATEWAY);
-    }
-
-    @ParameterizedTest
-    @ValueSource(ints = {500, 502, 503, 504})
-    void mapsServerFailureWithoutRetry_AC_011_8(int status) {
-        refuse(status, "{\"errors\":{\"reporter\":\"refused\"}}");
-        assertFailure("MSG149", HttpStatus.SERVICE_UNAVAILABLE);
-    }
-
-    @Test
-    void mapsReadTimeoutWithoutRetryOrLeakingCause_AC_011_8() {
+    @MethodSource("httpRefusals")
+    void mapsHttpRefusalsWithoutLoggingSecrets_AC_011_6_AC_011_7_AC_011_8_AC_011_10(
+            int status,
+            String body,
+            String expectedCode,
+            HttpStatus expectedStatus,
+            String expectedKeys,
+            CapturedOutput output) {
         jira.expect(requestTo(URL))
-                .andRespond(withException(new SocketTimeoutException(TOKEN + SUMMARY + DESCRIPTION)));
-        assertFailure("MSG149", HttpStatus.SERVICE_UNAVAILABLE);
-    }
+                .andRespond(withStatus(HttpStatus.valueOf(status))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body(body));
 
-    @Test
-    void mapsIoFailureWithoutRetryOrLeakingCause_AC_011_8() {
-        jira.expect(requestTo(URL)).andRespond(withException(new IOException(TOKEN + SUMMARY + DESCRIPTION)));
-        assertFailure("MSG149", HttpStatus.SERVICE_UNAVAILABLE);
-    }
-
-    @Test
-    void logsOnlyStatusAndRefusedFieldNames_AC_011_10(CapturedOutput output) {
-        refuse(
-                400,
-                "{\"errors\":{\"reporter\":\"" + TOKEN + SUMMARY + DESCRIPTION
-                        + "\"},\"errorMessages\":[\"error-message-text\"]}");
-        assertFailure("MSG148", HttpStatus.BAD_GATEWAY);
+        assertFailure(expectedCode, expectedStatus);
         assertThat(output.getAll())
-                .contains("status=400", "errors=[reporter]")
+                .contains("status=" + status, "errors=" + expectedKeys)
                 .doesNotContain(TOKEN, SUMMARY, DESCRIPTION, "error-message-text", "RestClientResponseException");
     }
 
-    @Test
-    void logsNoSensitiveTransportFailureOrSuccessfulContent_AC_011_10(CapturedOutput output) {
-        jira.expect(requestTo(URL)).andRespond(withException(new IOException(TOKEN + SUMMARY + DESCRIPTION)));
-        jira.expect(requestTo(URL))
-                .andRespond(withStatus(HttpStatus.CREATED)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .body("{\"key\":\"HELP-12\"}"));
-        assertFailure("MSG149", HttpStatus.SERVICE_UNAVAILABLE);
-        assertThat(creator.create(ACCOUNT, ISSUE).issueKey()).isEqualTo("HELP-12");
-        assertThat(output.getAll()).doesNotContain(TOKEN, SUMMARY, DESCRIPTION, "IOException");
+    static Stream<Arguments> transportFailures() {
+        return Stream.of(
+                Arguments.of(new SocketTimeoutException(TOKEN + SUMMARY + DESCRIPTION)),
+                Arguments.of(new IOException(TOKEN + SUMMARY + DESCRIPTION)));
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"{}", "{\"key\":null}", "{\"key\":\" \"}", "{\"key\":123}", "not json", ""})
-    void mapsUnusableCreatedBodyWithoutRetry_AC_011_6_AC_011_8(String body) {
-        jira.expect(requestTo(URL))
-                .andRespond(withStatus(HttpStatus.CREATED)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .body(body));
+    @MethodSource("transportFailures")
+    void mapsTransportFailureWithoutRetryOrLeakingSecrets_AC_011_8_AC_011_10(
+            IOException failure, CapturedOutput output) {
+        jira.expect(requestTo(URL)).andRespond(withException(failure));
+
         assertFailure("MSG149", HttpStatus.SERVICE_UNAVAILABLE);
+        assertThat(output.getAll())
+                .doesNotContain(TOKEN, SUMMARY, DESCRIPTION, "IOException", "SocketTimeoutException");
+    }
+
+    static Stream<Arguments> ambiguousSuccesses() {
+        return Stream.of(
+                Arguments.of(201, "{}"),
+                Arguments.of(201, "{\"key\":null}"),
+                Arguments.of(201, "{\"key\":\" \"}"),
+                Arguments.of(201, "{\"key\":123}"),
+                Arguments.of(201, "not json"),
+                Arguments.of(201, ""),
+                Arguments.of(200, "{\"key\":\"HELP-12\"}"),
+                Arguments.of(202, "{\"key\":\"HELP-12\"}"),
+                Arguments.of(204, "{\"key\":\"HELP-12\"}"));
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {200, 202, 204})
-    void mapsNonCreatedSuccessWithoutRetry_AC_011_8(int status) {
-        jira.expect(requestTo(URL))
-                .andRespond(withStatus(HttpStatus.valueOf(status))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .body("{\"key\":\"HELP-12\"}"));
-        assertFailure("MSG149", HttpStatus.SERVICE_UNAVAILABLE);
-    }
-
-    private void refuse(int status, String body) {
+    @MethodSource("ambiguousSuccesses")
+    void mapsAmbiguousSuccessWithoutRetry_AC_011_6_AC_011_8(int status, String body) {
         jira.expect(requestTo(URL))
                 .andRespond(withStatus(HttpStatus.valueOf(status))
                         .contentType(MediaType.APPLICATION_JSON)
                         .body(body));
+
+        assertFailure("MSG149", HttpStatus.SERVICE_UNAVAILABLE);
     }
 
     private void assertFailure(String code, HttpStatus status) {

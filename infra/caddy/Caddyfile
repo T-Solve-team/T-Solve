@@ -1,4 +1,4 @@
-# T-Solve edge proxy (stock caddy:2.11.7-alpine, no plugins).
+# T-Solve edge proxy (caddy 2.11.9 with the rate-limit module, built by infra/caddy/Dockerfile).
 # Automatic HTTPS per explicit host (HTTP-01 / TLS-ALPN-01); no wildcard certificate, no DNS provider.
 # HTTP -> HTTPS redirect is automatic.
 #
@@ -7,8 +7,10 @@
 #   TSOLVE_SITE_HOSTS   company site hosts, space-separated (or comma + space), e.g. "acme.tsolve.io.vn beta.tsolve.io.vn".
 #                       A comma without a space ("a.x,b.x") is rejected by Caddy: compose must use spaces.
 #   ACME_EMAIL          optional, Let's Encrypt contact (empty = none)
+#   EDGE_*              limits (platform AC-014.9 to AC-014.11): body size, timeouts, request rates. The defaults here and
+#                       in compose.staging.yml are the same; infra/README.md, "Edge limits", says how to choose them.
 #
-# Compose upstreams: backend:8080, web:8080, keycloak:8080, grafana:3000.
+# Compose upstreams: backend:8080, console:8080, web:8080, keycloak:8080, grafana:3000.
 #
 # COMPOSE NOTE: the backend calls https://login.{$TSOLVE_DOMAIN} for token/JWKS and the issuer must match,
 # so the caddy service needs a network alias `login.<TSOLVE_DOMAIN>` on the internal network (set in compose).
@@ -24,6 +26,29 @@
 # The Keycloak management port (9000) is never routed.
 {
 	email "{$ACME_EMAIL:}"
+	# A refused request goes no further: the rate limit first, then the body size.
+	order rate_limit before basic_auth
+	order error after rate_limit
+	servers {
+		timeouts {
+			# The *_idle values bound a stalled transfer, not a whole one: a slow but moving upload and the event
+			# stream (/events) stay open (AC-014.10).
+			read_header {$EDGE_TIMEOUT_SECONDS:60}s
+			read_body_idle {$EDGE_TIMEOUT_SECONDS:60}s
+			write_idle {$EDGE_TIMEOUT_SECONDS:60}s
+			idle {$EDGE_TIMEOUT_SECONDS:60}s
+		}
+	}
+	# Error lines (e.g. a 502) carry the request headers too and skip the sites' log filter in (common).
+	log default {
+		format filter {
+			wrap json
+			request>headers>X-Forge-Oauth-System delete
+			request>headers>X-Signup-Token delete
+			request>uri regexp "(?i)(/(?:answer|issue-answers|signups/links)/+)[^/?#]+|([?&#](?:code|state|session_state|session_code|key|id_token_hint|token)=)[^&#]*" "${1}${2}REDACTED"
+			request>headers>Referer regexp "(?i)(/(?:answer|issue-answers|signups/links)/+)[^/?#]+|([?&#](?:code|state|session_state|session_code|key|id_token_hint|token)=)[^&#]*" "${1}${2}REDACTED"
+		}
+	}
 }
 
 # ---- shared snippets -------------------------------------------------------
@@ -36,7 +61,32 @@
 	}
 	log {
 		output stdout
-		format json
+		# NFR 7: the Forge app system token is a JWT and Caddy logs request headers; the backend still receives it.
+		# NFR 7 (BUG-534..536): sign-up and answer links and sign-in queries carry secrets; only the log is filtered.
+		format filter {
+			wrap json
+			request>headers>X-Forge-Oauth-System delete
+			request>headers>X-Signup-Token delete
+			request>uri regexp "(?i)(/(?:answer|issue-answers|signups/links)/+)[^/?#]+|([?&#](?:code|state|session_state|session_code|key|id_token_hint|token)=)[^&#]*" "${1}${2}REDACTED"
+			request>headers>Referer regexp "(?i)(/(?:answer|issue-answers|signups/links)/+)[^/?#]+|([?&#](?:code|state|session_state|session_code|key|id_token_hint|token)=)[^&#]*" "${1}${2}REDACTED"
+			resp_headers>Location regexp "(?i)(/(?:answer|issue-answers|signups/links)/+)[^/?#]+|([?&#](?:code|state|session_state|session_code|key|id_token_hint|token)=)[^&#]*" "${1}${2}REDACTED"
+		}
+	}
+	# AC-014.11: one zone for every host, so a client has one budget on all of them. An IPv6 client owns a whole /64.
+	rate_limit {
+		zone per_ip {
+			key {remote_host}
+			window {$EDGE_RATE_WINDOW_SECONDS:10}s
+			events {$EDGE_RATE_PER_IP:300}
+			ipv6_prefix 64
+		}
+	}
+	# AC-014.9: a declared length over the limit is refused before the backend sees the request (it could answer 401
+	# without reading the body); request_body stops a body that declares no length.
+	@too_large expression `{header.Content-Length}.matches("^[0-9]{1,18}$") && int({header.Content-Length}) > {$EDGE_MAX_BODY_BYTES:105906176}`
+	error @too_large 413
+	request_body {
+		max_size {$EDGE_MAX_BODY_BYTES:105906176}
 	}
 	# A path matcher, not a named one: Caddy sorts it before every wider `handle` and every named matcher.
 	handle /actuator/prometheus* {
@@ -49,17 +99,26 @@
 	header_up -X-Forwarded-Prefix
 }
 
-# ---- company sites + admin: /api -> backend, everything else -> web ----------
+# ---- company sites + admin: /api -> {args[0]}, everything else -> web --------
 
-{$TSOLVE_SITE_HOSTS}, admin.{$TSOLVE_DOMAIN} {
+(app) {
 	import common
+
+	# AC-014.11: all clients of one site together.
+	rate_limit {
+		zone per_site {
+			key {host}
+			window {$EDGE_RATE_WINDOW_SECONDS:10}s
+			events {$EDGE_RATE_PER_SITE:3000}
+		}
+	}
 
 	# Review Queue SSE stream (GET /api/v1/review-queue/events): no buffering, no timeout.
 	@sse {
 		path_regexp ^/api/v1/.+/events$
 	}
 	handle @sse {
-		reverse_proxy backend:8080 {
+		reverse_proxy {args[0]}:8080 {
 			import proxy_headers
 			flush_interval -1
 			lb_try_duration 30s
@@ -71,10 +130,7 @@
 	}
 
 	handle /api/* {
-		request_body {
-			max_size 12MB
-		}
-		reverse_proxy backend:8080 {
+		reverse_proxy {args[0]}:8080 {
 			import proxy_headers
 			lb_try_duration 30s
 			lb_try_interval 1s
@@ -88,6 +144,15 @@
 			lb_try_interval 1s
 		}
 	}
+}
+
+{$TSOLVE_SITE_HOSTS} {
+	import app backend
+}
+
+# The Platform Console's API is served by its own process (platform AC-009.11).
+admin.{$TSOLVE_DOMAIN} {
+	import app console
 }
 
 # ---- login: Keycloak (allow-list; admin console and master realm blocked) ---------------
@@ -122,9 +187,6 @@ api.{$TSOLVE_DOMAIN} {
 
 	@allowed path /api/v1/jira-app/* /actuator/health
 	handle @allowed {
-		request_body {
-			max_size 12MB
-		}
 		reverse_proxy backend:8080 {
 			import proxy_headers
 			lb_try_duration 30s
@@ -152,9 +214,6 @@ www.{$TSOLVE_DOMAIN} {
 	import common
 
 	handle /api/* {
-		request_body {
-			max_size 12MB
-		}
 		reverse_proxy backend:8080 {
 			import proxy_headers
 			lb_try_duration 30s

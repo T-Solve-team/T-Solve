@@ -2,3 +2,6 @@ databaseChangeLog:
   - include:
       file: 001-email-outbox.yaml
       relativeToChangelogFile: true
+  - include:
+      file: 002-platform-email.yaml
+      relativeToChangelogFile: true

@@ -14,6 +14,7 @@ import org.springframework.stereotype.Service;
 import vn.tsolve.tracker.client.TicketTrackerClient;
 import vn.tsolve.tracker.dto.ActorType;
 import vn.tsolve.tracker.dto.AnswerKind;
+import vn.tsolve.tracker.dto.IssueAnswerPreview;
 import vn.tsolve.tracker.dto.IssueAnswerView;
 import vn.tsolve.tracker.dto.IssueNotice;
 import vn.tsolve.tracker.dto.IssueOutcome;
@@ -37,14 +38,14 @@ import vn.tsolve.tracker.service.IssueHandover;
 import vn.tsolve.tracker.service.JiraServiceAccount;
 
 /**
- * The Reporter's answer from the answer page (STORY-017). Jira first, then one short transaction, then the action:
+ * The Reporter's answer from the panel or answer page. Jira first, then one short transaction, then the action:
  *
  * <ol>
  *   <li>the token by its hash (unknown or malformed → 404; another Workspace's token is not in this tenant database);
  *   <li>used or expired, or the Issue no longer waiting → the earlier answer, nothing recorded (AC-017.4);
  *   <li>the Issue's Jira status: Done → both tokens expired, nothing recorded (TR3); Jira unreadable → 503;
- *   <li>claim the token, expire its sibling, store the answer and the ANSWERED event in one transaction (two tabs →
- *       one wins, edge row 109);
+ *   <li>invalidate both tokens, store the answer and the ANSWERED event in one transaction (one winner across
+ *       the panel and the links, edge rows 34 and 109);
  *   <li>Solved → Done transition, SOLVED_AUTOMATICALLY, CLOSED, "issue closed" (AC-017.1), or on failure a hand-over
  *       with the reason and the Project Managers told (AC-017.6); Not solved → hand-over (AC-017.2). Jira unavailable
  *       here → the follow-up job retries, the Reporter is still thanked (edge row 112).
@@ -115,18 +116,80 @@ public class IssueAnswerServiceImpl implements IssueAnswerService {
     }
 
     @Override
+    public boolean canAnswerFromPanel(String issueKey, String accountId) {
+        try {
+            return repository
+                            .findByJiraIssueKey(issueKey)
+                            .filter(SuggestionResult::hasComment)
+                            .filter(row -> row.getReporterAnswer() == null)
+                            .isPresent()
+                    && isReporter(issueState(issueKey), accountId);
+        } catch (RuntimeException e) {
+            // A failed optional lookup must not prevent the rest of the Issue Panel from loading.
+            log.warn(
+                    "Reporter question unavailable for {}: {}",
+                    issueKey,
+                    e.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    @Override
+    public void answerFromPanel(String issueKey, String accountId, AnswerKind answer) {
+        TrackerIssueState state = issueState(issueKey);
+        if (!isReporter(state, accountId)) {
+            throw IssueAnswerException.notReporter();
+        }
+        SuggestionResult row = repository
+                .findByJiraIssueKey(issueKey)
+                .filter(SuggestionResult::hasSuggestion)
+                .filter(result -> result.getReporterAnswer() == null)
+                .orElseThrow(IssueAnswerException::conflict);
+        if (!record(row, answer, Optional.empty(), state)) {
+            throw IssueAnswerException.conflict();
+        }
+    }
+
+    private static boolean isReporter(TrackerIssueState state, String accountId) {
+        return accountId != null && !accountId.isBlank() && accountId.equals(state.reporterAccountId());
+    }
+
+    @Override
+    public IssueAnswerPreview preview(String rawToken) {
+        IssueAnswerToken token = tokens.find(rawToken).orElseThrow(IssueAnswerException::notFound);
+        SuggestionResult row = repository.findById(token.getSuggestionId()).orElseThrow(IssueAnswerException::notFound);
+        if (canStillAnswer(row, token)) {
+            return new IssueAnswerPreview(row.getJiraIssueKey(), row.getIssueSummary(), token.getKind(), true, false);
+        }
+        IssueAnswerView earlier = earlier(row, token);
+        return new IssueAnswerPreview(
+                earlier.issueKey(), earlier.summary(), earlier.answer(), false, earlier.reasonAllowed());
+    }
+
+    private static boolean canStillAnswer(SuggestionResult row, IssueAnswerToken token) {
+        return token.isUnused() && row.getOutcome() == IssueOutcome.WAITING_FOR_REPORTER;
+    }
+
+    @Override
     public IssueAnswerView answer(String rawToken) {
         IssueAnswerToken token = tokens.find(rawToken).orElseThrow(IssueAnswerException::notFound);
         SuggestionResult row = repository.findById(token.getSuggestionId()).orElseThrow(IssueAnswerException::notFound);
         String issueKey = row.getJiraIssueKey();
-        if (!token.isUnused() || row.getOutcome() != IssueOutcome.WAITING_FOR_REPORTER) {
+        if (!canStillAnswer(row, token)) {
             log.info("Answer link opened again for {} ({})", issueKey, token.getKind());
             return earlier(row, token);
         }
+        if (!record(row, token.getKind(), Optional.of(token), issueState(issueKey))) {
+            return earlier(repository.findById(row.getId()).orElse(row), token);
+        }
+        return new IssueAnswerView(
+                issueKey, row.getIssueSummary(), token.getKind(), true, token.getKind() == AnswerKind.NOT_SOLVED);
+    }
+
+    private TrackerIssueState issueState(String issueKey) {
         JiraAccount account = serviceAccount.current().orElseThrow(IssueAnswerException::unavailable);
-        TrackerIssueState state;
         try {
-            state = jira.issueState(account, issueKey);
+            return jira.issueState(account, issueKey);
         } catch (JiraUnavailableException | JiraRejectedException e) {
             log.warn(
                     "Answer not recorded for {}: Jira read failed ({})",
@@ -134,26 +197,28 @@ public class IssueAnswerServiceImpl implements IssueAnswerService {
                     e.getClass().getSimpleName());
             throw IssueAnswerException.unavailable();
         }
+    }
+
+    private boolean record(
+            SuggestionResult row, AnswerKind answer, Optional<IssueAnswerToken> token, TrackerIssueState state) {
+        String issueKey = row.getJiraIssueKey();
         Instant now = clock.instant();
         if (DONE_CATEGORY.equalsIgnoreCase(state.statusCategoryKey())) {
             tokens.expireAll(row.getId(), now);
             log.info("Answer not recorded for {}: the Issue is closed in Jira", issueKey);
-            return earlier(row, token);
+            return false;
         }
-        if (!claim(token, row, now)) {
-            log.info("Answer not recorded for {}: already answered", issueKey);
-            SuggestionResult current = repository.findById(row.getId()).orElse(row);
-            return earlier(current, token);
+        if (!claim(row, answer, token, now)) {
+            return false;
         }
-        log.info("Answer recorded for {}: {}", issueKey, token.getKind());
+        log.info("Answer recorded for {}: {}", issueKey, answer);
         try {
             finish(row.getId());
         } catch (JiraUnavailableException e) {
             log.warn("Answer of {} recorded, Jira unavailable: follow-up queued", issueKey);
             followUps.enqueue(row.getId(), issueKey);
         }
-        return new IssueAnswerView(
-                issueKey, row.getIssueSummary(), token.getKind(), true, token.getKind() == AnswerKind.NOT_SOLVED);
+        return true;
     }
 
     @Override
@@ -257,8 +322,8 @@ public class IssueAnswerServiceImpl implements IssueAnswerService {
         return line;
     }
 
-    // Claim, sibling expired, answer stored and the ANSWERED event, in one transaction.
-    private boolean claim(IssueAnswerToken token, SuggestionResult row, Instant now) {
+    // Only a link marks a token used (granting permission to send a reason). The panel expires both.
+    private boolean claim(SuggestionResult row, AnswerKind answer, Optional<IssueAnswerToken> token, Instant now) {
         AtomicBoolean claimed = new AtomicBoolean();
         TimelineEvent answered = new TimelineEvent(
                 TimelineEventType.ANSWERED,
@@ -267,14 +332,22 @@ public class IssueAnswerServiceImpl implements IssueAnswerService {
                 null,
                 null,
                 null,
-                token.getKind().name(),
+                answer.name(),
                 null,
                 DEDUPE_ANSWERED);
         transactions.run(() -> {
-            if (!tokens.claim(token, now)) {
+            if (repository.lockForAnswer(row.getId()).isEmpty()) {
                 return;
             }
-            repository.recordAnswer(row.getId(), token.getKind().storedAnswer(), now);
+            if (token.isPresent() && !tokens.claim(token.get(), now)) {
+                return;
+            }
+            if (repository.recordAnswer(row.getId(), answer.storedAnswer(), now) == 0) {
+                return;
+            }
+            if (token.isEmpty()) {
+                tokens.expireAll(row.getId(), now);
+            }
             recorder.record(row.getJiraIssueKey(), null, null, List.of(answered));
             claimed.set(true);
         });
@@ -290,11 +363,14 @@ public class IssueAnswerServiceImpl implements IssueAnswerService {
         }
         try {
             Optional<String> transition = jira.doneTransition(account.get(), issueKey);
-            if (transition.isEmpty()) {
+            if (transition.isPresent()) {
+                jira.transition(account.get(), issueKey, transition.get());
+            } else if (!DONE_CATEGORY.equalsIgnoreCase(
+                    jira.issueState(account.get(), issueKey).statusCategoryKey())) {
                 closeFailed(row, REASON_NO_DONE_TRANSITION);
                 return;
             }
-            jira.transition(account.get(), issueKey, transition.get());
+            // No transition and already Done: a countdown step closed it in Jira while the answer came in.
         } catch (JiraRejectedException e) {
             log.warn("Close after Solved failed for {}: Jira answered {}", issueKey, e.getStatus());
             closeFailed(row, REASON_CLOSE_REFUSED);

@@ -8,9 +8,9 @@ import org.springframework.core.type.AnnotatedTypeMetadata;
 import org.springframework.util.StringUtils;
 
 /**
- * Which implementation of {@link WorkspaceSignInProvisioner} is wired (AC-001.60): the Keycloak adapter in the {@code
- * ops} profile with the three secrets set, the no-op bean in every other case. Kept apart from both implementations,
- * so the port does not depend on its adapter.
+ * Which implementation of {@link WorkspaceSignInProvisioner} is wired (AC-001.60): the Keycloak adapter in
+ * {@code ops}, {@code console} or {@code seed} with the three values set, the no-op bean otherwise.
+ * Kept apart from both implementations so the port does not depend on its adapter.
  */
 public final class ProvisioningWiring {
 
@@ -18,7 +18,7 @@ public final class ProvisioningWiring {
 
     private ProvisioningWiring() {}
 
-    /** True in the {@code ops} profile with all three values set: the Keycloak adapter is wired. */
+    /** True in a provisioning profile with all three values set. */
     public static final class Configured implements Condition {
         @Override
         public boolean matches(ConditionContext context, AnnotatedTypeMetadata metadata) {
@@ -35,7 +35,7 @@ public final class ProvisioningWiring {
     }
 
     private static boolean isConfigured(Environment env) {
-        return env.acceptsProfiles(Profiles.of("ops"))
+        return env.acceptsProfiles(Profiles.of("ops", "console", "seed"))
                 && StringUtils.hasText(env.getProperty(PREFIX + ".admin-client-secret"))
                 && StringUtils.hasText(env.getProperty(PREFIX + ".google-client-id"))
                 && StringUtils.hasText(env.getProperty(PREFIX + ".google-client-secret"));

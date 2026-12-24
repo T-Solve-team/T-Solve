@@ -2,7 +2,6 @@
 import { Button, Descriptions, Flex, Form, Input } from 'antd';
 import { useRef, useState } from 'react';
 import {
-  useGetImportPreviewRow,
   type ApiError,
   type FillSolutionRequest,
   type ImportPreviewRowResponse,
@@ -10,8 +9,14 @@ import {
 import { applyApiErrors, rules } from '@/shared/forms';
 import { showMessage } from '@/shared/messages';
 import { ConfirmDialog, ErrorState, FormField, FormModal, LoadingState } from '@/shared/ui';
-import { useFillPreviewSolution, usePublishPreviewRow } from '../hooks/useImportPreview';
+import {
+  useCountSolutions,
+  useFillPreviewSolution,
+  useImportPreviewRow,
+  usePublishPreviewRow,
+} from '../hooks/useImportPreview';
 import { SECTIONS } from '../lib/import-row';
+import { AiFillTags, AiFindings } from './AiFillTags';
 import { jiraSnapshotItems } from './jira-snapshot';
 
 type SolutionValues = Omit<FillSolutionRequest, 'rowNumbers'>;
@@ -22,7 +27,6 @@ type SolutionFormModalProps = {
   rowNo: number | null;
   /** Fill solution opens empty sections for these selected rows (AC-015.5). */
   rowNumbers?: number[];
-  replaceCount?: number;
   /** After the Solution is saved, also when Apply & publish then publishes the row. */
   onSuccess?: () => void;
   /** After Apply & publish: the row has left the preview (BUG-349). */
@@ -40,7 +44,6 @@ export function SolutionFormModal({
   previewId,
   rowNo,
   rowNumbers = [],
-  replaceCount = 0,
   onSuccess,
   onPublished,
   onError,
@@ -49,12 +52,16 @@ export function SolutionFormModal({
   const [form] = Form.useForm<SolutionValues>();
   const fill = useFillPreviewSolution(previewId);
   const publish = usePublishPreviewRow(previewId);
-  const isBusy = fill.isPending || publish.isPending;
+  const countSolutions = useCountSolutions(previewId);
+  const isBusy = countSolutions.isPending || fill.isPending || publish.isPending;
   // The clicked button spins: Apply, or Apply & publish for both of its requests.
   const [isPublishing, setIsPublishing] = useState(false);
   // A double click reaches the handler twice before `isPending` renders: one request only.
   const isSending = useRef(false);
-  const [pendingValues, setPendingValues] = useState<SolutionValues | null>(null);
+  // MSG36 is asked while this is set (AC-015.5).
+  const [replacement, setReplacement] = useState<{ values: SolutionValues; count: number } | null>(
+    null,
+  );
 
   function save(values: SolutionValues) {
     const targets = rowNo === null ? rowNumbers : [rowNo];
@@ -128,8 +135,22 @@ export function SolutionFormModal({
 
   function handleSubmit(values: SolutionValues) {
     if (isSending.current) return;
-    if (rowNo === null && replaceCount > 0) setPendingValues(values);
-    else save(values);
+    if (rowNo !== null) {
+      save(values);
+      return;
+    }
+    isSending.current = true;
+    countSolutions.mutate(rowNumbers, {
+      onSuccess: (count) => {
+        isSending.current = false;
+        if (count > 0) setReplacement({ values, count });
+        else save(values);
+      },
+      onError: (error) => {
+        isSending.current = false;
+        showError(error);
+      },
+    });
   }
 
   return (
@@ -165,27 +186,29 @@ export function SolutionFormModal({
         )}
       </FormModal>
       <ConfirmDialog
-        isOpen={pendingValues !== null}
+        isOpen={replacement !== null}
         code="MSG36"
-        params={{ count: replaceCount }}
+        okText="Replace"
+        params={{ count: replacement?.count ?? 0 }}
         onConfirm={() => {
-          if (pendingValues) save(pendingValues);
-          setPendingValues(null);
+          if (replacement) save(replacement.values);
+          setReplacement(null);
         }}
-        onCancel={() => setPendingValues(null)}
+        onCancel={() => setReplacement(null)}
       />
     </>
   );
 }
 
 function RowFields({ previewId, rowNo }: { previewId: number; rowNo: number }) {
-  const row = useGetImportPreviewRow(previewId, rowNo);
+  const row = useImportPreviewRow(previewId, rowNo);
   if (row.isPending) return <LoadingState />;
   if (row.isError) return <ErrorState error={row.error} onRetry={() => void row.refetch()} />;
 
   const { data } = row;
   return (
     <Flex vertical gap="middle">
+      <AiFillTags row={data} />
       <Descriptions
         column={1}
         bordered
@@ -199,6 +222,7 @@ function RowFields({ previewId, rowNo }: { previewId: number; rowNo: number }) {
           ...jiraSnapshotItems(data),
         ]}
       />
+      <AiFindings row={data} />
       {/* Mounted once the row is read, so each field starts from the row's saved section (edge case 51). */}
       <SolutionFields values={data} />
     </Flex>

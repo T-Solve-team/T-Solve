@@ -9,7 +9,7 @@ import { msg, showMessage } from '@/shared/messages';
 export function ResendInvitationButton({ workspaceId }: { workspaceId: string }) {
   // MSG140 is shown next to the button; the global handler still takes 401.
   const resend = useResendFirstAdminInvitation({ mutation: { meta: { handlesOwnErrors: true } } });
-  const refused = resend.error?.status === 409;
+  const refused = resend.error?.code === 'MSG140';
 
   return (
     <Flex vertical align="start">
@@ -23,7 +23,7 @@ export function ResendInvitationButton({ workspaceId }: { workspaceId: string })
             { workspaceId },
             {
               onError: (error) => {
-                if (error.status !== 409 && !isUnauthorizedError(error)) {
+                if (error.code !== 'MSG140' && !isUnauthorizedError(error)) {
                   showMessage(error.code, error.params);
                 }
               },

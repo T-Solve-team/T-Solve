@@ -12,7 +12,7 @@ class AutomaticCommentTextTest {
     private static final String NOT_SOLVED_URL = "https://acme.tsolve.io.vn/answer/" + "n".repeat(43);
 
     @Test
-    void writesTheSuggestionTheQuestionAndTheTwoAnswerLinks_AC_016_1_AC_012_5() {
+    void writesTheSuggestionTheQuestionAndTheTwoAnswerLinksAndKeepsThemWhenCut_AC_016_1_AC_012_5_EDGE_57() {
         List<List<CommentRun>> paragraphs =
                 AutomaticCommentText.paragraphs("Restart the VPN service.", SOLVED_URL, NOT_SOLVED_URL);
 
@@ -30,12 +30,9 @@ class AutomaticCommentTextTest {
         assertThat(paragraphs.get(3))
                 .extracting(CommentRun::toString)
                 .containsExactly("CommentRun[link]", "CommentRun[text]", "CommentRun[link]");
-    }
 
-    @Test
-    void keepsTheLinksWhenTheSuggestionIsCutAtJirasLimit_EDGE_57() {
-        List<List<CommentRun>> paragraphs =
-                AutomaticCommentText.paragraphs("x".repeat(40_000), SOLVED_URL, NOT_SOLVED_URL);
+        // The links survive when the suggestion is cut at Jira's limit (EDGE-57).
+        paragraphs = AutomaticCommentText.paragraphs("x".repeat(40_000), SOLVED_URL, NOT_SOLVED_URL);
 
         int visible = paragraphs.stream()
                 .flatMap(List::stream)

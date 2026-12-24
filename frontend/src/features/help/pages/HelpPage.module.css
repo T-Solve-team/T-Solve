@@ -1,0 +1,44 @@
+.page {
+  max-width: 860px;
+}
+
+/* Reached by the links of the guides, never by Tab. */
+.heading {
+  margin-bottom: var(--ant-margin-xs);
+  scroll-margin-top: var(--ant-margin);
+}
+
+.heading:not(:first-child) {
+  margin-top: var(--ant-margin-lg);
+}
+
+.heading:focus {
+  outline: none;
+}
+
+.list {
+  margin-block: 0 var(--ant-margin);
+  padding-inline-start: var(--ant-padding-lg);
+}
+
+.list li {
+  margin-bottom: var(--ant-margin-xxs);
+}
+
+.tableFrame {
+  margin-bottom: var(--ant-margin);
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table th,
+.table td {
+  padding: var(--ant-padding-xs);
+  border-bottom: 1px solid var(--ant-color-border-secondary);
+  text-align: start;
+  vertical-align: top;
+}

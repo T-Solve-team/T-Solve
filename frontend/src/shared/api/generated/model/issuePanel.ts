@@ -8,10 +8,11 @@
  */
 import type { IssueAssistPart } from './issueAssistPart';
 import type { SolutionScope } from './solutionScope';
+import type { SuggestionQuestion } from './suggestionQuestion';
 import type { TicketStatus } from './ticketStatus';
 
 export interface IssuePanel {
-  /** False = the Jira account is not linked to an active T-Solve Account (MSG62); the other fields are false/null. */
+  /** False = the Jira account is not linked to an active T-Solve Account (MSG62). The Reporter can still receive suggestionQuestion. */
   linked: boolean;
   /** The status of the issue's ticket, of any source (its Ticket ID is the issue key); null = none. CHANGES_REQUESTED makes the Jira App read getJiraReviewFeedback for MSG64. */
   ticketStatus: TicketStatus | null;
@@ -25,4 +26,6 @@ export interface IssuePanel {
   solutionScope?: SolutionScope | null;
   /** What T-Solve's AI told the Reporter, for a member of the issue's Project (STORY-015); null when the viewer is not a member or the issue has neither an AI reply nor was asked first (AC-015.13). */
   issueAssist?: IssueAssistPart | null;
+  /** Only for the Reporter of an unanswered Automatic comment, including an unlinked Reporter. */
+  suggestionQuestion?: SuggestionQuestion;
 }

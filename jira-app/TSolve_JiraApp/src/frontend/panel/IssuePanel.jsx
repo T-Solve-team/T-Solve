@@ -11,7 +11,8 @@ import { doneFlag, SolutionFormModal } from '../form/SolutionFormModal';
 import { message } from '../messages';
 import { AskLogModal } from './AskLogModal';
 import { IssueAssistPart } from './IssueAssistPart';
-import { publishedText, statusNotice } from './panelTexts';
+import { ReporterQuestion } from './ReporterQuestion';
+import { emptyText, publishedText, statusNotice } from './panelTexts';
 
 export const PANEL_LABELS = {
   writeSolution: 'Write Solution',
@@ -27,13 +28,18 @@ const FEEDBACK_STATUSES = ['CHANGES_REQUESTED', 'REJECTED', 'NEEDS_UPDATE', 'UNP
 // The feedback the writer acts on; the other codes are worded by statusNotice.
 const WRITER_FEEDBACK = ['MSG64', 'REJECTED'];
 
+/** A suspended Workspace is named (AC-008.18); every other failure is MSG06. */
+function failureCode(failure) {
+  return failure?.code === 'MSG150' ? 'MSG150' : 'MSG06';
+}
+
 export function IssuePanel() {
   const context = useProductContext();
   const issueKey = context?.extension?.issue?.key;
   const [panel, setPanel] = useState(null);
   const [issue, setIssue] = useState(null);
   const [feedback, setFeedback] = useState(null);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState(null);
   const [form, setForm] = useState(null);
   const [askLogOpen, setAskLogOpen] = useState(false);
 
@@ -43,15 +49,16 @@ export function IssuePanel() {
     }
     try {
       const [state, issueRead] = await Promise.all([getIssuePanel(issueKey), readIssue(requestJira, issueKey)]);
-      setPanel(state);
-      setIssue(issueRead);
       // A change request (MSG64, AC-008.7), a Reject reason (AC-008.9), or why the ticket is no longer usable as it is
       // (AC-008.12, AC-008.13).
       const reviewed = FEEDBACK_STATUSES.includes(state.ticketStatus);
-      setFeedback(reviewed ? await getReviewFeedback(issueKey).catch(() => null) : null);
-      setFailed(false);
-    } catch {
-      setFailed(true);
+      const review = reviewed ? await getReviewFeedback(issueKey).catch(() => null) : null;
+      setPanel(state);
+      setIssue(issueRead);
+      setFeedback(review);
+      setFailed(null);
+    } catch (failure) {
+      setFailed(failureCode(failure));
     }
   }, [issueKey]);
 
@@ -84,8 +91,8 @@ export function IssuePanel() {
       } else {
         load();
       }
-    } catch {
-      setFailed(true);
+    } catch (failure) {
+      setFailed(failureCode(failure));
     }
   };
 
@@ -103,31 +110,45 @@ export function IssuePanel() {
       } else {
         load();
       }
-    } catch {
-      setFailed(true);
+    } catch (failure) {
+      setFailed(failureCode(failure));
     }
   };
 
   if (failed) {
     return (
       <SectionMessage appearance="error">
-        <Text>{message('MSG06')}</Text>
+        <Text>{message(failed)}</Text>
       </SectionMessage>
     );
   }
   if (!panel) {
     return <Spinner label="loading" />;
   }
+  const reporterQuestion = panel.suggestionQuestion && (
+    <ReporterQuestion key={issueKey} issueKey={issueKey} question={panel.suggestionQuestion} />
+  );
   if (!panel.linked) {
     // Identity's Jira synchronisation links matched accounts; the app offers no linking (AC-008.1, AC-008.16).
-    return <Text>{PANEL_LABELS.notMatched}</Text>;
+    return (
+      <Stack space="space.200">
+        {reporterQuestion}
+        <Text>{PANEL_LABELS.notMatched}</Text>
+      </Stack>
+    );
   }
 
   const done = issue?.category === DONE;
   const notice = statusNotice(panel.ticketStatus, feedback);
   const writerFeedback = WRITER_FEEDBACK.includes(feedback?.code) ? feedback : null;
+  // Whether the panel already says what the state of the Solution is, or offers a next step.
+  const says = notice || writerFeedback || ['PENDING_REVIEW', 'PUBLISHED'].includes(panel.ticketStatus);
+  const offers = panel.mayResubmit || (done && (panel.hasDraft || panel.mayOpenForm));
+  const empty = !says && (panel.ticketStatus || (!offers && !reporterQuestion && !panel.issueAssist));
   return (
     <Stack space="space.200">
+      {reporterQuestion}
+      {empty && <Text>{emptyText(panel.ticketStatus, done)}</Text>}
       {panel.ticketStatus === 'PENDING_REVIEW' && (
         <SectionMessage appearance="information">
           <Text>{message('MSG65')}</Text>

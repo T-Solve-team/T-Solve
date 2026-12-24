@@ -26,6 +26,7 @@ import type {
   AskLogEntry,
   ChatbotRating,
   ConversationIssues,
+  DuplicateDecisionRequest,
   IssueCreatedPayload,
   IssuePanel,
   IssueUpdatedPayload,
@@ -43,6 +44,8 @@ import type {
   SolutionSections,
   SubmitSolutionRequest,
   SubmittedTicket,
+  SuggestionAnswerRequest,
+  SuggestionAnswerResponse,
 } from '../model';
 
 import { http } from '../../http';
@@ -1919,3 +1922,222 @@ export function useGetIssuePanel<
 
   return withQueryKey(query, queryOptions.queryKey);
 }
+
+export const getAnswerSuggestionUrl = (issueKey: string) => {
+  return `/api/v1/jira-app/issues/${issueKey}/suggestion-answer`;
+};
+
+/**
+ * @summary Record the Reporter's answer to the Automatic comment in the Issue Panel.
+ */
+export const answerSuggestion = async (
+  issueKey: string,
+  suggestionAnswerRequest: SuggestionAnswerRequest,
+  options?: Parameters<typeof http>[1],
+): Promise<SuggestionAnswerResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit['headers']>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return http<SuggestionAnswerResponse>(getAnswerSuggestionUrl(issueKey), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(suggestionAnswerRequest),
+  });
+};
+
+export const getAnswerSuggestionMutationKey = () => ['answerSuggestion'] as const;
+
+export const getAnswerSuggestionMutationOptions = <
+  TError = ErrorType<ProblemResponse | ProblemDetail>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof answerSuggestion>>,
+    TError,
+    AnswerSuggestionMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof http>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof answerSuggestion>>,
+  TError,
+  AnswerSuggestionMutationVariables,
+  TContext
+> => {
+  const mutationKey = getAnswerSuggestionMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof answerSuggestion>>,
+    AnswerSuggestionMutationVariables
+  > = (props) => {
+    const { issueKey, data } = props ?? {};
+
+    return answerSuggestion(issueKey, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type AnswerSuggestionMutationResult = NonNullable<
+  Awaited<ReturnType<typeof answerSuggestion>>
+>;
+export type AnswerSuggestionMutationBody = SuggestionAnswerRequest;
+export type AnswerSuggestionMutationError = ErrorType<ProblemResponse | ProblemDetail>;
+export type AnswerSuggestionMutationVariables = { issueKey: string; data: SuggestionAnswerRequest };
+
+/**
+ * @summary Record the Reporter's answer to the Automatic comment in the Issue Panel.
+ */
+export const useAnswerSuggestion = <
+  TError = ErrorType<ProblemResponse | ProblemDetail>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof answerSuggestion>>,
+      TError,
+      AnswerSuggestionMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof answerSuggestion>>,
+  TError,
+  AnswerSuggestionMutationVariables,
+  TContext
+> => {
+  return useMutation(getAnswerSuggestionMutationOptions(options), queryClient);
+};
+export const getDecideIssueDuplicateUrl = (issueKey: string) => {
+  return `/api/v1/jira-app/issues/${issueKey}/duplicate`;
+};
+
+/**
+ * @summary Confirm or dismiss the issue's Possible duplicate from the Issue Panel (AC-015.22 to AC-015.24).
+ */
+export const decideIssueDuplicate = async (
+  issueKey: string,
+  duplicateDecisionRequest: DuplicateDecisionRequest,
+  options?: Parameters<typeof http>[1],
+): Promise<void> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit['headers']>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return http<void>(getDecideIssueDuplicateUrl(issueKey), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(duplicateDecisionRequest),
+  });
+};
+
+export const getDecideIssueDuplicateMutationKey = () => ['decideIssueDuplicate'] as const;
+
+export const getDecideIssueDuplicateMutationOptions = <
+  TError = ErrorType<ProblemResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof decideIssueDuplicate>>,
+    TError,
+    DecideIssueDuplicateMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof http>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof decideIssueDuplicate>>,
+  TError,
+  DecideIssueDuplicateMutationVariables,
+  TContext
+> => {
+  const mutationKey = getDecideIssueDuplicateMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof decideIssueDuplicate>>,
+    DecideIssueDuplicateMutationVariables
+  > = (props) => {
+    const { issueKey, data } = props ?? {};
+
+    return decideIssueDuplicate(issueKey, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DecideIssueDuplicateMutationResult = NonNullable<
+  Awaited<ReturnType<typeof decideIssueDuplicate>>
+>;
+export type DecideIssueDuplicateMutationBody = DuplicateDecisionRequest;
+export type DecideIssueDuplicateMutationError = ErrorType<ProblemResponse>;
+export type DecideIssueDuplicateMutationVariables = {
+  issueKey: string;
+  data: DuplicateDecisionRequest;
+};
+
+/**
+ * @summary Confirm or dismiss the issue's Possible duplicate from the Issue Panel (AC-015.22 to AC-015.24).
+ */
+export const useDecideIssueDuplicate = <TError = ErrorType<ProblemResponse>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof decideIssueDuplicate>>,
+      TError,
+      DecideIssueDuplicateMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof decideIssueDuplicate>>,
+  TError,
+  DecideIssueDuplicateMutationVariables,
+  TContext
+> => {
+  return useMutation(getDecideIssueDuplicateMutationOptions(options), queryClient);
+};

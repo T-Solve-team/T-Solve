@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -23,7 +24,11 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -39,10 +44,13 @@ import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import vn.tsolve.common.config.MethodSecurityConfig;
 import vn.tsolve.common.exception.BusinessRuleException;
 import vn.tsolve.ticket.dto.FillSolutionRequest;
 import vn.tsolve.ticket.dto.ImportPreviewResponse;
+import vn.tsolve.ticket.dto.ImportPreviewRowResponse;
 import vn.tsolve.ticket.dto.ImportResultResponse;
 import vn.tsolve.ticket.dto.MessageRef;
 import vn.tsolve.ticket.entity.ImportPreview;
@@ -51,6 +59,7 @@ import vn.tsolve.ticket.entity.PreviewRowStatus;
 import vn.tsolve.ticket.entity.TicketSource;
 import vn.tsolve.ticket.exception.ImportFailedException;
 import vn.tsolve.ticket.exception.UploadTooLargeException;
+import vn.tsolve.ticket.service.AiFillService;
 import vn.tsolve.ticket.service.CsvImportService;
 import vn.tsolve.ticket.service.ImportConfirmService;
 import vn.tsolve.ticket.service.ImportPreviewService;
@@ -74,6 +83,9 @@ class ImportControllerTest {
 
     @MockBean
     private ImportConfirmService confirms;
+
+    @MockBean
+    private AiFillService aiFills;
 
     @Test
     @WithMockUser(username = "pm@company.vn", roles = "PROJECT_MANAGER")
@@ -113,19 +125,52 @@ class ImportControllerTest {
                 .andExpect(jsonPath("$.message.params.created").value(1));
     }
 
-    @Test
+    @ParameterizedTest
+    @MethodSource("importEndpoints")
     @WithMockUser(username = "staff@company.vn", roles = "STAFF")
-    void publishRowNeedsProjectManagerRole_AC_017_6() throws Exception {
-        mvc.perform(post("/api/v1/imports/previews/42/rows/5/publish").with(csrf()))
-                .andExpect(status().isForbidden());
-        verifyNoInteractions(confirms);
+    void everyImportEndpointNeedsProjectManagerRole_AC_001_10_AC_005_2_AC_013_5_AC_017_6_AC_018_3(
+            MockHttpServletRequestBuilder request) throws Exception {
+        mvc.perform(request)
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("MSG08"));
+        verifyNoInteractions(csvImports, previews, confirms, aiFills);
     }
 
-    @Test
-    @WithMockUser(username = "staff@company.vn", roles = "STAFF")
-    void confirmNeedsProjectManagerRole_AC_001_10() throws Exception {
-        mvc.perform(post("/api/v1/imports/previews/42/confirm").with(csrf())).andExpect(status().isForbidden());
-        verifyNoInteractions(confirms);
+    static Stream<MockHttpServletRequestBuilder> importEndpoints() {
+        return Stream.of(
+                get("/api/v1/imports/csv/template"),
+                multipart("/api/v1/imports/csv")
+                        .file(FILE)
+                        .param("projectId", PROJECT.toString())
+                        .with(csrf()),
+                get("/api/v1/imports/previews/42"),
+                get("/api/v1/imports/previews/42/rows"),
+                get("/api/v1/imports/previews/42/rows/1"),
+                post("/api/v1/imports/previews/42/remove-rows")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"rowNumbers\":[1]}"),
+                post("/api/v1/imports/previews/42/fill-solution")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"rowNumbers\":[1]," + SOLUTION + "}"),
+                post("/api/v1/imports/previews/42/ai-fill").with(csrf()),
+                post("/api/v1/imports/previews/42/ai-fill/stop").with(csrf()),
+                post("/api/v1/imports/previews/42/confirm").with(csrf()),
+                post("/api/v1/imports/previews/42/rows/5/publish").with(csrf()),
+                // an ADMIN does not inherit the Project Manager role
+                get("/api/v1/imports/previews/42").with(admin()),
+                get("/api/v1/imports/previews/42/rows").with(admin()),
+                get("/api/v1/imports/previews/42/rows/1").with(admin()),
+                post("/api/v1/imports/previews/42/remove-rows")
+                        .with(csrf())
+                        .with(admin())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"rowNumbers\":[1]}"));
+    }
+
+    private static RequestPostProcessor admin() {
+        return user("admin@company.vn").roles("ADMIN");
     }
 
     private static final UUID PROJECT = UUID.fromString("00000000-0000-0000-0000-000000000001");
@@ -156,55 +201,47 @@ class ImportControllerTest {
                 .andExpect(jsonPath("$.validCount").value(2));
     }
 
-    @Test
+    static Stream<Arguments> uploadTypes() {
+        return Stream.of(
+                Arguments.of(upload(PROJECT.toString()), ImportType.WITH_SOLUTION),
+                Arguments.of(
+                        upload(PROJECT.toString()).param("importType", "WITHOUT_SOLUTION"),
+                        ImportType.WITHOUT_SOLUTION));
+    }
+
+    private static MockHttpServletRequestBuilder upload(String projectId) {
+        return multipart("/api/v1/imports/csv")
+                .file(FILE)
+                .param("projectId", projectId)
+                .with(csrf());
+    }
+
+    @ParameterizedTest
+    @MethodSource("uploadTypes")
     @WithMockUser(username = "pm@company.vn", roles = "PROJECT_MANAGER")
-    void uploadWithoutATypeIsAFileWithSolutions_AC_012_1() throws Exception {
-        when(csvImports.upload(eq("pm@company.vn"), eq(PROJECT), eq(ImportType.WITH_SOLUTION), any()))
+    void uploadPassesTheChosenTypeAndWithSolutionsIsTheDefault_AC_012_1(
+            MockHttpServletRequestBuilder request, ImportType passed) throws Exception {
+        when(csvImports.upload(eq("pm@company.vn"), eq(PROJECT), eq(passed), any()))
                 .thenReturn(preview());
 
-        mvc.perform(multipart("/api/v1/imports/csv")
-                        .file(FILE)
-                        .param("projectId", PROJECT.toString())
-                        .with(csrf()))
+        mvc.perform(request)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.previewId").value(42))
                 .andExpect(jsonPath("$.validCount").value(2))
+                .andExpect(jsonPath("$.importType").value("WITH_SOLUTION"))
+                .andExpect(jsonPath("$.needsSolutionCount").value(0))
                 .andExpect(jsonPath("$.rows.page.totalElements").value(0));
     }
 
-    @Test
-    @WithMockUser(username = "staff@company.vn", roles = "STAFF")
-    void uploadNeedsProjectManagerRole_AC_001_10() throws Exception {
-        mvc.perform(multipart("/api/v1/imports/csv")
-                        .file(FILE)
-                        .param("projectId", PROJECT.toString())
-                        .with(csrf()))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("MSG08"));
-        verifyNoInteractions(csvImports);
+    static Stream<MockHttpServletRequestBuilder> unreadableUploads() {
+        return Stream.of(upload("1"), upload(PROJECT.toString()).param("importType", "SOMETHING"));
     }
 
-    @Test
-    @WithMockUser(username = "admin@company.vn", roles = "ADMIN")
-    void everyImportEndpointNeedsProjectManagerRole_AC_001_10() throws Exception {
-        mvc.perform(get("/api/v1/imports/previews/42")).andExpect(status().isForbidden());
-        mvc.perform(get("/api/v1/imports/previews/42/rows")).andExpect(status().isForbidden());
-        mvc.perform(get("/api/v1/imports/previews/42/rows/1")).andExpect(status().isForbidden());
-        mvc.perform(post("/api/v1/imports/previews/42/remove-rows")
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"rowNumbers\":[1]}"))
-                .andExpect(status().isForbidden());
-        verifyNoInteractions(csvImports, previews);
-    }
-
-    @Test
+    @ParameterizedTest
+    @MethodSource("unreadableUploads")
     @WithMockUser(username = "pm@company.vn", roles = "PROJECT_MANAGER")
-    void uploadRejectsAProjectIdThatIsNotAUuid() throws Exception {
-        mvc.perform(multipart("/api/v1/imports/csv")
-                        .file(FILE)
-                        .param("projectId", "1")
-                        .with(csrf()))
+    void uploadRejectsAProjectIdOrTypeItCannotRead_AC_012_1(MockHttpServletRequestBuilder request) throws Exception {
+        mvc.perform(request)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").exists());
         verifyNoInteractions(csvImports);
@@ -223,63 +260,28 @@ class ImportControllerTest {
                 .andExpect(jsonPath("$.code").value("MSG28"));
     }
 
-    @Test
-    @WithMockUser(username = "pm@company.vn", roles = "PROJECT_MANAGER")
-    void uploadPassesTheChosenType_AC_012_1() throws Exception {
-        when(csvImports.upload(eq("pm@company.vn"), eq(PROJECT), eq(ImportType.WITHOUT_SOLUTION), any()))
-                .thenReturn(preview());
-
-        mvc.perform(multipart("/api/v1/imports/csv")
-                        .file(FILE)
-                        .param("projectId", PROJECT.toString())
-                        .param("importType", "WITHOUT_SOLUTION")
-                        .with(csrf()))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.previewId").value(42))
-                .andExpect(jsonPath("$.importType").value("WITH_SOLUTION"))
-                .andExpect(jsonPath("$.needsSolutionCount").value(0));
+    static Stream<Arguments> templates() {
+        return Stream.of(
+                Arguments.of(get("/api/v1/imports/csv/template"), ImportType.WITH_SOLUTION, HEADER + "\n"),
+                Arguments.of(
+                        get("/api/v1/imports/csv/template").param("importType", "WITHOUT_SOLUTION"),
+                        ImportType.WITHOUT_SOLUTION,
+                        "ticket_id,title\n"));
     }
 
-    @Test
+    @ParameterizedTest
+    @MethodSource("templates")
     @WithMockUser(username = "pm@company.vn", roles = "PROJECT_MANAGER")
-    void uploadWithAnUnknownTypeIsRejected_AC_012_1() throws Exception {
-        mvc.perform(multipart("/api/v1/imports/csv")
-                        .file(FILE)
-                        .param("projectId", PROJECT.toString())
-                        .param("importType", "SOMETHING")
-                        .with(csrf()))
-                .andExpect(status().isBadRequest());
-        verifyNoInteractions(csvImports);
-    }
+    void downloadsTheTemplateOfTheChosenType_AC_005_1_AC_012_2(
+            MockHttpServletRequestBuilder request, ImportType type, String template) throws Exception {
+        when(csvImports.template(type)).thenReturn(template);
 
-    @Test
-    @WithMockUser(username = "pm@company.vn", roles = "PROJECT_MANAGER")
-    void downloadsTheTemplateOfTheChosenType_AC_012_2() throws Exception {
-        when(csvImports.template(ImportType.WITHOUT_SOLUTION)).thenReturn("ticket_id,title\n");
-
-        mvc.perform(get("/api/v1/imports/csv/template").param("importType", "WITHOUT_SOLUTION"))
-                .andExpect(status().isOk())
-                .andExpect(content().string("ticket_id,title\n"));
-    }
-
-    @Test
-    @WithMockUser(username = "pm@company.vn", roles = "PROJECT_MANAGER")
-    void downloadsTheTemplate_AC_005_1() throws Exception {
-        when(csvImports.template(ImportType.WITH_SOLUTION)).thenReturn(HEADER + "\n");
-
-        mvc.perform(get("/api/v1/imports/csv/template"))
+        mvc.perform(request)
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith("text/csv"))
                 .andExpect(
                         header().string("Content-Disposition", "attachment; filename=\"ticket-import-template.csv\""))
-                .andExpect(content().string(HEADER + "\n"));
-    }
-
-    @Test
-    @WithMockUser(username = "staff@company.vn", roles = "STAFF")
-    void templateNeedsProjectManagerRole_AC_005_2() throws Exception {
-        mvc.perform(get("/api/v1/imports/csv/template")).andExpect(status().isForbidden());
-        verifyNoInteractions(csvImports);
+                .andExpect(content().string(template));
     }
 
     @Test
@@ -302,11 +304,60 @@ class ImportControllerTest {
 
     @Test
     @WithMockUser(username = "pm@company.vn", roles = "PROJECT_MANAGER")
-    void removeRowsRejectsEmptyList() throws Exception {
+    void readsOnePreviewRowAndRemovesSelectedRows_AC_003_1_AC_003_3() throws Exception {
+        when(previews.row("pm@company.vn", 42L, 1))
+                .thenReturn(new ImportPreviewRowResponse(
+                        1,
+                        "T-1",
+                        "Login fails",
+                        "Desc",
+                        "An",
+                        null,
+                        null,
+                        "Cause",
+                        "Steps",
+                        null,
+                        null,
+                        PreviewRowStatus.VALID,
+                        List.of(),
+                        null,
+                        List.of(),
+                        null,
+                        false,
+                        false,
+                        0,
+                        List.of(),
+                        null));
+        when(previews.removeRows("pm@company.vn", 42L, List.of(1, 2))).thenReturn(preview());
+
+        mvc.perform(get("/api/v1/imports/previews/42/rows/1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rowNo").value(1))
+                .andExpect(jsonPath("$.ticketId").value("T-1"));
         mvc.perform(post("/api/v1/imports/previews/42/remove-rows")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"rowNumbers\":[]}"))
+                        .content("{\"rowNumbers\":[1,2]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.previewId").value(42));
+        verify(previews).removeRows("pm@company.vn", 42L, List.of(1, 2));
+    }
+
+    static Stream<MockHttpServletRequestBuilder> emptyRowLists() {
+        return Stream.of(
+                json("/api/v1/imports/previews/42/remove-rows", "{\"rowNumbers\":[]}"),
+                json("/api/v1/imports/previews/42/fill-solution", "{\"rowNumbers\":[]," + SOLUTION + "}"));
+    }
+
+    private static MockHttpServletRequestBuilder json(String url, String body) {
+        return post(url).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body);
+    }
+
+    @ParameterizedTest
+    @MethodSource("emptyRowLists")
+    @WithMockUser(username = "pm@company.vn", roles = "PROJECT_MANAGER")
+    void rejectsAnEmptyRowList(MockHttpServletRequestBuilder request) throws Exception {
+        mvc.perform(request)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("MSG01"));
         verifyNoInteractions(previews);
@@ -367,37 +418,35 @@ class ImportControllerTest {
 
     @Test
     @WithMockUser(username = "pm@company.vn", roles = "PROJECT_MANAGER")
-    void fillSolutionRejectsAnEmptyRowList() throws Exception {
-        mvc.perform(post("/api/v1/imports/previews/42/fill-solution")
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"rowNumbers\":[]," + SOLUTION + "}"))
-                .andExpect(status().isBadRequest());
-        verifyNoInteractions(previews);
+    void startsAndStopsAiFillWith202_AC_018_1_AC_018_8() throws Exception {
+        when(aiFills.start("pm@company.vn", 42L)).thenReturn(preview(ImportType.WITHOUT_SOLUTION));
+        when(aiFills.stop("pm@company.vn", 42L)).thenReturn(preview(ImportType.WITHOUT_SOLUTION));
+
+        mvc.perform(post("/api/v1/imports/previews/42/ai-fill").with(csrf()))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.previewId").value(42));
+        mvc.perform(post("/api/v1/imports/previews/42/ai-fill/stop").with(csrf()))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.previewId").value(42));
     }
 
-    @Test
+    static Stream<MockHttpServletRequestBuilder> actionsThatCannotApply() {
+        return Stream.of(
+                json("/api/v1/imports/previews/42/fill-solution", "{\"rowNumbers\":[1]," + SOLUTION + "}"),
+                post("/api/v1/imports/previews/42/ai-fill").with(csrf()));
+    }
+
+    @ParameterizedTest
+    @MethodSource("actionsThatCannotApply")
     @WithMockUser(username = "pm@company.vn", roles = "PROJECT_MANAGER")
-    void fillSolutionThatCannotApplyIs409WithMsg06_AC_013_3() throws Exception {
+    void anActionThatCannotApplyIs409WithMsg06_AC_013_3_AC_018_2(MockHttpServletRequestBuilder request)
+            throws Exception {
         when(previews.fillSolution(eq("pm@company.vn"), eq(42L), any()))
                 .thenThrow(new BusinessRuleException("MSG06", Map.of()));
+        when(aiFills.start("pm@company.vn", 42L)).thenThrow(new BusinessRuleException("MSG06", Map.of()));
 
-        mvc.perform(post("/api/v1/imports/previews/42/fill-solution")
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"rowNumbers\":[1]," + SOLUTION + "}"))
+        mvc.perform(request)
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("MSG06"));
-    }
-
-    @Test
-    @WithMockUser(username = "staff@company.vn", roles = "STAFF")
-    void fillSolutionNeedsProjectManagerRole_AC_013_5() throws Exception {
-        mvc.perform(post("/api/v1/imports/previews/42/fill-solution")
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"rowNumbers\":[1]," + SOLUTION + "}"))
-                .andExpect(status().isForbidden());
-        verifyNoInteractions(previews);
     }
 }

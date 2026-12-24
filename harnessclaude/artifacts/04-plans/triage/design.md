@@ -434,7 +434,9 @@ public record OpenableTicket(UUID ticketId, String title) {}          // triage/
      !assistOn -> ASSIST_OFF; confidence null or < threshold -> BELOW_THRESHOLD;
      best.solutionScope == PROJECT -> RESTRICTED_SOURCE; duplicate -> POSSIBLE_DUPLICATE; else SIMPLE
 8  ASSIST_OFF or BELOW_THRESHOLD -> IssueSuggestion(no sources, null text, ...)  AC-005.7, AC-007.6
-9  tickets = hits with similarity >= threshold; wiki = WikiSourceRetrieval.nearest(vector, threshold, 5)
+9  tickets = hits with similarity >= threshold, without the PROJECT-scope ones
+             unless best is PROJECT-scope                                        AC-005.15
+   wiki = WikiSourceRetrieval.nearest(vector, threshold, 5)
    merge, similarity desc, tickets first on ties, keep 5                        AC-005.4, AC-005.12
 10 LlmClient.chat(...); blank -> IllegalStateException                          AC-005.5, AC-005.8
 11 return IssueSuggestion(sources, text, confidence(3 dp), best.id, best.scope, classification, reason, duplicate)
@@ -444,6 +446,14 @@ public record OpenableTicket(UUID ticketId, String title) {}          // triage/
   below the threshold, and the Tickets at or above the threshold are a prefix of the same list, so the kept set is the
   one AC-005.4 asks for. Alternatives: two calls (one at 0, limit 1; one at the threshold); a new search method.
   Rationale: one query, no change to search's contract.
+- **Restricted Tickets leave the sources here, not in search (AC-005.15, BUG-485).** `nearestInProjectDepartment` still
+  returns PROJECT-scope Tickets, because step 7 needs the best one to classify RESTRICTED_SOURCE. The filter runs after
+  the limit of 5, so a dropped Ticket is not replaced by the sixth nearest one.
+- **The text built from a restricted Ticket (AC-009.12, BUG-486).** `buildDetail` returns a null suggested solution when
+  `hasProjectScopeTicket(ticket source ids)` is true and the viewer is neither a Resolver nor a Project Manager of the
+  Project (`ProjectRoles`). The scope is read from `ticket` at request time, so results stored before AC-005.15 are
+  covered without a migration. Alternative: hide it whenever a source is not openable; rejected, an Employee can open
+  no Ticket and would never see an answer.
 - **Raw similarity decides, rounding only on output.** Steps 7–9 compare the unrounded value; only the returned
   Confidence is rounded to 3 decimals (`BigDecimal`, HALF_UP). Otherwise 0.6996 would round to 0.700, classify SIMPLE
   and keep no source.
@@ -603,7 +613,7 @@ screen (WP-07), which calls `getSuggestionAccuracy`.
 | E9 | 007 | Authorization | Open issue of another Project at 0.99 | High | Not reported | Task 7 |
 | E10 | 007 | Error cascades | Close event for a key with no row; DB down in listener | Medium | No-op; WARN, tracker close unaffected | Task 7 |
 | E11 | 007 | Environment | `TRIAGE_DUPLICATE_SIMILARITY=abc` | Medium | Startup fails | Task 7 |
-| E12 | 007 | Business logic | Issue closed by a person in Jira (no tracker event) | Medium | Stays open as a duplicate candidate — see Open for the PO | — |
+| E12 | 007 | Business logic | Issue closed by a person in Jira | Medium | Marked closed: the tracker publishes "issue closed" (CLOSED_IN_JIRA) for every move into Done and "issue reopened" for every move out (tracker AC-019.6, AC-019.7; decision 18/12). The listener is idempotent | — |
 | E13 | 008 | Authorization | Project Manager (not Resolver) marks wrong | High | 403 MSG08, nothing stored | Task 8 |
 | E14 | 008 | Timing | Same Resolver double-clicks | High | One set of rows; second 409 (unique key) | Task 8 |
 | E15 | 008 | Input extremes | OTHER with blank / 501-char text | Medium | 400 MSG01 / MSG02 | Task 8 |
@@ -621,7 +631,7 @@ screen (WP-07), which calls `getSuggestionAccuracy`.
 
 ### Open for the PO (not blocking; no spec change made here)
 
-- **E12** — T5 counts an issue open until the tracker records a close, but the tracker publishes "issue closed" only
+- **E12** — *Decided 18/12: the tracker publishes both directions (tracker AC-019.6, AC-019.7).* T5 counts an issue open until the tracker records a close, but the tracker publishes "issue closed" only
   for its own closes (AC-017.1, AC-018.2). An issue a person closes in Jira stays a duplicate candidate. Proposed: the
   tracker also publishes "issue closed" when it sees an issue enter the Done category (it already watches Done for
   reopening, AC-019.2), or triage ignores candidates older than N days. Needs a tracker or triage spec change.

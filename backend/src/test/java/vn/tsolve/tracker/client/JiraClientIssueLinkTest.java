@@ -13,6 +13,7 @@ import java.net.SocketTimeoutException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpMethod;
@@ -74,6 +75,7 @@ class JiraClientIssueLinkTest {
                 .andRespond(withSuccess("""
                         {
                           "issueLinkTypes": [
+                            {"id": "10001"},
                             {"id": "10000", "name": "Blocks", "inward": "is blocked by", "outward": "blocks"},
                             {"id": "10003", "name": "Relates", "inward": "relates to", "outward": "relates to"}
                           ]
@@ -107,96 +109,48 @@ class JiraClientIssueLinkTest {
         jira.verify();
     }
 
+    // Status 0 stands for a read timeout (no answer at all).
     @ParameterizedTest
-    @ValueSource(ints = {400, 401, 403, 404})
-    void reportsIssueLinkTypeRefusalAsRejectedWithStatusAndNoBody_AC_020_3(int status) {
-        String body = "secret-token bot@acme.test JIRA-BODY-SECRET Link types forbidden";
-        jira.expect(requestTo(ISSUE_LINK_TYPE_URL))
-                .andExpect(method(HttpMethod.GET))
-                .andRespond(withStatus(HttpStatus.valueOf(status)).body(body));
+    @CsvSource({
+        "TYPE, 400", "TYPE, 401", "TYPE, 403", "TYPE, 404", "TYPE, 503", "TYPE, 500", "TYPE, 429", "TYPE, 0",
+        "LINK, 400", "LINK, 401", "LINK, 403", "LINK, 404", "LINK, 503", "LINK, 500", "LINK, 429", "LINK, 0"
+    })
+    void reportsRefusalsAsRejectedAndOutagesAsUnavailableWithStatusAndNoBodyOrCause_E80_AC_020_3(
+            String call, int status) {
+        String url = "TYPE".equals(call) ? ISSUE_LINK_TYPE_URL : ISSUE_LINK_URL;
+        if (status == 0) {
+            jira.expect(requestTo(url)).andRespond(request -> {
+                throw new SocketTimeoutException("Read timed out: JIRA-BODY-SECRET");
+            });
+        } else {
+            jira.expect(requestTo(url))
+                    .andExpect(method("TYPE".equals(call) ? HttpMethod.GET : HttpMethod.POST))
+                    .andRespond(withStatus(HttpStatus.valueOf(status))
+                            .body("secret-token bot@acme.test JIRA-BODY-SECRET forbidden"));
+        }
+        boolean refused = status >= 400 && status < 500 && status != 429;
 
-        assertThatThrownBy(() -> client.issueLinkType(ACCOUNT, "Duplicate"))
-                .isInstanceOfSatisfying(JiraRejectedException.class, failure -> assertThat(failure.getStatus())
-                        .isEqualTo(status))
+        assertThatThrownBy(() -> {
+                    if ("TYPE".equals(call)) {
+                        client.issueLinkType(ACCOUNT, "Duplicate");
+                    } else {
+                        client.linkIssues(ACCOUNT, "Duplicate", "ITSUP-1", "ITSUP-2");
+                    }
+                })
+                .isInstanceOf(refused ? JiraRejectedException.class : JiraUnavailableException.class)
+                .satisfies(failure -> assertThat(statusOf(failure)).isEqualTo(status))
                 .hasMessageNotContaining("secret-token")
                 .hasMessageNotContaining("bot@acme.test")
                 .hasMessageNotContaining("JIRA-BODY-SECRET")
-                .hasMessageNotContaining("Link types forbidden")
+                .hasMessageNotContaining("forbidden")
                 .hasNoCause();
         jira.verify();
     }
 
-    @ParameterizedTest
-    @ValueSource(ints = {400, 401, 403, 404})
-    void reportsLinkIssuesRefusalAsRejectedWithStatusAndNoBody_E80_AC_020_3(int status) {
-        String body = "secret-token bot@acme.test JIRA-BODY-SECRET No link permission";
-        jira.expect(requestTo(ISSUE_LINK_URL))
-                .andExpect(method(HttpMethod.POST))
-                .andRespond(withStatus(HttpStatus.valueOf(status)).body(body));
-
-        assertThatThrownBy(() -> client.linkIssues(ACCOUNT, "Duplicate", "ITSUP-1", "ITSUP-2"))
-                .isInstanceOfSatisfying(JiraRejectedException.class, failure -> assertThat(failure.getStatus())
-                        .isEqualTo(status))
-                .hasMessageNotContaining("secret-token")
-                .hasMessageNotContaining("bot@acme.test")
-                .hasMessageNotContaining("JIRA-BODY-SECRET")
-                .hasMessageNotContaining("No link permission")
-                .hasNoCause();
-        jira.verify();
-    }
-
-    @ParameterizedTest
-    @ValueSource(ints = {503, 500, 429})
-    void reportsServerErrorsAndRateLimitsAsUnavailableWithoutBody_AC_020_3(int status) {
-        String body = "secret-token JIRA-BODY-SECRET";
-        jira.expect(requestTo(ISSUE_LINK_TYPE_URL))
-                .andRespond(withStatus(HttpStatus.valueOf(status)).body(body));
-
-        assertThatThrownBy(() -> client.issueLinkType(ACCOUNT, "Duplicate"))
-                .isInstanceOfSatisfying(JiraUnavailableException.class, failure -> assertThat(failure.getStatus())
-                        .isEqualTo(status))
-                .hasMessageNotContaining("secret-token")
-                .hasMessageNotContaining("JIRA-BODY-SECRET")
-                .hasNoCause();
-        jira.verify();
-
-        jira.reset();
-        jira.expect(requestTo(ISSUE_LINK_URL))
-                .andRespond(withStatus(HttpStatus.valueOf(status)).body(body));
-
-        assertThatThrownBy(() -> client.linkIssues(ACCOUNT, "Duplicate", "ITSUP-1", "ITSUP-2"))
-                .isInstanceOfSatisfying(JiraUnavailableException.class, failure -> assertThat(failure.getStatus())
-                        .isEqualTo(status))
-                .hasMessageNotContaining("secret-token")
-                .hasMessageNotContaining("JIRA-BODY-SECRET")
-                .hasNoCause();
-        jira.verify();
-    }
-
-    @Test
-    void reportsTimeoutAsUnavailableWithoutCauseOrBody_AC_020_3() {
-        jira.expect(requestTo(ISSUE_LINK_TYPE_URL)).andRespond(request -> {
-            throw new SocketTimeoutException("Read timed out: JIRA-BODY-SECRET");
-        });
-
-        assertThatThrownBy(() -> client.issueLinkType(ACCOUNT, "Duplicate"))
-                .isInstanceOfSatisfying(JiraUnavailableException.class, failure -> assertThat(failure.getStatus())
-                        .isZero())
-                .hasMessageNotContaining("JIRA-BODY-SECRET")
-                .hasNoCause();
-        jira.verify();
-
-        jira.reset();
-        jira.expect(requestTo(ISSUE_LINK_URL)).andRespond(request -> {
-            throw new SocketTimeoutException("Read timed out: JIRA-BODY-SECRET");
-        });
-
-        assertThatThrownBy(() -> client.linkIssues(ACCOUNT, "Duplicate", "ITSUP-1", "ITSUP-2"))
-                .isInstanceOfSatisfying(JiraUnavailableException.class, failure -> assertThat(failure.getStatus())
-                        .isZero())
-                .hasMessageNotContaining("JIRA-BODY-SECRET")
-                .hasNoCause();
-        jira.verify();
+    private static int statusOf(Throwable failure) {
+        return failure instanceof JiraRejectedException rejected
+                ? rejected.getStatus()
+                : ((JiraUnavailableException) failure).getStatus();
     }
 
     @ParameterizedTest

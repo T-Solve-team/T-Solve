@@ -2,7 +2,6 @@ package vn.tsolve.ticket.service.impl;
 
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -33,11 +32,10 @@ public class SolutionFormTicketServiceImpl implements SolutionFormTicketService 
     /** The length of `ticket.title`. */
     static final int MAX_TITLE_LENGTH = 200;
 
-    private static final ZoneId REVIEW_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
-
     private final TicketRepository tickets;
     private final SolutionDraftRepository drafts;
     private final Clock clock;
+    private final ReviewCalendar calendar;
     private final SolutionNotifier notifier;
     private final TicketOpenAccess openAccess;
 
@@ -45,11 +43,13 @@ public class SolutionFormTicketServiceImpl implements SolutionFormTicketService 
             TicketRepository tickets,
             SolutionDraftRepository drafts,
             Clock clock,
+            ReviewCalendar calendar,
             SolutionNotifier notifier,
             TicketOpenAccess openAccess) {
         this.tickets = tickets;
         this.drafts = drafts;
         this.clock = clock;
+        this.calendar = calendar;
         this.notifier = notifier;
         this.openAccess = openAccess;
     }
@@ -60,7 +60,7 @@ public class SolutionFormTicketServiceImpl implements SolutionFormTicketService 
         SolutionSections sections = submission.sections();
         // Every submission is checked, so an empty Solution never reaches the Review Queue (AC-005.5).
         requireSections(sections);
-        LocalDate today = LocalDate.ofInstant(clock.instant(), REVIEW_ZONE);
+        LocalDate today = calendar.dateOf(clock.instant());
         String title = title(submission.title(), submission.issueKey());
         UUID id = tickets.insertSolutionFormTicket(
                         submission.projectId(),
@@ -73,7 +73,9 @@ public class SolutionFormTicketServiceImpl implements SolutionFormTicketService 
                         sections.resolutionSteps(),
                         blankToNull(sections.workaround()),
                         blankToNull(sections.scopeOfApplicability()),
-                        today)
+                        submission.solutionScope().name(),
+                        today,
+                        calendar.weekdays())
                 .orElseThrow(() -> notCreated(submission.issueKey()));
         drafts.deleteDraft(submission.writerId(), submission.projectId(), submission.issueKey());
         notifier.waitingReview(submission.projectId(), id, submission.issueKey(), title);
@@ -116,7 +118,7 @@ public class SolutionFormTicketServiceImpl implements SolutionFormTicketService 
         SolutionSections sections = submission.sections();
         // Checked as a first submission is, so a resubmission never puts an empty Solution back (AC-012.7).
         requireSections(sections);
-        LocalDate today = LocalDate.ofInstant(clock.instant(), REVIEW_ZONE);
+        LocalDate today = calendar.dateOf(clock.instant());
         UUID id = tickets.resubmitSolutionFormTicket(
                         submission.issueKey(),
                         submission.writerId(),
@@ -125,7 +127,9 @@ public class SolutionFormTicketServiceImpl implements SolutionFormTicketService 
                         sections.resolutionSteps(),
                         blankToNull(sections.workaround()),
                         blankToNull(sections.scopeOfApplicability()),
-                        today)
+                        submission.solutionScope().name(),
+                        today,
+                        calendar.weekdays())
                 .orElseThrow(TicketNotResubmittableException::new);
         drafts.deleteDraft(submission.writerId(), submission.projectId(), submission.issueKey());
         String title = tickets.findById(id).map(Ticket::getTitle).orElse(submission.issueKey());

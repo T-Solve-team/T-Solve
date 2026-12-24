@@ -3,10 +3,12 @@ package vn.tsolve.common.exception;
 import static java.util.stream.Collectors.groupingBy;
 import static java.util.stream.Collectors.minBy;
 
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Path;
 import jakarta.validation.metadata.ConstraintDescriptor;
+import java.io.IOException;
 import java.lang.reflect.Array;
 import java.net.URI;
 import java.util.ArrayList;
@@ -25,6 +27,7 @@ import org.springframework.context.MessageSourceResolvable;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
+import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
@@ -39,6 +42,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
@@ -99,6 +103,21 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(AuthenticationException.class)
     void rethrowAuthentication(AuthenticationException e) {
         throw e;
+    }
+
+    // The client left: nobody can read an answer, and it is no failure of ours (BUG-583). On an open event stream the
+    // container reports that as a plain IOException. Any other one (a file read) is still unexpected.
+    @ExceptionHandler(IOException.class)
+    ProblemDetail handleIo(IOException e, HttpServletResponse response) {
+        String contentType = response.getContentType();
+        boolean openEventStream = response.isCommitted()
+                && contentType != null
+                && contentType.startsWith(MediaType.TEXT_EVENT_STREAM_VALUE);
+        if (openEventStream || e instanceof AsyncRequestNotUsableException) {
+            log.debug("Client left before the response ended", e);
+            return null;
+        }
+        return handleUnexpected(e);
     }
 
     // The exception's message may hold personal data (backend/AGENTS.md §9): the body has no detail and the ERROR

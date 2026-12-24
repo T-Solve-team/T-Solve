@@ -2,7 +2,7 @@
 module: jira-app
 date: 2026-12-14
 iteration: 3
-total_tasks: 7
+total_tasks: 8
 owner: Dev
 ---
 
@@ -155,6 +155,41 @@ admin re-consents (E16).
 **Tests:** `manifest.test.js`: the remote has `compute` and `storage` with `inScopeEUD`; no `jira:globalPage`; scopes of
 AC-013.2 unchanged; no `account-link` call in the client.
 **Dependencies:** none
+**Estimated size:** small
+
+---
+
+## Task 42: The Reporter answers in the panel (Forge, KAN-353)
+
+**Story:** STORY-016
+**Feature:** panel-reporter-answer
+**Description:** Branch `feat/KAN-353-…` (backend in PR #623). `tsolveClient.answerSuggestion(issueKey, answer)` →
+`POST …/suggestion-answer`. New `ReporterQuestion.jsx` at the top of `IssuePanel.jsx` (linked or not): information
+`SectionMessage` titled MSG81, primary "Solved" and default "Not solved" (variant A,
+`plans/261219-kan353-panel-answer-designs/`); buttons disabled while the call runs; then a success `SectionMessage`
+MSG82 or an information one MSG83; on failure a warning `SectionMessage` with MSG08 / MSG06. Add MSG81–83 to
+`messages.js` word for word from `report3-messages.json`. AC-016.5: remember the answer in the panel session and skip the
+Done auto-open of `watchDone` for that issue.
+**Files:**
+- Create: `forge/src/frontend/panel/ReporterQuestion.jsx`, `forge/src/frontend/panel/ReporterQuestion.test.jsx`
+- Modify: `forge/src/frontend/panel/IssuePanel.jsx`, `forge/src/frontend/panel/IssuePanel.test.jsx`, `forge/src/frontend/api/tsolveClient.js`, `forge/src/frontend/messages.js`, `forge/src/frontend/background/watchDone.js`
+**Tests:** AC-016.1 linked and unlinked; AC-016.2 both answers, buttons disabled; AC-016.3 403 / 409 / 5xx; AC-016.4 no
+question; AC-016.5 no form after Solved.
+**Dependencies:** tracker Task 13 (PR #623)
+
+## Task 43: Finish respects the issue's security level (BUG-495, KAN-537)
+
+_Was Task 42 on the branch; renumbered when `main` took that number._
+
+**Story:** STORY-004, STORY-012
+**Feature:** finish-security-level
+**Description:** `JiraAppSolutionServiceImpl.submit` asks `IssueSecurityLevels` before it submits or resubmits: no level
+→ DEPARTMENT; a level, or no answer → PROJECT (design "Change 2026-12-16", E17–E19). Branch
+`fix/KAN-537-jira-app-solution-security-level`. This task closes BUG-495 in `docs/bug-log.md`.
+**Files:**
+- Modify: `jiraapp/service/impl/JiraAppSolutionServiceImpl.java`, `docs/bug-log.md`
+- Test: `test/jiraapp/service/impl/JiraAppSolutionServiceImplTest.java` (AC-004.16 level and no level, `_BUG_495`; AC-004.17 empty → PROJECT and still submitted; AC-004.18 no transaction active during the read; AC-012.8 resubmission; a non-member causes no Jira call), `test/jiraapp/service/impl/SolutionRewriteJobTest.java` (constructor)
+**Dependencies:** ticket-repository Task 42
 **Estimated size:** small
 
 ---

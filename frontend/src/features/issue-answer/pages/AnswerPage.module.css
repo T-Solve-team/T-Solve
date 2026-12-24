@@ -1,0 +1,9 @@
+.page {
+  min-height: 100vh;
+  padding: var(--ant-padding-xl) var(--ant-padding);
+}
+
+.card {
+  width: 560px;
+  max-width: 100%;
+}

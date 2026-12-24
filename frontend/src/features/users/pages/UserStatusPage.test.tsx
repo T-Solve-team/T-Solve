@@ -124,7 +124,7 @@ describe('User Detail account status', () => {
     expect(screen.queryByText(msg('MSG05'))).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Deactivate' }));
     dialog = await screen.findByRole('dialog');
-    await user.click(within(dialog).getByRole('button', { name: 'OK' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Deactivate' }));
     await settleStatusMutation(queryClient);
     expect(await screen.findByRole('button', { name: 'Reactivate' })).toBeInTheDocument();
     expect((await getUserDetail(account(3))).managedSpaces).toEqual([]);
@@ -162,7 +162,9 @@ describe('User Detail account status', () => {
     const user = userEvent.setup();
     renderUser(8);
     await user.click(await screen.findByRole('button', { name: 'Deactivate' }, { timeout: 5000 }));
-    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'OK' }));
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Deactivate' }),
+    );
     expect(await screen.findByText(msg('MSG56'))).toBeInTheDocument();
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(screen.getByText('Active')).toBeInTheDocument();
@@ -203,7 +205,9 @@ describe('User Detail account status', () => {
     const user = userEvent.setup();
     renderUser(2);
     await user.click(await screen.findByRole('button', { name: 'Deactivate' }, { timeout: 5000 }));
-    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'OK' }));
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Deactivate' }),
+    );
     expect(
       await screen.findByText(msg('MSG_NEW_IDENTITY_2', { project_names: 'IT Support' })),
     ).toBeInTheDocument();

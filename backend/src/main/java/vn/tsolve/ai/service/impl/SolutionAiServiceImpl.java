@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.BiFunction;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -105,6 +106,10 @@ public class SolutionAiServiceImpl implements SolutionAiService {
 
     @Override
     public SolutionDraft draft(IssueContent issue) {
+        return draft(issue, llmClient::chat);
+    }
+
+    private SolutionDraft draft(IssueContent issue, BiFunction<List<ChatMessage>, Map<String, Object>, String> chat) {
         Objects.requireNonNull(issue, "issue");
         SolutionDraft fallback = fallback(issue);
         List<ChatMessage> messages = List.of(
@@ -113,7 +118,7 @@ public class SolutionAiServiceImpl implements SolutionAiService {
         String answer;
         try {
             // ponytail: Temperature is not sent until LlmClient takes options.
-            answer = llmClient.chat(messages, JSON_SCHEMA);
+            answer = chat.apply(messages, JSON_SCHEMA);
         } catch (RuntimeException ignored) {
             LOG.info("op=draft outcome=fallback reason={}", FallbackReason.LLM_FAILURE);
             return fallback;
@@ -177,10 +182,10 @@ public class SolutionAiServiceImpl implements SolutionAiService {
         int total = issues.size();
         List<BatchDraft> results = new ArrayList<>(total);
         for (IssueContent issue : issues) {
-            SolutionDraft draft = draft(issue);
+            SolutionDraft draft = draft(issue, llmClient::chatInBatch);
             SolutionSections sections = draft.sections();
             BatchDraft result = draft.isAiDraft()
-                    ? new BatchDraft(Status.DRAFTED, sections, scanner.scan(sections))
+                    ? new BatchDraft(Status.DRAFTED, sections, scanner.scanInBatch(sections))
                     : new BatchDraft(Status.FAILED, null, null);
 
             int position = results.size();
@@ -320,7 +325,7 @@ public class SolutionAiServiceImpl implements SolutionAiService {
                 .readerFor(JsonNode.class)
                 .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
                 .readValue(answer);
-        return root != null && root.isObject() ? root : null;
+        return root.isObject() ? root : null;
     }
 
     private String section(JsonNode root, String name) {

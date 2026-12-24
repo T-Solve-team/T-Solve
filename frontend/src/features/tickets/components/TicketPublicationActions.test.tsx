@@ -71,7 +71,11 @@ function showTicket(
 }
 
 async function confirm(user: ReturnType<typeof userEvent.setup>, button: string, question: string) {
-  await user.click(await screen.findByRole('button', { name: button }, TIMEOUT));
+  // A dialog closed before keeps its own button of this name in the DOM.
+  const buttons = await screen.findAllByRole('button', { name: button }, TIMEOUT);
+  const opener = buttons.find((element) => !element.closest('[role="dialog"]'));
+  if (!opener) throw new Error(`Missing ${button} on the page`);
+  await user.click(opener);
   const dialog = await screen.findByRole('dialog');
   expect(within(dialog).getByText(question)).toBeInTheDocument();
   return dialog;
@@ -87,12 +91,13 @@ describe('TicketPublicationActions', () => {
     expect(sent).toEqual([]);
 
     const dialog = await confirm(user, 'Unpublish', msg('MSG21'));
-    await user.click(within(dialog).getByRole('button', { name: 'OK' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Unpublish' }));
 
     expect(await screen.findByText(msg('MSG22'))).toBeInTheDocument();
     expect(sent).toEqual([{ url: '/api/v1/reviews/unpublish', body: { ticketIds: [ticketId] } }]);
     expect(await screen.findByRole('button', { name: 'Re-publish' }, TIMEOUT)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Unpublish' })).not.toBeInTheDocument();
+    const left = screen.queryAllByRole('button', { name: 'Unpublish' });
+    expect(left.filter((element) => !element.closest('[role="dialog"]'))).toEqual([]);
   });
 
   it('AC-009.9 AC_009_2 sends nothing when Re-publish is cancelled, then re-publishes after MSG23 and shows MSG24 with a closed newer version', async () => {
@@ -106,7 +111,7 @@ describe('TicketPublicationActions', () => {
     expect(sent).toEqual([]);
 
     const dialog = await confirm(user, 'Re-publish', msg('MSG23'));
-    await user.click(within(dialog).getByRole('button', { name: 'OK' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Re-publish' }));
 
     expect(await screen.findByText(msg('MSG24'))).toBeInTheDocument();
     expect(sent).toEqual([{ url: '/api/v1/reviews/republish', body: { ticketIds: [ticketId] } }]);
@@ -173,7 +178,7 @@ describe('TicketPublicationActions', () => {
       ),
     );
     const dialog = await confirm(user, 'Unpublish', msg('MSG21'));
-    await user.click(within(dialog).getByRole('button', { name: 'OK' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Unpublish' }));
 
     expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: 'Re-publish' }, TIMEOUT)).toBeInTheDocument();

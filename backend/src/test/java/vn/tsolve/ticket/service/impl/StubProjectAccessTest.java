@@ -4,14 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class StubProjectAccessTest {
-    @Test
-    void aShortFormIdGrantsNothing_BUG_140() {
-        var access = new StubProjectAccess("alice:1-1-1-1-1", "");
-        assertThat(access.managesActive("alice", UUID.fromString("00000001-0001-0001-0001-000000000001")))
-                .isFalse();
-    }
 
     private static final String P1 = "00000000-0000-0000-0000-000000000001";
     private static final String P2 = "00000000-0000-0000-0000-000000000002";
@@ -25,20 +21,6 @@ class StubProjectAccessTest {
         assertThat(access.managesActive("alice", id(P2))).isTrue();
         assertThat(access.managesActive("alice", id(P3))).isFalse();
         assertThat(access.managesActive("bob", id(P3))).isTrue();
-    }
-
-    @Test
-    void failsClosedWhenNothingIsConfigured() {
-        StubProjectAccess access = new StubProjectAccess("", "");
-
-        assertThat(access.managesActive("alice", id(P1))).isFalse();
-    }
-
-    @Test
-    void failsClosedForAUserWhoIsNotListed() {
-        StubProjectAccess access = new StubProjectAccess("alice:" + P1, "");
-
-        assertThat(access.managesActive("mallory", id(P1))).isFalse();
     }
 
     @Test
@@ -59,19 +41,20 @@ class StubProjectAccessTest {
         assertThat(access.isActive(id(P1))).isTrue();
     }
 
+    @ParameterizedTest
+    @CsvSource({"'', alice, " + P1, "alice:" + P1 + ", mallory, " + P1, "alice:1, alice, " + P1})
+    void failsClosedForNothingConfiguredAnUnlistedUserOrANumericId(String configured, String user, String target) {
+        StubProjectAccess access = new StubProjectAccess(configured, "");
+
+        assertThat(access.managesActive(user, id(target))).isFalse();
+    }
+
     @Test
-    void aShortFormIdGrantsNothing_BUG_114() {
+    void aShortFormIdGrantsNothing_BUG_114_BUG_140() {
         StubProjectAccess access = new StubProjectAccess("alice:1-1-1-1-1", "");
 
         assertThat(access.managesActive("alice", id("00000001-0001-0001-0001-000000000001")))
                 .isFalse();
-    }
-
-    @Test
-    void anOldNumericIdGrantsNothing() {
-        StubProjectAccess access = new StubProjectAccess("alice:1", "");
-
-        assertThat(access.managesActive("alice", id(P1))).isFalse();
     }
 
     private static UUID id(String value) {

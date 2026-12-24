@@ -84,6 +84,59 @@ describe('BackgroundApp', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
+  it('AC-016.5 ignores the service account moving the issue to Done after Solved', async () => {
+    await start();
+    category = 'done';
+    movedAt = Date.now();
+    movedBy = 'tsolve-service';
+
+    await act(() => onChange({ changes: [{ changeType: 'updated', atlassianId: movedBy }] }));
+
+    expect(requestJira).toHaveBeenCalledTimes(1);
+    expect(openSolutionForm).not.toHaveBeenCalled();
+  });
+
+  it('AC-016.5 does not attribute the Done move to a Reporter comment before the next poll', async () => {
+    await start();
+    category = 'done';
+    movedAt = Date.now();
+    movedBy = 'tsolve-service';
+
+    await act(() => onChange({ changes: [{ changeType: 'updated', atlassianId: movedBy }] }));
+    await act(() => onChange({ changes: [{ changeType: 'commented', atlassianId: 'me' }] }));
+
+    expect(requestJira).toHaveBeenLastCalledWith(expect.stringContaining('expand=changelog'));
+    expect(openSolutionForm).not.toHaveBeenCalled();
+
+    // A later move by the viewer must still offer the form.
+    category = 'indeterminate';
+    movedBy = 'me';
+    await act(() => onChange({ changes: [{ changeType: 'updated', atlassianId: 'me' }] }));
+    category = 'done';
+    await act(() => onChange({ changes: [{ changeType: 'updated', atlassianId: 'me' }] }));
+    expect(openSolutionForm).toHaveBeenCalledTimes(1);
+  });
+
+  it('AC-016.5 skips the form on reload when the newest status change is by T-Solve within RECENT_MS', async () => {
+    category = 'done';
+    movedAt = Date.now() - 1000;
+    movedBy = 'tsolve-service';
+    const data = await issue(category).json();
+    data.changelog.histories.push({
+      author: { accountId: 'me' },
+      created: new Date(movedAt - 1000).toISOString(),
+      items: [{ field: 'status' }],
+    });
+    requestJira.mockResolvedValueOnce({ ok: true, json: async () => data });
+
+    await act(async () => {
+      render(<BackgroundApp />);
+    });
+
+    expect(requestJira).toHaveBeenCalledWith(expect.stringContaining('expand=changelog'));
+    expect(openSolutionForm).not.toHaveBeenCalled();
+  });
+
   it('AC-001.5 does not open for an issue that was already Done', async () => {
     category = 'done';
     await start();
@@ -134,9 +187,10 @@ describe('BackgroundApp', () => {
       expect(screen.getByRole('dialog')).toBeInTheDocument();
     });
 
-    it('opens nothing when someone else moved the issue into Done', async () => {
-      await moveIntoDone('other');
+    it('AC-016.5 opens nothing when polling detects the service account’s Done move after Solved', async () => {
+      await moveIntoDone('tsolve-service');
 
+      expect(requestJira).toHaveBeenLastCalledWith(expect.stringContaining('expand=changelog'));
       expect(openSolutionForm).not.toHaveBeenCalled();
     });
 

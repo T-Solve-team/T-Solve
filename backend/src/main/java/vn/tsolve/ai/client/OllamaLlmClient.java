@@ -28,6 +28,15 @@ public class OllamaLlmClient implements LlmClient {
 
     @Override
     public String chat(List<ChatMessage> messages, Map<String, Object> jsonSchema) {
+        return http.post(Operation.CHAT, model, body(messages, jsonSchema), answer -> text(answer, jsonSchema));
+    }
+
+    @Override
+    public String chatInBatch(List<ChatMessage> messages, Map<String, Object> jsonSchema) {
+        return http.postInBatch(Operation.CHAT, model, body(messages, jsonSchema), answer -> text(answer, jsonSchema));
+    }
+
+    private Map<String, Object> body(List<ChatMessage> messages, Map<String, Object> jsonSchema) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("model", model);
         body.put("stream", false);
@@ -39,14 +48,15 @@ public class OllamaLlmClient implements LlmClient {
         if (jsonSchema != null) {
             body.put("format", jsonSchema);
         }
+        return body;
+    }
 
-        return http.post(Operation.CHAT, model, body, answer -> {
-            String text = answer.path("message").path("content").asText("");
-            if (text.isBlank() || (jsonSchema != null && !isJsonObject(text))) {
-                throw new AiUnavailableException();
-            }
-            return text;
-        });
+    private String text(JsonNode answer, Map<String, Object> jsonSchema) {
+        String text = answer.path("message").path("content").asText("");
+        if (text.isBlank() || (jsonSchema != null && !isJsonObject(text))) {
+            throw new AiUnavailableException();
+        }
+        return text;
     }
 
     private boolean isJsonObject(String text) {
@@ -54,7 +64,7 @@ public class OllamaLlmClient implements LlmClient {
             JsonNode node = json.readerFor(JsonNode.class)
                     .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
                     .readValue(text);
-            return node != null && node.isObject();
+            return node.isObject();
         } catch (JsonProcessingException e) {
             return false;
         }

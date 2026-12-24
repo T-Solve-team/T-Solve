@@ -6,6 +6,7 @@
  *
  * OpenAPI spec version: 0.1.0-stub
  */
+import type { WikiDocumentSummarySource } from './wikiDocumentSummarySource';
 import type { WikiDocumentSummaryVisibility } from './wikiDocumentSummaryVisibility';
 import type { WikiDocumentType } from './wikiDocumentType';
 import type { WikiIndexStatus } from './wikiIndexStatus';
@@ -21,7 +22,7 @@ export interface WikiDocumentSummary {
   folderName: string | null;
   visibility: WikiDocumentSummaryVisibility;
   documentType: WikiDocumentType;
-  /** Owner's full name. */
+  /** Owner's full name; for a Confluence document, its author's display name at the source. */
   owner: string;
   updatedAt: string;
   indexStatus: WikiIndexStatus;
@@ -30,4 +31,13 @@ export interface WikiDocumentSummary {
    * @nullable
    */
   indexError?: string | null;
+  /** Where the document comes from (AC-009.18). */
+  source: WikiDocumentSummarySource;
+  /**
+   * The page at Confluence; null for an upload.
+   * @nullable
+   */
+  sourceUrl: string | null;
+  /** The last synchronisation no longer found the page; always false for an upload. */
+  notAtSource: boolean;
 }

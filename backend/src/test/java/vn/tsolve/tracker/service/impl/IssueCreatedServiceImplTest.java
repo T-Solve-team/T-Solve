@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willAnswer;
+import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -25,6 +26,8 @@ import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
@@ -143,59 +146,34 @@ class IssueCreatedServiceImplTest {
         assertThat(tenants.currentWorkspaceId()).isEmpty();
     }
 
-    @Test
-    void touchesNothingForASiteWithNoWorkspace_AC_003_9_BUG_403() {
-        given(catalog.findByCloudId("cloud-1")).willReturn(Optional.empty());
-
-        service().receive(SITE, PAYLOAD);
-
-        verifyNoInteractions(projectService, repository, jobQueue);
-    }
-
-    @Test
-    void touchesNothingInAProcessWithNoWorkspaceCatalog_AC_003_9() {
-        service(new StaticListableBeanFactory()).receive(SITE, PAYLOAD);
-
-        verifyNoInteractions(projectService, repository, jobQueue);
-    }
-
     // @AuthenticationPrincipal passes null when the principal is not a Jira App one.
     @Test
-    void touchesNothingWithoutAJiraAppCaller_BUG_403() {
-        service().receive(null, PAYLOAD);
-
-        verifyNoInteractions(catalog, projectService, repository, jobQueue);
-    }
-
-    @Test
-    void storesSuggestionResultForIssueOfActiveProject_AC_003_1() {
-        given(projectService.findActivePublicIdByJiraProjectKey("ITSUP")).willReturn(Optional.of(PROJECT));
-        savesRowWithId(SUGGESTION_ID);
-
+    void touchesNothingForASiteWithNoWorkspaceAProcessWithNoCatalogOrACallerThatIsNotTheJiraApp_AC_003_9_BUG_403() {
+        given(catalog.findByCloudId("cloud-1")).willReturn(Optional.empty());
         service().receive(SITE, PAYLOAD);
+        verifyNoInteractions(projectService, repository, jobQueue);
 
-        ArgumentCaptor<SuggestionResult> saved = ArgumentCaptor.forClass(SuggestionResult.class);
-        verify(repository).saveAndFlush(saved.capture());
-        assertThat(saved.getValue().getProjectId()).isEqualTo(PROJECT);
-        assertThat(saved.getValue().getJiraIssueKey()).isEqualTo("ITSUP-1");
-        assertThat(saved.getValue().getCreatedAt()).isNotNull();
+        service(new StaticListableBeanFactory()).receive(SITE, PAYLOAD);
+        verifyNoInteractions(projectService, repository, jobQueue);
+
+        service().receive(null, PAYLOAD);
+        service().receive(new JiraAppPrincipal(null, null, "https://api.atlassian.com/ex/jira/none"), PAYLOAD);
+
+        verifyNoInteractions(projectService, repository, jobQueue);
     }
 
     @Test
-    void acceptsIssueAlreadyStored_AC_003_4() {
-        given(projectService.findActivePublicIdByJiraProjectKey("ITSUP")).willReturn(Optional.of(PROJECT));
+    void acceptsAnIssueAlreadyStoredOrOfNoActiveProjectStoringNothingAndEnqueuingNoJob_AC_003_4_AC_003_8_AC_011_2() {
+        given(projectService.findActivePublicIdByJiraProjectKey("ITSUP"))
+                .willReturn(Optional.of(PROJECT), Optional.empty());
         given(repository.saveAndFlush(any())).willThrow(violation(IssueCreatedServiceImpl.UNIQUE_ISSUE));
 
         assertThatCode(() -> service().receive(SITE, PAYLOAD)).doesNotThrowAnyException();
-    }
-
-    @Test
-    void storesNothingForIssueOfNoActiveProject_AC_003_8() {
-        given(projectService.findActivePublicIdByJiraProjectKey("ITSUP")).willReturn(Optional.empty());
-
+        verify(repository).saveAndFlush(any());
         service().receive(SITE, PAYLOAD);
 
-        verifyNoInteractions(repository);
+        verify(repository, times(1)).saveAndFlush(any());
+        verifyNoInteractions(jobQueue);
     }
 
     @Test
@@ -204,11 +182,15 @@ class IssueCreatedServiceImplTest {
         given(repository.saveAndFlush(any())).willThrow(violation("suggestion_result_project_id_fkey"));
 
         assertThatThrownBy(() -> service().receive(SITE, PAYLOAD)).isInstanceOf(DataIntegrityViolationException.class);
+        willThrow(new DataIntegrityViolationException("no constraint cause"))
+                .given(repository)
+                .saveAndFlush(any());
+        assertThatThrownBy(() -> service().receive(SITE, PAYLOAD)).isInstanceOf(DataIntegrityViolationException.class);
         verifyNoInteractions(jobQueue);
     }
 
     @Test
-    void storesTheIssueTextAndEnqueuesOnlyTheRowIdAfterTheRowIsSaved_AC_011_1() {
+    void storesTheRowWithTheIssueTextAndEnqueuesOnlyTheRowIdAfterItIsSaved_AC_003_1_AC_011_1() {
         given(projectService.findActivePublicIdByJiraProjectKey("ITSUP")).willReturn(Optional.of(PROJECT));
         savesRowWithId(SUGGESTION_ID);
 
@@ -219,81 +201,40 @@ class IssueCreatedServiceImplTest {
         order.verify(repository).saveAndFlush(saved.capture());
         order.verify(jobQueue).enqueue(new SuggestionJobRequest(SUGGESTION_ID, "ITSUP-1"));
         order.verifyNoMoreInteractions();
+        assertThat(saved.getValue().getProjectId()).isEqualTo(PROJECT);
+        assertThat(saved.getValue().getJiraIssueKey()).isEqualTo("ITSUP-1");
+        assertThat(saved.getValue().getCreatedAt()).isNotNull();
         assertThat(saved.getValue().getIssueSummary()).isEqualTo("VPN drops every hour");
         assertThat(saved.getValue().getIssueDescription()).isEqualTo("Reconnect fails.");
     }
 
-    @Test
-    void storesAnEmptyDescriptionWhenTheIssueHasNone_AC_011_1() {
-        given(projectService.findActivePublicIdByJiraProjectKey("ITSUP")).willReturn(Optional.of(PROJECT));
-        savesRowWithId(SUGGESTION_ID);
-
-        service().receive(SITE, payload("VPN drops every hour", null, null));
-
-        ArgumentCaptor<SuggestionResult> saved = ArgumentCaptor.forClass(SuggestionResult.class);
-        verify(repository).saveAndFlush(saved.capture());
-        assertThat(saved.getValue().getIssueDescription()).isEmpty();
-        verify(jobQueue).enqueue(new SuggestionJobRequest(SUGGESTION_ID, "ITSUP-1"));
-    }
-
-    @Test
-    void enqueuesNoJobForAnIssueAlreadyRecorded_AC_011_2() {
-        given(projectService.findActivePublicIdByJiraProjectKey("ITSUP")).willReturn(Optional.of(PROJECT));
-        given(repository.saveAndFlush(any())).willThrow(violation(IssueCreatedServiceImpl.UNIQUE_ISSUE));
-
-        service().receive(SITE, PAYLOAD);
-
-        verifyNoInteractions(jobQueue);
-    }
-
-    @Test
-    void enqueuesNoJobForAnIssueOfNoActiveProject_AC_011_2() {
-        given(projectService.findActivePublicIdByJiraProjectKey("ITSUP")).willReturn(Optional.empty());
-
-        service().receive(SITE, PAYLOAD);
-
-        verifyNoInteractions(jobQueue);
-    }
-
-    @Test
-    void enqueuesTheJobOfAnIssueCreatedByTheChatbotLikeAnyOther_AC_011_8() {
-        given(projectService.findActivePublicIdByJiraProjectKey("ITSUP")).willReturn(Optional.of(PROJECT));
-        savesRowWithId(SUGGESTION_ID);
-
-        service().receive(SITE, payload("VPN drops every hour", adf("Reconnect fails."), List.of("tsolve-chatbot")));
-
-        ArgumentCaptor<SuggestionResult> saved = ArgumentCaptor.forClass(SuggestionResult.class);
-        verify(repository).saveAndFlush(saved.capture());
-        verify(jobQueue).enqueue(new SuggestionJobRequest(SUGGESTION_ID, "ITSUP-1"));
-    }
-
-    @Test
-    void storesAnIssueCreatedFromAskTsolveWithTheFlagAndEnqueuesOneJob_AC_011_8() {
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            nullValues = "NONE",
+            value = {
+                "NONE | NONE | false",
+                "tsolve-chatbot | NONE | false",
+                "vpn,tsolve-asked | Reconnect fails. | true"
+            })
+    void storesTheAskedFlagAndAnEmptyDescriptionWhenThereIsNoneAndEnqueuesOneJobForAnyIssue_AC_011_1_AC_011_8(
+            String labels, String description, boolean askedBefore) {
         given(projectService.findActivePublicIdByJiraProjectKey("ITSUP")).willReturn(Optional.of(PROJECT));
         savesRowWithId(SUGGESTION_ID);
 
         service()
                 .receive(
-                        SITE, payload("VPN drops every hour", adf("Reconnect fails."), List.of("vpn", "tsolve-asked")));
+                        SITE,
+                        payload(
+                                "VPN drops every hour",
+                                description == null ? null : adf(description),
+                                labels == null ? null : List.of(labels.split(","))));
 
         ArgumentCaptor<SuggestionResult> saved = ArgumentCaptor.forClass(SuggestionResult.class);
         verify(repository).saveAndFlush(saved.capture());
-        assertThat(saved.getValue().isAskedBefore()).isTrue();
-        assertThat(saved.getValue().getIssueSummary()).isEqualTo("VPN drops every hour");
+        assertThat(saved.getValue().isAskedBefore()).isEqualTo(askedBefore);
+        assertThat(saved.getValue().getIssueDescription()).isEqualTo(description == null ? "" : description);
         verify(jobQueue).enqueue(new SuggestionJobRequest(SUGGESTION_ID, "ITSUP-1"));
-    }
-
-    @Test
-    void storesTheFlagFalseForAChatbotOrUnlabelledIssue_AC_011_8() {
-        given(projectService.findActivePublicIdByJiraProjectKey("ITSUP")).willReturn(Optional.of(PROJECT));
-        savesRowWithId(SUGGESTION_ID);
-
-        service().receive(SITE, payload("VPN drops every hour", adf("Reconnect fails."), List.of("tsolve-chatbot")));
-        service().receive(SITE, PAYLOAD);
-
-        ArgumentCaptor<SuggestionResult> saved = ArgumentCaptor.forClass(SuggestionResult.class);
-        verify(repository, times(2)).saveAndFlush(saved.capture());
-        assertThat(saved.getAllValues()).noneMatch(SuggestionResult::isAskedBefore);
     }
 
     // The database gives the row its UUID key on insert; the job is queued with that id.

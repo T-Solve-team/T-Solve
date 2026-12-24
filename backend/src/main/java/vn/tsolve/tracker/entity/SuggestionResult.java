@@ -75,6 +75,10 @@ public class SuggestionResult {
     @Column(name = "duplicate_decision", insertable = false, updatable = false)
     private String duplicateDecision;
 
+    /** Held while one Resolver's decision is being sent to Jira (BUG-582); used by the repository only. */
+    @Column(name = "duplicate_claimed_until", insertable = false, updatable = false)
+    private Instant duplicateClaimedUntil;
+
     @Column(name = "countdown_state", insertable = false, updatable = false)
     private String countdownState;
 

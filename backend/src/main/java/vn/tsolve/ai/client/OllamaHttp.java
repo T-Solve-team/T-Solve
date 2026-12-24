@@ -47,7 +47,10 @@ class OllamaHttp {
     private final RestClient chatClient;
     private final RestClient embedClient;
     private final Semaphore slots;
+    // batches never hold every slot: one stays free for other calls while AI_MAX_CONCURRENT >= 2 (AC-009.8)
+    private final Semaphore batchSlots;
     private final Duration permitWait;
+    private final Duration batchPermitWait;
     private final MeterRegistry meterRegistry;
 
     @Autowired
@@ -58,6 +61,7 @@ class OllamaHttp {
             @Value("${AI_EMBED_TIMEOUT:10s}") String embedTimeout,
             @Value("${AI_MAX_CONCURRENT:2}") int maxConcurrent,
             @Value("${AI_PERMIT_WAIT:1s}") String permitWait,
+            @Value("${AI_BATCH_PERMIT_WAIT:5m}") String batchPermitWait,
             MeterRegistry meterRegistry) {
         this(
                 baseUrl,
@@ -66,6 +70,7 @@ class OllamaHttp {
                 DurationStyle.detectAndParse(embedTimeout),
                 maxConcurrent,
                 DurationStyle.detectAndParse(permitWait),
+                DurationStyle.detectAndParse(batchPermitWait),
                 meterRegistry);
     }
 
@@ -76,6 +81,7 @@ class OllamaHttp {
             Duration embedTimeout,
             int maxConcurrent,
             Duration permitWait,
+            Duration batchPermitWait,
             MeterRegistry meterRegistry) {
         String url = required("OLLAMA_BASE_URL", baseUrl);
         if (maxConcurrent <= 0) {
@@ -84,7 +90,9 @@ class OllamaHttp {
         this.chatClient = client(url, connectTimeout, chatTimeout);
         this.embedClient = client(url, connectTimeout, embedTimeout);
         this.slots = new Semaphore(maxConcurrent);
+        this.batchSlots = new Semaphore(Math.max(1, maxConcurrent - 1));
         this.permitWait = permitWait;
+        this.batchPermitWait = batchPermitWait;
         this.meterRegistry = meterRegistry;
     }
 
@@ -109,12 +117,39 @@ class OllamaHttp {
     }
 
     <T> T post(Operation operation, String model, Object body, Function<JsonNode, T> parse) {
+        return post(operation, model, body, parse, permitWait, null);
+    }
+
+    /**
+     * {@link #post} that waits up to {@code AI_BATCH_PERMIT_WAIT} for a free slot, and only for one that batches may
+     * hold (AC-009.8).
+     */
+    <T> T postInBatch(Operation operation, String model, Object body, Function<JsonNode, T> parse) {
+        return post(operation, model, body, parse, batchPermitWait, batchSlots);
+    }
+
+    /** {@code limit}, when given, is taken before a slot, within the same wait. */
+    private <T> T post(
+            Operation operation,
+            String model,
+            Object body,
+            Function<JsonNode, T> parse,
+            Duration slotWait,
+            Semaphore limit) {
         String op = operation.name().toLowerCase(Locale.ROOT);
         long started = System.nanoTime();
+        long deadline = started + slotWait.toNanos();
+        boolean limited = false;
         boolean acquired = false;
         boolean succeeded = false;
         try {
-            acquired = slots.tryAcquire(permitWait.toMillis(), TimeUnit.MILLISECONDS);
+            if (limit != null) {
+                limited = limit.tryAcquire(slotWait.toNanos(), TimeUnit.NANOSECONDS);
+                if (!limited) {
+                    throw new BusyException();
+                }
+            }
+            acquired = slots.tryAcquire(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
             if (!acquired) {
                 throw new BusyException();
             }
@@ -134,6 +169,9 @@ class OllamaHttp {
         } finally {
             if (acquired) {
                 slots.release();
+            }
+            if (limited) {
+                limit.release();
             }
             Counter.builder("tsolve_ai_calls")
                     .tags(Tags.of(TenantMetrics.workspaceTag()))

@@ -17,6 +17,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
+import vn.tsolve.common.security.JiraAppWorkspaceGuard;
 import vn.tsolve.common.tenant.KnownWorkspaces;
 import vn.tsolve.common.tenant.ThreadLocalTenantContext;
 import vn.tsolve.platform.service.WorkspaceCatalog;
@@ -33,6 +34,14 @@ class TenantFilterConfigTest {
             .withBean(
                     ObjectMapper.class, () -> Jackson2ObjectMapperBuilder.json().build())
             .withPropertyValues("TSOLVE_SITE_ORIGIN_TEMPLATE=");
+
+    @Test
+    void letsJiraAppCallsThroughWithoutACatalog_AC_006_4() {
+        blankTemplate.run(context -> {
+            var lookup = context.getBean(JiraAppWorkspaceGuard.SuspensionLookup.class);
+            assertThat(lookup.isSuspended("cloud-1")).isFalse();
+        });
+    }
 
     @Test
     @DisplayName(

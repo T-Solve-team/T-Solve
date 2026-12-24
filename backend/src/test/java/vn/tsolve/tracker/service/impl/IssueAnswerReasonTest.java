@@ -125,15 +125,11 @@ class IssueAnswerReasonTest {
     }
 
     @Test
-    void refusesASolvedToken_E116() {
+    void refusesASolvedTokenAndATokenNotOpenedYet_E116() {
         token(AnswerKind.SOLVED, Instant.parse("2026-12-14T09:00:00Z"));
 
         assertThatThrownBy(() -> service().reason(TOKEN, REASON)).isInstanceOf(IssueAnswerException.class);
-        verifyNoInteractions(recorder, jira);
-    }
 
-    @Test
-    void refusesATokenNotOpenedYet_E116() {
         token(AnswerKind.NOT_SOLVED, null);
 
         assertThatThrownBy(() -> service().reason(TOKEN, REASON)).isInstanceOf(IssueAnswerException.class);
@@ -152,7 +148,7 @@ class IssueAnswerReasonTest {
     }
 
     @Test
-    void refusesAnEmptyOrTooLongReason_AC_017_3() {
+    void refusesAnEmptyOrTooLongReasonAndJoinsLinesIntoOne_AC_017_3_E115() {
         for (String empty : new String[] {null, "  \n "}) {
             assertThatThrownBy(() -> service().reason(TOKEN, empty))
                     .isInstanceOfSatisfying(
@@ -163,10 +159,7 @@ class IssueAnswerReasonTest {
                         CodedException.class, e -> assertThat(e.getCode()).isEqualTo("MSG02"));
         assertThat(IssueAnswerServiceImpl.oneLine("x".repeat(500))).hasSize(500);
         verifyNoInteractions(recorder);
-    }
-
-    @Test
-    void joinsLinesIntoOneAndKeepsMarkupAsText_E115() {
+        // Lines are joined into one and markup stays text (E115).
         assertThat(IssueAnswerServiceImpl.oneLine("  First line\r\n\n  second <b>line</b>  "))
                 .isEqualTo("First line second <b>line</b>");
     }

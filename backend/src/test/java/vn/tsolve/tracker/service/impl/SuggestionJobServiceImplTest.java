@@ -9,19 +9,25 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+import com.fasterxml.jackson.databind.JsonMappingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -64,7 +70,7 @@ class SuggestionJobServiceImplTest {
     private ReporterEmailReader reporterEmail;
 
     @Test
-    void asksSearchWithTheProjectAndTheIssueTextStoredInTheRow_AC_011_3() {
+    void asksSearchWithTheProjectAndTheIssueTextStoredInTheRowOrEmptyTextForAnOlderRow_AC_011_3() {
         given(repository.findById(SUGGESTION_ID)).willReturn(Optional.of(RESULT));
         given(search.suggest(PROJECT, "ITSUP-1", "VPN drops every hour", "Reconnect fails after sleep.", false))
                 .willReturn(Optional.empty());
@@ -72,10 +78,8 @@ class SuggestionJobServiceImplTest {
         service().run(SUGGESTION_ID);
 
         verify(search).suggest(PROJECT, "ITSUP-1", "VPN drops every hour", "Reconnect fails after sleep.", false);
-    }
 
-    @Test
-    void asksSearchWithEmptyTextForARowRecordedBeforeTheTextWasStored_AC_011_3() {
+        // A row recorded before the text was stored has none.
         UUID olderId = UUID.fromString("7e21a4b8-0d5c-4f39-a6e1-c48b2d9f0e17");
         SuggestionResult older =
                 new SuggestionResult(PROJECT, "ITSUP-2", null, null, Instant.parse("2026-11-01T01:00:00Z"));
@@ -115,26 +119,29 @@ class SuggestionJobServiceImplTest {
                         null);
     }
 
-    @Test
-    void storesNothingWhenSearchHasNoSuggestion_AC_011_5() {
-        given(repository.findById(SUGGESTION_ID)).willReturn(Optional.of(RESULT));
-        given(search.suggest(any(UUID.class), anyString(), anyString(), anyString(), anyBoolean()))
-                .willReturn(Optional.empty());
-
-        service().run(SUGGESTION_ID);
-
-        verifyNeverFilled();
+    static Stream<Arguments> suggestionsThatAreNotStoredOrPosted() {
+        return Stream.of(
+                Arguments.of(Optional.empty(), 0),
+                Arguments.of(Optional.of(new IssueSuggestion(List.of(), "   ")), 0),
+                // another run stored the suggestion meanwhile
+                Arguments.of(Optional.of(new IssueSuggestion(List.of(), "Restart the VPN service.")), 0));
     }
 
-    @Test
-    void storesNothingWhenTheSuggestedSolutionIsBlank_AC_011_5() {
+    @ParameterizedTest
+    @MethodSource("suggestionsThatAreNotStoredOrPosted")
+    void storesNothingAndPostsNoCommentWhenThereIsNoUsableSuggestionOrAnotherRunStoredIt_AC_011_5_AC_012_6_AC_012_4(
+            Optional<IssueSuggestion> found, int changed) {
         given(repository.findById(SUGGESTION_ID)).willReturn(Optional.of(RESULT));
         given(search.suggest(any(UUID.class), anyString(), anyString(), anyString(), anyBoolean()))
-                .willReturn(Optional.of(new IssueSuggestion(List.of(), "   ")));
+                .willReturn(found);
+        lenient().when(fill()).thenReturn(changed);
 
         service().run(SUGGESTION_ID);
 
-        verifyNeverFilled();
+        if (found.map(suggestion -> suggestion.suggestedSolution().isBlank()).orElse(true)) {
+            verifyNeverFilled();
+        }
+        verifyNoInteractions(routing);
     }
 
     @Test
@@ -164,6 +171,21 @@ class SuggestionJobServiceImplTest {
                 .hasMessageContaining("DataAccessResourceFailureException")
                 .hasMessageNotContaining("VPN drops");
         verifyNoInteractions(search);
+    }
+
+    @Test
+    void failsForARetryWhenTheSourcesCannotBeSerialised_AC_011_6() throws Exception {
+        ObjectMapper broken = mock(ObjectMapper.class);
+        given(broken.writeValueAsString(any())).willThrow(new JsonMappingException(null, "planted-source-text"));
+        given(repository.findById(SUGGESTION_ID)).willReturn(Optional.of(RESULT));
+        given(search.suggest(any(UUID.class), anyString(), anyString(), anyString(), anyBoolean()))
+                .willReturn(Optional.of(new IssueSuggestion(List.of(), "Restart the VPN service.")));
+
+        assertThatThrownBy(() -> new SuggestionJobServiceImpl(repository, search, routing, reporterEmail, broken)
+                        .run(SUGGESTION_ID))
+                .isInstanceOf(SuggestionJobFailedException.class)
+                .hasMessageContaining("IllegalStateException")
+                .hasMessageNotContaining("planted-source-text");
     }
 
     @Test
@@ -227,29 +249,6 @@ class SuggestionJobServiceImplTest {
         service().run(SUGGESTION_ID);
 
         verify(routing).route(SUGGESTION_ID);
-    }
-
-    @Test
-    void postsNoCommentWhenThereIsNoSuggestion_AC_012_6() {
-        given(repository.findById(SUGGESTION_ID)).willReturn(Optional.of(RESULT));
-        given(search.suggest(any(UUID.class), anyString(), anyString(), anyString(), anyBoolean()))
-                .willReturn(Optional.empty());
-
-        service().run(SUGGESTION_ID);
-
-        verifyNoInteractions(routing);
-    }
-
-    @Test
-    void postsNoCommentWhenAnotherRunStoredTheSuggestionMeanwhile_AC_012_4() {
-        given(repository.findById(SUGGESTION_ID)).willReturn(Optional.of(RESULT));
-        given(search.suggest(any(UUID.class), anyString(), anyString(), anyString(), anyBoolean()))
-                .willReturn(Optional.of(new IssueSuggestion(List.of(), "Restart the VPN service.")));
-        given(fill()).willReturn(0);
-
-        service().run(SUGGESTION_ID);
-
-        verifyNoInteractions(routing);
     }
 
     @Test

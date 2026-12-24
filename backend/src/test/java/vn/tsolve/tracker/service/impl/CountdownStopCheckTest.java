@@ -21,14 +21,19 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 import org.mockito.Mock;
@@ -192,6 +197,44 @@ class CountdownStopCheckTest {
     }
 
     @Test
+    void handsOverWhenTheReporterCommentedWithAutomaticClosingOff_AC_018_4() {
+        SuggestionResult row = countdownRow("PENDING");
+        given(jira.commentAuthorsSince(JIRA_ACCOUNT, ISSUE_KEY, COMMENTED_AT))
+                .willReturn(List.of(new TrackerCommentMeta(REPORTER_JIRA_ID, AFTER_COMMENT)));
+
+        assertThat(stopCheck().checkReporterComment(row, OPEN_MEDIUM_ISSUE, JIRA_ACCOUNT, NOW))
+                .isTrue();
+
+        verify(handover).handOver(ISSUE_KEY, IssueOutcome.HANDED_TO_PERSON, "REPORTER_COMMENTED");
+        verifyNoInteractions(recorder, suggestionResultRepository);
+    }
+
+    @Test
+    void changesNothingForAnotherPersonsCommentWithAutomaticClosingOff_AC_018_3() {
+        SuggestionResult row = countdownRow("PENDING");
+        given(jira.commentAuthorsSince(JIRA_ACCOUNT, ISSUE_KEY, COMMENTED_AT))
+                .willReturn(List.of(
+                        new TrackerCommentMeta(PERSON_JIRA_ID, AFTER_COMMENT),
+                        new TrackerCommentMeta(REPORTER_JIRA_ID, BEFORE_COMMENT)));
+
+        assertThat(stopCheck().checkReporterComment(row, issueWith("new", "Highest", null), JIRA_ACCOUNT, NOW))
+                .isFalse();
+
+        verifyNoInteractions(handover, recorder, suggestionResultRepository);
+    }
+
+    @Test
+    void stopsLookingAtAnIssueClosedInJiraWithoutATimelineEvent_AC_018_3() {
+        SuggestionResult row = countdownRow("PENDING");
+
+        assertThat(stopCheck().checkReporterComment(row, issueWith("done", "Medium", null), JIRA_ACCOUNT, NOW))
+                .isTrue();
+
+        verify(suggestionResultRepository).stopRunningCountdown(SUGGESTION_ID);
+        verifyNoInteractions(handover, recorder, jira);
+    }
+
+    @Test
     void propagatesJiraUnavailableWithoutRecordingOrStoppingWhenHandoverFails_AC_018_4_row_105() {
         SuggestionResult row = countdownRow("REMINDER_DUE");
         given(jira.commentAuthorsSince(JIRA_ACCOUNT, ISSUE_KEY, COMMENTED_AT))
@@ -267,17 +310,120 @@ class CountdownStopCheckTest {
         verifyNoInteractions(reminderStep, closeStep);
     }
 
+    /** What Jira and the ports answer for one stop reason, and which collaborators the check must leave alone. */
+    record StopCase(
+            String reason,
+            TrackerIssueState issue,
+            List<TrackerCommentMeta> comments,
+            List<TrackerAssigneeChange> changes,
+            boolean personAssigned,
+            boolean resolverCommented,
+            boolean jiraUntouched,
+            boolean portsUntouched) {
+
+        @Override
+        public String toString() {
+            return reason + " / " + issue.priorityName();
+        }
+    }
+
+    private static TrackerIssueState issueWith(String category, String priority, String assignee) {
+        return new TrackerIssueState(category, priority, assignee, REPORTER_JIRA_ID, "ITSUP", "software");
+    }
+
+    static Stream<StopCase> stopCases() {
+        List<TrackerCommentMeta> none = List.of();
+        List<TrackerAssigneeChange> noChange = List.of();
+        return Stream.of(
+                new StopCase(
+                        "PRIORITY_URGENT",
+                        issueWith("indeterminate", "High", null),
+                        none,
+                        noChange,
+                        false,
+                        false,
+                        false,
+                        true),
+                new StopCase(
+                        "PRIORITY_URGENT",
+                        issueWith("indeterminate", "Highest", null),
+                        none,
+                        noChange,
+                        false,
+                        false,
+                        false,
+                        true),
+                new StopCase(
+                        "PRIORITY_URGENT",
+                        issueWith("indeterminate", "high", null),
+                        none,
+                        noChange,
+                        false,
+                        false,
+                        false,
+                        true),
+                new StopCase(
+                        "PRIORITY_URGENT",
+                        issueWith("indeterminate", "HIGHEST", null),
+                        none,
+                        noChange,
+                        false,
+                        false,
+                        false,
+                        true),
+                new StopCase(
+                        "RESOLVER_ASSIGNED",
+                        issueWith("indeterminate", "Medium", null),
+                        none,
+                        List.of(new TrackerAssigneeChange(PERSON_JIRA_ID, AFTER_COMMENT)),
+                        true,
+                        false,
+                        false,
+                        true),
+                new StopCase(
+                        "RESOLVER_COMMENTED",
+                        issueWith("indeterminate", "Medium", null),
+                        List.of(new TrackerCommentMeta(RESOLVER_JIRA_ID, AFTER_COMMENT)),
+                        noChange,
+                        false,
+                        true,
+                        false,
+                        false),
+                new StopCase(
+                        "ISSUE_NOT_OPEN",
+                        issueWith("done", "Highest", PERSON_JIRA_ID),
+                        none,
+                        noChange,
+                        false,
+                        false,
+                        true,
+                        true));
+    }
+
     @ParameterizedTest
-    @ValueSource(strings = {"High", "Highest", "high", "HIGHEST"})
-    void stopsCountdownWithPriorityUrgentWhenPriorityIsHighOrHighest_AC_018_5_row_97(String priority) {
+    @MethodSource("stopCases")
+    void
+            stopsCountdownWithTheReasonWhenTheIssueIsDoneUrgentAssignedByAPersonOrCommentedByAResolver_AC_018_5_row_96_row_97(
+                    StopCase stop) {
         SuggestionResult row = countdownRow("REMINDER_DUE");
-        TrackerIssueState urgentIssue =
-                new TrackerIssueState("indeterminate", priority, null, REPORTER_JIRA_ID, "ITSUP", "software");
-        given(jira.commentAuthorsSince(JIRA_ACCOUNT, ISSUE_KEY, COMMENTED_AT)).willReturn(List.of());
-        given(jira.assigneeChangesSince(JIRA_ACCOUNT, ISSUE_KEY, COMMENTED_AT)).willReturn(List.of());
+        if (!stop.jiraUntouched()) {
+            given(jira.commentAuthorsSince(JIRA_ACCOUNT, ISSUE_KEY, COMMENTED_AT))
+                    .willReturn(stop.comments());
+            given(jira.assigneeChangesSince(JIRA_ACCOUNT, ISSUE_KEY, COMMENTED_AT))
+                    .willReturn(stop.changes());
+        }
+        if (stop.personAssigned()) {
+            given(jira.selfAccountId(JIRA_ACCOUNT)).willReturn(BOT_JIRA_ID);
+        }
+        if (stop.resolverCommented()) {
+            given(ports.resolvers(PROJECT_ID)).willReturn(Set.of(RESOLVER_ID));
+            given(jiraAccountLinks.linkedAccountIds(Set.of(RESOLVER_JIRA_ID)))
+                    .willReturn(Map.of(RESOLVER_JIRA_ID, RESOLVER_ID));
+        }
         given(suggestionResultRepository.stopRunningCountdown(SUGGESTION_ID)).willReturn(1);
+        String reason = stop.reason();
 
-        boolean stopped = stopCheck().check(row, urgentIssue, JIRA_ACCOUNT, NOW);
+        boolean stopped = stopCheck().check(row, stop.issue(), JIRA_ACCOUNT, NOW);
 
         assertThat(stopped).isTrue();
         verify(suggestionResultRepository).stopRunningCountdown(SUGGESTION_ID);
@@ -293,103 +439,16 @@ class CountdownStopCheckTest {
                                 null,
                                 null,
                                 null,
-                                "PRIORITY_URGENT",
+                                reason,
                                 null,
-                                "countdown-stopped:PRIORITY_URGENT")));
+                                "countdown-stopped:" + reason)));
         verifyNoInteractions(handover);
-    }
-
-    @Test
-    void stopsCountdownWithResolverAssignedWhenPersonChangedAssigneeAfterComment_AC_018_5() {
-        SuggestionResult row = countdownRow("CLOSE_DUE");
-        given(jira.commentAuthorsSince(JIRA_ACCOUNT, ISSUE_KEY, COMMENTED_AT)).willReturn(List.of());
-        given(jira.assigneeChangesSince(JIRA_ACCOUNT, ISSUE_KEY, COMMENTED_AT))
-                .willReturn(List.of(new TrackerAssigneeChange(PERSON_JIRA_ID, AFTER_COMMENT)));
-        given(jira.selfAccountId(JIRA_ACCOUNT)).willReturn(BOT_JIRA_ID);
-        given(suggestionResultRepository.stopRunningCountdown(SUGGESTION_ID)).willReturn(1);
-
-        boolean stopped = stopCheck().check(row, OPEN_MEDIUM_ISSUE, JIRA_ACCOUNT, NOW);
-
-        assertThat(stopped).isTrue();
-        verify(suggestionResultRepository).stopRunningCountdown(SUGGESTION_ID);
-        verify(recorder)
-                .record(
-                        ISSUE_KEY,
-                        null,
-                        null,
-                        List.of(new TimelineEvent(
-                                TimelineEventType.COUNTDOWN_STOPPED,
-                                NOW,
-                                ActorType.SYSTEM,
-                                null,
-                                null,
-                                null,
-                                "RESOLVER_ASSIGNED",
-                                null,
-                                "countdown-stopped:RESOLVER_ASSIGNED")));
-        verifyNoInteractions(handover, ports, jiraAccountLinks);
-    }
-
-    @Test
-    void stopsCountdownWithResolverCommentedWhenProjectResolverCommentedAfterComment_AC_018_5() {
-        SuggestionResult row = countdownRow("REMINDER_DUE");
-        given(jira.commentAuthorsSince(JIRA_ACCOUNT, ISSUE_KEY, COMMENTED_AT))
-                .willReturn(List.of(new TrackerCommentMeta(RESOLVER_JIRA_ID, AFTER_COMMENT)));
-        given(jira.assigneeChangesSince(JIRA_ACCOUNT, ISSUE_KEY, COMMENTED_AT)).willReturn(List.of());
-        given(ports.resolvers(PROJECT_ID)).willReturn(Set.of(RESOLVER_ID));
-        given(jiraAccountLinks.linkedAccountIds(Set.of(RESOLVER_JIRA_ID)))
-                .willReturn(Map.of(RESOLVER_JIRA_ID, RESOLVER_ID));
-        given(suggestionResultRepository.stopRunningCountdown(SUGGESTION_ID)).willReturn(1);
-
-        boolean stopped = stopCheck().check(row, OPEN_MEDIUM_ISSUE, JIRA_ACCOUNT, NOW);
-
-        assertThat(stopped).isTrue();
-        verify(suggestionResultRepository).stopRunningCountdown(SUGGESTION_ID);
-        verify(recorder)
-                .record(
-                        ISSUE_KEY,
-                        null,
-                        null,
-                        List.of(new TimelineEvent(
-                                TimelineEventType.COUNTDOWN_STOPPED,
-                                NOW,
-                                ActorType.SYSTEM,
-                                null,
-                                null,
-                                null,
-                                "RESOLVER_COMMENTED",
-                                null,
-                                "countdown-stopped:RESOLVER_COMMENTED")));
-        verifyNoInteractions(handover);
-    }
-
-    @Test
-    void stopsCountdownWithIssueNotOpenWhenStatusCategoryIsDone_AC_018_5_row_96() {
-        SuggestionResult row = countdownRow("REMINDER_DUE");
-        TrackerIssueState doneIssue =
-                new TrackerIssueState("done", "Highest", PERSON_JIRA_ID, REPORTER_JIRA_ID, "ITSUP", "software");
-        given(suggestionResultRepository.stopRunningCountdown(SUGGESTION_ID)).willReturn(1);
-
-        boolean stopped = stopCheck().check(row, doneIssue, JIRA_ACCOUNT, NOW);
-
-        assertThat(stopped).isTrue();
-        verify(suggestionResultRepository).stopRunningCountdown(SUGGESTION_ID);
-        verify(recorder)
-                .record(
-                        ISSUE_KEY,
-                        null,
-                        null,
-                        List.of(new TimelineEvent(
-                                TimelineEventType.COUNTDOWN_STOPPED,
-                                NOW,
-                                ActorType.SYSTEM,
-                                null,
-                                null,
-                                null,
-                                "ISSUE_NOT_OPEN",
-                                null,
-                                "countdown-stopped:ISSUE_NOT_OPEN")));
-        verifyNoInteractions(jira, handover, ports, jiraAccountLinks);
+        if (stop.jiraUntouched()) {
+            verifyNoInteractions(jira);
+        }
+        if (stop.portsUntouched()) {
+            verifyNoInteractions(ports, jiraAccountLinks);
+        }
     }
 
     @Test
@@ -408,46 +467,34 @@ class CountdownStopCheckTest {
         verifyNoInteractions(handover, recorder, suggestionResultRepository, ports, jiraAccountLinks);
     }
 
-    @Test
-    void continuesWhenOnlyTSolveChangedAssigneeAfterComment_AC_018_5_row_98() {
-        SuggestionResult row = countdownRow("CLOSE_DUE");
-        given(jira.commentAuthorsSince(JIRA_ACCOUNT, ISSUE_KEY, COMMENTED_AT)).willReturn(List.of());
-        given(jira.assigneeChangesSince(JIRA_ACCOUNT, ISSUE_KEY, COMMENTED_AT))
-                .willReturn(List.of(new TrackerAssigneeChange(BOT_JIRA_ID, AFTER_COMMENT)));
-        given(jira.selfAccountId(JIRA_ACCOUNT)).willReturn(BOT_JIRA_ID);
-
-        boolean stopped = stopCheck().check(row, OPEN_MEDIUM_ISSUE, JIRA_ACCOUNT, NOW);
-
-        assertThat(stopped).isFalse();
-        verifyNoInteractions(handover, recorder, suggestionResultRepository, ports, jiraAccountLinks);
-    }
-
-    @Test
-    void continuesWhenReporterCommentedAtOrBeforeAutomaticComment_AC_018_4_row_99() {
+    @ParameterizedTest
+    @ValueSource(strings = {"ONLY_TSOLVE_ASSIGNED", "REPORTER_AT_OR_BEFORE", "NON_RESOLVER_COMMENTED"})
+    void
+            continuesWhenOnlyTSolveAssignedTheReporterCommentedNotAfterOrANonResolverCommented_AC_018_4_AC_018_5_row_98_row_99(
+                    String scenario) {
         SuggestionResult row = countdownRow("REMINDER_DUE");
-        given(jira.commentAuthorsSince(JIRA_ACCOUNT, ISSUE_KEY, COMMENTED_AT))
-                .willReturn(List.of(
+        List<TrackerCommentMeta> comments = List.of();
+        List<TrackerAssigneeChange> changes = List.of();
+        switch (scenario) {
+            case "ONLY_TSOLVE_ASSIGNED" -> {
+                changes = List.of(new TrackerAssigneeChange(BOT_JIRA_ID, AFTER_COMMENT));
+                given(jira.selfAccountId(JIRA_ACCOUNT)).willReturn(BOT_JIRA_ID);
+            }
+            case "REPORTER_AT_OR_BEFORE" ->
+                comments = List.of(
                         new TrackerCommentMeta(REPORTER_JIRA_ID, BEFORE_COMMENT),
-                        new TrackerCommentMeta(REPORTER_JIRA_ID, COMMENTED_AT)));
-        given(jira.assigneeChangesSince(JIRA_ACCOUNT, ISSUE_KEY, COMMENTED_AT)).willReturn(List.of());
-
-        boolean stopped = stopCheck().check(row, OPEN_MEDIUM_ISSUE, JIRA_ACCOUNT, NOW);
-
-        assertThat(stopped).isFalse();
-        verifyNoInteractions(handover, recorder, suggestionResultRepository, ports, jiraAccountLinks);
-    }
-
-    @Test
-    void continuesWhenNonResolverOrUnlinkedUserCommentedAfterComment_AC_018_5_row_99() {
-        SuggestionResult row = countdownRow("REMINDER_DUE");
-        given(jira.commentAuthorsSince(JIRA_ACCOUNT, ISSUE_KEY, COMMENTED_AT))
-                .willReturn(List.of(
+                        new TrackerCommentMeta(REPORTER_JIRA_ID, COMMENTED_AT));
+            default -> {
+                comments = List.of(
                         new TrackerCommentMeta("jira-unlinked", AFTER_COMMENT),
-                        new TrackerCommentMeta("jira-other-user", AFTER_COMMENT)));
-        given(jira.assigneeChangesSince(JIRA_ACCOUNT, ISSUE_KEY, COMMENTED_AT)).willReturn(List.of());
-        given(ports.resolvers(PROJECT_ID)).willReturn(Set.of(RESOLVER_ID));
-        given(jiraAccountLinks.linkedAccountIds(Set.of("jira-unlinked", "jira-other-user")))
-                .willReturn(Map.of("jira-other-user", OTHER_USER_ID));
+                        new TrackerCommentMeta("jira-other-user", AFTER_COMMENT));
+                given(ports.resolvers(PROJECT_ID)).willReturn(Set.of(RESOLVER_ID));
+                given(jiraAccountLinks.linkedAccountIds(Set.of("jira-unlinked", "jira-other-user")))
+                        .willReturn(Map.of("jira-other-user", OTHER_USER_ID));
+            }
+        }
+        given(jira.commentAuthorsSince(JIRA_ACCOUNT, ISSUE_KEY, COMMENTED_AT)).willReturn(comments);
+        given(jira.assigneeChangesSince(JIRA_ACCOUNT, ISSUE_KEY, COMMENTED_AT)).willReturn(changes);
 
         boolean stopped = stopCheck().check(row, OPEN_MEDIUM_ISSUE, JIRA_ACCOUNT, NOW);
 
@@ -578,6 +625,88 @@ class CountdownStopCheckTest {
         assertThat(CountdownStopCheck.class.isAnnotationPresent(Transactional.class))
                 .isFalse();
         assertThat(check.isAnnotationPresent(Transactional.class)).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1, 2, 3})
+    void rejectsAMissingArgumentWithoutReadingJira_AC_018_5(int missing) {
+        SuggestionResult row = countdownRow("REMINDER_DUE");
+
+        assertThatThrownBy(() -> stopCheck()
+                        .check(
+                                missing == 0 ? null : row,
+                                missing == 1 ? null : OPEN_MEDIUM_ISSUE,
+                                missing == 2 ? null : JIRA_ACCOUNT,
+                                missing == 3 ? null : NOW))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        verifyNoInteractions(jira, handover, recorder, suggestionResultRepository, ports, jiraAccountLinks);
+    }
+
+    @Test
+    void ignoresIncompleteCommentsAndAssigneeChangesFromJira_AC_018_5() {
+        SuggestionResult row = countdownRow("REMINDER_DUE");
+        TrackerIssueState noPriority = new TrackerIssueState("indeterminate", null, null, null, "ITSUP", "software");
+        TrackerIssueState blankReporter = new TrackerIssueState("indeterminate", null, null, "  ", "ITSUP", "software");
+        given(jira.commentAuthorsSince(JIRA_ACCOUNT, ISSUE_KEY, COMMENTED_AT))
+                .willReturn(Arrays.asList(
+                        null,
+                        new TrackerCommentMeta(null, AFTER_COMMENT),
+                        new TrackerCommentMeta(" ", AFTER_COMMENT),
+                        new TrackerCommentMeta(REPORTER_JIRA_ID, null)));
+        given(jira.assigneeChangesSince(JIRA_ACCOUNT, ISSUE_KEY, COMMENTED_AT))
+                .willReturn(Arrays.asList(
+                        null,
+                        new TrackerAssigneeChange(PERSON_JIRA_ID, null),
+                        new TrackerAssigneeChange(null, AFTER_COMMENT),
+                        new TrackerAssigneeChange(" ", AFTER_COMMENT)));
+
+        assertThat(stopCheck().check(row, noPriority, JIRA_ACCOUNT, NOW)).isFalse();
+        assertThat(stopCheck().check(row, blankReporter, JIRA_ACCOUNT, NOW)).isFalse();
+
+        verify(jira, never()).selfAccountId(any());
+        verifyNoInteractions(handover, recorder, suggestionResultRepository, ports, jiraAccountLinks);
+    }
+
+    @Test
+    void readsFromTheCheckTimeAndTreatsMissingJiraAnswersAsNothingNew_AC_018_5() {
+        SuggestionResult row = countdownRow("REMINDER_DUE");
+        given(row.getCountdownFrom()).willReturn(null);
+        List<TrackerCommentMeta> noComments = null;
+        List<TrackerAssigneeChange> noChanges = null;
+        given(jira.commentAuthorsSince(JIRA_ACCOUNT, ISSUE_KEY, NOW)).willReturn(noComments);
+        given(jira.assigneeChangesSince(JIRA_ACCOUNT, ISSUE_KEY, NOW)).willReturn(noChanges);
+
+        assertThat(stopCheck().check(row, OPEN_MEDIUM_ISSUE, JIRA_ACCOUNT, NOW)).isFalse();
+
+        verifyNoInteractions(handover, recorder, suggestionResultRepository, ports, jiraAccountLinks);
+    }
+
+    static Stream<Arguments> resolverLookupsThatFindNoResolver() {
+        Map<String, UUID> unlinked = new HashMap<>();
+        unlinked.put(RESOLVER_JIRA_ID, null);
+        return Stream.of(
+                Arguments.of(null, null),
+                Arguments.of(Set.of(), null),
+                Arguments.of(Set.of(RESOLVER_ID), null),
+                Arguments.of(Set.of(RESOLVER_ID), Map.of()),
+                Arguments.of(Set.of(RESOLVER_ID), unlinked));
+    }
+
+    @ParameterizedTest
+    @MethodSource("resolverLookupsThatFindNoResolver")
+    void continuesWhenNoCommenterIsALinkedResolver_AC_018_5(Set<UUID> resolvers, Map<String, UUID> linked) {
+        SuggestionResult row = countdownRow("REMINDER_DUE");
+        given(jira.commentAuthorsSince(JIRA_ACCOUNT, ISSUE_KEY, COMMENTED_AT))
+                .willReturn(List.of(new TrackerCommentMeta(RESOLVER_JIRA_ID, AFTER_COMMENT)));
+        given(ports.resolvers(PROJECT_ID)).willReturn(resolvers);
+        lenient()
+                .when(jiraAccountLinks.linkedAccountIds(Set.of(RESOLVER_JIRA_ID)))
+                .thenReturn(linked);
+
+        assertThat(stopCheck().check(row, OPEN_MEDIUM_ISSUE, JIRA_ACCOUNT, NOW)).isFalse();
+
+        verifyNoInteractions(handover, recorder, suggestionResultRepository);
     }
 
     private SuggestionResult countdownRow(String state) {

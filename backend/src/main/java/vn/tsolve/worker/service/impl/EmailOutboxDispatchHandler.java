@@ -80,7 +80,8 @@ public class EmailOutboxDispatchHandler implements JobRequestHandler<EmailOutbox
                 if (claimed.size() == properties.batchSize()) break;
                 if (row.claimedAt() != null && exhausted(row, now)) {
                     fail(row, now);
-                } else if (!activeWorkspaces.computeIfAbsent(row.workspaceId(), this::isActive)) {
+                } else if (row.workspaceId() != null
+                        && !activeWorkspaces.computeIfAbsent(row.workspaceId(), this::isActive)) {
                     if (pastHour(row, now)) fail(row, now);
                     else repository.hold(row, now.plus(heldDelay()));
                 } else {

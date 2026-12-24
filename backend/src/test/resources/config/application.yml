@@ -1,4 +1,5 @@
 SERVER_PORT: 0
+SIGNUP_TOKEN_SECRET: test-only-signup-secret
 CORS_ALLOWED_ORIGINS: https://client.example.test
 TSOLVE_JIRA_APP_ID: test-jira-app
 FORGE_JWKS_URI: https://jwks.example.test/keys

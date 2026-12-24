@@ -13,6 +13,7 @@ import vn.tsolve.wiki.dto.WikiDocumentSummary;
 import vn.tsolve.wiki.dto.WikiFolder;
 import vn.tsolve.wiki.dto.WikiSpace;
 import vn.tsolve.wiki.entity.WikiDocument.IndexStatus;
+import vn.tsolve.wiki.entity.WikiDocumentSource;
 import vn.tsolve.wiki.entity.WikiDocumentType;
 
 class WikiBrowseIT extends WikiReadTestSupport {
@@ -61,7 +62,10 @@ class WikiBrowseIT extends WikiReadTestSupport {
                         "Reader Name",
                         UPDATED,
                         IndexStatus.PENDING,
-                        null));
+                        null,
+                        WikiDocumentSource.UPLOAD,
+                        null,
+                        false));
     }
 
     @ParameterizedTest
@@ -117,7 +121,10 @@ class WikiBrowseIT extends WikiReadTestSupport {
                         "Reader Name",
                         UPDATED,
                         IndexStatus.PENDING,
-                        null));
+                        null,
+                        WikiDocumentSource.UPLOAD,
+                        null,
+                        false));
     }
 
     @Test

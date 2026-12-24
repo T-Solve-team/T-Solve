@@ -13,6 +13,7 @@ status: draft
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-24 | STORY-005, STORY-008 | AC-005.6: the outcomes per day are one column chart 120 px high, with the values in a table under "Show data". AC-008.2: one list of formulas for the whole dashboard, "How these are calculated". AC-008.5: the time of the nightly figures is shown once, on top | UI review of 24/12: a 30-day period drew 30 rows, and the same sentence stood on the page three times. User decision 24/12 |
 | 2026-10-31 | STORY-001 | Define the frontend-only audit log slice with MSW and a proposed OpenAPI contract | KAN-153; user selected frontend only and MSW with an API proposal |
 | 2026-10-31 | STORY-001 | Select a text search over actor email instead of a user selector | User chose option 1; supports historical actors without a user-options endpoint |
 | 2026-10-31 | STORY-001 | Finalize the inclusive Vietnam-time date range with no default range and no future dates; complete filter semantics | User chose option 1 for the final date-range decision |
@@ -29,6 +30,7 @@ status: draft
 | 2026-12-08 | STORY-002 | New AC-002.17: `AuditAction` gains `SOLUTION_VERSION_CHANGE` (ticket-repository AC-013.17, the step in `details`) and `UPDATE_ASSIGNED` (ticket-review AC-018.2), target type `TICKET`; the contract's list follows. "Proposed shared changes" for tracker, project-integration, jira-app and ticket-repository removed: their specs now expose `TrackerIssueHistory`, `AssistSettingsHistory` and `SolutionUses` | Cross-check of the Issue Assist specs (`02-discovery/issue-assist-spec-conflicts.md` D4, B1–B3): the two audit entries named no action, so the AC-002.6 constraint would refuse them. Labels "Solution version change" and "Update assigned" are my choice (user, 08/12: fix them all) |
 | 2026-12-13 | STORY-008 | AC-008.2, Requirement 10 and DA11 reworded: the numerator ÷ denominator stays beside each number; the formula texts move into one collapsible list under each card | Evaluation of Task 14 (KAN-549), `06-evaluation/dashboard-audit/task-14-dashboard-formulas-ui-review.md` issue 2; user decision 13/12 (Trần Hải Anh): keep screen variant C, chosen 11/12, and reword the spec |
 | 2026-12-16 | STORY-004 | AC-004.8 reworded: the review decisions counted are those on tickets of source Solution Form or Update, and the tickets counted as approved by `created_at` are those of source Jira import, CSV or Manual, so a new version (source Update) is no longer an approved import on the day it is created | BUG-460 (independent review of ticket-review Task 25, KAN-547): ticket-review AC-016.1 reviews an Update ticket like a Solution Form ticket, but the old text predates STORY-016 and the dashboard counted its decisions nowhere. User decision 16/12 (Phạm Tùng Dương); module owner Trần Hải Anh to be told |
+| 2026-12-24 | STORY-008 | The figure "Hours saved" is shown as "Waiting time avoided", its formula says that it is not hours of work, and the card "Time saved" is "Resolution time". The value and the API field `hoursSaved` are unchanged | Independent system review: the figure multiplies solved Issues by the time they would have stayed open, so "saved" promised effort it does not measure. User decision 24/12 |
 
 ## Decisions (Issue Assist redesign, 06/12/2026)
 
@@ -41,10 +43,10 @@ status: draft
 | DA5 | **Coverage** (Q11, R3): new Issues classified Simple ÷ new Issues, leaving out Issues that are Complex because Issue Assist was off; shown with the accuracy, each Project's current threshold and the threshold changes of the period. |
 | DA6 | **MTTR source** (Q3): a nightly job of the `worker` reads the Jira Issues of each active Project through a new tracker read port and keeps a read model of created and resolved times; the figures are as of its latest successful run. |
 | DA7 | **MTTR** (Q4): mean(resolved − created) in the Workspace's current Working hours, over the Issues resolved in the period, leaving out Closed for no response. |
-| DA8 | **Baseline** (Q5): per Project, the same mean over the Issues resolved in the 3 months before Issue Assist was first turned on; fewer than 10 such Issues → no baseline ("not enough data"). Several Projects: baseline MTTR and the MTTR it is compared with pool the Issues of the Projects with a baseline; hours saved = Σ per Project (Issues solved automatically × that Project's baseline MTTR). |
+| DA8 | **Baseline** (Q5): per Project, the same mean over the Issues resolved in the 3 months before Issue Assist was first turned on; fewer than 10 such Issues → no baseline ("not enough data"). Several Projects: baseline MTTR and the MTTR it is compared with pool the Issues of the Projects with a baseline; waiting time avoided (`hoursSaved`) = Σ per Project (Issues solved automatically × that Project's baseline MTTR). |
 | DA9 | **Chatbot deflection** (Q9): per web conversation (`chat_session`) with a question; deflected = at least one answer rated Helpful and no Issue reported by the asker (through their linked Jira account) within 3 days of the conversation's last question. Counted per day and asker's Department by the nightly job once 3 days have passed, before conversations are deleted after 30 days; the Jira App's Ask T-Solve answers (no user, no conversation) are not counted; `projectId` does not apply. |
 | DA10 | **Knowledge figures** (Q7, Q8): the current number of Solutions in Needs update joins Pending review and Expired; the Knowledge gaps group becomes the number of open Knowledge gap topics (`knowledge-gap`), replacing the no-result searches and the `NO_SOURCE` questions; the old Suggestion results group (MSG80 and the YES answer) is replaced by the Issue Assist group. |
-| DA11 | **Formulas** (Q12): the formula text lives in the frontend catalog; beside each number the page shows the real numerator ÷ denominator, and the formula texts sit in a collapsible list under each card (13/12, screen variant C); the API returns numbers only. |
+| DA11 | **Formulas** (Q12): the formula text lives in the frontend catalog; beside each number the page shows the real numerator ÷ denominator, and the formula texts sit in one collapsible list under the cards (24/12; one per card from 13/12); the API returns numbers only. |
 | DA12 | **Freshness** (R4): the response carries the time of the latest successful nightly run and whether the latest run failed; after a failed run the page keeps the earlier figures and shows a warning. |
 | DA13 | **Resolver use of suggestions** (07/12, brief stories 31 and 67): over the Issues handed to a person (HANDED_TO_PERSON or REOPENED) that had a suggested Solution (`bestTicketId`) and were resolved in the period, the share that a Resolver recorded as solved with that same suggested Solution (brief story 31). Choosing another existing Solution does not count. The record "Issue solved with Ticket X, by whom, when" is kept by `jira-app` (the Solution form on resolve) and `ticket-repository`, read through a new port `SolutionUses`; until it exists the figure is not shown. |
 
@@ -62,12 +64,12 @@ status: draft
 7. Show them on screen 9.1 `/knowledge-dashboard` as charts with a period, Department and Project filter (KAN-151).
 8. Add the Issue Assist figures of the brief (stories 65–68): Issues solved automatically, Closed for no response,
    handed to a person and waiting; suggestion accuracy; coverage with the thresholds; MTTR, MTTR reduction against
-   the 3-month baseline and hours saved; Chatbot deflection; Solutions in Needs update; open Knowledge gaps
+   the 3-month baseline and waiting time avoided; Chatbot deflection; Solutions in Needs update; open Knowledge gaps
    (STORY-006).
 9. Keep a nightly read model of the Jira Issues of each active Project and of the daily Chatbot conversation counts,
    so that MTTR and deflection do not depend on Jira at request time or on conversations that were deleted
    (STORY-007).
-10. Show beside each number its numerator and denominator, list the formula texts under each card, and show the time
+10. Show beside each number its numerator and denominator, list the formula texts under the cards, and show the time
     the nightly figures were computed (brief story 69, STORY-008).
 
 ### Non-Functional
@@ -238,7 +240,8 @@ status: draft
     Department fixed and offer its Projects; the options come from the response (AC-004.13).
   - AC-005.5: THE web app SHALL keep the period, the dates, the Department and the Project in the URL, so they stay
     across reload and browser Back.
-  - AC-005.6: THE web app SHALL draw the outcomes per day and per Project as bars, the approval, helpful and
+  - AC-005.6: THE web app SHALL draw the outcomes per day as the stacked columns of one chart 120 px high, with the values in
+    a table under "Show data", the outcomes per Project as bars, the approval, helpful and
     Published shares and the rates of STORY-008 as progress bars, the totals as statistics, and the top and bottom 5
     tickets and the thresholds per Project as tables, using antd and CSS only (no new npm dependency).
   - AC-005.7: WHILE the request is pending, THE web app SHALL show the existing LoadingState; IF it fails, THEN THE
@@ -298,13 +301,13 @@ status: draft
 - As a Project Manager or an Admin, I want the formula shown beside each number, with its parts and the time it was
   computed, so that the numbers are transparent (brief story 69).
 - Acceptance:
-  - AC-008.1: WHEN the figures are loaded, THE web app SHALL show in the Issue Assist section the rates solved automatically, Closed for no response, handed to a person and waiting, the suggestion accuracy, the coverage with each Project's threshold and threshold changes, MTTR, baseline MTTR, MTTR reduction and hours saved, and in the Chatbot section the deflection rate.
-  - AC-008.2: THE web app SHALL show beside every rate its numerator ÷ denominator, and beside MTTR, baseline MTTR, MTTR reduction and hours saved the number of Issues they count (AC-006.12); THE web app SHALL list under each card, in one collapsible list, the formula text from the frontend catalog (Interface Contracts, "Formulas") of every rate and figure the card shows.
+  - AC-008.1: WHEN the figures are loaded, THE web app SHALL show in the Issue Assist section the rates solved automatically, Closed for no response, handed to a person and waiting, the suggestion accuracy, the coverage with each Project's threshold and threshold changes, MTTR, baseline MTTR, MTTR reduction and waiting time avoided, and in the Chatbot section the deflection rate.
+  - AC-008.2: THE web app SHALL show beside every rate its numerator ÷ denominator, and beside MTTR, baseline MTTR, MTTR reduction and waiting time avoided the number of Issues they count (AC-006.12); THE web app SHALL list under the cards, in one collapsible list "How these are calculated", the formula text from the frontend catalog (Interface Contracts, "Formulas") of every rate and figure the cards show.
   - AC-008.3: THE web app SHALL show the current numbers of Solutions in Pending review, Expired and Needs update together, and the number of open Knowledge gap topics in the Knowledge gaps section.
-  - AC-008.4: IF `baselineStatus` is NOT_ENOUGH_DATA, THEN THE web app SHALL show MSG_NEW_DASHBOARD_1 in place of baseline MTTR, MTTR reduction and hours saved, and SHALL list the Projects of the scope with no baseline.
-  - AC-008.5: THE web app SHALL show beside MTTR and the Chatbot deflection MSG_NEW_DASHBOARD_2 with `lastSuccessAt`, and beside the deflection the day `countedThrough` with the note that the last 3 days are not counted yet.
+  - AC-008.4: IF `baselineStatus` is NOT_ENOUGH_DATA, THEN THE web app SHALL show MSG_NEW_DASHBOARD_1 in place of baseline MTTR, MTTR reduction and waiting time avoided, and SHALL list the Projects of the scope with no baseline.
+  - AC-008.5: THE web app SHALL show above the figures, once, MSG_NEW_DASHBOARD_2 with `lastSuccessAt`, and beside the deflection the day `countedThrough` with the note that the last 3 days are not counted yet.
   - AC-008.6: IF `lastRunFailed` is true, THEN THE web app SHALL keep showing the figures of the latest successful run and show the warning MSG_NEW_DASHBOARD_3.
-  - AC-008.7: IF `lastSuccessAt` is null, THEN THE web app SHALL show MSG_NEW_DASHBOARD_4 in place of MTTR, the baseline figures, hours saved and the deflection.
+  - AC-008.7: IF `lastSuccessAt` is null, THEN THE web app SHALL show MSG_NEW_DASHBOARD_4 in place of MTTR, the baseline figures, waiting time avoided and the deflection.
   - AC-008.8: IF a rate's value is null or `knowledgeGaps.openTopics` is null, THEN THE web app SHALL show MSG04 in its place with no formula parts.
   - AC-008.9: THE web app SHALL show a negative MTTR reduction as an increase of the mean time to resolve, with the same formula.
   - AC-008.10: WHEN mock mode is on, THE feature's MSW handler SHALL answer the new groups for every section, including a scope with NOT_ENOUGH_DATA, a failed latest run and no run yet.
@@ -474,7 +477,7 @@ the real numerator ÷ denominator (or the Issue counts for the MTTR figures).
 | MTTR | Mean of (resolved − created) in Working hours, Issues resolved in the period, Closed for no response left out |
 | Baseline MTTR | The same over the 3 months before Issue Assist was first turned on, same Project (at least 10 Issues) |
 | MTTR reduction | (baseline MTTR − MTTR) ÷ baseline MTTR |
-| Hours saved | Issues solved automatically × baseline MTTR, per Project |
+| Waiting time avoided (`hoursSaved`) | Issues solved automatically × baseline MTTR, per Project: the Working hours these Issues would have stayed open, not hours of work |
 | Chatbot deflection | Conversations with an answer rated Helpful and no Issue from the asker within 3 days ÷ conversations with a question |
 
 ### Messages (STORY-008; catalog entries proposed to fe-foundation)

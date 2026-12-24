@@ -4,8 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -18,8 +16,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -31,11 +33,15 @@ import vn.tsolve.common.exception.BusinessRuleException;
 import vn.tsolve.common.exception.MessageCodeException;
 import vn.tsolve.common.exception.NotFoundException;
 import vn.tsolve.ticket.csv.RowError;
+import vn.tsolve.ticket.dto.AiFillState;
+import vn.tsolve.ticket.dto.AiFinding;
 import vn.tsolve.ticket.dto.FillSolutionRequest;
 import vn.tsolve.ticket.dto.ImportPreviewResponse;
 import vn.tsolve.ticket.dto.ImportPreviewRowResponse;
 import vn.tsolve.ticket.dto.ImportPreviewRowSummary;
 import vn.tsolve.ticket.dto.MessageRef;
+import vn.tsolve.ticket.entity.AiFillRowStatus;
+import vn.tsolve.ticket.entity.AiFillStatus;
 import vn.tsolve.ticket.entity.ImportPreview;
 import vn.tsolve.ticket.entity.ImportPreviewRow;
 import vn.tsolve.ticket.entity.ImportType;
@@ -104,41 +110,23 @@ class ImportPreviewServiceImplTest {
         assertThat(pageable.getValue().getPageNumber()).isEqualTo(2);
     }
 
-    @Test
-    void filtersRowsByResult_AC_002_11() {
-        when(rows.findByIdPreviewIdAndStatusOrderByIdRowNo(eq(ID), eq(PreviewRowStatus.ERROR), any(Pageable.class)))
-                .thenReturn(new PageImpl<>(List.of(row(3, "a", List.of(new RowError("MSG01", "title", Map.of()))))));
+    static Stream<Arguments> filteredRows() {
+        return Stream.of(
+                Arguments.of(PreviewRowStatus.ERROR, row(3, "a", List.of(new RowError("MSG01", "title", Map.of())))),
+                Arguments.of(PreviewRowStatus.NEEDS_SOLUTION, needsSolution(4)));
+    }
 
-        PagedModel<ImportPreviewRowSummary> page = service.rows(PM, ID, PreviewRowStatus.ERROR, PageRequest.of(0, 20));
+    @ParameterizedTest
+    @MethodSource("filteredRows")
+    void filtersRowsByResult_AC_002_11_AC_012_7(PreviewRowStatus status, ImportPreviewRow found) {
+        when(rows.findByIdPreviewIdAndStatusOrderByIdRowNo(eq(ID), eq(status), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(found)));
+
+        PagedModel<ImportPreviewRowSummary> page = service.rows(PM, ID, status, PageRequest.of(0, 20));
 
         assertThat(page.getContent())
                 .extracting(ImportPreviewRowSummary::status)
-                .containsOnly(PreviewRowStatus.ERROR);
-    }
-
-    @Test
-    void summaryCountsNeedsSolutionRows_AC_012_7() {
-        when(rows.countByIdPreviewIdAndStatus(ID, PreviewRowStatus.NEEDS_SOLUTION))
-                .thenReturn(4L);
-        when(rows.findByIdPreviewIdOrderByIdRowNo(eq(ID), any(Pageable.class))).thenReturn(new PageImpl<>(List.of()));
-
-        ImportPreviewResponse response = service.preview(PM, ID);
-
-        assertThat(response.needsSolutionCount()).isEqualTo(4);
-        assertThat(response.importType()).isEqualTo(ImportType.WITH_SOLUTION);
-    }
-
-    @Test
-    void listsOnlyNeedsSolutionRowsWhenFiltered_AC_012_7() {
-        when(rows.findByIdPreviewIdAndStatusOrderByIdRowNo(
-                        eq(ID), eq(PreviewRowStatus.NEEDS_SOLUTION), any(Pageable.class)))
-                .thenReturn(new PageImpl<>(List.of()));
-
-        service.rows(PM, ID, PreviewRowStatus.NEEDS_SOLUTION, PageRequest.of(0, 20));
-
-        verify(rows)
-                .findByIdPreviewIdAndStatusOrderByIdRowNo(
-                        eq(ID), eq(PreviewRowStatus.NEEDS_SOLUTION), any(Pageable.class));
+                .containsExactly(status);
     }
 
     @Test
@@ -172,20 +160,16 @@ class ImportPreviewServiceImplTest {
     }
 
     @Test
-    void rejectsAnotherUsersPreview_AC_003_2() {
+    void rejectsAnotherUsersOrAGonePreview_AC_003_2_AC_007_2() {
         assertThatThrownBy(() -> service.removeRows("other@company.vn", ID, List.of(1)))
                 .isInstanceOf(NotFoundException.class);
         assertThatThrownBy(() -> service.rows("other@company.vn", ID, null, PageRequest.of(0, 20)))
                 .isInstanceOf(NotFoundException.class);
         assertThatThrownBy(() -> service.row("other@company.vn", ID, 1)).isInstanceOf(NotFoundException.class);
-        verifyNoInteractions(rows);
-    }
-
-    @Test
-    void rejectsAPreviewThatNoLongerExists_AC_003_2() {
-        when(previews.findByIdAndOwner(anyLong(), anyString())).thenReturn(Optional.empty());
-
+        assertThatThrownBy(() -> service.preview("other@company.vn", ID)).isInstanceOf(NotFoundException.class);
         assertThatThrownBy(() -> service.removeRows(PM, 7L, List.of(1))).isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> service.preview(PM, 7L)).isInstanceOf(NotFoundException.class);
+        verifyNoInteractions(rows);
     }
 
     @Test
@@ -209,10 +193,11 @@ class ImportPreviewServiceImplTest {
     }
 
     @Test
-    void callerWhoNoLongerManagesTheProjectCannotReadOrChangeRows_AC_003_4() {
+    void callerWhoNoLongerManagesTheProjectCannotReadOrChangeRows_AC_003_4_AC_007_3() {
         when(projects.managesActive(PM, PROJECT)).thenReturn(false);
 
         for (Runnable call : List.<Runnable>of(
+                () -> service.preview(PM, ID),
                 () -> service.rows(PM, ID, null, PageRequest.of(0, 20)),
                 () -> service.row(PM, ID, 1),
                 () -> service.removeRows(PM, ID, List.of(1)))) {
@@ -224,7 +209,9 @@ class ImportPreviewServiceImplTest {
     }
 
     @Test
-    void readsTheCallersPreviewWithCountsMessageAndFirstPage_AC_007_1() {
+    void readsTheCallersPreviewWithCountsMessageAndFirstPage_AC_007_1_AC_012_7() {
+        when(rows.countByIdPreviewIdAndStatus(ID, PreviewRowStatus.NEEDS_SOLUTION))
+                .thenReturn(4L);
         when(rows.countByIdPreviewIdAndStatus(ID, PreviewRowStatus.VALID)).thenReturn(3L);
         when(rows.countByIdPreviewIdAndStatus(ID, PreviewRowStatus.ERROR)).thenReturn(1L);
         when(rows.countByIdPreviewIdAndStatus(ID, PreviewRowStatus.REMOVED)).thenReturn(2L);
@@ -239,30 +226,14 @@ class ImportPreviewServiceImplTest {
         assertThat(response.validCount()).isEqualTo(3);
         assertThat(response.errorCount()).isEqualTo(1);
         assertThat(response.removedCount()).isEqualTo(2);
+        assertThat(response.needsSolutionCount()).isEqualTo(4);
+        assertThat(response.importType()).isEqualTo(ImportType.WITH_SOLUTION);
         assertThat(response.message()).isEqualTo(new MessageRef("MSG30", Map.of("count", 1L)));
         assertThat(response.rows().getContent()).hasSize(1);
         ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
         verify(rows).findByIdPreviewIdOrderByIdRowNo(eq(ID), pageable.capture());
         assertThat(pageable.getValue().getPageNumber()).isZero();
         assertThat(pageable.getValue().getPageSize()).isEqualTo(CsvImportServiceImpl.FIRST_PAGE_SIZE);
-    }
-
-    @Test
-    void rejectsReadingAnotherUsersOrAGonePreview_AC_007_2() {
-        assertThatThrownBy(() -> service.preview("other@company.vn", ID)).isInstanceOf(NotFoundException.class);
-        assertThatThrownBy(() -> service.preview(PM, 7L)).isInstanceOf(NotFoundException.class);
-        verifyNoInteractions(rows);
-    }
-
-    @Test
-    void rejectsReadingWhenTheCallerNoLongerManagesTheActiveProject_AC_007_3() {
-        when(projects.managesActive(PM, PROJECT)).thenReturn(false);
-
-        MessageCodeException e = catchThrowableOfType(() -> service.preview(PM, ID), MessageCodeException.class);
-
-        assertThat(e.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(e.getCode()).isEqualTo("MSG08");
-        verifyNoInteractions(rows);
     }
 
     @Test
@@ -453,5 +424,89 @@ class ImportPreviewServiceImplTest {
         assertThat(row.getStatus()).isEqualTo(PreviewRowStatus.VALID);
         assertThat(row.getValues().symptoms()).isEqualTo("New");
         assertThat(row.getValues().workaround()).isNull();
+    }
+
+    private static final AiFinding FINDING = new AiFinding("PASSWORD", "ROOT_CAUSE", "pass•••", null);
+
+    private ImportPreview jiraPreview() {
+        ImportPreview preview = ImportPreview.jira(PM, PROJECT, null, null, false, Instant.EPOCH);
+        ReflectionTestUtils.setField(preview, "id", ID);
+        when(previews.findByIdAndOwner(ID, PM)).thenReturn(Optional.of(preview));
+        when(previews.lockByIdAndOwner(ID, PM)).thenReturn(Optional.of(preview));
+        return preview;
+    }
+
+    private static ImportPreviewRow aiDraftedRow() {
+        ImportPreviewRow row = ImportPreviewRow.jiraIssue(
+                ID,
+                5,
+                new ImportPreviewRow.Values("T-5", "VPN", null, null, null, null, null, null, null, null),
+                null,
+                List.of());
+        row.markDrafting();
+        row.storeAiDraft(new ImportPreviewRow.Sections(null, "a", "b", null, null), List.of(FINDING), false);
+        return row;
+    }
+
+    @Test
+    void thePreviewHoldsItsAiFill_AC_018_14() {
+        when(rows.findByIdPreviewIdOrderByIdRowNo(eq(ID), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(aiDraftedRow())));
+        ImportPreview preview = jiraPreview();
+
+        assertThat(service.preview(PM, ID).aiFill()).isNull();
+
+        preview.startAiFill(UUID.randomUUID(), 7);
+        preview.aiFillRowDone(Instant.EPOCH);
+        when(rows.countAiDraftedNotOpened(ID)).thenReturn(1L);
+        when(rows.countAiFillEligible(ID)).thenReturn(3L);
+
+        ImportPreviewResponse response = service.preview(PM, ID);
+
+        assertThat(response.aiFill()).isEqualTo(new AiFillState(AiFillStatus.RUNNING, 1, 7));
+        assertThat(response.aiDraftedNotOpenedCount()).isEqualTo(1);
+        assertThat(response.aiFillEligibleCount()).isEqualTo(3);
+        ImportPreviewRowSummary row = response.rows().getContent().get(0);
+        assertThat(row.aiFillStatus()).isNull();
+        assertThat(row.aiDrafted()).isTrue();
+        assertThat(row.opened()).isFalse();
+        assertThat(row.findingCount()).isEqualTo(1);
+    }
+
+    @Test
+    void openingARowMarksItOpenedAndShowsItsFindings_AC_018_13_AC_018_14() {
+        jiraPreview();
+        ImportPreviewRow drafted = aiDraftedRow();
+        when(rows.findById(new ImportPreviewRow.Id(ID, 5))).thenReturn(Optional.of(drafted));
+
+        ImportPreviewRowResponse response = service.row(PM, ID, 5);
+
+        assertThat(drafted.isOpened()).isTrue();
+        assertThat(response.opened()).isTrue();
+        assertThat(response.aiDrafted()).isTrue();
+        assertThat(response.findings()).containsExactly(FINDING);
+        assertThat(response.findingCount()).isEqualTo(1);
+        assertThat(response.aiChecked()).isFalse();
+    }
+
+    @Test
+    void aRowWithoutAnAiDraftHasNoAiMarks_AC_018_14() {
+        jiraPreview();
+        ImportPreviewRow failed = ImportPreviewRow.jiraIssue(
+                ID,
+                6,
+                new ImportPreviewRow.Values("T-6", "VPN", null, null, null, null, null, null, null, null),
+                null,
+                List.of());
+        failed.markAiFailed();
+        when(rows.findById(new ImportPreviewRow.Id(ID, 6))).thenReturn(Optional.of(failed));
+
+        ImportPreviewRowResponse response = service.row(PM, ID, 6);
+
+        assertThat(response.aiFillStatus()).isEqualTo(AiFillRowStatus.FAILED);
+        assertThat(response.aiDrafted()).isFalse();
+        assertThat(response.opened()).isFalse();
+        assertThat(response.findings()).isEmpty();
+        assertThat(response.aiChecked()).isNull();
     }
 }

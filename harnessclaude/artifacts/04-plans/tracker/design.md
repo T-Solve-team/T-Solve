@@ -519,3 +519,11 @@ STORY-018, STORY-020 and STORY-021 (TR2, TR4–TR9) are designed in `artifacts/0
 (tasks 24–36 in `iteration-2/tasks.md`, edge rows 69–107). Its decisions OD1–OD11 were taken by the user on 09/12 (all recommendations; OD9's spec change in a separate PR). KAN-543
 (STORY-016, 017, 019) builds on the seams listed there: `IssueAssistRecorder`, `IssueHandover`,
 `AutomaticCommentPoster`, `IssueClosedEvent` and the shared Jira client methods.
+
+## STORY-023 Auto-assign (2026-12-20)
+
+Decisions AA1–AA9: `auto-assign-decisions.md` (chosen and why, alternatives listed). Flow: `IssueHandoverImpl.handOver`
+→ current assignee? keep : `ResolverRecommender.recommend(row)` → assign : default Resolver (TR7). The recommender
+only reads (embedding, pgvector retrieval, two Jira searches) and never throws; the hand-over owns every write.
+Scoring is a pure function so it is tested without Jira. Ceiling: neighbours are capped at 20 and open counts at 500
+issues; recency is not weighted (add when the offline check shows stale experts win).

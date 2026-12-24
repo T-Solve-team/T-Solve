@@ -11,4 +11,17 @@ public record WorkspaceSummary(
         String googleDomain,
         Optional<String> keycloakOrganizationId,
         Optional<String> jiraSiteUrl,
-        Optional<String> jiraCloudId) {} // AC-001.34
+        Optional<String> jiraCloudId,
+        int version) {
+    public WorkspaceSummary(
+            UUID id,
+            String siteName,
+            String companyName,
+            WorkspaceStatus status,
+            String googleDomain,
+            Optional<String> keycloakOrganizationId,
+            Optional<String> jiraSiteUrl,
+            Optional<String> jiraCloudId) {
+        this(id, siteName, companyName, status, googleDomain, keycloakOrganizationId, jiraSiteUrl, jiraCloudId, 0);
+    }
+}

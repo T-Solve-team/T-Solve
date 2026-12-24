@@ -141,6 +141,9 @@ function wikiDocument(title: string, spaceName: string): WikiDocumentSummary {
     owner: 'Lê Thu Hương',
     updatedAt: '2026-12-01T10:00:00Z',
     indexStatus: WikiIndexStatus.INDEXED,
+    source: 'UPLOAD',
+    sourceUrl: null,
+    notAtSource: false,
   };
 }
 

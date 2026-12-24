@@ -55,6 +55,32 @@ public interface SolutionRetrievalRepository extends Repository<SearchTicket, UU
             @Param("minSimilarity") double minSimilarity,
             @Param("limit") int limit);
 
+    // AC-016.1: only sources whose Ticket ID is a Jira key; no Department or Solution scope filter.
+    @Query(value = """
+                    SELECT t.source_ticket_id AS "issueKey",
+                           1 - (e.embedding <=> CAST(:vector AS vector)) AS similarity
+                    FROM ticket_embedding e JOIN ticket t ON t.ticket_id = e.ticket_id
+                    JOIN project p ON (p.public_id = t.project_id
+                         OR lpad(to_hex(p.project_id), 32, '0')::uuid = t.project_id)
+                    WHERE p.public_id = :projectId
+                      AND t.source IN ('JIRA_IMPORT', 'SOLUTION_FORM', 'UPDATE')
+                      AND t.status IN ('PUBLISHED', 'NEEDS_UPDATE')
+                      AND 1 - (e.embedding <=> CAST(:vector AS vector)) >= :minSimilarity
+                    ORDER BY e.embedding <=> CAST(:vector AS vector), t.ticket_id
+                    LIMIT :limit
+                    """, nativeQuery = true)
+    List<JiraTicketRow> nearestJiraTicketsOfProject(
+            @Param("projectId") UUID projectId,
+            @Param("vector") String vector,
+            @Param("minSimilarity") double minSimilarity,
+            @Param("limit") int limit);
+
+    interface JiraTicketRow {
+        String getIssueKey();
+
+        double getSimilarity();
+    }
+
     // Keep searchable visibility in sync with TicketRankingRepository.FILTERS.
     @Query(value = """
                     SELECT t.public_id AS "ticketId", t.title AS title,

@@ -3,6 +3,7 @@ package vn.tsolve.tracker.service.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -70,7 +71,19 @@ class IssueOutcomesImplTest {
 
         assertThat(service().of("ITSUP-404")).isEmpty();
         assertThat(service().timeline("ITSUP-404")).isEmpty();
+        assertThat(service().of(null)).isEmpty();
+        assertThat(service().of(" ")).isEmpty();
+        assertThat(service().timeline(null)).isEmpty();
+        assertThat(service().timeline(" ")).isEmpty();
         verifyNoInteractions(eventRepository, accountDirectory);
+
+        // A known Issue with no recorded events has an empty timeline.
+        SuggestionResult row = mock(SuggestionResult.class);
+        given(row.getId()).willReturn(SUGGESTION_ID);
+        given(suggestionResultRepository.findByJiraIssueKey("ITSUP-1")).willReturn(Optional.of(row));
+        given(eventRepository.findBySuggestionIdOrderByOccurredAtAscIdAsc(SUGGESTION_ID))
+                .willReturn(List.of());
+        assertThat(service().timeline("ITSUP-1")).isEmpty();
     }
 
     @Test
@@ -154,8 +167,20 @@ class IssueOutcomesImplTest {
                 "ASSIGNEE_REFUSED",
                 null,
                 null);
+        // The same actor and Resolver again: their names come from the per-call cache.
+        IssueAssistEvent reassignedAgain = new IssueAssistEvent(
+                SUGGESTION_ID,
+                TimelineEventType.REASSIGNED,
+                T2,
+                ActorType.ACCOUNT,
+                PM_ID,
+                RESOLVER_B,
+                RESOLVER_A,
+                null,
+                null,
+                null);
         given(eventRepository.findBySuggestionIdOrderByOccurredAtAscIdAsc(SUGGESTION_ID))
-                .willReturn(List.of(reassigned, unknownActor));
+                .willReturn(List.of(reassigned, unknownActor, reassignedAgain));
         given(accountDirectory.findById(PM_ID))
                 .willReturn(Optional.of(new DirectoryAccount(PM_ID, "pm@acme.test", "Minh Tran", true)));
         given(accountDirectory.findById(RESOLVER_A))
@@ -169,7 +194,9 @@ class IssueOutcomesImplTest {
         assertThat(timeline)
                 .containsExactly(
                         new IssueTimelineEntry("REASSIGNED", T1, "Minh Tran", null, "Bob Le", "Alice Nguyen", null),
-                        new IssueTimelineEntry("ACTION_FAILED", T2, null, "ASSIGNEE_REFUSED", null, null, null));
+                        new IssueTimelineEntry("ACTION_FAILED", T2, null, "ASSIGNEE_REFUSED", null, null, null),
+                        new IssueTimelineEntry("REASSIGNED", T2, "Minh Tran", null, "Bob Le", "Alice Nguyen", null));
+        verify(accountDirectory, times(1)).findById(PM_ID);
     }
 
     @Test

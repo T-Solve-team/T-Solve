@@ -10,9 +10,8 @@ class AdfTextExtractorTest {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     @Test
-    void joinsTheTextOfEachBlockWithANewLine_AC_011_1() throws Exception {
-        String adf =
-                """
+    void joinsTheTextOfEachBlockWithANewLineAndGivesEmptyForNoTextOrReadsAPlainString_AC_011_1() throws Exception {
+        String adf = """
                 {"type": "doc", "version": 1, "content": [
                   {"type": "paragraph", "content": [
                     {"type": "text", "text": "VPN drops "},
@@ -27,12 +26,8 @@ class AdfTextExtractorTest {
 
         assertThat(AdfTextExtractor.toText(JSON.readTree(adf)))
                 .isEqualTo("VPN drops every hour\nWindows 11\nafter sleep\nand on Wi-Fi");
-    }
 
-    @Test
-    void givesAnEmptyStringForNoDescriptionOrOneWithoutText_AC_011_1() throws Exception {
-        String mediaOnly =
-                """
+        String mediaOnly = """
                 {"type": "doc", "version": 1, "content": [
                   {"type": "mediaSingle", "content": [{"type": "media", "attrs": {"id": "abc"}}]}]}
                 """;
@@ -40,10 +35,6 @@ class AdfTextExtractorTest {
         assertThat(AdfTextExtractor.toText(null)).isEmpty();
         assertThat(AdfTextExtractor.toText(JSON.nullNode())).isEmpty();
         assertThat(AdfTextExtractor.toText(JSON.readTree(mediaOnly))).isEmpty();
-    }
-
-    @Test
-    void readsAPlainStringDescriptionAsIs_AC_011_1() {
         assertThat(AdfTextExtractor.toText(JSON.getNodeFactory().textNode("  Reconnect fails.  ")))
                 .isEqualTo("Reconnect fails.");
     }

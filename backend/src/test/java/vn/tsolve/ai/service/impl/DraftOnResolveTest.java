@@ -7,10 +7,14 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import vn.tsolve.ai.client.ChatMessage;
@@ -20,6 +24,7 @@ import vn.tsolve.ai.dto.ResolveOutcome;
 import vn.tsolve.ai.dto.SolutionDraft;
 import vn.tsolve.ai.dto.SolutionSections;
 import vn.tsolve.ai.exception.AiUnavailableException;
+import vn.tsolve.ai.service.SimilarSolutions;
 import vn.tsolve.ai.service.SolutionAiService;
 
 @ExtendWith(OutputCaptureExtension.class)
@@ -32,14 +37,31 @@ class DraftOnResolveTest {
              "workaround":"","scopeOfApplicability":""}
             """;
 
-    @Test
-    void AC_006_1_resolvedByPersonReturnsTheDraft() {
-        StubLlmClient client = new StubLlmClient(() -> VALID_ANSWER);
+    @ParameterizedTest
+    @MethodSource("resolvedByPersonDrafts")
+    void AC_006_1_AC_006_4_resolvedByPersonReturnsAiOrFallbackDraft(Supplier<String> answer, SolutionDraft expected) {
+        StubLlmClient client = new StubLlmClient(answer);
 
         assertThat(service(client).draftOnResolve(ISSUE, ResolveOutcome.RESOLVED_BY_PERSON))
-                .contains(new SolutionDraft(
-                        new SolutionSections("Service stopped", "", "Restarted the service", "", ""), true));
+                .contains(expected);
         assertThat(client.calls).isEqualTo(1);
+    }
+
+    private static Stream<Arguments> resolvedByPersonDrafts() {
+        return Stream.of(
+                resolvedCase(
+                        () -> VALID_ANSWER,
+                        new SolutionDraft(
+                                new SolutionSections("Service stopped", "", "Restarted the service", "", ""), true)),
+                resolvedCase(
+                        () -> {
+                            throw new AiUnavailableException();
+                        },
+                        new SolutionDraft(new SolutionSections("Service stopped", "", "Restarted", "", ""), false)));
+    }
+
+    private static Arguments resolvedCase(Supplier<String> answer, SolutionDraft expected) {
+        return Arguments.of(answer, expected);
     }
 
     @ParameterizedTest
@@ -67,23 +89,11 @@ class DraftOnResolveTest {
         assertThat(client.calls).isZero();
     }
 
-    @Test
-    void AC_006_4_llmFailureReturnsTheFallbackDraft() {
-        StubLlmClient client = new StubLlmClient(() -> {
-            throw new AiUnavailableException();
-        });
-
-        assertThat(service(client).draftOnResolve(ISSUE, ResolveOutcome.RESOLVED_BY_PERSON))
-                .contains(new SolutionDraft(new SolutionSections("Service stopped", "", "Restarted", "", ""), false));
-        assertThat(client.calls).isEqualTo(1);
-    }
-
     private SolutionAiService service(LlmClient client) {
         return new SolutionAiServiceImpl(
                 client,
                 new ObjectMapper(),
-                new org.springframework.beans.factory.support.StaticListableBeanFactory()
-                        .getBeanProvider(vn.tsolve.ai.service.SimilarSolutions.class),
+                new StaticListableBeanFactory().getBeanProvider(SimilarSolutions.class),
                 sections -> null,
                 "0.9");
     }

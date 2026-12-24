@@ -12,6 +12,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -81,38 +83,22 @@ class JiraAppEventControllerTest {
         assertThat(payload.getValue().issue().fields().labels()).containsExactly("tsolve-chatbot");
     }
 
-    @Test
-    void rejectsBodyWithoutProjectKey_AC_003_6() throws Exception {
-        mvc.perform(fromSite().content("{\"issue\": {\"key\": \"ITSUP-1\", \"fields\": {\"summary\": \"x\"}}}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("MSG01"));
-        verifyNoInteractions(issueCreatedService);
-    }
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "{\"issue\": {\"key\": \"ITSUP-1\", \"fields\": {\"summary\": \"x\"}}} | MSG01",
+                "{\"issue\": {\"fields\": {\"project\": {\"key\": \"ITSUP\"}}}} | MSG01",
+                "{\"issue\": {\"key\": \"-LONG-\", \"fields\": {\"project\": {\"key\": \"A\"}}}} | MSG02",
+                "not json | MSG06"
+            })
+    void rejectsBodyWithoutProjectKeyOrIssueKeyWithAKeyLongerThanItsColumnOrNotJson_AC_003_6(String body, String code)
+            throws Exception {
+        String content = body.replace("-LONG-", "A".repeat(48) + "-12");
 
-    @Test
-    void rejectsBodyWithoutIssueKey_AC_003_6() throws Exception {
-        mvc.perform(fromSite().content("{\"issue\": {\"fields\": {\"project\": {\"key\": \"ITSUP\"}}}}"))
+        mvc.perform(fromSite().content(content))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("MSG01"));
-        verifyNoInteractions(issueCreatedService);
-    }
-
-    @Test
-    void rejectsIssueKeyLongerThanItsColumn_AC_003_6() throws Exception {
-        String key = "A".repeat(48) + "-12";
-        mvc.perform(fromSite()
-                        .content(
-                                "{\"issue\": {\"key\": \"" + key + "\", \"fields\": {\"project\": {\"key\": \"A\"}}}}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("MSG02"));
-        verifyNoInteractions(issueCreatedService);
-    }
-
-    @Test
-    void rejectsBodyThatIsNotJson_AC_003_6() throws Exception {
-        mvc.perform(fromSite().content("not json"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("MSG06"));
+                .andExpect(jsonPath("$.code").value(code));
         verifyNoInteractions(issueCreatedService);
     }
 

@@ -23,6 +23,8 @@ const JIRA_APP_ONLY = [
   'Banner (tracker panel)',
   'Tracker comment',
 ];
+/** Jira App messages the web shows too: MSG64 on Ticket Detail of a new version (ticket-repository AC-013.18). */
+const ON_WEB_TOO = ['MSG64'];
 /** D2 (no empty Solution) and D3 (the Hand Over popup replaces the confirm dialogs). */
 const LEFT_OUT = ['MSG20', 'MSG70', 'MSG58', 'MSG79'];
 /** AC-006.3: codes the catalog holds that report3-messages.json does not; System_Messages will number them. */
@@ -30,10 +32,10 @@ const NOT_IN_REPORT3 = ['MSG142', 'MSG143'];
 
 /** AC-006.1: a code whose Context starts "Retired" (edge case 20) is not in the catalog. */
 const isRetired = ({ context }: Report3Message) => /^Retired\b/.test(context);
-/** AC-006.1: the Platform Console codes MSG127, MSG133 and MSG135-MSG137 (their own module). */
+/** AC-006.1: the Platform Console codes MSG127, MSG133, MSG136 and MSG137 (their own module). */
 const isPlatformConsole = (code: string) => {
   const n = Number(code.slice(3));
-  return n === 127 || n === 133 || (n >= 135 && n <= 137);
+  return n === 127 || n === 133 || n === 136 || n === 137;
 };
 
 const webMessages = Object.entries(report3).filter(
@@ -94,7 +96,7 @@ describe('message catalog', () => {
     const retired = Object.entries(report3).filter(([, message]) => isRetired(message));
     const platform = Object.keys(report3).filter(isPlatformConsole);
     for (const code of [
-      ...jiraApp.map(([c]) => c),
+      ...jiraApp.map(([c]) => c).filter((c) => !ON_WEB_TOO.includes(c)),
       ...LEFT_OUT,
       ...retired.map(([c]) => c),
       ...platform,
@@ -102,10 +104,10 @@ describe('message catalog', () => {
       expect(MESSAGES).not.toHaveProperty(code);
   });
 
-  it('AC-006.1 treats exactly 16 codes as Retired and 5 as Platform Console, and holds 108 web codes', () => {
+  it('AC-006.1 treats exactly 16 codes as Retired and 4 as Platform Console, and holds 109 web codes', () => {
     expect(Object.values(report3).filter(isRetired)).toHaveLength(16);
-    expect(Object.keys(report3).filter(isPlatformConsole)).toHaveLength(5);
-    expect(webMessages).toHaveLength(108);
+    expect(Object.keys(report3).filter(isPlatformConsole)).toHaveLength(4);
+    expect(webMessages).toHaveLength(109);
   });
 
   it('AC-006.8 holds MSG119, MSG120, MSG122, MSG123 and MSG141 as inline and MSG134 as field with the Report3 text', () => {
@@ -128,6 +130,10 @@ describe('message catalog', () => {
     expect(entry('MSG134')?.text).toContain('{google_domain}');
   });
 
+  it('AC-013.18 holds the Jira App banner MSG64 as an inline message with the Report3 text', () => {
+    expect(entry('MSG64')).toEqual({ type: 'inline', text: report3.MSG64?.text });
+  });
+
   it('AC-006.1 holds no Retired code (MSG73, edge 20)', () => {
     expect(MESSAGES).not.toHaveProperty('MSG73');
   });
@@ -148,6 +154,7 @@ describe('message catalog', () => {
       'MSG06',
       'MSG33',
       'MSG69',
+      'MSG_NEW_IMPORT_2',
     ]);
     expect(levels.filter(([, level]) => level !== 'error' && level !== 'success')).toEqual([]);
   });
@@ -190,6 +197,21 @@ describe('message catalog', () => {
     });
   });
 
+  it('AC-019.7 holds MSG_NEW_IMPORT_1 with the spec text as a confirm message', () => {
+    expect(entry('MSG_NEW_IMPORT_1')).toEqual({
+      type: 'confirm',
+      text: '{count} AI-drafted row(s) have not been opened. Publish them anyway?',
+    });
+  });
+
+  it('AC-018.17 holds MSG_NEW_IMPORT_2 with the spec text as an error toast', () => {
+    expect(entry('MSG_NEW_IMPORT_2')).toEqual({
+      type: 'toast',
+      level: 'error',
+      text: 'An AI fill is still running or stopping in this Workspace. Try again in a few minutes.',
+    });
+  });
+
   it('AC-015.5 AC-015.6 holds the AI check messages MSG_NEW_AI_REVIEW_1 and _2 until System_Messages numbers them', () => {
     expect(entry('MSG_NEW_AI_REVIEW_1')).toEqual({ type: 'inline', text: 'AI check unavailable' });
     expect(entry('MSG_NEW_AI_REVIEW_2')).toEqual({ type: 'inline', text: 'No issues found' });
@@ -211,6 +233,13 @@ describe('message catalog', () => {
   it('AC-006.3 holds MSG142 and MSG143, the empty-state messages of the identity profile, as inline', () => {
     expect(entry('MSG142')).toEqual({ type: 'inline', text: 'No Spaces found' });
     expect(entry('MSG143')).toEqual({ type: 'inline', text: 'Not a member of any Project.' });
+  });
+
+  it('AC-004.6 holds MSG155 as a field message with the System_Messages text', () => {
+    expect(entry('MSG155')).toEqual({
+      type: 'field',
+      text: 'This email cannot be added because it is already used in another T-Solve workspace.',
+    });
   });
 
   it('AC-013.10 holds MSG157 as a field message with the Messages-file text (K121-D41)', () => {
@@ -302,15 +331,29 @@ describe('message catalog', () => {
     });
   });
 
+  it('AC-009.20 holds MSG_NEW_WIKI_1, the Confluence Unlink confirmation', () => {
+    expect(entry('MSG_NEW_WIKI_1')).toEqual({
+      type: 'confirm',
+      text: 'Unlink {space_name} from Confluence? Every page of this Space is removed from T-Solve.',
+    });
+  });
+
   it('AC-006.7 holds no code other than the Report3 web codes and approved provisional codes', () => {
     const expected: string[] = [
       ...webMessages.map(([code]) => code),
+      ...ON_WEB_TOO,
       'MSG_NEW_2',
       'MSG_NEW_3',
       'MSG_NEW_4',
       'MSG_NEW_5',
       'MSG_NEW_6',
       'MSG_NEW_7',
+      // import-ticket-list STORY-019: before Confirm or Finish with AI drafts not opened.
+      'MSG_NEW_IMPORT_1',
+      // fe-foundation AC-006.10: leaving a form with unsaved text.
+      'MSG_NEW_LEAVE_1',
+      // import-ticket-list STORY-018: another AI fill runs in the Workspace.
+      'MSG_NEW_IMPORT_2',
       'MSG_NEW_IDENTITY_1',
       'MSG_NEW_IDENTITY_2',
       // ticket-review STORY-015: AI check.
@@ -322,6 +365,8 @@ describe('message catalog', () => {
       ...NOT_IN_REPORT3,
       // K121-D41: numbered in the Messages file, not yet in report3-messages.json.
       'MSG157',
+      // platform-console AC-004.6 (KAN-601): System_Messages, not yet in report3-messages.json.
+      'MSG155',
       // chatbot STORY-016 (KAN-242): provisional until System_Messages numbers or words them.
       'MSG144',
       'MSG145',
@@ -333,6 +378,7 @@ describe('message catalog', () => {
       'MSG_NEW_KG_2',
       'MSG_NEW_KG_3',
       'MSG_NEW_KG_4',
+      'MSG_NEW_SEARCH_1',
       'MSG_NEW_TRIAGE_1',
       'MSG_NEW_TRIAGE_2',
       // workspace STORY-016, STORY-017 (KAN-507): Working hours, provisional until System_Messages numbers them.
@@ -351,6 +397,8 @@ describe('message catalog', () => {
       'MSG_NEW_PI_8',
       'MSG_NEW_PI_9',
       'MSG_NEW_PI_10',
+      // wiki STORY-009 (KAN-509): the Unlink confirmation, provisional until System_Messages numbers it.
+      'MSG_NEW_WIKI_1',
     ];
     expect(Object.keys(MESSAGES).sort()).toEqual(expected.sort());
     expectTypeOf<'MSG20'>().not.toMatchTypeOf<MsgCode>();

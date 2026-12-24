@@ -6,6 +6,7 @@ import java.util.concurrent.RejectedExecutionException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import vn.tsolve.ai.exception.AiRewriteUnavailableException;
 import vn.tsolve.common.security.JiraAppPrincipal;
@@ -20,6 +21,8 @@ import vn.tsolve.jiraapp.dto.SolutionRewriteJob;
 import vn.tsolve.jiraapp.dto.SolutionRewriteJobResult;
 import vn.tsolve.jiraapp.dto.SubmitSolutionRequest;
 import vn.tsolve.jiraapp.dto.SubmittedTicketResponse;
+import vn.tsolve.jiraapp.dto.SuggestionAnswerResponse;
+import vn.tsolve.jiraapp.dto.SuggestionQuestion;
 import vn.tsolve.jiraapp.exception.SolutionRewriteJobNotFoundException;
 import vn.tsolve.jiraapp.service.JiraAppSolutionService;
 import vn.tsolve.jiraapp.service.JiraIssueAccess;
@@ -30,8 +33,11 @@ import vn.tsolve.ticket.dto.SolutionSections;
 import vn.tsolve.ticket.dto.SubmittedSolutionTicket;
 import vn.tsolve.ticket.entity.SolutionScope;
 import vn.tsolve.ticket.entity.TicketStatus;
+import vn.tsolve.ticket.service.IssueSecurityLevels;
 import vn.tsolve.ticket.service.SolutionDraftService;
 import vn.tsolve.ticket.service.SolutionFormTicketService;
+import vn.tsolve.tracker.dto.AnswerKind;
+import vn.tsolve.tracker.service.IssueAnswerService;
 
 // Not @Transactional: the AI calls must run outside a transaction (backend AGENTS §4); each ticket and Draft call runs
 // in its own service transaction, inside the Workspace JiraIssueAccess binds.
@@ -47,6 +53,8 @@ public class JiraAppSolutionServiceImpl implements JiraAppSolutionService {
     private final SolutionFormAi ai;
     private final RedisAskJobStore jobs;
     private final IssueAssistPanelReader issueAssist;
+    private final IssueSecurityLevels securityLevels;
+    private final IssueAnswerService answers;
 
     public JiraAppSolutionServiceImpl(
             JiraIssueAccess access,
@@ -54,13 +62,17 @@ public class JiraAppSolutionServiceImpl implements JiraAppSolutionService {
             SolutionDraftService drafts,
             SolutionFormAi ai,
             RedisAskJobStore jobs,
-            IssueAssistPanelReader issueAssist) {
+            IssueAssistPanelReader issueAssist,
+            IssueSecurityLevels securityLevels,
+            IssueAnswerService answers) {
         this.access = access;
         this.tickets = tickets;
         this.drafts = drafts;
         this.ai = ai;
         this.jobs = jobs;
         this.issueAssist = issueAssist;
+        this.securityLevels = securityLevels;
+        this.answers = answers;
     }
 
     @Override
@@ -112,11 +124,20 @@ public class JiraAppSolutionServiceImpl implements JiraAppSolutionService {
                     request.summary(),
                     writer.id(),
                     writer.fullName(),
-                    request.sections());
+                    request.sections(),
+                    scopeOf(issueKey));
             SubmittedSolutionTicket ticket =
                     request.resubmit() ? tickets.resubmit(submission) : tickets.submit(submission);
             return new SubmittedTicketResponse(ticket.id(), ticket.ticketId(), ticket.status());
         });
+    }
+
+    // The server asks Jira itself, never the Jira App's request. When Jira cannot tell, the service account may not be
+    // allowed to see the issue, so the ticket stays in its Project (AC-004.16, AC-004.17; ticket-repository D56).
+    private SolutionScope scopeOf(String issueKey) {
+        return securityLevels.hasSecurityLevel(issueKey).orElse(true)
+                ? SolutionScope.PROJECT
+                : SolutionScope.DEPARTMENT;
     }
 
     @Override
@@ -176,8 +197,10 @@ public class JiraAppSolutionServiceImpl implements JiraAppSolutionService {
     @Override
     public IssuePanelResponse panel(JiraAppPrincipal caller, String issueKey) {
         return access.inIssue(caller, issueKey, context -> {
+            SuggestionQuestion question =
+                    answers.canAnswerFromPanel(issueKey, caller.accountId()) ? SuggestionQuestion.MSG81 : null;
             if (!context.linked()) {
-                return IssuePanelResponse.notLinked();
+                return IssuePanelResponse.notLinked(question);
             }
             UUID user = context.user().orElseThrow().id();
             Optional<TicketStatus> status = tickets.findStatus(issueKey);
@@ -202,7 +225,27 @@ public class JiraAppSolutionServiceImpl implements JiraAppSolutionService {
                     context.member() && status.isEmpty(),
                     mayResubmit,
                     scope,
-                    part);
+                    part,
+                    question);
+        });
+    }
+
+    @Override
+    public SuggestionAnswerResponse answerSuggestion(JiraAppPrincipal caller, String issueKey, AnswerKind answer) {
+        return access.inIssue(caller, issueKey, context -> {
+            answers.answerFromPanel(issueKey, caller.accountId(), answer);
+            return new SuggestionAnswerResponse(answer == AnswerKind.SOLVED ? "MSG82" : "MSG83");
+        });
+    }
+
+    @Override
+    public void decideDuplicate(JiraAppPrincipal caller, String issueKey, String decision) {
+        access.inIssue(caller, issueKey, context -> {
+            if (!context.member()) {
+                throw new AccessDeniedException("Only a member may decide a Possible duplicate");
+            }
+            issueAssist.decideDuplicate(context.user().orElseThrow(), issueKey, decision);
+            return null;
         });
     }
 }

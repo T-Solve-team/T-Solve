@@ -1,13 +1,27 @@
 package vn.tsolve.tracker.service;
 
 import java.util.UUID;
+import vn.tsolve.tracker.dto.AnswerKind;
+import vn.tsolve.tracker.dto.IssueAnswerPreview;
 import vn.tsolve.tracker.dto.IssueAnswerView;
 
-/** The Reporter's answer from the public answer page (STORY-017). */
+/** The Reporter's answer from the Issue Panel (STORY-010) or public answer page (STORY-017). */
 public interface IssueAnswerService {
 
+    /** Whether to show the question to this Jira account in the current Workspace. */
+    boolean canAnswerFromPanel(String issueKey, String accountId);
+
+    /** Checks the current Jira Reporter and records one answer across both channels. */
+    void answerFromPanel(String issueKey, String accountId, AnswerKind answer);
+
     /**
-     * Records the answer of a token as the page opens (AC-017.1, AC-017.2), or shows the earlier one (AC-017.4).
+     * What a link stands for, recording nothing, so that opening it (or a mail scanner opening it) never closes an
+     * Issue (AC-017.3). Throws {@code IssueAnswerException} for an unknown token (404).
+     */
+    IssueAnswerPreview preview(String rawToken);
+
+    /**
+     * Records the answer of a token when the Reporter confirms it (AC-017.1, AC-017.2), or shows the earlier one (AC-017.4).
      * Throws {@code IssueAnswerException} for an unknown token (404) or when Jira cannot be read first (503).
      */
     IssueAnswerView answer(String rawToken);

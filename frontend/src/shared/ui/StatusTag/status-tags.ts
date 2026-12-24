@@ -26,12 +26,25 @@ export const STATUS_TAGS = {
   ERROR: { label: 'Error', color: 'red' },
   // Colour is a placeholder until the Figma kit sets it, like the triage classes below.
   NEEDS_SOLUTION: { label: 'Needs Solution', color: 'orange' },
+  // AI fill of an import row (import-ticket-list AC-019.5); colours are placeholders until the Figma kit sets them.
+  AI_DRAFTING: { label: 'Drafting…', color: 'blue' },
+  AI_DRAFTED: { label: 'AI drafted', color: 'purple' },
+  AI_DRAFT_FAILED: { label: 'AI could not draft', color: 'red' },
+  NOT_OPENED: { label: 'Not opened', color: 'orange' },
   // Wiki document read from the trash (wiki AC-005.18); colour is a placeholder until the Figma kit sets it.
   IN_TRASH: { label: 'In trash', color: 'default' },
   // Wiki document indexing (WikiIndexStatus); colours are placeholders until the Figma kit sets them.
   INDEXING: { label: 'Indexing', color: 'blue' },
   INDEXED: { label: 'Indexed', color: 'green' },
   INDEX_FAILED: { label: 'Index failed', color: 'red' },
+  // Wiki document from a linked Confluence space (wiki AC-009.19); colours are placeholders until the Figma kit sets them.
+  CONFLUENCE: { label: 'Confluence', color: 'blue' },
+  NOT_AT_SOURCE: { label: 'No longer at the source', color: 'orange' },
+  // Knowledge gap (knowledge-gap AC-010.2)
+  OPEN: { label: 'Open', color: 'blue' },
+  CLOSED: { label: 'Closed', color: 'green' },
+  REOPENED: { label: 'Reopened', color: 'orange' },
+  OVERDUE: { label: 'Overdue', color: 'red' },
   // AI Ticket Triage class (GBR-35). Colours are placeholders until the Figma kit sets them (design).
   SIMPLE: { label: 'Simple', color: 'green' },
   COMPLEX: { label: 'Complex', color: 'orange' },

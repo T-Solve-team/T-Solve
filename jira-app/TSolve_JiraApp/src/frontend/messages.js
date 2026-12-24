@@ -14,9 +14,14 @@ const MESSAGES = {
   MSG69:
     'Could not reach T-Solve after several attempts. The issue stays resolved in {tracker_name}, but the solution was not submitted.',
   MSG77: 'You have an unsubmitted draft for this issue. Continue the draft to submit your solution.',
+  MSG81: 'Did this suggestion solve your problem?',
+  MSG82: 'Great! Your answer has been recorded.',
+  MSG83: 'Thanks. The project team will handle this issue.',
   MSG124: 'This {tracker_name} site is not connected to T-Solve. Please contact your {tracker_name} administrator.',
   MSG109:
     'I could not find an answer in the knowledge you can access. You can create an issue in {tracker_name} to ask for help.',
+  // The company's Workspace is suspended (AC-008.18, platform AC-002.7).
+  MSG150: 'This workspace is suspended. Please contact your company administrator.',
   // The web chatbot's answers to a greeting, an off-topic question and a prompt injection (AC-010.19, chatbot AC-009),
   // word for word from frontend/src/shared/messages/catalog.ts.
   MSG_NEW_5: "Hi! Ask me about your team's Solutions or Wiki.",

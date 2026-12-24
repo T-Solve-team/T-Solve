@@ -154,6 +154,7 @@ public final class TicketReviewView {
             Solution solution,
             List<Evidence> evidence,
             String lastReviewComment,
+            String lastReviewerName,
             boolean canDecide,
             List<Report> reports,
             int version,

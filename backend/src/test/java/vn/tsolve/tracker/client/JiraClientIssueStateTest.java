@@ -13,6 +13,7 @@ import java.net.SocketTimeoutException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpMethod;
@@ -94,9 +95,10 @@ class JiraClientIssueStateTest {
                         }
                         """, MediaType.APPLICATION_JSON));
 
-        TrackerIssueState state = client.issueState(ACCOUNT, "ITSUP-1");
+        TrackerIssueState nullAssignee = client.issueState(ACCOUNT, "ITSUP-1");
 
-        assertThat(state).isEqualTo(new TrackerIssueState("new", null, null, "acc-reporter", "ITSUP", "service_desk"));
+        assertThat(nullAssignee)
+                .isEqualTo(new TrackerIssueState("new", null, null, "acc-reporter", "ITSUP", "service_desk"));
         jira.verify();
     }
 
@@ -129,16 +131,45 @@ class JiraClientIssueStateTest {
         jira.verify();
     }
 
+    // Status 0 stands for a read timeout (no answer at all).
     @ParameterizedTest
-    @ValueSource(ints = {400, 401, 403, 404})
-    void reportsAssignRefusalAsRejectedWithStatusAndNoBody_AC_021_5_AC_021_7(int status) {
-        String body = "secret-token bot@acme.test JIRA-BODY-SECRET User cannot be assigned";
-        jira.expect(requestTo(ASSIGNEE_URL))
-                .andExpect(method(HttpMethod.PUT))
-                .andRespond(withStatus(HttpStatus.valueOf(status)).body(body));
+    @CsvSource({
+        "ASSIGN, 400", "ASSIGN, 401", "ASSIGN, 403", "ASSIGN, 404", "ASSIGN, 503", "ASSIGN, 500", "ASSIGN, 429",
+        "ASSIGN, 0", "STATE, 400", "STATE, 401", "STATE, 403", "STATE, 404", "STATE, 503", "STATE, 500",
+        "STATE, 429", "STATE, 0", "MYSELF, 400", "MYSELF, 401", "MYSELF, 403", "MYSELF, 404", "MYSELF, 503",
+        "MYSELF, 500", "MYSELF, 429"
+    })
+    void reportsRefusalsAsRejectedAndOutagesAsUnavailableWithStatusAndNoBodyOrCause_AC_021_5_AC_021_7(
+            String call, int status) {
+        String url =
+                switch (call) {
+                    case "ASSIGN" -> ASSIGNEE_URL;
+                    case "STATE" -> ISSUE_STATE_URL;
+                    default -> MYSELF_URL;
+                };
+        if (status == 0) {
+            jira.expect(requestTo(url)).andRespond(request -> {
+                throw new SocketTimeoutException("Read timed out: JIRA-BODY-SECRET");
+            });
+        } else {
+            jira.expect(requestTo(url))
+                    .andRespond(withStatus(HttpStatus.valueOf(status))
+                            .body("secret-token bot@acme.test JIRA-BODY-SECRET User cannot be assigned"));
+        }
+        boolean refused = status >= 400 && status < 500 && status != 429;
 
-        assertThatThrownBy(() -> client.assign(ACCOUNT, "ITSUP-1", "acc-resolver"))
-                .isInstanceOfSatisfying(JiraRejectedException.class, failure -> assertThat(failure.getStatus())
+        assertThatThrownBy(() -> {
+                    switch (call) {
+                        case "ASSIGN" -> client.assign(ACCOUNT, "ITSUP-1", "acc-resolver");
+                        case "STATE" -> client.issueState(ACCOUNT, "ITSUP-1");
+                        default -> client.selfAccountId(ACCOUNT);
+                    }
+                })
+                .isInstanceOf(refused ? JiraRejectedException.class : JiraUnavailableException.class)
+                .satisfies(failure -> assertThat(
+                                failure instanceof JiraRejectedException rejected
+                                        ? rejected.getStatus()
+                                        : ((JiraUnavailableException) failure).getStatus())
                         .isEqualTo(status))
                 .hasMessageNotContaining("secret-token")
                 .hasMessageNotContaining("bot@acme.test")
@@ -149,117 +180,33 @@ class JiraClientIssueStateTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {400, 401, 403, 404})
-    void reportsIssueStateAndSelfAccountIdRefusalsAsRejectedWithoutBody_AC_021_5_AC_021_7(int status) {
-        String body = "secret-token JIRA-BODY-SECRET";
-        jira.expect(requestTo(ISSUE_STATE_URL))
-                .andRespond(withStatus(HttpStatus.valueOf(status)).body(body));
+    @ValueSource(
+            strings = {
+                "STATE|{}",
+                "STATE|{\"fields\":[]}",
+                "STATE|{\"fields\":null}",
+                "STATE|null",
+                "STATE|",
+                "STATE|{not json",
+                "MYSELF|{}",
+                "MYSELF|{\"accountId\":\"\"}",
+                "MYSELF|{\"accountId\":\"   \"}",
+                "MYSELF|{\"accountId\":12}",
+                "MYSELF|"
+            })
+    void reportsMalformedIssueStateAndMissingOrInvalidSelfAccountIdAsUnavailable_AC_021_5(String call) {
+        String[] parts = call.split("\\|", -1);
+        boolean state = "STATE".equals(parts[0]);
+        jira.expect(requestTo(state ? ISSUE_STATE_URL : MYSELF_URL))
+                .andRespond(withSuccess(parts[1], MediaType.APPLICATION_JSON));
 
-        assertThatThrownBy(() -> client.issueState(ACCOUNT, "ITSUP-1"))
-                .isInstanceOfSatisfying(JiraRejectedException.class, failure -> assertThat(failure.getStatus())
-                        .isEqualTo(status))
-                .hasMessageNotContaining("secret-token")
-                .hasMessageNotContaining("JIRA-BODY-SECRET")
-                .hasNoCause();
-        jira.verify();
-
-        jira.reset();
-        jira.expect(requestTo(MYSELF_URL))
-                .andRespond(withStatus(HttpStatus.valueOf(status)).body(body));
-
-        assertThatThrownBy(() -> client.selfAccountId(ACCOUNT))
-                .isInstanceOfSatisfying(JiraRejectedException.class, failure -> assertThat(failure.getStatus())
-                        .isEqualTo(status))
-                .hasMessageNotContaining("secret-token")
-                .hasMessageNotContaining("JIRA-BODY-SECRET")
-                .hasNoCause();
-        jira.verify();
-    }
-
-    @ParameterizedTest
-    @ValueSource(ints = {503, 500, 429})
-    void reportsServerErrorsAndRateLimitsAsUnavailableWithoutBody_AC_021_5_AC_021_7(int status) {
-        String body = "secret-token JIRA-BODY-SECRET";
-        jira.expect(requestTo(ASSIGNEE_URL))
-                .andRespond(withStatus(HttpStatus.valueOf(status)).body(body));
-
-        assertThatThrownBy(() -> client.assign(ACCOUNT, "ITSUP-1", "acc-resolver"))
-                .isInstanceOfSatisfying(JiraUnavailableException.class, failure -> assertThat(failure.getStatus())
-                        .isEqualTo(status))
-                .hasMessageNotContaining("secret-token")
-                .hasMessageNotContaining("JIRA-BODY-SECRET")
-                .hasNoCause();
-        jira.verify();
-
-        jira.reset();
-        jira.expect(requestTo(ISSUE_STATE_URL))
-                .andRespond(withStatus(HttpStatus.valueOf(status)).body(body));
-
-        assertThatThrownBy(() -> client.issueState(ACCOUNT, "ITSUP-1"))
-                .isInstanceOfSatisfying(JiraUnavailableException.class, failure -> assertThat(failure.getStatus())
-                        .isEqualTo(status))
-                .hasMessageNotContaining("secret-token")
-                .hasMessageNotContaining("JIRA-BODY-SECRET")
-                .hasNoCause();
-        jira.verify();
-
-        jira.reset();
-        jira.expect(requestTo(MYSELF_URL))
-                .andRespond(withStatus(HttpStatus.valueOf(status)).body(body));
-
-        assertThatThrownBy(() -> client.selfAccountId(ACCOUNT))
-                .isInstanceOfSatisfying(JiraUnavailableException.class, failure -> assertThat(failure.getStatus())
-                        .isEqualTo(status))
-                .hasMessageNotContaining("secret-token")
-                .hasMessageNotContaining("JIRA-BODY-SECRET")
-                .hasNoCause();
-        jira.verify();
-    }
-
-    @Test
-    void reportsTimeoutAsUnavailableWithoutCauseOrBody_AC_021_5_AC_021_7() {
-        jira.expect(requestTo(ASSIGNEE_URL)).andRespond(request -> {
-            throw new SocketTimeoutException("Read timed out: JIRA-BODY-SECRET");
-        });
-
-        assertThatThrownBy(() -> client.assign(ACCOUNT, "ITSUP-1", "acc-resolver"))
-                .isInstanceOfSatisfying(JiraUnavailableException.class, failure -> assertThat(failure.getStatus())
-                        .isZero())
-                .hasMessageNotContaining("JIRA-BODY-SECRET")
-                .hasNoCause();
-        jira.verify();
-
-        jira.reset();
-        jira.expect(requestTo(ISSUE_STATE_URL)).andRespond(request -> {
-            throw new SocketTimeoutException("Read timed out: JIRA-BODY-SECRET");
-        });
-
-        assertThatThrownBy(() -> client.issueState(ACCOUNT, "ITSUP-1"))
-                .isInstanceOfSatisfying(JiraUnavailableException.class, failure -> assertThat(failure.getStatus())
-                        .isZero())
-                .hasMessageNotContaining("JIRA-BODY-SECRET")
-                .hasNoCause();
-        jira.verify();
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"{}", "{\"fields\":[]}", "{\"fields\":null}", "null", "", "{not json"})
-    void reportsMalformedIssueStateAsUnavailable_AC_021_5(String body) {
-        jira.expect(requestTo(ISSUE_STATE_URL)).andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
-
-        assertThatThrownBy(() -> client.issueState(ACCOUNT, "ITSUP-1"))
-                .isInstanceOfSatisfying(JiraUnavailableException.class, failure -> assertThat(failure.getStatus())
-                        .isZero())
-                .hasNoCause();
-        jira.verify();
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"{}", "{\"accountId\":\"\"}", "{\"accountId\":\"   \"}", "{\"accountId\":12}", ""})
-    void reportsMissingOrInvalidSelfAccountIdAsUnavailable_AC_021_5(String body) {
-        jira.expect(requestTo(MYSELF_URL)).andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
-
-        assertThatThrownBy(() -> client.selfAccountId(ACCOUNT))
+        assertThatThrownBy(() -> {
+                    if (state) {
+                        client.issueState(ACCOUNT, "ITSUP-1");
+                    } else {
+                        client.selfAccountId(ACCOUNT);
+                    }
+                })
                 .isInstanceOfSatisfying(JiraUnavailableException.class, failure -> assertThat(failure.getStatus())
                         .isZero())
                 .hasNoCause();

@@ -10,10 +10,12 @@ import {
 import { Button, Input, Tooltip, Typography } from 'antd';
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
+import { useGetWikiSpaceSettings } from '@/shared/api';
 import { formatDateTime } from '@/shared/lib';
 import { msg } from '@/shared/messages';
 import { paths } from '@/shared/routing';
 import { EmptyState, ErrorState, FormField, LoadingState } from '@/shared/ui';
+import { ConfluenceTags } from '../components/ConfluenceSource';
 import { FolderModal } from '../components/FolderModal';
 import { FolderTree } from '../components/FolderTree';
 import { WikiPreview } from '../components/WikiPreview';
@@ -29,6 +31,9 @@ export function WikiHomePage() {
   const [newFolderSpaceId, setNewFolderSpaceId] = useState<string | null>(null);
   const space = home.selectedSpace;
   const isManager = space?.accessLevel === 'KNOWLEDGE_MANAGER';
+  const settings = useGetWikiSpaceSettings(home.spaceId, { query: { enabled: isManager } });
+  // A Space linked to Confluence changes only through its synchronisation (AC-009.20); the server re-checks.
+  const canChange = isManager && !settings.data?.confluence;
   const uploadParams = new URLSearchParams({ space: home.spaceId });
   if (home.folderId) uploadParams.set('folder', home.folderId);
   const folderName = home.folders.data?.find((f) => f.folderId === home.folderId)?.name;
@@ -102,7 +107,7 @@ export function WikiHomePage() {
                         folders={home.folders.data}
                         folderId={home.folderId}
                         onSelect={home.selectFolder}
-                        managedSpaceId={isManager ? home.spaceId : undefined}
+                        managedSpaceId={canChange ? home.spaceId : undefined}
                       />
                     ))}
                 </div>
@@ -114,33 +119,35 @@ export function WikiHomePage() {
       <div className={styles.listPane}>
         <div className={styles.toolbar}>
           <WikiSearch key={home.q} q={home.q} onSearch={home.search} />
-          {isManager && (
-            <>
-              <Tooltip title="New folder">
-                <Button
-                  aria-label="New folder"
-                  icon={<PlusOutlined />}
-                  disabled={!home.folders.isSuccess}
-                  onClick={() => setNewFolderSpaceId(home.spaceId)}
-                />
-              </Tooltip>
-              <Tooltip title="Space Settings">
-                <Button
-                  aria-label="Space Settings"
-                  icon={<SettingOutlined />}
-                  onClick={() => void navigate(paths.spaceSettings(home.spaceId))}
-                />
-              </Tooltip>
+          {canChange && (
+            <Tooltip title="New folder">
               <Button
-                type="primary"
-                icon={<UploadOutlined aria-hidden />}
-                onClick={() =>
-                  void navigate({ pathname: paths.wikiUpload, search: uploadParams.toString() })
-                }
-              >
-                Upload documents
-              </Button>
-            </>
+                aria-label="New folder"
+                icon={<PlusOutlined />}
+                disabled={!home.folders.isSuccess}
+                onClick={() => setNewFolderSpaceId(home.spaceId)}
+              />
+            </Tooltip>
+          )}
+          {isManager && (
+            <Tooltip title="Space Settings">
+              <Button
+                aria-label="Space Settings"
+                icon={<SettingOutlined />}
+                onClick={() => void navigate(paths.spaceSettings(home.spaceId))}
+              />
+            </Tooltip>
+          )}
+          {canChange && (
+            <Button
+              type="primary"
+              icon={<UploadOutlined aria-hidden />}
+              onClick={() =>
+                void navigate({ pathname: paths.wikiUpload, search: uploadParams.toString() })
+              }
+            >
+              Upload documents
+            </Button>
           )}
         </div>
         <div className={styles.listTitle}>
@@ -154,7 +161,7 @@ export function WikiHomePage() {
           ) : (
             home.rows && (
               <Typography.Text type="secondary" className={styles.nowrap}>
-                {home.rows.length} documents
+                {home.rows.length} {home.rows.length === 1 ? 'document' : 'documents'}
               </Typography.Text>
             )
           )}
@@ -205,6 +212,7 @@ export function WikiHomePage() {
                       </span>
                       <span>{formatDateTime(row.updatedAt)}</span>
                       <WikiIndexState status={row.indexStatus} error={row.indexError} compact />
+                      <ConfluenceTags document={row} />
                     </span>
                   </Link>
                 </li>
@@ -218,7 +226,7 @@ export function WikiHomePage() {
           <WikiPreview documentId={home.previewId} isListPending={home.isListPending} />
         )}
       </aside>
-      {isManager && newFolderSpaceId === home.spaceId && home.folders.isSuccess && (
+      {canChange && newFolderSpaceId === home.spaceId && home.folders.isSuccess && (
         <FolderModal
           spaceId={home.spaceId}
           folders={home.folders.data}

@@ -1,5 +1,5 @@
 import { render } from '@testing-library/react';
-import type { ReactElement } from 'react';
+import { StrictMode, type ReactElement } from 'react';
 import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { AppProviders } from '@/app/providers/AppProviders';
@@ -32,6 +32,8 @@ type RenderOptions = (
    * `renderApp` uses it: it chooses the route tree (STORY-013). It is not case-normalised here.
    */
   host?: string;
+  /** Wraps the app in `StrictMode`, as `main.tsx` does in dev, to prove an effect runs its request once. */
+  strict?: boolean;
 };
 
 const DEV_SITE_FOR: Record<NonNullable<RenderOptions['site']>, DevSiteId> = {
@@ -66,11 +68,12 @@ export function renderApp(path: string, options: RenderOptions = {}) {
     initialEntries: [path],
   });
   const queryClient = createTestQueryClient();
-  const result = render(
+  const app = (
     <AppProviders queryClient={queryClient}>
       <RouterProvider router={router} />
-    </AppProviders>,
+    </AppProviders>
   );
+  const result = render(options.strict ? <StrictMode>{app}</StrictMode> : app);
   return { ...result, router, queryClient };
 }
 

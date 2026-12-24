@@ -6,15 +6,21 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import java.time.Instant;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -142,73 +148,89 @@ class IssueAssistRecorderImplTest {
                         SUGGESTION_ID, "COMMENTED", T1, "SYSTEM", null, null, null, null, null, "commented"))
                 .willReturn(1);
 
-        service().record("ITSUP-1", IssueOutcome.WAITING_FOR_REPORTER, null, List.of(commented));
+        // A second COMMENTED in the same call does not move the countdown start.
+        TimelineEvent commentedAgain = new TimelineEvent(
+                TimelineEventType.COMMENTED,
+                T1.plusSeconds(60),
+                ActorType.SYSTEM,
+                null,
+                null,
+                null,
+                null,
+                null,
+                "commented:2");
+        given(eventRepository.insertIfAbsent(
+                        SUGGESTION_ID,
+                        "COMMENTED",
+                        T1.plusSeconds(60),
+                        "SYSTEM",
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        "commented:2"))
+                .willReturn(1);
+
+        service().record("ITSUP-1", IssueOutcome.WAITING_FOR_REPORTER, null, List.of(commented, commentedAgain));
 
         verify(suggestionResultRepository).updateOutcome(SUGGESTION_ID, IssueOutcome.WAITING_FOR_REPORTER);
-        verify(suggestionResultRepository).markCountdownPending(SUGGESTION_ID, T1);
+        verify(suggestionResultRepository, times(1)).markCountdownPending(SUGGESTION_ID, T1);
         verify(suggestionResultRepository, never()).stopRunningCountdown(any());
     }
 
     @Test
-    void handOverOutcomeStopsRunningCountdown_AC_021_6() {
+    void updatesTheOutcomeForAnIssueWithoutEventsAndRejectsABlankKey_AC_021_6() {
         givenExistingIssue("ITSUP-1");
-        TimelineEvent handedOver = new TimelineEvent(
-                TimelineEventType.HANDED_OVER,
-                T1,
-                ActorType.SYSTEM,
-                null,
-                RESOLVER_ID,
-                null,
-                "REPORTER_COMMENTED",
-                null,
-                "handover:REPORTER_COMMENTED");
-        given(eventRepository.insertIfAbsent(
-                        SUGGESTION_ID,
-                        "HANDED_OVER",
-                        T1,
-                        "SYSTEM",
-                        null,
-                        RESOLVER_ID,
-                        null,
-                        "REPORTER_COMMENTED",
-                        null,
-                        "handover:REPORTER_COMMENTED"))
-                .willReturn(1);
 
-        service().record("ITSUP-1", IssueOutcome.HANDED_TO_PERSON, RESOLVER_ID, List.of(handedOver));
+        service().record("ITSUP-1", IssueOutcome.NO_SUGGESTION, null, null);
 
-        verify(suggestionResultRepository).stopRunningCountdown(SUGGESTION_ID);
+        verify(suggestionResultRepository).updateOutcome(SUGGESTION_ID, IssueOutcome.NO_SUGGESTION);
+        verifyNoInteractions(eventRepository);
+        assertThatThrownBy(() -> service().record(null, IssueOutcome.NO_SUGGESTION, null, List.of()))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service().record("  ", IssueOutcome.NO_SUGGESTION, null, List.of()))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
-    @Test
-    void duplicateLinkedEventMarksDuplicateDecisionConfirmed_AC_020_1() {
+    static Stream<List<TimelineEvent>> incompleteEvents() {
+        return Stream.of(
+                Collections.singletonList(null),
+                List.of(new TimelineEvent(null, T1, ActorType.SYSTEM, null, null, null, null, null, null)),
+                List.of(new TimelineEvent(
+                        TimelineEventType.COMMENTED, null, ActorType.SYSTEM, null, null, null, null, null, null)),
+                List.of(new TimelineEvent(TimelineEventType.COMMENTED, T1, null, null, null, null, null, null, null)));
+    }
+
+    @ParameterizedTest
+    @MethodSource("incompleteEvents")
+    void rejectsAMissingEventTypeTimeOrActorWithoutTouchingTheDatabase_AC_021_6(List<TimelineEvent> events) {
+        assertThatThrownBy(() -> service().record("ITSUP-1", null, null, events))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        verifyNoInteractions(suggestionResultRepository, eventRepository);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "DUPLICATE_LINKED, duplicate-linked, 1",
+        "DUPLICATE_LINKED, duplicate-linked, 0",
+        "DUPLICATE_DISMISSED, duplicate-dismissed, 1",
+        "DUPLICATE_DISMISSED, duplicate-dismissed, 0"
+    })
+    void aDuplicateEventMarksTheDuplicateDecisionOnlyTheFirstTimeAndNeverStartsACountdown_E81_E84_AC_020_1_AC_020_2(
+            TimelineEventType type, String dedupeKey, int inserted) {
         givenExistingIssue("ITSUP-1");
-        TimelineEvent duplicateLinked = new TimelineEvent(
-                TimelineEventType.DUPLICATE_LINKED,
-                T1,
-                ActorType.SYSTEM,
-                null,
-                null,
-                null,
-                null,
-                null,
-                "duplicate-linked");
+        TimelineEvent event = new TimelineEvent(type, T1, ActorType.SYSTEM, null, null, null, null, null, dedupeKey);
         given(eventRepository.insertIfAbsent(
-                        SUGGESTION_ID,
-                        "DUPLICATE_LINKED",
-                        T1,
-                        "SYSTEM",
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        "duplicate-linked"))
-                .willReturn(1);
+                        SUGGESTION_ID, type.name(), T1, "SYSTEM", null, null, null, null, null, dedupeKey))
+                .willReturn(inserted);
 
-        service().record("ITSUP-1", null, null, List.of(duplicateLinked));
+        service().record("ITSUP-1", null, null, List.of(event));
 
-        verify(suggestionResultRepository).markDuplicateConfirmed(SUGGESTION_ID);
+        boolean confirmed = type == TimelineEventType.DUPLICATE_LINKED;
+        verify(suggestionResultRepository, times(confirmed ? inserted : 0)).markDuplicateConfirmed(SUGGESTION_ID);
+        verify(suggestionResultRepository, times(confirmed ? 0 : inserted)).markDuplicateDismissed(SUGGESTION_ID);
         verify(suggestionResultRepository, never()).updateOutcome(any(), any());
         verify(suggestionResultRepository, never()).updateResolver(any(), any());
         verify(suggestionResultRepository, never()).markCountdownPending(any(), any());
@@ -216,126 +238,7 @@ class IssueAssistRecorderImplTest {
     }
 
     @Test
-    void repeatedDuplicateLinkedEventSkipsDuplicateDecisionUpdate_E81_AC_020_1() {
-        givenExistingIssue("ITSUP-1");
-        TimelineEvent duplicateLinked = new TimelineEvent(
-                TimelineEventType.DUPLICATE_LINKED,
-                T1,
-                ActorType.SYSTEM,
-                null,
-                null,
-                null,
-                null,
-                null,
-                "duplicate-linked");
-        given(eventRepository.insertIfAbsent(
-                        SUGGESTION_ID,
-                        "DUPLICATE_LINKED",
-                        T1,
-                        "SYSTEM",
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        "duplicate-linked"))
-                .willReturn(0);
-
-        service().record("ITSUP-1", null, null, List.of(duplicateLinked));
-
-        verify(suggestionResultRepository, never()).markDuplicateConfirmed(any());
-        verify(suggestionResultRepository, never()).updateOutcome(any(), any());
-        verify(suggestionResultRepository, never()).updateResolver(any(), any());
-    }
-
-    @Test
-    void duplicateDismissedEventMarksDuplicateDecisionDismissedWithoutStartingCountdown_AC_020_2() {
-        givenExistingIssue("ITSUP-1");
-        TimelineEvent duplicateDismissed = new TimelineEvent(
-                TimelineEventType.DUPLICATE_DISMISSED,
-                T1,
-                ActorType.SYSTEM,
-                null,
-                null,
-                null,
-                null,
-                null,
-                "duplicate-dismissed");
-        given(eventRepository.insertIfAbsent(
-                        SUGGESTION_ID,
-                        "DUPLICATE_DISMISSED",
-                        T1,
-                        "SYSTEM",
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        "duplicate-dismissed"))
-                .willReturn(1);
-
-        service().record("ITSUP-1", null, null, List.of(duplicateDismissed));
-
-        verify(suggestionResultRepository).markDuplicateDismissed(SUGGESTION_ID);
-        verify(suggestionResultRepository, never()).markDuplicateConfirmed(any());
-        verify(suggestionResultRepository, never()).updateOutcome(any(), any());
-        verify(suggestionResultRepository, never()).updateResolver(any(), any());
-        verify(suggestionResultRepository, never()).markCountdownPending(any(), any());
-        verify(suggestionResultRepository, never()).stopRunningCountdown(any());
-    }
-
-    @Test
-    void repeatedDuplicateDismissedEventSkipsDuplicateDecisionUpdate_E84_AC_020_2() {
-        givenExistingIssue("ITSUP-1");
-        TimelineEvent duplicateDismissed = new TimelineEvent(
-                TimelineEventType.DUPLICATE_DISMISSED,
-                T1,
-                ActorType.SYSTEM,
-                null,
-                null,
-                null,
-                null,
-                null,
-                "duplicate-dismissed");
-        given(eventRepository.insertIfAbsent(
-                        SUGGESTION_ID,
-                        "DUPLICATE_DISMISSED",
-                        T1,
-                        "SYSTEM",
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        "duplicate-dismissed"))
-                .willReturn(0);
-
-        service().record("ITSUP-1", null, null, List.of(duplicateDismissed));
-
-        verify(suggestionResultRepository, never()).markDuplicateDismissed(any());
-        verify(suggestionResultRepository, never()).updateOutcome(any(), any());
-        verify(suggestionResultRepository, never()).updateResolver(any(), any());
-    }
-
-    @Test
-    void repeatedDedupeKeySkipsDuplicateEvent_E69_AC_021_6() {
-        givenExistingIssue("ITSUP-1");
-        TimelineEvent commented = new TimelineEvent(
-                TimelineEventType.COMMENTED, T1, ActorType.SYSTEM, null, null, null, null, null, "commented");
-        given(eventRepository.insertIfAbsent(
-                        SUGGESTION_ID, "COMMENTED", T1, "SYSTEM", null, null, null, null, null, "commented"))
-                .willReturn(0);
-
-        service().record("ITSUP-1", IssueOutcome.WAITING_FOR_REPORTER, null, List.of(commented));
-
-        verify(suggestionResultRepository, never()).updateOutcome(any(), any());
-        verify(suggestionResultRepository, never()).updateResolver(any(), any());
-        verify(suggestionResultRepository, never()).markCountdownPending(any(), any());
-        verify(suggestionResultRepository, never()).stopRunningCountdown(any());
-    }
-
-    @Test
-    void replayedCallWithDifferentOutcomeAndResolverChangesNothing_E69_AC_021_6() {
+    void repeatedDedupeKeySkipsTheDuplicateEventSoAReplayWithAnotherOutcomeAndResolverChangesNothing_E69_AC_021_6() {
         givenExistingIssue("ITSUP-1");
         TimelineEvent commented = new TimelineEvent(
                 TimelineEventType.COMMENTED, T1, ActorType.SYSTEM, null, null, null, null, null, "commented");

@@ -157,6 +157,8 @@ class OperatorAuditIT {
         Map<String, Object> variables = Map.of(
                 "REGISTRY_DB_URL",
                 registryUrl,
+                "SIGNUP_TOKEN_SECRET",
+                "test-only-secret",
                 "REGISTRY_DB_USER",
                 PostgresTestBase.REGISTRY_USER,
                 "REGISTRY_DB_PASSWORD",

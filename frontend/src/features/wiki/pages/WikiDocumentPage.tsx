@@ -12,6 +12,7 @@ import {
   SectionCard,
   StatusTag,
 } from '@/shared/ui';
+import { ConfluenceTags, OpenInConfluence } from '../components/ConfluenceSource';
 import { WikiFileView } from '../components/WikiFileView';
 import { documentTypeLabels } from '../documentTypes';
 import { useWikiDocument, wikiDocumentFileUrl } from '../hooks/useWikiDocument';
@@ -48,8 +49,9 @@ export function WikiDocumentPage() {
           <Space>
             <Typography.Title level={2}>{data.title}</Typography.Title>
             {data.inTrash && <StatusTag status="IN_TRASH" />}
+            <ConfluenceTags document={data} />
           </Space>
-          {data.inTrash ? (
+          {data.inTrash || data.fileName === null ? (
             plainText
           ) : (
             <WikiFileView
@@ -84,8 +86,12 @@ export function WikiDocumentPage() {
             ]}
           />
           <Space>
-            {!data.inTrash && (
-              <Button href={wikiDocumentFileUrl(data.documentId)} download={data.fileName}>
+            {data.sourceUrl !== null && <OpenInConfluence url={data.sourceUrl} />}
+            {!data.inTrash && data.source === 'UPLOAD' && (
+              <Button
+                href={wikiDocumentFileUrl(data.documentId)}
+                download={data.fileName ?? undefined}
+              >
                 Download
               </Button>
             )}
@@ -101,6 +107,7 @@ export function WikiDocumentPage() {
         <ConfirmDialog
           isOpen
           code="MSG100"
+          okText="Move to trash"
           params={{ title: data.title }}
           isDanger
           isConfirming={trash.isPending}

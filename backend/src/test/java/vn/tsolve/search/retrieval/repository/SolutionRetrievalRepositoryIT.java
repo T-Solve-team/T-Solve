@@ -219,6 +219,62 @@ class SolutionRetrievalRepositoryIT {
                 .isEmpty();
     }
 
+    @Test
+    void returnsTheNearestJiraTicketsOfTheProject_AC_016_1_AC_016_2() {
+        long department = department("IT", "ACTIVE");
+        UUID project = project(department, "SUP");
+        jiraTicket(project, "SUP-1", "JIRA_IMPORT", "PUBLISHED", 1, 0);
+        jiraTicket(project, "SUP-2", "SOLUTION_FORM", "NEEDS_UPDATE", 0.8f, 0.6f);
+        jiraTicket(project, "SUP-3", "UPDATE", "PUBLISHED", 0.9f, 0.4359f);
+        // A ticket imported before changeset 008 holds the hex form of the internal project id.
+        jiraTicket(legacyId(project), "SUP-4", "JIRA_IMPORT", "PUBLISHED", 0.75f, 0.6614f);
+
+        assertThat(repository.nearestJiraTicketsOfProject(project, vector(1, 0), 0.7, 3))
+                .extracting(
+                        SolutionRetrievalRepository.JiraTicketRow::getIssueKey,
+                        row -> Math.round(row.getSimilarity() * 100) / 100.0)
+                .containsExactly(tuple("SUP-1", 1.0), tuple("SUP-3", 0.9), tuple("SUP-2", 0.8));
+        assertThat(repository.nearestJiraTicketsOfProject(project, vector(1, 0), 0.7, 10))
+                .extracting(SolutionRetrievalRepository.JiraTicketRow::getIssueKey)
+                .containsExactly("SUP-1", "SUP-3", "SUP-2", "SUP-4");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM search_log", Integer.class))
+                .isZero();
+    }
+
+    @Test
+    void breaksEqualSimilarityByTheInternalTicketId_AC_016_1() {
+        UUID project = project(department("IT", "ACTIVE"), "SUP");
+        jiraTicket(project, "SUP-1", "JIRA_IMPORT", "PUBLISHED", 1, 0);
+        jiraTicket(project, "SUP-2", "JIRA_IMPORT", "PUBLISHED", 1, 0);
+
+        List<String> tieOrder = jdbc.queryForList(
+                "SELECT source_ticket_id FROM ticket WHERE source_ticket_id IN (?, ?) ORDER BY ticket_id",
+                String.class,
+                "SUP-1",
+                "SUP-2");
+
+        assertThat(repository.nearestJiraTicketsOfProject(project, vector(1, 0), 0.7, 10))
+                .extracting(SolutionRetrievalRepository.JiraTicketRow::getIssueKey)
+                .containsExactlyElementsOf(tieOrder);
+    }
+
+    @Test
+    void leavesOutOtherProjectsSourcesStatusesAndFarTickets_AC_016_3() {
+        long department = department("IT", "ACTIVE");
+        UUID project = project(department, "SUP");
+        jiraTicket(project(department, "OPS"), "OPS-1", "JIRA_IMPORT", "PUBLISHED", 1, 0);
+        jiraTicket(project, "MAN-1", "MANUAL", "PUBLISHED", 1, 0);
+        jiraTicket(project, "CSV-1", "CSV", "PUBLISHED", 1, 0);
+        jiraTicket(project, "SUP-5", "SOLUTION_FORM", "DRAFT", 1, 0);
+        jiraTicket(project, "SUP-6", "JIRA_IMPORT", "UNPUBLISHED", 1, 0);
+        jiraTicket(project, "SUP-7", "JIRA_IMPORT", "PUBLISHED", 0, 1);
+
+        assertThat(repository.nearestJiraTicketsOfProject(project, vector(1, 0), 0.7, 10))
+                .isEmpty();
+        assertThat(repository.nearestJiraTicketsOfProject(UUID.randomUUID(), vector(1, 0), 0.7, 10))
+                .isEmpty();
+    }
+
     private long department(String name, String status) {
         return jdbc.queryForObject(
                 "INSERT INTO department(name, status) VALUES (?, ?) RETURNING department_id", Long.class, name, status);
@@ -253,6 +309,19 @@ class SolutionRetrievalRepositoryIT {
                 ids.get("ticket_id"),
                 vector(x, y));
         return (UUID) ids.get("public_id");
+    }
+
+    private void jiraTicket(UUID projectId, String key, String source, String status, float x, float y) {
+        Object ticketId = jdbc.queryForObject("""
+                INSERT INTO ticket(source_ticket_id, project_id, source, status, solution_scope, title,
+                                   symptoms, root_cause, resolution_steps, scope)
+                VALUES (?, ?, ?, ?, 'DEPARTMENT', 'Private title', 'Symptoms', 'Root cause', 'Resolution', 'Scope')
+                RETURNING ticket_id
+                """, Object.class, key, projectId, source, status);
+        jdbc.update(
+                "INSERT INTO ticket_embedding(ticket_id, embedding, model) VALUES (?, CAST(? AS vector), 'bge-m3')",
+                ticketId,
+                vector(x, y));
     }
 
     private List<SolutionRetrievalRepository.TicketSolutionRow> nearest(double minimum, int limit) {

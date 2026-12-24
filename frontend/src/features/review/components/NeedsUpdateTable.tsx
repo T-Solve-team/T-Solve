@@ -31,52 +31,52 @@ const COLUMNS: DataTableColumn<NeedsUpdateTicketItem>[] = [
   {
     key: 'title',
     title: 'Title',
-    width: 240,
+    width: 190,
+    ellipsis: false,
     sortable: true,
     render: (_, t) => cells.link(paths.ticketDetail(t.ticketId), t.title),
   },
   {
     key: 'project',
     title: 'Project',
-    width: 130,
+    width: 90,
     sortable: true,
     render: (_, t) => cells.text(t.project.name),
   },
   {
     key: 'writerName',
     title: 'Writer',
-    width: 140,
+    width: 100,
     render: (_, t) => cells.text(t.writerName) ?? '—',
   },
   {
     key: 'enteredAt',
-    title: 'Entered needs update',
-    width: 160,
+    title: 'Since',
+    width: 150,
     sortable: true,
     render: (_, t) => cells.dateTime(t.enteredNeedsUpdateAt) || '—',
   },
   {
     key: 'signals',
     title: 'Signals',
-    width: 230,
-    render: (_, t) => cells.text(formatSignals(t)),
+    width: 160,
+    ellipsis: false,
+    render: (_, t) => formatSignals(t),
   },
   {
-    key: 'assigneeName',
-    title: 'Assignee',
-    width: 140,
-    render: (_, t) => cells.text(t.assigneeName) ?? '—',
-  },
-  {
-    key: 'openVersionStatus',
-    title: 'Open version',
-    width: 140,
+    key: 'newVersion',
+    title: 'New version',
+    width: 130,
+    ellipsis: false,
+    // Who writes the update, and how far it is.
     render: (_, t) =>
-      t.openVersionStatus ? cells.text(OPEN_VERSION_STATUS_LABELS[t.openVersionStatus]) : '—',
+      [t.assigneeName, t.openVersionStatus && OPEN_VERSION_STATUS_LABELS[t.openVersionStatus]]
+        .filter(Boolean)
+        .join(' · ') || '—',
   },
 ];
 
-const TABLE_WIDTH = 48 + 130 + 240 + 130 + 140 + 160 + 230 + 140 + 140;
+const TABLE_WIDTH = 48 + 130 + 190 + 90 + 100 + 150 + 160 + 130;
 
 type NeedsUpdateTableProps = {
   rows: NeedsUpdateTicketItem[] | undefined;

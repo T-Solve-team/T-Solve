@@ -358,3 +358,33 @@ MSW handler in the triage mocks) instead of `session.projects`, labelled by key 
 **Dependencies:** Task 3 (passing)
 **Estimated size:** small
 **Verification:** `bun harnessclaude/hooks/sdd.ts trace triage STORY-001 STORY-003`; CI on the PR.
+
+## Task 15: Keep restricted Solutions out of the answer (BUG-485, BUG-486)
+
+**Story:** STORY-005, STORY-009
+**Feature:** restricted-sources
+**Description:** `SuggestionGenerator` leaves PROJECT-scope Tickets out of the sources unless the best Ticket is of
+scope PROJECT (AC-005.15). The Issue Assist detail returns a null suggested solution to a viewer who is neither a
+Resolver nor a Project Manager of the Project when a source is of scope PROJECT (AC-009.12). The contract and the
+screen do not change: the field is already nullable and shows "—". Test first.
+**Files:**
+- Modify: `backend/src/main/java/vn/tsolve/triage/service/impl/SuggestionGenerator.java`,
+  `backend/src/main/java/vn/tsolve/triage/service/impl/IssueAssistServiceImpl.java`,
+  `backend/src/main/java/vn/tsolve/triage/repository/SuggestionResultRecordRepository.java`
+- Test: `SuggestionGeneratorTest`, `IssueAssistServiceImplTest`, `IssueAssistQueryIT`
+**Covers:** AC-005.15, AC-009.12
+**Dependencies:** Task 7, Task 9 (passing)
+**Estimated size:** small
+**Verification:** `bun harnessclaude/hooks/sdd.ts trace triage`; in `backend/`, `mvn verify`.
+
+---
+
+## Task 16: Reassign the Resolver on the web (KAN-544)
+
+**Story:** STORY-009
+**Feature:** issue-assist-reassign
+**Description:** AC-009.13, AC-009.14. `ReassignResolverDialog` on the Issue Assist detail, over the tracker's existing
+`reassignIssueResolver` and project-integration's `listProjectMembers`; no backend change.
+**Files:** `frontend/src/features/triage/{components/ReassignResolverDialog.tsx,components/IssueAssistDetail.tsx,hooks/useIssueAssist.ts,mocks/handlers.ts}` and tests
+**Dependencies:** tracker Task 28
+**Estimated size:** small

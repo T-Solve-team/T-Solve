@@ -3,6 +3,7 @@ import { Button } from 'antd';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { isApiError, type IssueAssistDecision } from '@/shared/api';
+import { useSession } from '@/shared/auth';
 import { formatDateTime } from '@/shared/lib';
 import { paths } from '@/shared/routing';
 import { ConfirmDialog, EmptyState, ErrorState, LoadingState, StatusTag } from '@/shared/ui';
@@ -16,6 +17,7 @@ import {
   percentage,
 } from '../lib/issue-assist-labels';
 import styles from './IssueAssist.module.css';
+import { ReassignResolverDialog } from './ReassignResolverDialog';
 import { WrongMarkDialog } from './WrongMarkDialog';
 
 function jiraUrl(value: string | null) {
@@ -31,7 +33,9 @@ function jiraUrl(value: string | null) {
 export function IssueAssistDetail({ issueKey }: { issueKey: string }) {
   const apiIssueKey = encodeURIComponent(issueKey);
   const query = useIssueAssist(apiIssueKey);
-  const { duplicate, wrongMark } = useIssueAssistActions(apiIssueKey);
+  const { duplicate, reassign, wrongMark } = useIssueAssistActions(apiIssueKey);
+  const { session } = useSession();
+  const [reassignOpen, setReassignOpen] = useState(false);
   const [wrongMarkOpen, setWrongMarkOpen] = useState(false);
   const [duplicateDecision, setDuplicateDecision] = useState<
     IssueAssistDecision['decision'] | null
@@ -49,6 +53,14 @@ export function IssueAssistDetail({ issueKey }: { issueKey: string }) {
   const isDismiss = duplicateDecision === 'DISMISS';
   const candidateUrl = jiraUrl(candidate?.jiraIssueUrl ?? null);
   const issueUrl = jiraUrl(issue.jiraIssueUrl);
+  // AC-009.13: a Project Manager of this Project only; an issue from before Issue Assist was never handed over.
+  const canReassign =
+    issue.classification !== null &&
+    (session?.projects ?? []).some(
+      (project) =>
+        project.projectId === issue.project.projectId &&
+        project.roleInProject === 'PROJECT_MANAGER',
+    );
   const timeline = issue.timeline.toSorted(
     (first, second) => Date.parse(first.at) - Date.parse(second.at),
   );
@@ -64,7 +76,10 @@ export function IssueAssistDetail({ issueKey }: { issueKey: string }) {
   return (
     <article className={styles.detail}>
       <header className={styles.detailHeader}>
-        <h2>{issue.issueKey}</h2>
+        <div>
+          <h2>{issue.issueSummary || issue.issueKey}</h2>
+          {issue.issueSummary && <span className={styles.muted}>{issue.issueKey}</span>}
+        </div>
         {issueUrl && (
           <a href={issueUrl} target="_blank" rel="noopener noreferrer">
             Open in Jira
@@ -97,6 +112,11 @@ export function IssueAssistDetail({ issueKey }: { issueKey: string }) {
             BEFORE_ISSUE_ASSIST
           )}
           {issue.resolverName && <span> · {issue.resolverName}</span>}
+          {canReassign && (
+            <Button type="link" size="small" onClick={() => setReassignOpen(true)}>
+              Reassign
+            </Button>
+          )}
         </dd>
       </dl>
       {candidate && (
@@ -224,6 +244,16 @@ export function IssueAssistDetail({ issueKey }: { issueKey: string }) {
         onConfirm={confirmDuplicateDecision}
         onCancel={() => setDuplicateDecision(null)}
       />
+      {reassignOpen && canReassign && (
+        <ReassignResolverDialog
+          projectId={issue.project.projectId}
+          isSubmitting={reassign.isPending}
+          onClose={() => setReassignOpen(false)}
+          onSubmit={(data, callbacks) =>
+            reassign.mutate({ issueKey: apiIssueKey, data }, callbacks)
+          }
+        />
+      )}
       <WrongMarkDialog
         isOpen={wrongMarkOpen && issue.actions.canMarkWrong}
         isSubmitting={wrongMark.isPending}

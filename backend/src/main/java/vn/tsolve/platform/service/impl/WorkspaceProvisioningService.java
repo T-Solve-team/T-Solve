@@ -20,6 +20,7 @@ import vn.tsolve.platform.dto.WorkspaceReactivated;
 import vn.tsolve.platform.dto.WorkspaceStatus;
 import vn.tsolve.platform.dto.WorkspaceSummary;
 import vn.tsolve.platform.dto.WorkspaceSuspended;
+import vn.tsolve.platform.exception.WorkspaceCreationFailedException;
 import vn.tsolve.platform.exception.WorkspaceRuleException;
 import vn.tsolve.platform.registry.PasswordCipher;
 import vn.tsolve.platform.registry.RegistryRepository;
@@ -80,21 +81,19 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
 
     @Override
     public WorkspaceSummary create(String siteName, String adminEmail, String googleDomain, String companyName) {
-        rules.check(siteName, adminEmail, googleDomain, companyName);
-
-        String normalizedSiteName = siteName.trim().toLowerCase(Locale.ROOT);
-        String normalizedEmail = adminEmail.trim().toLowerCase(Locale.ROOT);
-        String normalizedGoogleDomain = googleDomain.trim().toLowerCase(Locale.ROOT);
-        String trimmedCompanyName = companyName.trim();
-
         UUID workspaceId = UUID.randomUUID();
-        String dbName = dbProvisioner.databaseName(workspaceId);
-
         int currentStep = 0;
         UUID firstAdminAccountId;
         WorkspaceSummary summary;
 
         try {
+            rules.check(siteName, adminEmail, googleDomain, companyName);
+            String normalizedSiteName = siteName.trim().toLowerCase(Locale.ROOT);
+            String normalizedEmail = adminEmail.trim().toLowerCase(Locale.ROOT);
+            String normalizedGoogleDomain = googleDomain.trim().toLowerCase(Locale.ROOT);
+            String trimmedCompanyName = companyName.trim();
+            String dbName = dbProvisioner.databaseName(workspaceId);
+
             currentStep = 1;
             String rawPassword = dbProvisioner.createDatabase(workspaceId);
 
@@ -137,9 +136,14 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
                     .orElseThrow(() -> new IllegalStateException(
                             "Workspace row missing after creation for " + normalizedSiteName));
         } catch (RuntimeException failure) {
+            if (currentStep == 0) {
+                if (failure instanceof WorkspaceRuleException refusal) {
+                    throw refusal;
+                }
+                throw new WorkspaceCreationFailedException(0, withoutMessage(failure));
+            }
             LOG.error(
-                    "Provisioning of Workspace {} ({}) failed at step {} ({}); undoing",
-                    normalizedSiteName,
+                    "Provisioning of Workspace {} failed at step {} ({}); undoing",
                     workspaceId,
                     currentStep,
                     failure.getClass().getSimpleName());
@@ -150,9 +154,8 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
                 thrown = WorkspaceRules.lostRace(duplicate).orElse(null);
             }
             if (thrown == null) {
-                thrown = new IllegalStateException(
-                        "Workspace provisioning failed at step " + currentStep + " for " + normalizedSiteName,
-                        currentStep < 4 ? failure : withoutMessage(failure));
+                thrown = new WorkspaceCreationFailedException(
+                        currentStep, currentStep < 4 && failure.getCause() == null ? failure : withoutMessage(failure));
             }
             undoFailures.forEach(thrown::addSuppressed);
             throw thrown;
@@ -161,7 +164,7 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
         try {
             invitationJobQueue.queueFirstAdminInvitation(workspaceId, firstAdminAccountId);
         } catch (RuntimeException failure) {
-            logQueueFailure(normalizedSiteName, workspaceId, failure);
+            logQueueFailure(summary.siteName(), workspaceId, failure);
         }
 
         return summary;
@@ -249,7 +252,7 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
         }
     }
 
-    /** From step 4 on a failure's message can name the Admin's email (a duplicate key does): keep type and trace. */
+    /** Registry checks and writes can name the Admin's email, and nested driver errors can include connection details. */
     private static RuntimeException withoutMessage(RuntimeException failure) {
         var safe = new RuntimeException(failure.getClass().getName());
         safe.setStackTrace(failure.getStackTrace());
