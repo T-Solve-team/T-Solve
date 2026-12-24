@@ -60,4 +60,19 @@ listed="$(for service in backend worker console ops; do names_of "$service" all;
 check "KAN-563 every setting the backend reads is listed for a container" \
   "$(comm -23 <(echo "$read_names") <(echo "$listed") | tr '\n' ' ')"
 
+# BUG-594: without the name in the server's env file the Console showed no load figures. Compose has the address of the
+# monitoring stack's Prometheus, so CD applies it with no edit on the server; a value in the env file wins.
+console_prometheus() { # ENV_FILE
+  env -u CONSOLE_PROMETHEUS_URL docker compose -f "$COMPOSE" --env-file "$1" config 2>/dev/null |
+    awk '/^  [^ ]/ { mine = ($0 == "  console:") } mine && $1 == "CONSOLE_PROMETHEUS_URL:" { print $2 }' | tr -d '\r"'
+}
+grep -v '^CONSOLE_PROMETHEUS_URL=' "$WORK/env" >"$WORK/env-unset"
+{ cat "$WORK/env-unset"; echo "CONSOLE_PROMETHEUS_URL=http://own.example:9090"; } >"$WORK/env-own"
+problem=""
+got="$(console_prometheus "$WORK/env-unset")"
+[[ "$got" == "http://prometheus:9090" ]] || problem+=" [name unset: got '$got']"
+got="$(console_prometheus "$WORK/env-own")"
+[[ "$got" == "http://own.example:9090" ]] || problem+=" [a value in the env file does not win: got '$got']"
+check "BUG-594 the console reads the stack's Prometheus unless the env file names another" "$problem"
+
 exit "$FAILED"
