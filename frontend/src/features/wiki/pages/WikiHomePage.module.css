@@ -289,3 +289,19 @@
     border-top: var(--ant-line-width) solid var(--ant-color-border-secondary);
   }
 }
+
+/* Phone: one column, navigator first. */
+@media (max-width: 760px) {
+  .explorer {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'nav'
+      'list'
+      'preview';
+  }
+
+  .navigator {
+    border-right: none;
+    border-bottom: var(--ant-line-width) solid var(--ant-color-border-secondary);
+  }
+}

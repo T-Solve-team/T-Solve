@@ -321,6 +321,35 @@ class TicketReviewReadServiceImplTest {
         assertThat(service.eligibleIds(PROJECTS, DEPT_A)).containsExactly(id1, id2);
     }
 
+    @Test
+    void listsTheQueueIdsByReviewDueDateLikeTheQueueItself_AC_006_7() {
+        UUID late = new UUID(5, 1);
+        UUID early = new UUID(5, 2);
+        UUID undated = new UUID(5, 0);
+        when(tickets.findReviewQueue(List.of(PROJ_A)))
+                .thenReturn(List.of(
+                        queued(undated, null),
+                        queued(late, LocalDate.of(2026, 12, 30)),
+                        queued(early, LocalDate.of(2026, 12, 28))));
+
+        assertThat(service.eligibleIds(PROJECTS, DEPT_A)).containsExactly(early, late, undated);
+    }
+
+    private static QueueRow queued(UUID id, LocalDate due) {
+        return new QueueRow(
+                id,
+                "A-" + id.getLeastSignificantBits(),
+                PROJ_A,
+                TicketSource.SOLUTION_FORM,
+                "T",
+                "An",
+                NOW,
+                due,
+                SolutionScope.DEPARTMENT,
+                1,
+                null);
+    }
+
     @ParameterizedTest
     @MethodSource("expiredSortCases")
     void expiredComputesFallbacksAndSorts(List<String> sort, List<String> expectedOrder) {

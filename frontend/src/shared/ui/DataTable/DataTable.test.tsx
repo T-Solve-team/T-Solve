@@ -30,6 +30,8 @@ describe('DataTable', () => {
     );
     expect(screen.getByRole('cell', { name: 'First' })).toBeInTheDocument();
     expect(screen.getByText('Total 58 items')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Previous page' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Next page' })).toBeEnabled();
 
     await user.click(screen.getByText('Name'));
     expect(onSortChange).toHaveBeenCalledWith({ field: 'name', order: 'asc' });
@@ -97,5 +99,21 @@ describe('DataTable', () => {
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     expect(onRetry).toHaveBeenCalledOnce();
+  });
+
+  it('says what is empty and offers the next step', () => {
+    renderWithProviders(
+      <DataTable<Row>
+        label="Things"
+        columns={COLUMNS}
+        rows={[]}
+        rowKey={(r) => r.id}
+        emptyText="Nothing matches 'zzz'."
+        emptyAction={<button type="button">Clear filters</button>}
+      />,
+    );
+    expect(screen.getByText("Nothing matches 'zzz'.")).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Clear filters' })).toBeInTheDocument();
+    expect(screen.queryByText(msg('MSG04'))).toBeNull();
   });
 });

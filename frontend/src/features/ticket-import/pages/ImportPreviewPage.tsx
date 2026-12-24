@@ -265,6 +265,7 @@ function ImportPreview({ previewId }: { previewId: number }) {
       <ConfirmDialog
         isOpen={isAskingUnopened}
         code="MSG_NEW_IMPORT_1"
+        okText="Publish anyway"
         params={{ count: aiDraftedNotOpenedCount }}
         onConfirm={() => {
           setIsAskingUnopened(false);
@@ -275,6 +276,7 @@ function ImportPreview({ previewId }: { previewId: number }) {
       <ConfirmDialog
         isOpen={blocker.state === 'blocked'}
         code="MSG37"
+        okText="Leave"
         isDanger
         onConfirm={() => blocker.proceed?.()}
         onCancel={() => blocker.reset?.()}
