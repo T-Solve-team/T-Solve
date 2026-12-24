@@ -1,7 +1,9 @@
 package vn.tsolve.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -14,6 +16,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -39,6 +42,8 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
+import vn.tsolve.common.security.Role;
+import vn.tsolve.common.security.TSolveUser;
 import vn.tsolve.identity.TwoTenantDatabases;
 import vn.tsolve.identity.service.ProjectRoles;
 import vn.tsolve.identity.service.ScopeAccessService;
@@ -46,12 +51,16 @@ import vn.tsolve.identity.signin.port.TenantScope;
 import vn.tsolve.review.config.NeedsUpdateDefaults;
 import vn.tsolve.review.dto.ProjectThresholds;
 import vn.tsolve.review.event.SuggestionMarkedWrongEvent;
-import vn.tsolve.review.event.TicketRatingChangedEvent;
 import vn.tsolve.review.service.NeedsUpdateSignalService;
 import vn.tsolve.review.service.NeedsUpdateThresholds;
 import vn.tsolve.review.service.SuggestionWrongMarks;
 import vn.tsolve.review.service.impl.NeedsUpdateSignalListener;
 import vn.tsolve.review.service.impl.NeedsUpdateSignalServiceImpl;
+import vn.tsolve.search.feedback.dto.TicketFeedbackRequest;
+import vn.tsolve.search.feedback.event.TicketFeedbackChangedEvent;
+import vn.tsolve.search.feedback.service.TicketFeedbackService;
+import vn.tsolve.search.feedback.service.impl.TicketFeedbackServiceImpl;
+import vn.tsolve.search.scope.service.VisibleScope;
 import vn.tsolve.ticket.event.TicketsNeedUpdateEvent;
 import vn.tsolve.ticket.service.impl.TicketOpenAccessImpl;
 import vn.tsolve.ticket.service.impl.TicketReportServiceImpl;
@@ -68,6 +77,7 @@ import vn.tsolve.ticket.service.impl.TicketTransitions;
     TicketReportServiceImpl.class,
     TicketOpenAccessImpl.class,
     TicketTransitions.class,
+    TicketFeedbackServiceImpl.class,
     NeedsUpdateSignalIT.TestConfig.class
 })
 class NeedsUpdateSignalIT {
@@ -82,6 +92,9 @@ class NeedsUpdateSignalIT {
 
     @Autowired
     private TriggerHelper trigger;
+
+    @Autowired
+    private TicketFeedbackService feedback;
 
     @Autowired
     private TestPorts ports;
@@ -162,6 +175,37 @@ class NeedsUpdateSignalIT {
         });
         assertThat(afterCommit.moved).singleElement().satisfies(ids -> assertThat(ids)
                 .containsExactly(ticketId));
+    }
+
+    // Goes through the real feedback service: the listener once waited for an event nobody published.
+    @Test
+    void movesATicketThatPeopleRateNotHelpful_AC_017_1_BUG_589() {
+        JdbcTemplate db = TwoTenantDatabases.tenantA();
+        long department = db.queryForObject(
+                "insert into department (name) values (?) returning department_id",
+                Long.class,
+                "NU " + UUID.randomUUID());
+        UUID project = db.queryForObject(
+                "insert into project (department_id, jira_project_key) values (?, ?) returning public_id",
+                UUID.class,
+                department,
+                "NU" + Math.abs(UUID.randomUUID().hashCode()));
+        UUID ticketId = ticket("PUBLISHED");
+        UUID publicId = db.queryForObject(
+                "update ticket set project_id = ?, solution_scope = 'COMPANY' where ticket_id = ? returning public_id",
+                UUID.class,
+                project,
+                ticketId);
+
+        for (int i = 0; i < 5; i++) {
+            assertThat(status(ticketId)).isEqualTo("PUBLISHED");
+            var rater = new TSolveUser(user(), "rater@example.test", "Rater", Set.of(Role.TICKET_RESOLVER));
+            inAcme(() -> feedback.give(rater, publicId, new TicketFeedbackRequest(false, null)));
+        }
+
+        assertThat(status(ticketId)).isEqualTo("NEEDS_UPDATE");
+        assertThat(needsUpdateDecisions(ticketId)).singleElement().satisfies(row -> assertThat(row.get("feedback"))
+                .isEqualTo("Low helpful rate: 0 of 5"));
     }
 
     @Test
@@ -367,6 +411,13 @@ class NeedsUpdateSignalIT {
         }
 
         @Bean
+        VisibleScope visibleScope() {
+            VisibleScope scope = mock(VisibleScope.class);
+            when(scope.of(any())).thenReturn(new VisibleScope.Scope(Set.of(), Set.of(), Set.of(), Optional.empty()));
+            return scope;
+        }
+
+        @Bean
         ProjectRoles projectRoles() {
             return mock(ProjectRoles.class);
         }
@@ -407,12 +458,12 @@ class NeedsUpdateSignalIT {
                     insert into ticket_feedback (ticket_id, user_id, rating, channel, created_at, updated_at)
                     values (?, ?, ?, 'WEB', ?, ?)
                     """, ticketId, userId, rating, Timestamp.from(at), Timestamp.from(at));
-            events.publishEvent(new TicketRatingChangedEvent(ticketId));
+            events.publishEvent(new TicketFeedbackChangedEvent(ticketId));
         }
 
         @Transactional
         public void publishRating(UUID ticketId) {
-            events.publishEvent(new TicketRatingChangedEvent(ticketId));
+            events.publishEvent(new TicketFeedbackChangedEvent(ticketId));
         }
 
         @Transactional
