@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.zaxxer.hikari.HikariDataSource;
+import java.sql.DriverManager;
+import java.sql.SQLException;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -21,6 +23,7 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.ApplicationContext;
+import org.springframework.context.SmartLifecycle;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
@@ -194,6 +197,80 @@ class WorkspaceEmailRegistryIT {
 
         databases.setDbName(older, database);
         web().run(context -> assertThat(databases.claimedEmails()).hasSize(2).containsEntry("old@example.test", older));
+    }
+
+    @Test
+    @DisplayName("AC-005.20 edge 163 a claim that fails is logged with the Workspace id and never the email")
+    void logsNoEmailWhenAClaimFails_AC_005_20_edge_163(CapturedOutput output) throws Exception {
+        web().run(context -> {
+            account(context, older, "rejected.person@example.test", "ACTIVE");
+            account(context, newer, "new@example.test", "ACTIVE");
+        });
+        // PostgreSQL answers a broken CHECK with "Failing row contains (<email>, ...)".
+        registrySql("ALTER TABLE workspace_email ADD CONSTRAINT reject_email "
+                + "CHECK (email <> 'rejected.person@example.test')");
+
+        web().run(context -> {
+            assertThat(context).hasNotFailed();
+            assertThat(databases.claimedEmails()).containsExactly(Map.entry("new@example.test", newer));
+        });
+        assertThat(output.getAll())
+                .contains("Emails of workspace " + older + " not all claimed")
+                .doesNotContainIgnoringCase("rejected.person@example.test");
+    }
+
+    @Test
+    @DisplayName("AC-005.18 every Account email is claimed before any lifecycle bean, so before requests, starts")
+    void claimsEveryEmailBeforeRequests_AC_005_18() {
+        web().run(context -> {
+            account(context, older, "old@example.test", "ACTIVE");
+            account(context, newer, "new@example.test", "ACTIVE");
+        });
+        var probe = new FirstLifecycle();
+
+        web().withBean(FirstLifecycle.class, () -> probe).run(context -> {
+            assertThat(context).hasNotFailed();
+            assertThat(probe.claimedAtStart).isEqualTo(Map.of("old@example.test", older, "new@example.test", newer));
+        });
+    }
+
+    /** Plain JDBC: JdbcTemplate would log the statement, and the email in it, at DEBUG. */
+    private void registrySql(String sql) throws SQLException {
+        var variables = databases.routingVariables();
+        try (var registry = DriverManager.getConnection(
+                        variables.get("REGISTRY_DB_URL"),
+                        variables.get("REGISTRY_DB_USER"),
+                        variables.get("REGISTRY_DB_PASSWORD"));
+                var statement = registry.createStatement()) {
+            statement.execute(sql);
+        }
+    }
+
+    /** Starts in the lowest phase, so before the web server does. */
+    private class FirstLifecycle implements SmartLifecycle {
+        Map<String, UUID> claimedAtStart;
+
+        @Override
+        public void start() {
+            try {
+                claimedAtStart = databases.claimedEmails();
+            } catch (SQLException failure) {
+                throw new IllegalStateException(failure);
+            }
+        }
+
+        @Override
+        public void stop() {}
+
+        @Override
+        public boolean isRunning() {
+            return false;
+        }
+
+        @Override
+        public int getPhase() {
+            return Integer.MIN_VALUE;
+        }
     }
 
     /** One start of the web process: the backfill runs before {@code run} calls back. */
