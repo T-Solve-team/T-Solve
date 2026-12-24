@@ -163,7 +163,7 @@ describe('FolderModal', () => {
     }
   });
 
-  it('AC-003.15 shows MSG85, MSG86 and a failure message in the popup or as a message and preserves input for retry, and clears MSG86 when the parent changes (BUG-268)', async () => {
+  it('AC-003.15 shows MSG85, MSG86 and a failure message in the popup or as a message and preserves input for retry, and clears MSG86 when the parent changes (BUG-268, BUG-593)', async () => {
     const submitted = vi.fn();
     const { user, dialog, name } = await openFolder();
     const save = () => within(dialog).getByRole('button', { name: 'Save' });
