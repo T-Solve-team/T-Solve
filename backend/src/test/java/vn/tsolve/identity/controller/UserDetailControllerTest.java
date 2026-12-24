@@ -16,8 +16,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -28,6 +33,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import vn.tsolve.common.exception.GlobalExceptionHandler;
 import vn.tsolve.common.exception.MessageCodeException;
 import vn.tsolve.common.exception.NotFoundException;
@@ -71,129 +77,58 @@ class UserDetailControllerTest {
     @MockBean
     private UserListService listService;
 
-    @Test
-    void rejectsAnonymousStatus_AC_006_11() throws Exception {
-        mvc.perform(put(PATH + "/status")
+    private static MockHttpServletRequestBuilder request(String method, String suffix) {
+        return "PUT".equals(method)
+                ? put(PATH + suffix)
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{}"))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value("MSG07"));
-        verifyNoInteractions(statusService);
+                        .content("{}")
+                : get(PATH + suffix);
     }
 
-    @Test
-    @WithTSolveUser
-    void rejectsNonAdminStatus_AC_006_11() throws Exception {
-        mvc.perform(put(PATH + "/status")
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{}"))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("MSG08"));
-        verifyNoInteractions(statusService);
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"not-a-uuid", "123", "00000000-0000-0000-0000-00000000001z"})
-    @WithTSolveUser(roles = Role.ADMIN)
-    void rejectsInvalidStatusId_AC_006_11(String id) throws Exception {
-        mvc.perform(put("/api/v1/users/" + id + "/status")
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("[]"))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").value("MSG04"));
-        verifyNoInteractions(statusService);
-    }
-
-    @Test
-    @WithTSolveUser(roles = Role.ADMIN)
-    void delegatesStatusAndReturnsDetail_AC_006_11() throws Exception {
-        var response = UserDetailResponse.from(
+    private static UserDetailResponse detailResponse(AccountStatus status, DeactivationReason reason) {
+        return UserDetailResponse.from(
                 new UserAccountResponse(
                         USER,
                         "Target",
                         "target@example.test",
                         List.of(Role.EMPLOYEE),
                         null,
-                        AccountStatus.DEACTIVATED,
+                        status,
                         null,
                         AccountSource.T_SOLVE,
-                        DeactivationReason.ADMIN,
+                        reason,
                         false,
                         false),
                 false,
                 List.of(),
                 List.of(),
                 List.of());
-        when(statusService.update(eq(USER), any(), any())).thenReturn(response);
-        mvc.perform(put(PATH + "/status")
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"status\":\"DEACTIVATED\"}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.id").value(USER.toString()))
-                .andExpect(jsonPath("$.status").value("DEACTIVATED"));
-        verify(statusService).update(eq(USER), eq(new ObjectMapper().readTree("{\"status\":\"DEACTIVATED\"}")), any());
     }
 
-    @Test
-    @WithTSolveUser(roles = Role.ADMIN)
-    void passesAnAbsentStatusBodyToTheServiceAsNull_AC_006_12() throws Exception {
-        when(statusService.update(eq(USER), any(), any())).thenThrow(new NotFoundException("MSG04", Map.of()));
-        mvc.perform(put(PATH + "/status").with(csrf()).contentType(MediaType.APPLICATION_JSON))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").value("MSG04"));
-        verify(statusService).update(eq(USER), eq(null), any());
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"", "/handover-options"})
-    void rejectsAnonymous_AC_007_11(String suffix) throws Exception {
-        mvc.perform(get(PATH + suffix))
+    @ParameterizedTest(name = "[{index}] {0} {1}")
+    @CsvSource({"GET, ''", "GET, /handover-options", "PUT, ''", "PUT, /status"})
+    void rejectsAnonymous_AC_006_11_AC_007_11(String method, String suffix) throws Exception {
+        mvc.perform(request(method, suffix))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("MSG07"));
-        verifyNoInteractions(detailService, updateService);
+        verifyNoInteractions(detailService, updateService, statusService);
     }
 
-    @Test
-    void rejectsAnonymousUpdate_AC_007_11() throws Exception {
-        mvc.perform(put(PATH)
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{}"))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value("MSG07"));
-        verifyNoInteractions(detailService, updateService);
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"", "/handover-options"})
+    @ParameterizedTest(name = "[{index}] {0} {1}")
+    @CsvSource({"GET, ''", "GET, /handover-options", "PUT, ''", "PUT, /status"})
     @WithTSolveUser
-    void rejectsNonAdmin_AC_007_11(String suffix) throws Exception {
-        mvc.perform(get(PATH + suffix))
+    void rejectsNonAdmin_AC_006_11_AC_007_11(String method, String suffix) throws Exception {
+        mvc.perform(request(method, suffix))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("MSG08"));
-        verifyNoInteractions(detailService, updateService);
-    }
-
-    @Test
-    @WithTSolveUser
-    void rejectsNonAdminUpdate_AC_007_11() throws Exception {
-        mvc.perform(put(PATH)
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{}"))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("MSG08"));
-        verifyNoInteractions(detailService, updateService);
+        verifyNoInteractions(detailService, updateService, statusService);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"not-a-uuid", "123", "creation-options", "00000000-0000-0000-0000-00000000001z"})
     @WithTSolveUser(roles = Role.ADMIN)
-    void rejectsNonUuidBeforeService_AC_007_11(String id) throws Exception {
+    void rejectsNonUuidBeforeService_AC_006_11_AC_007_11(String id) throws Exception {
         mvc.perform(get("/api/v1/users/" + id))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("MSG04"));
@@ -206,7 +141,84 @@ class UserDetailControllerTest {
                         .content("[]"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("MSG04"));
-        verifyNoInteractions(detailService, updateService);
+        mvc.perform(put("/api/v1/users/" + id + "/status")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("[]"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("MSG04"));
+        verifyNoInteractions(detailService, updateService, statusService);
+    }
+
+    static Stream<Arguments> delegations() {
+        var mapper = new ObjectMapper();
+        var roles = mapper.valueToTree(Map.of("roles", List.of()));
+        var deactivated = mapper.valueToTree(Map.of("status", "DEACTIVATED"));
+        return Stream.of(
+                delegation(
+                        "detail",
+                        get(PATH),
+                        "ACTIVE",
+                        test -> when(test.detailService.getDetail(eq(USER), any()))
+                                .thenReturn(detailResponse(AccountStatus.ACTIVE, null)),
+                        test -> verify(test.detailService).getDetail(eq(USER), any())),
+                delegation(
+                        "update",
+                        put(PATH)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"roles\":[]}"),
+                        "ACTIVE",
+                        test -> when(test.updateService.update(eq(USER), any(), any()))
+                                .thenReturn(detailResponse(AccountStatus.ACTIVE, null)),
+                        test -> verify(test.updateService).update(eq(USER), eq(roles), any())),
+                delegation(
+                        "status",
+                        put(PATH + "/status")
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"status\":\"DEACTIVATED\"}"),
+                        "DEACTIVATED",
+                        test -> when(test.statusService.update(eq(USER), any(), any()))
+                                .thenReturn(detailResponse(AccountStatus.DEACTIVATED, DeactivationReason.ADMIN)),
+                        test -> verify(test.statusService).update(eq(USER), eq(deactivated), any())));
+    }
+
+    private static Arguments delegation(
+            String name,
+            MockHttpServletRequestBuilder request,
+            String status,
+            Consumer<UserDetailControllerTest> stub,
+            Consumer<UserDetailControllerTest> verified) {
+        return Arguments.of(name, request, status, stub, verified);
+    }
+
+    @ParameterizedTest(name = "[{index}] {0}")
+    @MethodSource("delegations")
+    @WithTSolveUser(roles = Role.ADMIN)
+    void delegatesDetailUpdateAndStatus_AC_006_11_AC_007_11_AC_007_12(
+            String name,
+            MockHttpServletRequestBuilder request,
+            String expectedStatus,
+            Consumer<UserDetailControllerTest> stub,
+            Consumer<UserDetailControllerTest> verified)
+            throws Exception {
+        stub.accept(this);
+        mvc.perform(request)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(USER.toString()))
+                .andExpect(jsonPath("$.status").value(expectedStatus));
+        verified.accept(this);
+    }
+
+    @Test
+    @WithTSolveUser(roles = Role.ADMIN)
+    void passesAnAbsentStatusBodyToTheServiceAsNull_AC_006_12() throws Exception {
+        when(statusService.update(eq(USER), any(), any())).thenThrow(new NotFoundException("MSG04", Map.of()));
+        mvc.perform(put(PATH + "/status").with(csrf()).contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("MSG04"));
+        verify(statusService).update(eq(USER), eq(null), any());
     }
 
     @Test

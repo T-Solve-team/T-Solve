@@ -13,8 +13,14 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import java.time.Clock;
+import java.util.List;
 import java.util.function.BooleanSupplier;
+import java.util.function.Function;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.slf4j.LoggerFactory;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -74,25 +80,36 @@ class SignupEmailsTest {
         return captured.getValue();
     }
 
-    @Test
-    void reportsRejectQueueFailureWithOneAddressFreeWarning_AC_003_4() {
-        when(outbox.queuePlatform(any())).thenThrow(new IllegalStateException("Cannot queue for " + EMAIL));
-
-        assertThat(queueWarning(() -> emails.queueRejected(EMAIL, "Acme", "Try again.")))
-                .contains("rejected", "IllegalStateException")
-                .doesNotContain(EMAIL, "Cannot queue for");
+    static Stream<Arguments> queueFailures() {
+        return Stream.of(
+                Arguments.of(
+                        new IllegalStateException("Cannot queue for " + EMAIL),
+                        (Function<SignupEmails, Boolean>) e -> e.queueRejected(EMAIL, "Acme", "Try again."),
+                        "rejected",
+                        "IllegalStateException",
+                        List.of(EMAIL, "Cannot queue for")),
+                Arguments.of(
+                        new IllegalArgumentException("Cannot queue for " + EMAIL + " 012345 secret-token-_"),
+                        (Function<SignupEmails, Boolean>) e -> e.queueCode(EMAIL, "012345", "secret-token-_"),
+                        "code",
+                        "IllegalArgumentException",
+                        List.of(EMAIL, "012345", "secret-token-_", "Cannot queue for")));
     }
 
-    @Test
-    void reportsCodeQueueFailureWithOneCredentialFreeWarning_AC_003_4() {
-        String code = "012345";
-        String token = "secret-token-_";
-        when(outbox.queuePlatform(any()))
-                .thenThrow(new IllegalArgumentException("Cannot queue for " + EMAIL + " " + code + " " + token));
+    @ParameterizedTest
+    @MethodSource("queueFailures")
+    void reportsQueueFailureWithOneSecretFreeWarning_AC_003_4(
+            RuntimeException failure,
+            Function<SignupEmails, Boolean> call,
+            String kind,
+            String exceptionType,
+            List<String> forbidden) {
+        when(outbox.queuePlatform(any())).thenThrow(failure);
 
-        assertThat(queueWarning(() -> emails.queueCode(EMAIL, code, token)))
-                .contains("code", "IllegalArgumentException")
-                .doesNotContain(EMAIL, code, token, "Cannot queue for");
+        String message = queueWarning(() -> call.apply(emails));
+
+        assertThat(message).contains(kind, exceptionType);
+        assertThat(forbidden).allSatisfy(secret -> assertThat(message).doesNotContain(secret));
     }
 
     private String queueWarning(BooleanSupplier queue) {

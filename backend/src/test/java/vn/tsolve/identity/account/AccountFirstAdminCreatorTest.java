@@ -21,6 +21,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -76,23 +77,17 @@ class AccountFirstAdminCreatorTest {
         return account;
     }
 
-    @Test
-    @DisplayName("AC-010.3 throws and creates nothing when no Workspace is bound")
-    void throwsWhenNoWorkspaceIsBound_AC_010_3() {
-        bound = null;
-
-        assertThatThrownBy(() -> creator.createFirstAdmin(ACME, EMAIL))
-                .isExactlyInstanceOf(IllegalStateException.class);
-
-        verifyNoInteractions(accounts, roles);
+    static Stream<Arguments> mismatchedScopes() {
+        return Stream.of(Arguments.of(null, ACME), Arguments.of(BETA, ACME), Arguments.of(ACME, null));
     }
 
-    @Test
-    @DisplayName("AC-010.3 throws and creates nothing when another Workspace is bound")
-    void throwsWhenAnotherWorkspaceIsBound_AC_010_3() {
-        bound = BETA;
+    @ParameterizedTest(name = "bound={0}, requested={1}")
+    @MethodSource("mismatchedScopes")
+    @DisplayName("AC-010.3 throws and creates nothing when no Workspace, another one, or null id is given")
+    void throwsWhenWorkspaceScopeDoesNotMatch_AC_010_3(UUID boundWorkspace, UUID requestedWorkspace) {
+        bound = boundWorkspace;
 
-        assertThatThrownBy(() -> creator.createFirstAdmin(ACME, EMAIL))
+        assertThatThrownBy(() -> creator.createFirstAdmin(requestedWorkspace, EMAIL))
                 .isExactlyInstanceOf(IllegalStateException.class);
 
         verifyNoInteractions(accounts, roles);
@@ -191,5 +186,52 @@ class AccountFirstAdminCreatorTest {
         assertThat(account.getKeycloakSub()).isNull();
         verify(roles, times(1)).insert(eq(account.getId()), eq(Role.ADMIN), any(Instant.class));
         assertThat(id).isEqualTo(account.getId());
+    }
+
+    static Stream<Arguments> invalidHasSignedInArgs() {
+        UUID accountId = UUID.randomUUID();
+        return Stream.of(
+                Arguments.of(ACME, null, accountId, IllegalArgumentException.class),
+                Arguments.of(ACME, ACME, null, IllegalArgumentException.class),
+                Arguments.of(null, ACME, accountId, IllegalStateException.class),
+                Arguments.of(BETA, ACME, accountId, IllegalStateException.class));
+    }
+
+    @ParameterizedTest(name = "bound={0}, workspace={1}, account={2}")
+    @MethodSource("invalidHasSignedInArgs")
+    void hasSignedInRejectsMissingIdsOrWrongScope(
+            UUID boundWorkspace, UUID workspaceId, UUID accountId, Class<? extends Throwable> expectedType) {
+        bound = boundWorkspace;
+
+        assertThatThrownBy(() -> creator.hasSignedIn(workspaceId, accountId)).isExactlyInstanceOf(expectedType);
+
+        verifyNoInteractions(accounts, roles);
+    }
+
+    static Stream<Arguments> foundAccounts() {
+        Account never = new Account(LOWER, "", AccountStatus.ACTIVE, Instant.now());
+        Account signedIn = new Account(LOWER, "", AccountStatus.ACTIVE, Instant.now());
+        signedIn.recordSignIn(Instant.now());
+        return Stream.of(
+                Arguments.of(Optional.empty(), "IllegalStateException: no such Account in the Workspace"),
+                Arguments.of(Optional.of(never), "false"),
+                Arguments.of(Optional.of(signedIn), "true"));
+    }
+
+    @ParameterizedTest(name = "[{index}] {1}")
+    @MethodSource("foundAccounts")
+    void hasSignedInReflectsTheFirstSignInAndRefusesAMissingAccount(Optional<Account> found, String expected) {
+        UUID accountId = UUID.randomUUID();
+        when(accounts.findById(accountId)).thenReturn(found);
+
+        assertThat(outcomeOfHasSignedIn(accountId)).isEqualTo(expected);
+    }
+
+    private String outcomeOfHasSignedIn(UUID accountId) {
+        try {
+            return String.valueOf(creator.hasSignedIn(ACME, accountId));
+        } catch (RuntimeException e) {
+            return e.getClass().getSimpleName() + ": " + e.getMessage();
+        }
     }
 }

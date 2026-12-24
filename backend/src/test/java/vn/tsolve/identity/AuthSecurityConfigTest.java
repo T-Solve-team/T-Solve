@@ -7,9 +7,11 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.http.Cookie;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -45,11 +47,13 @@ import vn.tsolve.identity.session.OperatorAllowList;
 import vn.tsolve.identity.session.SessionCookie;
 import vn.tsolve.identity.session.WebSessionStore;
 import vn.tsolve.identity.signin.AuthHosts;
+import vn.tsolve.identity.signin.KeycloakAuthorizationRequestResolver;
 import vn.tsolve.identity.signin.KeycloakClientRegistrations;
 import vn.tsolve.identity.signin.OidcCallbackHandler;
 import vn.tsolve.identity.signin.RedisAuthorizationRequestRepository;
 import vn.tsolve.identity.signin.SignInTestBeans;
 import vn.tsolve.identity.signin.SignInTestFixtures;
+import vn.tsolve.identity.signin.port.InMemoryWorkspaceLookup;
 
 /**
  * Adding the chain for the four redirect paths turns off Spring Boot's default chain; this shows the rest of the
@@ -252,6 +256,61 @@ class AuthSecurityConfigTest {
         List<String> errors =
                 output.getAll().lines().filter(line -> line.contains(" ERROR ")).toList();
         assertThat(errors).as("ERROR log entries").hasSize(1);
+    }
+
+    @ParameterizedTest(name = "[{index}] {0} state={1} target={2} workspace={3}")
+    @CsvSource({
+        "acme.localhost, saved-state, WORKSPACE, acme, true, /login?error=MSG06",
+        "acme.localhost, wrong-state, WORKSPACE, acme, false, /login?error=MSG141",
+        "acme.localhost, saved-state, WORKSPACE, beta, false, /login?error=MSG141",
+        "admin.localhost, saved-state, PLATFORM_CONSOLE, , true, /login?error=MSG06",
+        "admin.localhost, wrong-state, PLATFORM_CONSOLE, , false, /login?error=MSG06",
+        "admin.localhost, saved-state, WORKSPACE, , false, /login?error=MSG06"
+    })
+    @DisplayName("AC-001.55 checks saved state, target and Workspace before handling a callback error")
+    void checksSavedRequestStateTargetAndWorkspaceOnCallback_AC_001_55(
+            String host,
+            String callbackState,
+            String savedTarget,
+            String savedWorkspace,
+            boolean expectedChecked,
+            String expectedLocation)
+            throws Exception {
+        Map<String, Object> attributes = new LinkedHashMap<>();
+        attributes.put("registration_id", "admin.localhost".equals(host) ? "tsolve-console" : "tsolve-web");
+        attributes.put(KeycloakAuthorizationRequestResolver.TARGET, savedTarget);
+        if ("acme".equals(savedWorkspace)) {
+            attributes.put(
+                    KeycloakAuthorizationRequestResolver.WORKSPACE_ID,
+                    InMemoryWorkspaceLookup.ACME.id().toString());
+        } else if ("beta".equals(savedWorkspace)) {
+            attributes.put(
+                    KeycloakAuthorizationRequestResolver.WORKSPACE_ID,
+                    InMemoryWorkspaceLookup.BETA.id().toString());
+        }
+        Map<String, Object> stored = new LinkedHashMap<>();
+        stored.put("authorizationUri", SignInTestFixtures.LOGIN_ORIGIN + "/realms/tsolve/protocol/openid-connect/auth");
+        stored.put("clientId", "admin.localhost".equals(host) ? "tsolve-console" : "tsolve-web");
+        stored.put("redirectUri", "http://" + host + CALLBACK);
+        stored.put("scopes", List.of("openid"));
+        stored.put("state", "saved-state");
+        stored.put("additionalParameters", Map.of());
+        stored.put("attributes", attributes);
+        stored.put("authorizationRequestUri", SignInTestFixtures.LOGIN_ORIGIN + "/auth?state=saved-state");
+        when(values.getAndDelete(anyString())).thenReturn(new ObjectMapper().writeValueAsString(stored));
+
+        var result = mvc.perform(get("http://" + host + CALLBACK + "?error=invalid_request&state=" + callbackState)
+                        .cookie(new Cookie(COOKIE, "saved-cookie")))
+                .andReturn();
+        MockHttpServletResponse response = result.getResponse();
+
+        assertThat(response.getStatus()).isEqualTo(302);
+        assertThat(response.getHeader(HttpHeaders.LOCATION)).isEqualTo(expectedLocation);
+        assertThat(result.getRequest().getAttribute(OidcCallbackHandler.REQUEST_CHECKED_ATTRIBUTE))
+                .isEqualTo(expectedChecked ? Boolean.TRUE : null);
+        assertExpiryCookie(response);
+        assertNoSession(response);
+        assertThat(ProbeController.CALLS).hasValue(0);
     }
 
     /**
