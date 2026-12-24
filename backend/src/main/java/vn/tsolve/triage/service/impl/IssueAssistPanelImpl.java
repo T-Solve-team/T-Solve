@@ -7,20 +7,24 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.util.UriUtils;
 import vn.tsolve.common.security.TSolveUser;
+import vn.tsolve.triage.dto.IssueAssistDecision;
 import vn.tsolve.triage.dto.IssueAssistDetail;
 import vn.tsolve.triage.dto.IssueAssistDetail.Source;
 import vn.tsolve.triage.dto.IssueAssistDetail.TimelineEntry;
 import vn.tsolve.triage.dto.PanelDetail;
 import vn.tsolve.triage.entity.SuggestionResultRecord;
 import vn.tsolve.triage.service.IssueAssistPanel;
+import vn.tsolve.triage.service.IssueAssistService;
 
 @Service
 public class IssueAssistPanelImpl implements IssueAssistPanel {
 
     private final IssueAssistLookup issueAssist;
+    private final IssueAssistService service;
 
-    IssueAssistPanelImpl(IssueAssistLookup issueAssist) {
+    IssueAssistPanelImpl(IssueAssistLookup issueAssist, IssueAssistService service) {
         this.issueAssist = issueAssist;
+        this.service = service;
     }
 
     @Override
@@ -43,7 +47,18 @@ public class IssueAssistPanelImpl implements IssueAssistPanel {
                 row.getJiraCommentId(),
                 detail.summary().confidence(),
                 openable ? best : null,
-                row.isAskedBefore());
+                row.isAskedBefore(),
+                // A decided duplicate stays on the web detail, but leaves nothing to do in the panel.
+                detail.possibleDuplicate() == null || row.getDuplicateDecision() != null
+                        ? null
+                        : detail.possibleDuplicate().issueKey(),
+                detail.actions().canDecideDuplicate());
+    }
+
+    // No transaction: the decision calls Jira.
+    @Override
+    public void decideDuplicate(String issueKey, TSolveUser user, IssueAssistDecision decision) {
+        service.decideDuplicate(user, issueKey, decision);
     }
 
     @Override

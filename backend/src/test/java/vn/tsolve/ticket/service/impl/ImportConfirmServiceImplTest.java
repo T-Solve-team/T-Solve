@@ -24,10 +24,15 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -164,8 +169,16 @@ class ImportConfirmServiceImplTest {
     }
 
     @Test
-    void savesEachValidRowAsAPublishedTicket_AC_004_1() {
-        service.confirm(PM, PREVIEW);
+    @SuppressWarnings("unchecked")
+    void confirmSavesTicketsDecisionsBatchEventMsg32_AC_004_1_AC_004_2_AC_004_3_AC_004_4_AC_004_10_AC_016_1() {
+        doAnswer(call -> {
+                    transactions.add("event");
+                    return null;
+                })
+                .when(events)
+                .publishEvent(any(Object.class));
+
+        ImportResultResponse result = service.confirm(PM, PREVIEW);
 
         List<Ticket> saved = savedTickets();
         assertThat(saved).extracting(Ticket::getTicketId).containsExactly("T-1", "T-3");
@@ -181,7 +194,36 @@ class ImportConfirmServiceImplTest {
                 .isEqualTo(new Ticket.Solution("Error 500", "Bad token", "Restart", null, "All users"));
         assertThat(saved.get(1).getWriter()).isNull();
         assertThat(saved.get(1).getResolvedDate()).isNull();
-        assertThat(transactions).containsExactly("commit");
+        assertThat(saved).allMatch(t -> t.getImportBatchId() == 7L);
+
+        ArgumentCaptor<List<TicketDecision>> decisionCaptor = ArgumentCaptor.forClass(List.class);
+        verify(decisions).saveAll(decisionCaptor.capture());
+        assertThat(decisionCaptor.getValue())
+                .extracting(TicketDecision::getTicketId)
+                .containsExactly(new UUID(0, 101), new UUID(0, 102));
+        assertThat(decisionCaptor.getValue())
+                .allMatch(d -> d.getReviewer().equals(PM) && d.getDecision() == TicketDecision.Decision.APPROVED);
+
+        ArgumentCaptor<ImportBatch> batch = ArgumentCaptor.forClass(ImportBatch.class);
+        verify(batches).save(batch.capture());
+        ImportBatch b = batch.getValue();
+        assertThat(b.getStatus()).isEqualTo(ImportBatchStatus.COMPLETED);
+        assertThat(b.getProjectId()).isEqualTo(PROJECT);
+        assertThat(b.getPerformedBy()).isEqualTo(PM);
+        assertThat(b.getSource()).isEqualTo(TicketSource.CSV);
+        assertThat(b.getFileName()).isEqualTo("tickets.csv");
+        assertThat(b.getPublishedCount()).isEqualTo(2);
+        assertThat(b.getErrorCount()).isEqualTo(2);
+        assertThat(b.getRemovedCount()).isEqualTo(1);
+
+        assertThat(result.importBatchId()).isEqualTo(7L);
+        assertThat(result.created()).isEqualTo(2);
+        assertThat(result.skipped()).isEqualTo(3);
+        assertThat(result.message()).isEqualTo(new MessageRef("MSG32", Map.of("created", 2, "skipped", 3L)));
+        verify(previews).deleteById(PREVIEW);
+        verify(events).publishEvent(new TicketsPublishedEvent(List.of(new UUID(0, 101), new UUID(0, 102))));
+        verify(rows, never()).countByIdPreviewIdAndStatus(PREVIEW, PreviewRowStatus.NEEDS_SOLUTION);
+        assertThat(transactions).containsExactly("event", "commit");
     }
 
     @Test
@@ -202,49 +244,6 @@ class ImportConfirmServiceImplTest {
     }
 
     @Test
-    @SuppressWarnings("unchecked")
-    void recordsAnApproveDecisionByTheProjectManagerPerTicket_AC_004_2() {
-        service.confirm(PM, PREVIEW);
-
-        ArgumentCaptor<List<TicketDecision>> captor = ArgumentCaptor.forClass(List.class);
-        verify(decisions).saveAll(captor.capture());
-        assertThat(captor.getValue())
-                .extracting(TicketDecision::getTicketId)
-                .containsExactly(new UUID(0, 101), new UUID(0, 102));
-        assertThat(captor.getValue())
-                .allMatch(d -> d.getReviewer().equals(PM) && d.getDecision() == TicketDecision.Decision.APPROVED);
-    }
-
-    @Test
-    void recordsOneCompletedImportBatchAndLinksTheTickets_AC_004_3() {
-        service.confirm(PM, PREVIEW);
-
-        ArgumentCaptor<ImportBatch> batch = ArgumentCaptor.forClass(ImportBatch.class);
-        verify(batches).save(batch.capture());
-        ImportBatch b = batch.getValue();
-        assertThat(b.getStatus()).isEqualTo(ImportBatchStatus.COMPLETED);
-        assertThat(b.getProjectId()).isEqualTo(PROJECT);
-        assertThat(b.getPerformedBy()).isEqualTo(PM);
-        assertThat(b.getSource()).isEqualTo(TicketSource.CSV);
-        assertThat(b.getFileName()).isEqualTo("tickets.csv");
-        assertThat(b.getPublishedCount()).isEqualTo(2);
-        assertThat(b.getErrorCount()).isEqualTo(2);
-        assertThat(b.getRemovedCount()).isEqualTo(1);
-        assertThat(savedTickets()).allMatch(t -> t.getImportBatchId() == 7L);
-    }
-
-    @Test
-    void returnsMsg32AndDeletesThePreview_AC_004_4() {
-        ImportResultResponse result = service.confirm(PM, PREVIEW);
-
-        assertThat(result.importBatchId()).isEqualTo(7L);
-        assertThat(result.created()).isEqualTo(2);
-        assertThat(result.skipped()).isEqualTo(3);
-        assertThat(result.message()).isEqualTo(new MessageRef("MSG32", Map.of("created", 2, "skipped", 3L)));
-        verify(previews).deleteById(PREVIEW);
-    }
-
-    @Test
     void rejectsPreviewWithoutValidRows_AC_004_5() {
         when(rows.findByIdPreviewIdAndStatus(PREVIEW, PreviewRowStatus.VALID)).thenReturn(List.of());
 
@@ -256,16 +255,21 @@ class ImportConfirmServiceImplTest {
         verify(recorder, never()).recordFailed(any(), any(), anyString());
     }
 
-    @Test
-    void rejectsWhenTheProjectIsNoLongerActive_AC_004_6() {
-        when(projects.isActive(PROJECT)).thenReturn(false);
+    @ParameterizedTest
+    @CsvSource({"false, true, CONFLICT, MSG40", "false, false, CONFLICT, MSG40", "true, false, FORBIDDEN, MSG08"})
+    void confirmChecksActiveProjectBeforeManagement_AC_004_6_AC_004_11(
+            boolean active, boolean managed, HttpStatus status, String code) {
+        when(projects.isActive(PROJECT)).thenReturn(active);
+        when(projects.managesActive(PM, PROJECT)).thenReturn(managed);
 
         MessageCodeException e = catchThrowableOfType(() -> service.confirm(PM, PREVIEW), MessageCodeException.class);
 
-        assertThat(e.getStatus()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(e.getCode()).isEqualTo("MSG40");
+        assertThat(e.getStatus()).isEqualTo(status);
+        assertThat(e.getCode()).isEqualTo(code);
         verify(tickets, never()).saveAll(anyCollection());
+        verify(batches, never()).save(any());
         verify(recorder, never()).recordFailed(any(), any(), anyString());
+        assertThat(transactions).isEmpty();
     }
 
     @Test
@@ -283,33 +287,35 @@ class ImportConfirmServiceImplTest {
         assertThat(error.getValue()).contains("MSG33").doesNotContain("T-3");
     }
 
-    @Test
-    void uniqueConstraintOnTicketIdIsAlsoATakenId_AC_004_7() {
-        when(tickets.saveAll(anyCollection()))
-                .thenThrow(new DataIntegrityViolationException(
-                        "uq_ticket_ticket_id", new SQLException("duplicate key value", "23505")));
-
-        MessageCodeException e = catchThrowableOfType(() -> service.confirm(PM, PREVIEW), MessageCodeException.class);
-
-        assertThat(e.getStatus()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(e.getCode()).isEqualTo("MSG33");
-        verify(recorder).recordFailed(any(ImportPreview.class), any(), eq("TicketIdTaken: MSG33"));
+    static Stream<Arguments> confirmSaveFailures() {
+        return Stream.of(
+                Arguments.of(
+                        new DataIntegrityViolationException(
+                                "uq_ticket_ticket_id", new SQLException("duplicate key value", "23505")),
+                        HttpStatus.CONFLICT,
+                        "TicketIdTaken: MSG33"),
+                Arguments.of(
+                        new QueryTimeoutException("statement timeout"),
+                        HttpStatus.INTERNAL_SERVER_ERROR,
+                        "QueryTimeoutException: MSG33"));
     }
 
-    @Test
-    void savingFailureImportsNothingAndRecordsAFailedBatch_AC_004_8() {
-        when(tickets.saveAll(anyCollection())).thenThrow(new QueryTimeoutException("statement timeout"));
+    @ParameterizedTest
+    @MethodSource("confirmSaveFailures")
+    void savingFailureImportsNothingAndRecordsAFailedBatch_AC_004_7_AC_004_8(
+            RuntimeException failure, HttpStatus status, String recorded) {
+        when(tickets.saveAll(anyCollection())).thenThrow(failure);
 
         MessageCodeException e = catchThrowableOfType(() -> service.confirm(PM, PREVIEW), MessageCodeException.class);
 
-        assertThat(e.getStatus()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
+        assertThat(e.getStatus()).isEqualTo(status);
         assertThat(e.getCode()).isEqualTo("MSG33");
         assertThat(transactions).containsExactly("rollback");
         ArgumentCaptor<ImportBatchRecorder.Counts> counts = ArgumentCaptor.forClass(ImportBatchRecorder.Counts.class);
         ArgumentCaptor<String> error = ArgumentCaptor.forClass(String.class);
         verify(recorder).recordFailed(any(ImportPreview.class), counts.capture(), error.capture());
         assertThat(counts.getValue()).isEqualTo(new ImportBatchRecorder.Counts(2, 1));
-        assertThat(error.getValue()).isEqualTo("QueryTimeoutException: MSG33");
+        assertThat(error.getValue()).isEqualTo(recorded);
         verify(previews, never()).deleteById(PREVIEW);
     }
 
@@ -327,47 +333,6 @@ class ImportConfirmServiceImplTest {
     void rejectsAnotherUsersPreview_AC_004_9() {
         assertThatThrownBy(() -> service.confirm("other@company.vn", PREVIEW)).isInstanceOf(NotFoundException.class);
         verify(tickets, never()).saveAll(anyCollection());
-    }
-
-    @Test
-    void publishesTheNewTicketIdsInsideTheImportTransaction_AC_004_10() {
-        // published inside the transaction so @TransactionalEventListener(AFTER_COMMIT) listeners get it after the
-        // commit; ImportConfirmIT proves the delivery happens after commit
-        doAnswer(call -> {
-                    transactions.add("event");
-                    return null;
-                })
-                .when(events)
-                .publishEvent(any(Object.class));
-
-        service.confirm(PM, PREVIEW);
-
-        verify(events).publishEvent(new TicketsPublishedEvent(List.of(new UUID(0, 101), new UUID(0, 102))));
-        assertThat(transactions).containsExactly("event", "commit");
-    }
-
-    @Test
-    void rejectsCallerWhoNoLongerManagesTheProject_AC_004_11() {
-        when(projects.managesActive(PM, PROJECT)).thenReturn(false);
-
-        MessageCodeException e = catchThrowableOfType(() -> service.confirm(PM, PREVIEW), MessageCodeException.class);
-
-        assertThat(e.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(e.getCode()).isEqualTo("MSG08");
-        verify(tickets, never()).saveAll(anyCollection());
-        verify(batches, never()).save(any());
-        verify(recorder, never()).recordFailed(any(), any(), anyString());
-        assertThat(transactions).isEmpty();
-    }
-
-    @Test
-    void inactiveProjectIsCheckedBeforeManagement_AC_004_11() {
-        when(projects.isActive(PROJECT)).thenReturn(false);
-        when(projects.managesActive(PM, PROJECT)).thenReturn(false);
-
-        MessageCodeException e = catchThrowableOfType(() -> service.confirm(PM, PREVIEW), MessageCodeException.class);
-
-        assertThat(e.getCode()).isEqualTo("MSG40");
     }
 
     @Test
@@ -407,35 +372,30 @@ class ImportConfirmServiceImplTest {
         when(previews.lockByIdAndOwner(PREVIEW, PM)).thenReturn(Optional.of(preview));
     }
 
-    @Test
-    void rejectsAFileWithoutSolutionsWhoseRowsAreNotReady_AC_014_1() {
+    /** The second row has no Valid row left: it is still MSG_NEW_4, not MSG30. */
+    @ParameterizedTest
+    @CsvSource({"2, 3, 2, 5", "0, 4, 0, 4"})
+    void rejectsAFileWithoutSolutionsWhoseRowsAreNotReady_AC_014_1(
+            long errors, long needsSolution, int valid, long count) {
         fileWithoutSolutions();
+        when(rows.countByIdPreviewIdAndStatus(PREVIEW, PreviewRowStatus.ERROR)).thenReturn(errors);
         when(rows.countByIdPreviewIdAndStatus(PREVIEW, PreviewRowStatus.NEEDS_SOLUTION))
-                .thenReturn(3L);
+                .thenReturn(needsSolution);
+        List<ImportPreviewRow> validRows = Stream.iterate(1, n -> n + 1)
+                .limit(valid)
+                .map(n -> row(n, "T-" + n, null, null))
+                .toList();
+        when(rows.findByIdPreviewIdAndStatus(PREVIEW, PreviewRowStatus.VALID)).thenReturn(validRows);
 
         MessageCodeException e = catchThrowableOfType(() -> service.confirm(PM, PREVIEW), MessageCodeException.class);
 
         assertThat(e.getStatus()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(e.getCode()).isEqualTo("MSG_NEW_4");
-        assertThat(e.getParams()).containsEntry("count", 5L); // 3 Needs Solution + 2 Error
+        assertThat(e.getParams()).containsEntry("count", count);
         verify(tickets, never()).saveAll(anyCollection());
         verify(batches, never()).save(any());
         verify(recorder, never()).recordFailed(any(), any(), anyString());
         assertThat(transactions).isEmpty();
-    }
-
-    @Test
-    void onlyNeedsSolutionRowsAnswerMsgNew4NotMsg30_AC_014_1() {
-        fileWithoutSolutions();
-        when(rows.countByIdPreviewIdAndStatus(PREVIEW, PreviewRowStatus.ERROR)).thenReturn(0L);
-        when(rows.countByIdPreviewIdAndStatus(PREVIEW, PreviewRowStatus.NEEDS_SOLUTION))
-                .thenReturn(4L);
-        when(rows.findByIdPreviewIdAndStatus(PREVIEW, PreviewRowStatus.VALID)).thenReturn(List.of());
-
-        MessageCodeException e = catchThrowableOfType(() -> service.confirm(PM, PREVIEW), MessageCodeException.class);
-
-        assertThat(e.getCode()).isEqualTo("MSG_NEW_4");
-        assertThat(e.getParams()).containsEntry("count", 4L);
     }
 
     @Test
@@ -480,15 +440,6 @@ class ImportConfirmServiceImplTest {
     }
 
     @Test
-    void aFileWithSolutionsStillSkipsItsErrorRows_AC_016_1() {
-        // setUp: a file with Solutions with 2 Error rows; the Needs Solution count is never asked for
-        ImportResultResponse result = service.confirm(PM, PREVIEW);
-
-        assertThat(result.created()).isEqualTo(2);
-        verify(rows, never()).countByIdPreviewIdAndStatus(PREVIEW, PreviewRowStatus.NEEDS_SOLUTION);
-    }
-
-    @Test
     void aConfirmThatCommitsBetweenTheReadsOfASecondConfirmMakesIt404_BUG_292() {
         // the first Confirm commits after the second read the preview: its rows and the preview are gone
         ImportPreview preview = previews.findByIdAndOwner(PREVIEW, PM).orElseThrow();
@@ -524,15 +475,17 @@ class ImportConfirmServiceImplTest {
         return preview;
     }
 
-    @Test
-    void publishesTheRowAsATicketInABatchOfItsOwn_AC_017_1() {
-        withoutSolutions(TicketSource.CSV);
+    @ParameterizedTest
+    @EnumSource(names = {"CSV", "JIRA_IMPORT"})
+    void publishesTheRowInItsOwnBatchKeepsPreviewAndPublishesEvent_AC_017_1_AC_017_2_AC_017_3(TicketSource source) {
+        withoutSolutions(source);
 
         ImportResultResponse result = service.publishRow(PM, PREVIEW, ROW);
 
         Ticket ticket = savedTickets().get(0);
         assertThat(savedTickets()).hasSize(1);
         assertThat(ticket.getTicketId()).isEqualTo("T-5");
+        assertThat(ticket.getSource()).isEqualTo(source);
         assertThat(ticket.getStatus()).isEqualTo(TicketStatus.PUBLISHED);
         assertThat(ticket.getWriter()).isEqualTo("Binh");
         assertThat(ticket.getSolution())
@@ -541,7 +494,7 @@ class ImportConfirmServiceImplTest {
         ArgumentCaptor<ImportBatch> batch = ArgumentCaptor.forClass(ImportBatch.class);
         verify(batches).save(batch.capture());
         assertThat(batch.getValue().getStatus()).isEqualTo(ImportBatchStatus.COMPLETED);
-        assertThat(batch.getValue().getSource()).isEqualTo(TicketSource.CSV);
+        assertThat(batch.getValue().getSource()).isEqualTo(source);
         assertThat(batch.getValue().getPublishedCount()).isEqualTo(1);
         assertThat(batch.getValue().getErrorCount()).isZero();
         assertThat(batch.getValue().getRemovedCount()).isZero();
@@ -553,19 +506,13 @@ class ImportConfirmServiceImplTest {
                 .matches(d -> d.getTicketId().equals(ticket.getId())
                         && d.getReviewer().equals(PM));
         verify(rows).delete(publishable);
+        verify(previews, never()).deleteById(any());
+        verify(rows, never()).deleteAll(any());
+        verify(events).publishEvent(new TicketsPublishedEvent(List.of(new UUID(0, 101))));
         assertThat(result.created()).isEqualTo(1);
         assertThat(result.skipped()).isZero();
         assertThat(result.message()).isEqualTo(new MessageRef("MSG32", Map.of("created", 1, "skipped", 0L)));
         assertThat(transactions).containsExactly("commit");
-    }
-
-    @Test
-    void publishesARowOfAJiraPreviewWithItsSource_AC_017_1() {
-        withoutSolutions(TicketSource.JIRA_IMPORT);
-
-        service.publishRow(PM, PREVIEW, ROW);
-
-        assertThat(savedTickets().get(0).getSource()).isEqualTo(TicketSource.JIRA_IMPORT);
     }
 
     /** The row as the AI fill job leaves it, with a finding and not opened. */
@@ -593,43 +540,22 @@ class ImportConfirmServiceImplTest {
                 .matches(d -> d.getReviewer().equals(PM) && d.getDecision() == TicketDecision.Decision.APPROVED);
     }
 
-    @ParameterizedTest
-    @EnumSource(names = {"CSV", "JIRA_IMPORT"})
-    void confirmAndFinishSaveAnAiDraftedRowAsAnyValidRow_AC_018_15(TicketSource source) {
-        aiDraftedRow(source);
-
-        service.confirm(PM, PREVIEW);
-
-        assertPublishedAsAnyValidRow();
+    static Stream<Arguments> publications() {
+        Consumer<ImportConfirmServiceImpl> confirm = s -> s.confirm(PM, PREVIEW);
+        Consumer<ImportConfirmServiceImpl> publishRow = s -> s.publishRow(PM, PREVIEW, ROW);
+        return Stream.of(TicketSource.CSV, TicketSource.JIRA_IMPORT)
+                .flatMap(source -> Stream.of(Arguments.of(source, confirm), Arguments.of(source, publishRow)));
     }
 
     @ParameterizedTest
-    @EnumSource(names = {"CSV", "JIRA_IMPORT"})
-    void publishingOneAiDraftedRowSavesItAsAnyValidRow_AC_018_15(TicketSource source) {
+    @MethodSource("publications")
+    void confirmFinishAndPublishOneRowSaveAnAiDraftedRowAsAnyValidRow_AC_018_15(
+            TicketSource source, Consumer<ImportConfirmServiceImpl> publication) {
         aiDraftedRow(source);
 
-        service.publishRow(PM, PREVIEW, ROW);
+        publication.accept(service);
 
         assertPublishedAsAnyValidRow();
-    }
-
-    @Test
-    void keepsThePreviewAndItsOtherRows_AC_017_2() {
-        withoutSolutions(TicketSource.CSV);
-
-        service.publishRow(PM, PREVIEW, ROW);
-
-        verify(previews, never()).deleteById(any());
-        verify(rows, never()).deleteAll(any());
-    }
-
-    @Test
-    void publishesTheTicketsPublishedEvent_AC_017_3() {
-        withoutSolutions(TicketSource.CSV);
-
-        service.publishRow(PM, PREVIEW, ROW);
-
-        verify(events).publishEvent(new TicketsPublishedEvent(List.of(new UUID(0, 101))));
     }
 
     @Test
@@ -672,69 +598,63 @@ class ImportConfirmServiceImplTest {
         verify(rows, never()).delete(any());
     }
 
-    @Test
-    void rejectsWhenTheProjectIsNoLongerActive_AC_017_6() {
+    @ParameterizedTest
+    @CsvSource({"false, true, CONFLICT, MSG40", "true, false, FORBIDDEN, MSG08"})
+    void publishRowChecksActiveProjectThenManagement_AC_017_6(
+            boolean active, boolean managed, HttpStatus status, String code) {
         withoutSolutions(TicketSource.CSV);
-        when(projects.isActive(PROJECT)).thenReturn(false);
+        when(projects.isActive(PROJECT)).thenReturn(active);
+        when(projects.managesActive(PM, PROJECT)).thenReturn(managed);
 
         MessageCodeException e =
                 catchThrowableOfType(() -> service.publishRow(PM, PREVIEW, ROW), MessageCodeException.class);
 
-        assertThat(e.getStatus()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(e.getCode()).isEqualTo("MSG40");
+        assertThat(e.getStatus()).isEqualTo(status);
+        assertThat(e.getCode()).isEqualTo(code);
         verify(batches, never()).save(any());
     }
 
     @Test
-    void rejectsACallerWhoNoLongerManagesTheProject_AC_017_6() {
-        withoutSolutions(TicketSource.CSV);
-        when(projects.managesActive(PM, PROJECT)).thenReturn(false);
-
-        MessageCodeException e =
-                catchThrowableOfType(() -> service.publishRow(PM, PREVIEW, ROW), MessageCodeException.class);
-
-        assertThat(e.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(e.getCode()).isEqualTo("MSG08");
-        verify(batches, never()).save(any());
-    }
-
-    @Test
-    void rejectsAnotherUsersPreviewOrAMissingRow_AC_017_7() {
+    void rejectsAnotherUsersManualOrMissingPreviewOrMissingRow_AC_017_7() {
         withoutSolutions(TicketSource.CSV);
 
         assertThatThrownBy(() -> service.publishRow("other@company.vn", PREVIEW, ROW))
                 .isInstanceOf(NotFoundException.class);
         assertThatThrownBy(() -> service.publishRow(PM, PREVIEW, 99)).isInstanceOf(NotFoundException.class);
+
+        ImportPreview manual = ImportPreview.manualDraft(PM, PROJECT, Instant.EPOCH);
+        ReflectionTestUtils.setField(manual, "id", 88L);
+        when(previews.findByIdAndOwner(88L, PM)).thenReturn(Optional.of(manual));
+        assertThatThrownBy(() -> service.publishRow(PM, 88L, 1)).isInstanceOf(NotFoundException.class);
+        verify(previews, never()).lockByIdAndOwner(88L, PM);
         verify(tickets, never()).saveAll(anyCollection());
     }
 
-    @Test
-    void uniqueViolationOnSaveIsATakenTicketId_AC_017_5() {
+    @ParameterizedTest
+    @MethodSource("publishRowSaveFailures")
+    void publishRowSaveFailureAnswersMsg33WithoutAFailedBatch_AC_017_5(RuntimeException failure, HttpStatus expected) {
         withoutSolutions(TicketSource.CSV);
-        when(tickets.saveAll(anyCollection()))
-                .thenThrow(new DataIntegrityViolationException(
-                        "uq_ticket_ticket_id", new SQLException("duplicate key value", "23505")));
+        when(tickets.saveAll(anyCollection())).thenThrow(failure);
 
         MessageCodeException e =
                 catchThrowableOfType(() -> service.publishRow(PM, PREVIEW, ROW), MessageCodeException.class);
 
-        assertThat(e.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(e.getStatus()).isEqualTo(expected);
         assertThat(e.getCode()).isEqualTo("MSG33");
         assertThat(transactions).containsExactly("rollback");
         verify(recorder, never()).recordFailed(any(), any(), anyString());
     }
 
-    @Test
-    void savingFailureAnswersMsg33WithoutAFailedBatch_AC_017_5() {
-        withoutSolutions(TicketSource.CSV);
-        when(tickets.saveAll(anyCollection())).thenThrow(new QueryTimeoutException("slow"));
-
-        MessageCodeException e =
-                catchThrowableOfType(() -> service.publishRow(PM, PREVIEW, ROW), MessageCodeException.class);
-
-        assertThat(e.getStatus()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
-        assertThat(e.getCode()).isEqualTo("MSG33");
-        assertThat(transactions).containsExactly("rollback");
-        verify(recorder, never()).recordFailed(any(), any(), anyString());
+    static Stream<Arguments> publishRowSaveFailures() {
+        return Stream.of(
+                Arguments.of(
+                        new DataIntegrityViolationException(
+                                "uq_ticket_ticket_id", new SQLException("duplicate key value", "23505")),
+                        HttpStatus.CONFLICT),
+                Arguments.of(
+                        new DataIntegrityViolationException(
+                                "value too long", new SQLException("value too long", "22001")),
+                        HttpStatus.INTERNAL_SERVER_ERROR),
+                Arguments.of(new QueryTimeoutException("slow"), HttpStatus.INTERNAL_SERVER_ERROR));
     }
 }
