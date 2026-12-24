@@ -34,6 +34,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import vn.tsolve.identity.account.AccountSignInService;
 import vn.tsolve.identity.account.AccountSignInService.Result;
 import vn.tsolve.identity.account.AccountSignInService.Status;
+import vn.tsolve.identity.session.KeycloakLogoutUrlBuilder;
 import vn.tsolve.identity.session.OperatorAllowList;
 import vn.tsolve.identity.session.SessionCookie;
 import vn.tsolve.identity.session.WebSessionStore;
@@ -90,6 +91,7 @@ class CallbackAccountChecksTest {
                 new SessionCookie(),
                 new IdentityClock(Clock.systemUTC()),
                 new OperatorAllowList(""),
+                new KeycloakLogoutUrlBuilder(SignInTestFixtures.properties()),
                 event -> {});
     }
 
@@ -266,15 +268,27 @@ class CallbackAccountChecksTest {
     @EnumSource(
             value = Status.class,
             names = {"NO_ACCOUNT", "SUB_CONFLICT", "DEACTIVATED"})
-    @DisplayName("AC-001.14 maps the Account outcome to its message, inside the Workspace scope")
-    void mapsTheAccountOutcomeToItsMessage_AC_001_14(Status status, CapturedOutput output) throws Exception {
+    @DisplayName("AC-001.84 AC-001.12 AC-001.56 AC-001.14 only MSG09 ends the Workspace SSO session (BUG-248)")
+    void endsSsoOnlyForMsg09_AC_001_84_BUG_248(Status status, CapturedOutput output) throws Exception {
         stubbed = new Result(status, null);
         MockHttpServletRequest request = request("acme.localhost");
+        request.setParameter("id_token_hint", "untrusted");
+        request.setParameter("post_logout_redirect_uri", "https://other.example");
+        request.setParameter("state", "untrusted");
 
         MockHttpServletResponse response = callback(request, validFor(ACME));
 
-        String message = status == Status.DEACTIVATED ? "MSG10" : "MSG09";
-        assertRefused(request, response, "/login?error=" + message, output);
+        if (status == Status.DEACTIVATED) {
+            assertRefused(request, response, "/login?error=MSG10", output);
+        } else {
+            String logout = SignInTestFixtures.LOGIN_ORIGIN + "/realms/tsolve/protocol/openid-connect/logout"
+                    + "?client_id=tsolve-web&id_token_hint=" + SignInTestFixtures.ID_TOKEN_VALUE
+                    + "&post_logout_redirect_uri=http%3A%2F%2Facme.localhost%3A8080%2Flogin&state=MSG09";
+            assertRefused(request, response, logout, output);
+            assertThat(response.getHeader(HttpHeaders.CACHE_CONTROL)).isEqualTo("no-store");
+            assertThat(output.getAll())
+                    .doesNotContain(SignInTestFixtures.ID_TOKEN_VALUE, "/protocol/openid-connect/logout");
+        }
         verify(accounts).signIn(SUB, EMAIL, NAME);
         assertThat(boundWhenCalled).as("Workspace bound in signIn").containsExactly(ACME.id());
         assertThat(scope.boundIds()).containsExactly(ACME.id());

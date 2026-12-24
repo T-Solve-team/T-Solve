@@ -136,9 +136,11 @@ then the table or cards.
 UI text is English, copied from the SRS. Dates use `formatDate` / `formatDateTime` (dd/MM/yyyy HH:mm,
 UTC+7). Required fields show `*` (antd does this via `required` rules). Status text only via `StatusTag`.
 
-### U6 — Desktop only, minimum 1366 × 768.
-No mobile or tablet layouts in the MVP (NFR). Test every screen at 1366 × 768 — tables may scroll
-horizontally, the menu may not collapse below that.
+### U6 — Built for 1366 × 768; small screens must still work.
+Design and test every screen at 1366 × 768 first; it must need no sideways scroll there. Below 992 px `AppShell` moves
+the side menu into a drawer, so a page gets the whole width (user decision 24/12, before: desktop only). On a phone a
+page may be long and a table may scroll sideways, but nothing may be cut off, and panes that stand side by side must
+stack (`@media (max-width: 760px)`). There is no separate mobile design.
 
 ## 5. App shell and menus
 
@@ -168,7 +170,7 @@ role or several — or signs you out; it is not in production builds. Menu chang
 - [ ] Every element on the Figma frame maps to a kit component or antd primitive.
 - [ ] No banned antd imports, no hex colours, no inline layout styles, no `.ant-*` overrides.
 - [ ] Title, labels and buttons match the SRS text exactly.
-- [ ] Looks right at 1366 × 768.
+- [ ] Looks right at 1366 × 768; at 375 px nothing is cut off and panes stack.
 
 ---
 *Last verified against code: 2026-10-23, KAN-63 — screens, roles, paths and MSG codes checked against the Report3 foundation (`src/test/guidelines.test.ts`).*
