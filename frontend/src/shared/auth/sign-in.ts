@@ -41,7 +41,7 @@ export function startSignIn(returnTo?: string): void {
   navigateTo(`${path}${query}`);
 }
 
-/** The codes the identity callback puts in `/login?error=…` (AC-012.3). Any other value shows nothing. */
+/** The codes Login accepts in `?error=` (AC-012.3). Any other value shows nothing. */
 const SIGN_IN_CODES = [
   'MSG06',
   'MSG09',
@@ -62,13 +62,14 @@ const GOOGLE_DOMAIN = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z
 export type SignInMessage = { code: SignInCode; params: MsgParams };
 
 /**
- * The message the Login screen shows for `?error=` (AC-012.3, AC-012.4): `{ code, params }` for MSG06, MSG09,
- * MSG10, MSG122, MSG123 or MSG141, otherwise null. MSG122 needs a valid `google_domain` (lower-cased), which fills
- * its `{google_domain}`. The screen renders the text with `msg(code, params)` — never as HTML.
+ * Login uses `?state=MSG09` after Keycloak logout only when `error` is absent (AC-012.3, AC-012.4).
+ * MSG122 needs a valid `google_domain` (lower-cased) to fill `{google_domain}`.
+ * The screen renders the text with `msg(code, params)` — never as HTML.
  */
 export function useSignInMessage(): SignInMessage | null {
   const [searchParams] = useSearchParams();
-  const error = searchParams.get('error');
+  const state = searchParams.get('state');
+  const error = searchParams.get('error') ?? (state === 'MSG09' ? state : null);
   const googleDomain = searchParams.get('google_domain');
   return useMemo<SignInMessage | null>(() => {
     if (!isSignInCode(error)) return null;
