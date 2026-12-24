@@ -157,3 +157,20 @@ unchanged.
 **Dependencies:** the approved spec change adding AC-015.11. It unblocks knowledge-gap Task 22's Department names adapter.
 **Verification:** `cd backend && mvn verify`; `bun harnessclaude/hooks/sdd.ts trace identity STORY-015`.
 **Estimated size:** small
+
+---
+
+## Task 65: Jira account of an Account — backend (KAN-544)
+
+**Story:** STORY-001
+**Feature:** account-tracker-id-lookup
+**Acceptance criteria:** AC-001.83 (tracker OD4 option (a), user decision 09/12)
+**Description:** `JiraAccountLinkLookup.trackerAccountId(UUID accountId)` reads `jira_account_links` by `account_id`
+(unique since changeset 059). `integration.ResolverJiraAccountsAdapter` serves the tracker's `ResolverJiraAccounts`, so
+a hand-over assigns the default or recommended Resolver in Jira (tracker AC-021.1, AC-021.3, AC-023.3).
+**Files:**
+- Create: `backend/src/main/java/vn/tsolve/integration/ResolverJiraAccountsAdapter.java`
+- Modify: `backend/src/main/java/vn/tsolve/identity/service/JiraAccountLinkLookup.java`, `backend/src/main/java/vn/tsolve/identity/service/impl/JiraAccountLinkLookupImpl.java`, `backend/src/main/java/vn/tsolve/identity/jiralink/JiraAccountLinkRepository.java`
+- Test: `JiraAccountLinkLookupImplTest`, `JiraAccountLinkRepositoryIT`, `ResolverJiraAccountsAdapterTest`, `IssueAssistContextIT`
+**Dependencies:** none
+**Estimated size:** small
