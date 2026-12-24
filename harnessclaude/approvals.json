@@ -1,7 +1,7 @@
 {
   "fe-foundation": {
-    "specHash": "adc9c30c365cdff24b8e3f5f6ed03021359a3a1f0909b29dcc22fc4106369861",
-    "approvedAt": "2026-12-24T11:21:58.926Z",
+    "specHash": "035249fd83138d35f1cce06de410712ee499b34adffaf4323966d0b731dda209",
+    "approvedAt": "2026-12-24T11:42:04.766Z",
     "by": "user",
     "acs": {
       "AC-001.1": "THE web app SHALL know exactly five roles — , , ,",

@@ -157,9 +157,9 @@ owner: BA
     | 2.2 | Workspace Settings | `/workspace-settings` | Admin |
     | 3.1 | Jira Integration | `/jira-integration` | Admin, Project Manager |
     | 3.2 | Project Detail | `/jira-integration/projects/:projectId` | Admin, Project Manager |
-    | 5.1 | Import Tickets | `/import` | Project Manager |
+    | 5.1 | Import | `/import` | Project Manager |
     | 5.2 | Import Preview | `/import/preview` | Project Manager |
-    | 5.4 | Import History | `/import/history` | Project Manager |
+    | 5.4 | Import | `/import/history` | Project Manager |
     | 5.5 | Ticket Detail | `/tickets/:ticketId` | Ticket Resolver, Project Manager |
     | 6.1 | Search | `/search` | Ticket Resolver, Project Manager |
     | 6.2 | Ticket List | `/tickets` | Ticket Resolver, Project Manager |

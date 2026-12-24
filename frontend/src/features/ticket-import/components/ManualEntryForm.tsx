@@ -89,12 +89,14 @@ function draftEvidence(draft: ManualTicketDraft): EvidenceUploadValue {
   };
 }
 
-/** What the user would lose: the typed text and the files not sent yet. The Project alone is one click. */
+/** What the user would lose: the typed text and the choice of files. The Project alone is one click. */
 function typedText({ projectId: _projectId, files, ...entry }: Partial<ManualValues>): string {
   const filled = Object.entries(entry).filter(([, value]) => value);
-  return filled.length > 0 || files?.newFiles.length
-    ? JSON.stringify([filled, files?.newFiles.map((file) => file.name) ?? []])
-    : '';
+  const fileNames = [
+    ...(files?.keptFiles ?? []).map((file) => file.id),
+    ...(files?.newFiles ?? []).map((file) => file.name),
+  ];
+  return filled.length > 0 || fileNames.length > 0 ? JSON.stringify([filled, fileNames]) : '';
 }
 
 const opensOtherDraft = (current: Location, next: Location) =>
@@ -218,13 +220,15 @@ function ManualEntryFields({ draft }: { draft?: ManualTicketDraft }) {
     );
   }
 
-  async function reloadEvidence(previewId: number) {
+  async function reloadEvidence(previewId: number, sent?: ManualValues) {
     setHasReloadError(false);
     try {
       const savedDraft = await queryClient.fetchQuery(
         getGetManualTicketDraftQueryOptions(previewId),
       );
-      form.setFieldValue('files', draftEvidence(savedDraft));
+      const files = draftEvidence(savedDraft);
+      form.setFieldValue('files', files);
+      if (sent) savedText.current = typedText({ ...sent, files });
       setEvidenceReloadId(null);
     } catch {
       // The save already succeeded. Block another send until we know the stored Evidence ids.
@@ -248,14 +252,14 @@ function ManualEntryFields({ draft }: { draft?: ManualTicketDraft }) {
           },
           onSuccess: (saved) => {
             showMessage('MSG41');
-            savedText.current = typedText({ ...values, files: undefined });
+            savedText.current = typedText(values);
             queryClient.removeQueries({
               queryKey: getGetManualTicketDraftQueryKey(saved.previewId),
             });
             setDraftId(saved.previewId);
             setEvidenceReloadId(saved.previewId);
             void refreshDrafts();
-            void reloadEvidence(saved.previewId);
+            void reloadEvidence(saved.previewId, values);
           },
           onError,
         },
