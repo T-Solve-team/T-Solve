@@ -31,6 +31,7 @@ is one row of such a preview.
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-24 | STORY-013 | New AC-013.20: the Update Solution editor asks before unsaved text is lost. AC-011.6: the label of the Solution scope is "Visible to" | Independent UI/UX review: one click in the menu threw a long text away, and "Scope" also names a section of the Solution. User decision 24/12 |
 | 2026-11-07 | STORY-001..004 | Initial spec for KAN-45 Jira import | — |
 | 2026-11-07 | STORY-001..004 | A pulled issue is a row of the Import Preview of `import-ticket-list` (D7): AC-001.1, AC-001.2, AC-002.1–AC-002.3, AC-002.7, AC-002.10, AC-003.1, AC-003.6 and the Interface Contracts reworded to its rows, Fill solution, remove-rows and Confirm; Project ids are UUIDs; a row still Needs Solution at Finish gives `MSG_NEW_4` as in CSV import | KAN-45 is stacked on PR #110, which already has these parts (user decision 2026-11-07) |
 | 2026-11-07 | STORY-001 | AC-001.3: MSG35 also after the 20-page scan cap, and without a count (D8) | Jira gives no total and counting would need every page (NFR 1); user decision 2026-11-07 |
@@ -336,6 +337,7 @@ The events of these changes are AC-005.4 and AC-005.5. That an Unpublished ticke
   - AC-013.17: WHEN a new version is created, saved, submitted or abandoned, THE system SHALL record one audit entry with action `SOLUTION_VERSION_CHANGE` (dashboard-audit AC-002.17), target type `TICKET`, the step (`CREATE`, `SAVE`, `SUBMIT` or `ABANDON`), the caller and both Ticket ids in `details`, and no Solution text.
   - AC-013.18: WHILE Ticket Detail shows a new version in Changes requested to its writer, THE web app SHALL show the Project Manager's name and change request comment and a button "Edit and resubmit"; WHEN clicked, THE web app SHALL open the editor of AC-013.13 filled with the version's current fields, with the comment above the Solution sections, and SHALL offer Save and Submit but not Abandon.
   - AC-013.19: WHEN Submit of AC-013.18 succeeds, THE web app SHALL show the Ticket as Pending review; IF it answers 409 (AC-013.11), THEN THE web app SHALL show MSG06 and keep the editor open with its content.
+  - AC-013.20: IF the user leaves the editor, or closes or reloads the tab, with text that is not saved, THEN THE web app SHALL ask for confirmation first (MSG_NEW_LEAVE_1 inside the app).
 
 ### STORY-014: Solution uses ("Solved with an existing Solution")
 - As a Resolver, I want to close an Issue with a Solution that already exists, and as a Project Manager to see how often each Solution answered an Issue, so that no duplicate Solution is written and the Dashboard counts Resolver use (brief stories 30, 31; dashboard-audit DA13; D55).

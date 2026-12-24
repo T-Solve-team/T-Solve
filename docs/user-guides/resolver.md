@@ -88,7 +88,7 @@ Screenshot: Ticket Detail, solution sections and linked evidence
 
 Ticket Resolvers and Project Managers who can see at least two versions of a ticket.
 
-1. Open **Ticket Detail** and find **Versions**. The list starts with the oldest visible version.
+1. Open **Ticket Detail** and find **Versions**. The list starts with the oldest visible version. Select **Compare versions**.
 2. Select a linked version to open its details. The list marks the open version **(Current)**.
 3. Beside **Compare**, choose the base version. Beside **with**, choose the second version.
 4. Compare **Symptoms**, **Root cause**, **Resolution steps**, **Workaround** and **Scope** side by side.

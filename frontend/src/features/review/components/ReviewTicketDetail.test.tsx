@@ -8,6 +8,7 @@ import { msg } from '@/shared/messages';
 import { renderApp } from '@/test/render';
 import { DETAIL_TICKET_IDS, ticketUuid } from '../mocks/data';
 import { reviewStore } from '../mocks/state';
+import { trimReviewStore } from '../test-utils';
 
 const firstId = ticketUuid(1);
 const detailPath = (id = firstId) => `/tickets/${id}`;
@@ -53,11 +54,18 @@ describe('Ticket Detail review', () => {
     } finally {
       finish?.();
     }
-    expect(await screen.findByRole('heading', { name: 'ITSUP-1031' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Back to Review Queue' })).toHaveAttribute(
-      'href',
-      '/review?tab=queue',
-    );
+    expect(await screen.findByText('ITSUP-1031')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute('href', '/review?tab=queue');
+    // AC-006.8: the Solution comes before the problem and the facts.
+    const headings = screen.getAllByRole('heading', { level: 2 }).map((el) => el.textContent);
+    expect(headings).toEqual([
+      record(firstId).title,
+      'Solution',
+      'Description',
+      'Evidence',
+      'AI check',
+      'Details',
+    ]);
     expect(screen.getByText('The client configuration was out of date.')).toBeInTheDocument();
     expect(
       screen.getByText('Update the configuration, restart the client and verify access.'),
@@ -88,20 +96,20 @@ describe('Ticket Detail review', () => {
       http.get(detailEndpoint, () => HttpResponse.json({ ...record(firstId), canDecide: false })),
     );
     const view = renderApp(detailPath());
-    await screen.findByRole('heading', { name: 'ITSUP-1031' }, { timeout: 5000 });
+    await screen.findByText('ITSUP-1031', {}, { timeout: 5000 });
     expect(decisionButtons().every((button) => button === null)).toBe(true);
     server.resetHandlers();
 
     for (const id of [DETAIL_TICKET_IDS.published, DETAIL_TICKET_IDS.rejected]) {
       await go(view, detailPath(id));
-      await screen.findByRole('heading', { name: record(id).sourceTicketId });
+      await screen.findByText(record(id).sourceTicketId);
       expect(decisionButtons().every((button) => button === null)).toBe(true);
     }
 
     // authored by the Project Manager, so Ticket Detail is readable without managing the Project
     record(DETAIL_TICKET_IDS.unmanaged).authorId = PM_ID;
     await go(view, detailPath(DETAIL_TICKET_IDS.unmanaged));
-    expect(await screen.findByRole('heading', { name: 'HRHELP-0318' })).toBeInTheDocument();
+    expect(await screen.findByText('HRHELP-0318')).toBeInTheDocument();
     expect(screen.getByText('Pending review')).toBeInTheDocument();
     expect(decisionButtons().every((button) => button === null)).toBe(true);
   });
@@ -150,7 +158,7 @@ describe('Ticket Detail review', () => {
     expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument();
     server.resetHandlers();
     await user.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(await screen.findByRole('heading', { name: 'ITSUP-1031' })).toBeInTheDocument();
+    expect(await screen.findByText('ITSUP-1031')).toBeInTheDocument();
   });
 
   it('AC-006.3 AC-005.5 keeps pending actions mounted and disabled during refetch (BUG-089)', async () => {
@@ -350,5 +358,42 @@ describe('Ticket Detail review', () => {
       await user.click(dialog.getByRole('button', { name: 'Cancel' }));
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     }
+  });
+
+  it('AC-006.7 shows the place in the queue, walks it, and opens the next waiting ticket after a decision without growing the history', async () => {
+    const user = userEvent.setup();
+    const { router } = renderApp('/review?tab=queue');
+    await user.click(await screen.findByRole('link', { name: 'ITSUP-1031' }, { timeout: 5000 }));
+    const first = router.state.location.pathname;
+    const nav = await screen.findByRole('navigation', { name: 'Review Queue' }, { timeout: 5000 });
+    expect(nav).toHaveTextContent('1 of 58 waiting for review');
+    expect(within(nav).queryByRole('link', { name: 'Previous' })).toBeNull();
+
+    await user.click(within(nav).getByRole('link', { name: 'Next' }));
+    expect(await screen.findByText('2 of 58 waiting for review')).toBeInTheDocument();
+    const second = router.state.location.pathname;
+    expect(second).not.toBe(first);
+    await user.click(screen.getByRole('link', { name: 'Previous' }));
+    expect(await screen.findByText('1 of 58 waiting for review')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Approve' }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'OK' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(second));
+    expect(await screen.findByText('1 of 57 waiting for review')).toBeInTheDocument();
+    expect(reviewStore.history).toHaveLength(1);
+
+    await act(() => router.navigate(-1));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/review'));
+  });
+
+  it('AC-006.7 returns to the queue after the last waiting ticket', async () => {
+    trimReviewStore({ pending: 1 });
+    const user = userEvent.setup();
+    const { router } = renderApp(detailPath());
+    await user.click(await screen.findByRole('button', { name: 'Reject' }, { timeout: 5000 }));
+    const dialog = within(await screen.findByRole('dialog'));
+    await user.type(dialog.getByRole('textbox', { name: 'Reason' }), 'Not reusable');
+    await user.click(dialog.getByRole('button', { name: 'Reject' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/review'));
   });
 });

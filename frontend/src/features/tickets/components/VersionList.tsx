@@ -1,4 +1,5 @@
-import { Flex, Typography } from 'antd';
+import { Button, Flex, Typography } from 'antd';
+import { useState } from 'react';
 import { Link } from 'react-router';
 import { useGetReviewTicketDetail, type TicketVersionSummary } from '@/shared/api';
 import { formatDateTime } from '@/shared/lib';
@@ -32,6 +33,7 @@ export function VersionList({ ticketId }: { ticketId: string }) {
   const detail = useGetReviewTicketDetail(ticketId, {
     query: { enabled: UUID_PATTERN.test(ticketId) },
   });
+  const [isComparing, setIsComparing] = useState(false);
   const ticket = detail.data;
   const versions = ticket?.versions ?? [];
 
@@ -65,12 +67,18 @@ export function VersionList({ ticketId }: { ticketId: string }) {
             );
           })}
         </ul>
-        <VersionCompare
-          key={`${initialLeftId}-${initialRightId}`}
-          versions={versions}
-          initialLeftId={initialLeftId}
-          initialRightId={initialRightId}
-        />
+        {isComparing ? (
+          <VersionCompare
+            key={`${initialLeftId}-${initialRightId}`}
+            versions={versions}
+            initialLeftId={initialLeftId}
+            initialRightId={initialRightId}
+          />
+        ) : (
+          <div>
+            <Button onClick={() => setIsComparing(true)}>Compare versions</Button>
+          </div>
+        )}
       </Flex>
     </SectionCard>
   );

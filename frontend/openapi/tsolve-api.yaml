@@ -2603,7 +2603,9 @@ paths:
     get:
       tags: [review]
       operationId: getReviewQueueTicketIds
-      summary: Ids of every ticket in the queue, for "Select all" (all pages, not only the one shown).
+      summary: >-
+        Ids of every ticket in the queue, earliest review due date first, for "Select all" (all pages, not only the one
+        shown) and for the next ticket on Ticket Detail.
       parameters:
         - name: departmentId
           in: query
