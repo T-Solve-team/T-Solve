@@ -21,8 +21,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.BiConsumer;
 import java.util.stream.Stream;
-import org.junit.jupiter.api.Test;
+import org.assertj.core.api.ThrowingConsumer;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -98,17 +99,22 @@ class SignupServiceImplTest {
                 Optional.empty());
     }
 
-    @Test
-    void submitsValidSignupTrimmingSpacesAndQueuesReceipt_AC_002_7_AC_002_13() {
+    static Stream<Arguments> acceptedCompanyNames() {
+        return Stream.of(Arguments.of("  Acme Corp  ", "Acme Corp"), Arguments.of("a".repeat(200), "a".repeat(200)));
+    }
+
+    @ParameterizedTest
+    @MethodSource("acceptedCompanyNames")
+    void submitsValidSignupTrimmingSpacesAndQueuesReceipt_AC_002_7_AC_002_13(String company, String stored) {
         when(codes.lockVerified(TOKEN_HASH, STORED)).thenReturn(Optional.of(verifiedCode()));
         when(catalog.findAll()).thenReturn(List.of(workspace("other", "other.test")));
 
-        var result = service.submit(TOKEN, new SignupSubmit("  Acme Corp  ", "acme"));
+        var result = service.submit(TOKEN, new SignupSubmit(company, "acme"));
 
         assertThat(result).isEqualTo(new SignupReceived("alice@acme.test"));
         verify(signups).lockEmail("alice@acme.test");
         verify(signups).replacePending("alice@acme.test");
-        verify(signups).insertPending("Acme Corp", "acme", "acme.test", "alice@acme.test", true, STORED);
+        verify(signups).insertPending(stored, "acme", "acme.test", "alice@acme.test", true, STORED);
         verify(codes).consume(ATTEMPT_ID, STORED);
         var mail = ArgumentCaptor.forClass(OutboundEmail.class);
         verify(outbox).queuePlatform(mail.capture());
@@ -116,17 +122,27 @@ class SignupServiceImplTest {
         assertThat(mail.getValue().bodyText()).contains("acme");
     }
 
+    static Stream<Arguments> missingOrDeadTokens() {
+        BiConsumer<SignupServiceImpl, String> submit =
+                (service, token) -> service.submit(token, new SignupSubmit("Acme", "acme"));
+        BiConsumer<SignupServiceImpl, String> siteName = (service, token) -> service.checkSiteName(token, "acme");
+        return Stream.of(
+                Arguments.of(submit, null, 0, 0),
+                Arguments.of(submit, "dead-token", 1, 0),
+                Arguments.of(siteName, null, 0, 0),
+                Arguments.of(siteName, "dead-token", 0, 1));
+    }
+
     @ParameterizedTest
-    @CsvSource(
-            value = {"NULL, 0", "dead-token, 1"},
-            nullValues = "NULL")
-    void rejectsMissingOrDeadTokenOnSubmit_AC_002_1(String token, int lockCalls) {
-        assertThatThrownBy(() -> service.submit(token, new SignupSubmit("Acme", "acme")))
-                .isInstanceOfSatisfying(SignupProblem.class, p -> {
-                    assertThat(p.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
-                    assertThat(p.getBody().getProperties().get("params")).isEqualTo(Map.of("reason", "VERIFY_AGAIN"));
-                });
+    @MethodSource("missingOrDeadTokens")
+    void rejectsMissingOrDeadTokenOnSubmitAndSiteNameCheck_AC_002_1_AC_002_3(
+            BiConsumer<SignupServiceImpl, String> call, String token, int lockCalls, int lookupCalls) {
+        assertThatThrownBy(() -> call.accept(service, token)).isInstanceOfSatisfying(SignupProblem.class, p -> {
+            assertThat(p.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+            assertThat(p.getBody().getProperties().get("params")).isEqualTo(Map.of("reason", "VERIFY_AGAIN"));
+        });
         verify(codes, times(lockCalls)).lockVerified(anyString(), any());
+        verify(codes, times(lookupCalls)).hasLiveToken(anyString(), any());
         verifyNoInteractions(signups, catalog, limits, outbox);
     }
 
@@ -207,58 +223,48 @@ class SignupServiceImplTest {
         verifyNoInteractions(outbox);
     }
 
-    @ParameterizedTest
-    @CsvSource({"ux_workspace_signup_open_site, siteName, MSG125", "ux_workspace_signup_open_domain, email, MSG138"})
-    void mapsDuplicateKeyConstraintRaces_AC_002_11(String constraint, String field, String code) {
-        when(codes.lockVerified(TOKEN_HASH, STORED)).thenReturn(Optional.of(verifiedCode()));
+    private static DuplicateKeyException violationOf(String constraint) {
         var serverError = mock(ServerErrorMessage.class);
         when(serverError.getConstraint()).thenReturn(constraint);
-        var race = new DuplicateKeyException("dup", new PSQLException(serverError));
-        doThrow(race).when(signups).insertPending("Acme", "acme", "acme.test", "alice@acme.test", true, STORED);
+        return new DuplicateKeyException("dup", new PSQLException(serverError));
+    }
 
-        assertThatThrownBy(() -> service.submit(TOKEN, new SignupSubmit("Acme", "acme")))
-                .isInstanceOfSatisfying(SignupProblem.class, p -> {
+    private static Arguments mappedDuplicateKey(String constraint, String field, String code) {
+        ThrowingConsumer<Throwable> expected =
+                thrown -> assertThat(thrown).isInstanceOfSatisfying(SignupProblem.class, p -> {
                     assertThat(p.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
                     assertThat(p.getBody().getProperties().get("fieldErrors"))
                             .isEqualTo(List.of(new ProblemDetails.FieldError(field, code, Map.of())));
                 });
-        verify(codes, never()).consume(any(), any());
-        verifyNoInteractions(outbox);
+        return Arguments.of(violationOf(constraint), expected);
     }
 
-    static Stream<Arguments> unmappedDuplicateKeys() {
-        var otherConstraint = mock(ServerErrorMessage.class);
-        when(otherConstraint.getConstraint()).thenReturn("ux_other");
+    private static Arguments unmappedDuplicateKey(DuplicateKeyException race) {
+        ThrowingConsumer<Throwable> expected = thrown -> assertThat(thrown).isSameAs(race);
+        return Arguments.of(race, expected);
+    }
+
+    static Stream<Arguments> duplicateKeys() {
         return Stream.of(
-                Arguments.of(new DuplicateKeyException("dup", new PSQLException(otherConstraint))),
-                Arguments.of(new DuplicateKeyException("dup", new PSQLException("dup", PSQLState.UNIQUE_VIOLATION))),
-                Arguments.of(new DuplicateKeyException("dup")));
+                mappedDuplicateKey("ux_workspace_signup_open_site", "siteName", "MSG125"),
+                mappedDuplicateKey("ux_workspace_signup_open_domain", "email", "MSG138"),
+                unmappedDuplicateKey(violationOf("ux_other")),
+                unmappedDuplicateKey(
+                        new DuplicateKeyException("dup", new PSQLException("dup", PSQLState.UNIQUE_VIOLATION))),
+                unmappedDuplicateKey(new DuplicateKeyException("dup")));
     }
 
     @ParameterizedTest
-    @MethodSource("unmappedDuplicateKeys")
-    void rethrowsUnmappedDuplicateKeyExceptions_AC_002_11(DuplicateKeyException race) {
+    @MethodSource("duplicateKeys")
+    void mapsKnownDuplicateKeyRacesAndRethrowsOthers_AC_002_11(
+            DuplicateKeyException race, ThrowingConsumer<Throwable> expected) {
         when(codes.lockVerified(TOKEN_HASH, STORED)).thenReturn(Optional.of(verifiedCode()));
         doThrow(race).when(signups).insertPending("Acme", "acme", "acme.test", "alice@acme.test", true, STORED);
 
         assertThatThrownBy(() -> service.submit(TOKEN, new SignupSubmit("Acme", "acme")))
-                .isSameAs(race);
+                .satisfies(expected);
         verify(codes, never()).consume(any(), any());
         verifyNoInteractions(outbox);
-    }
-
-    @ParameterizedTest
-    @CsvSource(
-            value = {"NULL, 0", "dead-token, 1"},
-            nullValues = "NULL")
-    void rejectsMissingOrDeadTokenOnSiteNameCheck_AC_002_3(String token, int lookupCalls) {
-        assertThatThrownBy(() -> service.checkSiteName(token, "acme"))
-                .isInstanceOfSatisfying(SignupProblem.class, p -> {
-                    assertThat(p.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
-                    assertThat(p.getBody().getProperties().get("params")).isEqualTo(Map.of("reason", "VERIFY_AGAIN"));
-                });
-        verify(codes, times(lookupCalls)).hasLiveToken(anyString(), any());
-        verifyNoInteractions(limits, catalog, signups);
     }
 
     static Stream<Arguments> siteNameChecks() {

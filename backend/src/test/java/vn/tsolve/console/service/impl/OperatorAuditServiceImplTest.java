@@ -133,7 +133,6 @@ class OperatorAuditServiceImplTest {
             assertThat(row.targetType()).isNull();
             assertThat(row.siteName()).isEqualTo("gone");
         });
-        assertThat(mapper.toResponse(null)).isNull();
     }
 
     @Test

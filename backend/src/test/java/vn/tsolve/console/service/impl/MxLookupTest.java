@@ -10,6 +10,7 @@ import java.util.HashMap;
 import java.util.Hashtable;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 import javax.naming.Context;
@@ -55,25 +56,28 @@ class MxLookupTest {
     }
 
     @Test
-    @Timeout(5)
-    void returnsTrueWhenLookupTimesOut_AC_001_14() {
+    @Timeout(20)
+    void returnsTrueAndCancelsTheLookupWhenItTimesOut_AC_001_14() throws InterruptedException {
         var entered = new CountDownLatch(1);
+        var cancelled = new CountDownLatch(1);
         var release = new CountDownLatch(1);
-        var lookup = new MxLookup(Duration.ofMillis(100)) {
+        // The timeout is also the time the lookup thread has to start before it is cancelled.
+        var lookup = new MxLookup(Duration.ofSeconds(1)) {
             @Override
             boolean lookup(String domain) {
                 entered.countDown();
                 try {
                     release.await();
                 } catch (InterruptedException interrupted) {
-                    Thread.currentThread().interrupt();
+                    cancelled.countDown();
                 }
                 return true;
             }
         };
         try {
             assertThat(lookup.notGoogle("company.test")).isTrue();
-            assertThat(entered.getCount()).isZero();
+            assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(cancelled.await(5, TimeUnit.SECONDS)).isTrue();
         } finally {
             release.countDown();
         }

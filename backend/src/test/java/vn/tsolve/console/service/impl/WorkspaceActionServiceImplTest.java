@@ -8,6 +8,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.Clock;
@@ -17,7 +18,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.stream.Stream;
+import org.assertj.core.api.ThrowingConsumer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -140,136 +144,159 @@ class WorkspaceActionServiceImplTest {
         verifyNoInteractions(repository, provisioning, audit, accounts, outboxes);
     }
 
-    @Test
-    void suspendsWorkspaceAuditsAndNotifiesAdmins_AC_008_1_AC_008_4() {
-        var request = new WorkspaceActionRequest("OTHER", "Abuse", true, 1);
-        when(repository.claim(id, 1, WorkspaceStatus.SUSPENDED))
-                .thenReturn(Optional.of(new WorkspaceActionRepository.Claim("acme", "Acme", 1)));
-        when(accounts.activeAdminEmails(id)).thenReturn(List.of("a@acme.test", "b@acme.test"));
-
-        var result = service().changeStatus(id, WorkspaceStatus.SUSPENDED, request, "op@tsolve.io.vn");
-
-        assertThat(result).isEqualTo(new WorkspaceActionResult(WorkspaceStatus.SUSPENDED, 2, true));
-        verify(provisioning).suspend("acme");
-        verify(audit)
-                .record(new OperatorAuditRecord(
-                        "op@tsolve.io.vn",
+    static Stream<Arguments> statusChanges() {
+        Consumer<WorkspaceProvisioning> suspended =
+                provisioning -> verify(provisioning).suspend("acme");
+        Consumer<WorkspaceProvisioning> reactivated =
+                provisioning -> verify(provisioning).reactivate("acme");
+        return Stream.of(
+                Arguments.of(
+                        WorkspaceStatus.SUSPENDED,
+                        new WorkspaceActionRequest("OTHER", "Abuse", true, 1),
                         "WORKSPACE_SUSPENDED",
-                        AuditTargetType.WORKSPACE,
-                        id,
-                        "Acme",
-                        "acme",
+                        suspended,
+                        List.of("a@acme.test", "b@acme.test"),
+                        1,
+                        "Your T-Solve workspace acme was suspended",
+                        "Note: Abuse"),
+                Arguments.of(
+                        WorkspaceStatus.ACTIVE,
+                        new WorkspaceActionRequest("LOAD", null, false, 2),
+                        "WORKSPACE_REACTIVATED",
+                        reactivated,
+                        List.of("a@acme.test"),
+                        1,
+                        "Your T-Solve workspace acme is active again",
+                        "for operational reasons."),
+                Arguments.of(
+                        WorkspaceStatus.ACTIVE,
+                        new WorkspaceActionRequest("LOAD", null, false, 2),
+                        "WORKSPACE_REACTIVATED",
+                        reactivated,
+                        List.of(),
+                        0,
                         null,
-                        "OTHER",
-                        "Abuse",
-                        true,
-                        "DONE",
                         null));
-        var sent = ArgumentCaptor.forClass(OutboundEmail.class);
-        verify(outbox, times(2)).queuePlatform(sent.capture());
-        assertThat(sent.getAllValues())
-                .extracting(OutboundEmail::recipient)
-                .containsExactly("a@acme.test", "b@acme.test");
     }
 
-    @Test
-    void reactivatesWorkspaceAuditsAndSkipsOutboxWithoutAdmins_AC_008_2_AC_008_4() {
-        var request = new WorkspaceActionRequest("LOAD", null, false, 2);
-        when(repository.claim(id, 2, WorkspaceStatus.ACTIVE))
-                .thenReturn(Optional.of(new WorkspaceActionRepository.Claim("acme", "Acme", 2)));
-        when(accounts.activeAdminEmails(id)).thenReturn(List.of());
+    @ParameterizedTest
+    @MethodSource("statusChanges")
+    void changesStatusAuditsAndNotifiesEveryAdmin_AC_008_1_AC_008_2_AC_008_4(
+            WorkspaceStatus target,
+            WorkspaceActionRequest request,
+            String action,
+            Consumer<WorkspaceProvisioning> provisioned,
+            List<String> admins,
+            int outboxLookups,
+            String subject,
+            String text) {
+        int version = request.version();
+        when(repository.claim(id, version, target))
+                .thenReturn(Optional.of(new WorkspaceActionRepository.Claim("acme", "Acme", version)));
+        when(accounts.activeAdminEmails(id)).thenReturn(admins);
 
-        var result = service().changeStatus(id, WorkspaceStatus.ACTIVE, request, "op@tsolve.io.vn");
+        var result = service().changeStatus(id, target, request, "op@tsolve.io.vn");
 
-        assertThat(result).isEqualTo(new WorkspaceActionResult(WorkspaceStatus.ACTIVE, 3, true));
-        verify(provisioning).reactivate("acme");
+        assertThat(result).isEqualTo(new WorkspaceActionResult(target, version + 1, true));
+        provisioned.accept(provisioning);
+        verifyNoMoreInteractions(provisioning);
         verify(audit)
                 .record(new OperatorAuditRecord(
                         "op@tsolve.io.vn",
-                        "WORKSPACE_REACTIVATED",
+                        action,
                         AuditTargetType.WORKSPACE,
                         id,
                         "Acme",
                         "acme",
                         null,
-                        "LOAD",
-                        null,
-                        false,
+                        request.reasonCode(),
+                        request.note(),
+                        request.shareReason(),
                         "DONE",
                         null));
-        verifyNoInteractions(outboxes);
+        verify(outboxes, times(outboxLookups)).getObject();
+        var sent = ArgumentCaptor.forClass(OutboundEmail.class);
+        verify(outbox, times(admins.size())).queuePlatform(sent.capture());
+        assertThat(sent.getAllValues()).extracting(OutboundEmail::recipient).containsExactlyElementsOf(admins);
+        assertThat(sent.getAllValues()).allSatisfy(mail -> {
+            assertThat(mail.subject()).isEqualTo(subject);
+            assertThat(mail.bodyText()).contains(NOW.toString(), text);
+        });
     }
 
-    @Test
-    void returnsEmailNotQueuedWhenAdminLookupFails_AC_008_4() {
+    static Stream<Arguments> emailsNotQueued() {
+        Consumer<WorkspaceActionServiceImplTest> lookupFails = test ->
+                when(test.accounts.activeAdminEmails(test.id)).thenThrow(new IllegalStateException("tenant db down"));
+        Consumer<WorkspaceActionServiceImplTest> firstDeliveryFails = test -> {
+            when(test.accounts.activeAdminEmails(test.id)).thenReturn(List.of("first@acme.test", "second@acme.test"));
+            when(test.outbox.queuePlatform(any()))
+                    .thenThrow(new IllegalStateException("smtp"))
+                    .thenReturn(UUID.randomUUID());
+        };
+        return Stream.of(Arguments.of(lookupFails, 0, 0), Arguments.of(firstDeliveryFails, 1, 2));
+    }
+
+    @ParameterizedTest
+    @MethodSource("emailsNotQueued")
+    void returnsEmailNotQueuedWhenLookupOrADeliveryFails_AC_008_4(
+            Consumer<WorkspaceActionServiceImplTest> failure, int outboxLookups, int queueCalls) {
         var request = new WorkspaceActionRequest("LOAD", null, false, 1);
         when(repository.claim(id, 1, WorkspaceStatus.SUSPENDED))
                 .thenReturn(Optional.of(new WorkspaceActionRepository.Claim("acme", "Acme", 1)));
-        when(accounts.activeAdminEmails(id)).thenThrow(new IllegalStateException("tenant db down"));
+        failure.accept(this);
 
         var result = service().changeStatus(id, WorkspaceStatus.SUSPENDED, request, "op@tsolve.io.vn");
 
         assertThat(result).isEqualTo(new WorkspaceActionResult(WorkspaceStatus.SUSPENDED, 2, false));
-        verifyNoInteractions(outboxes);
+        verify(outboxes, times(outboxLookups)).getObject();
+        verify(outbox, times(queueCalls)).queuePlatform(any());
     }
 
-    @Test
-    void returnsEmailNotQueuedWhenSecondAdminDeliveryFails_AC_008_4() {
-        var request = new WorkspaceActionRequest("LOAD", null, false, 1);
-        when(repository.claim(id, 1, WorkspaceStatus.SUSPENDED))
-                .thenReturn(Optional.of(new WorkspaceActionRepository.Claim("acme", "Acme", 1)));
-        when(accounts.activeAdminEmails(id)).thenReturn(List.of("first@acme.test", "second@acme.test"));
-        when(outbox.queuePlatform(any())).thenReturn(UUID.randomUUID()).thenThrow(new IllegalStateException("smtp"));
-
-        var result = service().changeStatus(id, WorkspaceStatus.SUSPENDED, request, "op@tsolve.io.vn");
-
-        assertThat(result).isEqualTo(new WorkspaceActionResult(WorkspaceStatus.SUSPENDED, 2, false));
-        verify(outbox, times(2)).queuePlatform(any());
+    static Stream<Arguments> changeStatusFailures() {
+        Consumer<WorkspaceActionServiceImplTest> missing = test -> {
+            when(test.repository.claim(test.id, 1, WorkspaceStatus.SUSPENDED)).thenReturn(Optional.empty());
+            when(test.repository.conflict(test.id)).thenReturn(Optional.empty());
+        };
+        Consumer<WorkspaceActionServiceImplTest> alreadyChanged = test -> {
+            when(test.repository.claim(test.id, 1, WorkspaceStatus.SUSPENDED)).thenReturn(Optional.empty());
+            var conflict = new WorkspaceActionRepository.Conflict("SUSPENDED", "other@tsolve.io.vn", NOW);
+            when(test.repository.conflict(test.id)).thenReturn(Optional.of(conflict));
+        };
+        Consumer<WorkspaceActionServiceImplTest> provisioningThrows = test -> {
+            when(test.repository.claim(test.id, 1, WorkspaceStatus.SUSPENDED))
+                    .thenReturn(Optional.of(new WorkspaceActionRepository.Claim("acme", "Acme", 1)));
+            doThrow(new IllegalStateException("keycloak down"))
+                    .when(test.provisioning)
+                    .suspend("acme");
+        };
+        return Stream.of(
+                Arguments.of(missing, HttpStatus.NOT_FOUND, Map.of(), 0),
+                Arguments.of(
+                        alreadyChanged,
+                        HttpStatus.CONFLICT,
+                        Map.of("status", "SUSPENDED", "operator", "other@tsolve.io.vn", "at", NOW.toString()),
+                        0),
+                Arguments.of(provisioningThrows, HttpStatus.BAD_GATEWAY, Map.of(), 1));
     }
 
-    @Test
-    void failsChangeStatusWith404WhenWorkspaceMissing_AC_008_3() {
+    @ParameterizedTest
+    @MethodSource("changeStatusFailures")
+    void failsChangeStatusWithoutAuditOrEmail_AC_008_3(
+            Consumer<WorkspaceActionServiceImplTest> arrange,
+            HttpStatus status,
+            Map<String, Object> params,
+            int suspendCalls) {
         var request = new WorkspaceActionRequest("LOAD", null, false, 1);
-        when(repository.claim(id, 1, WorkspaceStatus.SUSPENDED)).thenReturn(Optional.empty());
-        when(repository.conflict(id)).thenReturn(Optional.empty());
+        arrange.accept(this);
 
         assertThatThrownBy(() -> service().changeStatus(id, WorkspaceStatus.SUSPENDED, request, "op@tsolve.io.vn"))
                 .isInstanceOfSatisfying(WorkspaceActionException.class, e -> {
-                    assertThat(e.getStatus()).isEqualTo(HttpStatus.NOT_FOUND);
+                    assertThat(e.getStatus()).isEqualTo(status);
                     assertThat(e.getCode()).isEqualTo("MSG06");
+                    assertThat(e.getParams()).isEqualTo(params);
                 });
-        verifyNoInteractions(provisioning, audit, accounts, outboxes);
-    }
-
-    @Test
-    void failsChangeStatusWith409ConflictDetails_AC_008_3() {
-        var request = new WorkspaceActionRequest("LOAD", null, false, 1);
-        when(repository.claim(id, 1, WorkspaceStatus.SUSPENDED)).thenReturn(Optional.empty());
-        var conflict = new WorkspaceActionRepository.Conflict("SUSPENDED", "other@tsolve.io.vn", NOW);
-        when(repository.conflict(id)).thenReturn(Optional.of(conflict));
-
-        assertThatThrownBy(() -> service().changeStatus(id, WorkspaceStatus.SUSPENDED, request, "op@tsolve.io.vn"))
-                .isInstanceOfSatisfying(WorkspaceActionException.class, e -> {
-                    assertThat(e.getStatus()).isEqualTo(HttpStatus.CONFLICT);
-                    assertThat(e.getParams())
-                            .isEqualTo(Map.of(
-                                    "status", "SUSPENDED", "operator", "other@tsolve.io.vn", "at", NOW.toString()));
-                });
-        verifyNoInteractions(provisioning, audit, accounts, outboxes);
-    }
-
-    @Test
-    void failsChangeStatusWith502WhenProvisioningThrows_AC_008_3() {
-        var request = new WorkspaceActionRequest("LOAD", null, false, 1);
-        when(repository.claim(id, 1, WorkspaceStatus.SUSPENDED))
-                .thenReturn(Optional.of(new WorkspaceActionRepository.Claim("acme", "Acme", 1)));
-        doThrow(new IllegalStateException("keycloak down")).when(provisioning).suspend("acme");
-
-        assertThatThrownBy(() -> service().changeStatus(id, WorkspaceStatus.SUSPENDED, request, "op@tsolve.io.vn"))
-                .isInstanceOfSatisfying(WorkspaceActionException.class, e -> {
-                    assertThat(e.getStatus()).isEqualTo(HttpStatus.BAD_GATEWAY);
-                    assertThat(e.getCode()).isEqualTo("MSG06");
-                });
+        verify(provisioning, times(suspendCalls)).suspend("acme");
+        verifyNoMoreInteractions(provisioning);
         verifyNoInteractions(audit, accounts, outboxes);
     }
 
@@ -300,83 +327,70 @@ class WorkspaceActionServiceImplTest {
         verify(provisioning).resendFirstAdminInvitation("acme");
     }
 
-    static Stream<Arguments> resendPreconditionFailures() {
+    static Stream<Arguments> resendFailures() {
+        UUID firstAdmin = UUID.randomUUID();
+        var found = Optional.of(new WorkspaceActionRepository.Found("acme", "Acme", firstAdmin));
+        Consumer<WorkspaceActionServiceImplTest> unknown =
+                test -> when(test.repository.find(test.id)).thenReturn(Optional.empty());
+        Consumer<WorkspaceActionServiceImplTest> noFirstAdmin = test -> when(test.repository.find(test.id))
+                .thenReturn(Optional.of(new WorkspaceActionRepository.Found("acme", "Acme", null)));
+        Consumer<WorkspaceActionServiceImplTest> accountReadFails = test -> {
+            when(test.repository.find(test.id)).thenReturn(found);
+            when(test.accounts.hasAdminSignedIn(test.id)).thenThrow(new IllegalStateException("db down"));
+        };
+        Consumer<WorkspaceActionServiceImplTest> signedIn = test -> {
+            when(test.repository.find(test.id)).thenReturn(found);
+            when(test.accounts.hasAdminSignedIn(test.id)).thenReturn(true);
+        };
+        Function<RuntimeException, Consumer<WorkspaceActionServiceImplTest>> sendFails = failure -> test -> {
+            when(test.repository.find(test.id)).thenReturn(found);
+            when(test.accounts.hasAdminSignedIn(test.id)).thenReturn(false);
+            when(test.accounts.accountEmail(test.id, firstAdmin)).thenReturn("admin@acme.test");
+            doThrow(failure).when(test.provisioning).resendFirstAdminInvitation("acme");
+        };
+        var alreadySignedIn = new WorkspaceRuleException("MSG140", "workspace", "already signed in");
+        ThrowingConsumer<Throwable> sameRule = e -> assertThat(e).isSameAs(alreadySignedIn);
+        ThrowingConsumer<Throwable> msg140 = e -> assertThat(e)
+                .isInstanceOfSatisfying(BusinessRuleException.class, refused -> assertThat(refused.getCode())
+                        .isEqualTo("MSG140"));
         return Stream.of(
-                Arguments.of(Optional.empty(), false, HttpStatus.NOT_FOUND),
+                Arguments.of(unknown, actionFailure(HttpStatus.NOT_FOUND), 0, 0),
+                Arguments.of(noFirstAdmin, actionFailure(HttpStatus.CONFLICT), 0, 0),
+                Arguments.of(accountReadFails, actionFailure(HttpStatus.BAD_GATEWAY), 0, 0),
+                Arguments.of(signedIn, msg140, 0, 0),
+                Arguments.of(sendFails.apply(alreadySignedIn), sameRule, 1, 1),
                 Arguments.of(
-                        Optional.of(new WorkspaceActionRepository.Found("acme", "Acme", null)),
-                        false,
-                        HttpStatus.CONFLICT),
+                        sendFails.apply(new WorkspaceRuleException("MSG06", "workspace", "other rule")),
+                        actionFailure(HttpStatus.BAD_GATEWAY),
+                        1,
+                        1),
                 Arguments.of(
-                        Optional.of(new WorkspaceActionRepository.Found("acme", "Acme", UUID.randomUUID())),
-                        true,
-                        HttpStatus.BAD_GATEWAY));
+                        sendFails.apply(new IllegalStateException("smtp failure")),
+                        actionFailure(HttpStatus.BAD_GATEWAY),
+                        1,
+                        1));
+    }
+
+    private static ThrowingConsumer<Throwable> actionFailure(HttpStatus status) {
+        return thrown -> assertThat(thrown).isInstanceOfSatisfying(WorkspaceActionException.class, e -> {
+            assertThat(e.getStatus()).isEqualTo(status);
+            assertThat(e.getCode()).isEqualTo("MSG06");
+        });
     }
 
     @ParameterizedTest
-    @MethodSource("resendPreconditionFailures")
-    void rejectsResendWithWorkspaceActionExceptionBeforeAudit_AC_009_3(
-            Optional<WorkspaceActionRepository.Found> found, boolean accountReadFails, HttpStatus expectedStatus) {
-        when(repository.find(id)).thenReturn(found);
-        if (accountReadFails) {
-            when(accounts.hasAdminSignedIn(id)).thenThrow(new IllegalStateException("db down"));
-        }
+    @MethodSource("resendFailures")
+    void rejectsOrFailsResend_AC_009_3(
+            Consumer<WorkspaceActionServiceImplTest> arrange,
+            ThrowingConsumer<Throwable> expected,
+            int auditCalls,
+            int sendCalls) {
+        arrange.accept(this);
 
         assertThatThrownBy(() -> service().resendFirstAdminInvitation(id, "op@tsolve.io.vn"))
-                .isInstanceOfSatisfying(WorkspaceActionException.class, e -> {
-                    assertThat(e.getStatus()).isEqualTo(expectedStatus);
-                    assertThat(e.getCode()).isEqualTo("MSG06");
-                });
-        verifyNoInteractions(audit, provisioning);
-    }
-
-    @Test
-    void rejectsResendWithMsg140WhenAdminAlreadySignedIn_AC_009_3() {
-        when(repository.find(id))
-                .thenReturn(Optional.of(new WorkspaceActionRepository.Found("acme", "Acme", UUID.randomUUID())));
-        when(accounts.hasAdminSignedIn(id)).thenReturn(true);
-
-        assertThatThrownBy(() -> service().resendFirstAdminInvitation(id, "op@tsolve.io.vn"))
-                .isInstanceOfSatisfying(BusinessRuleException.class, e -> {
-                    assertThat(e.getCode()).isEqualTo("MSG140");
-                });
-        verifyNoInteractions(audit, provisioning);
-    }
-
-    @Test
-    void rethrowsMsg140RuleFailureFromProvisioningOnResend_AC_009_3() {
-        UUID firstAdmin = UUID.randomUUID();
-        when(repository.find(id))
-                .thenReturn(Optional.of(new WorkspaceActionRepository.Found("acme", "Acme", firstAdmin)));
-        when(accounts.hasAdminSignedIn(id)).thenReturn(false);
-        when(accounts.accountEmail(id, firstAdmin)).thenReturn("admin@acme.test");
-        var rule = new WorkspaceRuleException("MSG140", "workspace", "already signed in");
-        doThrow(rule).when(provisioning).resendFirstAdminInvitation("acme");
-
-        assertThatThrownBy(() -> service().resendFirstAdminInvitation(id, "op@tsolve.io.vn"))
-                .isSameAs(rule);
-    }
-
-    static Stream<Arguments> resendProvisioningFailures() {
-        return Stream.of(
-                Arguments.of(new WorkspaceRuleException("MSG06", "workspace", "other rule")),
-                Arguments.of(new IllegalStateException("smtp failure")));
-    }
-
-    @ParameterizedTest
-    @MethodSource("resendProvisioningFailures")
-    void wrapsOtherProvisioningFailuresAs502OnResend_AC_009_3(RuntimeException failure) {
-        UUID firstAdmin = UUID.randomUUID();
-        when(repository.find(id))
-                .thenReturn(Optional.of(new WorkspaceActionRepository.Found("acme", "Acme", firstAdmin)));
-        when(accounts.hasAdminSignedIn(id)).thenReturn(false);
-        when(accounts.accountEmail(id, firstAdmin)).thenReturn("admin@acme.test");
-        doThrow(failure).when(provisioning).resendFirstAdminInvitation("acme");
-
-        assertThatThrownBy(() -> service().resendFirstAdminInvitation(id, "op@tsolve.io.vn"))
-                .isInstanceOfSatisfying(WorkspaceActionException.class, e -> {
-                    assertThat(e.getStatus()).isEqualTo(HttpStatus.BAD_GATEWAY);
-                    assertThat(e.getCode()).isEqualTo("MSG06");
-                });
+                .satisfies(expected);
+        verify(audit, times(auditCalls)).record(any());
+        verify(provisioning, times(sendCalls)).resendFirstAdminInvitation("acme");
+        verifyNoMoreInteractions(provisioning);
     }
 }

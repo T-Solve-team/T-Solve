@@ -18,7 +18,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
@@ -58,7 +57,7 @@ class ConsoleWorkspaceControllerTest {
 
     @Test
     @WithTSolveUser
-    void servesOnlyAnOperatorSession_AC_011_1() throws Exception {
+    void servesOnlyAnOperatorSessionAndAcceptsSorting_AC_011_1_AC_007_5() throws Exception {
         mvc.perform(get(PATH).with(anonymous())).andExpect(status().isUnauthorized());
         mvc.perform(get(PATH))
                 .andExpect(status().isForbidden())
@@ -76,6 +75,14 @@ class ConsoleWorkspaceControllerTest {
                 .andExpect(jsonPath("$.refreshSeconds").value(30))
                 .andExpect(jsonPath("$.rows").isArray());
         verify(service).list(List.of("ACTIVE"), List.of("FAILING", "NONE"), "acme", null);
+
+        for (String sort : List.of("companyName", "companyName,desc")) {
+            when(service.list(List.of(), List.of(), null, sort))
+                    .thenReturn(new WorkspaceLoadList(true, Instant.parse("2026-12-17T03:30:00Z"), 30, List.of()));
+
+            mvc.perform(get(PATH).param("sort", sort).with(operator())).andExpect(status().isOk());
+            verify(service).list(List.of(), List.of(), null, sort);
+        }
     }
 
     static List<String> badQueries() {
@@ -97,16 +104,6 @@ class ConsoleWorkspaceControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("MSG06"));
         verifyNoInteractions(service);
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"companyName", "companyName,desc"})
-    void acceptsValidSortParameters_AC_007_5(String sort) throws Exception {
-        when(service.list(List.of(), List.of(), null, sort))
-                .thenReturn(new WorkspaceLoadList(true, Instant.parse("2026-12-17T03:30:00Z"), 30, List.of()));
-
-        mvc.perform(get(PATH).param("sort", sort).with(operator())).andExpect(status().isOk());
-        verify(service).list(List.of(), List.of(), null, sort);
     }
 
     @ParameterizedTest

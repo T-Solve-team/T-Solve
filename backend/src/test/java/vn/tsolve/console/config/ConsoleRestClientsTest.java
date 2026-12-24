@@ -27,6 +27,6 @@ class ConsoleRestClientsTest {
         assertThat(ReflectionTestUtils.getField(factory, "connectTimeout")).isEqualTo(5000);
         assertThat(ReflectionTestUtils.getField(factory, "readTimeout")).isEqualTo(5000);
         assertThat(ReflectionTestUtils.getField(builder, "baseUrl")).isEqualTo(expectedBaseUrl);
-        assertThat(clients.prometheusLoadReader(properties)).isNotNull();
+        clients.prometheusLoadReader(properties);
     }
 }

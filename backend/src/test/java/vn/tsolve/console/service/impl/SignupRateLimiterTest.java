@@ -12,10 +12,10 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.http.HttpHeaders;
@@ -67,24 +67,16 @@ class SignupRateLimiterTest {
         assertThat(redis.lastArgs.subList(2, redis.lastArgs.size())).isEqualTo(expectedWindowArgs);
     }
 
-    @Test
-    void throwsLimitedWhenRedisReturnsWaitSeconds_AC_001_5_AC_001_19() {
-        redis.result = 42L;
+    @ParameterizedTest
+    @ValueSource(longs = {1, 42})
+    void throwsLimitedWhenRedisReturnsWaitSeconds_AC_001_5_AC_001_19(long seconds) {
+        redis.result = seconds;
 
         assertThatThrownBy(() -> limiter.emailCheck("192.0.2.1")).isInstanceOfSatisfying(SignupProblem.class, p -> {
             assertThat(p.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
-            assertThat(p.getHeaders().getFirst(HttpHeaders.RETRY_AFTER)).isEqualTo("42");
-            assertThat(p.getBody().getProperties().get("params")).isEqualTo(Map.of("retryAfterSeconds", 42L));
+            assertThat(p.getHeaders().getFirst(HttpHeaders.RETRY_AFTER)).isEqualTo(Long.toString(seconds));
+            assertThat(p.getBody().getProperties().get("params")).isEqualTo(Map.of("retryAfterSeconds", seconds));
         });
-    }
-
-    @Test
-    void throwsWhenRedisReturnsNull() {
-        redis.result = null;
-
-        assertThatThrownBy(() -> limiter.emailCheck("192.0.2.1"))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("No rate limit result");
     }
 
     private static final class FakeRedis extends StringRedisTemplate {

@@ -29,8 +29,11 @@ class SignupReviewControllerTest {
     private final Principal operator = () -> "operator@tsolve.io.vn";
 
     @Test
-    void listsSignupsWithParsedPaging_AC_004_1() {
+    void forwardsListApproveAndRejectToTheServiceAsOperator_AC_004_1_AC_004_2_AC_004_8() {
+        UUID id = UUID.randomUUID();
         when(service.list("OPEN", 1, 20)).thenReturn(Page.empty());
+        when(service.approve(id, 2, "operator@tsolve.io.vn")).thenReturn(new SignupApproved("acme"));
+        when(service.reject(id, 2, "Not eligible", "operator@tsolve.io.vn")).thenReturn(new SignupRejected(true));
 
         var response = controller.listSignups("OPEN", "1", "20");
 
@@ -38,6 +41,12 @@ class SignupReviewControllerTest {
         assertThat(response.getBody()).isNotNull();
         assertThat(response.getBody().getContent()).isEmpty();
         verify(service).list("OPEN", 1, 20);
+        assertThat(actions.approveSignup(id, new SignupApproveRequest(2), operator))
+                .isEqualTo(new SignupApproved("acme"));
+        verify(service).approve(id, 2, "operator@tsolve.io.vn");
+        assertThat(actions.rejectSignup(id, new SignupRejectRequest("Not eligible", 2), operator))
+                .isEqualTo(new SignupRejected(true));
+        verify(service).reject(id, 2, "Not eligible", "operator@tsolve.io.vn");
     }
 
     @ParameterizedTest
@@ -50,25 +59,5 @@ class SignupReviewControllerTest {
                     assertThat(e.getField()).isEqualTo(field);
                 });
         verifyNoInteractions(service);
-    }
-
-    @Test
-    void approvesSignupAsOperator_AC_004_2() {
-        UUID id = UUID.randomUUID();
-        when(service.approve(id, 2, "operator@tsolve.io.vn")).thenReturn(new SignupApproved("acme"));
-
-        assertThat(actions.approveSignup(id, new SignupApproveRequest(2), operator))
-                .isEqualTo(new SignupApproved("acme"));
-        verify(service).approve(id, 2, "operator@tsolve.io.vn");
-    }
-
-    @Test
-    void rejectsSignupAsOperator_AC_004_8() {
-        UUID id = UUID.randomUUID();
-        when(service.reject(id, 2, "Not eligible", "operator@tsolve.io.vn")).thenReturn(new SignupRejected(true));
-
-        assertThat(actions.rejectSignup(id, new SignupRejectRequest("Not eligible", 2), operator))
-                .isEqualTo(new SignupRejected(true));
-        verify(service).reject(id, 2, "Not eligible", "operator@tsolve.io.vn");
     }
 }

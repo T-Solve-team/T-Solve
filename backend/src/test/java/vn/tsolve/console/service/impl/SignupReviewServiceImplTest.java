@@ -7,7 +7,6 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -20,7 +19,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.BiConsumer;
 import java.util.stream.Stream;
+import org.assertj.core.api.ThrowingConsumer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -118,12 +119,12 @@ class SignupReviewServiceImplTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"OPEN, false", "HISTORY, true"})
-    void listsSignupsByView_AC_004_1(String view, boolean history) {
-        when(signups.list(history, PageRequest.of(1, 20))).thenReturn(Page.empty());
+    @CsvSource({"OPEN, false, 20", "HISTORY, true, 20", "OPEN, false, 50"})
+    void listsSignupsByView_AC_004_1(String view, boolean history, int size) {
+        when(signups.list(history, PageRequest.of(1, size))).thenReturn(Page.empty());
 
-        assertThat(service().list(view, 1, 20)).isEmpty();
-        verify(signups).list(history, PageRequest.of(1, 20));
+        assertThat(service().list(view, 1, size)).isEmpty();
+        verify(signups).list(history, PageRequest.of(1, size));
     }
 
     @ParameterizedTest
@@ -198,42 +199,28 @@ class SignupReviewServiceImplTest {
         assertThat(output).doesNotContain("alice@acme.test");
     }
 
-    @Test
-    void logsAWorkspaceLeftWithoutAnApprovedSignup_AC_004_10(CapturedOutput output) {
-        UUID workspace = UUID.randomUUID();
-        var summary = mock(WorkspaceSummary.class);
-        when(summary.id()).thenReturn(workspace);
-        when(signups.claim(any(), anyInt(), anyString(), any())).thenReturn(Optional.of(claim("acme")));
-        when(provisioning.create(anyString(), anyString(), anyString(), anyString()))
-                .thenReturn(summary);
-        when(signups.decision(id))
-                .thenReturn(Optional.of(new Decision("REJECTED", "other@tsolve.io.vn", Instant.EPOCH, null)));
-
-        assertThatThrownBy(() -> service().approve(id, 0, "operator@tsolve.io.vn"))
-                .isInstanceOf(SignupProblem.class);
-
-        assertThat(output.getAll().lines().filter(line -> line.contains("ERROR")))
-                .singleElement()
-                .asString()
-                .contains(id.toString(), workspace.toString());
-    }
-
-    @Test
-    void conflictsWhenApprovedForDifferentWorkspace_AC_004_10(CapturedOutput output) {
+    @ParameterizedTest
+    @CsvSource(
+            value = {
+                "REJECTED, 1970-01-01T00:00:00Z, NULL",
+                "APPROVED, 2026-12-18T10:00:00Z, 7f6c1d2e-0000-4000-8000-000000000001"
+            },
+            nullValues = "NULL")
+    void conflictsAndLogsWhenTheCreatedWorkspaceHasNoApprovedSignup_AC_004_10(
+            String status, Instant decidedAt, UUID existing, CapturedOutput output) {
         UUID created = UUID.randomUUID();
-        UUID existing = UUID.randomUUID();
         when(signups.claim(any(), anyInt(), anyString(), any())).thenReturn(Optional.of(claim("acme")));
         when(provisioning.create(anyString(), anyString(), anyString(), anyString()))
                 .thenReturn(workspace(created, "acme", "acme.test"));
         when(signups.decision(id))
-                .thenReturn(Optional.of(new Decision("APPROVED", "other@tsolve.io.vn", NOW, existing)));
+                .thenReturn(Optional.of(new Decision(status, "other@tsolve.io.vn", decidedAt, existing)));
 
         assertThatThrownBy(() -> service().approve(id, 0, "operator@tsolve.io.vn"))
                 .isInstanceOfSatisfying(SignupProblem.class, p -> {
                     assertThat(p.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
                     assertThat(p.getBody().getProperties().get("params"))
                             .isEqualTo(Map.of(
-                                    "status", "APPROVED", "operator", "other@tsolve.io.vn", "at", NOW.toString()));
+                                    "status", status, "operator", "other@tsolve.io.vn", "at", decidedAt.toString()));
                 });
         assertThat(output.getAll().lines().filter(line -> line.contains("ERROR")))
                 .singleElement()
@@ -241,32 +228,47 @@ class SignupReviewServiceImplTest {
                 .contains(id.toString(), created.toString());
     }
 
-    @Test
-    void conflictsApproveWhenSignupWasAlreadyDecided_AC_004_4() {
-        when(signups.claim(id, 0, "operator@tsolve.io.vn", NOW)).thenReturn(Optional.empty());
-        when(signups.decision(id))
-                .thenReturn(Optional.of(new Decision("PROVISIONING", "other@tsolve.io.vn", NOW, null)));
-
-        assertThatThrownBy(() -> service().approve(id, 0, "operator@tsolve.io.vn"))
-                .isInstanceOfSatisfying(SignupProblem.class, p -> {
-                    assertThat(p.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-                    assertThat(p.getBody().getProperties().get("params"))
-                            .isEqualTo(Map.of(
-                                    "status", "PROVISIONING", "operator", "other@tsolve.io.vn", "at", NOW.toString()));
-                });
-        verifyNoInteractions(provisioning, audit);
+    static Stream<Arguments> missingClaims() {
+        BiConsumer<SignupReviewServiceImpl, UUID> approve =
+                (service, id) -> service.approve(id, 0, "operator@tsolve.io.vn");
+        BiConsumer<SignupReviewServiceImpl, UUID> reject =
+                (service, id) -> service.reject(id, 0, "Not eligible", "operator@tsolve.io.vn");
+        ThrowingConsumer<Throwable> notFound = thrown -> assertThat(thrown)
+                .isInstanceOfSatisfying(
+                        NotFoundException.class, e -> assertThat(e.getCode()).isEqualTo("MSG04"));
+        return Stream.of(
+                Arguments.of(
+                        approve,
+                        Optional.of(new Decision("PROVISIONING", "other@tsolve.io.vn", NOW, null)),
+                        conflictWith("PROVISIONING")),
+                Arguments.of(approve, Optional.empty(), notFound),
+                Arguments.of(
+                        reject,
+                        Optional.of(new Decision("APPROVED", "other@tsolve.io.vn", NOW, UUID.randomUUID())),
+                        conflictWith("APPROVED")));
     }
 
-    @Test
-    void returnsNotFoundWhenApprovingUnknownSignup_AC_004_4() {
-        when(signups.claim(id, 0, "operator@tsolve.io.vn", NOW)).thenReturn(Optional.empty());
-        when(signups.decision(id)).thenReturn(Optional.empty());
+    private static ThrowingConsumer<Throwable> conflictWith(String status) {
+        return thrown -> assertThat(thrown).isInstanceOfSatisfying(SignupProblem.class, p -> {
+            assertThat(p.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+            assertThat(p.getBody().getProperties().get("params"))
+                    .isEqualTo(Map.of("status", status, "operator", "other@tsolve.io.vn", "at", NOW.toString()));
+        });
+    }
 
-        assertThatThrownBy(() -> service().approve(id, 0, "operator@tsolve.io.vn"))
-                .isInstanceOfSatisfying(NotFoundException.class, e -> {
-                    assertThat(e.getCode()).isEqualTo("MSG04");
-                });
-        verifyNoInteractions(provisioning, audit);
+    @ParameterizedTest
+    @MethodSource("missingClaims")
+    void refusesToDecideWhenTheClaimIsMissing_AC_004_4(
+            BiConsumer<SignupReviewServiceImpl, UUID> decide,
+            Optional<Decision> decision,
+            ThrowingConsumer<Throwable> expected) {
+        when(signups.claim(id, 0, "operator@tsolve.io.vn", NOW)).thenReturn(Optional.empty());
+        when(signups.reject(id, 0, "Not eligible", "operator@tsolve.io.vn", NOW))
+                .thenReturn(Optional.empty());
+        when(signups.decision(id)).thenReturn(decision);
+
+        assertThatThrownBy(() -> decide.accept(service(), id)).satisfies(expected);
+        verifyNoInteractions(provisioning, audit, outbox);
     }
 
     static Stream<Arguments> creationFailures() {
@@ -370,50 +372,44 @@ class SignupReviewServiceImplTest {
 
     @ParameterizedTest
     @CsvSource(
-            value = {"NULL, true, 1", "other.test, false, 0"},
+            value = {
+                "NULL,       false, true,  1, 0, 1, 0",
+                "other.test, false, false, 1, 0, 0, 0",
+                "ACME.TEST,  false, false, 0, 0, 0, 1",
+                "ACME.TEST,  true,  true,  0, 1, 1, 0",
+                "ACME.TEST,  true,  false, 0, 1, 0, 0"
+            },
             nullValues = "NULL")
-    void restoresTimedOutClaimWhenNoMatchingWorkspaceExists_AC_004_7(
-            String catalogDomain, boolean restored, int auditCalls) {
-        var timedOut = claim("acme");
-        Optional<WorkspaceSummary> found = catalogDomain == null
-                ? Optional.empty()
-                : Optional.of(workspace(UUID.randomUUID(), "acme", catalogDomain));
-        when(catalog.findBySiteName("acme")).thenReturn(found);
-        when(signups.restore(id, 1, "timeout")).thenReturn(restored);
-
-        service().reconcile(timedOut);
-
-        verify(signups).restore(id, 1, "timeout");
-        verify(audit, times(auditCalls)).record(any());
-    }
-
-    @Test
-    void keepsTimedOutClaimProvisioningWithoutFirstAdmin_AC_004_7(CapturedOutput output) {
+    void reconcilesATimedOutClaimByItsWorkspace_AC_004_7(
+            String catalogDomain,
+            boolean hasFirstAdmin,
+            boolean stored,
+            int restoreCalls,
+            int approveCalls,
+            int auditCalls,
+            long stuckLogs,
+            CapturedOutput output) {
         UUID workspaceId = UUID.randomUUID();
-        when(catalog.findBySiteName("acme")).thenReturn(Optional.of(workspace(workspaceId, "acme", "ACME.TEST")));
+        when(catalog.findBySiteName("acme"))
+                .thenReturn(Optional.ofNullable(catalogDomain).map(domain -> workspace(workspaceId, "acme", domain)));
+        UUID firstAdmin = hasFirstAdmin ? UUID.randomUUID() : null;
         when(workspaces.find(workspaceId))
-                .thenReturn(Optional.of(new WorkspaceActionRepository.Found("acme", "Acme", null)));
+                .thenReturn(Optional.of(new WorkspaceActionRepository.Found("acme", "Acme", firstAdmin)));
+        when(signups.restore(id, 1, "timeout")).thenReturn(stored);
+        when(signups.approve(id, 1, workspaceId, false)).thenReturn(stored);
 
         service().reconcile(claim("acme"));
 
-        verify(signups, never()).approve(any(), anyInt(), any(), anyBoolean());
-        verifyNoInteractions(audit);
-        assertThat(output.getAll()).contains("stays PROVISIONING", id.toString(), workspaceId.toString());
-    }
-
-    @ParameterizedTest
-    @CsvSource({"true, 1", "false, 0"})
-    void approvesTimedOutClaimWhenWorkspaceHasFirstAdmin_AC_004_7(boolean approved, int auditCalls) {
-        UUID workspaceId = UUID.randomUUID();
-        when(catalog.findBySiteName("acme")).thenReturn(Optional.of(workspace(workspaceId, "acme", "ACME.TEST")));
-        when(workspaces.find(workspaceId))
-                .thenReturn(Optional.of(new WorkspaceActionRepository.Found("acme", "Acme", UUID.randomUUID())));
-        when(signups.approve(id, 1, workspaceId, false)).thenReturn(approved);
-
-        service().reconcile(claim("acme"));
-
-        verify(signups).approve(id, 1, workspaceId, false);
+        verify(signups, times(restoreCalls)).restore(id, 1, "timeout");
+        verify(signups, times(approveCalls)).approve(id, 1, workspaceId, false);
+        verify(signups, times(approveCalls)).approve(any(), anyInt(), any(), anyBoolean());
         verify(audit, times(auditCalls)).record(any());
+        assertThat(output.getAll()
+                        .lines()
+                        .filter(line -> line.contains("stays PROVISIONING")
+                                && line.contains(id.toString())
+                                && line.contains(workspaceId.toString())))
+                .hasSize((int) stuckLogs);
     }
 
     static Stream<Arguments> invalidRejectReasons() {
@@ -436,8 +432,14 @@ class SignupReviewServiceImplTest {
         verifyNoInteractions(signups, audit, outbox);
     }
 
-    @Test
-    void rejectsClaimAuditsAndQueuesEmail_AC_004_8() {
+    static Stream<Arguments> acceptedRejectReasons() {
+        return Stream.of(
+                Arguments.of("  Not eligible  ", "Not eligible"), Arguments.of("a".repeat(500), "a".repeat(500)));
+    }
+
+    @ParameterizedTest
+    @MethodSource("acceptedRejectReasons")
+    void rejectsClaimAuditsAndQueuesEmail_AC_004_8(String reason, String stored) {
         var rejected = new SignupReview(
                 id,
                 "Acme",
@@ -450,37 +452,18 @@ class SignupReviewServiceImplTest {
                 false,
                 "operator@tsolve.io.vn",
                 NOW,
-                "Not eligible");
-        when(signups.reject(id, 0, "Not eligible", "operator@tsolve.io.vn", NOW))
-                .thenReturn(Optional.of(rejected));
+                stored);
+        when(signups.reject(id, 0, stored, "operator@tsolve.io.vn", NOW)).thenReturn(Optional.of(rejected));
 
-        assertThat(service().reject(id, 0, "  Not eligible  ", "operator@tsolve.io.vn"))
-                .isEqualTo(new SignupRejected(true));
+        assertThat(service().reject(id, 0, reason, "operator@tsolve.io.vn")).isEqualTo(new SignupRejected(true));
 
         var audited = ArgumentCaptor.forClass(OperatorAuditRecord.class);
         verify(audit).record(audited.capture());
         assertThat(audited.getValue().action()).isEqualTo("SIGNUP_REJECTED");
-        assertThat(audited.getValue().note()).isEqualTo("Not eligible");
+        assertThat(audited.getValue().note()).isEqualTo(stored);
         var queued = ArgumentCaptor.forClass(OutboundEmail.class);
         verify(outbox).queuePlatform(queued.capture());
         assertThat(queued.getValue().recipient()).isEqualTo("alice@acme.test");
-        assertThat(queued.getValue().bodyText()).contains("Not eligible");
-    }
-
-    @Test
-    void conflictsWhenRejectClaimIsMissing_AC_004_4() {
-        when(signups.reject(id, 0, "Not eligible", "operator@tsolve.io.vn", NOW))
-                .thenReturn(Optional.empty());
-        when(signups.decision(id))
-                .thenReturn(Optional.of(new Decision("APPROVED", "other@tsolve.io.vn", NOW, UUID.randomUUID())));
-
-        assertThatThrownBy(() -> service().reject(id, 0, "Not eligible", "operator@tsolve.io.vn"))
-                .isInstanceOfSatisfying(SignupProblem.class, p -> {
-                    assertThat(p.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-                    assertThat(p.getBody().getProperties().get("params"))
-                            .isEqualTo(Map.of(
-                                    "status", "APPROVED", "operator", "other@tsolve.io.vn", "at", NOW.toString()));
-                });
-        verifyNoInteractions(audit, outbox);
+        assertThat(queued.getValue().bodyText()).contains(stored);
     }
 }
