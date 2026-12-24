@@ -146,17 +146,17 @@ describe('WorkspaceActionDialog', () => {
     };
     server.events.on('request:start', onRequest);
     try {
-      const { user, dialog } = await openAction('Umbrella', 'Reactivate');
-      expect(
-        within(dialog).getByText(msg('MSG131', { company_name: 'Umbrella' })),
-      ).toBeInTheDocument();
-      await chooseReason(user, 'Requested by the company');
-      await user.click(within(dialog).getByRole('checkbox'));
-      await user.click(within(dialog).getByRole('button', { name: 'Reactivate' }));
-      expect(await screen.findByText(msg('MSG132'))).toBeInTheDocument();
-      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-
       server.use(
+        http.post(
+          '*/api/v1/console/workspaces/:id/reactivate',
+          () =>
+            HttpResponse.json<WorkspaceActionResult>({
+              status: 'ACTIVE',
+              version: 3,
+              emailQueued: false,
+            }),
+          { once: true },
+        ),
         http.post(
           '*/api/v1/console/workspaces/:id/reactivate',
           () =>
@@ -169,17 +169,25 @@ describe('WorkspaceActionDialog', () => {
             }),
           { once: true },
         ),
-        http.post(
-          '*/api/v1/console/workspaces/:id/reactivate',
-          () =>
-            HttpResponse.json<WorkspaceActionResult>({
-              status: 'ACTIVE',
-              version: 3,
-              emailQueued: false,
-            }),
-          { once: true },
-        ),
       );
+      const { user, dialog } = await openAction('Umbrella', 'Reactivate');
+      expect(
+        within(dialog).getByText(msg('MSG131', { company_name: 'Umbrella' })),
+      ).toBeInTheDocument();
+      await chooseReason(user, 'Requested by the company');
+      await user.click(within(dialog).getByRole('checkbox'));
+      await user.click(within(dialog).getByRole('button', { name: 'Reactivate' }));
+      expect(await screen.findByText(msg('MSG132'))).toBeInTheDocument();
+      const warning = await screen.findByText('Done, but the company could not be emailed.');
+      await user.click(
+        within(warning.closest('[role="alert"]') as HTMLElement).getByRole('button'),
+      );
+      await waitFor(() =>
+        expect(
+          screen.queryByText('Done, but the company could not be emailed.'),
+        ).not.toBeInTheDocument(),
+      );
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
       const second = await clickAction(user, 'Umbrella', 'Reactivate');
       const before = loads;
@@ -198,15 +206,11 @@ describe('WorkspaceActionDialog', () => {
       const third = await clickAction(user, 'Umbrella', 'Reactivate');
       await chooseReason(user, 'Requested by the company');
       await user.click(within(third).getByRole('button', { name: 'Reactivate' }));
-      const warning = await screen.findByText('Done, but the company could not be emailed.');
-      await user.click(
-        within(warning.closest('[role="alert"]') as HTMLElement).getByRole('button'),
-      );
-      await waitFor(() =>
-        expect(
-          screen.queryByText('Done, but the company could not be emailed.'),
-        ).not.toBeInTheDocument(),
-      );
+      expect(await screen.findByText(msg('MSG132'))).toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(
+        screen.queryByText('Done, but the company could not be emailed.'),
+      ).not.toBeInTheDocument();
     } finally {
       server.events.removeListener('request:start', onRequest);
     }

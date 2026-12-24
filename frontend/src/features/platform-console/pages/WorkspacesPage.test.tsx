@@ -91,7 +91,7 @@ describe('WorkspacesPage', () => {
 
       const before = calls;
       await user.click(await screen.findByRole('button', { name: /Refresh/ }));
-      await waitFor(() => expect(calls).toBeGreaterThan(before));
+      await waitFor(() => expect(calls).toBe(before + 1));
     } finally {
       server.events.removeListener('request:start', onRequest);
     }

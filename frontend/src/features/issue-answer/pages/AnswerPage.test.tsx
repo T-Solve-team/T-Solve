@@ -52,7 +52,7 @@ describe('AnswerPage', () => {
     }
   });
 
-  it('AC-017.3 refuses an empty reason and one over 500 characters', async () => {
+  it('AC-017.3 refuses an empty reason and one over 500 characters, then sends the corrected one', async () => {
     const user = userEvent.setup();
     renderApp(`/answer/${MOCK_TOKENS.notSolved}`);
     const send = await screen.findByRole('button', { name: 'Send' }, { timeout: 5000 });
@@ -64,9 +64,15 @@ describe('AnswerPage', () => {
     expect(
       await screen.findByText(msg('MSG02', { field_name: 'Reason', max_length: 500 })),
     ).toBeInTheDocument();
+
+    const box = screen.getByRole('textbox', { name: TEXTS.reasonLabel });
+    await user.clear(box);
+    await user.paste('Still disconnects');
+    await user.click(send);
+    expect(await screen.findByText(TEXTS.reasonSent)).toBeInTheDocument();
   });
 
-  it("AC-017.3 shows refusals for and sends a signed-in Reporter's one-line Not solved reason", async () => {
+  it("AC-017.3 shows refusals for and sends a signed-out Reporter's one-line Not solved reason", async () => {
     server.use(
       http.post(
         `${ANSWER}/reason`,
@@ -76,7 +82,7 @@ describe('AnswerPage', () => {
       http.post(`${ANSWER}/reason`, () => problem(409, 'MSG06'), { once: true }),
     );
     const user = userEvent.setup();
-    const { router } = renderApp(`/answer/${MOCK_TOKENS.notSolved}`);
+    const { router } = renderApp(`/answer/${MOCK_TOKENS.notSolved}`, { role: null });
     expect(await screen.findByText(TEXTS.notSolved)).toBeInTheDocument();
     const send = screen.getByRole('button', { name: 'Send' });
     await user.click(screen.getByRole('textbox', { name: TEXTS.reasonLabel }));
