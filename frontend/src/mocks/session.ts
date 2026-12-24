@@ -162,8 +162,8 @@ export const MOCK_USERS: Record<DevUserId, CurrentUser> = {
  */
 const siteHandler = http.all('*/api/v1/*', () => {
   const site = getDevSite();
-  if (site === 'unknown-site') return problem(404, 'MSG119');
-  if (site === 'suspended-workspace') return problem(403, 'MSG120');
+  if (site === 'unknown-site') return problem(404, 'MSG151');
+  if (site === 'suspended-workspace') return problem(403, 'MSG150');
   return undefined; // a normal site: the next handler answers
 });
 

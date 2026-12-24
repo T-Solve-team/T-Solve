@@ -3338,6 +3338,38 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
+  /api/v1/jira-app/issues/{issueKey}/duplicate:
+    parameters:
+      - $ref: '#/components/parameters/IssueKey'
+    post:
+      tags: [jira-app]
+      operationId: decideIssueDuplicate
+      summary: Confirm or dismiss the issue's Possible duplicate from the Issue Panel (AC-015.22 to AC-015.24).
+      security:
+        - forgeInvocationToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DuplicateDecisionRequest'
+      responses:
+        '204':
+          description: Decided.
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '502':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
   /api/v1/imports/csv/template:
     get:
       tags: [import]
@@ -7724,6 +7756,27 @@ components:
         hasAskLog:
           type: boolean
           description: The issue has a conversation log ("View conversation log", AC-015.15).
+        duplicate:
+          anyOf:
+            - $ref: '#/components/schemas/PossibleDuplicate'
+            - type: 'null'
+          description: The open issue this one may repeat; null when none is left to decide (AC-015.20).
+    PossibleDuplicate:
+      type: object
+      required: [issueKey, mayDecide]
+      properties:
+        issueKey:
+          type: string
+        mayDecide:
+          type: boolean
+          description: The viewer is a Resolver of the Project (AC-015.21).
+    DuplicateDecisionRequest:
+      type: object
+      required: [decision]
+      properties:
+        decision:
+          type: string
+          enum: [CONFIRM, DISMISS]
     AiReply:
       type: object
       required: [commentedAt, commentId, confidence]

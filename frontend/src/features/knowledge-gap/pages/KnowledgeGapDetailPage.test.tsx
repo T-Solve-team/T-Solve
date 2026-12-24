@@ -32,6 +32,17 @@ describe('KnowledgeGapDetailPage', () => {
     await import('./KnowledgeGapDetailPage');
   });
 
+  it('AC-010.4 shows the Solution as text to a Knowledge Manager, who cannot open Ticket Detail', async () => {
+    seededGap(GAP_IDS.noDepartment).link = {
+      type: 'SOLUTION',
+      id: LINK_IDS.companySolution,
+      title: 'VPN fix',
+    };
+    await openDetail(GAP_IDS.noDepartment, 'KNOWLEDGE_MANAGER');
+    expect(screen.getByText('VPN fix')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'VPN fix' })).not.toBeInTheDocument();
+  });
+
   it('AC-010.4 AC-010.9 shows the fields, examples and links of open, No Department, closed and reopened topics, and renders title, link title and example text as plain text, never as HTML', async () => {
     // An open overdue topic with examples of every kind and an Issue Assist link.
     const gap = seededGap(GAP_IDS.itOverdue);
