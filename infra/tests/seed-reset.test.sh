@@ -51,20 +51,21 @@ export calls="$work/calls" secret="private-$RANDOM" PATH="$work:$PATH"
 unset TSOLVE_ENVIRONMENT TENANT_DB_NAME_PREFIX REGISTRY_DB_NAME JOBS_DB_NAME KEYCLOAK_DB_NAME DB_NAME \
     REGISTRY_DB_URL JOBS_DB_URL FILE_STORAGE_BUCKET FILE_STORAGE_ENDPOINT FILE_STORAGE_ACCESS_KEY FILE_STORAGE_SECRET_KEY \
     DB_MIGRATION_USER DB_MIGRATION_PASSWORD CATALOG_SECRET_KEY REGISTRY_DB_USER REGISTRY_DB_PASSWORD \
-    JOBS_DB_USER JOBS_DB_PASSWORD fail_rm fail_db active local_stack
+    JOBS_DB_USER JOBS_DB_PASSWORD fail_rm fail_db active local_stack containers
 cat >"$work/docker" <<'STUB'
 #!/usr/bin/env bash
 echo "docker $*" >>"$calls"
 echo "$secret user@example.test" >&2
 case "$*" in
-    *'config --services'*) printf 'db\nops\n'; if [[ -z $local_stack ]]; then printf 'backend\nworker\n'; fi ;;
+    *'config --services'*) printf 'db\nops\nbackend\nworker\n'; if [[ -z $local_stack ]]; then echo console; fi ;;
+    *'ps -q --status running '*) if [[ -n $containers ]]; then echo app-id; fi ;;
     *'printenv REGISTRY_DB_NAME'*) printf 'registry\njobs\nkeycloak\napp\n' ;;
     *'SELECT 1'*) [[ -z $fail_db ]] || exit 1; echo 1 ;;
     *pg_stat_activity*) echo "$active" ;;
     *'FROM "tenant_workspace"'*) printf '%s\n' "$names" ;;
     *'ps -q garage'*) echo garage-id ;;
     'inspect '*garage-id) echo stack_net ;;
-    'run --rm --network stack_net '*rclone/rclone:*)
+    'run --rm --network stack_net '*rclone/rclone:1.70.3\ *) # the exact image: there is no v1.70.3 on Docker Hub (BUG-592)
         [[ $AWS_ACCESS_KEY_ID == "$secret-id" && $AWS_SECRET_ACCESS_KEY == "$secret-key" ]] || exit 9
         if [[ "$*" == *' delete '* && -n $fail_rm ]]; then exit 1; fi ;;
     *'run --rm'*) echo "$secret user@example.test"; echo 'Workspace bluefin-demo created' ;;
@@ -140,15 +141,16 @@ names="$one"$'\n'"$two"
 run
 [[ $rc == 0 ]] || fail "AC-012.8 reset failed $out"
 [[ $log != *operator_audit_entry* && $log != *jobrunr* && $log != *email_outbox* ]] || fail 'AC-012.8 audit and Jobs'
-for step in 'SELECT 1' 'stop backend worker' 'FROM "tenant_workspace"' \
+for step in 'SELECT 1' 'stop backend worker console' 'FROM "tenant_workspace"' \
     "DROP DATABASE IF EXISTS \"$one\" WITH (FORCE)" "DROP ROLE IF EXISTS \"$one\"" \
     "DROP DATABASE IF EXISTS \"$two\" WITH (FORCE)" "DROP ROLE IF EXISTS \"$two\"" \
-    'TRUNCATE' ' delete ' 'backend' 'worker' 'run --rm' 'SPRING_PROFILES_ACTIVE=seed'; do
+    'TRUNCATE' ' delete ' '--wait backend' '--wait worker' '--wait console' 'run --rm' 'SPRING_PROFILES_ACTIVE=seed'; do
     [[ $log == *"$step"* ]] || fail "AC-012.8 missing or out of order $step"
     log="${log#*"$step"}"
 done
 grep -Eq ' delete .*--s3-endpoint http://garage:3900 :s3:demo$' "$calls" ||
     fail 'AC-012.8 bucket arguments'
+grep -q ' rclone/rclone:1\.70\.3 ' "$calls" || fail 'BUG-592 the rclone image tag must exist'
 echo 'ok AC-012.8 reset order, retry and no secrets'
 
 fixture dev
@@ -159,6 +161,13 @@ run
 [[ $rc != 0 && $log != *DROP* ]] || fail 'AC-012.8 active host process'
 active=0
 run
-[[ $rc == 0 && $log == *DROP* && $log == *'run --rm'* && $log != *'stop backend'* ]] ||
+[[ $rc == 0 && $log == *DROP* && $log == *'run --rm'* && $log != *' stop '* && $log != *' up '* ]] ||
     fail 'AC-012.8 local host services'
-echo 'ok AC-012.8 local Compose without backend and worker services'
+export containers=1
+run
+[[ $rc == 0 && $log == *' stop backend worker'*DROP*'--wait backend'*'--wait worker'* && $log != *console* ]] ||
+    fail 'AC-012.8 local containers'
+active=1
+run
+[[ $rc != 0 && $log != *DROP* ]] || fail 'AC-012.8 host process beside the local containers'
+echo 'ok AC-012.8 local Compose with the apps on the host or in containers'

@@ -14,7 +14,7 @@ compose_file="${TSOLVE_COMPOSE_FILE:-$root/infra/compose.staging.yml}"
 export TSOLVE_ENV_FILE="${TSOLVE_ENV_FILE:-/srv/tsolve/staging/.env}"
 
 if [[ ! -f "$TSOLVE_ENV_FILE" ]]; then
-    echo "seed: no env file (set TSOLVE_ENV_FILE). Backend and worker unchanged." >&2
+    echo "seed: no env file (set TSOLVE_ENV_FILE). App services unchanged." >&2
     exit 1
 fi
 # Read literal assignments only. Never execute the env file or strip embedded quotes.
@@ -29,17 +29,17 @@ setting() {
 }
 environment="$(setting TSOLVE_ENVIRONMENT)"
 if [[ ( "$environment" != dev && "$environment" != staging ) || ${TSOLVE_ENVIRONMENT-$environment} != "$environment" ]]; then
-    echo "seed: set TSOLVE_ENVIRONMENT to dev or staging in the env file and remove conflicting overrides. Backend and worker unchanged." >&2
+    echo "seed: set TSOLVE_ENVIRONMENT to dev or staging in the env file and remove conflicting overrides. App services unchanged." >&2
     exit 1
 fi
 if ! grep -Eq "^DB_MIGRATION_PASSWORD=[\"']?[^\"'[:space:]]" "$TSOLVE_ENV_FILE"; then
-    echo "seed: DB_MIGRATION_PASSWORD is missing or empty. Backend and worker unchanged." >&2
+    echo "seed: DB_MIGRATION_PASSWORD is missing or empty. App services unchanged." >&2
     exit 1
 fi
 
 seed_file="$root/infra/seed/demo-workspaces.json"
 if [[ ! -f "$seed_file" ]]; then
-    echo "seed: missing demo-workspaces.json. Backend and worker unchanged." >&2
+    echo "seed: missing demo-workspaces.json. App services unchanged." >&2
     exit 1
 fi
 if [[ -n "${MSYSTEM:-}" ]]; then
@@ -64,7 +64,7 @@ step="settings"
 state="unchanged"
 # Do not relay Compose diagnostics, SQL errors, object keys or raw application logs.
 exec 3>&2 2>/dev/null
-trap 'if (( $? != 0 )); then echo "seed reset failed at $step. Backend and worker: $state." >&3; fi' EXIT
+trap 'if (( $? != 0 )); then echo "seed reset failed at $step. App services: $state." >&3; fi' EXIT
 
 require() {
     local key="$1" value
@@ -100,7 +100,7 @@ step="checking Garage settings"
 storage() {
     AWS_ACCESS_KEY_ID="$FILE_STORAGE_ACCESS_KEY" AWS_SECRET_ACCESS_KEY="$FILE_STORAGE_SECRET_KEY" \
         docker run --rm --network "$network" -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY \
-        rclone/rclone:v1.70.3 "$1" --s3-provider Other --s3-env-auth --s3-region garage \
+        rclone/rclone:1.70.3 "$1" --s3-provider Other --s3-env-auth --s3-region garage \
         --s3-endpoint http://garage:3900 ":s3:$FILE_STORAGE_BUCKET" >/dev/null
 }
 sql() { dc exec -T db psql -X -w -Atq -v ON_ERROR_STOP=1 -U postgres -d "$1" -c "$2"; }
@@ -109,13 +109,14 @@ step="checking Docker Compose"
 services="$(dc --profile ops config --services)"
 grep -qx db <<<"$services"
 grep -qx ops <<<"$services"
-managed=false
-if grep -qx backend <<<"$services" && grep -qx worker <<<"$services"; then
-    managed=true
-else
-    # Local Compose has neither service. Never try to kill host processes.
-    [[ $environment == dev && $services != *backend* && $services != *worker* ]]
-fi
+# Every service that uses the Registry. Locally the apps may run on the host instead: take only the running containers
+# and never try to kill host processes.
+apps=()
+for app in backend worker console; do
+    grep -qx "$app" <<<"$services" || continue
+    if [[ $environment == staging || -n $(dc ps -q --status running "$app") ]]; then apps+=("$app"); fi
+done
+[[ $environment == dev || "${apps[*]}" == "backend worker"* ]]
 step="checking bucket access"
 garage="$(dc ps -q garage)"
 [[ -n $garage ]]
@@ -129,16 +130,18 @@ ready="$(sql "$REGISTRY_DB_NAME" 'SELECT "db_name" FROM "tenant_workspace", "wor
     "workspace_signup", "signup_email_code" LIMIT 0; SELECT 1')"
 [[ $ready == 1 ]]
 
-if $managed; then
-    step="stopping backend and worker"
+if (( ${#apps[@]} )); then
+    step="stopping ${apps[*]}"
     state="stop incomplete, check compose ps"
-    dc stop backend worker >/dev/null
+    dc stop "${apps[@]}" >/dev/null
     state="stopped"
 else
+    state="host processes unmanaged, keep stopped"
+fi
+if [[ $environment == dev ]]; then
     step="checking for local backend or worker connections"
     active="$(sql postgres "SELECT count(*) FROM \"pg_stat_activity\" WHERE \"datname\" IN ('$REGISTRY_DB_NAME','$JOBS_DB_NAME')")"
     [[ $active == 0 ]]
-    state="host processes unmanaged, keep stopped"
 fi
 
 step="reading Workspace databases"
@@ -173,17 +176,14 @@ step="emptying bucket"
 storage delete
 
 # Backend startup runs Registry Liquibase. Locally the seed profile does this itself.
-if $managed; then
-    step="starting backend and applying Registry changelog"
-    state="backend start incomplete, worker stopped"
-    dc up -d --no-deps --wait backend >/dev/null
-    step="starting worker"
-    state="backend running, worker start incomplete"
-    dc up -d --no-deps --wait worker >/dev/null
+for app in "${apps[@]}"; do
+    step="starting $app"
+    state="$app start incomplete, check compose ps"
+    dc up -d --no-deps --wait "$app" >/dev/null
     state="running"
-fi
+done
 step="seeding demo Workspaces"
 seed | awk 'match($0, /Workspace [a-z0-9-]+ (created|already exists, skipped|failed in contributor [A-Za-z0-9_$]+\.)$/) {
     print substr($0, RSTART)
 }'
-echo "Seed reset complete. Backend and worker: $state."
+echo "Seed reset complete. App services: $state."

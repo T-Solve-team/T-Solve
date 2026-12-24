@@ -845,8 +845,9 @@ and access to `FILE_STORAGE_BUCKET` of the running `garage` service with `FILE_S
 `FILE_STORAGE_SECRET_KEY`. The bucket is reached from a container on the stack's network, never over a host port.
 
 From the repo root, choose **one** command. Locally, build the current `ops` image, start the data services as in
-“Company Workspaces” below and stop the host backend and worker yourself. Local Compose defines neither service.
-The script refuses active Registry or Jobs connections. Restart the host processes after success.
+“Company Workspaces” below. The script stops and restarts a `backend` or `worker` that runs in local Compose. Stop the
+ones that run on the host yourself, and restart them after success: the script refuses active Registry or Jobs
+connections.
 
 ```bash
 # Local dev
@@ -856,7 +857,7 @@ TSOLVE_COMPOSE_FILE=docker-compose.yml TSOLVE_ENV_FILE=.env bash infra/seed/run-
 bash infra/seed/run-seed.sh --reset
 ```
 
-On staging the script stops the backend and worker. It checks **all** Registry names before the first drop.
+On staging the script stops `backend`, `worker` and `console`. It checks **all** Registry names before the first drop.
 Only the configured prefix followed by a 32-digit hexadecimal Workspace ID is eligible. An adopted database such
 as `DB_NAME` blocks the reset. Never broaden the prefix to force a match. The script drops each database and its
 role, clears Workspace, email, signup and signup-code rows, then empties the bucket. It preserves the append-only
