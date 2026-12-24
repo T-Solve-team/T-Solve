@@ -715,7 +715,7 @@ check_t21() {
     b="$(service_block "$s" "$sout")"
     for var in GARAGE_ADMIN_TOKEN GARAGE_METRICS_TOKEN GARAGE_RPC_SECRET RESTIC_PASSWORD BACKUP_R2_ACCESS_KEY \
       BACKUP_R2_SECRET_KEY; do
-      grep -q "^      $var: \"\"$" <<<"$b" || { ok=0; note "staging $s does not blank $var"; }
+      if grep -q "^      $var:" <<<"$b"; then ok=0; note "staging $s gets $var"; fi
     done
     for var in "$ADMIN_TOKEN" "$METRICS_TOKEN" "$RPC_SECRET"; do
       if grep -qF -- "$var" <<<"$b"; then ok=0; note "staging $s receives a Garage secret value (${var:0:4}...)"; fi
@@ -975,11 +975,11 @@ check_t25() {
   for var in POSTGRES_PASSWORD KEYCLOAK_DB_PASSWORD GRAFANA_ADMIN_PASSWORD GRAFANA_ALERT_WEBHOOK_URL \
     GRAFANA_OIDC_CLIENT_SECRET GARAGE_RPC_SECRET GARAGE_ADMIN_TOKEN GARAGE_METRICS_TOKEN RESTIC_PASSWORD \
     BACKUP_R2_ACCESS_KEY BACKUP_R2_SECRET_KEY PG_MONITOR_USER PG_MONITOR_PASSWORD; do
-    grep -q "^      $var: \"\"$" <<<"$b" || { ok=0; note "console does not blank $var"; }
+    if grep -q "^      $var:" <<<"$b"; then ok=0; note "console gets $var"; fi
   done
   for s in backend worker; do
     for var in KEYCLOAK_ADMIN_CLIENT_SECRET GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET; do
-      service_block "$s" "$out" | grep -q "^      $var: \"\"$" || { ok=0; note "$s does not blank $var"; }
+      if service_block "$s" "$out" | grep -q "^      $var:"; then ok=0; note "$s gets $var"; fi
     done
   done
   report $ok "$name"

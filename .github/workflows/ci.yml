@@ -298,3 +298,6 @@ jobs:
 
       - name: Data plane compose and file checks
         run: bash infra/tests/data-plane.test.sh --static
+
+      - name: Env names of each backend container
+        run: bash infra/tests/service-env.test.sh
