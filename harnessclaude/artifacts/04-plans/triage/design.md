@@ -613,7 +613,7 @@ screen (WP-07), which calls `getSuggestionAccuracy`.
 | E9 | 007 | Authorization | Open issue of another Project at 0.99 | High | Not reported | Task 7 |
 | E10 | 007 | Error cascades | Close event for a key with no row; DB down in listener | Medium | No-op; WARN, tracker close unaffected | Task 7 |
 | E11 | 007 | Environment | `TRIAGE_DUPLICATE_SIMILARITY=abc` | Medium | Startup fails | Task 7 |
-| E12 | 007 | Business logic | Issue closed by a person in Jira (no tracker event) | Medium | Stays open as a duplicate candidate — see Open for the PO | — |
+| E12 | 007 | Business logic | Issue closed by a person in Jira | Medium | Marked closed: the tracker publishes "issue closed" (CLOSED_IN_JIRA) for every move into Done and "issue reopened" for every move out (tracker AC-019.6, AC-019.7; decision 18/12). The listener is idempotent | — |
 | E13 | 008 | Authorization | Project Manager (not Resolver) marks wrong | High | 403 MSG08, nothing stored | Task 8 |
 | E14 | 008 | Timing | Same Resolver double-clicks | High | One set of rows; second 409 (unique key) | Task 8 |
 | E15 | 008 | Input extremes | OTHER with blank / 501-char text | Medium | 400 MSG01 / MSG02 | Task 8 |
@@ -631,7 +631,7 @@ screen (WP-07), which calls `getSuggestionAccuracy`.
 
 ### Open for the PO (not blocking; no spec change made here)
 
-- **E12** — T5 counts an issue open until the tracker records a close, but the tracker publishes "issue closed" only
+- **E12** — *Decided 18/12: the tracker publishes both directions (tracker AC-019.6, AC-019.7).* T5 counts an issue open until the tracker records a close, but the tracker publishes "issue closed" only
   for its own closes (AC-017.1, AC-018.2). An issue a person closes in Jira stays a duplicate candidate. Proposed: the
   tracker also publishes "issue closed" when it sees an issue enter the Done category (it already watches Done for
   reopening, AC-019.2), or triage ignores candidates older than N days. Needs a tracker or triage spec change.
