@@ -10,8 +10,10 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import java.net.SocketTimeoutException;
 import java.time.Duration;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
@@ -103,7 +105,7 @@ class JiraRestIssueSecurityLevelsTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"{}", "{\"fields\":null}", "[]", "not json"})
+    @ValueSource(strings = {"", "{}", "{\"fields\":null}", "[]", "not json"})
     void cannotTellFromABodyWithoutFields_AC_004_17(String body) {
         issueReturns(body);
 
@@ -112,8 +114,14 @@ class JiraRestIssueSecurityLevelsTest {
 
     @Test
     void cannotTellWithoutAUsableAccountAndCallsNothing_AC_004_17() {
+        assertThat(new JiraRestIssueSecurityLevels(() -> Optional.empty()).hasSecurityLevel("KAN-7"))
+                .isEmpty();
         assertThat(read(null, "KAN-7")).isEmpty();
+        assertThat(read(new JiraAccount("https://example.atlassian.net", null, TOKEN), "KAN-7"))
+                .isEmpty();
         assertThat(read(new JiraAccount("https://example.atlassian.net", "../evil", TOKEN), "KAN-7"))
+                .isEmpty();
+        assertThat(read(new JiraAccount("https://example.atlassian.net", CLOUD_ID, null), "KAN-7"))
                 .isEmpty();
         assertThat(read(new JiraAccount("https://example.atlassian.net", CLOUD_ID, " "), "KAN-7"))
                 .isEmpty();
@@ -151,5 +159,29 @@ class JiraRestIssueSecurityLevelsTest {
         assertThat(level).isEmpty();
         assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(2));
         assertThat(output.getAll()).contains("KAN-7").doesNotContain(TOKEN);
+    }
+
+    @Test
+    @Timeout(5)
+    void returnsEmptyAndRestoresInterruptFlagWhenInterrupted_AC_004_17() {
+        CountDownLatch release = new CountDownLatch(1);
+        issueRequest().andRespond(request -> {
+            try {
+                release.await();
+            } catch (InterruptedException stopped) {
+                Thread.currentThread().interrupt();
+            }
+            return withSuccess("{\"fields\":{\"security\":null}}", MediaType.APPLICATION_JSON)
+                    .createResponse(request);
+        });
+        try {
+            Thread.currentThread().interrupt();
+            Optional<Boolean> level = read();
+            assertThat(level).isEmpty();
+            assertThat(Thread.interrupted()).isTrue();
+        } finally {
+            Thread.interrupted();
+            release.countDown();
+        }
     }
 }

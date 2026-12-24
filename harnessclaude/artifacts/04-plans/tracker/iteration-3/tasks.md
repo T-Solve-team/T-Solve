@@ -2,7 +2,7 @@
 module: tracker
 date: 2026-12-14
 iteration: 3
-total_tasks: 11
+total_tasks: 14
 owner: Dev
 ---
 
@@ -295,3 +295,40 @@ neighbour from another Project or a MANUAL ticket ignored; AC-021.1 order assign
 AC-021.x tests stay green.
 **Dependencies:** Task 48
 **Estimated size:** medium
+
+---
+
+## Task 50: Publish "issue closed" and "issue reopened" for every move into or out of Done
+
+**Story:** STORY-019
+**Feature:** jira-done-events
+**Description:** KAN-587, open point A4. New value `IssueOutcome.CLOSED_IN_JIRA`, used only in `IssueClosedEvent`.
+`movedIntoDone` expires the tokens as today, then publishes `IssueClosedEvent(key, CLOSED_IN_JIRA, null)` whether or
+not the Issue has a suggestion row and even if the expiry failed. `movedOutOfDone` publishes
+`IssueReopenedEvent(key, false)` in every case AC-019.2 does not handle. Both go through `CountdownTransactions`.
+Nothing is stored. Triage's `outcomeFilter` keeps refusing the new value (quick change: triage is `completed` and no
+triage criterion changes).
+**Files:**
+- Modify: `tracker/dto/IssueOutcome.java`, `tracker/service/IssueStatusChanges.java` (Javadoc), `tracker/service/impl/IssueStatusChangesImpl.java`, `tracker/event/IssueClosedEvent.java`, `tracker/event/IssueReopenedEvent.java` (Javadoc), `backend/src/main/java/vn/tsolve/triage/service/impl/IssueAssistServiceImpl.java`
+- Test: `test/tracker/service/impl/IssueStatusChangesImplTest.java`, `backend/src/test/java/vn/tsolve/triage/service/impl/IssueAssistServiceImplTest.java`
+**Tests:** AC-019.7 with a row, with no row, and after a failed expiry (E127), no recorder or hand-over call; AC-019.6
+after Z, not closed by T-Solve, already REOPENED, no row → event with `false`, nothing recorded; AC-019.2/019.3 publish
+exactly one event; a Jira-unavailable hand-over publishes nothing until the follow-up (E125); the filter answers 400
+MSG06 (E128).
+**Dependencies:** Task 47
+## Task 50: Issue history for the dashboard
+
+**Story:** STORY-022
+**Feature:** issue-history
+**Jira:** KAN-544
+**Description:** AC-022.1–AC-022.3. `TicketTrackerClient.issuesSince` reads one page (100) of `POST /rest/api/3/search/jql`;
+`TrackerIssueHistoryImpl` reads at most 50 pages, keeps each issue once and checks `since` exactly, because JQL reads a
+time in the Jira user's own zone (the search starts 14 hours earlier). Issues whose status category changed since then
+are read too: that is the resolved time when Jira has no resolution date, and how a reopened issue loses it
+(dashboard-audit AC-007.4). `integration.DashboardIssueHistoryAdapter` serves the dashboard's port.
+**Files:**
+- Create: `tracker/service/TrackerIssueHistory.java`, `tracker/service/impl/TrackerIssueHistoryImpl.java`, `tracker/dto/TrackerIssueRecord.java`, `tracker/dto/TrackerIssueRecordPage.java`, `tracker/exception/TrackerUnavailableException.java`, `backend/src/main/java/vn/tsolve/integration/DashboardIssueHistoryAdapter.java`
+- Modify: `tracker/client/TicketTrackerClient.java`, `tracker/client/JiraClient.java`
+- Test: `test/tracker/client/JiraClientIssueHistoryTest.java`, `test/tracker/service/impl/TrackerIssueHistoryImplTest.java`, `backend/src/test/java/vn/tsolve/integration/DashboardIssueHistoryAdapterTest.java`
+**Dependencies:** none
+**Estimated size:** small

@@ -202,7 +202,7 @@ export function NextTicketFigure() {
     <FigureFrame
       wide
       label="Demo data"
-      caption="In Jira Cloud. A: one click records the reporter's answer. Not solved hands the ticket to a resolver who fixed similar ones."
+      caption="In Jira Cloud. A: the reporter answers from the comment, with no sign-in. Not solved hands the ticket to a resolver who fixed similar ones."
     >
       {(titleId) => (
         <svg viewBox="0 0 640 330" role="img" aria-labelledby={titleId}>

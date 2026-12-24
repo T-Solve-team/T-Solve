@@ -48,13 +48,14 @@ expect_secrets() { # SERVICE NAME...
 }
 expect_secrets backend DB_MIGRATION_PASSWORD SIGNUP_TOKEN_SECRET
 expect_secrets worker SIGNUP_TOKEN_SECRET SPRING_MAIL_PASSWORD
+expect_secrets console DB_MIGRATION_PASSWORD GOOGLE_CLIENT_SECRET KEYCLOAK_ADMIN_CLIENT_SECRET SIGNUP_TOKEN_SECRET
 expect_secrets ops DB_MIGRATION_PASSWORD GOOGLE_CLIENT_SECRET KEYCLOAK_ADMIN_CLIENT_SECRET
 
 # A setting the backend reads but no list has would silently keep its default on staging. Not settings of a deployment:
 # the identity mock, the AI stub, and VAR / NAME (examples in comments).
 read_names="$(grep -rhoE '\$\{[A-Z][A-Z0-9_]+' "$ROOT/backend/src/main" | tr -d '${' | sort -u |
   grep -vE '^(TSOLVE_IDENTITY_MOCK_.*|TSOLVE_STUB_AI|VAR|NAME)$')"
-listed="$(for service in backend worker ops; do names_of "$service" all; done | sort -u)"
+listed="$(for service in backend worker console ops; do names_of "$service" all; done | sort -u)"
 [[ -n "$read_names" && -n "$listed" ]] || check "KAN-563 the names can be read" "no name found"
 check "KAN-563 every setting the backend reads is listed for a container" \
   "$(comm -23 <(echo "$read_names") <(echo "$listed") | tr '\n' ' ')"

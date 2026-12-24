@@ -1,5 +1,6 @@
 import { Button, Flex, Form, InputNumber, Select, Switch, Typography } from 'antd';
 import type { ProjectMemberResponse, ProjectSettings } from '@/shared/api';
+import { useSession } from '@/shared/auth';
 import { showMessage } from '@/shared/messages';
 import { AppForm, ErrorState, FormField, LoadingState } from '@/shared/ui';
 import { useProjectSettings, useSaveProjectSettings } from '../hooks/useProjectSettings';
@@ -14,6 +15,7 @@ import {
   toRequest,
   type SettingsFormValues,
 } from './projectSettingsForm';
+import { SuggestionAccuracyTable } from './SuggestionAccuracyTable';
 
 /** AC-018.7, AC-019.6: the texts the SRS gives the tab. */
 const REVIEW_DEADLINE_HELP =
@@ -56,6 +58,11 @@ function SettingsForm({ projectId, settings, isRemoved, members }: SettingsFormP
   const [form] = Form.useForm<SettingsFormValues>();
   const save = useSaveProjectSettings(projectId);
   const { defaults } = settings;
+  const { session } = useSession();
+  // Only a Project Manager of this Project may read the figures; an Admin sees no table (AC-018.12).
+  const isProjectManager = members.some(
+    (member) => member.userId === session?.user.id && member.role === 'PROJECT_MANAGER',
+  );
 
   const thresholdOptions = [
     {
@@ -102,6 +109,7 @@ function SettingsForm({ projectId, settings, isRemoved, members }: SettingsFormP
       <FormField name="confidenceThreshold" label={LABELS.confidenceThreshold}>
         <Select options={thresholdOptions} virtual={false} />
       </FormField>
+      {isProjectManager && <SuggestionAccuracyTable projectId={projectId} />}
 
       <FormField
         name={['autoClose', 'enabled']}

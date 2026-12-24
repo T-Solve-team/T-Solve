@@ -9,9 +9,12 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static com.github.tomakehurst.wiremock.stubbing.Scenario.STARTED;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.github.tomakehurst.wiremock.WireMockServer;
+import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
 import com.github.tomakehurst.wiremock.http.Fault;
 import io.micrometer.core.instrument.Tag;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -20,12 +23,17 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import vn.tsolve.ai.client.OllamaHttp.Operation;
@@ -53,6 +61,18 @@ class OllamaHttpTest {
         TenantMetrics.reset();
         meters.close();
         ollama.stop();
+    }
+
+    private OllamaHttp httpWithBatchWait(int maxConcurrent, Duration batchWait) {
+        return new OllamaHttp(
+                ollama.baseUrl(),
+                Duration.ofSeconds(2),
+                Duration.ofSeconds(5),
+                Duration.ofSeconds(5),
+                maxConcurrent,
+                Duration.ZERO,
+                batchWait,
+                meters);
     }
 
     private OllamaHttp http(Duration chatTimeout, Duration embedTimeout, int maxConcurrent, Duration permitWait) {
@@ -146,27 +166,24 @@ class OllamaHttpTest {
         assertThat(http().post(Operation.EMBED, "m", BODY).path("b").asInt()).isEqualTo(2);
     }
 
-    @Test
-    @DisplayName("AC-003.2 / AC-003.4 / edge 4 a chat answer slower than AI_CHAT_TIMEOUT fails and is not sent again")
-    void chatTimeoutFailsWithoutRetry() {
-        ollama.stubFor(post("/api/chat").willReturn(okJson("{}").withFixedDelay(1500)));
-        OllamaHttp http = http(Duration.ofMillis(300), Duration.ofSeconds(5), 2, Duration.ofSeconds(1));
+    @ParameterizedTest
+    @MethodSource("readTimeoutCases")
+    @DisplayName("AC-003.2 / AC-003.4 / edge 4 a chat or embed answer slower than its timeout fails without retry")
+    void readTimeoutFailsWithoutRetry(Operation operation, String path, Duration chatTimeout, Duration embedTimeout) {
+        ollama.stubFor(post(path).willReturn(okJson("{}").withFixedDelay(1500)));
+        OllamaHttp http = http(chatTimeout, embedTimeout, 2, Duration.ofSeconds(1));
 
         long started = System.nanoTime();
-        assertThatThrownBy(() -> http.post(Operation.CHAT, "m", BODY)).isInstanceOf(AiUnavailableException.class);
+        assertThatThrownBy(() -> http.post(operation, "m", BODY)).isInstanceOf(AiUnavailableException.class);
 
         assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofMillis(1400));
-        assertThat(chatRequests()).isEqualTo(1);
+        ollama.verify(1, postRequestedFor(urlEqualTo(path)));
     }
 
-    @Test
-    @DisplayName("AC-003.2 an embedding slower than AI_EMBED_TIMEOUT fails")
-    void embedTimeoutFails() {
-        ollama.stubFor(post("/api/embed").willReturn(okJson("{}").withFixedDelay(1500)));
-        OllamaHttp http = http(Duration.ofSeconds(5), Duration.ofMillis(300), 2, Duration.ofSeconds(1));
-
-        assertThatThrownBy(() -> http.post(Operation.EMBED, "m", BODY)).isInstanceOf(AiUnavailableException.class);
-        ollama.verify(1, postRequestedFor(urlEqualTo("/api/embed")));
+    private static Stream<Arguments> readTimeoutCases() {
+        return Stream.of(
+                Arguments.of(Operation.CHAT, "/api/chat", Duration.ofMillis(300), Duration.ofSeconds(5)),
+                Arguments.of(Operation.EMBED, "/api/embed", Duration.ofSeconds(5), Duration.ofMillis(300)));
     }
 
     @Test
@@ -187,13 +204,14 @@ class OllamaHttpTest {
         assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(2));
     }
 
-    @Test
-    @DisplayName("AC-003.9 / AC-003.3 a 5xx followed by a successful retry counts as one success")
-    void AC_003_9_countsRetrySuccessOnce() {
+    @ParameterizedTest
+    @MethodSource("transientFailures")
+    @DisplayName("AC-003.9 / AC-003.3 a 5xx or dropped connection retries once and counts as one success")
+    void AC_003_9_transientFailureRetriesOnceAndCountsOneSuccess(ResponseDefinitionBuilder firstFailure) {
         ollama.stubFor(post("/api/chat")
                 .inScenario("retry")
                 .whenScenarioStateIs(STARTED)
-                .willReturn(serverError())
+                .willReturn(firstFailure)
                 .willSetStateTo("second"));
         ollama.stubFor(post("/api/chat")
                 .inScenario("retry")
@@ -206,113 +224,100 @@ class OllamaHttpTest {
         assertOneCall("_none", "success");
     }
 
-    @Test
-    @DisplayName("AC-003.3 a dropped connection is sent once more")
-    void connectionFailureIsRetried() {
-        ollama.stubFor(post("/api/chat")
-                .inScenario("reset")
-                .whenScenarioStateIs(STARTED)
-                .willReturn(aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER))
-                .willSetStateTo("second"));
-        ollama.stubFor(post("/api/chat")
-                .inScenario("reset")
-                .whenScenarioStateIs("second")
-                .willReturn(okJson("{\"ok\":true}")));
-
-        assertThat(http().post(Operation.CHAT, "m", BODY).path("ok").asBoolean())
-                .isTrue();
-        assertThat(chatRequests()).isEqualTo(2);
+    private static Stream<ResponseDefinitionBuilder> transientFailures() {
+        return Stream.of(serverError(), aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER));
     }
 
-    @Test
-    @DisplayName("AC-003.9 / AC-003.3 two 5xx in a row count as one failure after exactly two requests")
-    void AC_003_9_countsExhaustedRetryAsOneFailure() {
-        ollama.stubFor(post("/api/chat").willReturn(serverError()));
+    @ParameterizedTest
+    @MethodSource("failingResponses")
+    @DisplayName("AC-003.9 / AC-003.3 / AC-003.4 / edge 6 failing responses retry only on 5xx, count one failure")
+    void AC_003_9_failingResponsesCountAsOneFailure(ResponseDefinitionBuilder response, int expectedRequests) {
+        ollama.stubFor(post("/api/chat").willReturn(response));
 
         assertThatThrownBy(() -> http().post(Operation.CHAT, "m", BODY)).isInstanceOf(AiUnavailableException.class);
-        assertThat(chatRequests()).isEqualTo(2);
+        assertThat(chatRequests()).isEqualTo(expectedRequests);
         assertOneCall("_none", "failure");
     }
 
-    @Test
-    @DisplayName("AC-003.4 / edge 6 a 4xx (model not pulled) fails without a second request")
-    void clientErrorIsNotRetried() {
-        ollama.stubFor(post("/api/chat").willReturn(aResponse().withStatus(404)));
-
-        assertThatThrownBy(() -> http().post(Operation.CHAT, "m", BODY)).isInstanceOf(AiUnavailableException.class);
-        assertThat(chatRequests()).isEqualTo(1);
+    private static Stream<Arguments> failingResponses() {
+        return Stream.of(
+                Arguments.of(serverError(), 2),
+                Arguments.of(aResponse().withStatus(404), 1),
+                Arguments.of(aResponse().withStatus(204), 1),
+                Arguments.of(okJson("{broken"), 1));
     }
 
     @Test
     @DisplayName("AC-003.5 / edge 3 a third call while two are in flight fails after AI_PERMIT_WAIT without a request")
-    void thirdCallWaitsThenFails() throws Exception {
-        ollama.stubFor(post("/api/chat").willReturn(okJson("{}").withFixedDelay(1500)));
+    void thirdCallWaitsThenFails() {
+        ollama.stubFor(post("/api/chat").willReturn(okJson("{}")));
         OllamaHttp http = http(Duration.ofSeconds(5), Duration.ofSeconds(5), 2, Duration.ofMillis(200));
-        CompletableFuture<?> first = CompletableFuture.runAsync(() -> http.post(Operation.CHAT, "m", BODY));
-        CompletableFuture<?> second = CompletableFuture.runAsync(() -> http.post(Operation.CHAT, "m", BODY));
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
-        while (chatRequests() < 2 && System.nanoTime() < deadline) Thread.sleep(20);
-        assertThat(chatRequests()).isEqualTo(2);
 
-        long started = System.nanoTime();
-        assertThatThrownBy(() -> http.post(Operation.CHAT, "m", BODY)).isInstanceOf(AiUnavailableException.class);
-
-        assertThat(Duration.ofNanos(System.nanoTime() - started))
-                .isBetween(Duration.ofMillis(150), Duration.ofMillis(1000));
-        assertThat(chatRequests()).isEqualTo(2);
-        CompletableFuture.allOf(first, second).get(5, TimeUnit.SECONDS);
+        // Nested parse callbacks keep both slots held deterministically without sleeping or polling.
+        http.post(
+                Operation.CHAT,
+                "m",
+                BODY,
+                first -> http.post(Operation.CHAT, "m", BODY, second -> {
+                    assertThat(chatRequests()).isEqualTo(2);
+                    long started = System.nanoTime();
+                    assertThatThrownBy(() -> http.post(Operation.CHAT, "m", BODY))
+                            .isInstanceOf(AiUnavailableException.class);
+                    assertThat(Duration.ofNanos(System.nanoTime() - started))
+                            .isBetween(Duration.ofMillis(150), Duration.ofMillis(1000));
+                    assertThat(chatRequests()).isEqualTo(2);
+                    return second;
+                }));
     }
 
     @Test
     @DisplayName("AC-009.8 / edge 46 a batch call waits past AI_PERMIT_WAIT for a slot and then succeeds")
     void batchCallWaitsForASlot() throws Exception {
-        ollama.stubFor(post("/api/chat").willReturn(okJson("{\"ok\":true}").withFixedDelay(1000)));
+        ollama.stubFor(post("/api/chat").willReturn(okJson("{\"ok\":true}")));
         OllamaHttp http = http(Duration.ofSeconds(5), Duration.ofSeconds(5), 1, Duration.ofMillis(100));
-        CompletableFuture<?> first = CompletableFuture.runAsync(() -> http.post(Operation.CHAT, "m", BODY));
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
-        while (chatRequests() < 1 && System.nanoTime() < deadline) Thread.sleep(20);
+        CompletableFuture<JsonNode> batch = new CompletableFuture<>();
+        CountDownLatch batchStarted = new CountDownLatch(1);
 
-        assertThatThrownBy(() -> http.post(Operation.CHAT, "m", BODY)).isInstanceOf(AiUnavailableException.class);
-        assertThat(http.postInBatch(Operation.CHAT, "m", BODY, answer -> answer)
-                        .path("ok")
-                        .asBoolean())
-                .isTrue();
-        first.get(5, TimeUnit.SECONDS);
+        // This call holds the only slot while parsing; the two refused calls outlast AI_PERMIT_WAIT for the batch call.
+        http.post(Operation.CHAT, "m", BODY, answer -> {
+            batch.completeAsync(() -> {
+                batchStarted.countDown();
+                return http.postInBatch(Operation.CHAT, "m", BODY, result -> result);
+            });
+            assertThatCode(() ->
+                            assertThat(batchStarted.await(5, TimeUnit.SECONDS)).isTrue())
+                    .doesNotThrowAnyException();
+            assertThatThrownBy(() -> http.post(Operation.CHAT, "m", BODY)).isInstanceOf(AiUnavailableException.class);
+            assertThatThrownBy(() -> http.post(Operation.CHAT, "m", BODY)).isInstanceOf(AiUnavailableException.class);
+            return answer;
+        });
+
+        assertThat(batch.get(5, TimeUnit.SECONDS).path("ok").asBoolean()).isTrue();
     }
 
     @Test
     @DisplayName("AC-009.8 batches hold at most AI_MAX_CONCURRENT - 1 slots, so another call still gets one")
-    void AC_009_8_BUG_526_batchesLeaveOneSlotForOtherCalls() throws Exception {
-        ollama.stubFor(post("/api/chat").willReturn(okJson("{\"ok\":true}").withFixedDelay(1500)));
-        OllamaHttp http = http(Duration.ofSeconds(5), Duration.ofSeconds(5), 2, Duration.ofMillis(200));
-        CompletableFuture<?> firstBatch =
-                CompletableFuture.runAsync(() -> http.postInBatch(Operation.CHAT, "m", BODY, answer -> answer));
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
-        while (chatRequests() < 1 && System.nanoTime() < deadline) Thread.sleep(20);
-        CompletableFuture<?> secondBatch =
-                CompletableFuture.runAsync(() -> http.postInBatch(Operation.CHAT, "m", BODY, answer -> answer));
-        Thread.sleep(100);
+    void AC_009_8_BUG_526_batchesLeaveOneSlotForOtherCalls() {
+        ollama.stubFor(post("/api/chat").willReturn(okJson("{\"ok\":true}")));
+        OllamaHttp http = httpWithBatchWait(2, Duration.ZERO);
 
-        // the second batch call waits for the batch limit, so the other call takes the free slot at once
-        assertThat(http.post(Operation.CHAT, "m", BODY).path("ok").asBoolean()).isTrue();
-        assertThat(secondBatch).isNotDone();
-        CompletableFuture.allOf(firstBatch, secondBatch).get(10, TimeUnit.SECONDS);
-        assertThat(chatRequests()).isEqualTo(3);
+        // The outer batch call holds the only batch permit while parsing its answer; one slot is still free.
+        http.postInBatch(Operation.CHAT, "m", BODY, answer -> {
+            assertThatThrownBy(() -> http.postInBatch(Operation.CHAT, "m", BODY, batch -> batch))
+                    .isInstanceOf(AiUnavailableException.class);
+            assertThat(http.post(Operation.CHAT, "m", BODY).path("ok").asBoolean())
+                    .isTrue();
+            return answer;
+        });
+
+        assertThat(chatRequests()).isEqualTo(2);
     }
 
     @Test
     @DisplayName("AC-009.8 / edge 47 a batch call fails when no slot frees within AI_BATCH_PERMIT_WAIT")
     void batchCallFailsAfterItsWait() {
         ollama.stubFor(post("/api/chat").willReturn(okJson("{}")));
-        OllamaHttp http = new OllamaHttp(
-                ollama.baseUrl(),
-                Duration.ofSeconds(2),
-                Duration.ofSeconds(5),
-                Duration.ofSeconds(5),
-                1,
-                Duration.ZERO,
-                Duration.ofMillis(200),
-                meters);
+        OllamaHttp http = httpWithBatchWait(1, Duration.ofMillis(200));
 
         // The outer call still holds the only slot while parsing its answer.
         http.post(Operation.CHAT, "m", BODY, answer -> {
@@ -380,13 +385,29 @@ class OllamaHttpTest {
         assertThat(output).doesNotContain("SECRET-PROMPT-TEXT");
     }
 
-    @Test
-    @DisplayName("AC-003.5 AI_MAX_CONCURRENT must be positive at startup")
-    void nonPositiveMaxConcurrentFails() {
-        for (int value : new int[] {0, -1}) {
-            assertThatThrownBy(() -> http(Duration.ofSeconds(5), Duration.ofSeconds(5), value, Duration.ofSeconds(1)))
-                    .isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining("AI_MAX_CONCURRENT");
-        }
+    @ParameterizedTest
+    @MethodSource("invalidConfiguration")
+    @DisplayName("AC-003.1 / AC-003.5 invalid base URL or non-positive AI_MAX_CONCURRENT fails at startup")
+    void invalidConfigurationFailsAtStartup(String baseUrl, int maxConcurrent, String expectedMessage) {
+        assertThatThrownBy(() -> new OllamaHttp(
+                        baseUrl,
+                        Duration.ofSeconds(2),
+                        Duration.ofSeconds(5),
+                        Duration.ofSeconds(5),
+                        maxConcurrent,
+                        Duration.ofSeconds(1),
+                        BATCH_WAIT,
+                        meters))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining(expectedMessage);
+    }
+
+    private static Stream<Arguments> invalidConfiguration() {
+        return Stream.of(
+                Arguments.of(null, 2, "OLLAMA_BASE_URL"),
+                Arguments.of("   ", 2, "OLLAMA_BASE_URL"),
+                Arguments.of("${OLLAMA_BASE_URL}", 2, "OLLAMA_BASE_URL"),
+                Arguments.of("http://127.0.0.1:11434", 0, "AI_MAX_CONCURRENT"),
+                Arguments.of("http://127.0.0.1:11434", -1, "AI_MAX_CONCURRENT"));
     }
 }

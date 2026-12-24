@@ -13,7 +13,7 @@ import {
 import { problem } from '@/shared/api/mocks';
 import { msg } from '@/shared/messages';
 import { renderApp } from '@/test/render';
-import { previewResponse, seedJiraImport, seedPreview } from '../mocks/data';
+import { previewResponse, seedJiraImport } from '../mocks/data';
 import { seedJiraPreview } from '../mocks/handlers';
 
 /** The Jira preview of the mock backend: ITSUP-1001…1003, all Needs Solution, resolved 2026-10-01 to 2026-10-15. */
@@ -38,6 +38,16 @@ function statCard(label: 'Valid' | 'Removed' | 'Needs Solution'): HTMLElement {
   const card = screen.getByText(label, { selector: '.ant-typography' }).closest('.ant-card');
   if (!(card instanceof HTMLElement)) throw new Error(`no ${label} card`);
   return card;
+}
+
+async function activeDialog(name?: string) {
+  return waitFor(() => {
+    const open = screen
+      .getAllByRole('dialog', name ? { name } : undefined)
+      .find((dialog) => !dialog.classList.contains('ant-zoom-leave'));
+    if (!open) throw new Error('no open dialog');
+    return open;
+  });
 }
 
 /** The POST requests (Finish, Save as draft, Fill solution, Remove) that reach the mock backend, by path. */
@@ -65,7 +75,7 @@ function writeSolution(dialog: HTMLElement) {
 async function openPreview(path = PATH) {
   const user = userEvent.setup();
   const view = renderApp(path, { role: 'PROJECT_MANAGER' });
-  await screen.findByRole('table', { name: 'Import rows' }, { timeout: 5000 });
+  await screen.findByRole('table', { name: 'Import rows' });
   await screen.findByText(path === PATH ? 'ITSUP-1001' : 'ITSUP-1003');
   return { user, ...view };
 }
@@ -96,7 +106,7 @@ describe('Import Preview of a Jira pull', () => {
   });
 
   describe('Summary', () => {
-    it('AC-002.1 shows Jira import, the date range and the Valid, Removed and Needs Solution counts', async () => {
+    it('AC-002.1 shows Jira import, the date range, the Valid, Removed and Needs Solution counts and each issue with its Jira key, summary, assignee, resolved date and result', async () => {
       await openPreview();
       expect(screen.getByText('Jira import')).toBeInTheDocument();
       expect(screen.getByText('Resolved from: 01/10/2026')).toBeInTheDocument();
@@ -106,10 +116,7 @@ describe('Import Preview of a Jira pull', () => {
       expect(statCard('Needs Solution')).toHaveTextContent('3');
       // A Jira issue is never an Error row.
       expect(screen.queryByText('Error', { selector: '.ant-typography' })).toBeNull();
-    });
 
-    it('AC-002.1 lists each issue with its Jira key, summary, assignee, resolved date and result', async () => {
-      await openPreview();
       const row = rowOf(1);
       for (const text of [
         'ITSUP-1001',
@@ -137,36 +144,17 @@ describe('Import Preview of a Jira pull', () => {
   });
 
   describe('Finish', () => {
-    it('AC-002.10 labels the import button Finish and keeps it disabled while an issue Needs Solution', async () => {
-      await fillImportPreviewSolution(1, { ...solution, rowNumbers: [1, 2] });
-      await openPreview();
-      expect(screen.queryByRole('button', { name: 'Confirm' })).not.toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Finish' })).toBeDisabled();
-    });
-
-    it('AC-002.10 enables Finish once the last issue that Needs Solution gets one', async () => {
+    it('AC-002.10 labels the import button Finish, keeps it disabled while an issue Needs Solution and enables it once the last one gets a Solution', async () => {
       await fillImportPreviewSolution(1, { ...solution, rowNumbers: [1, 2] });
       const { user } = await openPreview();
+      expect(screen.queryByRole('button', { name: 'Confirm' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Finish' })).toBeDisabled();
       const dialog = await openRow(user, 3);
       writeSolution(dialog);
 
       await user.click(within(dialog).getByRole('button', { name: 'Apply' }));
 
       await waitFor(() => expect(screen.getByRole('button', { name: 'Finish' })).toBeEnabled());
-    });
-
-    it('AC-002.10 enables Finish when the issues left are Valid or Removed', async () => {
-      await fillImportPreviewSolution(1, { ...solution, rowNumbers: [1] });
-      await removeImportPreviewRows(1, { rowNumbers: [2, 3] });
-      await openPreview();
-      expect(screen.getByRole('button', { name: 'Finish' })).toBeEnabled();
-    });
-
-    it('AC-002.10 keeps Finish disabled when no Valid issue is left', async () => {
-      await removeImportPreviewRows(1, { rowNumbers: [1, 2, 3] });
-      await openPreview();
-      expect(statCard('Removed')).toHaveTextContent('3');
-      expect(screen.getByRole('button', { name: 'Finish' })).toBeDisabled();
     });
 
     it('AC-003.1 publishes on Finish, shows MSG32 and opens Import Tickets without MSG37', async () => {
@@ -206,6 +194,24 @@ describe('Import Preview of a Jira pull', () => {
     });
   });
 
+  describe('Remove', () => {
+    it('AC-002.10 enables Finish when the last Needs Solution issue is removed (the issues left are Valid or Removed) and disables it when no Valid issue is left', async () => {
+      await fillImportPreviewSolution(1, { ...solution, rowNumbers: [1] });
+      await removeImportPreviewRows(1, { rowNumbers: [2] });
+      const { user } = await openPreview();
+      expect(screen.getByRole('button', { name: 'Finish' })).toBeDisabled();
+
+      await user.click(screen.getByLabelText('Select row 3'));
+      await user.click(screen.getByRole('button', { name: 'Remove' }));
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Finish' })).toBeEnabled());
+
+      await user.click(screen.getByLabelText('Select row 1'));
+      await user.click(screen.getByRole('button', { name: /Remove/ }));
+      await waitFor(() => expect(statCard('Removed')).toHaveTextContent('3'));
+      expect(screen.getByRole('button', { name: 'Finish' })).toBeDisabled();
+    });
+  });
+
   describe('Fill solution', () => {
     it('AC-002.6 asks MSG36 with the number of selected issues that already have a Solution', async () => {
       await fillImportPreviewSolution(1, { ...solution, rowNumbers: [1] });
@@ -241,17 +247,10 @@ describe('Import Preview of a Jira pull', () => {
       expect(router.state.location.pathname).toBe('/import/preview');
       expect(screen.getByRole('table', { name: 'Import rows' })).toBeInTheDocument();
     });
-
-    it('AC-004.1 offers Save as draft only on a Jira preview', async () => {
-      server.use(http.get('*/api/v1/imports/previews/1', () => Response.json(seedPreview())));
-      await openPreview();
-      expect(screen.getByRole('button', { name: 'Confirm' })).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Save as draft' })).not.toBeInTheDocument();
-    });
   });
 
   describe('leaving', () => {
-    it('AC-002.11 asks MSG37 on Cancel: Cancel in the dialog stays, OK opens Import Tickets without importing', async () => {
+    it('AC-002.11 asks MSG37 on Cancel and before leaving for another screen: Cancel in the dialog stays, OK leaves without importing', async () => {
       const posts = recordPosts();
       const { user, router } = await openPreview();
       const cancel = screen.getByRole('button', { name: 'Cancel' });
@@ -260,22 +259,25 @@ describe('Import Preview of a Jira pull', () => {
       let dialog = await screen.findByRole('dialog');
       expect(dialog).toHaveTextContent(msg('MSG37'));
       await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(dialog).toHaveClass('ant-zoom-leave'));
       expect(router.state.location.pathname).toBe('/import/preview');
 
       await user.click(cancel);
-      dialog = await screen.findByRole('dialog');
+      dialog = await activeDialog();
       await user.click(within(dialog).getByRole('button', { name: 'OK' }));
 
       await waitFor(() => expect(router.state.location.pathname).toBe('/import'));
       expect(posts).toHaveLength(0);
-    });
 
-    it('AC-002.11 asks MSG37 before leaving for another screen and leaves only on OK', async () => {
-      const { user, router } = await openPreview();
-
+      // The same question before leaving for another screen, from the preview opened again.
+      // The preview's leave guard goes away only once Import Tickets is on screen.
+      await screen.findByRole('button', { name: 'Upload' });
+      await act(() => router.navigate(PATH));
+      await screen.findByText('ITSUP-1001');
       await act(() => router.navigate('/my-profile'));
-      const dialog = await screen.findByRole('dialog');
+      dialog = await activeDialog();
       expect(dialog).toHaveTextContent(msg('MSG37'));
+      expect(router.state.location.pathname).toBe('/import/preview');
       await user.click(within(dialog).getByRole('button', { name: 'OK' }));
 
       await waitFor(() => expect(router.state.location.pathname).toBe('/my-profile'));
@@ -338,15 +340,14 @@ describe('Import Preview of a Jira pull', () => {
   });
 
   describe('Import Ticket Preview popup', () => {
-    function expectSnapshot(dialog: HTMLElement) {
+    function expectSnapshot(dialog: HTMLElement, issueKey = 'ITSUP-1001') {
       expect(within(dialog).getByText('Comments')).toBeInTheDocument();
       expect(within(dialog).getByText('Moved the access point.')).toBeInTheDocument();
       expect(within(dialog).getByText(/Lê Văn Tùng/)).toHaveTextContent('02/10/2026 10:15');
       expect(within(dialog).getByText('Source link')).toBeInTheDocument();
-      const link = within(dialog).getByRole('link', {
-        name: 'https://acme.atlassian.net/browse/ITSUP-1001',
-      });
-      expect(link).toHaveAttribute('href', 'https://acme.atlassian.net/browse/ITSUP-1001');
+      const url = `https://acme.atlassian.net/browse/${issueKey}`;
+      const link = within(dialog).getByRole('link', { name: url });
+      expect(link).toHaveAttribute('href', url);
       expect(link).toHaveAttribute('target', '_blank');
     }
 
@@ -363,6 +364,10 @@ describe('Import Preview of a Jira pull', () => {
       const dialog = await openRow(user, 1);
       expectSnapshot(dialog);
       expect(within(dialog).queryByRole('textbox')).not.toBeInTheDocument();
+      const footerClose = within(dialog).getAllByRole('button', { name: 'Close' }).pop();
+      if (!footerClose) throw new Error('no Close button');
+      await user.click(footerClose);
+      await waitFor(() => expect(dialog).toHaveClass('ant-zoom-leave'));
     });
   });
 
@@ -383,6 +388,7 @@ describe('Import Preview of a Jira pull', () => {
     await waitFor(() => expect(within(table).queryByText('ITSUP-1002')).not.toBeInTheDocument());
     expect(within(table).getByText('ITSUP-1001')).toBeInTheDocument();
     expect(statCard('Needs Solution')).toHaveTextContent('2');
+    await waitFor(() => expect(dialog).toHaveClass('ant-zoom-leave'));
   });
 
   it('AC-017.10 stays on the preview when only the row is gone, e.g. published in another tab (BUG-350)', async () => {

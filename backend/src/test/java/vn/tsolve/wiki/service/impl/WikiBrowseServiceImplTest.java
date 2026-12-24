@@ -30,10 +30,13 @@ class WikiBrowseServiceImplTest {
     private final UUID space = UUID.randomUUID();
 
     @Test
-    void returnsSpaceProjections_AC_002_1() {
+    void returnsSpaceAndCompanyWideProjections_AC_002_1_AC_002_2() {
         var spaces = List.of(new WikiSpace(space, "Wiki", "Support", "KNOWLEDGE_MANAGER"));
+        var companyWide = List.of(Mockito.mock(vn.tsolve.wiki.dto.WikiDocumentSummary.class));
         when(repository.listSpaces(user)).thenReturn(spaces);
+        when(repository.listCompanyWide(user)).thenReturn(companyWide);
         assertThat(service.listSpaces(user)).isEqualTo(spaces);
+        assertThat(service.listCompanyWide(user)).isEqualTo(companyWide);
     }
 
     @Test

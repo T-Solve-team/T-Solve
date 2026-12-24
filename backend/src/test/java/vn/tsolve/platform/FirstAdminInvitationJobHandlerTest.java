@@ -1,8 +1,8 @@
 package vn.tsolve.platform;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -12,9 +12,13 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import vn.tsolve.common.tenant.TenantContext;
@@ -44,20 +48,14 @@ class FirstAdminInvitationJobHandlerTest {
     private final List<List<UUID>> lookupCalls = new ArrayList<>();
 
     @Test
-    @DisplayName("AC-013.17 the handler type is platform.first-admin-invitation")
-    void handlerTypeIsPlatformFirstAdminInvitation_AC_013_17() {
+    @DisplayName("AC-013.17 AC-013.18 edge 62 execute queues one email to the Admin with the exact subject, "
+            + "plain-text and HTML bodies while the Workspace is bound, and logs only the two ids")
+    void queuesInvitationEmailWithTextAndHtmlBodiesAndLogsOnlyIds_AC_013_17_AC_013_18_edge_62(CapturedOutput output) {
         FirstAdminInvitationJobHandler handler = handler(emailOf(ADMIN_EMAIL), catalog(COMPANY_NAME), TEMPLATE);
 
         assertThat(handler.handlerType())
                 .isEqualTo("platform.first-admin-invitation")
                 .isEqualTo(FirstAdminInvitationJobHandler.TYPE);
-    }
-
-    @Test
-    @DisplayName("AC-013.17 AC-013.18 edge 62 execute queues one email to the Admin with the exact subject and "
-            + "plain-text body while the Workspace is bound, and logs only the two ids")
-    void executeQueuesOneEmailToTheAdminAndLogsOnlyIds_AC_013_17_AC_013_18_edge_62(CapturedOutput output) {
-        FirstAdminInvitationJobHandler handler = handler(emailOf(ADMIN_EMAIL), catalog(COMPANY_NAME), TEMPLATE);
 
         tenantContext.runIn(WORKSPACE_ID, () -> handler.execute(ACCOUNT_ID));
 
@@ -74,6 +72,11 @@ class FirstAdminInvitationJobHandlerTest {
                                 + " Admin.",
                         "Open the Workspace site: " + SITE_ADDRESS,
                         "Sign in with Google, using this email address.");
+        String html = email.bodyHtml();
+        assertThat(html).isNotBlank();
+        assertThat(countOccurrences(html, "<a ")).isEqualTo(1);
+        assertThat(html).containsPattern("<a\\s[^>]*href=[\"']" + Pattern.quote(SITE_ADDRESS) + "[\"']");
+        assertThat(htmlTextLines(html)).isEqualTo(nonBlankLines(email.bodyText()));
         assertThat(outbox.boundWorkspaces).containsExactly(Optional.of(WORKSPACE_ID));
 
         assertThat(output.getOut().lines()).anySatisfy(line -> assertThat(line)
@@ -84,95 +87,123 @@ class FirstAdminInvitationJobHandlerTest {
         assertThat(output.getAll()).doesNotContain(ADMIN_EMAIL).doesNotContain("@");
     }
 
-    @Test
-    @DisplayName("AC-013.17 the HTML body has the same lines with the site address as its only link")
-    void htmlBodyHasTheSameLinesWithTheSiteAddressAsItsOnlyLink_AC_013_17() {
-        FirstAdminInvitationJobHandler handler = handler(emailOf(ADMIN_EMAIL), catalog(COMPANY_NAME), TEMPLATE);
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("companyNameVariants")
+    @DisplayName("edge 71d edge 71e formats company name in subject and HTML/text bodies within the 255-char limit")
+    void formatsCompanyNameInSubjectAndBodies_edge_71d_edge_71e(
+            String label, String companyName, String expectedSubject, String expectedHtmlCompany) {
+        FirstAdminInvitationJobHandler handler = handler(emailOf(ADMIN_EMAIL), catalog(companyName), TEMPLATE);
 
         tenantContext.runIn(WORKSPACE_ID, () -> handler.execute(ACCOUNT_ID));
 
+        assertThat(outbox.emails).hasSize(1);
         OutboundEmail email = outbox.emails.getFirst();
-        String html = email.bodyHtml();
-        assertThat(html).isNotBlank();
-        assertThat(countOccurrences(html, "<a ")).isEqualTo(1);
-        assertThat(html).containsPattern("<a\\s[^>]*href=[\"']" + Pattern.quote(SITE_ADDRESS) + "[\"']");
-        assertThat(htmlTextLines(html)).isEqualTo(nonBlankLines(email.bodyText()));
-    }
-
-    @Test
-    @DisplayName("edge 71d the company name is HTML-escaped in the HTML body and kept as is in the subject and the "
-            + "text body")
-    void companyNameIsHtmlEscapedOnlyInTheHtmlBody_edge_71d() {
-        String name = "Bluefin & Co <b>demo</b> \"x\"";
-        FirstAdminInvitationJobHandler handler = handler(emailOf(ADMIN_EMAIL), catalog(name), TEMPLATE);
-
-        tenantContext.runIn(WORKSPACE_ID, () -> handler.execute(ACCOUNT_ID));
-
-        OutboundEmail email = outbox.emails.getFirst();
+        assertThat(email.subject())
+                .isEqualTo(expectedSubject)
+                .startsWith("Your T-Solve Workspace ")
+                .endsWith(" is ready")
+                .hasSizeLessThanOrEqualTo(255);
+        assertThat(new String(email.subject().getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8))
+                .isEqualTo(email.subject());
+        assertThat(email.bodyText()).contains("\"" + companyName + "\"");
         assertThat(email.bodyHtml())
-                .contains("Bluefin &amp; Co &lt;b&gt;demo&lt;/b&gt;")
-                .doesNotContain("<b>")
-                .doesNotContain("</b>")
-                .doesNotContain("\"x\"");
+                .contains("<p>The T-Solve Workspace \"" + expectedHtmlCompany
+                        + "\" has been created for you, and you are its first Admin.</p>");
         assertThat(htmlTextLines(email.bodyHtml())).isEqualTo(nonBlankLines(email.bodyText()));
-        assertThat(email.subject()).isEqualTo("Your T-Solve Workspace " + name + " is ready");
-        assertThat(email.bodyText()).contains("\"" + name + "\"");
     }
 
-    @Test
-    @DisplayName("edge 71e a company name with line breaks or control characters gives a one-line subject and the "
-            + "text body keeps the name")
-    void companyNameWithControlCharactersGivesAOneLineSubject_edge_71e() {
-        String name = "Blue\nfin\r\n\tdemo\u0007 Co";
-        FirstAdminInvitationJobHandler handler = handler(emailOf(ADMIN_EMAIL), catalog(name), TEMPLATE);
-
-        tenantContext.runIn(WORKSPACE_ID, () -> handler.execute(ACCOUNT_ID));
-
-        OutboundEmail email = outbox.emails.getFirst();
-        assertThat(email.subject()).isEqualTo("Your T-Solve Workspace Blue fin demo Co is ready");
-        assertThat(email.bodyText()).contains("\"" + name + "\"");
-    }
-
-    @Test
-    @DisplayName("edge 71e a company name so long that the subject would pass 255 characters is cut so the whole "
-            + "subject is at most 255 characters")
-    void longCompanyNameKeepsTheSubjectWithinTheOutboxLimit_edge_71e() {
+    static Stream<Arguments> companyNameVariants() {
+        String htmlSpecial = "Bluefin & Co <b>demo</b> \"x\"";
+        String controlChars = "Blue\nfin\r\n\tdemo\u0007 Co";
         String astral = "😀".repeat(200);
-        String ascii = "A".repeat(200);
-        for (String name : List.of(astral, ascii)) {
-            FirstAdminInvitationJobHandler handler = handler(emailOf(ADMIN_EMAIL), catalog(name), TEMPLATE);
-
-            tenantContext.runIn(WORKSPACE_ID, () -> handler.execute(ACCOUNT_ID));
-        }
-
-        assertThat(outbox.emails).hasSize(2);
-        for (OutboundEmail email : outbox.emails) {
-            assertThat(email.subject().length()).isLessThanOrEqualTo(255);
-            assertThat(email.subject()).startsWith("Your T-Solve Workspace ").endsWith(" is ready");
-        }
-        OutboundEmail cut = outbox.emails.get(0);
-        assertThat(cut.subject()).isNotEqualTo("Your T-Solve Workspace " + astral + " is ready");
-        // no half of a surrogate pair is left at the cut
-        assertThat(new String(cut.subject().getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8))
-                .isEqualTo(cut.subject());
-        assertThat(cut.bodyText()).contains(astral);
-        assertThat(outbox.emails.get(1).subject()).isEqualTo("Your T-Solve Workspace " + ascii + " is ready");
+        String longAscii = "B".repeat(230);
+        String withinLimit = "A".repeat(200);
+        return Stream.of(
+                arguments(
+                        "HTML special characters",
+                        htmlSpecial,
+                        "Your T-Solve Workspace " + htmlSpecial + " is ready",
+                        "Bluefin &amp; Co &lt;b&gt;demo&lt;/b&gt; &quot;x&quot;"),
+                arguments(
+                        "line breaks and control characters",
+                        controlChars,
+                        "Your T-Solve Workspace Blue fin demo Co is ready",
+                        controlChars),
+                arguments(
+                        "overlong astral characters cut on surrogate boundary",
+                        astral,
+                        "Your T-Solve Workspace " + "😀".repeat(111) + " is ready",
+                        astral),
+                arguments(
+                        "overlong ASCII cut at room boundary",
+                        longAscii,
+                        "Your T-Solve Workspace " + "B".repeat(223) + " is ready",
+                        longAscii),
+                arguments(
+                        "ASCII within subject limit",
+                        withinLimit,
+                        "Your T-Solve Workspace " + withinLimit + " is ready",
+                        withinLimit));
     }
 
-    @Test
-    @DisplayName("AC-013.18 edge 71c a failed email lookup fails the job, queues nothing and logs only the ids")
-    void failedEmailLookupFailsTheJobAndQueuesNothing_AC_013_18_edge_71c(CapturedOutput output) {
-        AccountEmailLookup failing = (workspaceId, accountId) -> {
-            throw new IllegalStateException("no such Account in the Workspace");
-        };
-        FirstAdminInvitationJobHandler handler = handler(failing, catalog(COMPANY_NAME), TEMPLATE);
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("preconditionFailures")
+    @DisplayName("AC-013.17 AC-013.18 edge 62 edge 71c fails before queueing without leaking the address")
+    void failsBeforeQueueingWhenPreconditionFails_AC_013_17_AC_013_18_edge_62_edge_71c(
+            String label,
+            AccountEmailLookup lookup,
+            WorkspaceCatalog workspaceCatalog,
+            String template,
+            String expectedMessage,
+            CapturedOutput output) {
+        FirstAdminInvitationJobHandler handler = handler(lookup, workspaceCatalog, template);
 
-        assertThatThrownBy(() -> tenantContext.runIn(WORKSPACE_ID, () -> handler.execute(ACCOUNT_ID)))
-                .isInstanceOf(RuntimeException.class);
+        Throwable thrown = catchThrowable(() -> tenantContext.runIn(WORKSPACE_ID, () -> handler.execute(ACCOUNT_ID)));
 
+        assertThat(thrown).isInstanceOf(IllegalStateException.class);
+        assertThat(describe(thrown)).contains(expectedMessage).doesNotContain(ADMIN_EMAIL);
         assertThat(outbox.attempts.get()).isZero();
         assertThat(outbox.emails).isEmpty();
-        assertThat(output.getAll()).doesNotContain("@");
+        assertThat(output.getAll()).doesNotContain(ADMIN_EMAIL).doesNotContain("@");
+    }
+
+    static Stream<Arguments> preconditionFailures() {
+        AccountEmailLookup failingLookup = (workspaceId, accountId) -> {
+            throw new IllegalStateException("no such Account in the Workspace");
+        };
+        WorkspaceCatalog emptyCatalog = new FixedWorkspaceCatalog(Map.of());
+        return Stream.of(
+                arguments("missing Workspace in catalog", emailOf(ADMIN_EMAIL), emptyCatalog, TEMPLATE, "catalog"),
+                arguments(
+                        "failed email lookup",
+                        failingLookup,
+                        catalog(COMPANY_NAME),
+                        TEMPLATE,
+                        "no such Account in the Workspace"),
+                arguments(
+                        "null template",
+                        emailOf(ADMIN_EMAIL),
+                        catalog(COMPANY_NAME),
+                        null,
+                        "TSOLVE_SITE_ORIGIN_TEMPLATE"),
+                arguments(
+                        "empty template",
+                        emailOf(ADMIN_EMAIL),
+                        catalog(COMPANY_NAME),
+                        "",
+                        "TSOLVE_SITE_ORIGIN_TEMPLATE"),
+                arguments(
+                        "blank template",
+                        emailOf(ADMIN_EMAIL),
+                        catalog(COMPANY_NAME),
+                        "   ",
+                        "TSOLVE_SITE_ORIGIN_TEMPLATE"),
+                arguments(
+                        "template without slug placeholder",
+                        emailOf(ADMIN_EMAIL),
+                        catalog(COMPANY_NAME),
+                        "https://tsolve.test",
+                        "TSOLVE_SITE_ORIGIN_TEMPLATE"));
     }
 
     @Test
@@ -188,41 +219,6 @@ class FirstAdminInvitationJobHandlerTest {
         assertThat(thrown.getCause()).isNull();
         assertThat(outbox.attempts.get()).isEqualTo(1);
         assertThat(describe(thrown)).doesNotContain(ADMIN_EMAIL);
-        assertThat(output.getAll()).doesNotContain(ADMIN_EMAIL);
-    }
-
-    @Test
-    @DisplayName("AC-013.18 edge 71c edge 62 a Workspace missing from the catalog fails the job, queues nothing and "
-            + "leaks no address")
-    void workspaceMissingFromTheCatalogFailsTheJobWithoutLeakingTheAddress_AC_013_18_edge_71c_edge_62(
-            CapturedOutput output) {
-        WorkspaceCatalog empty = new FixedWorkspaceCatalog(Map.of());
-        FirstAdminInvitationJobHandler handler = handler(emailOf(ADMIN_EMAIL), empty, TEMPLATE);
-
-        Throwable thrown = catchThrowable(() -> tenantContext.runIn(WORKSPACE_ID, () -> handler.execute(ACCOUNT_ID)));
-
-        assertThat(thrown).isInstanceOf(RuntimeException.class);
-        assertThat(outbox.attempts.get()).isZero();
-        assertThat(outbox.emails).isEmpty();
-        assertThat(describe(thrown)).doesNotContain(ADMIN_EMAIL);
-        assertThat(output.getAll()).doesNotContain(ADMIN_EMAIL);
-    }
-
-    @Test
-    @DisplayName("AC-013.17 edge 71c a blank site template fails the job, names TSOLVE_SITE_ORIGIN_TEMPLATE and "
-            + "queues nothing")
-    void blankSiteTemplateFailsTheJobAndNamesTheVariable_AC_013_17_edge_71c(CapturedOutput output) {
-        for (String blank : List.of("", "   ")) {
-            FirstAdminInvitationJobHandler handler = handler(emailOf(ADMIN_EMAIL), catalog(COMPANY_NAME), blank);
-
-            Throwable thrown =
-                    catchThrowable(() -> tenantContext.runIn(WORKSPACE_ID, () -> handler.execute(ACCOUNT_ID)));
-
-            assertThat(thrown).isInstanceOf(RuntimeException.class);
-            assertThat(describe(thrown)).contains("TSOLVE_SITE_ORIGIN_TEMPLATE").doesNotContain(ADMIN_EMAIL);
-        }
-        assertThat(outbox.attempts.get()).isZero();
-        assertThat(outbox.emails).isEmpty();
         assertThat(output.getAll()).doesNotContain(ADMIN_EMAIL);
     }
 

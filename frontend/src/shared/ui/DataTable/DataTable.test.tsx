@@ -1,52 +1,81 @@
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { AppProviders } from '@/app/providers/AppProviders';
 import { ApiError } from '@/shared/api';
 import { msg } from '@/shared/messages';
 import { renderWithProviders } from '@/test/render';
 import { DataTable, type DataTableColumn } from './DataTable';
 
-type Row = { id: number; name: string };
+type Row = { id: number; name: string; note: string };
 const COLUMNS: DataTableColumn<Row>[] = [
   { key: 'name', title: 'Name', sortable: true, render: (_, r) => r.name },
+  { key: 'note', title: 'Note', render: (_, r) => r.note },
 ];
+const ROW: Row = { id: 1, name: 'First', note: 'Alpha' };
 
 describe('DataTable', () => {
-  it('shows the rows and the Figma pagination total', () => {
-    renderWithProviders(
+  it("shows rows, pagination totals including 'Total 1 item' (BUG-469), empty message and server sort", async () => {
+    const user = userEvent.setup();
+    const onSortChange = vi.fn();
+    const { rerender, queryClient } = renderWithProviders(
       <DataTable<Row>
         label="Things"
         columns={COLUMNS}
-        rows={[{ id: 1, name: 'First' }]}
+        rows={[ROW]}
         rowKey={(r) => r.id}
         pagination={{ page: 1, total: 58, onChange: () => undefined }}
+        sort={null}
+        onSortChange={onSortChange}
       />,
     );
     expect(screen.getByRole('cell', { name: 'First' })).toBeInTheDocument();
     expect(screen.getByText('Total 58 items')).toBeInTheDocument();
-  });
 
-  it("shows 'Total 1 item' for one row (BUG-469)", () => {
-    renderWithProviders(
-      <DataTable<Row>
-        label="Things"
-        columns={COLUMNS}
-        rows={[{ id: 1, name: 'First' }]}
-        rowKey={(r) => r.id}
-        pagination={{ page: 1, total: 1, onChange: () => undefined }}
-      />,
+    await user.click(screen.getByText('Name'));
+    expect(onSortChange).toHaveBeenCalledWith({ field: 'name', order: 'asc' });
+
+    rerender(
+      <AppProviders queryClient={queryClient}>
+        <DataTable<Row>
+          label="Things"
+          columns={COLUMNS}
+          rows={[ROW]}
+          rowKey={(r) => r.id}
+          pagination={{ page: 1, total: 1, onChange: () => undefined }}
+          sort={{ field: 'name', order: 'asc' }}
+          onSortChange={onSortChange}
+        />
+      </AppProviders>,
     );
     expect(screen.getByText('Total 1 item')).toBeInTheDocument();
-  });
+    await user.click(screen.getByText('Name'));
+    expect(onSortChange).toHaveBeenCalledWith({ field: 'name', order: 'desc' });
 
-  it("shows the screen's empty message", () => {
-    renderWithProviders(
-      <DataTable<Row>
-        label="Things"
-        columns={COLUMNS}
-        rows={[]}
-        rowKey={(r) => r.id}
-        emptyCode="MSG13"
-      />,
+    rerender(
+      <AppProviders queryClient={queryClient}>
+        <DataTable<Row>
+          label="Things"
+          columns={COLUMNS}
+          rows={[ROW]}
+          rowKey={(r) => r.id}
+          sort={{ field: 'name', order: 'desc' }}
+          onSortChange={onSortChange}
+        />
+      </AppProviders>,
+    );
+    await user.click(screen.getByText('Name'));
+    expect(onSortChange).toHaveBeenCalledWith(null);
+
+    rerender(
+      <AppProviders queryClient={queryClient}>
+        <DataTable<Row>
+          label="Things"
+          columns={COLUMNS}
+          rows={[]}
+          rowKey={(r) => r.id}
+          emptyCode="MSG13"
+        />
+      </AppProviders>,
     );
     expect(screen.getByText(msg('MSG13'))).toBeInTheDocument();
   });
@@ -68,22 +97,5 @@ describe('DataTable', () => {
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     expect(onRetry).toHaveBeenCalledOnce();
-  });
-
-  it('reports a click on a sortable header as a server sort', async () => {
-    const user = userEvent.setup();
-    const onSortChange = vi.fn();
-    renderWithProviders(
-      <DataTable<Row>
-        label="Things"
-        columns={COLUMNS}
-        rows={[{ id: 1, name: 'First' }]}
-        rowKey={(r) => r.id}
-        sort={null}
-        onSortChange={onSortChange}
-      />,
-    );
-    await user.click(screen.getByText('Name'));
-    expect(onSortChange).toHaveBeenCalledWith({ field: 'name', order: 'asc' });
   });
 });

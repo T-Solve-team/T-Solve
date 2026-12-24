@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -27,6 +28,7 @@ import vn.tsolve.common.security.TSolveUser;
 import vn.tsolve.identity.signin.port.TenantScope;
 import vn.tsolve.project.dto.MyProjectRow;
 import vn.tsolve.project.dto.PersonDepartment;
+import vn.tsolve.project.dto.ProjectMemberResponse;
 import vn.tsolve.project.dto.ProjectState;
 import vn.tsolve.project.dto.ProjectSummaryResponse;
 import vn.tsolve.project.dto.WaitingReasonCode;
@@ -135,6 +137,18 @@ class ProjectMemberServiceImplTest {
         assertThat(result.projectManagers()).containsExactly("PM");
         assertThat(result.waitingReason()).isNull();
         verify(settingsRepository, never()).isActiveAdmin(any());
+    }
+
+    @Test
+    void returnsProjectMembersForAuthorizedCaller_AC_001_2() {
+        ProjectMemberResponse member = new ProjectMemberResponse(
+                A, "Alice", "alice@example.test", ProjectMemberResponse.Role.PROJECT_MANAGER, Instant.EPOCH);
+        when(settingsRepository.findDetailByProjectId(PROJECT))
+                .thenReturn(Optional.of(detailRow(PROJECT, "KEY", ProjectStatus.ACTIVE, DEPT, "Ops")));
+        when(people.isProjectManager(CALLER, PROJECT)).thenReturn(true);
+        when(repository.members(PROJECT)).thenReturn(List.of(member));
+
+        assertThat(service.listMembers(PROJECT)).containsExactly(member);
     }
 
     @Test

@@ -11,6 +11,10 @@ failed() {
 
 finish() {
     local status=$? success=0 tmp
+    # An unpublished folder holds unencrypted dumps.
+    if [[ -n ${night:-} && $night != "$target" ]]; then
+        rm -rf -- "$night" || failed "cleanup"
+    fi
     if (( ${#failures[@]} )); then
         echo "backup: failures: ${failures[*]}" >&2
         status=1
@@ -65,8 +69,15 @@ done
 today="$(date -u +%F)"
 target="$BACKUP_DIR/$today"
 mkdir -p "$BACKUP_DIR"
+# A killed run cannot clean up. Its folder name holds its process id, so a run that is still going is left alone.
+for path in "$BACKUP_DIR"/.????-??-??.*; do
+    pid="${path##*/}"; pid="${pid#.*.}"; pid="${pid%%.*}"
+    if [[ -d $path && $pid =~ ^[0-9]+$ ]] && ! kill -0 "$pid" 2>/dev/null; then
+        rm -rf -- "$path" || echo "backup: cannot remove leftover $path" >&2
+    fi
+done
 # Build retries separately. Never send stale files or discard a previous night on startup.
-night="$(mktemp -d "$BACKUP_DIR/.$today.XXXXXX")"
+night="$(mktemp -d "$BACKUP_DIR/.$today.$$.XXXXXX")"
 mkdir "$night/objects"
 
 dump() {
@@ -87,7 +98,7 @@ copy_prefix() {
     elif [[ -z $network ]] || ! mkdir "$dest" ||
         ! AWS_ACCESS_KEY_ID="$FILE_STORAGE_ACCESS_KEY" AWS_SECRET_ACCESS_KEY="$FILE_STORAGE_SECRET_KEY" \
         docker run --rm --network "$network" --user "$(id -u):$(id -g)" -v "$dest:/out" \
-            -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY rclone/rclone:v1.70.3 copy \
+            -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY rclone/rclone:1.70.3 copy \
             --s3-provider Other --s3-env-auth --s3-region garage --s3-endpoint "$FILE_STORAGE_ENDPOINT" \
             ":s3:$FILE_STORAGE_BUCKET/$id/" /out; then
         failed "$id/"
@@ -135,20 +146,24 @@ if (( repo_status == 10 )); then
 elif (( repo_status != 0 )); then
     failed "restic cat config"
 fi
-if restic backup /backup; then
-    # A partial retry must not prune the earlier complete snapshot for this date.
-    if [[ $night == "$target" ]]; then
-        restic forget --keep-daily 7 --prune || failed "restic forget"
-    fi
+# Each tag is kept and pruned on its own, so failed nights never push out a complete snapshot.
+tag=complete
+if (( ${#failures[@]} )); then tag=partial; fi
+uploaded=0
+if restic backup --tag "$tag" /backup; then
+    uploaded=1
+    restic forget --tag "$tag" --keep-daily 7 --prune || failed "restic forget"
 else
     failed "restic backup"
 fi
-if [[ $night != "$target" ]]; then rm -rf -- "$night"; fi
 
-oldest="$(date -u -d "$today -6 days" +%F)"
-for path in "$BACKUP_DIR"/????-??-??; do
-    day="${path##*/}"
-    if [[ -d $path && $day =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ && $day < $oldest ]]; then
-        rm -rf -- "$path" || failed "retention $day"
-    fi
-done
+# Local folders go only after a complete night that reached R2.
+if [[ $tag == complete ]] && (( uploaded )); then
+    oldest="$(date -u -d "$today -6 days" +%F)"
+    for path in "$BACKUP_DIR"/????-??-??; do
+        day="${path##*/}"
+        if [[ -d $path && $day =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ && $day < $oldest ]]; then
+            rm -rf -- "$path" || failed "retention $day"
+        fi
+    done
+fi

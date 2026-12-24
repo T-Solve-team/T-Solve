@@ -1,3 +1,44 @@
+# The host workflow starts selected services. Keep application-only requirements out of Compose's
+# eager interpolation. Spring validates them from env_file when the application actually starts.
+x-backend: &backend
+  image: tsolve-backend:local
+  env_file:
+    - ${TSOLVE_ENV_FILE:-.env}
+
+x-container-env: &container-env
+  SERVER_PORT: "8080"
+  DB_HOST: db
+  DB_PORT: "5432"
+  TENANT_DB_HOST: db
+  TENANT_DB_PORT: "5432"
+  REDIS_HOST: redis
+  REDIS_PORT: "6379"
+  OLLAMA_BASE_URL: http://ollama:11434
+  OLLAMA_CHAT_MODEL: ${OLLAMA_CHAT_MODEL:-}
+  JOBS_DB_URL: jdbc:postgresql://db:5432/${JOBS_DB_NAME:-tsolve_local_jobs}
+  REGISTRY_DB_URL: jdbc:postgresql://db:5432/${REGISTRY_DB_NAME:-tsolve_local_registry}
+  # As on staging, mask unrelated credentials from the shared env file. Local ops skips Keycloak provisioning.
+  POSTGRES_PASSWORD: ""
+  KEYCLOAK_DB_PASSWORD: ""
+  GRAFANA_ADMIN_PASSWORD: ""
+  GRAFANA_ALERT_WEBHOOK_URL: ""
+  GRAFANA_OIDC_CLIENT_SECRET: ""
+  GARAGE_RPC_SECRET: ""
+  GARAGE_ADMIN_TOKEN: ""
+  GARAGE_METRICS_TOKEN: ""
+  PG_MONITOR_USER: ""
+  PG_MONITOR_PASSWORD: ""
+  KEYCLOAK_ADMIN_CLIENT_SECRET: ""
+  GOOGLE_CLIENT_ID: ""
+  GOOGLE_CLIENT_SECRET: ""
+
+x-app-env: &app-env
+  <<: *container-env
+  JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=65"
+  FILE_STORAGE_ENDPOINT: http://garage:3900
+  DOCLING_BASE_URL: http://docling:5001
+  OLLAMA_EMBED_MODEL: bge-m3
+
 services:
   docling:
     image: quay.io/docling-project/docling-serve:v1.38.1
@@ -68,8 +109,12 @@ services:
   redis:
     image: redis:7.4-alpine
     container_name: tsolve-redis
-    command: redis-server --requirepass ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env} --appendonly yes --maxmemory-policy noeviction
+    command:
+      - sh
+      - -c
+      - exec redis-server --requirepass "$$REDIS_PASSWORD" --appendonly yes --maxmemory 128mb --maxmemory-policy noeviction
     environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}
       REDISCLI_AUTH: ${REDIS_PASSWORD}
     volumes:
       - redis-data:/data
@@ -81,27 +126,13 @@ services:
 
   # One-off Workspace operations, run only through infra/ops/workspace.sh (profile-gated, so `up` never starts it).
   ops:
+    <<: *backend
     profiles: ["ops"]
     build:
       context: ./backend
-    image: tsolve-backend:local
-    env_file:
-      - ${TSOLVE_ENV_FILE:-.env}
     environment:
+      <<: *container-env
       SPRING_PROFILES_ACTIVE: ops
-      # .env holds the addresses of a host-run backend; inside Docker the services have their own names
-      DB_HOST: db
-      DB_PORT: "5432"
-      TENANT_DB_HOST: db
-      TENANT_DB_PORT: "5432"
-      REDIS_HOST: redis
-      REDIS_PORT: "6379"
-      JOBS_DB_URL: jdbc:postgresql://db:5432/${JOBS_DB_NAME:-tsolve_local_jobs}
-      REGISTRY_DB_URL: jdbc:postgresql://db:5432/${REGISTRY_DB_NAME:-tsolve_local_registry}
-      # Blank = no Keycloak provisioning: the container cannot reach the local Keycloak at http://localhost:8180
-      KEYCLOAK_ADMIN_CLIENT_SECRET: ""
-      GOOGLE_CLIENT_ID: ""
-      GOOGLE_CLIENT_SECRET: ""
     depends_on:
       db:
         condition: service_healthy
@@ -159,8 +190,10 @@ services:
       KC_DB_URL: jdbc:postgresql://db:5432/${KEYCLOAK_DB_NAME:-keycloak}
       KC_DB_USERNAME: ${KEYCLOAK_DB_USER:-keycloak}
       KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD}
-      KC_HOSTNAME: "${TSOLVE_LOGIN_ORIGIN:?set TSOLVE_LOGIN_ORIGIN in .env, local value http://localhost:8180}"
+      KC_HOSTNAME: "${TSOLVE_LOGIN_ORIGIN:?set TSOLVE_LOGIN_ORIGIN in .env}"
       KC_HTTP_ENABLED: "true"
+      KC_PROXY_HEADERS: xforwarded
+      KC_DB_POOL_MAX_SIZE: "15"
       KC_HEALTH_ENABLED: "true"
       JAVA_OPTS_KC_HEAP: "-Xms256m -Xmx768m"
       KEYCLOAK_WEB_CLIENT_SECRET: ${KEYCLOAK_WEB_CLIENT_SECRET:?set KEYCLOAK_WEB_CLIENT_SECRET in .env}
@@ -194,8 +227,118 @@ services:
     volumes:
       - ./infra/keycloak/fake-google/mappings:/home/wiremock/mappings:ro
 
+  caddy:
+    image: caddy:2.11.7-alpine
+    ports:
+      - "127.0.0.1:80:80"
+    volumes:
+      - ./infra/caddy/Caddyfile.local:/etc/caddy/Caddyfile:ro
+    networks:
+      default:
+        # Discovery, tokens and JWKS use the browser's issuer inside Docker too.
+        aliases: [login.localhost]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:2019/config/"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 5s
+
+  backend:
+    <<: *backend
+    build:
+      context: ./backend
+    environment:
+      <<: *app-env
+      SPRING_PROFILES_ACTIVE: ""
+      TSOLVE_WORKER_ENABLED: "false"
+      TSOLVE_WORKER_OUTBOX_ENABLED: "true"
+      TSOLVE_WORKER_WEB_JOBS_ENABLED: "true"
+    depends_on:
+      db:
+        condition: service_healthy
+      db-init:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      garage-init:
+        condition: service_completed_successfully
+      keycloak:
+        condition: service_healthy
+      caddy:
+        condition: service_healthy
+      ollama-pull:
+        condition: service_completed_successfully
+    healthcheck: &app-health
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:8080/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 90s
+
+  worker:
+    <<: *backend
+    pull_policy: never
+    environment:
+      <<: *app-env
+      SPRING_PROFILES_ACTIVE: worker
+      TSOLVE_WORKER_ENABLED: "true"
+      # SMTP is optional locally. The worker profile declares spring.mail.host even without a mail server.
+      MANAGEMENT_HEALTH_MAIL_ENABLED: "${MANAGEMENT_HEALTH_MAIL_ENABLED:-false}"
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      garage-init:
+        condition: service_completed_successfully
+      # Wait for the web process to finish migrations and the initial model pull.
+      backend:
+        condition: service_healthy
+    healthcheck:
+      <<: *app-health
+      start_period: 60s
+
+  web:
+    build:
+      context: ./frontend
+    image: tsolve-web:local
+    # The frontend Dockerfile checks /healthz.
+
+  ollama:
+    image: ollama/ollama:0.12.6
+    environment:
+      OLLAMA_KEEP_ALIVE: "-1"
+      OLLAMA_NUM_PARALLEL: "1"
+    volumes:
+      - ollama-data:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  ollama-pull:
+    image: ollama/ollama:0.12.6
+    restart: "no"
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+      EMBED_MODEL: bge-m3
+      CHAT_MODEL: ${OLLAMA_CHAT_MODEL:-}
+    entrypoint: ["sh", "-ec"]
+    command:
+      - |
+        : "$${CHAT_MODEL:?set OLLAMA_CHAT_MODEL in .env}"
+        ollama pull "$$EMBED_MODEL"
+        ollama pull "$$CHAT_MODEL"
+
 volumes:
   tsolve-db-data:
   redis-data:
   garage-meta:
   garage-data:
+  ollama-data:

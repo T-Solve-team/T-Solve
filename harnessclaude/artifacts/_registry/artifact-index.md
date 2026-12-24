@@ -113,6 +113,9 @@ Master registry of all artifacts in this workspace.
 | — | session-log | platform | passing | artifacts/05-implementation/platform/task-7-kan-317-vps-deploy.md |
 | — | review | platform | pass | artifacts/06-evaluation/platform/kan-317-vps-deploy-review.md |
 | — | review | platform | pass | artifacts/06-evaluation/platform/task-6a-1-one-tenant-holder-review.md |
+| — | review | platform | pass | artifacts/06-evaluation/platform/task-37-console-service-review.md |
+| — | test-report | platform | pass | artifacts/06-evaluation/platform/task-37-console-service-test-report.md |
+| — | session-log | platform | passing | artifacts/05-implementation/platform/task-37-console-service.md |
 | — | session-log | chatbot | passing | artifacts/05-implementation/chatbot/task-1-ask-answer.md |
 | — | session-log | fe-foundation | passing | artifacts/05-implementation/fe-foundation/task-6-placeholder-rule.md |
 | — | review | chatbot | pass | artifacts/06-evaluation/chatbot/task-1-ask-answer-review.md |
@@ -425,3 +428,16 @@ Master registry of all artifacts in this workspace.
 | — | review | platform-console | pass | artifacts/06-evaluation/platform-console/task-10-signup-site-check-review.md |
 | — | review | platform | pass | artifacts/06-evaluation/platform/quick-bug-533-caddy-forge-token-log-review.md |
 | — | test-report | platform | pass | artifacts/06-evaluation/platform/quick-bug-533-caddy-forge-token-log-test-report.md |
+| — | review | platform | pass | artifacts/06-evaluation/platform/quick-bug-512-drop-retry-review.md |
+| — | test-report | platform | pass | artifacts/06-evaluation/platform/quick-bug-512-drop-retry-test-report.md |
+| — | review | platform-console | pass | artifacts/06-evaluation/platform-console/task-9-signup-email-code-review.md |
+| — | test-report | platform-console | pass | artifacts/06-evaluation/platform-console/task-9-signup-email-code-test-report.md |
+| — | review | tracker | pass | artifacts/06-evaluation/tracker/task-13-suggestion-answer-review.md |
+| — | test-report | tracker | pass | artifacts/06-evaluation/tracker/task-13-suggestion-answer-test-report.md |
+| — | review | jira-app | pass | artifacts/06-evaluation/jira-app/task-42-panel-reporter-answer-review.md |
+| — | test-report | jira-app | pass | artifacts/06-evaluation/jira-app/task-42-panel-reporter-answer-test-report.md |
+| — | review | ai | pass | artifacts/06-evaluation/ai/task-12-batch-slot-limit-review.md |
+| — | test-report | ai | pass | artifacts/06-evaluation/ai/task-12-batch-slot-limit-test-report.md |
+| — | session-log | platform-console | in-progress | artifacts/05-implementation/platform-console/task-18-signup-review-fixes.md |
+| — | review | platform-console | pass | artifacts/06-evaluation/platform-console/task-18-signup-review-fixes-review.md |
+| — | test-report | platform-console | pass | artifacts/06-evaluation/platform-console/task-18-signup-review-fixes-test-report.md |

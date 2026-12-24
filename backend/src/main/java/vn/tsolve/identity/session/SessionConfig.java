@@ -54,7 +54,13 @@ class SessionConfig {
                 "POST /api/v1/auth/logout",
                 "GET /api/v1/console/audit",
                 "GET /api/v1/console/overview",
-                "GET /api/v1/console/workspaces");
+                "GET /api/v1/console/signups",
+                "POST /api/v1/console/signups/{signupId}/approve",
+                "POST /api/v1/console/signups/{signupId}/reject",
+                "GET /api/v1/console/workspaces",
+                "POST /api/v1/console/workspaces/{workspaceId}/suspend",
+                "POST /api/v1/console/workspaces/{workspaceId}/reactivate",
+                "POST /api/v1/console/workspaces/{workspaceId}/invitation");
     }
 
     @Bean

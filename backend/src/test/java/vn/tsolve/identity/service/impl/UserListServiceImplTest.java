@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.Page;
 import vn.tsolve.common.tenant.NoTenantException;
 import vn.tsolve.common.tenant.ThreadLocalTenantContext;
+import vn.tsolve.identity.dto.DepartmentRefResponse;
 import vn.tsolve.identity.dto.UserListQuery;
 import vn.tsolve.identity.repository.UserListRepository;
 import vn.tsolve.identity.signin.port.PlatformTenantScope;
@@ -32,10 +33,16 @@ class UserListServiceImplTest {
     @Test
     void readsInsideBoundWorkspace_AC_004_16() {
         UUID workspace = UUID.randomUUID();
+        var department = new DepartmentRefResponse(UUID.randomUUID(), "IT");
         when(repository.list(query)).thenAnswer(invocation -> {
             assertThat(scope.currentWorkspaceId()).isEqualTo(workspace);
             return Page.empty();
         });
+        when(repository.departments()).thenAnswer(invocation -> {
+            assertThat(scope.currentWorkspaceId()).isEqualTo(workspace);
+            return List.of(department);
+        });
         assertThat(scope.runIn(workspace, () -> service.list(query))).isEmpty();
+        assertThat(scope.runIn(workspace, service::departments)).containsExactly(department);
     }
 }

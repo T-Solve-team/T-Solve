@@ -181,7 +181,8 @@ class NeedsUpdateNoticesImplTest {
                 .thenReturn(List.of(withKeyAndReason, published, missingKeyAndNoReason, nullReasonRow));
         when(tickets.findProjectManagerIdsByProjectIds(projectIds))
                 .thenReturn(List.of(projectManager(projectA, managerId)));
-        when(tickets.findProjectKeys(projectIds)).thenReturn(List.of(projectKey(projectA, "HELP")));
+        when(tickets.findProjectKeys(projectIds))
+                .thenReturn(List.of(projectKey(projectA, "HELP"), projectKey(missingProject, null)));
         when(decisions.findNewestNeedsUpdateReasons(needsUpdateIds))
                 .thenReturn(List.of(reason(withKeyAndReasonId, "Outdated steps"), reason(nullReasonRowId, null)));
 

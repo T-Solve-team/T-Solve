@@ -55,8 +55,8 @@ class TenantStartupMigratorTest {
     private final Map<String, SpringLiquibase> liquibaseSpies = new LinkedHashMap<>();
 
     @Test
-    @DisplayName("AC-008.4 the web process migrates all databases once, after the Registry changelog, and Boot's "
-            + "tenant Liquibase is off")
+    @DisplayName("AC-008.4 the web process migrates all databases once, after the Registry changelog, dataSource "
+            + "waits for it, and Boot's tenant Liquibase is off")
     void webRunsAllMigrationsAfterTheRegistryChangelog_AC_008_4() {
         routing().run(context -> {
             assertThat(context).hasNotFailed().hasSingleBean(TenantStartupMigrator.class);
@@ -65,6 +65,9 @@ class TenantStartupMigratorTest {
             order.verify(migrator).applyAll();
             verify(migrator).applyAll();
             assertThat(context).doesNotHaveBean("liquibase");
+            var definitions = (BeanDefinitionRegistry) context.getSourceApplicationContext();
+            assertThat(definitions.getBeanDefinition("dataSource").getDependsOn())
+                    .contains(context.getBeanNamesForType(TenantStartupMigrator.class));
         });
     }
 
@@ -125,17 +128,6 @@ class TenantStartupMigratorTest {
     }
 
     @Test
-    @DisplayName("AC-008.4 the routing dataSource is created only after the startup migration")
-    void dataSourceWaitsForTheStartupMigration_AC_008_4() {
-        routing().run(context -> {
-            assertThat(context).hasNotFailed().hasSingleBean(TenantStartupMigrator.class);
-            var definitions = (BeanDefinitionRegistry) context.getSourceApplicationContext();
-            assertThat(definitions.getBeanDefinition("dataSource").getDependsOn())
-                    .contains(context.getBeanNamesForType(TenantStartupMigrator.class));
-        });
-    }
-
-    @Test
     @DisplayName("AC-008.4 waiting for the startup migration keeps what dataSource already depended on")
     void keepsTheDependenciesDataSourceAlreadyHad_AC_008_4() {
         var definitions = new DefaultListableBeanFactory();
@@ -151,11 +143,21 @@ class TenantStartupMigratorTest {
                 .containsExactlyInAnyOrder("earlierDependency", "tenantStartupMigrator");
     }
 
-    @Test
-    @DisplayName("AC-008.4 TenantMigratorConfig creates the TenantMigrator in the web process")
-    void createsTheTenantMigratorInTheWebProcess_AC_008_4() {
-        realGate(registryVariables())
-                .run(context -> assertThat(context).hasNotFailed().hasSingleBean(TenantMigrator.class));
+    @ParameterizedTest(name = "AC-008.4 {0}: TenantMigratorConfig creates the TenantMigrator")
+    @MethodSource("migratorOn")
+    @DisplayName("AC-008.4 TenantMigratorConfig creates the TenantMigrator in the web process with or without owner "
+            + "credentials")
+    void createsTheTenantMigratorInTheWebProcess_AC_008_4(String label, Map<String, Object> variables) {
+        realGate(variables).run(context -> assertThat(context).hasNotFailed().hasSingleBean(TenantMigrator.class));
+    }
+
+    static Stream<Arguments> migratorOn() {
+        var withOwner = new LinkedHashMap<>(registryVariables());
+        withOwner.put("DB_MIGRATION_USER", "owner_user");
+        withOwner.put("DB_MIGRATION_PASSWORD", "owner_password");
+        return Stream.of(
+                Arguments.of("without owner credentials", registryVariables()),
+                Arguments.of("with owner credentials", withOwner));
     }
 
     @ParameterizedTest(name = "AC-008.4 {0}: TenantMigratorConfig creates no TenantMigrator")

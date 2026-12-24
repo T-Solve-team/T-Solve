@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
@@ -19,13 +20,20 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.multipart.MultipartFile;
 import vn.tsolve.common.exception.MessageCodeException;
 import vn.tsolve.ticket.csv.CsvRowValidator;
 import vn.tsolve.ticket.csv.CsvTicketParser;
@@ -96,16 +104,19 @@ class CsvImportServiceImplTest {
     }
 
     @Test
-    void createsPreviewWithCountsAndFirstPage_AC_001_1() {
+    void createsPreviewReplacesPreviousAndReturnsFirstPage_AC_001_1_AC_001_2_AC_001_11() {
+        // the extension is matched whatever its case
         ImportPreviewResponse response =
-                service.upload(PM, PROJECT, ImportType.WITH_SOLUTION, csv("tickets.csv", rowsOf("T-1", "T-2")));
+                service.upload(PM, PROJECT, ImportType.WITH_SOLUTION, csv("TICKETS.CSV", rowsOf("T-1", "T-2")));
 
+        InOrder order = inOrder(previews);
+        order.verify(previews).deleteByOwner(PM);
         ArgumentCaptor<ImportPreview> preview = ArgumentCaptor.forClass(ImportPreview.class);
-        verify(previews).save(preview.capture());
+        order.verify(previews).save(preview.capture());
         assertThat(preview.getValue().getOwner()).isEqualTo(PM);
         assertThat(preview.getValue().getProjectId()).isEqualTo(PROJECT);
         assertThat(preview.getValue().getSource()).isEqualTo(TicketSource.CSV);
-        assertThat(preview.getValue().getFileName()).isEqualTo("tickets.csv");
+        assertThat(preview.getValue().getFileName()).isEqualTo("TICKETS.CSV");
         assertThat(savedRows()).extracting(ImportPreviewRow::getRowNo).containsExactly(1, 2);
 
         assertThat(response.previewId()).isEqualTo(42L);
@@ -133,61 +144,50 @@ class CsvImportServiceImplTest {
         assertThat(response.rows().getMetadata().totalPages()).isEqualTo(3);
     }
 
-    @Test
-    void rejectsFileNotEndingInCsv_AC_001_2() {
-        for (String name : new String[] {"tickets.xlsx", "tickets.csv.txt", "tickets", ""}) {
-            MessageCodeException e = catchThrowableOfType(
-                    () -> service.upload(PM, PROJECT, ImportType.WITH_SOLUTION, csv(name, rowsOf("T-1"))),
-                    MessageCodeException.class);
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"tickets.xlsx", "tickets.csv.txt", "tickets", ""})
+    void rejectsFileNotEndingInCsv_AC_001_2(String name) {
+        MultipartFile file = mock(MultipartFile.class);
+        when(file.getOriginalFilename()).thenReturn(name);
 
-            assertThat(e.getCode()).as(name).isEqualTo("MSG27");
-            assertThat(e.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
-        }
+        MessageCodeException e = catchThrowableOfType(
+                () -> service.upload(PM, PROJECT, ImportType.WITH_SOLUTION, file), MessageCodeException.class);
+
+        assertThat(e.getCode()).isEqualTo("MSG27");
+        assertThat(e.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
         verifyNoInteractions(previews, rows);
     }
 
-    @Test
-    void acceptsUpperCaseExtension_AC_001_2() {
-        service.upload(PM, PROJECT, ImportType.WITH_SOLUTION, csv("TICKETS.CSV", rowsOf("T-1")));
-
-        verify(previews).save(any(ImportPreview.class));
-    }
-
-    @Test
-    void rejectsFileOverTenMegabytes_AC_001_4() {
-        MockMultipartFile big =
-                new MockMultipartFile("file", "tickets.csv", "text/csv", new byte[10 * 1024 * 1024 + 1]);
-
-        MessageCodeException e = catchThrowableOfType(
-                () -> service.upload(PM, PROJECT, ImportType.WITH_SOLUTION, big), MessageCodeException.class);
-
-        assertThat(e.getCode()).isEqualTo("MSG28");
-        assertThat(e.getStatus()).isEqualTo(HttpStatus.PAYLOAD_TOO_LARGE);
-        verifyNoInteractions(previews, rows);
-    }
-
-    @Test
-    void rejectsProjectTheCallerDoesNotManage_AC_001_9() {
-        MessageCodeException e = catchThrowableOfType(
-                () -> service.upload(
-                        PM,
+    static Stream<Arguments> refusedUploads() throws IOException {
+        MultipartFile unreadable = mock(MultipartFile.class);
+        when(unreadable.getOriginalFilename()).thenReturn("tickets.csv");
+        when(unreadable.getSize()).thenReturn(10L);
+        when(unreadable.getInputStream()).thenThrow(new IOException("broken stream"));
+        return Stream.of(
+                Arguments.of(PROJECT, unreadable, "MSG27", HttpStatus.BAD_REQUEST),
+                Arguments.of(
+                        PROJECT,
+                        new MockMultipartFile("file", "tickets.csv", "text/csv", new byte[10 * 1024 * 1024 + 1]),
+                        "MSG28",
+                        HttpStatus.PAYLOAD_TOO_LARGE),
+                Arguments.of(
                         UUID.fromString("00000000-0000-0000-0000-000000000002"),
-                        ImportType.WITH_SOLUTION,
-                        csv("tickets.csv", rowsOf("T-1"))),
-                MessageCodeException.class);
-
-        assertThat(e.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(e.getCode()).isEqualTo("MSG08");
-        verifyNoInteractions(previews, rows);
+                        csv("tickets.csv", rowsOf("T-1")),
+                        "MSG08",
+                        HttpStatus.FORBIDDEN));
     }
 
-    @Test
-    void replacesTheCallersPreviousPreview_AC_001_11() {
-        service.upload(PM, PROJECT, ImportType.WITH_SOLUTION, csv("tickets.csv", rowsOf("T-1")));
+    @ParameterizedTest
+    @MethodSource("refusedUploads")
+    void refusesAnUnreadableOrTooBigFileOrAnUnmanagedProject_AC_001_2_AC_001_4_AC_001_9(
+            UUID projectId, MultipartFile file, String code, HttpStatus status) {
+        MessageCodeException e = catchThrowableOfType(
+                () -> service.upload(PM, projectId, ImportType.WITH_SOLUTION, file), MessageCodeException.class);
 
-        InOrder order = inOrder(previews);
-        order.verify(previews).deleteByOwner(PM);
-        order.verify(previews).save(any(ImportPreview.class));
+        assertThat(e.getCode()).isEqualTo(code);
+        assertThat(e.getStatus()).isEqualTo(status);
+        verifyNoInteractions(previews, rows);
     }
 
     @Test
@@ -200,12 +200,16 @@ class CsvImportServiceImplTest {
     }
 
     @Test
-    void reportsErrorRowCountWithMsg30_AC_002_9() {
+    void reportsErrorRowCountWithMsg30AndLooksUpExistingIdsOnce_AC_002_5_AC_002_9() {
         when(tickets.findExistingTicketIds(anyCollection())).thenReturn(Set.of("T-2"));
 
         ImportPreviewResponse response = service.upload(
                 PM, PROJECT, ImportType.WITH_SOLUTION, csv("tickets.csv", rowsOf("T-1", "T-2", "T-3", "T-3")));
 
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<java.util.Collection<String>> ids = ArgumentCaptor.forClass(java.util.Collection.class);
+        verify(tickets).findExistingTicketIds(ids.capture());
+        assertThat(ids.getValue()).containsExactly("T-1", "T-2", "T-3");
         assertThat(response.validCount()).isEqualTo(1);
         assertThat(response.errorCount()).isEqualTo(3);
         assertThat(response.message()).isEqualTo(new MessageRef("MSG30", Map.of("count", 3L)));
@@ -215,35 +219,23 @@ class CsvImportServiceImplTest {
                         PreviewRowStatus.VALID, PreviewRowStatus.ERROR, PreviewRowStatus.ERROR, PreviewRowStatus.ERROR);
     }
 
-    @Test
-    void looksUpExistingTicketIdsOnce_AC_002_5() {
-        service.upload(PM, PROJECT, ImportType.WITH_SOLUTION, csv("tickets.csv", rowsOf("T-1", "T-2", "T-1")));
+    @ParameterizedTest
+    @MethodSource("templates")
+    void templateReturnsHeaderRowForImportType_AC_005_1_AC_012_2(ImportType type, String expectedHeader) {
+        assertThat(service.template(type)).isEqualTo(expectedHeader);
+    }
 
-        @SuppressWarnings("unchecked")
-        ArgumentCaptor<java.util.Collection<String>> ids = ArgumentCaptor.forClass(java.util.Collection.class);
-        verify(tickets).findExistingTicketIds(ids.capture());
-        assertThat(ids.getValue()).containsExactly("T-1", "T-2");
+    static Stream<Arguments> templates() {
+        return Stream.of(
+                Arguments.of(
+                        ImportType.WITH_SOLUTION,
+                        "ticket_id,title,description,author,resolved_date,symptoms,root_cause,"
+                                + "resolution_steps,workaround,scope\n"),
+                Arguments.of(ImportType.WITHOUT_SOLUTION, "ticket_id,title,description,author,resolved_date\n"));
     }
 
     @Test
-    void templateWithoutSolutionsHasNoSolutionColumns_AC_012_2() {
-        assertThat(service.template(ImportType.WITHOUT_SOLUTION))
-                .isEqualTo("ticket_id,title,description,author,resolved_date\n");
-    }
-
-    @Test
-    void fileWithoutSolutionsMarksRowsNeedsSolutionOrError_AC_012_5() {
-        String body = "ticket_id,title\nT-1,Login fails\nT-2,\n";
-
-        service.upload(PM, PROJECT, ImportType.WITHOUT_SOLUTION, csv("tickets.csv", body));
-
-        assertThat(savedRows())
-                .extracting(ImportPreviewRow::getStatus)
-                .containsExactly(PreviewRowStatus.NEEDS_SOLUTION, PreviewRowStatus.ERROR);
-    }
-
-    @Test
-    void fileWithoutSolutionsReturnsItsTypeAndCounts_AC_012_7() {
+    void fileWithoutSolutionsMarksRowsAndReturnsTypeAndCounts_AC_012_5_AC_012_7() {
         String body = "ticket_id,title\nT-1,Login fails\nT-2,Printer\nT-3,\n";
 
         ImportPreviewResponse response =
@@ -252,6 +244,10 @@ class CsvImportServiceImplTest {
         ArgumentCaptor<ImportPreview> preview = ArgumentCaptor.forClass(ImportPreview.class);
         verify(previews).save(preview.capture());
         assertThat(preview.getValue().getImportType()).isEqualTo(ImportType.WITHOUT_SOLUTION);
+        assertThat(savedRows())
+                .extracting(ImportPreviewRow::getStatus)
+                .containsExactly(
+                        PreviewRowStatus.NEEDS_SOLUTION, PreviewRowStatus.NEEDS_SOLUTION, PreviewRowStatus.ERROR);
         assertThat(response.importType()).isEqualTo(ImportType.WITHOUT_SOLUTION);
         assertThat(response.validCount()).isZero();
         assertThat(response.needsSolutionCount()).isEqualTo(2);
@@ -260,8 +256,9 @@ class CsvImportServiceImplTest {
     }
 
     @Test
-    void fileWithSolutionsKeepsItsRules_AC_016_1() {
-        String body = HEADER + "T-1,Login fails,Error 500,Bad token,Restart,All users\nT-2,Printer,,,,\n";
+    void fileWithSolutionsKeepsItsRulesAndCutsSnippets_AC_002_8_AC_016_1() {
+        String longSymptoms = "😀".repeat(250);
+        String body = HEADER + "T-1,Login fails," + longSymptoms + ",Bad token,Restart,All users\nT-2,Printer,,,,\n";
 
         ImportPreviewResponse response =
                 service.upload(PM, PROJECT, ImportType.WITH_SOLUTION, csv("tickets.csv", body));
@@ -271,23 +268,6 @@ class CsvImportServiceImplTest {
                 .containsExactly(PreviewRowStatus.VALID, PreviewRowStatus.ERROR);
         assertThat(response.importType()).isEqualTo(ImportType.WITH_SOLUTION);
         assertThat(response.needsSolutionCount()).isZero();
-    }
-
-    @Test
-    void templateIsTheHeaderRowOnly_AC_005_1() {
-        assertThat(service.template(ImportType.WITH_SOLUTION))
-                .isEqualTo("ticket_id,title,description,author,resolved_date,symptoms,root_cause,"
-                        + "resolution_steps,workaround,scope\n");
-    }
-
-    @Test
-    void listCutsSolutionSectionsToTwoHundredCharacters_AC_002_8() {
-        String longSymptoms = "😀".repeat(250);
-        String body = HEADER + "T-1,Login fails," + longSymptoms + ",Bad token,Restart,All users\n";
-
-        ImportPreviewResponse response =
-                service.upload(PM, PROJECT, ImportType.WITH_SOLUTION, csv("tickets.csv", body));
-
         String shown = response.rows().getContent().get(0).symptoms();
         assertThat(shown.codePointCount(0, shown.length())).isEqualTo(200);
     }

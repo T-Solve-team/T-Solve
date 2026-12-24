@@ -1,7 +1,6 @@
 package vn.tsolve.workspace.controller;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -15,12 +14,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
@@ -30,6 +29,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultMatcher;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import vn.tsolve.common.exception.BusinessRuleException;
 import vn.tsolve.common.exception.FieldMessageCodeException;
@@ -56,6 +56,19 @@ class DepartmentControllerTest {
             + "\\u2003\\u2003\\u2003\\u2003\\u2003\\u2003\\u2003\\u2003\\u2003\\u2003\\u2003\\u2003\\u2003"
             + "\\u2003\\u2003\\u2003\\u2003\\u2003\\u2003\\u2003\\u2003\\u2003\\u2003\\u2003\\u2003"
             + "\"}";
+    private static final UUID ID = UUID.fromString("00000000-0000-4000-8000-0000000000d1");
+    private static final String PATH = "/api/v1/departments/" + ID;
+    private static final UUID OPS = UUID.fromString("00000000-0000-4000-8000-0000000000e1");
+    private static final UUID SUP = UUID.fromString("00000000-0000-4000-8000-0000000000e2");
+    private static final List<String> BLANK_NAME_BODIES = List.of(
+            "{}",
+            "{\"name\":null}",
+            "{\"name\":\"\"}",
+            "{\"name\":\"   \"}",
+            "{\"name\":\"                                                   \"}",
+            "{\"name\":\"\\u3000\"}",
+            "{\"name\":\"\\u2003\"}",
+            FIFTY_ONE_EM_SPACES);
 
     @Autowired
     private MockMvc mvc;
@@ -63,40 +76,48 @@ class DepartmentControllerTest {
     @MockBean
     private DepartmentService service;
 
+    private static MockHttpServletRequestBuilder create(String body) {
+        return post("/api/v1/departments")
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body);
+    }
+
+    private static MockHttpServletRequestBuilder rename(String path, String body) {
+        return put(path).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body);
+    }
+
+    private static DepartmentDetailResponse detail(String name) {
+        return new DepartmentDetailResponse(ID, name, null, List.of());
+    }
+
     @Test
     @WithTSolveUser(roles = Role.ADMIN)
     void createsWithFiftyCharacterName_AC_001_1() throws Exception {
         String name = "a".repeat(50);
         UUID id = UUID.randomUUID();
         when(service.create(new CreateDepartmentRequest(name))).thenReturn(new DepartmentRefResponse(id, name));
-        mvc.perform(post("/api/v1/departments")
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"" + name + "\"}"))
+        mvc.perform(create("{\"name\":\"" + name + "\"}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.departmentId").value(id.toString()))
                 .andExpect(jsonPath("$.name").value(name));
         verify(service).create(new CreateDepartmentRequest(name));
     }
 
+    static Stream<MockHttpServletRequestBuilder> blankNameRequests() {
+        return Stream.concat(
+                Stream.concat(
+                        BLANK_NAME_BODIES.stream().map(DepartmentControllerTest::create),
+                        BLANK_NAME_BODIES.stream().map(body -> rename(PATH, body))),
+                Stream.of(rename(PATH, "{\"name\":\" \",\"defaultProjectId\":\"" + OPS + "\"}")));
+    }
+
     @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "{}",
-                "{\"name\":null}",
-                "{\"name\":\"\"}",
-                "{\"name\":\"   \"}",
-                "{\"name\":\"                                                   \"}",
-                "{\"name\":\"\\u3000\"}",
-                "{\"name\":\"\\u2003\"}",
-                FIFTY_ONE_EM_SPACES
-            })
+    @MethodSource("blankNameRequests")
     @WithTSolveUser(roles = Role.ADMIN)
-    void rejectsMissingOrBlankName_AC_001_5_AC_001_6(String body) throws Exception {
-        mvc.perform(post("/api/v1/departments")
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(body))
+    void rejectsMissingOrBlankName_AC_001_5_AC_001_6_AC_003_8_AC_012_14(MockHttpServletRequestBuilder request)
+            throws Exception {
+        mvc.perform(request)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("MSG01"))
                 .andExpect(jsonPath("$.fieldErrors[0].field").value("name"))
@@ -105,13 +126,16 @@ class DepartmentControllerTest {
         verifyNoInteractions(service);
     }
 
-    @Test
+    static Stream<MockHttpServletRequestBuilder> tooLongNameRequests() {
+        String body = "{\"name\":\"" + "a".repeat(51) + "\"}";
+        return Stream.of(create(body), rename(PATH, body));
+    }
+
+    @ParameterizedTest
+    @MethodSource("tooLongNameRequests")
     @WithTSolveUser(roles = Role.ADMIN)
-    void rejectsFiftyOneNonBlankCharacters_AC_001_6() throws Exception {
-        mvc.perform(post("/api/v1/departments")
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"" + "a".repeat(51) + "\"}"))
+    void rejectsFiftyOneNonBlankCharacters_AC_001_6_AC_003_9(MockHttpServletRequestBuilder request) throws Exception {
+        mvc.perform(request)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("MSG02"))
                 .andExpect(jsonPath("$.params.max_length").value(50))
@@ -119,63 +143,66 @@ class DepartmentControllerTest {
         verifyNoInteractions(service);
     }
 
-    @Test
+    static Stream<MockHttpServletRequestBuilder> protectedRequests() {
+        return Stream.of(
+                create("{\"name\":\"IT Support\"}"),
+                get(PATH),
+                rename(PATH, "{\"name\":\"IT Support\"}"),
+                rename(PATH, "{\"name\":\"IT\",\"defaultProjectId\":\"" + OPS + "\"}"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("protectedRequests")
     @WithTSolveUser
-    void rejectsNonAdmin_AC_001_12() throws Exception {
-        mvc.perform(post("/api/v1/departments")
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"IT Support\"}"))
+    void rejectsNonAdmin_AC_001_12_AC_003_18_AC_012_14(MockHttpServletRequestBuilder request) throws Exception {
+        mvc.perform(request)
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("MSG08"));
         verifyNoInteractions(service);
     }
 
-    @Test
-    void rejectsAnonymous_AC_001_13() throws Exception {
-        mvc.perform(post("/api/v1/departments")
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"IT Support\"}"))
+    @ParameterizedTest
+    @MethodSource("protectedRequests")
+    void rejectsAnonymous_AC_001_13_AC_003_19_AC_012_14(MockHttpServletRequestBuilder request) throws Exception {
+        mvc.perform(request)
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("MSG07"));
         verifyNoInteractions(service);
     }
 
-    @Test
+    static Stream<Arguments> unexpectedFailureRequests() {
+        return Stream.of(
+                Arguments.of(
+                        (Consumer<DepartmentService>)
+                                svc -> when(svc.create(any())).thenThrow(new RuntimeException()),
+                        create("{\"name\":\"IT Support\"}")),
+                Arguments.of(
+                        (Consumer<DepartmentService>)
+                                svc -> when(svc.update(any(), any())).thenThrow(new IllegalStateException("no Space")),
+                        rename(PATH, "{\"name\":\"HR\"}")));
+    }
+
+    @ParameterizedTest
+    @MethodSource("unexpectedFailureRequests")
     @WithTSolveUser(roles = Role.ADMIN)
-    void rendersUnexpectedFailure_AC_001_11() throws Exception {
-        when(service.create(any())).thenThrow(new RuntimeException());
-        mvc.perform(post("/api/v1/departments")
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"IT Support\"}"))
+    void rendersUnexpectedFailure_AC_001_11_AC_003_17(
+            Consumer<DepartmentService> stub, MockHttpServletRequestBuilder request) throws Exception {
+        stub.accept(service);
+        mvc.perform(request)
                 .andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.code").value("MSG06"));
     }
 
-    private static final UUID ID = UUID.fromString("00000000-0000-4000-8000-0000000000d1");
-    private static final String PATH = "/api/v1/departments/" + ID;
-
-    private static MockHttpServletRequestBuilder rename(String path, String body) {
-        return put(path).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body);
-    }
-
     @Test
     @WithTSolveUser(roles = Role.ADMIN)
-    void readsDepartment_AC_003_1() throws Exception {
+    void readsDepartmentWithoutDefaultProject_AC_003_1_AC_012_1() throws Exception {
         when(service.get(ID)).thenReturn(detail("IT"));
         mvc.perform(get(PATH))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.departmentId").value(ID.toString()))
-                .andExpect(jsonPath("$.name").value("IT"));
-    }
-
-    private static final UUID OPS = UUID.fromString("00000000-0000-4000-8000-0000000000e1");
-    private static final UUID SUP = UUID.fromString("00000000-0000-4000-8000-0000000000e2");
-
-    private static DepartmentDetailResponse detail(String name) {
-        return new DepartmentDetailResponse(ID, name, null, List.of());
+                .andExpect(jsonPath("$.name").value("IT"))
+                .andExpect(jsonPath("$.defaultProject").isEmpty())
+                .andExpect(jsonPath("$.projects").isEmpty());
     }
 
     @Test
@@ -187,148 +214,105 @@ class DepartmentControllerTest {
                         ID, "IT", ops, List.of(ops, new DepartmentProjectOptionResponse(SUP, "SUP"))));
         mvc.perform(get(PATH))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.departmentId").value(ID.toString()))
+                .andExpect(jsonPath("$.name").value("IT"))
                 .andExpect(jsonPath("$.defaultProject.projectId").value(OPS.toString()))
                 .andExpect(jsonPath("$.defaultProject.jiraProjectKey").value("OPS"))
                 .andExpect(jsonPath("$.projects[1].projectId").value(SUP.toString()))
                 .andExpect(jsonPath("$.projects[1].jiraProjectKey").value("SUP"));
-        when(service.get(ID)).thenReturn(detail("IT"));
-        mvc.perform(get(PATH))
-                .andExpect(jsonPath("$.defaultProject").isEmpty())
-                .andExpect(jsonPath("$.projects").isEmpty());
     }
 
-    @Test
+    static Stream<Arguments> validUpdateRequests() {
+        String maxName = "a".repeat(50);
+        return Stream.of(
+                Arguments.of("{\"name\":\"" + maxName + "\"}", new UpdateDepartmentRequest(maxName, null)),
+                Arguments.of(
+                        "{\"name\":\"IT\",\"defaultProjectId\":\"" + OPS + "\"}",
+                        new UpdateDepartmentRequest("IT", OPS)),
+                Arguments.of("{\"name\":\"IT\",\"defaultProjectId\":null}", new UpdateDepartmentRequest("IT", null)),
+                Arguments.of("{\"name\":\"IT\"}", new UpdateDepartmentRequest("IT", null)));
+    }
+
+    @ParameterizedTest
+    @MethodSource("validUpdateRequests")
     @WithTSolveUser(roles = Role.ADMIN)
-    void passesDefaultProjectIdToTheService_AC_012_4_AC_012_6() throws Exception {
-        when(service.update(any(), any())).thenReturn(detail("IT"));
-        mvc.perform(rename(PATH, "{\"name\":\"IT\",\"defaultProjectId\":\"" + OPS + "\"}"))
-                .andExpect(status().isOk());
-        verify(service).update(ID, new UpdateDepartmentRequest("IT", OPS));
-        mvc.perform(rename(PATH, "{\"name\":\"IT\",\"defaultProjectId\":null}")).andExpect(status().isOk());
-        mvc.perform(rename(PATH, "{\"name\":\"IT\"}")).andExpect(status().isOk());
-        verify(service, times(2)).update(ID, new UpdateDepartmentRequest("IT", null));
+    void updatesDepartment_AC_003_3_AC_012_4_AC_012_6(String body, UpdateDepartmentRequest expected) throws Exception {
+        when(service.update(ID, expected)).thenReturn(detail(expected.name()));
+        mvc.perform(rename(PATH, body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.departmentId").value(ID.toString()))
+                .andExpect(jsonPath("$.name").value(expected.name()));
+        verify(service).update(ID, expected);
     }
 
     static Stream<Arguments> projectErrors() {
         return Stream.of(
-                Arguments.of("MSG04", Map.of(), "$.params"),
-                Arguments.of("MSG156", Map.of("tracker_name", "Jira"), "$.params.tracker_name"),
-                Arguments.of("MSG157", Map.of("project_name", "OPS"), "$.params.project_name"));
+                Arguments.of(
+                        "MSG04", Map.of(), jsonPath("$.fieldErrors[0].params").isEmpty()),
+                Arguments.of(
+                        "MSG156",
+                        Map.of("tracker_name", "Jira"),
+                        jsonPath("$.params.tracker_name").value("Jira")),
+                Arguments.of(
+                        "MSG157",
+                        Map.of("project_name", "OPS"),
+                        jsonPath("$.params.project_name").value("OPS")));
     }
 
     @ParameterizedTest
     @MethodSource("projectErrors")
     @WithTSolveUser(roles = Role.ADMIN)
     void rendersProjectErrorsOnTheField_AC_012_5_AC_012_8_AC_012_9(
-            String code, Map<String, Object> params, String paramPath) throws Exception {
+            String code, Map<String, Object> params, ResultMatcher paramCheck) throws Exception {
         when(service.update(any(), any()))
                 .thenThrow(new FieldMessageCodeException(HttpStatus.BAD_REQUEST, code, params, "defaultProjectId"));
-        var result = mvc.perform(rename(PATH, "{\"name\":\"IT\",\"defaultProjectId\":\"" + OPS + "\"}"))
+        mvc.perform(rename(PATH, "{\"name\":\"IT\",\"defaultProjectId\":\"" + OPS + "\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(code))
                 .andExpect(jsonPath("$.fieldErrors[0].field").value("defaultProjectId"))
-                .andExpect(jsonPath("$.fieldErrors[0].code").value(code));
-        if (params.isEmpty()) {
-            result.andExpect(jsonPath("$.fieldErrors[0].params").isEmpty());
-        } else {
-            result.andExpect(
-                    jsonPath(paramPath).value(params.values().iterator().next()));
-        }
+                .andExpect(jsonPath("$.fieldErrors[0].code").value(code))
+                .andExpect(paramCheck);
     }
 
-    @Test
-    @WithTSolveUser
-    void nonAdminWithDefaultProjectNeverReachesTheService_AC_012_14() throws Exception {
-        mvc.perform(rename(PATH, "{\"name\":\"IT\",\"defaultProjectId\":\"" + OPS + "\"}"))
-                .andExpect(status().isForbidden());
-        verifyNoInteractions(service);
-    }
-
-    @Test
-    void anonymousWithDefaultProjectNeverReachesTheService_AC_012_14() throws Exception {
-        mvc.perform(rename(PATH, "{\"name\":\"IT\",\"defaultProjectId\":\"" + OPS + "\"}"))
-                .andExpect(status().isUnauthorized());
-        verifyNoInteractions(service);
-    }
-
-    @Test
-    @WithTSolveUser(roles = Role.ADMIN)
-    void blankNameWithDefaultProjectNeverReachesTheService_AC_012_14() throws Exception {
-        mvc.perform(rename(PATH, "{\"name\":\" \",\"defaultProjectId\":\"" + OPS + "\"}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("MSG01"));
-        verifyNoInteractions(service);
+    static Stream<MockHttpServletRequestBuilder> malformedIdRequests() {
+        List<String> ids =
+                List.of("abc", "12345678-1234-1234-1234-12345678901", "00000000-0000-4000-8000-0000000000d1x");
+        return ids.stream()
+                .flatMap(id -> Stream.of(
+                        get("/api/v1/departments/" + id), rename("/api/v1/departments/" + id, "{\"name\":\"IT\"}")));
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"abc", "12345678-1234-1234-1234-12345678901", "00000000-0000-4000-8000-0000000000d1x"})
+    @MethodSource("malformedIdRequests")
     @WithTSolveUser(roles = Role.ADMIN)
-    void answersNotFoundForMalformedId_AC_003_2(String id) throws Exception {
-        mvc.perform(get("/api/v1/departments/" + id))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").value("MSG04"));
-        mvc.perform(rename("/api/v1/departments/" + id, "{\"name\":\"IT\"}"))
+    void answersNotFoundForMalformedId_AC_003_2(MockHttpServletRequestBuilder request) throws Exception {
+        mvc.perform(request)
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("MSG04"));
         verifyNoInteractions(service);
     }
 
-    @Test
-    @WithTSolveUser(roles = Role.ADMIN)
-    void answersNotFoundWhenServiceFindsNone_AC_003_2() throws Exception {
-        when(service.get(ID)).thenThrow(new NotFoundException("MSG04", Map.of()));
-        when(service.update(any(), any())).thenThrow(new NotFoundException("MSG04", Map.of()));
-        mvc.perform(get(PATH))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").value("MSG04"));
-        mvc.perform(rename(PATH, "{\"name\":\"IT\"}"))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").value("MSG04"));
-    }
-
-    @Test
-    @WithTSolveUser(roles = Role.ADMIN)
-    void renamesWithFiftyCharacterName_AC_003_3() throws Exception {
-        String name = "a".repeat(50);
-        when(service.update(ID, new UpdateDepartmentRequest(name, null))).thenReturn(detail(name));
-        mvc.perform(rename(PATH, "{\"name\":\"" + name + "\"}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.departmentId").value(ID.toString()))
-                .andExpect(jsonPath("$.name").value(name));
-        verify(service).update(ID, new UpdateDepartmentRequest(name, null));
+    static Stream<Arguments> missingDepartmentRequests() {
+        return Stream.of(
+                Arguments.of(
+                        (Consumer<DepartmentService>)
+                                svc -> when(svc.get(ID)).thenThrow(new NotFoundException("MSG04", Map.of())),
+                        get(PATH)),
+                Arguments.of(
+                        (Consumer<DepartmentService>) svc ->
+                                when(svc.update(any(), any())).thenThrow(new NotFoundException("MSG04", Map.of())),
+                        rename(PATH, "{\"name\":\"IT\"}")));
     }
 
     @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "{}",
-                "{\"name\":null}",
-                "{\"name\":\"\"}",
-                "{\"name\":\"   \"}",
-                "{\"name\":\"                                                   \"}",
-                "{\"name\":\"\\u3000\"}",
-                "{\"name\":\"\\u2003\"}",
-                FIFTY_ONE_EM_SPACES
-            })
+    @MethodSource("missingDepartmentRequests")
     @WithTSolveUser(roles = Role.ADMIN)
-    void rejectsMissingOrBlankRename_AC_003_8(String body) throws Exception {
-        mvc.perform(rename(PATH, body))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("MSG01"))
-                .andExpect(jsonPath("$.fieldErrors[0].field").value("name"))
-                .andExpect(jsonPath("$.params.field_name").value("name"));
-        verifyNoInteractions(service);
-    }
-
-    @Test
-    @WithTSolveUser(roles = Role.ADMIN)
-    void rejectsFiftyOneNonBlankCharactersOnRename_AC_003_9() throws Exception {
-        mvc.perform(rename(PATH, "{\"name\":\"" + "a".repeat(51) + "\"}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("MSG02"))
-                .andExpect(jsonPath("$.params.max_length").value(50))
-                .andExpect(jsonPath("$.fieldErrors[0].field").value("name"));
-        verifyNoInteractions(service);
+    void answersNotFoundWhenServiceFindsNone_AC_003_2(
+            Consumer<DepartmentService> stub, MockHttpServletRequestBuilder request) throws Exception {
+        stub.accept(service);
+        mvc.perform(request)
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("MSG04"));
     }
 
     @Test
@@ -339,37 +323,5 @@ class DepartmentControllerTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("MSG43"))
                 .andExpect(jsonPath("$.fieldErrors[0].field").value("name"));
-    }
-
-    @Test
-    @WithTSolveUser(roles = Role.ADMIN)
-    void rendersUnexpectedRenameFailure_AC_003_17() throws Exception {
-        when(service.update(any(), any())).thenThrow(new IllegalStateException("no Space"));
-        mvc.perform(rename(PATH, "{\"name\":\"HR\"}"))
-                .andExpect(status().isInternalServerError())
-                .andExpect(jsonPath("$.code").value("MSG06"));
-    }
-
-    @Test
-    @WithTSolveUser
-    void rejectsNonAdminReadAndRename_AC_003_18() throws Exception {
-        mvc.perform(get(PATH))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("MSG08"));
-        mvc.perform(rename(PATH, "{\"name\":\"IT Support\"}"))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("MSG08"));
-        verifyNoInteractions(service);
-    }
-
-    @Test
-    void rejectsAnonymousReadAndRename_AC_003_19() throws Exception {
-        mvc.perform(get(PATH))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value("MSG07"));
-        mvc.perform(rename(PATH, "{\"name\":\"IT Support\"}"))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value("MSG07"));
-        verifyNoInteractions(service);
     }
 }

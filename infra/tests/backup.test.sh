@@ -46,10 +46,13 @@ case "$*" in
     printf '%s|alpha\n%s|beta\n' "$A" "$B" ;;
   "compose "*" exec -T db pg_dump -Fc "*)
     echo "dump ${!#}"
+    # Interrupt the job itself: KILL skips its trap, TERM runs it.
+    case $FAIL in kill) kill -KILL "$PPID"; exit 1 ;; term) kill -TERM "$PPID"; exit 1 ;; esac
     [[ $FAIL != "${!#}" ]] ;;
   "compose "*" ps -q garage") echo garage-id ;;
   "inspect "*"garage-id") echo staging_tsolve ;;
-  "run "*"rclone/rclone:v"*" copy "*)
+  # BUG-550: only this tag; "v1.70.3" does not exist on Docker Hub.
+  "run "*" rclone/rclone:1.70.3 copy "*)
     [[ "$*" == *"--network staging_tsolve "* && "$*" == *"-e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY"* ]]
     [[ $AWS_ACCESS_KEY_ID == sentinel-garage-id && $AWS_SECRET_ACCESS_KEY == sentinel-garage-key ]]
     # Only the destination directory of this copy is mounted.
@@ -66,6 +69,8 @@ case "$*" in
     done
     exit 2 ;;
   "run "*"restic/restic:"*)
+    # One host and one path, or restic groups every night apart and prunes nothing.
+    [[ "$*" == *"--hostname tsolve-backup "* ]]
     [[ "$*" == *"-e RESTIC_PASSWORD"* && "$*" == *"-e RESTIC_REPOSITORY"* &&
        "$*" == *"-e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY"* ]]
     [[ $RESTIC_REPOSITORY == s3:https://example.invalid/nightly && $RESTIC_PASSWORD == sentinel-restic &&
@@ -82,7 +87,7 @@ case "$*" in
           [[ ! -e "$src/alpha.dump" && -s "$src/beta.dump" && -s "$src/objects/$A/object" ]] || exit 1
         fi
         echo 'uploaded' >>"$LOG" ;;
-      *" forget --keep-daily 7 --prune") ;;
+      *" forget --tag complete --keep-daily 7 --prune" | *" forget --tag partial --keep-daily 7 --prune") ;;
       *) exit 2 ;;
     esac ;;
   *) exit 2 ;;
@@ -110,6 +115,7 @@ copied() { grep -qx "$1" "$night/objects/$1/object" || bad "missing prefix $1"; 
 sent() { grep -qx uploaded "$LOG" || bad "no restic backup"; }
 
 [[ -f $script ]] || bad "AC-014.1 missing nightly backup script"
+grep -q ' rclone/rclone:1\.70\.3 ' "$script" || bad "BUG-550 the script must use an rclone image tag that exists"
 old="$(date -u -d '7 days ago' +%F)"
 keep="$(date -u -d '6 days ago' +%F)"
 mkdir -p "$dir/$old" "$dir/$keep" "$dir/other"
@@ -119,7 +125,9 @@ copied "$A"
 copied "$B"
 sent
 grep -q ' init$' "$LOG"
-grep -q ' forget --keep-daily 7 --prune$' "$LOG"
+grep -q ' backup --tag complete /backup$' "$LOG" || bad "AC-014.1 complete night not tagged"
+grep -q ' forget --tag complete --keep-daily 7 --prune$' "$LOG" || bad "AC-014.1 complete night not pruned"
+if grep -q ' forget --tag partial ' "$LOG"; then bad "AC-014.1 complete night pruned partial snapshots"; fi
 [[ ! -e "$dir/$old" && -d "$dir/$keep" && -d "$dir/other" ]]
 echo "ok   AC-014.1 dumps, prefixes, R2 initialization, upload and seven-day retention"
 echo "ok   AC-014.2 successful run publishes 1 and timestamp"
@@ -129,11 +137,16 @@ echo "ok   AC-014.3 no catalog key, Redis or secrets in argv and output"
 run alpha 0 "backup: FAILED alpha"
 sent
 dumped alpha
-if grep -q ' forget ' "$LOG"; then bad "pruned after partial retry"; fi
+if grep -q ' forget --tag complete ' "$LOG"; then bad "pruned complete snapshots after partial retry"; fi
 echo "ok   AC-014.1 failed retry protects the earlier copy and sends fresh files only"
 
 mv "$night" "$work/previous"
+mkdir "$dir/$old"
 run alpha 0 "backup: FAILED alpha"
+grep -q ' backup --tag partial /backup$' "$LOG" || bad "AC-014.2 partial night not tagged"
+grep -q ' forget --tag partial --keep-daily 7 --prune$' "$LOG" || bad "AC-014.2 partial night not pruned"
+if grep -q ' forget --tag complete ' "$LOG"; then bad "AC-014.1 partial first run pruned complete snapshots"; fi
+[[ -d "$dir/$old" ]] || bad "AC-014.1 partial night deleted a local folder"
 [[ ! -e "$night/alpha.dump" ]]
 dumped beta
 dumped registry_db
@@ -162,6 +175,9 @@ sent
 echo "ok   AC-014.2 Registry failure still sends system databases"
 
 run upload 0 "backup: FAILED restic backup"
+if grep -q ' forget ' "$LOG"; then bad "AC-014.1 pruned after a failed upload"; fi
+[[ -d "$dir/$old" ]] || bad "AC-014.1 failed upload deleted a local folder"
+echo "ok   AC-014.1 partial night and failed upload keep complete snapshots and local folders"
 run auth 0 "backup: FAILED restic"
 if grep -q ' init$' "$LOG"; then bad "tried init on authentication failure"; fi
 echo "ok   AC-014.2 restic failures publish 0 and cannot trigger reinitialization"
@@ -176,3 +192,23 @@ echo 'tsolve_backup_last_run_success 1' >"$metrics"
 TSOLVE_ENV_FILE="$work/missing" BACKUP_TEXTFILE_DIR="$work/metrics" run no-file 0 TSOLVE_ENV_FILE
 [[ ! -s "$LOG" ]]
 echo "ok   AC-014.2 unreadable env file publishes 0"
+
+# A run that was killed leaves its folder; the next run removes it, but not one whose run is still going.
+hidden() { find "$dir" -mindepth 1 -maxdepth 1 -name '.*' -type d | wc -l; }
+echo 'RESTIC_PASSWORD=sentinel-restic' >>"$TSOLVE_ENV_FILE"
+status=0
+FAIL=kill workdir="$dir" bash "$script" >"$work/out" 2>"$work/err" || status=$?
+[[ $status != 0 && $(hidden) -eq 1 ]] || bad "AC-014.1 the killed run left no folder to clean"
+live="$dir/.$(date -u +%F).$$.live"
+mkdir "$live"
+run success 1
+[[ -d $live ]] || bad "AC-014.1 removed the folder of a running backup"
+rmdir "$live"
+[[ $(hidden) -eq 0 ]] || bad "AC-014.1 an interrupted run's unencrypted folder is still there"
+echo "ok   AC-014.1 the next run removes an interrupted run's folder, never a running one"
+
+status=0
+FAIL=term workdir="$dir" bash "$script" >"$work/out" 2>"$work/err" || status=$?
+[[ $status != 0 && $(hidden) -eq 0 ]] || bad "AC-014.2 a stopped run left its folder"
+grep -qx 'tsolve_backup_last_run_success 0' "$metrics" || bad "AC-014.2 a stopped run kept success 1"
+echo "ok   AC-014.2 a stopped run publishes 0 and removes its folder"

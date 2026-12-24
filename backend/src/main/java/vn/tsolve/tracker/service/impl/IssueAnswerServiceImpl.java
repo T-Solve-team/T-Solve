@@ -14,6 +14,7 @@ import org.springframework.stereotype.Service;
 import vn.tsolve.tracker.client.TicketTrackerClient;
 import vn.tsolve.tracker.dto.ActorType;
 import vn.tsolve.tracker.dto.AnswerKind;
+import vn.tsolve.tracker.dto.IssueAnswerPreview;
 import vn.tsolve.tracker.dto.IssueAnswerView;
 import vn.tsolve.tracker.dto.IssueNotice;
 import vn.tsolve.tracker.dto.IssueOutcome;
@@ -154,11 +155,27 @@ public class IssueAnswerServiceImpl implements IssueAnswerService {
     }
 
     @Override
+    public IssueAnswerPreview preview(String rawToken) {
+        IssueAnswerToken token = tokens.find(rawToken).orElseThrow(IssueAnswerException::notFound);
+        SuggestionResult row = repository.findById(token.getSuggestionId()).orElseThrow(IssueAnswerException::notFound);
+        if (canStillAnswer(row, token)) {
+            return new IssueAnswerPreview(row.getJiraIssueKey(), row.getIssueSummary(), token.getKind(), true, false);
+        }
+        IssueAnswerView earlier = earlier(row, token);
+        return new IssueAnswerPreview(
+                earlier.issueKey(), earlier.summary(), earlier.answer(), false, earlier.reasonAllowed());
+    }
+
+    private static boolean canStillAnswer(SuggestionResult row, IssueAnswerToken token) {
+        return token.isUnused() && row.getOutcome() == IssueOutcome.WAITING_FOR_REPORTER;
+    }
+
+    @Override
     public IssueAnswerView answer(String rawToken) {
         IssueAnswerToken token = tokens.find(rawToken).orElseThrow(IssueAnswerException::notFound);
         SuggestionResult row = repository.findById(token.getSuggestionId()).orElseThrow(IssueAnswerException::notFound);
         String issueKey = row.getJiraIssueKey();
-        if (!token.isUnused() || row.getOutcome() != IssueOutcome.WAITING_FOR_REPORTER) {
+        if (!canStillAnswer(row, token)) {
             log.info("Answer link opened again for {} ({})", issueKey, token.getKind());
             return earlier(row, token);
         }

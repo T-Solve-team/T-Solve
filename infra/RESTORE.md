@@ -3,8 +3,11 @@
 **AC-014.4, AC-014.5 · Hiếu runs this drill.** Use an access-restricted staging stack at the backup's
 application version. Block delivery to real mail, Jira and other production integrations. Use an approved
 Workspace and test account. Keep the drill data off shared terminals and logs. No tracing or shell history
-containing secrets. Two people keep the restic password and `CATALOG_SECRET_KEY` offline, separate from the
-dumps. The staging stack always uses its own catalog key.
+containing secrets. Two people keep the restic password, `CATALOG_SECRET_KEY`, `WORKSPACE_SECRET_KEY` and a copy
+of the env file offline, separate from the dumps (no env file is backed up). The staging stack always uses its own
+catalog key.
+
+The Keycloak database is not backed up yet; a follow-up task will do it.
 
 Use Bash from `/srv/tsolve/src` as `deploy`. Stop on any error. Start timing before the download and finish
 after the browser checks. Use a fresh site, staging Keycloak Organization, test Google domain and approved
@@ -81,8 +84,8 @@ repo() {
 repo snapshots
 ```
 
-Match the ID and time to a successful run in the production journal. A failed run can still create a
-partial snapshot. Confirm both paths with `repo ls`. An empty prefix is valid if it was empty on production.
+Pick a snapshot tagged `complete` and match its ID and time to the production journal. A run with a failure
+creates a snapshot tagged `partial`. Confirm both paths with `repo ls`. An empty prefix is valid if it was empty on production.
 
 ```bash
 snap='<snapshot-id>'
@@ -124,7 +127,7 @@ network="$(docker inspect -f '{{range $name, $_ := .NetworkSettings.Networks}}{{
 garage() {
   AWS_ACCESS_KEY_ID="$(setting FILE_STORAGE_ACCESS_KEY)" AWS_SECRET_ACCESS_KEY="$(setting FILE_STORAGE_SECRET_KEY)" \
     docker run --rm --network "$network" -v "$files/objects/$ws:/in:ro" \
-    -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY rclone/rclone:v1.70.3 \
+    -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY rclone/rclone:1.70.3 \
     --s3-provider Other --s3-env-auth --s3-region garage --s3-endpoint "$endpoint" "$@"
 }
 prefixes="$(garage lsf --dirs-only ":s3:$bucket")"
@@ -233,7 +236,7 @@ and investigate before retrying. Never run a blanket reset or restore over an ex
 Use a clean replacement server for **the same environment only**. Recover the server configuration,
 credentials, original catalog key and other application keys from separate custody. Follow README sections
 3–4 to initialize the database roles, empty databases, template and Garage. Leave application traffic,
-backend, worker and timers off. Recover Keycloak separately. This backup excludes Keycloak and Redis.
+backend, console, worker and timers off. Recover Keycloak separately. This backup excludes Keycloak and Redis.
 
 Use the step 2 restic helper with an authorized token and restore the complete successful snapshot,
 without the two include filters. Use the original env file and Compose helper for this server.
@@ -254,5 +257,5 @@ are outside `pg_dump`. If unavailable, generate fresh ones, encrypt each with th
 using `RegistryPasswordCli` in the backend image, and update only that UUID's `db_password` before startup.
 Restore each database and matching UUID prefix with the grants and identity checks in step 3. Skip the
 drill's account changes and staging inserts. Verify the complete inventory before starting the backend.
-Review pending Jobs for duplicate deliveries, then start the worker, check sign-in and attachments, and
-resume monitoring and backups.
+Review pending Jobs for duplicate deliveries, then start the worker and `console`, check sign-in and
+attachments, and resume monitoring and backups.

@@ -84,10 +84,10 @@ done
 if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
 
 # --------------------------------------------------------------------------------------------------------------------
-NAME="edge 132 backend and worker receive no Grafana secret"
+NAME="edge 132 backend, worker and console receive no Grafana secret"
 DETAIL=""
 # They get only the names their environment lists (KAN-563).
-for service in backend worker; do
+for service in backend worker console; do
   LISTED="$(yq_of infra/compose.staging.yml "explode(.) | .services.$service.environment | keys | .[]")"
   grep -qx DB_PASSWORD <<<"$LISTED" || DETAIL+=" [$service: the environment cannot be read]"
   for secret in GRAFANA_ADMIN_PASSWORD GRAFANA_ALERT_WEBHOOK_URL GRAFANA_OIDC_CLIENT_SECRET; do

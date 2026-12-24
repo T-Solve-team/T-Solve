@@ -7,11 +7,14 @@ import static org.mockito.Mockito.when;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Optional;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.transaction.support.TransactionOperations;
 import vn.tsolve.identity.signin.IdentityClock;
 
 class AccountSignInServiceNameTest {
@@ -23,9 +26,7 @@ class AccountSignInServiceNameTest {
 
     private final AccountRepository accounts = mock(AccountRepository.class);
     private final AccountSignInService service = new AccountSignInService(
-            accounts,
-            new IdentityClock(Clock.fixed(NOW, java.time.ZoneOffset.UTC)),
-            org.springframework.transaction.support.TransactionOperations.withoutTransaction());
+            accounts, new IdentityClock(Clock.fixed(NOW, ZoneOffset.UTC)), TransactionOperations.withoutTransaction());
 
     private Account signInWithName(String name) {
         Account lan = new Account("lan@acme.example", "Old Name", AccountStatus.ACTIVE, NOW.minusSeconds(60));
@@ -44,57 +45,43 @@ class AccountSignInServiceNameTest {
         return text.toString();
     }
 
-    @Test
-    @DisplayName("AC-001.16 keeps the old full name when the name claim is longer than 100, and still signs in")
-    void keepsTheOldNameWhenTheClaimIsLongerThanTheColumn_AC_001_16() {
-        Account lan = signInWithName("x".repeat(COLUMN + 1));
+    static Stream<Arguments> unusableNames() {
+        return Stream.of(
+                Arguments.of("null", null),
+                Arguments.of("101 ASCII chars", "x".repeat(COLUMN + 1)),
+                Arguments.of("101 non-BMP code points", grinning(COLUMN + 1)),
+                Arguments.of("NBSP only", "\u00A0"),
+                Arguments.of("U+3000 only", "\u3000"),
+                Arguments.of("mixed Unicode spaces", "\u3000\u00A0 "));
+    }
+
+    @ParameterizedTest(name = "[{index}] {0}")
+    @MethodSource("unusableNames")
+    @DisplayName(
+            "AC-001.16 / Q2 keeps the old full name when the claim is null, blank Unicode spaces or over 100 code points")
+    void keepsTheOldNameWhenClaimIsUnusable_AC_001_16(String label, String claim) {
+        Account lan = signInWithName(claim);
 
         assertThat(lan.getFullName()).isEqualTo("Old Name");
         assertThat(lan.getLastSignInAt()).isEqualTo(NOW);
     }
 
-    @Test
-    @DisplayName("AC-001.16 stores a name that is exactly 100 characters long")
-    void storesANameExactlyAsLongAsTheColumn_AC_001_16() {
-        String longest = "y".repeat(COLUMN);
-
-        Account lan = signInWithName(longest);
-
-        assertThat(lan.getFullName()).isEqualTo(longest);
+    static Stream<Arguments> usableNames() {
+        String hundredAscii = "y".repeat(COLUMN);
+        String hundredNonBmp = grinning(COLUMN);
+        return Stream.of(
+                Arguments.of("100 ASCII chars", hundredAscii, hundredAscii),
+                Arguments.of("100 non-BMP code points (200 UTF-16 units)", hundredNonBmp, hundredNonBmp),
+                Arguments.of("leading and trailing Unicode spaces", " \u00A0Lan Tran\u3000 ", "Lan Tran"));
     }
 
-    @Test
-    @DisplayName("AC-001.16 counts code points: 100 characters outside the basic plane (200 UTF-16 units) are stored")
-    void storesHundredNonBmpCodePoints_AC_001_16() {
-        String hundred = grinning(COLUMN);
-        assertThat(hundred.length()).isEqualTo(2 * COLUMN);
+    @ParameterizedTest(name = "[{index}] {0}")
+    @MethodSource("usableNames")
+    @DisplayName("AC-001.16 stores a trimmed usable name up to 100 code points")
+    void storesUsableNameUpToColumnLimit_AC_001_16(String label, String claim, String expected) {
+        Account lan = signInWithName(claim);
 
-        Account lan = signInWithName(hundred);
-
-        assertThat(lan.getFullName()).isEqualTo(hundred);
-    }
-
-    @Test
-    @DisplayName("AC-001.16 keeps the old name when the claim has 101 code points outside the basic plane")
-    void keepsTheOldNameForHundredAndOneNonBmpCodePoints_AC_001_16() {
-        Account lan = signInWithName(grinning(COLUMN + 1));
-
-        assertThat(lan.getFullName()).isEqualTo("Old Name");
-        assertThat(lan.getLastSignInAt()).isEqualTo(NOW);
-    }
-
-    @ParameterizedTest(name = "[{index}] name made of code points {0}")
-    @ValueSource(strings = {"00A0", "3000", "3000 00A0 0020"})
-    @DisplayName("AC-001.16 / Q2 a name made only of NBSP, U+3000 or spaces leaves the old name unchanged")
-    void aNameOfOnlyUnicodeSpacesLeavesTheNameUnchanged_AC_001_16(String codePoints) {
-        StringBuilder name = new StringBuilder();
-        for (String hex : codePoints.split(" ")) {
-            name.appendCodePoint(Integer.parseInt(hex, 16));
-        }
-
-        Account lan = signInWithName(name.toString());
-
-        assertThat(lan.getFullName()).isEqualTo("Old Name");
+        assertThat(lan.getFullName()).isEqualTo(expected);
         assertThat(lan.getLastSignInAt()).isEqualTo(NOW);
     }
 }

@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -16,6 +17,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
 import vn.tsolve.notification.dto.NotificationTarget;
@@ -41,42 +44,23 @@ class SolutionNotifierTest {
     private final TicketRepository tickets = mock(TicketRepository.class);
     private final SolutionNotifier notifier = new SolutionNotifier(notifications, tickets);
 
-    @Test
-    void AC_001_1_rejectNotifiesTheAuthorWithTheReasonAndTheDecisionIdAsEventKey() {
-        when(tickets.findProjectKey(PROJECT)).thenReturn(Optional.of("OPS"));
+    @ParameterizedTest
+    @CsvSource(
+            nullValues = "NULL",
+            value = {
+                "APPROVED,SOLUTION_APPROVED,NULL,OPS",
+                "REJECTED,SOLUTION_REJECTED,Too vague,OPS",
+                "CHANGES_REQUESTED,SOLUTION_CHANGES_REQUESTED,Add steps,NULL"
+            })
+    void AC_001_1_AC_007_3_AC_010_1_decidedNotifiesAuthorWithSnapshotAndDecisionKey(
+            Action action, NotificationType type, String feedback, String projectKey) {
+        when(tickets.findProjectKey(PROJECT)).thenReturn(Optional.ofNullable(projectKey));
 
-        notifier.decided(List.of(ticket("SRC-12", WRITER)), List.of(decision("Too vague")), Action.REJECTED);
+        notifier.decided(List.of(ticket("SRC-12", WRITER)), List.of(decision(feedback)), action);
 
         var target = new NotificationTarget(
-                NotificationTargetType.SOLUTION, TICKET.toString(), "Fix login", "SRC-12", "SRC-12", "OPS");
-        verify(notifications)
-                .notify(Set.of(WRITER), NotificationType.SOLUTION_REJECTED, target, "Too vague", DECISION.toString());
-    }
-
-    @Test
-    void AC_001_1_requestChangesNotifiesTheAuthorWithTheComment() {
-        notifier.decided(List.of(ticket("SRC-12", WRITER)), List.of(decision("Add steps")), Action.CHANGES_REQUESTED);
-
-        verify(notifications)
-                .notify(
-                        any(),
-                        org.mockito.ArgumentMatchers.eq(NotificationType.SOLUTION_CHANGES_REQUESTED),
-                        any(),
-                        org.mockito.ArgumentMatchers.eq("Add steps"),
-                        org.mockito.ArgumentMatchers.eq(DECISION.toString()));
-    }
-
-    @Test
-    void AC_001_1_approveNotifiesTheAuthorWithoutText() {
-        notifier.decided(List.of(ticket("SRC-12", WRITER)), List.of(decision(null)), Action.APPROVED);
-
-        verify(notifications)
-                .notify(
-                        org.mockito.ArgumentMatchers.eq(Set.of(WRITER)),
-                        org.mockito.ArgumentMatchers.eq(NotificationType.SOLUTION_APPROVED),
-                        any(),
-                        org.mockito.ArgumentMatchers.isNull(),
-                        org.mockito.ArgumentMatchers.eq(DECISION.toString()));
+                NotificationTargetType.SOLUTION, TICKET.toString(), "Fix login", "SRC-12", "SRC-12", projectKey);
+        verify(notifications).notify(Set.of(WRITER), type, target, feedback, DECISION.toString());
     }
 
     @Test
@@ -107,10 +91,15 @@ class SolutionNotifierTest {
     }
 
     @Test
-    void AC_001_1_aTicketWithoutAnAuthorAccountNotifiesNobody() {
+    void AC_001_1_aTicketWithoutAnAuthorAccountNotifiesNobodyAndStopsWhenDecisionsRunOut() {
         notifier.decided(List.of(ticket("SRC-12", null)), List.of(decision("Too vague")), Action.REJECTED);
-
         verifyNoInteractions(notifications);
+
+        notifier.decided(
+                List.of(ticket("SRC-12", WRITER), ticket("SRC-13", WRITER)),
+                List.of(decision("Too vague")),
+                Action.REJECTED);
+        verify(notifications, times(1)).notify(any(), any(), any(), any(), any());
     }
 
     @Test
@@ -126,20 +115,6 @@ class SolutionNotifierTest {
     }
 
     @Test
-    void AC_007_3_senderPassesOnlyNotificationSnapshot() {
-        notifier.decided(List.of(ticket("SRC-12", WRITER)), List.of(decision("Too vague")), Action.REJECTED);
-
-        var recipients = ArgumentCaptor.forClass(Set.class);
-        var target = ArgumentCaptor.forClass(NotificationTarget.class);
-        verify(notifications).notify(recipients.capture(), any(), target.capture(), any(), any());
-        assertThat(recipients.getValue()).containsExactly(WRITER);
-        assertThat(target.getValue())
-                .extracting("targetType", "targetId", "title", "key", "jiraIssueKey", "projectName")
-                .containsExactly(
-                        NotificationTargetType.SOLUTION, TICKET.toString(), "Fix login", "SRC-12", "SRC-12", null);
-    }
-
-    @Test
     void AC_010_1_aNewVersionGetsNoJiraIssueKeySoItsEmailHasNoUpdateInJira() {
         Ticket version = ticket("SRC-12", WRITER);
         ReflectionTestUtils.setField(version, "source", TicketSource.UPDATE);
@@ -149,19 +124,10 @@ class SolutionNotifierTest {
         }
 
         var target = ArgumentCaptor.forClass(NotificationTarget.class);
-        verify(notifications, org.mockito.Mockito.times(2)).notify(any(), any(), target.capture(), any(), any());
+        verify(notifications, times(2)).notify(any(), any(), target.capture(), any(), any());
         assertThat(target.getAllValues())
                 .allSatisfy(sent ->
                         assertThat(sent).extracting("key", "jiraIssueKey").containsExactly("SRC-12", null));
-    }
-
-    @Test
-    void AC_010_1_aSolutionFormTicketKeepsItsJiraIssueKey() {
-        notifier.decided(List.of(ticket("SRC-12", WRITER)), List.of(decision("Add steps")), Action.CHANGES_REQUESTED);
-
-        var target = ArgumentCaptor.forClass(NotificationTarget.class);
-        verify(notifications).notify(any(), any(), target.capture(), any(), any());
-        assertThat(target.getValue().jiraIssueKey()).isEqualTo("SRC-12");
     }
 
     @Test

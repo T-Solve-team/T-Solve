@@ -6,7 +6,12 @@ import java.io.ByteArrayInputStream;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import vn.tsolve.ticket.entity.ImportPreviewRow;
 import vn.tsolve.ticket.entity.ImportType;
 import vn.tsolve.ticket.exception.CsvFileRejectedException;
@@ -45,32 +50,23 @@ class CsvTicketParserTest {
         assertThat(v.description()).isNull();
     }
 
-    @Test
-    void rejectsNonUtf8File_AC_001_3() {
-        byte[] windows1258 = (HEADER + "\nT-1,Lỗi đăng nhập,a,b,c,d\n").getBytes(Charset.forName("windows-1258"));
-
+    @ParameterizedTest
+    @MethodSource("unreadableFiles")
+    void rejectsAFileItCannotReadOrWithoutDataRows_AC_001_3_AC_001_6(byte[] bytes, String code) {
         CsvFileRejectedException e =
-                rejected(() -> parser.parse(new ByteArrayInputStream(windows1258), ImportType.WITH_SOLUTION));
+                rejected(() -> parser.parse(new ByteArrayInputStream(bytes), ImportType.WITH_SOLUTION));
 
-        assertThat(e.getCode()).isEqualTo("MSG27");
+        assertThat(e.getCode()).isEqualTo(code);
     }
 
-    @Test
-    void rejectsUnclosedQuote_AC_001_3() {
-        assertThat(rejected(() -> parse(HEADER + "\nT-1,\"never closed,a,b,c,d\n"))
-                        .getCode())
-                .isEqualTo("MSG27");
-    }
-
-    @Test
-    void rejectsEmptyFile_AC_001_3() {
-        assertThat(rejected(() -> parse("")).getCode()).isEqualTo("MSG27");
-    }
-
-    @Test
-    void rejectsDuplicateHeaderName_AC_001_3() {
-        assertThat(rejected(() -> parse(HEADER + ",Title\nT-1,a,b,c,d,e,f\n")).getCode())
-                .isEqualTo("MSG27");
+    static Stream<Arguments> unreadableFiles() {
+        return Stream.of(
+                Arguments.of(
+                        (HEADER + "\nT-1,Lỗi đăng nhập,a,b,c,d\n").getBytes(Charset.forName("windows-1258")), "MSG27"),
+                Arguments.of((HEADER + "\nT-1,\"never closed,a,b,c,d\n").getBytes(StandardCharsets.UTF_8), "MSG27"),
+                Arguments.of("".getBytes(StandardCharsets.UTF_8), "MSG27"),
+                Arguments.of((HEADER + ",Title\nT-1,a,b,c,d,e,f\n").getBytes(StandardCharsets.UTF_8), "MSG27"),
+                Arguments.of((HEADER + "\n").getBytes(StandardCharsets.UTF_8), "MSG04"));
     }
 
     private ParsedCsv parseWithoutSolutions(String text) {
@@ -84,14 +80,6 @@ class CsvTicketParserTest {
 
         assertThat(csv.rows()).hasSize(1);
         assertThat(csv.rows().get(0).values().title()).isEqualTo("Login fails");
-    }
-
-    @Test
-    void fileWithoutSolutionsListsEveryMissingColumn_AC_012_3() {
-        CsvFileRejectedException e = rejected(() -> parseWithoutSolutions("description\nx\n"));
-
-        assertThat(e.getCode()).isEqualTo("MSG29");
-        assertThat(e.getParams()).isEqualTo(Map.of("column_names", "ticket_id, title"));
     }
 
     @Test
@@ -111,19 +99,28 @@ class CsvTicketParserTest {
         assertThat(v.scope()).isNull();
     }
 
-    @Test
-    void templateWithoutSolutionsUploadedAsWithSolutionsIsMsg29_AC_016_1() {
-        CsvFileRejectedException e = rejected(() -> parse("ticket_id,title\nT-1,Login fails\n"));
-
-        assertThat(e.getCode()).isEqualTo("MSG29");
+    static Stream<Arguments> headersMissingAColumn() {
+        String semicolons = HEADER.replace(',', ';') + "\nT-1;a;b;c;d;e\n";
+        return Stream.of(
+                Arguments.of(ImportType.WITHOUT_SOLUTION, "description\nx\n", "ticket_id, title"),
+                Arguments.of(
+                        ImportType.WITH_SOLUTION,
+                        "ticket_id,title,symptoms\nT-1,a,b\n",
+                        "root_cause, resolution_steps"),
+                // the template without Solutions uploaded as a file with them
+                Arguments.of(
+                        ImportType.WITH_SOLUTION, "ticket_id,title\nT-1,Login fails\n", "root_cause, resolution_steps"),
+                Arguments.of(ImportType.WITH_SOLUTION, semicolons, "ticket_id, title, root_cause, resolution_steps"));
     }
 
-    @Test
-    void listsEveryMissingRequiredColumn_AC_001_5() {
-        CsvFileRejectedException e = rejected(() -> parse("ticket_id,title,symptoms\nT-1,a,b\n"));
+    @ParameterizedTest
+    @MethodSource("headersMissingAColumn")
+    void listsEveryMissingRequiredColumn_AC_001_5_AC_012_3_AC_016_1(ImportType type, String text, String columns) {
+        CsvFileRejectedException e =
+                rejected(() -> parser.parse(new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8)), type));
 
         assertThat(e.getCode()).isEqualTo("MSG29");
-        assertThat(e.getParams()).isEqualTo(Map.of("column_names", "root_cause, resolution_steps"));
+        assertThat(e.getParams()).isEqualTo(Map.of("column_names", columns));
     }
 
     @Test
@@ -134,38 +131,22 @@ class CsvTicketParserTest {
         assertThat(csv.rows().get(0).values().scope()).isNull();
     }
 
-    @Test
-    void semicolonFileFailsTheHeaderCheck_AC_001_5() {
-        String semicolons = HEADER.replace(',', ';') + "\nT-1;a;b;c;d;e\n";
-
-        assertThat(rejected(() -> parse(semicolons)).getCode()).isEqualTo("MSG29");
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "\uFEFF" + HEADER + "\nT-1,a,b,c,d,e\n",
+                " Ticket_ID ,TITLE,Symptoms,root_cause,resolution_steps,scope\nT-1,a,b,c,d,e\n"
+            })
+    void matchesHeaderNamesPastAByteOrderMarkCaseAndSpaces_AC_001_7(String text) {
+        assertThat(parse(text).rows().get(0).values().ticketId()).isEqualTo("T-1");
     }
 
     @Test
-    void rejectsHeaderWithoutDataRows_AC_001_6() {
-        assertThat(rejected(() -> parse(HEADER + "\n")).getCode()).isEqualTo("MSG04");
-    }
-
-    @Test
-    void ignoresByteOrderMark_AC_001_7() {
-        ParsedCsv csv = parse("﻿" + HEADER + "\nT-1,a,b,c,d,e\n");
-
-        assertThat(csv.rows().get(0).values().ticketId()).isEqualTo("T-1");
-    }
-
-    @Test
-    void ignoresColumnsNotInTheTemplate_AC_001_8() {
-        ParsedCsv csv = parse(HEADER + ",priority\nT-1,a,b,c,d,e,high\n");
+    void ignoresColumnsNotInTheTemplateAndEmptyHeaderCells_AC_001_8() {
+        ParsedCsv csv = parse(HEADER + ", ,priority\nT-1,a,b,c,d,e,ignored,high\n");
 
         assertThat(csv.rows()).hasSize(1);
         assertThat(csv.rows().get(0).values().scope()).isEqualTo("e");
-    }
-
-    @Test
-    void matchesHeaderNamesIgnoringCaseAndSpaces() {
-        ParsedCsv csv = parse(" Ticket_ID ,TITLE,Symptoms,root_cause,resolution_steps,scope\nT-1,a,b,c,d,e\n");
-
-        assertThat(csv.rows().get(0).values().ticketId()).isEqualTo("T-1");
     }
 
     @Test

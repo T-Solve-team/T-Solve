@@ -191,12 +191,13 @@ follow-up job.
 
 ### Web answer page (frontend feature `issue-answer`)
 
-Route `/answer/:token`, kind **PUBLIC** (reachable signed in or out, no AppShell). The page calls the answer
-endpoint once on mount (React Query mutation, not on re-render), then shows:
+Route `/answer/:token`, kind **PUBLIC** (reachable signed in or out, no AppShell). The page reads
+the link with `GET` on mount and shows the Issue with one button ("Yes, close my issue" or "Send it to a person");
+the click calls the answer endpoint (24/12), then it shows:
 - SOLVED: issue key, summary, "Thank you. Your issue is closed." and the reopen line (WP18-4).
 - NOT_SOLVED: "Your issue goes to a person on the team." + one-line input (maxLength 500) + "Send"; after send
   "Thanks, your reason was added." The input is shown only while `reasonAllowed`.
-- `recorded=false`: "You already answered: <answer>." · 404: MSG06 · 503: MSG06 with "Try the link again later."
+- `recorded=false`: "You already answered: <answer>." · 404: "This link is not valid." · 503: MSG06 with "Try the link again later."
 
 `fe-foundation` has no PUBLIC route kind (`roles: Role[] | 'GUEST'`, GUEST redirects a signed-in user). Adding
 `'PUBLIC'` to `FeatureRoute.roles` and its branch in `buildRoutes` is a **proposed shared change** for fe-foundation
@@ -207,14 +208,20 @@ endpoint once on mount (React Query mutation, not on re-render), then shows:
 
 `IssueStatusChanges` (tracker/service), called by `jira-app`'s `IssueUpdatedServiceImpl.receive` after it records the
 status, with the Workspace bound, only for a status change (one line there; jira-app owner = Đặng Tấn Bình):
-- `movedIntoDone(key, at)`: expire unused tokens of the Issue (TR3). Nothing else; the countdown's stop check
-  already handles ISSUE_NOT_OPEN.
+- `movedIntoDone(key, at)`: expire unused tokens of the Issue (TR3), then publish `IssueClosedEvent(key,
+  CLOSED_IN_JIRA, null)` (AC-019.7, KAN-587) for every Issue, also one with no suggestion row and also when the token
+  expiry fails. No outcome and no timeline event; the countdown's stop check already handles ISSUE_NOT_OPEN.
 - `movedOutOfDone(key, at)` (AC-019.2, 019.3, 019.6): row by key; outcome must be SOLVED_AUTOMATICALLY or
   CLOSED_NO_RESPONSE and `at - closed_at ≤ Z` (`tracker.reopen-days`, env `TRACKER_REOPEN_DAYS`, default 7, calendar
-  days) — else nothing. Then `handOver(key, REOPENED, "REOPENED_IN_JIRA")` (keeps the assignee or assigns the
+  days) — else only publish `IssueReopenedEvent(key, false)` (AC-019.6, KAN-587; also with no suggestion row). Then `handOver(key, REOPENED, "REOPENED_IN_JIRA")` (keeps the assignee or assigns the
   default; the outcome REOPENED and event REOPENED recorded together, dedupe key `reopened:<closed_at>`), then
   publish `IssueReopenedEvent(key, reporter_answer == SOLVED)` after commit. A reopen within Z of a second close is a
   new reopen (the dedupe key carries `closed_at`).
+- `IssueOutcome.CLOSED_IN_JIRA` is an event value only: `ck_suggestion_outcome` keeps refusing it in the database, the
+  API enum `IssueAssistOutcome` does not list it, and triage's `outcome` filter still answers 400 MSG06 for it.
+- Both events are published through `CountdownTransactions`, so the after-commit listeners run. A T-Solve close is
+  followed by CLOSED_IN_JIRA for the same move; triage's update is idempotent and ticket-repository counts only
+  SOLVED_AUTOMATICALLY.
 - Errors never fail the jira-app webhook: logged with key and exception class; a Jira-unavailable hand-over is
   retried by the follow-up job.
 
@@ -303,10 +310,12 @@ Rows continue the master numbering (last: 107).
 | 120 | STORY-016 | Business logic | Complex reasons, Assist off, asked before | High | Table of "STORY-016" above; ASSIST_OFF only records NO_SUGGESTION | Task 41 |
 | 121 | STORY-011 | Integration | Triage still returns the old shape (null classification) | Medium | Treated as SIMPLE when a suggestion exists | Task 38 |
 | 122 | STORY-011 | Compliance | Reporter email hidden by Jira privacy, or no reporter | Medium | Stored null, job continues, email never logged (AC-011.12) | Task 40 |
-| 123 | STORY-019 | Timing | Issue moved out of Done 8 days after the close; moved out twice | Medium | Day 8: nothing (AC-019.6); second move after a second close: a new reopen; same close twice: one | Task 47 |
-| 124 | STORY-019 | State transitions | Issue closed by a person (outcome WAITING or HANDED) then reopened | Medium | Nothing recorded (not closed by T-Solve) | Task 47 |
+| 123 | STORY-019 | Timing | Issue moved out of Done 8 days after the close; moved out twice | Medium | Day 8: nothing recorded, "issue reopened" with `wrongSuggestion` false (AC-019.6); second move after a second close: a new reopen; same close twice: one | Task 47 |
+| 124 | STORY-019 | State transitions | Issue closed by a person (outcome WAITING or HANDED) then reopened | Medium | Nothing recorded (not closed by T-Solve); "issue closed" (CLOSED_IN_JIRA), then "issue reopened" published (AC-019.6, AC-019.7) | Tasks 47, 50 |
 | 125 | STORY-019 | Error cascades | Reopen hand-over meets Jira 503 inside the webhook | Medium | Webhook still 202; follow-up job retries | Task 47 |
 | 126 | STORY-017 | Environment | Signed-in Workspace user opens the link | Low | PUBLIC route: page shows without redirect | Task 46 |
+| 127 | STORY-019 | Error cascades | Token expiry fails while an Issue moves into Done | Medium | Logged; "issue closed" is still published | Task 50 |
+| 128 | STORY-019 | Input extremes | `GET /issue-assist?outcome=CLOSED_IN_JIRA` | Medium | 400 MSG06, as for any unknown outcome | Task 50 |
 
 Risks: the PUBLIC route waits for fe-foundation; reporter emails stay null until the manifest scope ships and the
 Jira App is upgraded on each site; until triage's Task 7, every suggestion is SIMPLE as today.
