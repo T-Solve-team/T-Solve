@@ -22,7 +22,8 @@ test('AC-015.13 a reported Solution is updated, approved, found by search and ra
   });
 
   await test.step('the Project Manager approves it from the Review Queue', async () => {
-    await page.goto(`${webOrigin}/review`);
+    // Newest first: tickets left by failed runs must not push this one to page 2.
+    await page.goto(`${webOrigin}/review?tab=queue&sort=enteredQueueAt%2Cdesc`);
     await page.getByRole('row', { name: new RegExp(key) }).getByRole('link', { name: key }).click();
     await expect(page.getByText(newSteps)).toBeVisible();
     await page.getByRole('button', { name: 'Approve', exact: true }).click();
@@ -59,5 +60,6 @@ test('AC-015.14 the Chatbot answers from the published Solution', async ({ page 
   await page.goto(`${webOrigin}/chatbot`);
   await page.getByRole('textbox', { name: 'Question', exact: true }).fill(`${title}. What do I do?`);
   await page.keyboard.press('Enter');
-  await expect(page.getByText(/cleaning card/i).first()).toBeVisible({ timeout: 90_000 });
+  // The cited Solution stands open under the answer; its text names this run, so no older one can pass.
+  await expect(page.getByText(newSteps)).toBeVisible({ timeout: 90_000 });
 });
