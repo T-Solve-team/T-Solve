@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Button, Flex } from 'antd';
 import { useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router';
+import { useNavigate } from 'react-router';
 import {
   getListImportDraftsQueryKey,
   useDeleteImportDraft,
@@ -19,13 +19,14 @@ const TYPE_LABELS: Record<ImportSource, string> = {
   MANUAL: 'Manual',
 };
 
+type DraftsListProps = { onDeleted: (previewId: number) => void };
+
 /**
  * Drafts of 5.1 Import Tickets — SRS III.5.1, AC-004.2…AC-004.5: the caller's own Drafts, newest first; Open goes
  * to the Import Preview (a Manual Draft: the Manual entry tab, AC-006.11), Delete asks MSG42 first.
  */
-export function DraftsList() {
+export function DraftsList({ onDeleted }: DraftsListProps) {
   const navigate = useNavigate();
-  const [searchParams, setSearchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const { query: drafts, rows } = useOwnDrafts();
   const [toDelete, setToDelete] = useState<ImportDraftSummary | null>(null);
@@ -39,16 +40,7 @@ export function DraftsList() {
     mutation: {
       onSettled: () => setToDelete(null),
       onSuccess: (_, { previewId }) => {
-        // The Draft open in Manual entry behind this list is gone: its form goes with it (AC-008.9).
-        if (searchParams.get('draftId') === String(previewId)) {
-          setSearchParams(
-            (params) => {
-              params.delete('draftId');
-              return params;
-            },
-            { replace: true, state: { draftDeleted: true } },
-          );
-        }
+        onDeleted(previewId);
         return queryClient.invalidateQueries({ queryKey: getListImportDraftsQueryKey() });
       },
     },

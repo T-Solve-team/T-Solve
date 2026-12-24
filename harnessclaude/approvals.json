@@ -1,7 +1,7 @@
 {
   "fe-foundation": {
     "specHash": "035249fd83138d35f1cce06de410712ee499b34adffaf4323966d0b731dda209",
-    "approvedAt": "2026-12-24T11:42:07.512Z",
+    "approvedAt": "2026-12-24T14:28:45.716Z",
     "by": "user",
     "acs": {
       "AC-001.1": "THE web app SHALL know exactly five roles — , , ,",
@@ -81,7 +81,7 @@
   },
   "import-ticket-list": {
     "specHash": "bd4b0c759da4e3fb867183513128763e0a2dae1f5d447e69484aa3b2f1a2bfc4",
-    "approvedAt": "2026-12-24T11:42:07.087Z",
+    "approvedAt": "2026-12-24T14:28:45.844Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a Project Manager uploads a file with the  extension that is valid UTF-8, at most 10 MB, has every required column and at least one data row, for a Project they manage, THE system SHALL create an Import Preview and return its counts and the first page of its rows.",
@@ -450,7 +450,7 @@
   },
   "identity": {
     "specHash": "783d360420880a475f1bd939296414b307b6941ce18410ad0c8d13e4f50f7177",
-    "approvedAt": "2026-12-24T11:25:12.590Z",
+    "approvedAt": "2026-12-24T14:28:45.402Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a browser opens  on a Workspace site whose Workspace passes AC-001.48, THE backend SHALL save an authorization request for the Workspace that the platform resolved from the host (AC-001.53) and answer 302 to the authorization endpoint of the Keycloak realm  ( + ;  in production), without a signed-in user.",
@@ -1074,7 +1074,7 @@
   },
   "dashboard-audit": {
     "specHash": "4aea7632b4078aecdde3388a796b6204e1841cf8099259417fa060d0c3785105",
-    "approvedAt": "2026-12-24T11:25:12.407Z",
+    "approvedAt": "2026-12-24T14:28:45.260Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN an Admin opens , THE frontend SHALL show screen 9.2 with the columns , , ,  and .",
@@ -1663,7 +1663,7 @@
   },
   "ticket-repository": {
     "specHash": "80ee699d4801311dfb17d3d64f023f64ea05b4333ef631f5fe2167b7d9c1eaef",
-    "approvedAt": "2026-12-24T11:42:07.231Z",
+    "approvedAt": "2026-12-24T14:28:46.019Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a Project Manager pulls issues for an Active Project they manage with a valid date range, THE system SHALL read from Jira the issues of the Project's Jira project whose resolution date falls within the range (both dates included, Vietnam time), skip every issue whose Jira key is already a Ticket ID, keep at most 100 issues ordered by resolution date oldest first, and create an Import Preview of source Jira with one row per kept issue, numbered from 1 in that order, each with the result Needs Solution.",
@@ -2394,7 +2394,7 @@
   },
   "knowledge-gap": {
     "specHash": "17b4543d97d247a84073d58f5734ece90ad79e29865bdf6de9e947185ab28136",
-    "approvedAt": "2026-12-24T11:42:07.374Z",
+    "approvedAt": "2026-12-24T14:28:46.145Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a  is published and its transaction commits, THE backend SHALL store",
@@ -2477,7 +2477,7 @@
   },
   "platform-console": {
     "specHash": "d61f8395726b9061405fc661e9db6dedfb8cc368c1cda9838d9a5c92af2cc710",
-    "approvedAt": "2026-12-24T11:25:12.773Z",
+    "approvedAt": "2026-12-24T14:28:45.574Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a visitor sends  with a valid email whose domain is not a free-mail domain, THE backend SHALL store a new 6-digit code for that email (hash only), expire every earlier code of that email, queue one email whose subject starts with the code and whose body holds the code and a one-use \"Verify\" link, and answer 202 with an attempt id and the masked email (first letter, , ).",
