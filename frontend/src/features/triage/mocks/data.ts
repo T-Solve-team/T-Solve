@@ -139,13 +139,32 @@ const ISSUE_ASSIST_SOURCES: IssueAssistSource[] = [
   },
 ];
 
+/** Titles by issue key; any other mock issue gets one of the common titles. */
+const ISSUE_TITLES: Record<string, string> = {
+  'ITSUP-1001': 'VPN disconnects every 10 minutes when I work from home',
+  'ITNET-2001': 'Meeting room Wi-Fi asks for the password again and again',
+  'HRHELP-3001': 'Leave balance is wrong after the year change',
+};
+const COMMON_TITLES = [
+  'Outlook keeps asking for my password',
+  'Shared printer on floor 3 is offline',
+  'Laptop is very slow after the last update',
+  'Cannot open the finance shared folder',
+];
+
+/** ITSUP-1002 was recorded before the tracker stored titles. */
+function issueTitle(issueKey: string, index: number): string | null {
+  if (issueKey === 'ITSUP-1002') return null;
+  return ISSUE_TITLES[issueKey] ?? COMMON_TITLES[index % COMMON_TITLES.length] ?? null;
+}
+
 const POSSIBLE_DUPLICATE = {
   issueKey: 'ITSUP-990',
   jiraIssueUrl: 'https://jira.example/browse/ITSUP-990',
   similarity: 0.91,
 };
 
-export const MOCK_ISSUE_ASSIST: MockIssueAssist[] = MOCK_SUGGESTION_RESULTS.map((row) => {
+export const MOCK_ISSUE_ASSIST: MockIssueAssist[] = MOCK_SUGGESTION_RESULTS.map((row, index) => {
   const isDuplicate = row.issueKey === 'ITSUP-1001';
   const legacy = row.issueKey === 'ITSUP-1002' || row.issueKey === 'ITNET-2002';
   const suggestedSolution = isDuplicate ? 'Reset the VPN credential cache.' : row.suggestedSolution;
@@ -153,6 +172,7 @@ export const MOCK_ISSUE_ASSIST: MockIssueAssist[] = MOCK_SUGGESTION_RESULTS.map(
   return {
     summary: {
       issueKey: row.issueKey,
+      issueSummary: issueTitle(row.issueKey, index),
       jiraIssueUrl: row.jiraIssueUrl,
       project: row.project,
       createdAt: row.issueKey === 'ITSUP-1002' ? '2026-11-01T09:30:00Z' : row.createdAt,

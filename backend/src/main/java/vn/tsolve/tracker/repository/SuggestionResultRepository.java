@@ -357,6 +357,32 @@ public interface SuggestionResultRepository extends JpaRepository<SuggestionResu
             @Param("now") Instant now,
             @Param("claimedUntil") Instant claimedUntil);
 
+    /**
+     * Issues still waiting for the Reporter whose Jira comments are due for a look, longest unread first. Independent of
+     * automatic closing (AC-018.4): a countdown whose step came due after closing was switched off is still here.
+     */
+    @Query("""
+            select r from SuggestionResult r
+             where r.countdownState in ('PENDING', 'REMINDER_DUE', 'CLOSE_DUE')
+               and r.outcome = vn.tsolve.tracker.dto.IssueOutcome.WAITING_FOR_REPORTER
+               and (r.countdownClaimedUntil is null or r.countdownClaimedUntil < :now)
+             order by r.countdownClaimedUntil asc nulls first, r.id asc
+            """)
+    List<SuggestionResult> findCommentChecks(@Param("now") Instant now, Pageable pageable);
+
+    /** Claims a row of {@link #findCommentChecks}; {@code nextLookAt} also spaces the looks at one Issue. */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            update SuggestionResult r
+               set r.countdownClaimedUntil = :nextLookAt
+             where r.id = :id
+               and r.countdownState in ('PENDING', 'REMINDER_DUE', 'CLOSE_DUE')
+               and r.outcome = vn.tsolve.tracker.dto.IssueOutcome.WAITING_FOR_REPORTER
+               and (r.countdownClaimedUntil is null or r.countdownClaimedUntil < :now)
+            """)
+    int claimCommentCheck(@Param("id") UUID id, @Param("now") Instant now, @Param("nextLookAt") Instant nextLookAt);
+
     /** Releases a row's claim without advancing its state or attempt count. */
     @Transactional
     @Modifying(clearAutomatically = true, flushAutomatically = true)

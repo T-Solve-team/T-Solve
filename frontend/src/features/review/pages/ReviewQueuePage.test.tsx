@@ -13,6 +13,7 @@ import { trimReviewStore } from '../test-utils';
 import { ExpiredTicketsPage } from './ExpiredTicketsPage';
 import { ReviewHistoryPage } from './ReviewHistoryPage';
 import { ReviewQueuePage } from './ReviewQueuePage';
+import { offPageText } from '../lib/offPageText';
 
 const clients = new Set<ReturnType<typeof renderApp>['queryClient']>();
 
@@ -98,7 +99,7 @@ describe('ReviewQueuePage', () => {
     await import('./ReviewPage');
   });
 
-  it('AC-001.1 AC-001.3 BUG-004 BUG-017 lists the pending tickets of my Projects, earliest review due date first, 20 per page, ignores a departmentId that is not a UUID and selects, then unselects, every ticket in the queue', async () => {
+  it('AC-001.1 AC-001.3 BUG-004 BUG-017 lists the pending tickets of my Projects, earliest review due date first, 20 per page, ignores a departmentId that is not a UUID and selects the page shown, then every ticket of the queue as a separate step, and clears it', async () => {
     const queueUrls: URL[] = [];
     const onRequest = ({ request }: { request: Request }) => {
       const url = new URL(request.url);
@@ -116,12 +117,24 @@ describe('ReviewQueuePage', () => {
       expect(queueUrls.length).toBeGreaterThan(0);
       expect(queueUrls.some((url) => url.searchParams.has('departmentId'))).toBe(false);
 
-      await clickControl(screen.getByRole('checkbox', { name: 'Select all' }));
+      await clickControl(screen.getByRole('checkbox', { name: 'Select this page' }));
+      expect(await screen.findByText('20 selected')).toBeInTheDocument();
+      await clickControl(await screen.findByRole('button', { name: 'Select all 58' }));
       await act(async () => {
         await queryClient.ensureQueryData(getGetReviewQueueTicketIdsQueryOptions());
       });
       expect(await screen.findByText('58 selected')).toBeInTheDocument();
-      await clickControl(screen.getByRole('checkbox', { name: 'Select all' }));
+      expect(screen.queryByRole('button', { name: 'Select all 58' })).toBeNull();
+      await clickControl(screen.getByRole('button', { name: 'Approve' }));
+      expect(await screen.findByText(offPageText(38))).toBeInTheDocument();
+      await clickControl(screen.getByRole('button', { name: 'Cancel' }));
+      await clickControl(screen.getByRole('button', { name: 'Reject' }));
+      expect(await screen.findByRole('button', { name: 'Clear' })).toBeDisabled();
+      await waitFor(() => expect(screen.getAllByText(offPageText(38)).length).toBeGreaterThan(0));
+      const cancels = screen.getAllByRole('button', { name: 'Cancel' });
+      await clickControl(cancels[cancels.length - 1] as HTMLElement);
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Clear' })).toBeEnabled());
+      await clickControl(screen.getByRole('button', { name: 'Clear' }));
       expect(await screen.findByText('0 selected')).toBeInTheDocument();
     } finally {
       server.events.removeListener('request:start', onRequest);

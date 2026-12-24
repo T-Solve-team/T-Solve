@@ -86,7 +86,10 @@ describe('Expired Tickets', () => {
     try {
       const view = renderApp('/expired-tickets');
       await screen.findByRole('link', { name: 'EXP-323' }, { timeout: 5000 });
-      fireEvent.click(screen.getByRole('checkbox', { name: 'Select all' }));
+      fireEvent.click(screen.getByRole('checkbox', { name: 'Select this page' }));
+      expect(await screen.findByText('20 selected')).toBeInTheDocument();
+      await clickEnabled(screen.getByRole('button', { name: 'Select all 24' }));
+      expect(await screen.findByText('24 selected')).toBeInTheDocument();
       const button = screen.getByRole('button', { name: 'Send back to queue' });
       await waitFor(() => expect(button).toBeEnabled());
       const list = urls.filter((url) => url.pathname === '/api/v1/expired-tickets');
@@ -271,17 +274,18 @@ describe('Expired Tickets', () => {
     renderApp('/expired-tickets');
     await screen.findByRole('link', { name: 'EXP-323' }, { timeout: 5000 });
     server.use(http.get('*/api/v1/expired-tickets/ticket-ids', () => problem(500)));
-    await clickEnabled(screen.getByRole('checkbox', { name: 'Select all' }));
+    await clickEnabled(screen.getByRole('checkbox', { name: 'Select EXP-323' }));
+    await clickEnabled(screen.getByRole('button', { name: 'Select all 3' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(msg('MSG06'));
-    expect(screen.getByText('0 selected')).toBeInTheDocument();
+    expect(screen.getByText('1 selected')).toBeInTheDocument();
 
     server.resetHandlers();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
-    await clickEnabled(screen.getByRole('checkbox', { name: 'Select all' }));
+    await clickEnabled(screen.getByRole('button', { name: 'Select all 3' }));
     expect(await screen.findByText('3 selected')).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Select all' })).toBeChecked());
-    await clickEnabled(screen.getByRole('checkbox', { name: 'Select all' }));
+    expect(screen.getByRole('checkbox', { name: 'Select this page' })).toBeChecked();
+    await clickEnabled(screen.getByRole('button', { name: 'Clear' }));
     expect(await screen.findByText('0 selected')).toBeInTheDocument();
 
     server.use(
@@ -291,7 +295,8 @@ describe('Expired Tickets', () => {
         }),
       ),
     );
-    await clickEnabled(screen.getByRole('checkbox', { name: 'Select all' }));
+    await clickEnabled(screen.getByRole('checkbox', { name: 'Select EXP-323' }));
+    await clickEnabled(await screen.findByRole('button', { name: 'Select all 3' }));
     expect(await screen.findByText('501 selected / 500 maximum')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Send back to queue' })).toBeDisabled();
   });

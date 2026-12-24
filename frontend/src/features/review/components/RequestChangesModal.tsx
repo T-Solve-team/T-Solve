@@ -1,16 +1,19 @@
-import { Form, Input } from 'antd';
+import { Alert, Flex, Form, Input } from 'antd';
 import { useRef } from 'react';
 import { isUnauthorizedError, type RequestChangesRequest } from '@/shared/api';
 import { applyApiErrors, rules } from '@/shared/forms';
 import { showMessage } from '@/shared/messages';
 import { FormField, FormModal } from '@/shared/ui';
 import { useRequestChangesForTickets } from '../hooks/useReviewDecisions';
+import { offPageText } from '../lib/offPageText';
 
 type RequestChangesFormValues = Pick<RequestChangesRequest, 'comment'>;
 const COMMENT_MAX = 1000;
 
 type RequestChangesModalProps = {
   ticketIds: string[];
+  /** Selected tickets on other pages of the queue, which the user does not see now. */
+  offPageCount?: number;
   isDisabled?: boolean;
   isOpen: boolean;
   onClose: () => void;
@@ -24,6 +27,7 @@ type RequestChangesModalProps = {
  */
 export function RequestChangesModal({
   ticketIds,
+  offPageCount = 0,
   isOpen,
   onClose,
   onSent,
@@ -63,13 +67,16 @@ export function RequestChangesModal({
       onSubmit={handleSubmit}
       onCancel={onClose}
     >
-      <FormField<RequestChangesFormValues>
-        name="comment"
-        label="Comment"
-        rules={[rules.required('Comment'), rules.maxLength('Comment', COMMENT_MAX)]}
-      >
-        <Input.TextArea rows={3} count={{ show: true, max: COMMENT_MAX }} />
-      </FormField>
+      <Flex vertical gap="middle">
+        {offPageCount > 0 && <Alert type="warning" showIcon title={offPageText(offPageCount)} />}
+        <FormField<RequestChangesFormValues>
+          name="comment"
+          label="Comment"
+          rules={[rules.required('Comment'), rules.maxLength('Comment', COMMENT_MAX)]}
+        >
+          <Input.TextArea rows={3} count={{ show: true, max: COMMENT_MAX }} />
+        </FormField>
+      </Flex>
     </FormModal>
   );
 }

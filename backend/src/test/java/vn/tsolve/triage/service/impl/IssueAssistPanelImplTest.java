@@ -135,6 +135,7 @@ class IssueAssistPanelImplTest {
     private void given(String complexReason, List<TimelineEntry> timeline, List<Source> sources) {
         var summary = new IssueAssistSummary(
                 KEY,
+                "VPN drops",
                 null,
                 new SuggestionProject(UUID.randomUUID().toString(), "SAM1"),
                 Instant.EPOCH,
