@@ -83,7 +83,9 @@ function commentDialog(field: HTMLElement) {
 }
 
 const okButton = async () =>
-  within(await screen.findByRole('dialog')).getByRole('button', { name: /^(?:loading\s+)?OK$/ });
+  within(await screen.findByRole('dialog')).getByRole('button', {
+    name: /^(?:loading\s+)?Approve (?:ticket|\d+ tickets)$/,
+  });
 
 describe('ReviewQueuePage', () => {
   afterEach(async () => {

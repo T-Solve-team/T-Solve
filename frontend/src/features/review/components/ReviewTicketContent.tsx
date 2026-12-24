@@ -39,130 +39,168 @@ function sourceReference(value: string | null | undefined): string | undefined {
   }
 }
 
+/**
+ * Ticket Detail's content (AC-006.1): the Solution first, because it is what people come for, then the problem and the
+ * Evidence. The facts about the ticket stand beside them, or below on a small screen.
+ */
 export function ReviewTicketContent({
   ticket,
   renderSolutionScope,
+  aside,
 }: {
   ticket: ReviewTicketDetail;
   renderSolutionScope?: (scope: SolutionScope) => ReactNode;
+  /** Shown above the facts, e.g. the AI check. */
+  aside?: ReactNode;
 }) {
   const sourceHref = sourceReference(ticket.sourceLink);
+  const isUpdate = ticket.source === 'UPDATE' && ticket.version !== undefined;
   return (
     <Flex vertical gap="large" className={styles.content}>
-      <SectionCard title="Ticket">
+      <Flex vertical gap="small">
+        <Typography.Title level={2}>{ticket.title}</Typography.Title>
         <Flex align="center" gap="small" wrap>
-          <Typography.Title level={2}>{ticket.sourceTicketId}</Typography.Title>
-          {ticket.source === 'UPDATE' && ticket.version !== undefined && (
+          <Typography.Text strong>{ticket.sourceTicketId}</Typography.Text>
+          <StatusTag status={ticket.status} />
+          {isUpdate && ticket.version !== undefined && (
             <VersionTag version={ticket.version} replacesTicketId={ticket.replacesTicketId} />
           )}
+          <Typography.Text type="secondary">{ticket.project.name}</Typography.Text>
+          <Typography.Text type="secondary">
+            Used {ticket.useCount} {ticket.useCount === 1 ? 'time' : 'times'}
+          </Typography.Text>
         </Flex>
-        <Descriptions
-          column={1}
-          items={[
-            { key: 'title', label: 'Title', children: ticket.title },
-            {
-              key: 'description',
-              label: 'Description',
-              children: <span className={styles.text}>{ticket.description}</span>,
-            },
-            { key: 'project', label: 'Project', children: ticket.project.name },
-            { key: 'department', label: 'Department', children: ticket.department?.name ?? '—' },
-            {
-              key: 'resolved',
-              label: 'Resolved date',
-              children: formatDate(ticket.resolvedDate) || '—',
-            },
-            {
-              key: 'sourceLink',
-              label: 'Source link',
-              children: sourceHref ? (
-                <a href={sourceHref} target="_blank" rel="noopener noreferrer">
-                  {ticket.sourceLink}
-                </a>
-              ) : (
-                (ticket.sourceLink ?? '—')
-              ),
-            },
-            { key: 'source', label: 'Source', children: TICKET_SOURCE_LABELS[ticket.source] },
-            { key: 'status', label: 'Status', children: <StatusTag status={ticket.status} /> },
-            ...(ticket.version !== undefined
-              ? [{ key: 'version', label: 'Version', children: `Version ${ticket.version}` }]
-              : []),
-            ...(ticket.solutionScope
-              ? [
-                  {
-                    key: 'solutionScope',
-                    label: 'Solution scope',
-                    children: renderSolutionScope
-                      ? renderSolutionScope(ticket.solutionScope)
-                      : SOLUTION_SCOPE_LABELS[ticket.solutionScope],
-                  },
-                ]
-              : []),
-            { key: 'author', label: 'Author', children: ticket.authorName ?? '—' },
-            ...(ticket.status === 'PENDING_REVIEW'
-              ? [
-                  {
-                    key: 'due',
-                    label: 'Review due date',
-                    children: ticket.reviewDueDate ? formatDateTime(ticket.reviewDueDate) : '—',
-                  },
-                ]
-              : []),
-          ]}
-        />
         {ticket.source !== 'SOLUTION_FORM' &&
           ticket.source !== 'UPDATE' &&
-          ticket.status === 'PUBLISHED' && <p role="note">{msg('MSG18')}</p>}
-      </SectionCard>
-      <SectionCard title="Solution">
-        <Descriptions
-          column={1}
-          items={[
-            { key: 'symptoms', label: 'Symptoms', children: ticket.solution.symptoms ?? '—' },
-            { key: 'rootCause', label: 'Root cause', children: ticket.solution.rootCause },
-            {
-              key: 'resolutionSteps',
-              label: 'Resolution steps',
-              children: ticket.solution.resolutionSteps,
-            },
-            { key: 'workaround', label: 'Workaround', children: ticket.solution.workaround ?? '—' },
-            { key: 'scope', label: 'Scope', children: ticket.solution.scope ?? '—' },
-          ].map((item) => ({
-            ...item,
-            children: <span className={styles.text}>{item.children}</span>,
-          }))}
-        />
-        {ticket.lastReviewComment && (
-          <>
-            <Typography.Title level={3}>Review comment</Typography.Title>
-            <p className={styles.text}>{ticket.lastReviewComment}</p>
-          </>
-        )}
-      </SectionCard>
-      <SectionCard title="Evidence">
-        {ticket.evidence.length === 0 ? (
-          <p>{msg('MSG04')}</p>
-        ) : (
-          <ul className={styles.evidence}>
-            {ticket.evidence.map((file) => {
-              const href = safeReference(file.url);
-              return (
-                <li key={file.id}>
-                  {href ? (
-                    <a href={href} target="_blank" rel="noopener noreferrer">
-                      {file.filename}
+          ticket.status === 'PUBLISHED' && (
+            <p role="note" className={styles.note}>
+              {msg('MSG18')}
+            </p>
+          )}
+      </Flex>
+      <div className={styles.layout}>
+        <Flex vertical gap="large" className={styles.main}>
+          <SectionCard title="Solution">
+            {ticket.lastReviewComment && (
+              <div className={styles.comment}>
+                <Typography.Title level={3}>Review comment</Typography.Title>
+                <p className={styles.text}>{ticket.lastReviewComment}</p>
+              </div>
+            )}
+            <Descriptions
+              layout="vertical"
+              column={1}
+              colon={false}
+              items={[
+                { key: 'symptoms', label: 'Symptoms', children: ticket.solution.symptoms ?? '—' },
+                { key: 'rootCause', label: 'Root cause', children: ticket.solution.rootCause },
+                {
+                  key: 'resolutionSteps',
+                  label: 'Resolution steps',
+                  children: ticket.solution.resolutionSteps,
+                },
+                {
+                  key: 'workaround',
+                  label: 'Workaround',
+                  children: ticket.solution.workaround ?? '—',
+                },
+                { key: 'scope', label: 'Scope', children: ticket.solution.scope ?? '—' },
+              ].map((item) => ({
+                ...item,
+                children: <span className={styles.text}>{item.children}</span>,
+              }))}
+            />
+          </SectionCard>
+          <SectionCard title="Description">
+            <p className={styles.text}>{ticket.description}</p>
+          </SectionCard>
+          <SectionCard title="Evidence">
+            <EvidenceList evidence={ticket.evidence} />
+          </SectionCard>
+        </Flex>
+        <Flex vertical gap="large" className={styles.side}>
+          {aside}
+          <SectionCard title="Details">
+            <Descriptions
+              column={1}
+              items={[
+                { key: 'project', label: 'Project', children: ticket.project.name },
+                {
+                  key: 'department',
+                  label: 'Department',
+                  children: ticket.department?.name ?? '—',
+                },
+                ...(ticket.solutionScope
+                  ? [
+                      {
+                        key: 'solutionScope',
+                        label: 'Visible to',
+                        children: renderSolutionScope
+                          ? renderSolutionScope(ticket.solutionScope)
+                          : SOLUTION_SCOPE_LABELS[ticket.solutionScope],
+                      },
+                    ]
+                  : []),
+                ...(ticket.version !== undefined
+                  ? [{ key: 'version', label: 'Version', children: `Version ${ticket.version}` }]
+                  : []),
+                { key: 'author', label: 'Author', children: ticket.authorName ?? '—' },
+                ...(ticket.status === 'PENDING_REVIEW'
+                  ? [
+                      {
+                        key: 'due',
+                        label: 'Review due date',
+                        children: ticket.reviewDueDate ? formatDateTime(ticket.reviewDueDate) : '—',
+                      },
+                    ]
+                  : []),
+                {
+                  key: 'resolved',
+                  label: 'Resolved date',
+                  children: formatDate(ticket.resolvedDate) || '—',
+                },
+                { key: 'source', label: 'Source', children: TICKET_SOURCE_LABELS[ticket.source] },
+                {
+                  key: 'sourceLink',
+                  label: 'Source link',
+                  children: sourceHref ? (
+                    <a href={sourceHref} target="_blank" rel="noopener noreferrer">
+                      {ticket.sourceLink}
                     </a>
                   ) : (
-                    <span>{file.filename}</span>
-                  )}{' '}
-                  <span>({readableSize(file.sizeBytes)})</span>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </SectionCard>
+                    (ticket.sourceLink ?? '—')
+                  ),
+                },
+              ]}
+            />
+          </SectionCard>
+        </Flex>
+      </div>
     </Flex>
+  );
+}
+
+function EvidenceList({ evidence }: { evidence: ReviewTicketDetail['evidence'] }) {
+  if (evidence.length === 0) {
+    return <Typography.Text type="secondary">No Evidence files.</Typography.Text>;
+  }
+  return (
+    <ul className={styles.evidence}>
+      {evidence.map((file) => {
+        const href = safeReference(file.url);
+        return (
+          <li key={file.id}>
+            {href ? (
+              <a href={href} target="_blank" rel="noopener noreferrer">
+                {file.filename}
+              </a>
+            ) : (
+              <span>{file.filename}</span>
+            )}{' '}
+            <span>({readableSize(file.sizeBytes)})</span>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

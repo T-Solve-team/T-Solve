@@ -350,6 +350,8 @@ describe('message catalog', () => {
       'MSG_NEW_7',
       // import-ticket-list STORY-019: before Confirm or Finish with AI drafts not opened.
       'MSG_NEW_IMPORT_1',
+      // fe-foundation AC-006.10: leaving a form with unsaved text.
+      'MSG_NEW_LEAVE_1',
       // import-ticket-list STORY-018: another AI fill runs in the Workspace.
       'MSG_NEW_IMPORT_2',
       'MSG_NEW_IDENTITY_1',
