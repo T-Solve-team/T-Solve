@@ -59,7 +59,10 @@ public class WorkspaceEmailBackfill implements SmartInitializingSingleton {
 
     private void claimAll(UUID workspace) {
         for (AccountRepository.AccountEmail account : accounts.findAllEmails()) {
-            if (!registry.claim(workspace, account.getEmail())) {
+            if (account.getEmail().isBlank()) {
+                // Must not stop the claims of the Accounts after it.
+                log.error("Account {} in workspace {} has a blank email", account.getId(), workspace);
+            } else if (!registry.claim(workspace, account.getEmail())) {
                 log.warn(
                         "The email of account {} in workspace {} belongs to another workspace",
                         account.getId(),

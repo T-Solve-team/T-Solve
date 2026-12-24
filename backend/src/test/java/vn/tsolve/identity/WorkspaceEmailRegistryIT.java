@@ -133,6 +133,20 @@ class WorkspaceEmailRegistryIT {
     }
 
     @Test
+    @DisplayName("AC-005.18 an Account with a blank email does not stop the claims of the others")
+    void skipsABlankEmail_AC_005_18(CapturedOutput output) {
+        UUID[] blank = new UUID[1];
+        web().run(context -> {
+            blank[0] = account(context, older, " ", "ACTIVE");
+            account(context, older, "one@example.test", "ACTIVE");
+            account(context, older, "two@example.test", "ACTIVE");
+        });
+        web().run(context ->
+                assertThat(databases.claimedEmails()).containsOnlyKeys("one@example.test", "two@example.test"));
+        assertThat(output.getAll()).contains("Account " + blank[0] + " in workspace " + older + " has a blank email");
+    }
+
+    @Test
     @DisplayName("AC-005.19 a shared email goes to the older Workspace; the log names ids, never the email")
     void givesASharedEmailToTheOlderWorkspace_AC_005_19(CapturedOutput output) {
         UUID[] refused = new UUID[1];
