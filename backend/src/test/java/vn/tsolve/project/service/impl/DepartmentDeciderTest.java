@@ -9,9 +9,14 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import vn.tsolve.identity.service.ProjectCategoryDepartments;
@@ -56,54 +61,67 @@ class DepartmentDeciderTest {
         assertThat(decider.decide(PROJECT, "10099")).contains(DEPT_B);
     }
 
-    @Test
-    void usesProjectManagersDepartmentWhenCategoryIsNull_AC_015_2() {
-        given(people.projectManagers(PROJECT)).willReturn(Set.of(PM_A));
-        given(people.departmentOf(PM_A)).willReturn(Optional.of(new PersonDepartment(PM_A, "Alice", DEPT_A, "Ops")));
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("projectManagerDecisionCases")
+    void decidesFromProjectManagersWhenCategoryIsNull_AC_015_2(
+            String scenario, Consumer<ProjectPeople> stubPeople, Optional<UUID> expected) {
+        stubPeople.accept(people);
 
-        assertThat(decider.decide(PROJECT, null)).contains(DEPT_A);
+        assertThat(decider.decide(PROJECT, null)).isEqualTo(expected);
         verifyNoInteractions(categoryDepartments);
     }
 
-    @Test
-    void returnsSharedDepartmentWhenTwoProjectManagersBelongToSameDepartment_AC_015_2() {
-        given(people.projectManagers(PROJECT)).willReturn(Set.of(PM_A, PM_B));
-        given(people.departmentOf(PM_A)).willReturn(Optional.of(new PersonDepartment(PM_A, "Alice", DEPT_A, "Ops")));
-        given(people.departmentOf(PM_B)).willReturn(Optional.of(new PersonDepartment(PM_B, "Bob", DEPT_A, "Ops")));
-
-        assertThat(decider.decide(PROJECT, null)).contains(DEPT_A);
-    }
-
-    @Test
-    void returnsEmptyWhenProjectHasNoProjectManagers_AC_015_2() {
-        given(people.projectManagers(PROJECT)).willReturn(Set.of());
-
-        assertThat(decider.decide(PROJECT, null)).isEmpty();
-    }
-
-    @Test
-    void returnsEmptyWhenProjectManagerHasNoDepartment_AC_015_2() {
-        given(people.projectManagers(PROJECT)).willReturn(new LinkedHashSet<>(List.of(PM_A, PM_B)));
-        given(people.departmentOf(PM_A)).willReturn(Optional.of(new PersonDepartment(PM_A, "Alice", DEPT_A, "Ops")));
-        given(people.departmentOf(PM_B)).willReturn(Optional.of(new PersonDepartment(PM_B, "Bob", null, null)));
-
-        assertThat(decider.decide(PROJECT, null)).isEmpty();
-    }
-
-    @Test
-    void returnsEmptyWhenProjectManagerAccountIsMissing_AC_015_2() {
-        given(people.projectManagers(PROJECT)).willReturn(Set.of(PM_A));
-        given(people.departmentOf(PM_A)).willReturn(Optional.empty());
-
-        assertThat(decider.decide(PROJECT, null)).isEmpty();
-    }
-
-    @Test
-    void returnsEmptyWhenProjectManagersBelongToTwoDepartments_AC_015_2() {
-        given(people.projectManagers(PROJECT)).willReturn(Set.of(PM_A, PM_B));
-        given(people.departmentOf(PM_A)).willReturn(Optional.of(new PersonDepartment(PM_A, "Alice", DEPT_A, "Ops")));
-        given(people.departmentOf(PM_B)).willReturn(Optional.of(new PersonDepartment(PM_B, "Bob", DEPT_B, "Support")));
-
-        assertThat(decider.decide(PROJECT, null)).isEmpty();
+    private static Stream<Arguments> projectManagerDecisionCases() {
+        return Stream.of(
+                Arguments.of(
+                        "single manager with department",
+                        (Consumer<ProjectPeople>) p -> {
+                            given(p.projectManagers(PROJECT)).willReturn(Set.of(PM_A));
+                            given(p.departmentOf(PM_A))
+                                    .willReturn(Optional.of(new PersonDepartment(PM_A, "Alice", DEPT_A, "Ops")));
+                        },
+                        Optional.of(DEPT_A)),
+                Arguments.of(
+                        "two managers in same department",
+                        (Consumer<ProjectPeople>) p -> {
+                            given(p.projectManagers(PROJECT)).willReturn(Set.of(PM_A, PM_B));
+                            given(p.departmentOf(PM_A))
+                                    .willReturn(Optional.of(new PersonDepartment(PM_A, "Alice", DEPT_A, "Ops")));
+                            given(p.departmentOf(PM_B))
+                                    .willReturn(Optional.of(new PersonDepartment(PM_B, "Bob", DEPT_A, "Ops")));
+                        },
+                        Optional.of(DEPT_A)),
+                Arguments.of(
+                        "no project managers",
+                        (Consumer<ProjectPeople>)
+                                p -> given(p.projectManagers(PROJECT)).willReturn(Set.of()),
+                        Optional.empty()),
+                Arguments.of(
+                        "second manager has no department",
+                        (Consumer<ProjectPeople>) p -> {
+                            given(p.projectManagers(PROJECT)).willReturn(new LinkedHashSet<>(List.of(PM_A, PM_B)));
+                            given(p.departmentOf(PM_A))
+                                    .willReturn(Optional.of(new PersonDepartment(PM_A, "Alice", DEPT_A, "Ops")));
+                            given(p.departmentOf(PM_B))
+                                    .willReturn(Optional.of(new PersonDepartment(PM_B, "Bob", null, null)));
+                        },
+                        Optional.empty()),
+                Arguments.of(
+                        "manager account is missing",
+                        (Consumer<ProjectPeople>) p -> {
+                            given(p.projectManagers(PROJECT)).willReturn(Set.of(PM_A));
+                            given(p.departmentOf(PM_A)).willReturn(Optional.empty());
+                        },
+                        Optional.empty()),
+                Arguments.of(
+                        "two managers in different departments",
+                        (Consumer<ProjectPeople>) p -> {
+                            given(p.projectManagers(PROJECT)).willReturn(new LinkedHashSet<>(List.of(PM_A, PM_B)));
+                            given(p.departmentOf(PM_A))
+                                    .willReturn(Optional.of(new PersonDepartment(PM_A, "Alice", DEPT_A, "Ops")));
+                            given(p.departmentOf(PM_B))
+                                    .willReturn(Optional.of(new PersonDepartment(PM_B, "Bob", DEPT_B, "Support")));
+                        },
+                        Optional.empty()));
     }
 }

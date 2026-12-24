@@ -187,9 +187,10 @@
         "jira-sync-finished-event": "passing",
         "department-names-read": "passing",
         "first-admin-creator": "passing",
-        "account-tracker-id-lookup": "evaluating"
+        "account-tracker-id-lookup": "evaluating",
+        "my-solutions-link": "evaluating"
       },
-      "lastUpdated": "2026-12-23T15:32:56.151Z",
+      "lastUpdated": "2026-12-23T15:54:42.968Z",
       "branch": "feat/identity",
       "repos": [
         "default"
@@ -451,9 +452,10 @@
         "issue-assist-panel-service": "passing",
         "knowledge-gap-event": "passing",
         "history-project-options": "passing",
-        "restricted-sources": "passing"
+        "restricted-sources": "passing",
+        "issue-assist-reassign": "evaluating"
       },
-      "lastUpdated": "2026-12-23T23:34:25.959Z",
+      "lastUpdated": "2026-12-23T23:39:25.525Z",
       "branch": "feat/triage",
       "repos": [
         "default"
