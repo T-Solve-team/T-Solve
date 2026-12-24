@@ -51,6 +51,9 @@ public class CountdownServiceImpl implements CountdownService {
     static final Duration CLAIM_DURATION = Duration.ofMinutes(12);
     static final Duration RETRY_STEP = Duration.ofMinutes(15);
     static final int MAX_RETRY_STEPS = 16;
+    static final int MAX_COMMENT_CHECKS_PER_TICK = 50;
+    /** Shorter than two ticks of 15 minutes, so every second tick looks at the same Issue again. */
+    static final Duration COMMENT_CHECK_INTERVAL = Duration.ofMinutes(25);
 
     private static final Logger log = LoggerFactory.getLogger(CountdownServiceImpl.class);
     private static final int HTTP_UNAUTHORIZED = 401;
@@ -140,6 +143,60 @@ public class CountdownServiceImpl implements CountdownService {
         Map<UUID, AutoClose> autoCloseCache = new HashMap<>();
         startPendingCountdowns(workingHours, autoCloseCache, now);
         processDueCountdowns(account, workingHours, autoCloseCache, startedAt, now);
+        checkReporterComments(account, autoCloseCache, startedAt, now);
+    }
+
+    // AC-018.4: a Reporter who answers with a comment waits for a person, whether automatic closing is on or off.
+    private void checkReporterComments(
+            JiraAccount account, Map<UUID, AutoClose> autoCloseCache, Instant startedAt, Instant now) {
+        if (pauseRepository
+                .findBySingletonTrue()
+                .filter(CountdownPause::isPaused)
+                .isPresent()) {
+            return; // Jira refused the credentials in this tick (AC-018.6).
+        }
+        List<SuggestionResult> rows =
+                suggestionResultRepository.findCommentChecks(now, PageRequest.of(0, MAX_COMMENT_CHECKS_PER_TICK));
+        for (SuggestionResult row : rows) {
+            if (Duration.between(startedAt, clock.instant()).compareTo(TICK_BUDGET) >= 0) {
+                log.info("Countdown tick reached time budget during comment checks");
+                return;
+            }
+            String issueKey = row.getJiraIssueKey();
+            try {
+                if (suggestionResultRepository.claimCommentCheck(row.getId(), now, nextCommentCheck(row, now)) == 0) {
+                    continue;
+                }
+                TrackerIssueState state = jira.issueState(account, issueKey);
+                if (autoCloseCache
+                        .computeIfAbsent(row.getProjectId(), ports::autoClose)
+                        .enabled()) {
+                    stopCheck.check(row, state, account, now);
+                } else {
+                    stopCheck.checkReporterComment(row, state, account, now);
+                }
+            } catch (JiraRejectedException e) {
+                if (e.getStatus() == HTTP_UNAUTHORIZED) {
+                    pauseForJira401(row.getId(), now);
+                    log.warn("Countdown paused: Jira rejected {} with status 401", issueKey);
+                    return;
+                }
+                log.warn("Comment check rejected for {} (status {})", issueKey, e.getStatus());
+            } catch (RuntimeException e) {
+                // The claim runs out by itself and a later tick looks again.
+                log.warn(
+                        "Comment check failed for {} ({})",
+                        issueKey,
+                        e.getClass().getSimpleName());
+            }
+        }
+    }
+
+    // Never holds a row past its own due step.
+    private static Instant nextCommentCheck(SuggestionResult row, Instant now) {
+        Instant next = now.plus(COMMENT_CHECK_INTERVAL);
+        Instant dueAt = row.getCountdownDueAt();
+        return dueAt != null && dueAt.isBefore(next) ? dueAt : next;
     }
 
     private Optional<JiraAccount> checkPauseAndResolveAccount(WorkingHours workingHours, Instant now) {

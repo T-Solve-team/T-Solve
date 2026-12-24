@@ -1186,8 +1186,8 @@
     }
   },
   "tracker": {
-    "specHash": "55e64c511885a8a2682ff2263f2c700a5fc1096206229da39b2d6634094f590f",
-    "approvedAt": "2026-12-23T15:49:18.804Z",
+    "specHash": "343155bb44a909609c5a9fa24bfae90f0c948e30f985ada405c5a942ace47b82",
+    "approvedAt": "2026-12-24T09:44:40.544Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a request to the Jira App API carries a FIT whose signature verifies against Atlassian's JWKS, whose issuer is , whose audience equals the configured app id, which is within its / window, and which has a , THE tracker SHALL pass the request to its handler with the cloudId and the principal (if any).",
@@ -1277,8 +1277,8 @@
       "AC-017.6": "IF the transition to Done fails after SOLVED, THEN THE tracker SHALL keep the answer, hand the Issue to a Resolver with the reason on the timeline, and tell the Project Manager.",
       "AC-018.1": "WHILE automatic closing is on for the Project and none of the TR5 stop conditions holds, WHEN X working hours have passed since the Automatic comment with no answer, THE tracker SHALL post one reminder comment that names the close time and record  in .",
       "AC-018.2": "WHEN Y working hours have passed since the reminder with no answer, THE tracker SHALL read the Issue from Jira, and IF it is still open with no TR5 stop condition, transition it to the Done status category, set the outcome CLOSED_NO_RESPONSE, add the timeline event CLOSED_NO_RESPONSE and publish \"issue closed\".",
-      "AC-018.3": "WHILE automatic closing is off for the Project, THE tracker SHALL post no reminder and close nothing; the Issue stays WAITING_FOR_REPORTER.",
-      "AC-018.4": "WHEN the Reporter comments on the Issue in Jira during the countdown, THE tracker SHALL stop the countdown, set the outcome HANDED_TO_PERSON and hand the Issue to a Resolver.",
+      "AC-018.3": "WHILE automatic closing is off for the Project, THE tracker SHALL post no reminder and close nothing; the Issue stays WAITING_FOR_REPORTER until the Reporter answers or comments (AC-018.4).",
+      "AC-018.4": "WHEN the Reporter comments on the Issue in Jira while its outcome is WAITING_FOR_REPORTER and its countdown is waiting or running, THE tracker SHALL stop the countdown, set the outcome HANDED_TO_PERSON and hand the Issue to a Resolver, whether automatic closing is on or off for the Project. THE tracker SHALL look at the comments of each such Issue about every 30 minutes (at most 50 Issues per run, the longest unread first).",
       "AC-018.5": "WHEN the priority is High or Highest, or a person assigns a Resolver or a Resolver comments, THE tracker SHALL stop the countdown and add a timeline event with the reason.",
       "AC-018.6": "WHILE the Workspace is Suspended or its Jira connection is lost, THE tracker SHALL pause the countdown and resume it with the remaining working time once both are back.",
       "AC-018.7": "THE tracker SHALL count X and Y in the Workspace's Working hours (TR4); IF  already records , THEN THE tracker SHALL post no second reminder.",
