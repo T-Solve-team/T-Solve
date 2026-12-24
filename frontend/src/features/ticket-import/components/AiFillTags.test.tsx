@@ -204,7 +204,7 @@ describe('AI drafts on the Import Preview', () => {
       '3 AI-drafted row(s) have not been opened. Publish them anyway?',
     );
     expect(confirms.count).toBe(0);
-    fireEvent.click(within(again).getByRole('button', { name: 'OK' }));
+    fireEvent.click(within(again).getByRole('button', { name: 'Publish anyway' }));
 
     expect(await screen.findByText(msg('MSG32', { created: 3, skipped: 0 }))).toBeInTheDocument();
     expect(confirms.count).toBe(1);
@@ -226,7 +226,7 @@ describe('AI drafts on the Import Preview', () => {
     expect(dialog).toHaveTextContent(msg('MSG_NEW_IMPORT_1', { count: aiDraftedNotOpenedCount }));
     expect(confirms.count).toBe(0);
 
-    fireEvent.click(within(dialog).getByRole('button', { name: 'OK' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Publish anyway' }));
     expect(
       await screen.findByText(msg('MSG32', { created: aiDraftedNotOpenedCount, skipped: 5 })),
     ).toBeInTheDocument();

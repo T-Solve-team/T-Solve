@@ -400,6 +400,7 @@ function DraftEditorForm({ ticket }: { ticket: ReviewTicketDetail }) {
       <ConfirmDialog
         isOpen={isAbandoning}
         code="MSG42"
+        okText="Delete draft"
         isDanger
         isConfirming={abandon.isPending}
         onConfirm={handleAbandon}

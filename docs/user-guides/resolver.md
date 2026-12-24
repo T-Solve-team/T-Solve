@@ -202,7 +202,7 @@ The draft writer or a Project Manager for that project, while the version is in 
 
 1. In the open **Draft Solution** editor, select **Abandon**.
 2. Read “Delete this draft? This cannot be undone.”
-3. Select **OK** to delete it permanently or **Cancel** to keep it.
+3. Select **Delete draft** to delete it permanently or **Cancel** to keep it.
 
 **Result**
 

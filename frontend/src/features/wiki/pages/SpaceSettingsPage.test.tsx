@@ -270,16 +270,16 @@ describe('SpaceSettingsPage permissions', () => {
       await user.click(within(row).getByRole('button', { name: 'Remove' }));
       confirm = await screen.findByRole('dialog');
       if (name === 'HR') {
-        await user.click(within(confirm).getByRole('button', { name: 'OK' }));
+        await user.click(within(confirm).getByRole('button', { name: 'Remove access' }));
         expect(await screen.findByText(msg('MSG08'))).toBeInTheDocument();
         expect(row).toBeInTheDocument();
         expect(confirm).toBeInTheDocument();
         expect(screen.queryByText(msg('MSG05'))).not.toBeInTheDocument();
         failRemove = false;
-        const retry = within(confirm).getByRole('button', { name: 'OK' });
+        const retry = within(confirm).getByRole('button', { name: 'Remove access' });
         await waitFor(() => expect(retry).toBeEnabled());
         await user.click(retry);
-      } else await user.click(within(confirm).getByRole('button', { name: 'OK' }));
+      } else await user.click(within(confirm).getByRole('button', { name: 'Remove access' }));
       await waitFor(() =>
         expect(screen.getAllByText(msg('MSG05'))).toHaveLength(name === 'HR' ? 1 : 2),
       );
@@ -300,7 +300,9 @@ describe('SpaceSettingsPage permissions', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     const row = await screen.findByRole('row', { name: /^HR/ });
     await user.click(within(row).getByRole('button', { name: 'Remove' }));
-    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'OK' }));
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove access' }),
+    );
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(screen.queryByRole('row', { name: /^HR/ })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Grant access' }));

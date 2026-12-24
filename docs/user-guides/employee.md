@@ -150,7 +150,7 @@ Employees with a saved conversation.
 
 1. Open **Knowledge Chatbot** and wait for any pending reply.
 2. Select the **Delete** icon beside the conversation title.
-3. Check the title in the confirmation. Select **OK** to delete permanently or **Cancel** to keep it.
+3. Check the title in the confirmation. Select **Delete** to delete permanently or **Cancel** to keep it.
 
 **Result**
 

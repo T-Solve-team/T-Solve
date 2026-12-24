@@ -17,17 +17,17 @@
 .statusClosed {
   border-color: var(--ant-color-success-border);
   background: var(--ant-color-success-bg);
-  color: var(--ant-color-success);
+  color: var(--ant-color-success-text);
 }
 
 .reopened {
   border-color: var(--ant-color-warning-border);
   background: var(--ant-color-warning-bg);
-  color: var(--ant-color-warning);
+  color: var(--ant-color-warning-text);
 }
 
 .overdue {
   border-color: var(--ant-color-error-border);
   background: var(--ant-color-error-bg);
-  color: var(--ant-color-error);
+  color: var(--ant-color-error-text);
 }

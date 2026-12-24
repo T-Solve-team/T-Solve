@@ -403,7 +403,7 @@ describe('TicketDraftEditorPage', () => {
 
     await user.click(screen.getByRole('button', { name: 'Abandon' }));
     const dialog = await screen.findByRole('dialog');
-    const ok = within(dialog).getByRole('button', { name: 'OK' });
+    const ok = within(dialog).getByRole('button', { name: 'Delete draft' });
     // Two confirmations at the same time send one request.
     act(() => {
       ok.click();
@@ -462,13 +462,17 @@ describe('TicketDraftEditorPage', () => {
       }),
     );
     await user.click(screen.getByRole('button', { name: 'Abandon' }));
-    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'OK' }));
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete draft' }),
+    );
     expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
     expect(getAbandonedCount()).toBe(0);
     expect(router.state.location.pathname).toBe(`/tickets/${DRAFT_ID}/edit`);
 
     await user.click(screen.getByRole('button', { name: 'Abandon' }));
-    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'OK' }));
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete draft' }),
+    );
     await waitFor(() => expect(getAbandonedCount()).toBe(1));
     await waitFor(() => expect(router.state.location.pathname).not.toContain('/edit'));
   });

@@ -6948,9 +6948,12 @@ components:
       enum: [WAITING_FOR_REPORTER, SOLVED_AUTOMATICALLY, CLOSED_NO_RESPONSE, HANDED_TO_PERSON, REOPENED, NO_SUGGESTION]
     IssueAssistSummary:
       type: object
-      required: [issueKey, jiraIssueUrl, project, createdAt, classification, complexReason, confidence, possibleDuplicateKey, outcome, resolverName]
+      required: [issueKey, issueSummary, jiraIssueUrl, project, createdAt, classification, complexReason, confidence, possibleDuplicateKey, outcome, resolverName]
       properties:
         issueKey: { type: string, maxLength: 50 }
+        issueSummary:
+          type: [string, 'null']
+          description: The issue's title in Jira when T-Solve recorded it; null for an issue recorded without one.
         jiraIssueUrl: { type: [string, 'null'], format: uri }
         project: { $ref: '#/components/schemas/SuggestionProject' }
         createdAt: { type: string, format: date-time }

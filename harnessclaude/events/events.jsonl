@@ -3974,6 +3974,7 @@
 {"ts":"2026-12-24T05:42:13.707Z","type":"spec-approved","module":"platform-console","specHash":"1c39f8198441a7d26f402e06d9b9b04f38252bda256ff368f9b4b3dc2bb750f8"}
 {"ts":"2026-12-24T05:45:19.223Z","type":"quick-opened","what":"a closed live stream logs no error (BUG-583, KAN-610)","files":["backend/src/main/java/vn/tsolve/notification/service/impl/NotificationStreamServiceImpl.java","backend/src/test/java/vn/tsolve/notification/service/impl/NotificationStreamServiceImplTest.java","docs/bug-log.md"]}
 {"ts":"2026-12-24T05:45:53.538Z","type":"quick-closed","what":"a closed live stream logs no error (BUG-583, KAN-610)","files":["backend/src/main/java/vn/tsolve/notification/service/impl/NotificationStreamServiceImpl.java","backend/src/test/java/vn/tsolve/notification/service/impl/NotificationStreamServiceImplTest.java","docs/bug-log.md"]}
+{"ts":"2026-12-24T10:00:03.815Z","type":"spec-approved","module":"triage","specHash":"aeb86dbcf1df2c053989735ad073f95df22b19845fef41ea2af0ef4f26c9dad7"}
 {"ts":"2026-12-24T10:00:03.666Z","type":"spec-approved","module":"ticket-review","specHash":"8ad60f5dcb27487e5fafd5ef4d7af35990b100cd580e19c37434fb5636420a25"}
 {"ts":"2026-12-24T10:28:56.684Z","type":"spec-approved","module":"ticket-review","specHash":"e14c2b87c9a665c6126ba78792a6bb96be4d3aae55c7c2c47852faa4b98d109b"}
 {"ts":"2026-12-24T09:44:40.554Z","type":"spec-approved","module":"tracker","specHash":"343155bb44a909609c5a9fa24bfae90f0c948e30f985ada405c5a942ace47b82"}
@@ -3993,3 +3994,4 @@
 {"ts":"2026-12-24T11:18:54.905Z","type":"spec-approved","module":"fe-foundation","specHash":"53b8ad8f67280d8981550d5182ff00f9cdbfe0c7b8a80659274c198446484204"}
 {"ts":"2026-12-24T11:18:55.114Z","type":"spec-approved","module":"ticket-repository","specHash":"86c7e3d216b9ab3a9b098faca7af671d6aa99b19c9618c502c3596bb913a8f35"}
 {"ts":"2026-12-24T11:19:48.521Z","type":"spec-approved","module":"fe-foundation","specHash":"a5b08807932ce9f0bc2b16955e2315f0aa711dcaafd0d88fe3e7135c379def9f"}
+{"ts":"2026-12-24T10:40:52.817Z","type":"spec-approved","module":"triage","specHash":"dba96581ac3bba1a367aba95de3fbd8e75fb7c1664ccbf14541c7e3a31be25aa"}

@@ -26,7 +26,7 @@ Project Managers of the ticket's project. You can also approve a solution you wr
 4. Select **Approve** on the ticket. You can also select several tickets in the list and select **Approve** there.
    The checkbox in the table header selects every ticket in the filtered list, including other pages.
 5. In the dialog, check the number of tickets. Turn on **Use for the whole company** to share them beyond the department.
-6. Select **OK** to publish or **Cancel** to keep the tickets waiting.
+6. Select **Approve ticket** (or **Approve N tickets**) to publish or **Cancel** to keep the tickets waiting.
 
 **Result**
 
@@ -166,7 +166,7 @@ Project Managers of the ticket's project.
 1. Open **Solutions** and [open the ticket](resolver.md#read-a-ticket-and-its-evidence).
 2. For a **Published** ticket, select **Unpublish**. Read “Unpublish this ticket? It will no longer appear in search or in Jira.”
 3. For an **Unpublished** ticket, select **Re-publish**. Read “Re-publish this ticket? It will appear in search and in Jira again.”
-4. Select **OK** to confirm or **Cancel** to change nothing.
+4. Select the same button in the dialog to confirm or **Cancel** to change nothing.
 
 **Result**
 
