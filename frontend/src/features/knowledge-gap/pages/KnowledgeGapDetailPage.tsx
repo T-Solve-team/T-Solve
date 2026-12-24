@@ -1,7 +1,7 @@
 /** Knowledge gap detail — knowledge-gap STORY-010 (AC-003.5, AC-010.4–AC-010.9). */
-import { Button, Descriptions, Flex, Typography, type DescriptionsProps } from 'antd';
+import { Alert, Button, Descriptions, Flex, Typography, type DescriptionsProps } from 'antd';
 import { useState, type ReactNode } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import {
   KnowledgeGapStatus,
   type KnowledgeGapDetail,
@@ -12,7 +12,7 @@ import {
 } from '@/shared/api';
 import { useSession } from '@/shared/auth';
 import { formatDate, formatDateTime } from '@/shared/lib';
-import { paths } from '@/shared/routing';
+import { paths, type GapToSolve } from '@/shared/routing';
 import { EmptyState, ErrorState, LoadingState, SectionCard, StatusTag } from '@/shared/ui';
 import { AssignKnowledgeGapModal } from '../components/AssignKnowledgeGapModal';
 import { CloseKnowledgeGapModal } from '../components/CloseKnowledgeGapModal';
@@ -149,7 +149,10 @@ function KnowledgeGapDetailContent({ gap }: { gap: KnowledgeGapDetail }) {
   const { session, hasAnyRole } = useSession();
   const [isAssignOpen, setAssignOpen] = useState(false);
   const [isRenameOpen, setRenameOpen] = useState(false);
-  const [isCloseOpen, setCloseOpen] = useState(false);
+  const navigate = useNavigate();
+  // Back from publishing the Solution: the link is the only step left (AC-010.11).
+  const [searchParams] = useSearchParams();
+  const [isCloseOpen, setCloseOpen] = useState(searchParams.get('close') === 'true');
 
   const canManage = hasAnyRole(['PROJECT_MANAGER', 'KNOWLEDGE_MANAGER']);
   const isAssignee = Boolean(session && gap.assignee?.id === session.user.id);
@@ -157,7 +160,21 @@ function KnowledgeGapDetailContent({ gap }: { gap: KnowledgeGapDetail }) {
   const canAssign = canManage && isOpenTopic;
   const canRename = canManage;
   const canClose = isOpenTopic && (canManage || isAssignee);
+  const canPublish = isOpenTopic && hasAnyRole(['PROJECT_MANAGER']);
+  const canUpload = isOpenTopic && hasAnyRole(['KNOWLEDGE_MANAGER']);
   const hasActions = canAssign || canRename || canClose;
+  // A Ticket Resolver writes Solutions in Jira, on the issue itself.
+  const writesInJira = isOpenTopic && !canManage && hasAnyRole(['TICKET_RESOLVER']);
+  const exampleIssue = gap.examples.find((example) => example.issueKey)?.issueKey;
+
+  function writeSolution() {
+    const gapToSolve: GapToSolve = {
+      id: gap.id,
+      title: gap.title,
+      example: gap.examples[0]?.text ?? '',
+    };
+    void navigate(`${paths.importTickets}?tab=manual`, { state: { gapToSolve } });
+  }
 
   return (
     <Flex vertical gap="large" className={styles.content}>
@@ -172,6 +189,10 @@ function KnowledgeGapDetailContent({ gap }: { gap: KnowledgeGapDetail }) {
                 Assign
               </Button>
             )}
+            {canPublish && <Button onClick={writeSolution}>Write Solution</Button>}
+            {canUpload && (
+              <Button onClick={() => void navigate(paths.wikiUpload)}>Upload document</Button>
+            )}
             {canRename && <Button onClick={() => setRenameOpen(true)}>Rename</Button>}
             {canClose && (
               <Button type={canAssign ? undefined : 'primary'} onClick={() => setCloseOpen(true)}>
@@ -181,6 +202,18 @@ function KnowledgeGapDetailContent({ gap }: { gap: KnowledgeGapDetail }) {
           </Flex>
         )}
       </Flex>
+      {writesInJira && (
+        <Alert
+          type="info"
+          showIcon
+          title="Write the Solution on a Jira issue about this question: open the issue in Jira and use the T-Solve panel. Once it is published, link it here."
+          action={
+            exampleIssue && (
+              <Link to={paths.issueAssistDetail(exampleIssue)}>Open {exampleIssue}</Link>
+            )
+          }
+        />
+      )}
       <section aria-label="Details">
         <SectionCard title="Details">
           <Descriptions column={1} items={detailItems(gap)} />
@@ -216,7 +249,7 @@ function KnowledgeGapDetailContent({ gap }: { gap: KnowledgeGapDetail }) {
       {(canManage || isAssignee) && (
         <CloseKnowledgeGapModal
           gap={gap}
-          isOpen={isCloseOpen}
+          isOpen={isCloseOpen && canClose}
           onClose={() => setCloseOpen(false)}
         />
       )}

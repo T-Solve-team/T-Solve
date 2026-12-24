@@ -1,8 +1,18 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { Alert, Button, DatePicker, Flex, Form, Input, Select, type FormInstance } from 'antd';
+import {
+  Alert,
+  Button,
+  DatePicker,
+  Flex,
+  Form,
+  Input,
+  Select,
+  Typography,
+  type FormInstance,
+} from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import { useRef, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { useLocation, useNavigate, useSearchParams, type Location } from 'react-router';
 import {
   getGetManualTicketDraftQueryKey,
   getGetManualTicketDraftQueryOptions,
@@ -16,6 +26,7 @@ import {
 } from '@/shared/api';
 import { rules } from '@/shared/forms';
 import { APP_TIME_ZONE } from '@/shared/lib';
+import { parseGapToSolve, paths, type GapToSolve } from '@/shared/routing';
 import { msg, showMessage } from '@/shared/messages';
 import {
   AppForm,
@@ -23,9 +34,10 @@ import {
   EvidenceUpload,
   FormField,
   LoadingState,
+  UnsavedChangesGuard,
   type EvidenceUploadValue,
 } from '@/shared/ui';
-import { useManagedProjectOptions } from '../hooks/useManagedProjects';
+import { onlyProjectId, useManagedProjectOptions } from '../hooks/useManagedProjects';
 import { SolutionFields } from './SolutionFormModal';
 
 type ManualValues = Omit<ManualTicketRequest, 'resolvedDate' | 'draftId' | 'keepEvidenceIds'> & {
@@ -77,6 +89,18 @@ function draftEvidence(draft: ManualTicketDraft): EvidenceUploadValue {
   };
 }
 
+/** What the user would lose: the typed text and the files not sent yet. The Project alone is one click. */
+function typedText({ projectId: _projectId, files, ...entry }: Partial<ManualValues>): string {
+  const filled = Object.entries(entry).filter(([, value]) => value);
+  return filled.length > 0 || files?.newFiles.length
+    ? JSON.stringify([filled, files?.newFiles.map((file) => file.name) ?? []])
+    : '';
+}
+
+const opensOtherDraft = (current: Location, next: Location) =>
+  new URLSearchParams(current.search).get('draftId') !==
+  new URLSearchParams(next.search).get('draftId');
+
 /** Server field errors under their fields; `solution` (the total Solution length) under the first section. */
 function showFieldErrors(form: FormInstance<ManualValues>, error: ApiError): string[] {
   const byField = new Map<string, string[]>();
@@ -98,12 +122,17 @@ function showFieldErrors(form: FormInstance<ManualValues>, error: ApiError): str
 }
 
 /**
- * Project *, Ticket ID *, Title *, Description *, Resolved date and the Solution sections; Save publishes the
+ * Project *, Ticket ID *, Title *, Description *, Resolved date and the Solution sections; Publish publishes the
  * Ticket (MSG32, form cleared), Save as draft keeps it as a Manual Draft (MSG41). A rejection shows each message
  * at its field and keeps every value (AC-006.14).
  */
 function ManualEntryFields({ draft }: { draft?: ManualTicketDraft }) {
   const [form] = Form.useForm<ManualValues>();
+  const navigate = useNavigate();
+  const location = useLocation();
+  // The Knowledge gap this Solution answers, when the user came from its page (knowledge-gap AC-010.11).
+  const [gap] = useState<GapToSolve | null>(() => (draft ? null : parseGapToSolve(location.state)));
+  const [isGapAnswered, setGapAnswered] = useState(false);
   const [, setSearchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const projects = useManagedProjectOptions();
@@ -113,6 +142,12 @@ function ManualEntryFields({ draft }: { draft?: ManualTicketDraft }) {
   const [hasReloadError, setHasReloadError] = useState(false);
   // A double click reaches the handler twice before `isPending` renders: one request only.
   const isSending = useRef(false);
+  // The text of the last Save as draft: only what came after it can be lost.
+  const savedText = useRef('');
+  const hasChanges = () => {
+    const text = typedText(form.getFieldsValue());
+    return form.isFieldsTouched() && text !== '' && text !== savedText.current;
+  };
 
   const create = useCreateManualTicket({ mutation: { meta: { handlesOwnErrors: true } } });
   const saveDraft = useSaveManualTicketDraft({ mutation: { meta: { handlesOwnErrors: true } } });
@@ -162,6 +197,10 @@ function ManualEntryFields({ draft }: { draft?: ManualTicketDraft }) {
               queryClient.removeQueries({ queryKey: getGetManualTicketDraftQueryKey(draftId) });
             }
             form.resetFields();
+            if (gap) {
+              form.setFieldsValue({ title: '', description: '' });
+              setGapAnswered(true);
+            }
             setDraftId(null);
             // A reopened Draft is deleted with the save (AC-006.12); a changed draftId mounts an empty form.
             setSearchParams(
@@ -209,6 +248,7 @@ function ManualEntryFields({ draft }: { draft?: ManualTicketDraft }) {
           },
           onSuccess: (saved) => {
             showMessage('MSG41');
+            savedText.current = typedText({ ...values, files: undefined });
             queryClient.removeQueries({
               queryKey: getGetManualTicketDraftQueryKey(saved.previewId),
             });
@@ -225,6 +265,28 @@ function ManualEntryFields({ draft }: { draft?: ManualTicketDraft }) {
 
   return (
     <Flex vertical gap="middle">
+      <UnsavedChangesGuard hasChanges={hasChanges} replacesForm={opensOtherDraft} />
+      {gap && (
+        <Alert
+          type={isGapAnswered ? 'success' : 'info'}
+          showIcon
+          title={
+            isGapAnswered
+              ? `Close the Knowledge gap "${gap.title}" by linking it to the Solution you published.`
+              : `You are writing the Solution for the Knowledge gap "${gap.title}".`
+          }
+          action={
+            isGapAnswered && (
+              <Button
+                type="primary"
+                onClick={() => void navigate(`${paths.knowledgeGapDetail(gap.id)}?close=true`)}
+              >
+                Close the Knowledge gap
+              </Button>
+            )
+          }
+        />
+      )}
       {rejection && <Alert type="error" showIcon title={rejection} />}
       {hasReloadError && evidenceReloadId !== null && (
         <ErrorState onRetry={() => void reloadEvidence(evidenceReloadId)} />
@@ -233,7 +295,11 @@ function ManualEntryFields({ draft }: { draft?: ManualTicketDraft }) {
       <AppForm<ManualValues>
         name="manualEntry"
         form={form}
-        initialValues={draft && toValues(draft)}
+        initialValues={
+          draft
+            ? toValues(draft)
+            : { projectId: onlyProjectId(projects), title: gap?.title, description: gap?.example }
+        }
         onFinish={handleSave}
       >
         <FormField<ManualValues>
@@ -271,9 +337,9 @@ function ManualEntryFields({ draft }: { draft?: ManualTicketDraft }) {
         <FormField<ManualValues> name="files" label="Evidence">
           <EvidenceUpload disabled={isBusy} />
         </FormField>
-        <Flex gap="small">
+        <Flex gap="small" align="center" wrap>
           <Button type="primary" htmlType="submit" loading={create.isPending} disabled={isBusy}>
-            Save
+            Publish
           </Button>
           <Button
             loading={saveDraft.isPending}
@@ -282,6 +348,7 @@ function ManualEntryFields({ draft }: { draft?: ManualTicketDraft }) {
           >
             Save as draft
           </Button>
+          <Typography.Text type="secondary">Published at once, without review.</Typography.Text>
         </Flex>
       </AppForm>
     </Flex>

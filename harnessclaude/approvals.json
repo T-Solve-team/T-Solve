@@ -1,7 +1,7 @@
 {
   "fe-foundation": {
-    "specHash": "53b8ad8f67280d8981550d5182ff00f9cdbfe0c7b8a80659274c198446484204",
-    "approvedAt": "2026-12-24T10:53:31.846Z",
+    "specHash": "f3a7e10b0dafdb42bc8954cbcdf889b075fbb0673aa559e7ca39a0b9a7e4bfcc",
+    "approvedAt": "2026-12-24T11:14:56.243Z",
     "by": "user",
     "acs": {
       "AC-001.1": "THE web app SHALL know exactly five roles — , , ,",
@@ -80,8 +80,8 @@
     }
   },
   "import-ticket-list": {
-    "specHash": "562c41d632a3d2b5a374d9448ddbe8eab83332a1e775ffa8bcc041a906d4c8aa",
-    "approvedAt": "2026-12-16T03:51:04.078Z",
+    "specHash": "bd4b0c759da4e3fb867183513128763e0a2dae1f5d447e69484aa3b2f1a2bfc4",
+    "approvedAt": "2026-12-24T11:14:55.473Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a Project Manager uploads a file with the  extension that is valid UTF-8, at most 10 MB, has every required column and at least one data row, for a Project they manage, THE system SHALL create an Import Preview and return its counts and the first page of its rows.",
@@ -132,7 +132,7 @@
       "AC-007.1": "WHEN a Project Manager reads their unconfirmed preview, THE system SHALL return its Project, file name, Valid, Error and Removed counts, MSG30 when at least one row is Error, and the first page of its rows, as in AC-001.1.",
       "AC-007.2": "IF the preview belongs to another user, has been confirmed, or no longer exists, THEN THE system SHALL reject the read with HTTP 404.",
       "AC-007.3": "IF the caller no longer manages the preview's Project or the Project is no longer Active, THEN THE system SHALL reject the read with HTTP 403 (MSG08).",
-      "AC-008.1": "WHEN a Project Manager opens Import Tickets, THE web app SHALL show the tabs Jira, CSV and Manual entry with CSV selected; the Jira tab and the Drafts list behave as  STORY-001 and STORY-004 say, and the Manual entry tab as  STORY-006 says.",
+      "AC-008.1": "WHEN a Project Manager opens Import, THE web app SHALL show the tab New import with the tabs Jira, CSV and Manual entry, CSV selected; the Jira tab and the Drafts list behave as  STORY-001 and STORY-004 say, and the Manual entry tab as  STORY-006 says.",
       "AC-008.2": "THE web app SHALL offer in the Project drop-down only the Projects of the signed-in user whose role in the Project is Project Manager, each shown with its Jira project key and Department name.",
       "AC-008.3": "WHEN the Project Manager clicks Download template, THE web app SHALL save the file returned by the template endpoint as .",
       "AC-008.4": "IF the Project Manager clicks Upload without a Project or without a file, THEN THE web app SHALL show MSG01 at each missing field and send nothing.",
@@ -140,10 +140,11 @@
       "AC-008.6": "WHEN the upload succeeds, THE web app SHALL open the Import Preview of the new preview ().",
       "AC-008.7": "IF the upload is rejected, THEN THE web app SHALL show the message the backend returned (MSG27, MSG28, MSG29 with the missing columns, MSG04 or MSG08) and stay on Import Tickets with the chosen Project and file kept.",
       "AC-008.8": "WHILE the upload is in progress, THE web app SHALL show Upload as loading and not send a second upload.",
+      "AC-008.9": "THE Import screen SHALL have the tabs New import (), Drafts (, with the number of Drafts when there are any) and History (), and one menu item, Import; WHEN the user looks at Drafts and comes back, THE New import tab SHALL still hold what was typed.",
       "AC-009.1": "WHEN the Import Preview opens with a preview id, THE web app SHALL show a Summary with the file name, the number of Valid, Error and Removed rows, and MSG30 when at least one row is Error.",
-      "AC-009.2": "THE web app SHALL list the rows page by page with the columns: a selection checkbox, Ticket ID, Title, Author, Resolved date, Solution (the sections Symptoms, Root cause, Resolution steps, Workaround and Scope as returned), Result (Valid / Error / Removed) and Error details (each row error as its MSG text, from the message catalog with the returned parameters).",
+      "AC-009.2": "THE web app SHALL list the rows page by page with the columns: a selection checkbox, Ticket ID, Title, Author, Resolved date, Solution (the sections Symptoms, Root cause, Resolution steps, Workaround and Scope as returned), and Result (Valid / Error / Removed, and under it each row error as its MSG text, from the message catalog with the returned parameters). The table SHALL fit a 1366 px wide screen without sideways scroll.",
       "AC-009.3": "WHEN the Project Manager selects rows and clicks Remove, THE web app SHALL remove those rows, refresh the Summary and the rows, and clear the selection; Remove SHALL be disabled while no row is selected, and Removed rows SHALL not be selectable.",
-      "AC-009.4": "WHEN the Project Manager clicks Preview on a row, THE web app SHALL open the Import Ticket Preview popup of that row.",
+      "AC-009.4": "WHEN the Project Manager clicks the Title of a row, THE web app SHALL open the Import Ticket Preview popup of that row.",
       "AC-009.5": "WHILE the preview has no Valid row, THE web app SHALL disable Confirm.",
       "AC-009.6": "WHEN Confirm succeeds, THE web app SHALL show MSG32 with the created and skipped counts and open Import Tickets.",
       "AC-009.7": "IF Confirm is rejected (MSG30, MSG33 or MSG40), THEN THE web app SHALL show the message the backend returned and stay on the Import Preview.",
@@ -1661,15 +1662,15 @@
     }
   },
   "ticket-repository": {
-    "specHash": "ebc050fc4368a3e11cd32c2597a303e4b2a4c36f1dccae2854efce02795c6584",
-    "approvedAt": "2026-12-24T10:53:31.765Z",
+    "specHash": "539cbd848f69c54b637287a2344e02ba572a4e12a18b22dd30cb6b5510604f57",
+    "approvedAt": "2026-12-24T11:14:55.741Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a Project Manager pulls issues for an Active Project they manage with a valid date range, THE system SHALL read from Jira the issues of the Project's Jira project whose resolution date falls within the range (both dates included, Vietnam time), skip every issue whose Jira key is already a Ticket ID, keep at most 100 issues ordered by resolution date oldest first, and create an Import Preview of source Jira with one row per kept issue, numbered from 1 in that order, each with the result Needs Solution.",
       "AC-001.2": "WHEN the Import Preview is created, THE system SHALL store on each row a snapshot of its issue — Ticket ID = Jira key, title = summary, description as plain text, author = assignee display name, resolved date, link to the issue in Jira, and every comment as plain text with its author and date — and SHALL not read the issue from Jira again for this preview.",
       "AC-001.3": "WHEN more than 100 issues without a Ticket match the date range, or the pull stops after 20 Jira pages with issues left to read, THE system SHALL return MSG35, with no count of the remaining issues (D8), with the preview.",
       "AC-001.4": "IF Resolved from or Resolved to is missing, THEN THE system SHALL reject the pull with MSG01 and call Jira not at all.",
-      "AC-001.5": "IF Resolved from is after Resolved to, or either date is after today (Vietnam time), THEN THE system SHALL reject the pull with MSG39 and call Jira not at all.",
+      "AC-001.5": "IF Resolved from is after Resolved to, or either date is after today (Vietnam time), THEN THE system SHALL reject the pull with MSG39 and call Jira not at all. THE Jira tab SHALL offer one date range field, \"Resolved between\", that keeps its two dates in order and refuses a date after today.",
       "AC-001.6": "IF no issue without a Ticket matches the date range, THEN THE system SHALL return MSG04 and create no preview.",
       "AC-001.7": "IF Jira rejects the service account credentials, does not answer within 30 seconds, returns an error (for 429 and 503: after the retries of AC-001.11), or the Jira connection is not configured, THEN THE system SHALL return MSG50 with an error message that contains no credential, create no preview, and record one Import Batch of source Jira with status Failed and 0 published.",
       "AC-001.8": "IF the selected Project is not managed by the caller or is not Active, THEN THE system SHALL reject the pull with HTTP 403 (MSG08), call Jira not at all and create no preview.",
@@ -1734,6 +1735,8 @@
       "AC-006.20": "IF a save or Save as draft fails after some of its files were stored, THEN THE system SHALL delete those files and keep the Draft and its Evidence as they were.",
       "AC-006.21": "IF the file storage is not configured or does not answer, THEN THE system SHALL reject a save or Save as draft that carries files with HTTP 503 and MSG06 and save nothing (D21).",
       "AC-006.22": "WHILE an entry has Evidence files, THE web app SHALL list them with their names under Evidence, let the Project Manager add files and remove files before saving, refuse a 6th file with MSG72 and a file of another type or larger than 10 MB with MSG34 before sending, and show a reopened Draft's files in the list.",
+      "AC-006.23": "THE button that publishes a manual entry SHALL be named \"Publish\", with the line \"Published at once, without review.\" beside it; IF the user leaves the form or opens another Draft while it holds typed text or files that are not saved, THEN THE web app SHALL ask MSG_NEW_LEAVE_1 first.",
+      "AC-006.24": "WHERE the user manages one Project only, THE Jira, CSV and Manual entry forms SHALL preselect it.",
       "AC-007.1": "WHEN a Project Manager requests Import History, THE system SHALL return the Import Batches of every Project where the caller is  in , newest first by creation time, page by page (page from 0, size 1–100, default 20) (D22).",
       "AC-007.2": "WHEN Import History returns an Import Batch, THE system SHALL include its creation time, Project Manager name (AC-007.3), Project, Department of the Project, source, Jira date range (Resolved from / Resolved to) or file name, published count, removed count, error count, status (Completed or Failed) and error code (AC-007.4) (D23).",
       "AC-007.3": "WHEN the stored  of an Import Batch is the id of an , THE system SHALL return that user's full name as the Project Manager; IF it is not a UUID or no  has that id, THEN THE system SHALL return the stored value unchanged (D24).",
@@ -1742,7 +1745,7 @@
       "AC-007.6": "IF the date from is after the date to, THEN THE system SHALL reject the request with HTTP 400 and MSG39.",
       "AC-007.7": "IF the caller does not have the Project Manager role, THEN THE system SHALL reject the request with HTTP 403 (MSG08).",
       "AC-007.8": "WHEN a Jira Finish succeeds or fails, or a Jira pull fails, THE system SHALL store the pull's Resolved from and Resolved to on the Import Batch it records (D25); Import Batches of other sources SHALL keep no date range.",
-      "AC-007.9": "WHEN the Import History screen loads, THE web app SHALL show one row per Import Batch with the columns of AC-007.2 — the date range for a Jira import and the file name for a CSV import in the same column — and the filters Project (the Projects the user manages), Source and Date range.",
+      "AC-007.9": "WHEN the History tab of Import loads, THE web app SHALL show one row per Import Batch with the columns of AC-007.2 except the Project Manager and the Department, the error as its message under the Status — the date range for a Jira import and the file name for a CSV import in the same column — and the filters Project (the Projects the user manages), Source and Date range.",
       "AC-007.10": "IF Import History returns no Import Batch, THEN THE web app SHALL show MSG04 \"No results found.\" instead of the table rows.",
       "AC-008.1": "WHEN a Ticket Resolver or Project Manager opens a Published ticket that the caller may use by its Solution scope (D52) — scope :  allows the caller the Department of the ticket's Project; scope : any Department; scope : the caller is a Resolver or Project Manager of the ticket's Project () — THE system SHALL return the Ticket Detail (D28; the rule of search's \"Usable by the user\").",
       "AC-008.2": "WHEN a ticket is not Published, THE system SHALL return its Ticket Detail only to its Solution writer ( = the caller), to a Project Manager who is  of the ticket's Project in  (D28), and, while the ticket has an open new version (D49), to the writer of that new version.",
@@ -2390,8 +2393,8 @@
     }
   },
   "knowledge-gap": {
-    "specHash": "73b08e4c36f9de413e203e763e01ba60d0d0fa9093b00fa46da39aef7767133c",
-    "approvedAt": "2026-12-24T11:04:21.903Z",
+    "specHash": "17b4543d97d247a84073d58f5734ece90ad79e29865bdf6de9e947185ab28136",
+    "approvedAt": "2026-12-24T11:14:55.992Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a  is published and its transaction commits, THE backend SHALL store",
@@ -2467,7 +2470,9 @@
       "AC-010.7": "IF an action answers an error, THEN THE web app SHALL show the error's message from the catalog",
       "AC-010.8": "IF the list or the detail fails to load, THEN THE web app SHALL show MSG06 with a retry, and IF the",
       "AC-010.9": "THE web app SHALL show every title and example as text, never as HTML.",
-      "AC-010.10": "THE MSW mock SHALL serve the endpoints of Interface Contracts with seeded topics of two Departments,"
+      "AC-010.10": "THE MSW mock SHALL serve the endpoints of Interface Contracts with seeded topics of two Departments,",
+      "AC-010.11": "WHERE the user is a Project Manager, THE detail of an open topic SHALL offer \"Write Solution\", which opens",
+      "AC-010.12": "WHERE the user is a Knowledge Manager, THE detail of an open topic SHALL offer \"Upload document\", which"
     }
   },
   "platform-console": {

@@ -14,6 +14,7 @@ The web app screens (STORY-008..010) follow the SRS v3460 screen layouts III.5.1
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-24 | STORY-008, STORY-009 | One Import screen: AC-008.1 reworded and new AC-008.9 (tabs New import, Drafts and History). AC-009.2: the row errors stand under the Result. AC-009.4: the Title opens the Import Ticket Preview popup, the Preview column goes | UI review of 24/12: two menu items for one job, Drafts hidden under a form, and a preview table 1.6 screens wide. User decision 24/12 |
 | 2026-11-06 | STORY-004 | Use UUID keys in the after-commit event and preserve existing import data during the shared Ticket upgrade | KAN-24 uses the shared Ticket table and UUID key convention |
 | 2026-10-21 | STORY-001..006 | Initial spec for KAN-31 CSV import | — |
 | 2026-10-21 | STORY-001, STORY-002 | AC-001.1 returns the first page of rows; AC-002.8 lists rows page by page with Solution sections cut to 200 characters; new AC-002.11 (row filter by result) | Risk review: 5,000 rows × 10,000 characters made one response tens of MB |
@@ -163,7 +164,7 @@ The web app screens (STORY-008..010) follow the SRS v3460 screen layouts III.5.1
 ### STORY-008: Import Tickets screen — CSV tab (web app, III.5.1)
 - As a Project Manager, I want a screen to pick my Project and a CSV file so that I can start an import without calling the API.
 - Acceptance:
-  - AC-008.1: WHEN a Project Manager opens Import Tickets, THE web app SHALL show the tabs Jira, CSV and Manual entry with CSV selected; the Jira tab and the Drafts list behave as `ticket-repository` STORY-001 and STORY-004 say, and the Manual entry tab as `ticket-repository` STORY-006 says.
+  - AC-008.1: WHEN a Project Manager opens Import, THE web app SHALL show the tab New import with the tabs Jira, CSV and Manual entry, CSV selected; the Jira tab and the Drafts list behave as `ticket-repository` STORY-001 and STORY-004 say, and the Manual entry tab as `ticket-repository` STORY-006 says.
   - AC-008.2: THE web app SHALL offer in the Project drop-down only the Projects of the signed-in user whose role in the Project is Project Manager, each shown with its Jira project key and Department name.
   - AC-008.3: WHEN the Project Manager clicks Download template, THE web app SHALL save the file returned by the template endpoint as `ticket-import-template.csv`.
   - AC-008.4: IF the Project Manager clicks Upload without a Project or without a file, THEN THE web app SHALL show MSG01 at each missing field and send nothing.
@@ -171,14 +172,15 @@ The web app screens (STORY-008..010) follow the SRS v3460 screen layouts III.5.1
   - AC-008.6: WHEN the upload succeeds, THE web app SHALL open the Import Preview of the new preview (`/import/preview?previewId=<id>`).
   - AC-008.7: IF the upload is rejected, THEN THE web app SHALL show the message the backend returned (MSG27, MSG28, MSG29 with the missing columns, MSG04 or MSG08) and stay on Import Tickets with the chosen Project and file kept.
   - AC-008.8: WHILE the upload is in progress, THE web app SHALL show Upload as loading and not send a second upload.
+  - AC-008.9: THE Import screen SHALL have the tabs New import (`/import`), Drafts (`/import?tab=drafts`, with the number of Drafts when there are any) and History (`/import/history`), and one menu item, Import; WHEN the user looks at Drafts and comes back, THE New import tab SHALL still hold what was typed.
 
 ### STORY-009: Import Preview screen (web app, III.5.2)
 - As a Project Manager, I want to review, remove and confirm the rows on screen so that only the tickets I choose are published.
 - Acceptance:
   - AC-009.1: WHEN the Import Preview opens with a preview id, THE web app SHALL show a Summary with the file name, the number of Valid, Error and Removed rows, and MSG30 when at least one row is Error.
-  - AC-009.2: THE web app SHALL list the rows page by page with the columns: a selection checkbox, Ticket ID, Title, Author, Resolved date, Solution (the sections Symptoms, Root cause, Resolution steps, Workaround and Scope as returned), Result (Valid / Error / Removed) and Error details (each row error as its MSG text, from the message catalog with the returned parameters).
+  - AC-009.2: THE web app SHALL list the rows page by page with the columns: a selection checkbox, Ticket ID, Title, Author, Resolved date, Solution (the sections Symptoms, Root cause, Resolution steps, Workaround and Scope as returned), and Result (Valid / Error / Removed, and under it each row error as its MSG text, from the message catalog with the returned parameters). The table SHALL fit a 1366 px wide screen without sideways scroll.
   - AC-009.3: WHEN the Project Manager selects rows and clicks Remove, THE web app SHALL remove those rows, refresh the Summary and the rows, and clear the selection; Remove SHALL be disabled while no row is selected, and Removed rows SHALL not be selectable.
-  - AC-009.4: WHEN the Project Manager clicks Preview on a row, THE web app SHALL open the Import Ticket Preview popup of that row.
+  - AC-009.4: WHEN the Project Manager clicks the Title of a row, THE web app SHALL open the Import Ticket Preview popup of that row.
   - AC-009.5: WHILE the preview has no Valid row, THE web app SHALL disable Confirm.
   - AC-009.6: WHEN Confirm succeeds, THE web app SHALL show MSG32 with the created and skipped counts and open Import Tickets.
   - AC-009.7: IF Confirm is rejected (MSG30, MSG33 or MSG40), THEN THE web app SHALL show the message the backend returned and stay on the Import Preview.

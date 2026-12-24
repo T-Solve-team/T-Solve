@@ -14,7 +14,7 @@ Each additional role adds the screens in its row.
 | **Employee**          | **Knowledge Chatbot**, **Wiki** and Wiki documents, **Issue Assist** and issue details, **My Profile**, **Notifications**                                                       |
 | **Ticket Resolver**   | **Solutions**, **Ticket Detail**, **Update Solution**, **Knowledge gaps** and gap details                                                                                       |
 | **Knowledge Manager** | **Upload Documents**, **Space Settings**, **Knowledge gaps** and gap details                                                                                                    |
-| **Project Manager**   | All Ticket Resolver screens, **Review**, **Import Tickets**, **Import Preview**, **Import History**, **Jira Integration**, **Project Detail**, **Knowledge Dashboard**          |
+| **Project Manager**   | All Ticket Resolver screens, **Review**, **Import**, **Import Preview**, **Jira Integration**, **Project Detail**, **Knowledge Dashboard**          |
 | **Admin**             | **User List**, **Jira mapping**, **User Detail**, **Workspace Setup**, **Workspace Settings**, **Jira Integration**, **Project Detail**, **Knowledge Dashboard**, **Audit Log** |
 
 Access to individual projects, tickets and documents depends on your permissions.

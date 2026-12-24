@@ -79,15 +79,12 @@ describe('ImportHistoryPage', () => {
     const table = await screen.findByRole('table', { name: 'Import History' });
     for (const name of [
       'Date',
-      'Project Manager',
       'Project',
-      'Department',
       'Source',
       'Date range / file',
       'Published',
       'Removed / errors',
       'Status',
-      'Error',
     ]) {
       expect(within(table).getByRole('columnheader', { name })).toBeInTheDocument();
     }
@@ -96,12 +93,11 @@ describe('ImportHistoryPage', () => {
     const manual = within(table).getByText('Manual').closest('tr');
     if (!jira || !csv || !manual) throw new Error('Missing history row');
     expect(jira).toHaveTextContent(formatDateTime(JIRA.createdAt));
-    expect(jira).toHaveTextContent('Nguyễn Văn An');
     expect(jira).toHaveTextContent('01/10/2026 – 31/10/2026');
     expect(jira).toHaveTextContent('2 / 3');
     expect(jira).toHaveTextContent('Completed');
     expect(csv).toHaveTextContent('Failed');
-    expect(csv).toHaveTextContent('MSG33');
+    expect(csv).toHaveTextContent(msg('MSG33'));
     expect(manual).toHaveTextContent('—');
     // A CSV batch without a file name shows a dash like the Manual one.
     expect(within(table).getAllByText('—').length).toBeGreaterThanOrEqual(2);
@@ -201,7 +197,7 @@ describe('ImportHistoryPage', () => {
     renderApp('/import/history');
     const table = await screen.findByRole('table', { name: 'Import History' });
     expect(await screen.findByText('Total 25 items')).toBeInTheDocument();
-    expect(within(table).getAllByText('Đỗ Minh Quân')).toHaveLength(20);
+    expect(within(table).getAllByRole('row')).toHaveLength(21);
   });
 
   it('AC-007.9 changes server pages while retaining filters', async () => {

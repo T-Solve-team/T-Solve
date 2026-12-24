@@ -183,7 +183,7 @@ T-Solve shows “Ticket unpublished.” or “Ticket re-published.” The decisi
 
 Project Managers, for active projects they manage.
 
-1. Open **Import Tickets** and select **CSV**. Choose the **Project**.
+1. Open **Import** and select **CSV**. Choose the **Project**.
 2. Under **Import type**, choose **Tickets with a Solution** or **Tickets without a Solution**.
 3. Select **Download template**. Fill in the file and save it as a UTF-8 CSV file of up to 10 MB.
    The template follows the import type you chose.
@@ -195,7 +195,7 @@ Project Managers, for active projects they manage.
 **Import Preview** lists the rows. T-Solve has not published anything yet.
 A new upload replaces your earlier unfinished CSV preview.
 
-Screenshot: Import Tickets, CSV tab with a project and file chosen
+Screenshot: Import, CSV tab with a project and file chosen
 
 **If something goes wrong**
 
@@ -210,8 +210,8 @@ Screenshot: Import Tickets, CSV tab with a project and file chosen
 
 Project Managers, for active projects they manage.
 
-1. Open **Import Tickets** and select **Jira**. Choose the **Project**.
-2. Choose **Resolved from** and **Resolved to**. Neither date can be in the future.
+1. Open **Import** and select **Jira**. Choose the **Project**.
+2. Under **Resolved between**, choose the first and the last date. Neither date can be in the future.
 3. Select **Pull from Jira**.
 4. [Write the missing solutions](#write-missing-solutions-in-an-import). Then [finish the import](#check-and-finish-an-import).
 
@@ -233,7 +233,7 @@ Project Managers, in an import from Jira or of **Tickets without a Solution**.
 
 1. In **Import Preview**, find rows with the result **Needs Solution**.
 2. Optionally select **AI fill** to draft up to 100 rows. Select **Stop** to end drafting early.
-3. Select **Preview** on a row. Check the draft or write the solution yourself.
+3. Select the title of a row. Check the draft or write the solution yourself.
    Fill in **Root cause** and **Resolution steps**.
 4. Check any “Possible …” warning above the text. Remove passwords, personal data and other sensitive details.
 5. Select **Apply** to save the row.
@@ -261,8 +261,8 @@ Screenshot: Import Ticket Preview, editable solution with a sensitive data warni
 
 The Project Manager who started the import.
 
-1. In **Import Preview**, check the counts under **Summary** and the **Error details** of each row.
-2. Select **Preview** to read a whole row. Open every AI draft marked **Not opened**.
+1. In **Import Preview**, check the counts under **Summary** and the errors below the **Result** of each row.
+2. Select a title to read the whole row. Open every AI draft marked **Not opened**.
 3. Select unwanted rows and select **Remove**.
 4. **Warning. Finishing publishes the valid rows at once, without a review.**
 5. Select **Confirm** for a CSV file or **Finish** for Jira.
@@ -271,7 +271,7 @@ The Project Manager who started the import.
 **Result**
 
 T-Solve shows “Import completed: 12 ticket(s) published, 3 skipped.” with your counts.
-The tickets appear in **Solutions** and the import appears in **Import History**.
+The tickets appear in **Solutions** and the import appears in **Import**, **History**.
 T-Solve deletes an unsaved preview after about a day.
 
 **If something goes wrong**
@@ -290,20 +290,20 @@ T-Solve deletes an unsaved preview after about a day.
 
 Project Managers, for active projects they manage.
 
-1. Open **Import Tickets** and select **Manual entry**. Choose the **Project**.
+1. Open **Import** and select **Manual entry**. Choose the **Project**.
 2. Enter a **Ticket ID** of up to 50 characters and a **Title** of up to 200 characters.
 3. Enter a **Description** of up to 10,000 characters. Optionally choose a **Resolved date** of today or earlier.
 4. Fill in **Root cause** and **Resolution steps**. Add **Symptoms**, **Workaround** and **Scope** when useful.
 5. Under **Evidence**, add up to five files if needed.
-6. **Warning. Save publishes the ticket at once, without a review.** Select **Save** to publish it.
+6. **Warning. Publish makes the ticket visible at once, without a review.** Select **Publish**.
    Select **Save as draft** to continue later.
 
 **Result**
 
-**Save** publishes the ticket and clears the form. T-Solve shows “Import completed: 1 ticket(s) published, 0 skipped.”
+**Publish** adds the ticket and clears the form. T-Solve shows “Import completed: 1 ticket(s) published, 0 skipped.”
 **Save as draft** shows “Draft saved. Only you can see it.”
 
-Screenshot: Import Tickets, Manual entry with the solution sections filled in
+Screenshot: Import, Manual entry with the solution sections filled in
 
 **If something goes wrong**
 
@@ -316,7 +316,7 @@ Screenshot: Import Tickets, Manual entry with the solution sections filled in
 
 The Project Manager who saved the draft.
 
-1. Open **Import Tickets**. Find the draft in the **Drafts** table by **Type**, **Project** and **Date saved**.
+1. Open **Import**. Select **Drafts** and find the draft by **Type**, **Project** and **Date saved**.
 2. Select **Open** to continue.
 3. **Warning. You cannot restore a deleted draft.** To delete one, select **Delete** on its row.
    Read “Delete this draft? This cannot be undone.” and select **Delete** again.
@@ -335,18 +335,18 @@ The Project Manager who saved the draft.
 
 Project Managers. The list covers the projects you manage.
 
-1. Open **Import History**.
+1. Open **Import** and select **History**.
 2. Choose **Project**, **Source** or a **Date range**. Select **Clear date range** to remove the dates.
-3. Check **Published**, **Removed / errors**, **Status** and **Error**.
+3. Check **Published**, **Removed / errors** and **Status**.
 
 **Result**
 
-Each row shows one import, who ran it and its file or date range.
+Each row shows one import with its file or date range.
 
 **If something goes wrong**
 
 - “No results found.” Try **All managed Projects** and **All sources**.
-- **Failed** under **Status** means the import published no tickets. Read **Error**.
+- **Failed** under **Status** means the import published no tickets. Read the message below it.
 
 ## Manage knowledge gaps
 
@@ -357,7 +357,8 @@ Project Managers, for topics in departments where they manage a project.
 1. Open **Knowledge gaps**. Clear **Assigned to me** to see all topics you can open.
 2. Select a topic title and read **Examples**.
 3. [Assign the topic](knowledge-manager.md#assign-a-knowledge-gap) or [rename it](knowledge-manager.md#rename-a-knowledge-gap).
-4. When a solution or Wiki page answers it, [close the topic](resolver.md#close-a-gap-with-a-solution-or-wiki-page).
+4. To answer it yourself, select **Write Solution**, fill in the form and select **Publish**. Then select **Close the Knowledge gap**.
+5. When a solution or Wiki page answers it, [close the topic](resolver.md#close-a-gap-with-a-solution-or-wiki-page).
 
 **Result**
 
