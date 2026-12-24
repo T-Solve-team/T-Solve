@@ -1,6 +1,6 @@
 # Project Manager guide
 
-See [all roles and their screens](README.md#what-each-role-can-open) and the [Employee guide](employee.md) for shared tasks.
+See [all roles and their screens](getting-started.md#what-each-role-can-open) and the [Employee guide](employee.md) for shared tasks.
 The [Ticket Resolver guide](resolver.md) covers **Solutions**, ticket feedback, solution updates and **Issue Assist**.
 Your **Project Manager** role comes from Jira. You see tickets and settings only for the projects you manage.
 
@@ -19,12 +19,12 @@ Your **Project Manager** role comes from Jira. You see tickets and settings only
 
 Project Managers of the ticket's project. You can also approve a solution you wrote.
 
-1. Open **Review**. **Waiting for review** lists the earliest **Review due date** first. Use **Department** to narrow the list.
+1. Open **Review**. **Waiting for review** lists the earliest **Review due** first. Use **Department** to narrow the list.
 2. Select a **Ticket ID** to read the ticket. Check **Solution** and **Evidence**.
 3. Optionally select **AI check**. It lists possible problems under **High**, **Medium** and **Low**.
    The findings only advise you. T-Solve does not save them or show them to the author.
 4. Select **Approve** on the ticket. You can also select several tickets in the list and select **Approve** there.
-   The checkbox in the table header selects every ticket in the filtered list, including other pages.
+   The checkbox in the table header selects this page; **Select all** beside the count takes every page.
 5. In the dialog, check the number of tickets. Turn on **Use for the whole company** to share them beyond the department.
 6. Select **Approve ticket** (or **Approve N tickets**) to publish or **Cancel** to keep the tickets waiting.
 
@@ -187,7 +187,7 @@ Project Managers, for active projects they manage.
 2. Under **Import type**, choose **Tickets with a Solution** or **Tickets without a Solution**.
 3. Select **Download template**. Fill in the file and save it as a UTF-8 CSV file of up to 10 MB.
    The template follows the import type you chose.
-4. Under **CSV file**, add one `.csv` file. Select **Upload**.
+4. Under **CSV file**, add one .csv file. Select **Upload**.
 5. [Check and finish the import](#check-and-finish-an-import) in **Import Preview**.
 
 **Result**

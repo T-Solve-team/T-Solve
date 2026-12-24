@@ -1,6 +1,6 @@
 # Employee guide
 
-Every T-Solve user has the **Employee** role. See [all roles and their screens](README.md#what-each-role-can-open).
+Every T-Solve user has the **Employee** role. See [all roles and their screens](getting-started.md#what-each-role-can-open).
 
 - [Sign in](#sign-in-to-t-solve) or [check your access](#check-your-account-projects-and-spaces).
 - [Find an answer](#find-an-answer-and-check-its-sources), [rate it](#rate-a-chatbot-answer) or [create a Jira issue](#create-a-jira-issue-from-the-chat).

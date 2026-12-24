@@ -20,7 +20,7 @@ Ticket Resolvers and Project Managers.
 2. Choose **Project** or **Status** to narrow the list. **More filters** adds **Department**, **Visible to** and **Source**.
    Under **Source**, choose **Solution Form**, **Jira import**, **CSV**, **Manual** or **Update**.
 3. Turn on **Mine** to see solutions you wrote. Turn it off to include other writers.
-4. Select **Title**, **Project**, **Review due date** or **Updated** in the header to sort.
+4. Select **Title**, **Project**, **Review due** or **Updated** in the header to sort.
 5. Check **Helpful** for the percentage and number of ratings. Use the page numbers to see more rows.
 
 **Result**
@@ -64,11 +64,11 @@ Screenshot: Solutions, ranked results with a Needs update warning
 Ticket Resolvers and Project Managers with access to the ticket.
 
 1. In **Solutions**, select a title in the table or search results.
-2. Under **Ticket**, check **Description**, **Project**, **Department**, **Resolved date**, **Status** and **Author**.
-3. Check **Visible to** for **Department**, **Whole company** or **This Project only**.
-4. Under **Solution**, read **Symptoms**, **Root cause**, **Resolution steps**, **Workaround** and **Scope**.
-5. Check **Review comment** when present. For **Pending review**, check **Review due date** under **Ticket**.
-6. Select a linked filename under **Evidence** or follow **Source link** when available.
+2. Check the status beside the title. Under **Details**, check **Project**, **Department**, **Author** and **Resolved date**.
+3. Under **Details**, check **Visible to** for **Department**, **Whole company** or **This Project only**.
+4. Under **Solution**, read **Symptoms**, **Root cause**, **Resolution steps**, **Workaround** and **Scope**. Read **Description** below it.
+5. Check **Review comment** when present. For **Pending review**, check **Review due date** under **Details**.
+6. Select a linked filename under **Evidence** or follow **Source link** under **Details** when available.
 
 **Result**
 
@@ -79,7 +79,7 @@ Screenshot: Ticket Detail, solution sections and linked evidence
 **If something goes wrong**
 
 - “You do not have permission to access this page.” You cannot open this ticket.
-- “No results found.” Under **Evidence**, this means the ticket has no evidence files.
+- “No Evidence files.” The ticket has no evidence files.
 - “Something went wrong. Please try again later.” Select **Try again** to reload the ticket.
 
 ## Compare two versions
