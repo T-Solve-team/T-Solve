@@ -31,6 +31,7 @@ is one row of such a preview.
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-24 | STORY-013 | New AC-013.20: the Update Solution editor asks before unsaved text is lost. AC-011.6: the label of the Solution scope is "Visible to" | Independent UI/UX review: one click in the menu threw a long text away, and "Scope" also names a section of the Solution. User decision 24/12 |
 | 2026-11-07 | STORY-001..004 | Initial spec for KAN-45 Jira import | — |
 | 2026-11-07 | STORY-001..004 | A pulled issue is a row of the Import Preview of `import-ticket-list` (D7): AC-001.1, AC-001.2, AC-002.1–AC-002.3, AC-002.7, AC-002.10, AC-003.1, AC-003.6 and the Interface Contracts reworded to its rows, Fill solution, remove-rows and Confirm; Project ids are UUIDs; a row still Needs Solution at Finish gives `MSG_NEW_4` as in CSV import | KAN-45 is stacked on PR #110, which already has these parts (user decision 2026-11-07) |
 | 2026-11-07 | STORY-001 | AC-001.3: MSG35 also after the 20-page scan cap, and without a count (D8) | Jira gives no total and counting would need every page (NFR 1); user decision 2026-11-07 |
@@ -295,7 +296,7 @@ The events of these changes are AC-005.4 and AC-005.5. That an Unpublished ticke
   - AC-011.3: WHEN Finish saves a row whose issue has a security level, THE system SHALL save the Ticket with scope PROJECT; WHEN it saves any other row, and WHEN a CSV import or a manual entry saves a Ticket, THE system SHALL save it with scope DEPARTMENT; WHEN a Solution Form submission creates a Ticket, THE system SHALL save it with the scope the submission carries, PROJECT or DEPARTMENT (jira-app AC-004.16, AC-004.17; D56).
   - AC-011.4: IF a request would change the scope of a Ticket whose scope is PROJECT, THEN THE system SHALL reject it with HTTP 409 (MSG06) and change nothing.
   - AC-011.5: WHEN the system returns a Ticket Detail, THE system SHALL include its scope.
-  - AC-011.6: WHEN Ticket Detail shows a Ticket, THE web app SHALL show its scope as "Department", "Whole company" or "This Project only".
+  - AC-011.6: WHEN Ticket Detail shows a Ticket, THE web app SHALL show its scope, labelled "Visible to", as "Department", "Whole company" or "This Project only".
   - AC-011.7: WHEN a Solution Form Ticket is resubmitted with scope PROJECT, THE system SHALL change its scope to PROJECT in the same transaction as the resubmission; WHEN it is resubmitted with scope DEPARTMENT, THE system SHALL keep the scope it has.
   - AC-011.8: WHEN the correction of D57 runs for a Workspace, THE system SHALL read from Jira the security level of the issue of every Ticket of source Solution Form or Jira import whose scope is not PROJECT, and SHALL set to PROJECT the scope of each Ticket whose issue has one and of every other version with the same Ticket ID, whatever their status and also when the scope is COMPANY.
   - AC-011.9: IF the correction cannot read an issue, THEN THE system SHALL leave its Tickets unchanged, continue with the next issue, and list the issue key in the result of the run for the Project Managers to check.
@@ -336,6 +337,7 @@ The events of these changes are AC-005.4 and AC-005.5. That an Unpublished ticke
   - AC-013.17: WHEN a new version is created, saved, submitted or abandoned, THE system SHALL record one audit entry with action `SOLUTION_VERSION_CHANGE` (dashboard-audit AC-002.17), target type `TICKET`, the step (`CREATE`, `SAVE`, `SUBMIT` or `ABANDON`), the caller and both Ticket ids in `details`, and no Solution text.
   - AC-013.18: WHILE Ticket Detail shows a new version in Changes requested to its writer, THE web app SHALL show the Project Manager's name and change request comment and a button "Edit and resubmit"; WHEN clicked, THE web app SHALL open the editor of AC-013.13 filled with the version's current fields, with the comment above the Solution sections, and SHALL offer Save and Submit but not Abandon.
   - AC-013.19: WHEN Submit of AC-013.18 succeeds, THE web app SHALL show the Ticket as Pending review; IF it answers 409 (AC-013.11), THEN THE web app SHALL show MSG06 and keep the editor open with its content.
+  - AC-013.20: IF the user leaves the editor, or closes or reloads the tab, with text that is not saved, THEN THE web app SHALL ask for confirmation first (MSG_NEW_LEAVE_1 inside the app).
 
 ### STORY-014: Solution uses ("Solved with an existing Solution")
 - As a Resolver, I want to close an Issue with a Solution that already exists, and as a Project Manager to see how often each Solution answered an Issue, so that no duplicate Solution is written and the Dashboard counts Resolver use (brief stories 30, 31; dashboard-audit DA13; D55).

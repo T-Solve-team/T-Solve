@@ -19,9 +19,13 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.slf4j.LoggerFactory;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -69,10 +73,16 @@ class KnowledgeGapNotifierTest {
         appender.stop();
     }
 
-    @Test
-    void notifiesAssigneeWithKnowledgeGapTargetAndDueDate_AC_004_2() {
-        KnowledgeGapAssignedEvent event = new KnowledgeGapAssignedEvent(
-                GAP_ID, ASSIGNEE_ID, SECRET_TITLE, SECRET_DEPT, DUE_DATE, "assign:" + ASSIGNED_AT);
+    @ParameterizedTest
+    @MethodSource("assignCases")
+    void notifiesAssigneeOnAssign_AC_004_2_AC_008_2(
+            String departmentName,
+            LocalDate dueDate,
+            String eventKey,
+            String expectedProjectName,
+            String expectedText) {
+        KnowledgeGapAssignedEvent event =
+                new KnowledgeGapAssignedEvent(GAP_ID, ASSIGNEE_ID, SECRET_TITLE, departmentName, dueDate, eventKey);
 
         notifier.onKnowledgeGapAssigned(event);
 
@@ -86,8 +96,8 @@ class KnowledgeGapNotifierTest {
                         eq(Set.of(ASSIGNEE_ID)),
                         eq(NotificationType.KNOWLEDGE_GAP_ASSIGNED),
                         target.capture(),
-                        eq("Due 2026-12-20"),
-                        eq("assign:" + ASSIGNED_AT));
+                        eq(expectedText),
+                        eq(eventKey));
         assertThat(target.getValue())
                 .isEqualTo(new NotificationTarget(
                         NotificationTargetType.KNOWLEDGE_GAP,
@@ -95,84 +105,29 @@ class KnowledgeGapNotifierTest {
                         SECRET_TITLE,
                         null,
                         null,
-                        SECRET_DEPT));
+                        expectedProjectName));
         assertThat(appender.list).isEmpty();
     }
 
-    @Test
-    void notifiesAssigneeWithNullProjectNameForNoDepartmentTopic_AC_004_2() {
-        KnowledgeGapAssignedEvent event = new KnowledgeGapAssignedEvent(
-                GAP_ID, ASSIGNEE_ID, SECRET_TITLE, null, DUE_DATE, "assign:" + ASSIGNED_AT);
-
-        notifier.onKnowledgeGapAssigned(event);
-
-        ArgumentCaptor<NotificationTarget> target = ArgumentCaptor.forClass(NotificationTarget.class);
-        verify(notifications)
-                .notify(
-                        eq(Set.of(ASSIGNEE_ID)),
-                        eq(NotificationType.KNOWLEDGE_GAP_ASSIGNED),
-                        target.capture(),
-                        eq("Due 2026-12-20"),
-                        eq("assign:" + ASSIGNED_AT));
-        assertThat(target.getValue().projectName()).isNull();
+    private static Stream<Arguments> assignCases() {
+        return Stream.of(
+                Arguments.of(SECRET_DEPT, DUE_DATE, "assign:" + ASSIGNED_AT, SECRET_DEPT, "Due 2026-12-20"),
+                Arguments.of(null, DUE_DATE, "assign:" + ASSIGNED_AT, null, "Due 2026-12-20"),
+                Arguments.of("   ", null, "assign:" + ASSIGNED_AT, null, null),
+                Arguments.of(
+                        SECRET_DEPT,
+                        DUE_DATE,
+                        "handover:" + PREVIOUS_PM_ID + ":" + ASSIGNED_AT,
+                        SECRET_DEPT,
+                        "Due 2026-12-20"));
     }
 
-    @Test
-    void preservesHandoverEventKeyWhenNotifyingAssignee_AC_008_2() {
-        String handoverKey = "handover:" + PREVIOUS_PM_ID + ":" + ASSIGNED_AT;
-        KnowledgeGapAssignedEvent event =
-                new KnowledgeGapAssignedEvent(GAP_ID, ASSIGNEE_ID, SECRET_TITLE, SECRET_DEPT, DUE_DATE, handoverKey);
-
-        notifier.onKnowledgeGapAssigned(event);
-
-        ArgumentCaptor<NotificationTarget> target = ArgumentCaptor.forClass(NotificationTarget.class);
-        verify(notifications)
-                .notify(
-                        eq(Set.of(ASSIGNEE_ID)),
-                        eq(NotificationType.KNOWLEDGE_GAP_ASSIGNED),
-                        target.capture(),
-                        eq("Due 2026-12-20"),
-                        eq(handoverKey));
-        assertThat(target.getValue())
-                .isEqualTo(new NotificationTarget(
-                        NotificationTargetType.KNOWLEDGE_GAP,
-                        GAP_ID.toString(),
-                        SECRET_TITLE,
-                        null,
-                        null,
-                        SECRET_DEPT));
-    }
-
-    @Test
-    void logsSingleWarnWithGapIdOnlyAndSwallowsNotifyFailureOnAssign_Edge22_AC_004_9() {
-        doThrow(new IllegalStateException(
-                        "Notify failed for '" + SECRET_TITLE + "' dept=" + SECRET_DEPT + " user=alice@example.test"))
-                .when(notifications)
-                .notify(any(), any(), any(), any(), any());
-        KnowledgeGapAssignedEvent event = new KnowledgeGapAssignedEvent(
-                GAP_ID, ASSIGNEE_ID, SECRET_TITLE, SECRET_DEPT, DUE_DATE, "assign:" + ASSIGNED_AT);
-
-        assertThatCode(() -> notifier.onKnowledgeGapAssigned(event)).doesNotThrowAnyException();
-
-        verify(transactions).rollback(txStatus);
-        verify(transactions, never()).commit(any());
-        assertThat(appender.list).singleElement().satisfies(logEvent -> {
-            assertThat(logEvent.getLevel()).isEqualTo(Level.WARN);
-            assertThat(logEvent.getFormattedMessage())
-                    .contains(GAP_ID.toString())
-                    .contains("IllegalStateException")
-                    .doesNotContain(SECRET_TITLE)
-                    .doesNotContain(SECRET_DEPT)
-                    .doesNotContain("alice@example.test")
-                    .doesNotContain("Notify failed");
-            assertThat(logEvent.getThrowableProxy()).isNull();
-        });
-    }
-
-    @Test
-    void notifiesAssigneeWithKnowledgeGapTargetAndReopenKey_AC_006_2() {
-        KnowledgeGapReopenedEvent event =
-                new KnowledgeGapReopenedEvent(GAP_ID, ASSIGNEE_ID, SECRET_TITLE, SECRET_DEPT, 3, REOPENED_AT);
+    @ParameterizedTest
+    @MethodSource("reopenCases")
+    void notifiesAssigneeOnReopen_AC_006_2(
+            String departmentName, int newSignals, String expectedProjectName, String expectedText) {
+        KnowledgeGapReopenedEvent event = new KnowledgeGapReopenedEvent(
+                GAP_ID, ASSIGNEE_ID, SECRET_TITLE, departmentName, newSignals, REOPENED_AT);
         assertThat(event.toString()).doesNotContain(SECRET_TITLE).doesNotContain(SECRET_DEPT);
 
         notifier.onKnowledgeGapReopened(event);
@@ -187,7 +142,7 @@ class KnowledgeGapNotifierTest {
                         eq(Set.of(ASSIGNEE_ID)),
                         eq(NotificationType.KNOWLEDGE_GAP_REOPENED),
                         target.capture(),
-                        eq("Reopened after 3 new signals"),
+                        eq(expectedText),
                         eq("reopen:" + REOPENED_AT));
         assertThat(target.getValue())
                 .isEqualTo(new NotificationTarget(
@@ -196,38 +151,26 @@ class KnowledgeGapNotifierTest {
                         SECRET_TITLE,
                         null,
                         null,
-                        SECRET_DEPT));
+                        expectedProjectName));
         assertThat(appender.list).isEmpty();
     }
 
-    @Test
-    void notifiesAssigneeWithNullProjectNameWhenNoDepartmentTopicReopens_AC_006_2() {
-        KnowledgeGapReopenedEvent event =
-                new KnowledgeGapReopenedEvent(GAP_ID, ASSIGNEE_ID, SECRET_TITLE, null, 5, REOPENED_AT);
-
-        notifier.onKnowledgeGapReopened(event);
-
-        ArgumentCaptor<NotificationTarget> target = ArgumentCaptor.forClass(NotificationTarget.class);
-        verify(notifications)
-                .notify(
-                        eq(Set.of(ASSIGNEE_ID)),
-                        eq(NotificationType.KNOWLEDGE_GAP_REOPENED),
-                        target.capture(),
-                        eq("Reopened after 5 new signals"),
-                        eq("reopen:" + REOPENED_AT));
-        assertThat(target.getValue().projectName()).isNull();
+    private static Stream<Arguments> reopenCases() {
+        return Stream.of(
+                Arguments.of(SECRET_DEPT, 3, SECRET_DEPT, "Reopened after 3 new signals"),
+                Arguments.of(null, 5, null, "Reopened after 5 new signals"));
     }
 
-    @Test
-    void logsSingleWarnWithGapIdOnlyAndSwallowsNotifyFailureOnReopen_AC_006_5() {
+    @ParameterizedTest
+    @MethodSource("notifyFailureTriggers")
+    void logsSingleWarnWithGapIdOnlyAndSwallowsNotifyFailure_Edge22_AC_004_9_AC_006_5(
+            Consumer<KnowledgeGapNotifier> trigger) {
         doThrow(new IllegalStateException(
                         "Notify failed for '" + SECRET_TITLE + "' dept=" + SECRET_DEPT + " user=alice@example.test"))
                 .when(notifications)
                 .notify(any(), any(), any(), any(), any());
-        KnowledgeGapReopenedEvent event =
-                new KnowledgeGapReopenedEvent(GAP_ID, ASSIGNEE_ID, SECRET_TITLE, SECRET_DEPT, 3, REOPENED_AT);
 
-        assertThatCode(() -> notifier.onKnowledgeGapReopened(event)).doesNotThrowAnyException();
+        assertThatCode(() -> trigger.accept(notifier)).doesNotThrowAnyException();
 
         verify(transactions).rollback(txStatus);
         verify(transactions, never()).commit(any());
@@ -242,5 +185,13 @@ class KnowledgeGapNotifierTest {
                     .doesNotContain("Notify failed");
             assertThat(logEvent.getThrowableProxy()).isNull();
         });
+    }
+
+    private static Stream<Consumer<KnowledgeGapNotifier>> notifyFailureTriggers() {
+        return Stream.of(
+                n -> n.onKnowledgeGapAssigned(new KnowledgeGapAssignedEvent(
+                        GAP_ID, ASSIGNEE_ID, SECRET_TITLE, SECRET_DEPT, DUE_DATE, "assign:" + ASSIGNED_AT)),
+                n -> n.onKnowledgeGapReopened(
+                        new KnowledgeGapReopenedEvent(GAP_ID, ASSIGNEE_ID, SECRET_TITLE, SECRET_DEPT, 3, REOPENED_AT)));
     }
 }

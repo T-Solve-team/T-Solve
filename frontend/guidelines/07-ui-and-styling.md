@@ -24,19 +24,23 @@ variable (`--ant-color-primary`, `--ant-color-border`, …), so CSS Modules use 
 
 | Figma style | antd token | Value |
 |---|---|---|
-| brand/primary · brand/primary-hover · brand/primary-bg | `colorPrimary` · `colorPrimaryHover` · `colorPrimaryBg` | #5577FF · #7792FF · #EEF1FF |
-| info · info-bg · info-border | `colorInfo` · `colorInfoBg` · `colorInfoBorder` | #5577FF · #EEF1FF · #BBC9FF |
-| success · success-bg · success-border | `colorSuccess` · `colorSuccessBg` · `colorSuccessBorder` | #52C41A · #F6FFED · #B7EB8F |
-| warning · warning-bg · warning-border | `colorWarning` · `colorWarningBg` · `colorWarningBorder` | #FAAD14 · #FFFBE6 · #FFE58F |
-| error · error-hover · error-bg · error-border | `colorError` · `colorErrorHover` · `colorErrorBg` · `colorErrorBorder` | #FF4D4F · #FF7875 · #FFF2F0 · #FFCCC7 |
-| text/primary · text/secondary · text/inverse | `colorText` · `colorTextSecondary` · `colorTextLightSolid` | #060606 · #8E92BC · #FFFFFF |
+| brand/primary · brand/primary-hover · brand/primary-bg | `colorPrimary` (and `colorPrimaryBorder`, the keyboard focus outline) · `colorPrimaryHover` · `colorPrimaryBg` | #4260E8 · #3550D0 · #EEF1FF |
+| info · info-bg · info-border | `colorInfo` · `colorInfoBg` · `colorInfoBorder` | #4260E8 · #EEF1FF · #BBC9FF |
+| success · success-bg · success-border | `colorSuccess` · `colorSuccessBg` · `colorSuccessBorder` | #52C41A · #F6FFED · #B7EB8F; as text `colorSuccessText` #237804 |
+| warning · warning-bg · warning-border | `colorWarning` · `colorWarningBg` · `colorWarningBorder` | #FAAD14 · #FFFBE6 · #FFE58F; as text `colorWarningText` #AD4E00 |
+| error · error-hover · error-bg · error-border | `colorError` · `colorErrorHover` · `colorErrorBg` · `colorErrorBorder` | #D4282B · #B81F22 · #FFF2F0 · #FFCCC7; as text on error-bg `colorErrorText` #C62326 |
+| text/primary · text/secondary · text/inverse | `colorText` · `colorTextSecondary` · `colorTextLightSolid` | #060606 · #63678F (also `colorTextTertiary`, `colorTextDescription`; placeholder #70749A) · #FFFFFF |
 | border · border/secondary | `colorBorder` · `colorBorderSecondary` | #D0D5DD · #F0F0F0 |
 | bg/container · bg/subtle | `colorBgContainer` · `colorFillAlter` | #FFFFFF · #FAFAFA |
 | Body (Inter 14/22) · Small (12/20) | `fontFamily`, `fontSize` · `fontSizeSM` | Inter 14 · 12 |
 | H1 24/32 · H2 20/28 · H3 16/24 (Semi Bold) | `fontSizeHeading1` · `fontSizeHeading2` · `fontSizeHeading3` | 24 · 20 · 16 |
 | Number (30/38) | `StatCard` value size | 30 |
 | shadow/card · shadow/popup | `boxShadowTertiary` · `boxShadowSecondary` | per Figma |
-| focus-ring (#5577FF26, spread 2) | `controlOutline` · `controlOutlineWidth` | primary at 15 % · 2 |
+| focus-ring (#4260E826, spread 2) | `controlOutline` · `controlOutlineWidth` | primary at 15 % · 2 |
+
+**Contrast (24/12):** every text colour above keeps at least 4.5 : 1 on the backgrounds it is used on (WCAG AA). The
+earlier Figma values (#5577FF, #8E92BC, #FF4D4F) reached 3.0 to 3.8; the Figma styles must follow this table. Use the
+`…-text` tokens for coloured text, never `--ant-color-success` or `--ant-color-warning`.
 
 Not taken from Figma (placeholder values there): `text/disabled`, `bg/disabled`, `bg/hover`, `bg/layout`,
 `bg/tooltip` → **antd defaults** (decision log). Font: Inter, self-hosted with `@fontsource/inter`.
@@ -56,10 +60,10 @@ Each "Web/…" component maps to exactly one thing in code. Props mirror the Fig
 | Web/Toast (Success/Error/Info) | `showMessage(code)` from `@/shared/messages` | never antd `message` directly |
 | Web/Form Field (Input/TextArea/Select/Date range/Search × states) | `FormField` + antd inputs | see [09](09-forms-and-validation.md) |
 | Web/Status Tag | `StatusTag` (`status`: API value, e.g. `"PENDING_REVIEW"`) | colours and labels defined only in `STATUS_TAGS` |
-| Web/Table (Header Cell, Cell Kind=Text/Link/Tag/Checkbox) + Web/Pagination | `DataTable` (`label`, `columns` with `key` + `sortable`, `rows`, `rowKey`, `loading`, `error`/`onRetry`, `emptyCode`, `pagination`, `sort`/`onSortChange`, `rowSelection`, `scrollX`) + `cells.text/link/tag/dateTime` | 20 rows/page, "Total N items", server sort, one-line cells with "…" |
-| Web/Empty & Loading | `EmptyState` (`code`, default MSG04) · `LoadingState` · `ErrorState` (`error`, `onRetry`) | |
+| Web/Table (Header Cell, Cell Kind=Text/Link/Tag/Checkbox) + Web/Pagination | `DataTable` (`label`, `columns` with `key` + `sortable`, `rows`, `rowKey`, `loading`, `error`/`onRetry`, `emptyCode` or `emptyText`, `emptyAction`, `pagination`, `sort`/`onSortChange`, `rowSelection`, `scrollX`) + `cells.text/link/tag/dateTime` | 20 rows/page, "Total N items", server sort, one-line cells with "…" |
+| Web/Empty & Loading | `EmptyState` (`code`, default MSG04; `text` when no code fits; `action` for the next step) · `LoadingState` · `ErrorState` (`error`, `onRetry`) | |
 | Web/Card (Kind=Section / Stat) | `SectionCard` (`title`, `children`) · `StatCard` (`label`, `value`) | |
-| Web/Modal Kind=Confirm / Danger confirm | `ConfirmDialog` (`isOpen`, `code`, `params`, `isDanger`, `okText`, `isConfirming`, `onConfirm`, `onCancel`) | centred, 520 wide |
+| Web/Modal Kind=Confirm / Danger confirm | `ConfirmDialog` (`isOpen`, `code`, `params`, `isDanger`, `okText` (required: the action itself, never "OK"), `isConfirming`, `onConfirm`, `onCancel`) | centred, 520 wide |
 | Web/Modal Header (Form / Danger) + content + Web/Modal Footer | `FormModal` (`isOpen`, `title`, `kind`, `width`, `form`, `okText`, `isOkDanger`, `isSubmitting`, `onSubmit`, `onCancel`) | centred; form cleared when closed |
 | Web/Upload (Idle/Dragging/File listed/File error) | `EvidenceUpload` · `CsvUpload` — **not built yet** (FE Lead, before the first screen that needs them) | limits and MSG34/MSG72/MSG27/MSG28 built in |
 | Web/App Shell (role variants) + Web/Menu Item | `app/layout/AppShell` + `SideMenu` | §5 |
@@ -132,9 +136,11 @@ then the table or cards.
 UI text is English, copied from the SRS. Dates use `formatDate` / `formatDateTime` (dd/MM/yyyy HH:mm,
 UTC+7). Required fields show `*` (antd does this via `required` rules). Status text only via `StatusTag`.
 
-### U6 — Desktop only, minimum 1366 × 768.
-No mobile or tablet layouts in the MVP (NFR). Test every screen at 1366 × 768 — tables may scroll
-horizontally, the menu may not collapse below that.
+### U6 — Built for 1366 × 768; small screens must still work.
+Design and test every screen at 1366 × 768 first; it must need no sideways scroll there. Below 992 px `AppShell` moves
+the side menu into a drawer, so a page gets the whole width (user decision 24/12, before: desktop only). On a phone a
+page may be long and a table may scroll sideways, but nothing may be cut off, and panes that stand side by side must
+stack (`@media (max-width: 760px)`). There is no separate mobile design.
 
 ## 5. App shell and menus
 
@@ -164,7 +170,7 @@ role or several — or signs you out; it is not in production builds. Menu chang
 - [ ] Every element on the Figma frame maps to a kit component or antd primitive.
 - [ ] No banned antd imports, no hex colours, no inline layout styles, no `.ant-*` overrides.
 - [ ] Title, labels and buttons match the SRS text exactly.
-- [ ] Looks right at 1366 × 768.
+- [ ] Looks right at 1366 × 768; at 375 px nothing is cut off and panes stack.
 
 ---
 *Last verified against code: 2026-10-23, KAN-63 — screens, roles, paths and MSG codes checked against the Report3 foundation (`src/test/guidelines.test.ts`).*

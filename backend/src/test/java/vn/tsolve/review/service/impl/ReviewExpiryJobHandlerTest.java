@@ -22,9 +22,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.jobrunr.scheduling.JobRequestScheduler;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 import vn.tsolve.common.tenant.ThreadLocalTenantContext;
@@ -34,15 +37,16 @@ import vn.tsolve.review.dto.ReviewExpiryJobRequest;
 import vn.tsolve.review.service.ReviewDeadlineNotifier;
 import vn.tsolve.review.service.ReviewDeadlineService;
 import vn.tsolve.review.service.ReviewExpiryService;
+import vn.tsolve.support.FixedWorkingHours;
 import vn.tsolve.worker.config.JobRunrRuntime;
 import vn.tsolve.worker.service.impl.TenantExecutionServiceImpl;
 import vn.tsolve.worker.support.FixedWorkerTenantService;
 
 class ReviewExpiryJobHandlerTest {
-    private final UUID workspace = UUID.randomUUID();
-    private final UUID suspended = UUID.randomUUID();
+    private static final UUID WORKSPACE = UUID.randomUUID();
+    private static final UUID SUSPENDED = UUID.randomUUID();
     private final FixedWorkerTenantService tenants = new FixedWorkerTenantService(
-            Set.of(workspace), Set.of(suspended), new ThreadLocalTenantContext(id -> true));
+            Set.of(WORKSPACE), Set.of(SUSPENDED), new ThreadLocalTenantContext(id -> true));
     private final Clock clock = Clock.fixed(Instant.parse("2026-11-08T17:30:00Z"), ZoneOffset.UTC);
     private final ReviewExpiryService expiry = mock(ReviewExpiryService.class);
     private final JobRunrRuntime runtime = mock(JobRunrRuntime.class);
@@ -50,7 +54,14 @@ class ReviewExpiryJobHandlerTest {
     private final ReviewDeadlineService deadlines = mock(ReviewDeadlineService.class);
     private final ReviewDeadlineNotifier notifier = mock(ReviewDeadlineNotifier.class);
     private final ReviewExpiryJobHandler handler = new ReviewExpiryJobHandler(
-            tenants, new TenantExecutionServiceImpl(tenants), expiry, deadlines, notifier, runtime, clock);
+            tenants,
+            new TenantExecutionServiceImpl(tenants),
+            expiry,
+            deadlines,
+            notifier,
+            runtime,
+            clock,
+            FixedWorkingHours.DEFAULT);
 
     private DeadlineNearTicket near(String key) {
         return new DeadlineNearTicket(
@@ -58,20 +69,25 @@ class ReviewExpiryJobHandlerTest {
     }
 
     @Test
-    void AC_020_4_tellsEveryTicketNearItsDeadlineAfterTheExpiryInsideTheWorkspace() {
+    void expiresUsingVietnamDateAndNotifiesDeadlineNearInsideWorkspace_AC_014_3_AC_020_4() {
         var first = near("A");
         var second = near("B");
+        when(expiry.expireOverdue(LocalDate.of(2026, 11, 9))).thenAnswer(call -> {
+            assertThat(tenants.currentWorkspaceId()).contains(WORKSPACE);
+            return Map.of();
+        });
         when(deadlines.deadlineNear(LocalDate.of(2026, 11, 9))).thenAnswer(call -> {
-            assertThat(tenants.currentWorkspaceId()).contains(workspace);
+            assertThat(tenants.currentWorkspaceId()).contains(WORKSPACE);
             return List.of(first, second);
         });
 
-        handler.run(new ReviewExpiryJobRequest(workspace, 1));
+        handler.run(new ReviewExpiryJobRequest(WORKSPACE, 1));
 
         var order = inOrder(expiry, notifier);
         order.verify(expiry).expireOverdue(LocalDate.of(2026, 11, 9));
         order.verify(notifier).deadlineNear(first);
         order.verify(notifier).deadlineNear(second);
+        assertThat(tenants.currentWorkspaceId()).isEmpty();
         verifyNoInteractions(runtime);
     }
 
@@ -89,7 +105,7 @@ class ReviewExpiryJobHandlerTest {
                     .when(notifier)
                     .deadlineNear(first);
 
-            handler.run(new ReviewExpiryJobRequest(workspace, 1));
+            handler.run(new ReviewExpiryJobRequest(WORKSPACE, 1));
 
             verify(notifier).deadlineNear(second);
             verify(expiry, times(1)).expireOverdue(LocalDate.of(2026, 11, 9));
@@ -111,54 +127,28 @@ class ReviewExpiryJobHandlerTest {
     void AC_020_5_aFailedDeadlineLookupNeverRetriesTheExpiry() {
         when(deadlines.deadlineNear(LocalDate.of(2026, 11, 9))).thenThrow(new IllegalStateException("db"));
 
-        handler.run(new ReviewExpiryJobRequest(workspace, 1));
+        handler.run(new ReviewExpiryJobRequest(WORKSPACE, 1));
 
         verify(expiry, times(1)).expireOverdue(LocalDate.of(2026, 11, 9));
         verifyNoInteractions(runtime, notifier);
     }
 
-    @Test
-    void AC_020_4_noDeadlineNoticesWhenTheExpiryFailedAndWillRetry() {
-        when(runtime.scheduler()).thenReturn(scheduler);
-        when(expiry.expireOverdue(LocalDate.of(2026, 11, 9))).thenThrow(new IllegalStateException("x"));
-
-        handler.run(new ReviewExpiryJobRequest(workspace, 1));
-
-        verifyNoInteractions(deadlines, notifier);
-    }
-
-    @Test
-    void expiresInsideTheWorkspaceUsingTheVietnamDate_AC_014_3() {
-        when(expiry.expireOverdue(LocalDate.of(2026, 11, 9))).thenAnswer(call -> {
-            assertThat(tenants.currentWorkspaceId()).contains(workspace);
-            return Map.of();
-        });
-        handler.run(new ReviewExpiryJobRequest(workspace, 1));
-        verify(expiry).expireOverdue(LocalDate.of(2026, 11, 9));
-        assertThat(tenants.currentWorkspaceId()).isEmpty();
-        verifyNoInteractions(runtime);
-    }
-
     @ParameterizedTest
     @ValueSource(ints = {1, 2})
-    void schedulesTheNextAttemptFifteenMinutesLater_AC_014_6(int attempt) {
+    void schedulesTheNextAttemptFifteenMinutesLaterWithoutDeadlineNotices_AC_014_6_AC_020_4(int attempt) {
         when(runtime.scheduler()).thenReturn(scheduler);
         when(expiry.expireOverdue(LocalDate.of(2026, 11, 9))).thenThrow(new IllegalStateException("private SQL value"));
-        handler.run(new ReviewExpiryJobRequest(workspace, attempt));
+
+        handler.run(new ReviewExpiryJobRequest(WORKSPACE, attempt));
+
         verify(scheduler)
-                .schedule(clock.instant().plusSeconds(900), new ReviewExpiryJobRequest(workspace, attempt + 1));
+                .schedule(clock.instant().plusSeconds(900), new ReviewExpiryJobRequest(WORKSPACE, attempt + 1));
+        verifyNoInteractions(deadlines, notifier);
         assertThat(tenants.currentWorkspaceId()).isEmpty();
     }
 
     @Test
-    void stopsAfterTheThirdAttempt_AC_014_6() {
-        when(expiry.expireOverdue(LocalDate.of(2026, 11, 9))).thenThrow(new IllegalStateException("private SQL value"));
-        handler.run(new ReviewExpiryJobRequest(workspace, 3));
-        verifyNoInteractions(runtime);
-    }
-
-    @Test
-    void failureLogsContainNoExceptionMessageOrStackTrace_AC_014_6() {
+    void stopsAfterTheThirdAttemptAndLogsNoExceptionMessageOrStackTrace_AC_014_6() {
         Logger logger = (Logger) LoggerFactory.getLogger(ReviewExpiryJobHandler.class);
         var events = new ListAppender<ILoggingEvent>();
         events.start();
@@ -166,10 +156,11 @@ class ReviewExpiryJobHandlerTest {
         try {
             when(expiry.expireOverdue(LocalDate.of(2026, 11, 9)))
                     .thenThrow(new IllegalStateException("private SQL ticket content"));
-            handler.run(new ReviewExpiryJobRequest(workspace, 3));
+            handler.run(new ReviewExpiryJobRequest(WORKSPACE, 3));
+            verifyNoInteractions(runtime, deadlines, notifier);
             assertThat(events.list).hasSize(2).allSatisfy(event -> {
                 assertThat(event.getFormattedMessage())
-                        .contains(workspace.toString())
+                        .contains(WORKSPACE.toString())
                         .doesNotContain("private SQL ticket content");
                 assertThat(event.getThrowableProxy()).isNull();
             });
@@ -186,18 +177,22 @@ class ReviewExpiryJobHandlerTest {
         when(runtime.scheduler()).thenReturn(scheduler);
         when(expiry.expireOverdue(LocalDate.of(2026, 11, 9))).thenThrow(new IllegalStateException("expiry failed"));
         var failure = new IllegalStateException("scheduler failed");
-        when(scheduler.schedule(clock.instant().plusSeconds(900), new ReviewExpiryJobRequest(workspace, 2)))
+        when(scheduler.schedule(clock.instant().plusSeconds(900), new ReviewExpiryJobRequest(WORKSPACE, 2)))
                 .thenThrow(failure);
-        assertThatThrownBy(() -> handler.run(new ReviewExpiryJobRequest(workspace, 1)))
+        assertThatThrownBy(() -> handler.run(new ReviewExpiryJobRequest(WORKSPACE, 1)))
                 .isSameAs(failure);
     }
 
-    @Test
-    void skipsSuspendedAndUnknownWorkspacesWithoutRetry_AC_014_7() {
-        handler.run(new ReviewExpiryJobRequest(suspended, 1));
-        handler.run(new ReviewExpiryJobRequest(UUID.randomUUID(), 1));
-        verifyNoInteractions(expiry, runtime);
+    @ParameterizedTest
+    @MethodSource("inactiveWorkspaces")
+    void skipsSuspendedAndUnknownWorkspacesWithoutRetry_AC_014_7(UUID inactiveWorkspace) {
+        handler.run(new ReviewExpiryJobRequest(inactiveWorkspace, 1));
+        verifyNoInteractions(expiry, runtime, deadlines, notifier);
         assertThat(tenants.currentWorkspaceId()).isEmpty();
+    }
+
+    private static Stream<Arguments> inactiveWorkspaces() {
+        return Stream.of(Arguments.of(SUSPENDED), Arguments.of(UUID.randomUUID()));
     }
 
     @Test

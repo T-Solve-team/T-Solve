@@ -80,9 +80,7 @@ export function AssignUpdateModal({
       isSubmitting={assignUpdate.isPending}
       isOkDisabled={okDisabled}
       onSubmit={handleSubmit}
-      onCancel={() => {
-        if (!submitting.current) onClose();
-      }}
+      onCancel={onClose}
     >
       {assignees.isError ? (
         <ErrorState error={assignees.error} onRetry={() => void assignees.refetch()} />

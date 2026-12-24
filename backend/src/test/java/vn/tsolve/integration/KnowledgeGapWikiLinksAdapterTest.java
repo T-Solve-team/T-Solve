@@ -8,7 +8,9 @@ import static org.mockito.Mockito.when;
 
 import java.util.Optional;
 import java.util.UUID;
-import org.junit.jupiter.api.Test;
+import java.util.stream.Stream;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import vn.tsolve.wiki.service.WikiDocumentTitles;
 
 class KnowledgeGapWikiLinksAdapterTest {
@@ -19,21 +21,17 @@ class KnowledgeGapWikiLinksAdapterTest {
     private final WikiDocumentTitles wikiDocumentTitles = mock(WikiDocumentTitles.class);
     private final KnowledgeGapWikiLinksAdapter adapter = new KnowledgeGapWikiLinksAdapter(wikiDocumentTitles);
 
-    @Test
-    void returnsTitleOfAViewableWikiPage_AC_005_1() {
-        when(wikiDocumentTitles.viewableTitle(ACCOUNT_ID, PAGE_ID)).thenReturn(Optional.of("VPN Setup Guide"));
+    @ParameterizedTest
+    @MethodSource("wikiTitles")
+    void delegatesViewableWikiTitleOrEmpty_AC_005_1_AC_005_3(Optional<String> expected) {
+        when(wikiDocumentTitles.viewableTitle(ACCOUNT_ID, PAGE_ID)).thenReturn(expected);
 
-        assertThat(adapter.wikiPage(ACCOUNT_ID, PAGE_ID)).contains("VPN Setup Guide");
+        assertThat(adapter.wikiPage(ACCOUNT_ID, PAGE_ID)).isEqualTo(expected);
         verify(wikiDocumentTitles).viewableTitle(ACCOUNT_ID, PAGE_ID);
         verifyNoMoreInteractions(wikiDocumentTitles);
     }
 
-    @Test
-    void answersEmptyForAPageTheAccountCannotView_AC_005_3() {
-        when(wikiDocumentTitles.viewableTitle(ACCOUNT_ID, PAGE_ID)).thenReturn(Optional.empty());
-
-        assertThat(adapter.wikiPage(ACCOUNT_ID, PAGE_ID)).isEmpty();
-        verify(wikiDocumentTitles).viewableTitle(ACCOUNT_ID, PAGE_ID);
-        verifyNoMoreInteractions(wikiDocumentTitles);
+    private static Stream<Optional<String>> wikiTitles() {
+        return Stream.of(Optional.of("VPN Setup Guide"), Optional.empty());
     }
 }

@@ -28,6 +28,7 @@ import vn.tsolve.common.config.MethodSecurityConfig;
 @Import(MethodSecurityConfig.class)
 public class SecurityConfig {
     private static final AuthenticationTrustResolver TRUST_RESOLVER = new AuthenticationTrustResolverImpl();
+    private static final String ISSUE_ANSWER_PREVIEW_PATH = "/api/v1/issue-answers/*";
     private static final String[] ISSUE_ANSWER_PATHS = {"/api/v1/issue-answers/*", "/api/v1/issue-answers/*/reason"};
 
     @Bean
@@ -54,6 +55,8 @@ public class SecurityConfig {
                         .permitAll()
                         // The Reporter's answer page: a single-use token is the only credential (tracker AC-017.5).
                         .requestMatchers(HttpMethod.POST, ISSUE_ANSWER_PATHS)
+                        .permitAll()
+                        .requestMatchers(HttpMethod.GET, ISSUE_ANSWER_PREVIEW_PATH)
                         .permitAll()
                         .requestMatchers("/api/**")
                         .authenticated()

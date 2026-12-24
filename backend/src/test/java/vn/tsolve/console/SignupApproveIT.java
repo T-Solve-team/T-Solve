@@ -122,7 +122,10 @@ class SignupApproveIT extends SignupReviewTestSupport {
                 .andExpect(status().isBadGateway())
                 .andExpect(jsonPath("$.code").value("MSG06"))
                 .andExpect(jsonPath("$.params.step").value("3"))
-                .andExpect(jsonPath("$.params.taken").doesNotExist());
+                .andExpect(jsonPath("$.params.taken").doesNotExist())
+                .andExpect(jsonPath("$.params.field").doesNotExist())
+                .andExpect(jsonPath("$.params.code").doesNotExist())
+                .andExpect(jsonPath("$.params.rule").doesNotExist());
         assertThat(row(id))
                 .containsEntry("status", "PENDING_APPROVAL")
                 .containsEntry("version", 2)
@@ -135,22 +138,76 @@ class SignupApproveIT extends SignupReviewTestSupport {
         verifyNoInteractions(email);
     }
 
+    @Test
+    void emailOfAnotherWorkspaceNamesMsg155_AC_004_6() throws Exception {
+        when(provisioning.create(anyString(), anyString(), anyString(), anyString()))
+                .thenThrow(new WorkspaceRuleException(
+                        "MSG155", "email", "The email belongs to another Workspace (GBR-16)."));
+        approve(id, ACTOR, 0)
+                .andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.params.step").value("0"))
+                .andExpect(jsonPath("$.params.field").value("email"))
+                .andExpect(jsonPath("$.params.code").value("MSG155"))
+                .andExpect(jsonPath("$.params.rule").doesNotExist())
+                .andExpect(jsonPath("$.params.taken").doesNotExist());
+        assertThat(row(id)).containsEntry("status", "PENDING_APPROVAL").containsEntry("version", 2);
+        checkAudit(id, "SIGNUP_APPROVE_FAILED", "FAILED: 0", null);
+    }
+
     @ParameterizedTest
     @CsvSource({
-        "siteName,acme,other.test,SITE_NAME",
-        "googleDomain,other,ACME.test,GOOGLE_DOMAIN",
-        "siteName,other,other.test,"
+        "grafana,MSG139,The site name is reserved.",
+        "a_b,MSG126,'The site name must be an RFC 1123 label: 1 to 63 letters, digits or hyphens, with no hyphen first or last.'"
     })
-    void reportsOnlyCatalogConfirmedCollisions_AC_004_6(String field, String site, String domain, String taken)
+    void reservedAndInvalidSiteNamesNameTheirMessage_AC_004_6(String site, String code, String sentence)
             throws Exception {
+        UUID signup = seed(site, "PENDING_APPROVAL", 1800);
+        when(provisioning.create(anyString(), anyString(), anyString(), anyString()))
+                .thenThrow(new WorkspaceRuleException(null, "siteName", sentence));
+        approve(signup, ACTOR, 0)
+                .andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.params.step").value("0"))
+                .andExpect(jsonPath("$.params.field").value("siteName"))
+                .andExpect(jsonPath("$.params.code").value(code))
+                .andExpect(jsonPath("$.params.rule").doesNotExist())
+                .andExpect(jsonPath("$.params.taken").doesNotExist());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"siteName,acme,other.test,,SITE_NAME,MSG125", "googleDomain,other,ACME.test,MSG138,GOOGLE_DOMAIN,MSG138"
+    })
+    void takenSiteNameAndDomainNameTheirMessage_AC_004_6(
+            String field, String site, String domain, String thrown, String taken, String code) throws Exception {
         workspace(site, domain);
         when(provisioning.create(anyString(), anyString(), anyString(), anyString()))
-                .thenThrow(new WorkspaceRuleException(null, field, "rule"));
-        var response = approve(id, ACTOR, 0)
+                .thenThrow(new WorkspaceRuleException(thrown, field, "rule"));
+        approve(id, ACTOR, 0)
                 .andExpect(status().isBadGateway())
-                .andExpect(jsonPath("$.params.step").value("0"));
-        if (taken == null) response.andExpect(jsonPath("$.params.taken").doesNotExist());
-        else response.andExpect(jsonPath("$.params.taken").value(taken));
+                .andExpect(jsonPath("$.params.step").value("0"))
+                .andExpect(jsonPath("$.params.taken").value(taken))
+                .andExpect(jsonPath("$.params.field").value(field))
+                .andExpect(jsonPath("$.params.code").value(code))
+                .andExpect(jsonPath("$.params.rule").doesNotExist());
+        checkAudit(id, "SIGNUP_APPROVE_FAILED", "FAILED: 0", null);
+        verifyNoInteractions(email);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "companyName,The company name must have 1 to 200 characters after trimming.",
+        "email,The email is missing or not a valid email address.",
+        "siteName,The site name is taken by another Workspace."
+    })
+    void refusalWithoutMessageIdSendsItsSentence_AC_004_6(String field, String sentence) throws Exception {
+        when(provisioning.create(anyString(), anyString(), anyString(), anyString()))
+                .thenThrow(new WorkspaceRuleException(null, field, sentence));
+        approve(id, ACTOR, 0)
+                .andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.params.step").value("0"))
+                .andExpect(jsonPath("$.params.field").value(field))
+                .andExpect(jsonPath("$.params.rule").value(sentence))
+                .andExpect(jsonPath("$.params.code").doesNotExist())
+                .andExpect(jsonPath("$.params.taken").doesNotExist());
         checkAudit(id, "SIGNUP_APPROVE_FAILED", "FAILED: 0", null);
         verifyNoInteractions(email);
     }

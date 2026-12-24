@@ -1,115 +1,178 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
+import { MemoryRouter, Route, Routes } from 'react-router';
 import { problem } from '@/shared/api/mocks';
 import { msg } from '@/shared/messages';
 import { server } from '@/mocks/server';
-import { renderApp } from '@/test/render';
+import { renderApp, renderWithProviders } from '@/test/render';
 import { MOCK_TOKENS } from '../mocks/handlers';
 import { TEXTS } from '../lib/texts';
+import AnswerPage from './AnswerPage';
 
 const ANSWER = '*/api/v1/issue-answers/:token';
 
-/** Counts the answer POSTs, to prove the page records the answer once per opening. */
+/** Counts the answer POSTs, to prove that only the Reporter's click records an answer. */
 function countAnswers() {
   let count = 0;
-  server.events.on('request:start', ({ request }) => {
+  const onRequest = ({ request }: { request: Request }) => {
+    if (request.method !== 'POST') return;
     if (/\/issue-answers\/[^/]+$/.test(new URL(request.url).pathname)) count += 1;
-  });
-  return () => count;
+  };
+  server.events.on('request:start', onRequest);
+  return {
+    count: () => count,
+    stop: () => server.events.removeListener('request:start', onRequest),
+  };
+}
+
+function openToken(token: string) {
+  return renderWithProviders(
+    <MemoryRouter initialEntries={[`/answer/${token}`]}>
+      <Routes>
+        <Route path="/answer/:token" element={<AnswerPage />} />
+      </Routes>
+    </MemoryRouter>,
+    { role: null },
+  );
 }
 
 describe('AnswerPage', () => {
-  it('AC-017.3 thanks a signed-out Reporter for Solved, once under StrictMode, with no reason box', async () => {
+  it('AC-017.3 records nothing until a signed-out Reporter confirms Solved, then thanks them with no reason box', async () => {
+    const user = userEvent.setup();
     const answers = countAnswers();
-    const { router } = renderApp(`/answer/${MOCK_TOKENS.solved}`, { role: null, strict: true });
-    expect(await screen.findByText(TEXTS.solved)).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: /ITSUP-42/ })).toBeInTheDocument();
-    expect(screen.getByText(TEXTS.reopen)).toBeInTheDocument();
-    expect(screen.queryByRole('textbox')).toBeNull();
-    expect(router.state.location.pathname).toBe(`/answer/${MOCK_TOKENS.solved}`);
-    expect(answers()).toBe(1);
+    try {
+      const { router } = renderApp(`/answer/${MOCK_TOKENS.solved}`, { role: null, strict: true });
+      expect(await screen.findByText(TEXTS.confirmSolved)).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: /ITSUP-42/ })).toBeInTheDocument();
+      expect(answers.count()).toBe(0);
+      await user.dblClick(screen.getByRole('button', { name: TEXTS.solvedButton }));
+      expect(await screen.findByText(TEXTS.solved)).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: /ITSUP-42/ })).toBeInTheDocument();
+      expect(screen.getByText(TEXTS.reopen)).toBeInTheDocument();
+      expect(screen.queryByRole('textbox')).toBeNull();
+      expect(router.state.location.pathname).toBe(`/answer/${MOCK_TOKENS.solved}`);
+      expect(answers.count()).toBe(1);
+    } finally {
+      answers.stop();
+    }
   });
 
-  it("AC-017.3 takes a signed-in Reporter's one-line Not solved reason, checked, then sent once", async () => {
+  it('AC-017.3 refuses an empty reason and one over 500 characters, then sends the corrected one', async () => {
     const user = userEvent.setup();
-    const { router } = renderApp(`/answer/${MOCK_TOKENS.notSolved}`);
-    expect(await screen.findByText(TEXTS.notSolved)).toBeInTheDocument();
-    const send = screen.getByRole('button', { name: 'Send' });
+    renderApp(`/answer/${MOCK_TOKENS.notSolved}`);
+    await user.click(
+      await screen.findByRole('button', { name: TEXTS.notSolvedButton }, { timeout: 5000 }),
+    );
+    const send = await screen.findByRole('button', { name: 'Send' }, { timeout: 5000 });
     await user.click(send);
     expect(await screen.findByText(msg('MSG01', { field_name: 'Reason' }))).toBeInTheDocument();
-    const box = screen.getByRole('textbox', { name: TEXTS.reasonLabel });
-    await user.click(box);
+    await user.click(screen.getByRole('textbox', { name: TEXTS.reasonLabel }));
     await user.paste('x'.repeat(501));
     await user.click(send);
     expect(
       await screen.findByText(msg('MSG02', { field_name: 'Reason', max_length: 500 })),
     ).toBeInTheDocument();
+
+    const box = screen.getByRole('textbox', { name: TEXTS.reasonLabel });
     await user.clear(box);
-    await user.type(box, '  Still disconnects  ');
+    await user.paste('Still disconnects');
     await user.click(send);
     expect(await screen.findByText(TEXTS.reasonSent)).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe(`/answer/${MOCK_TOKENS.notSolved}`);
   });
 
-  it('AC-017.3 shows a refused reason on the field or as MSG06', async () => {
+  it("AC-017.3 shows refusals for and sends a signed-out Reporter's one-line Not solved reason", async () => {
     server.use(
       http.post(
         `${ANSWER}/reason`,
         () => problem(400, 'MSG02', { fieldErrors: [{ field: 'text', code: 'MSG02' }] }),
         { once: true },
       ),
-      http.post(`${ANSWER}/reason`, () => problem(409, 'MSG06')),
+      http.post(`${ANSWER}/reason`, () => problem(409, 'MSG06'), { once: true }),
     );
     const user = userEvent.setup();
-    renderApp(`/answer/${MOCK_TOKENS.notSolved}`, { role: null });
-    await user.type(await screen.findByRole('textbox', { name: TEXTS.reasonLabel }), 'Still down');
-    await user.click(screen.getByRole('button', { name: 'Send' }));
+    const { router } = renderApp(`/answer/${MOCK_TOKENS.notSolved}`, { role: null });
+    expect(await screen.findByText(TEXTS.confirmNotSolved)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: TEXTS.notSolvedButton }));
+    expect(await screen.findByText(TEXTS.notSolved)).toBeInTheDocument();
+    const send = screen.getByRole('button', { name: 'Send' });
+    await user.click(screen.getByRole('textbox', { name: TEXTS.reasonLabel }));
+    await user.paste('  Still disconnects  ');
+    await user.click(send);
     expect(await screen.findByText(/must not exceed/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Send' }));
+    await user.click(send);
     expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
+    await user.click(send);
+    expect(await screen.findByText(TEXTS.reasonSent)).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(`/answer/${MOCK_TOKENS.notSolved}`);
   });
 
-  it.each([
-    [MOCK_TOKENS.answered, TEXTS.already('SOLVED'), false],
-    ['unknown-token', msg('MSG06'), false],
-    [MOCK_TOKENS.jiraDown, TEXTS.tryLater, false],
-  ])('AC-017.4 shows the earlier answer or MSG06 for %s', async (token, text) => {
-    renderApp(`/answer/${token}`, { role: null });
-    expect(await screen.findByText(text)).toBeInTheDocument();
-  });
+  it('AC-017.4 shows earlier answers, closed-without-answer and error states', async () => {
+    for (const [token, text] of [
+      [MOCK_TOKENS.answered, TEXTS.already('SOLVED')],
+      ['unknown-token', TEXTS.invalidLink],
+    ] as const) {
+      const view = openToken(token);
+      expect(await screen.findByText(text)).toBeInTheDocument();
+      view.unmount();
+    }
 
-  it('AC-017.4 shows an earlier Not solved with its reason box, and MSG06 when the Issue closed with no answer', async () => {
     server.use(
-      http.post(
+      http.get(
         ANSWER,
         () =>
           HttpResponse.json({
             issueKey: 'ITSUP-7',
             summary: null,
             answer: 'NOT_SOLVED',
-            recorded: false,
+            confirmable: false,
             reasonAllowed: true,
           }),
         { once: true },
       ),
-      http.post(ANSWER, () =>
+      http.get(ANSWER, () =>
         HttpResponse.json({
           issueKey: 'ITSUP-8',
           summary: null,
           answer: null,
+          confirmable: false,
+          reasonAllowed: false,
+        }),
+      ),
+    );
+    const first = openToken(MOCK_TOKENS.answered);
+    expect(await screen.findByText(TEXTS.already('NOT_SOLVED'))).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'ITSUP-7' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: TEXTS.reasonLabel })).toBeInTheDocument();
+    first.unmount();
+
+    openToken(MOCK_TOKENS.answered);
+    expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull());
+  });
+
+  it('AC-017.4 keeps the button when Jira is down or another link answered first', async () => {
+    const user = userEvent.setup();
+    const view = openToken(MOCK_TOKENS.jiraDown);
+    await user.click(await screen.findByRole('button', { name: TEXTS.solvedButton }));
+    expect(await screen.findByText(TEXTS.tryLater)).toBeInTheDocument();
+    // The leaving loading icon can still be part of the button's name.
+    expect(screen.getByRole('button', { name: new RegExp(TEXTS.solvedButton) })).toBeEnabled();
+    view.unmount();
+
+    server.use(
+      http.post(ANSWER, () =>
+        HttpResponse.json({
+          issueKey: 'ITSUP-42',
+          summary: null,
+          answer: 'NOT_SOLVED',
           recorded: false,
           reasonAllowed: false,
         }),
       ),
     );
-    const first = renderApp(`/answer/${MOCK_TOKENS.answered}`, { role: null });
+    openToken(MOCK_TOKENS.solved);
+    await user.click(await screen.findByRole('button', { name: TEXTS.solvedButton }));
     expect(await screen.findByText(TEXTS.already('NOT_SOLVED'))).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'ITSUP-7' })).toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: TEXTS.reasonLabel })).toBeInTheDocument();
-    first.unmount();
-    renderApp(`/answer/${MOCK_TOKENS.answered}`, { role: null });
-    expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull());
   });
 });

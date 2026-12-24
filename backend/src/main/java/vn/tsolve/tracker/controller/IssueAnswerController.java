@@ -5,12 +5,15 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import vn.tsolve.tracker.dto.IssueAnswerPreview;
 import vn.tsolve.tracker.dto.IssueAnswerReason;
 import vn.tsolve.tracker.dto.IssueAnswerView;
 import vn.tsolve.tracker.service.IssueAnswerService;
@@ -30,8 +33,15 @@ public class IssueAnswerController {
         this.answers = answers;
     }
 
+    @GetMapping(path = "/{token}", produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(operationId = "getIssueAnswer", summary = "Shows what an answer link stands for, recording nothing")
+    @ApiResponse(responseCode = "404", description = "MSG06: unknown, malformed or other Workspace's token")
+    public ResponseEntity<IssueAnswerPreview> preview(@PathVariable String token) {
+        return ResponseEntity.ok(answers.preview(token));
+    }
+
     @PostMapping(path = "/{token}", produces = MediaType.APPLICATION_JSON_VALUE)
-    @Operation(operationId = "answerIssue", summary = "Records the Reporter's answer as the answer page opens")
+    @Operation(operationId = "answerIssue", summary = "Records the answer the Reporter confirms")
     @ApiResponse(responseCode = "200", description = "The answer, recorded now or earlier (AC-017.4)")
     @ApiResponse(responseCode = "404", description = "MSG06: unknown, malformed or other Workspace's token")
     @ApiResponse(responseCode = "503", description = "MSG06: Jira could not be read, nothing recorded")

@@ -228,8 +228,15 @@ catalogue names AC-021.1/021.2 only for ISSUE_HANDED_OVER). Endpoint of OD9:
 
 ### STORY-020: Possible duplicate
 
+The first decision wins (triage AC-009.7, BUG-582). Before any Jira call or event, both actions claim the decision with
+one conditional update: `duplicate_claimed_until = now + 5 min … WHERE duplicate_decision IS NULL AND
+(duplicate_claimed_until IS NULL OR duplicate_claimed_until < now)` (changeset `093-tracker-duplicate-claim.sql`). Zero
+rows → `ALREADY_DECIDED` (409 MSG06). A dismissal may be repeated, so it is refused only by `CONFIRMED`
+or another claim, and it holds the claim until the Automatic comment is posted: two overlapping dismissals never post
+twice (AC-016.3). The claim is released when the action ends, and runs out by itself when the server stops in the middle.
+
 `confirmDuplicate(issueKey, duplicateOfKey)` (AC-020.1, 020.3): both keys valid and different, row exists (else
-`NOT_FOUND`); `duplicate_decision = CONFIRMED` already → return (no second link); `client.issueLinkType(account,
+`NOT_FOUND`); already decided or claimed → `ALREADY_DECIDED` (no second link); `client.issueLinkType(account,
 "Duplicate")` (`GET /rest/api/3/issueLinkType`, match `name` ignoring case) empty → record ACTION_FAILED reason
 `DUPLICATE_LINK_TYPE_MISSING`, throw `LINK_TYPE_MISSING`; `client.linkIssues(account, type, issueKey,
 duplicateOfKey)` (`POST /rest/api/3/issueLink`) so that the Issue shows "duplicates <other>" in Jira — Task 29 checks
@@ -237,8 +244,8 @@ the inward/outward direction on the development site before merge; 4xx → ACTIO
 `JIRA_REFUSED_<status>`, throw `JIRA_REFUSED`; 5xx/429/timeout → reason `JIRA_UNAVAILABLE`, throw
 `JIRA_UNAVAILABLE`; success → `duplicate_decision = CONFIRMED`, DUPLICATE_LINKED. No comment is posted.
 
-`dismissDuplicate(issueKey)` (AC-020.2): row exists; `duplicate_decision = CONFIRMED` → no change (the first decision
-stands); else set DISMISSED (+ DUPLICATE_DISMISSED once, dedupe key `duplicate-dismissed`); then, when eligible
+`dismissDuplicate(issueKey)` (AC-020.2): row exists; `duplicate_decision = CONFIRMED`, or claimed → `ALREADY_DECIDED` (the
+first decision stands); else set DISMISSED (+ DUPLICATE_DISMISSED once, dedupe key `duplicate-dismissed`); then, when eligible
 (OD8: stored reason POSSIBLE_DUPLICATE and a suggested solution), `AutomaticCommentPoster.post(suggestionId)`. A
 second dismiss tries the post again, so a post that failed is retried by the Resolver; the poster itself never posts
 twice (AC-016.3, `tsolve.assist`). The countdown starts when the poster records COMMENTED (seam above).
@@ -507,10 +514,10 @@ none. Rows continue the master numbering (last: 68).
 | 78 | STORY-021 | Scale | Many events with the same timestamp | Low | Oldest first by `(occurred_at, event_id)`, stable (AC-021.6) | Task 24 |
 | 79 | STORY-020 | Integration | The site has no Duplicate link type (renamed or deleted) | High | `LINK_TYPE_MISSING`, reason on the timeline, nothing linked (AC-020.3) | Task 29 |
 | 80 | STORY-020 | Integration | Jira refuses the link (no Link Issues permission, other Issue deleted) | High | `JIRA_REFUSED`, reason `JIRA_REFUSED_<status>` (AC-020.3) | Task 29 |
-| 81 | STORY-020 | Timing | Confirm sent twice | Medium | One link; the second call makes no Jira call | Task 29 |
+| 81 | STORY-020 | Timing | Confirm sent twice | Medium | One link; the second call gets `ALREADY_DECIDED` and makes no Jira call | Task 29 |
 | 82 | STORY-020 | Input extremes | `duplicateOfKey` equal to the issue key, blank or malformed | Medium | `IllegalArgumentException` before any Jira call | Task 29 |
 | 83 | STORY-020 | Business logic | Dismiss on an Issue whose reason is RESTRICTED_SOURCE, BELOW_THRESHOLD or ASKED_BEFORE | High | Dismissal recorded, no Automatic comment (OD8) | Task 30 |
-| 84 | STORY-020 | State transitions | Dismiss after confirm, or dismiss twice | Medium | After confirm: no change; twice: one DUPLICATE_DISMISSED, the post retried only if no comment exists | Task 30 |
+| 84 | STORY-020 | State transitions | Dismiss after confirm, or dismiss twice | Medium | After confirm: `ALREADY_DECIDED`, no change; twice: one DUPLICATE_DISMISSED, the post retried only if no comment exists | Task 30 |
 | 85 | STORY-020 | Error cascades | The comment poster fails (Jira down) on dismiss | Medium | Dismissal kept, exception to triage; dismissing again retries the post | Task 30 |
 | 86 | STORY-018 | Timing | Two ticks overlap on the same due row; a tick finds 200 due rows | High | One claims it (conditional update); at most 50 rows and 10 minutes per tick with a 12-minute claim, the rest next tick; one reminder at most | Tasks 32, 36 |
 | 87 | STORY-018 | Error cascades | Reminder posted, then the property write or the database write fails | High | Next tick finds the comment by its prefix, records it, posts nothing (AC-018.7) | Task 34 |

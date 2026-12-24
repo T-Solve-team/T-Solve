@@ -74,32 +74,7 @@ class DraftBatchTest {
     }
 
     @Test
-    void AC_009_2_returnsDraftedSectionsWithTheirScan() {
-        when(llm.chatInBatch(any(), any())).thenReturn(answer("Drafted symptoms"));
-        SolutionSections sections = drafted("Drafted symptoms").sections();
-        when(scanner.scanInBatch(sections)).thenReturn(SCAN);
-
-        assertThat(service.draftBatch(ISSUES.subList(0, 1), (position, done, total, draft) -> true))
-                .containsExactly(new BatchDraft(Status.DRAFTED, sections, SCAN));
-        verify(scanner).scanInBatch(sections);
-    }
-
-    @Test
-    void AC_009_3_dropsTheFallbackForRowTwoAndDraftsRowThree() {
-        when(llm.chatInBatch(any(), any())).thenReturn(answer("First"), "invalid JSON", answer("Third"));
-        when(scanner.scanInBatch(any())).thenReturn(SCAN);
-        BatchProgress progress = mock(BatchProgress.class);
-        when(progress.onIssueDone(anyInt(), anyInt(), anyInt(), any())).thenReturn(true);
-
-        assertThat(service.draftBatch(ISSUES, progress)).containsExactly(drafted("First"), FAILED, drafted("Third"));
-        verify(scanner, times(2)).scanInBatch(any());
-        verify(progress).onIssueDone(0, 1, 3, drafted("First"));
-        verify(progress).onIssueDone(1, 2, 3, FAILED);
-        verify(progress).onIssueDone(2, 3, 3, drafted("Third"));
-    }
-
-    @Test
-    void AC_009_4_reportsEachScannedResultBeforeStartingTheNextIssue() {
+    void AC_009_2_AC_009_4_AC_009_8_reportsEachScannedResultInOrderUsingOnlyBatchCalls() {
         BatchDraft first = drafted("First");
         BatchDraft second = drafted("Second");
         when(llm.chatInBatch(any(), any())).thenReturn(answer("First"), answer("Second"));
@@ -118,6 +93,22 @@ class DraftBatchTest {
         order.verify(scanner).scanInBatch(second.sections());
         order.verify(progress).onIssueDone(1, 2, 2, second);
         order.verifyNoMoreInteractions();
+        verify(llm, never()).chat(any(), any());
+        verify(scanner, never()).scan(any());
+    }
+
+    @Test
+    void AC_009_3_dropsTheFallbackForRowTwoAndDraftsRowThree() {
+        when(llm.chatInBatch(any(), any())).thenReturn(answer("First"), "invalid JSON", answer("Third"));
+        when(scanner.scanInBatch(any())).thenReturn(SCAN);
+        BatchProgress progress = mock(BatchProgress.class);
+        when(progress.onIssueDone(anyInt(), anyInt(), anyInt(), any())).thenReturn(true);
+
+        assertThat(service.draftBatch(ISSUES, progress)).containsExactly(drafted("First"), FAILED, drafted("Third"));
+        verify(scanner, times(2)).scanInBatch(any());
+        verify(progress).onIssueDone(0, 1, 3, drafted("First"));
+        verify(progress).onIssueDone(1, 2, 3, FAILED);
+        verify(progress).onIssueDone(2, 3, 3, drafted("Third"));
     }
 
     @Test
@@ -132,17 +123,6 @@ class DraftBatchTest {
         verify(scanner).scanInBatch(any());
         verify(stop).onIssueDone(0, 1, 3, drafted("First"));
         verifyNoMoreInteractions(stop);
-    }
-
-    @Test
-    void AC_009_8_usesOnlyTheCallsThatWaitLongerForASlot() {
-        when(llm.chatInBatch(any(), any())).thenReturn(answer("First"));
-        when(scanner.scanInBatch(any())).thenReturn(SCAN);
-
-        service.draftBatch(ISSUES.subList(0, 1), (position, done, total, draft) -> true);
-
-        verify(llm, never()).chat(any(), any());
-        verify(scanner, never()).scan(any());
     }
 
     @Test

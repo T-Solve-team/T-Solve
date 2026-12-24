@@ -7,14 +7,20 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import java.io.IOException;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Duration;
 import java.util.List;
@@ -28,17 +34,28 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
+import java.util.stream.Stream;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.postgresql.PGConnection;
 import org.postgresql.PGNotification;
+import org.slf4j.LoggerFactory;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import vn.tsolve.identity.signin.port.TenantScope;
 import vn.tsolve.review.service.ReviewWorkspaceAccess;
 
+@Timeout(15)
 class ReviewQueueEventServiceImplTest {
 
     private static final UUID WORKSPACE = new UUID(0, 1);
@@ -46,9 +63,13 @@ class ReviewQueueEventServiceImplTest {
 
     private final Map<Thread, BlockingQueue<PGNotification>> listening = new ConcurrentHashMap<>();
     private final CountDownLatch release = new CountDownLatch(1);
+    private final AtomicReference<String> barrierToken = new AtomicReference<>();
     private ReviewQueueEventServiceImpl service;
     private Connection connection;
+    private Statement statement;
+    private PreparedStatement prepared;
     private DataSource dataSource;
+    private TenantScope tenant;
 
     @AfterEach
     void stop() {
@@ -62,10 +83,15 @@ class ReviewQueueEventServiceImplTest {
     private final class FakeEmitter extends SseEmitter {
         private final boolean blocking;
         private final List<String> sent = new CopyOnWriteArrayList<>();
+        private final BlockingQueue<String> arrived = new LinkedBlockingQueue<>();
         private final CountDownLatch entered = new CountDownLatch(1);
         private final CountDownLatch completed = new CountDownLatch(1);
         private boolean failOnRelease;
         private Error error;
+        private Predicate<String> failWhen = event -> false;
+        private Consumer<String> onSend = event -> {};
+        private boolean runTimeoutOnRegister;
+        private RuntimeException completeFailure;
         private Runnable completionCallback = () -> {};
 
         FakeEmitter(boolean blocking) {
@@ -89,10 +115,18 @@ class ReviewQueueEventServiceImplTest {
                     throw new IOException(interrupted);
                 }
                 if (failOnRelease) {
-                    throw new IOException("test socket closed");
+                    throw new IllegalStateException("test send failed");
                 }
             }
-            builder.build().forEach(data -> sent.add(String.valueOf(data.getData())));
+            StringBuilder joined = new StringBuilder();
+            builder.build().forEach(data -> joined.append(data.getData()));
+            String payload = joined.toString();
+            if (failWhen.test(payload)) {
+                throw new IOException("test send failed");
+            }
+            sent.add(payload);
+            arrived.add(payload);
+            onSend.accept(payload);
         }
 
         @Override
@@ -102,9 +136,26 @@ class ReviewQueueEventServiceImplTest {
         }
 
         @Override
+        public void onTimeout(Runnable callback) {
+            super.onTimeout(callback);
+            if (runTimeoutOnRegister) {
+                callback.run();
+            }
+        }
+
+        @Override
         public void complete() {
             completed.countDown();
+            if (completeFailure != null) {
+                throw completeFailure;
+            }
             super.complete();
+        }
+
+        void awaitSent(Predicate<List<String>> condition) throws InterruptedException {
+            while (!condition.test(sent)) {
+                arrived.take();
+            }
         }
     }
 
@@ -116,14 +167,11 @@ class ReviewQueueEventServiceImplTest {
         service = serviceWith(emitters);
 
         service.subscribe(WORKSPACE, new UUID(0, 3), Set.of(PROJECT));
+        assertThat(slow.entered.await(5, TimeUnit.SECONDS)).isTrue();
         service.subscribe(WORKSPACE, new UUID(0, 4), Set.of(PROJECT));
         notifyListeners(PROJECT.toString());
 
-        long deadline = System.currentTimeMillis() + 10_000;
-        while (System.currentTimeMillis() < deadline
-                && fast.sent.stream().noneMatch(s -> s.contains(PROJECT.toString()))) {
-            Thread.sleep(20);
-        }
+        fast.awaitSent(list -> list.stream().anyMatch(s -> s.contains(PROJECT.toString())));
         assertThat(fast.sent).anyMatch(s -> s.contains(PROJECT.toString()));
         assertThat(slow.sent).isEmpty();
     }
@@ -135,14 +183,14 @@ class ReviewQueueEventServiceImplTest {
         var access = mock(ReviewWorkspaceAccess.class);
         when(access.managedProjectIds(any(UUID.class))).thenAnswer(call -> Optional.of(managed.get()));
         var emitter = new FakeEmitter(false);
-        service = serviceWith(List.of(emitter), Optional.of(access), Duration.ofMillis(100));
+        service = serviceWith(List.of(emitter), Optional.of(access), Duration.ofMillis(50));
         service.subscribe(WORKSPACE, new UUID(0, 3), Set.of(PROJECT));
-        awaitUntil(() -> heartbeatCount(emitter) > 0);
+        emitter.awaitSent(list -> heartbeatCount(list) > 0);
 
         managed.set(Set.of(PROJECT, added));
-        awaitUntil(() -> emitter.sent.stream().anyMatch(s -> s.contains(added.toString())));
-        int beats = heartbeatCount(emitter);
-        awaitUntil(() -> heartbeatCount(emitter) >= beats + 2);
+        emitter.awaitSent(list -> list.stream().anyMatch(s -> s.contains(added.toString())));
+        int beats = heartbeatCount(emitter.sent);
+        emitter.awaitSent(list -> heartbeatCount(list) >= beats + 2);
         assertThat(emitter.sent.stream().filter(s -> s.contains(added.toString())))
                 .hasSize(1);
         assertThat(emitter.sent).noneMatch(s -> s.contains(PROJECT.toString()));
@@ -167,7 +215,7 @@ class ReviewQueueEventServiceImplTest {
                 return connection;
             } catch (InterruptedException cancellation) {
                 interrupted.countDown();
-                throw new java.sql.SQLException(cancellation);
+                throw new SQLException(cancellation);
             }
         });
 
@@ -183,14 +231,14 @@ class ReviewQueueEventServiceImplTest {
         var original = new FakeEmitter(false);
         service = serviceWith(List.of(original, new FakeEmitter(false)));
         service.subscribe(WORKSPACE, new UUID(0, 3), Set.of(PROJECT));
-        when(dataSource.getConnection()).thenThrow(new java.sql.SQLException("barrier unavailable"));
+        when(dataSource.getConnection()).thenThrow(new SQLException("barrier unavailable"));
 
         assertThatThrownBy(() -> service.subscribe(WORKSPACE, new UUID(0, 4), Set.of(PROJECT)))
                 .isInstanceOf(IllegalStateException.class);
         // The original stream still receives events and owns the listener.
-        verify(connection, org.mockito.Mockito.never()).close();
+        verify(connection, never()).close();
         notifyListeners(PROJECT.toString());
-        awaitUntil(() -> original.sent.stream().anyMatch(s -> s.contains(PROJECT.toString())));
+        original.awaitSent(list -> list.stream().anyMatch(s -> s.contains(PROJECT.toString())));
         original.completionCallback.run();
         verify(connection, timeout(10_000)).close();
     }
@@ -202,17 +250,17 @@ class ReviewQueueEventServiceImplTest {
         var access = mock(ReviewWorkspaceAccess.class);
         when(access.managedProjectIds(any(UUID.class))).thenAnswer(call -> Optional.of(managed.get()));
         var emitter = new FakeEmitter(false);
-        service = serviceWith(List.of(emitter), Optional.of(access), Duration.ofMillis(100));
+        service = serviceWith(List.of(emitter), Optional.of(access), Duration.ofMillis(50));
         service.subscribe(WORKSPACE, new UUID(0, 3), Set.of(PROJECT));
-        awaitUntil(() -> emitter.sent.stream().anyMatch(s -> s.contains(":hb")));
+        emitter.awaitSent(list -> heartbeatCount(list) > 0);
 
-        int beats = heartbeatCount(emitter);
+        int beats = heartbeatCount(emitter.sent);
         managed.set(Set.of(PROJECT, second));
-        awaitUntil(() -> heartbeatCount(emitter) >= beats + 2);
+        emitter.awaitSent(list -> heartbeatCount(list) >= beats + 2);
         notifyListeners(second.toString());
         notifyListeners(PROJECT.toString());
-        awaitUntil(() -> emitter.sent.stream().anyMatch(s -> s.contains(second.toString()))
-                && emitter.sent.stream().anyMatch(s -> s.contains(PROJECT.toString())));
+        emitter.awaitSent(list -> list.stream().anyMatch(s -> s.contains(second.toString()))
+                && list.stream().anyMatch(s -> s.contains(PROJECT.toString())));
 
         managed.set(Set.of());
         assertThat(emitter.completed.await(10, TimeUnit.SECONDS)).isTrue();
@@ -228,7 +276,7 @@ class ReviewQueueEventServiceImplTest {
         service.subscribe(WORKSPACE, new UUID(0, 4), Set.of(PROJECT));
         assertThat(broken.completed.await(10, TimeUnit.SECONDS)).isTrue();
         notifyListeners(PROJECT.toString());
-        awaitUntil(() -> healthy.sent.stream().anyMatch(s -> s.contains(PROJECT.toString())));
+        healthy.awaitSent(list -> list.stream().anyMatch(s -> s.contains(PROJECT.toString())));
     }
 
     @Test
@@ -250,7 +298,7 @@ class ReviewQueueEventServiceImplTest {
             }
             return Optional.of(Set.of(PROJECT));
         });
-        service = serviceWith(emitters, Optional.of(access), Duration.ofMillis(100));
+        service = serviceWith(emitters, Optional.of(access), Duration.ofMillis(50));
         for (int i = 0; i < 4; i++) {
             service.subscribe(WORKSPACE, new UUID(0, 10 + i), Set.of(PROJECT));
             assertThat(emitters.get(i).entered.await(1, TimeUnit.SECONDS)).isTrue();
@@ -265,23 +313,296 @@ class ReviewQueueEventServiceImplTest {
         assertThat(healthy.sent).isEmpty();
 
         release.countDown();
-        awaitUntil(() ->
-                healthy.sent.stream().anyMatch(s -> s.contains(PROJECT.toString())) && heartbeatCount(healthy) > 0);
+        healthy.awaitSent(
+                list -> list.stream().anyMatch(s -> s.contains(PROJECT.toString())) && heartbeatCount(list) > 0);
         for (int i = 0; i < 4; i++) {
             assertThat(emitters.get(i).completed.await(1, TimeUnit.SECONDS)).isTrue();
         }
     }
 
-    private static int heartbeatCount(FakeEmitter emitter) {
-        return (int) emitter.sent.stream().filter(s -> s.contains(":hb")).count();
+    @Test
+    void publicConstructorOpensRealSseEmitter() throws Exception {
+        initDatabase();
+        service = new ReviewQueueEventServiceImpl(dataSource, tenant, Optional.empty(), Duration.ofHours(1));
+
+        SseEmitter emitter = service.subscribe(WORKSPACE, new UUID(0, 3), Set.of(PROJECT));
+
+        assertThat(emitter).isNotNull();
+        assertThat(emitter.getTimeout()).isEqualTo(Duration.ofMinutes(30).toMillis());
     }
 
-    private static void awaitUntil(BooleanSupplier condition) throws InterruptedException {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        while (!condition.getAsBoolean() && System.nanoTime() < deadline) {
-            Thread.sleep(10);
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void sendsHeartbeatsWithoutWorkspaceAccessOrOnTransientAccessFailure(boolean withFailingAccess) throws Exception {
+        var access = mock(ReviewWorkspaceAccess.class);
+        when(access.managedProjectIds(any(UUID.class))).thenThrow(new RuntimeException("transient db failure"));
+        var emitter = new FakeEmitter(false);
+        service = serviceWith(
+                List.of(emitter), withFailingAccess ? Optional.of(access) : Optional.empty(), Duration.ofMillis(20));
+
+        service.subscribe(WORKSPACE, new UUID(0, 3), Set.of(PROJECT));
+
+        emitter.awaitSent(list -> heartbeatCount(list) > 0);
+        assertThat(emitter.completed.getCount()).isEqualTo(1);
+    }
+
+    @ParameterizedTest
+    @MethodSource("closingAccessModes")
+    void closesStreamWhenAccessCheckRejectsErrorsOrHitsShutdown(AccessSetup configure) throws Exception {
+        var emitter = new FakeEmitter(false);
+        var access = mock(ReviewWorkspaceAccess.class);
+        configure.apply(this, emitter, access);
+        service = serviceWith(List.of(emitter), Optional.of(access), Duration.ofMillis(25));
+
+        service.subscribe(WORKSPACE, new UUID(0, 3), Set.of(PROJECT));
+
+        assertThat(emitter.completed.await(5, TimeUnit.SECONDS)).isTrue();
+    }
+
+    @FunctionalInterface
+    private interface AccessSetup {
+        void apply(ReviewQueueEventServiceImplTest test, FakeEmitter emitter, ReviewWorkspaceAccess access);
+    }
+
+    private static Stream<Arguments> closingAccessModes() {
+        return Stream.of(
+                Arguments.of((AccessSetup) (test, emitter, access) ->
+                        when(access.managedProjectIds(any(UUID.class))).thenReturn(Optional.empty())),
+                Arguments.of((AccessSetup) (test, emitter, access) ->
+                        when(access.managedProjectIds(any(UUID.class))).thenThrow(new AssertionError("boom"))),
+                Arguments.of((AccessSetup) (test, emitter, access) -> {
+                    emitter.completeFailure = new IllegalStateException("already gone");
+                    var calls = new AtomicInteger();
+                    when(access.managedProjectIds(any(UUID.class))).thenAnswer(call -> {
+                        if (calls.incrementAndGet() >= 2) {
+                            // An open drain still running would swallow the shutdown, and nothing would complete.
+                            emitter.awaitSent(list -> list.stream().anyMatch(s -> s.contains(":open")));
+                            test.service.shutdown();
+                        }
+                        return Optional.of(Set.of(PROJECT));
+                    });
+                }));
+    }
+
+    @Test
+    void handlesEndedSubscriptionDuringOpenAndDuplicateEnd() throws Exception {
+        var emitter = new FakeEmitter(false);
+        emitter.runTimeoutOnRegister = true;
+        service = serviceWith(List.of(emitter));
+
+        service.subscribe(WORKSPACE, new UUID(0, 3), Set.of(PROJECT));
+        emitter.completionCallback.run();
+
+        verify(connection, timeout(5_000)).close();
+        assertThat(emitter.sent).isEmpty();
+    }
+
+    @Test
+    void stopsDrainLoopWhenEndedDuringSend() throws Exception {
+        var emitter = new FakeEmitter(false);
+        emitter.onSend = payload -> {
+            if (payload.contains(":open")) {
+                emitter.completionCallback.run();
+            }
+        };
+        service = serviceWith(List.of(emitter));
+
+        service.subscribe(WORKSPACE, new UUID(0, 3), Set.of(PROJECT));
+
+        verify(connection, timeout(5_000)).close();
+        assertThat(emitter.sent).singleElement().asString().contains(":open");
+    }
+
+    @ParameterizedTest
+    @MethodSource("failingSendCases")
+    void endsStreamWithoutCompletingWhenTheClientIsGone_BUG_583(
+            String failingToken, Consumer<ReviewQueueEventServiceImplTest> trigger) throws Exception {
+        var emitter = new FakeEmitter(false);
+        emitter.failWhen = payload -> payload.contains(failingToken);
+        service = serviceWith(List.of(emitter), Optional.empty(), Duration.ofMillis(25));
+
+        service.subscribe(WORKSPACE, new UUID(0, 3), Set.of(PROJECT));
+        emitter.awaitSent(list -> list.stream().anyMatch(s -> s.contains(":open")));
+        trigger.accept(this);
+
+        verify(connection, timeout(5_000)).close();
+        // the container ends the request, a second completion would race with it
+        assertThat(emitter.completed.getCount()).isEqualTo(1);
+    }
+
+    private static Stream<Arguments> failingSendCases() {
+        return Stream.of(
+                Arguments.of(":hb", (Consumer<ReviewQueueEventServiceImplTest>) test -> {}),
+                Arguments.of(PROJECT.toString(), (Consumer<ReviewQueueEventServiceImplTest>)
+                        test -> test.notifyListeners(PROJECT.toString())));
+    }
+
+    @Test
+    void skipsQueuedProjectRevokedBeforeDrainSendsIt() throws Exception {
+        UUID blockedAccount = new UUID(0, 3);
+        UUID replacement = new UUID(0, 6);
+        var blocked = new FakeEmitter(true);
+        var observer = new FakeEmitter(false);
+        var managed = new AtomicReference<>(Set.of(PROJECT));
+        var updatedCount = new CountDownLatch(2);
+        var access = mock(ReviewWorkspaceAccess.class);
+        when(access.managedProjectIds(any(UUID.class))).thenAnswer(call -> {
+            Set<UUID> current = managed.get();
+            if (blockedAccount.equals(call.getArgument(0)) && current.contains(replacement)) {
+                updatedCount.countDown();
+            }
+            return Optional.of(current);
+        });
+        service = serviceWith(List.of(blocked, observer), Optional.of(access), Duration.ofMillis(25));
+
+        service.subscribe(WORKSPACE, blockedAccount, Set.of(PROJECT));
+        assertThat(blocked.entered.await(5, TimeUnit.SECONDS)).isTrue();
+        service.subscribe(WORKSPACE, new UUID(0, 4), Set.of(PROJECT));
+        notifyListeners(PROJECT.toString());
+        observer.awaitSent(list -> list.stream().anyMatch(s -> s.contains(PROJECT.toString())));
+
+        managed.set(Set.of(replacement));
+        assertThat(updatedCount.await(5, TimeUnit.SECONDS)).isTrue();
+        release.countDown();
+
+        blocked.awaitSent(list -> list.stream().anyMatch(s -> s.contains(replacement.toString())));
+        assertThat(blocked.sent).noneMatch(s -> s.contains(PROJECT.toString()));
+    }
+
+    @ParameterizedTest
+    @MethodSource("interruptedSubscribeCases")
+    void interruptedSubscribeCleansUpAndRestoresInterruptStatus(InterruptSetup setup) throws Exception {
+        Thread caller = Thread.currentThread();
+        setup.prepare(this, caller);
+
+        try {
+            assertThatThrownBy(() -> service.subscribe(WORKSPACE, new UUID(0, 4), Set.of(PROJECT)))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("Review Queue subscription interrupted")
+                    .hasCauseInstanceOf(InterruptedException.class);
+            assertThat(Thread.interrupted()).isTrue();
+        } finally {
+            Thread.interrupted();
         }
-        assertThat(condition.getAsBoolean()).isTrue();
+    }
+
+    @FunctionalInterface
+    private interface InterruptSetup {
+        void prepare(ReviewQueueEventServiceImplTest test, Thread caller) throws Exception;
+    }
+
+    private static Stream<Arguments> interruptedSubscribeCases() {
+        return Stream.of(
+                Arguments.of((InterruptSetup) (test, caller) -> {
+                    test.service = test.serviceWith(List.of(test.new FakeEmitter(false)));
+                    when(test.dataSource.getConnection()).thenAnswer(call -> {
+                        caller.interrupt();
+                        try {
+                            test.release.await();
+                            return test.connection;
+                        } catch (InterruptedException interrupted) {
+                            throw new SQLException(interrupted);
+                        }
+                    });
+                }),
+                Arguments.of((InterruptSetup) (test, caller) -> {
+                    test.service = test.serviceWith(List.of(test.new FakeEmitter(false), test.new FakeEmitter(false)));
+                    test.service.subscribe(WORKSPACE, new UUID(0, 3), Set.of(PROJECT));
+                    when(test.prepared.execute()).thenAnswer(call -> {
+                        caller.interrupt();
+                        return true;
+                    });
+                }));
+    }
+
+    @Test
+    void ignoresNullMalformedUnwatchedAndPreJoinNotifications() throws Exception {
+        UUID unwatched = new UUID(0, 99);
+        var first = new FakeEmitter(false);
+        var second = new FakeEmitter(false);
+        service = serviceWith(List.of(first, second));
+        service.subscribe(WORKSPACE, new UUID(0, 3), Set.of(PROJECT));
+        first.awaitSent(list -> list.stream().anyMatch(s -> s.contains(":open")));
+
+        notifyListeners(null);
+        notifyListeners("not-a-uuid");
+        notifyListeners(unwatched.toString());
+        when(prepared.execute()).thenAnswer(call -> {
+            notifyListeners(PROJECT.toString());
+            first.awaitSent(list -> list.stream().anyMatch(s -> s.contains(PROJECT.toString())));
+            notifyListeners(barrierToken.get());
+            return true;
+        });
+
+        service.subscribe(WORKSPACE, new UUID(0, 4), Set.of(PROJECT));
+        second.awaitSent(list -> list.stream().anyMatch(s -> s.contains(":open")));
+        notifyListeners(PROJECT.toString());
+        second.awaitSent(list -> list.stream().anyMatch(s -> s.contains(PROJECT.toString())));
+
+        assertThat(first.sent).noneMatch(s -> s.contains(unwatched.toString()));
+        assertThat(second.sent.stream().filter(s -> s.contains(PROJECT.toString())))
+                .hasSize(1);
+    }
+
+    @Test
+    void reconnectsAfterDatabaseFailuresAndResyncsEveryWatchedProject() throws Exception {
+        var emitter = new FakeEmitter(false);
+        service = serviceWith(List.of(emitter));
+        var failingConn = mock(Connection.class);
+        var failingStmt = mock(Statement.class);
+        when(failingConn.createStatement()).thenReturn(failingStmt);
+        when(failingStmt.execute(anyString())).thenThrow(new SQLException("listen failed"));
+        doThrow(new SQLException("close failed")).when(failingConn).close();
+
+        var released = new CountDownLatch(1);
+        when(statement.execute(anyString())).thenAnswer(call -> {
+            String sql = call.getArgument(0);
+            if (sql.startsWith("LISTEN")) {
+                listening.put(Thread.currentThread(), new LinkedBlockingQueue<>());
+                return false;
+            }
+            listening.remove(Thread.currentThread());
+            throw new SQLException("unlisten failed");
+        });
+        doAnswer(call -> {
+                    released.countDown();
+                    return null;
+                })
+                .when(connection)
+                .close();
+
+        var attempts = new AtomicInteger();
+        when(dataSource.getConnection()).thenAnswer(call -> {
+            int attempt = attempts.incrementAndGet();
+            if (attempt == 1) {
+                throw new SQLException("pool down");
+            }
+            if (attempt == 2) {
+                return failingConn;
+            }
+            return connection;
+        });
+
+        Logger logger = (Logger) LoggerFactory.getLogger(ReviewQueueEventServiceImpl.class);
+        var events = new ListAppender<ILoggingEvent>();
+        events.start();
+        logger.addAppender(events);
+        try {
+            service.subscribe(WORKSPACE, new UUID(0, 3), Set.of(PROJECT));
+            emitter.awaitSent(list -> list.stream().anyMatch(s -> s.contains(PROJECT.toString())));
+            service.shutdown();
+            assertThat(released.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(events.list).singleElement().satisfies(event -> assertThat(event.getFormattedMessage())
+                    .contains("IllegalStateException")
+                    .doesNotContain("pool down"));
+        } finally {
+            logger.detachAppender(events);
+            events.stop();
+        }
+    }
+
+    private static int heartbeatCount(List<String> sent) {
+        return (int) sent.stream().filter(s -> s.contains(":hb")).count();
     }
 
     private ReviewQueueEventServiceImpl serviceWith(List<FakeEmitter> emitters) throws Exception {
@@ -290,11 +611,17 @@ class ReviewQueueEventServiceImplTest {
 
     private ReviewQueueEventServiceImpl serviceWith(
             List<FakeEmitter> emitters, Optional<ReviewWorkspaceAccess> access, Duration heartbeat) throws Exception {
+        initDatabase();
+        var next = new AtomicInteger();
+        return new ReviewQueueEventServiceImpl(
+                dataSource, tenant, access, heartbeat, timeout -> emitters.get(next.getAndIncrement()));
+    }
+
+    private void initDatabase() throws Exception {
         connection = mock(Connection.class);
         var pg = mock(PGConnection.class);
-        var statement = mock(Statement.class);
-        var prepared = mock(PreparedStatement.class);
-        AtomicReference<String> token = new AtomicReference<>();
+        statement = mock(Statement.class);
+        prepared = mock(PreparedStatement.class);
         when(connection.createStatement()).thenReturn(statement);
         when(statement.execute(anyString())).thenAnswer(call -> {
             String sql = call.getArgument(0);
@@ -308,14 +635,14 @@ class ReviewQueueEventServiceImplTest {
         when(connection.prepareStatement(anyString())).thenReturn(prepared);
         when(connection.unwrap(PGConnection.class)).thenReturn(pg);
         doAnswer(call -> {
-                    token.set(call.getArgument(1));
+                    barrierToken.set(call.getArgument(1));
                     return null;
                 })
                 .when(prepared)
                 .setString(eq(2), anyString());
         // the join barrier's own NOTIFY comes back through the LISTEN connection
         when(prepared.execute()).thenAnswer(call -> {
-            notifyListeners(token.get());
+            notifyListeners(barrierToken.get());
             return true;
         });
         when(pg.getNotifications(anyInt())).thenAnswer(call -> {
@@ -329,20 +656,17 @@ class ReviewQueueEventServiceImplTest {
         });
         dataSource = mock(DataSource.class);
         when(dataSource.getConnection()).thenReturn(connection);
-        TenantScope tenant = new TenantScope() {
+        tenant = new TenantScope() {
             @Override
             public UUID currentWorkspaceId() {
                 return WORKSPACE;
             }
 
             @Override
-            public <T> T runIn(UUID workspaceId, java.util.function.Supplier<T> work) {
+            public <T> T runIn(UUID workspaceId, Supplier<T> work) {
                 return work.get();
             }
         };
-        var next = new java.util.concurrent.atomic.AtomicInteger();
-        return new ReviewQueueEventServiceImpl(
-                dataSource, tenant, access, heartbeat, timeout -> emitters.get(next.getAndIncrement()));
     }
 
     private void notifyListeners(String parameter) {

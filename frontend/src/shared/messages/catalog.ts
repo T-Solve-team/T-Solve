@@ -17,7 +17,7 @@ type MessageDefinition = {
  * Left out: the Jira App's messages (tracker panel, tracker comment) except MSG64, which Ticket Detail shows too
  * (ticket-repository AC-013.18); the Retired codes (Context "Retired");
  * the Platform Console codes MSG125-MSG133 and MSG135-MSG140 (their own module) except MSG125, MSG126, MSG128-MSG132
- * and MSG138-MSG140, which the Console and sign-up screens use (platform-console, KAN-555, KAN-536); MSG20 and MSG70 (decision D2: a Solution is
+ * MSG135 and MSG138-MSG140, which the Console and sign-up screens use (platform-console, KAN-555, KAN-536); MSG20 and MSG70 (decision D2: a Solution is
  * never empty); MSG58 and MSG79 (decision D3: the Hand Over popup with MSG_NEW_2 replaces them).
  * MSG_NEW_3 (import-ticket-list D14): MSG78, asked for by the CSV import, was given to another message in v3460.
  * Workspace v3460 (KAN-119 D2): MSG61 is active again; MSG153 and MSG156 are field messages.
@@ -285,6 +285,7 @@ export const MESSAGES = {
   },
   MSG132: { type: 'toast', level: 'success', text: 'Workspace reactivated.' },
   MSG134: { type: 'field', text: 'The email must belong to {google_domain}.' },
+  MSG135: { type: 'inline', text: 'You do not have permission to access the Platform Console.' },
   MSG138: { type: 'field', text: 'This Google domain is already used by another Workspace.' },
   MSG139: { type: 'field', text: 'This site name is reserved. Choose another one.' },
   MSG140: {
@@ -328,6 +329,11 @@ export const MESSAGES = {
     level: 'success',
     text: '{count} Solution(s) confirmed still right and published again.',
   },
+  // platform-console AC-004.6 (KAN-601): System_Messages text; not yet in report3-messages.json.
+  MSG155: {
+    type: 'field',
+    text: 'This email cannot be added because it is already used in another T-Solve workspace.',
+  },
   // KAN-121 K121-D41: the Messages-file text; not yet in report3-messages.json.
   MSG157: {
     type: 'field',
@@ -357,6 +363,8 @@ export const MESSAGES = {
     type: 'inline',
     text: '{count} row(s) still need a Solution or have errors. Write their Solutions or remove them before you confirm.',
   },
+  /** Provisional key (fe-foundation AC-006.10) until System_Messages numbers it: leaving a form with unsaved text. */
+  MSG_NEW_LEAVE_1: { type: 'confirm', text: 'Leave this page? Your unsaved changes will be lost.' },
   /** Provisional key (import-ticket-list STORY-019) until System_Messages numbers it: AI drafts nobody opened. */
   MSG_NEW_IMPORT_1: {
     type: 'confirm',

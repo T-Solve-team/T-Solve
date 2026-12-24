@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -19,9 +18,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -176,40 +179,38 @@ class AiFillJobHandlerTest {
         assertThat(output).contains("IllegalStateException").doesNotContain("SECRET");
     }
 
-    @Test
-    void sendsTheRowsByRowNumberWithTheirCommentsOldestFirst_AC_018_4() {
-        running(
-                issue(
-                        3,
-                        new IssueComment("b", Instant.parse("2026-10-02T00:00:00Z"), "newer"),
-                        new IssueComment("a", Instant.parse("2026-10-01T00:00:00Z"), "older")),
-                issue(1));
-        aiAnswers(FAILED, FAILED);
-
-        handler.execute(RUN);
-
-        ArgumentCaptor<List<IssueContent>> sent = ArgumentCaptor.captor();
-        verify(ai).draftBatch(sent.capture(), any());
-        assertThat(sent.getValue())
-                .containsExactly(
-                        new IssueContent("Title 1", "Text 1", List.of()),
-                        new IssueContent("Title 3", "Text 3", List.of("older", "newer")));
-    }
-
-    @Test
-    void aCsvRowIsSentWithoutComments_AC_018_4() {
+    static Stream<Arguments> rowsSent() {
         ImportPreviewRow csv = new ImportPreviewRow(
                 ID,
                 1,
                 new ImportPreviewRow.Values("T-1", "Title 1", null, null, null, null, null, null, null, null),
                 List.of(),
                 ImportType.WITHOUT_SOLUTION);
-        running(csv);
-        aiAnswers(FAILED);
+        ImportPreviewRow commented = issue(
+                3,
+                new IssueComment("b", Instant.parse("2026-10-02T00:00:00Z"), "newer"),
+                new IssueComment("a", Instant.parse("2026-10-01T00:00:00Z"), "older"));
+        return Stream.of(
+                Arguments.of(
+                        List.of(commented, issue(1)),
+                        List.of(
+                                new IssueContent("Title 1", "Text 1", List.of()),
+                                new IssueContent("Title 3", "Text 3", List.of("older", "newer")))),
+                Arguments.of(List.of(csv), List.of(new IssueContent("Title 1", null, List.of()))));
+    }
+
+    @ParameterizedTest
+    @MethodSource("rowsSent")
+    void sendsTheRowsByRowNumberWithTheirCommentsOldestFirst_AC_018_4(
+            List<ImportPreviewRow> drafting, List<IssueContent> expected) {
+        running(drafting.toArray(ImportPreviewRow[]::new));
+        aiAnswers(FAILED, FAILED);
 
         handler.execute(RUN);
 
-        verify(ai).draftBatch(eq(List.of(new IssueContent("Title 1", null, List.of()))), any());
+        ArgumentCaptor<List<IssueContent>> sent = ArgumentCaptor.captor();
+        verify(ai).draftBatch(sent.capture(), any());
+        assertThat(sent.getValue()).containsExactlyElementsOf(expected);
     }
 
     @Test
@@ -409,5 +410,22 @@ class AiFillJobHandlerTest {
         assertThatCode(() -> handler.execute(RUN)).doesNotThrowAnyException();
 
         assertThat(output).contains("IllegalStateException").doesNotContain("secret");
+    }
+
+    @Test
+    void anIncompleteBatchEndsStoppedAndClearsRemainingDraftingRows_AC_018_10() {
+        running(issue(1), issue(2));
+        when(ai.draftBatch(anyList(), any())).thenAnswer(call -> {
+            BatchProgress progress = call.getArgument(1);
+            progress.onIssueDone(0, 1, 2, drafted("s", "c", "r"));
+            return List.of();
+        });
+
+        handler.execute(RUN);
+
+        assertThat(row(1).isAiDrafted()).isTrue();
+        assertThat(row(2).getAiFillStatus()).isNull();
+        assertThat(preview.getAiFillStatus()).isEqualTo(AiFillStatus.STOPPED);
+        verify(jobs).deleteRun(RUN);
     }
 }

@@ -19,44 +19,48 @@ import { AiFillTags, AiFindings } from './AiFillTags';
 
 const NOT_CHECKED = 'AI could not check this text; only the patterns were checked.';
 
+async function activeDialog(name?: string) {
+  return waitFor(() => {
+    const open = screen
+      .getAllByRole('dialog', name ? { name } : undefined)
+      .find((dialog) => !dialog.classList.contains('ant-zoom-leave'));
+    if (!open) throw new Error(`no open dialog${name ? ` "${name}"` : ''}`);
+    return open;
+  });
+}
+
 describe('AiFillTags', () => {
-  it('AC-019.5 shows AI drafted and Not opened until the row is opened', () => {
-    const { rerender } = render(<AiFillTags row={{ aiDrafted: true, opened: false }} />);
+  it('AC-019.5 shows nothing when untouched, Drafting/failed states, AI drafted with Not opened until opened, and finding count', () => {
+    const { container, rerender } = render(
+      <AiFillTags row={{ aiFillStatus: null, aiDrafted: false, opened: false, findingCount: 0 }} />,
+    );
+    expect(container).toBeEmptyDOMElement();
+
+    for (const [aiFillStatus, label] of [
+      ['DRAFTING', 'Drafting…'],
+      ['FAILED', 'AI could not draft'],
+    ] as const) {
+      rerender(<AiFillTags row={{ aiFillStatus, aiDrafted: false, opened: false }} />);
+      expect(screen.getByText(label)).toBeInTheDocument();
+      expect(screen.queryByText('Not opened')).toBeNull();
+    }
+
+    rerender(<AiFillTags row={{ aiDrafted: true, opened: false }} />);
     expect(screen.getByText('AI drafted')).toBeInTheDocument();
     expect(screen.getByText('Not opened')).toBeInTheDocument();
 
-    rerender(<AiFillTags row={{ aiDrafted: true, opened: true }} />);
+    rerender(<AiFillTags row={{ aiDrafted: true, opened: true, findingCount: 2 }} />);
     expect(screen.getByText('AI drafted')).toBeInTheDocument();
     expect(screen.queryByText('Not opened')).toBeNull();
-  });
-
-  it.each([
-    ['DRAFTING', 'Drafting…'],
-    ['FAILED', 'AI could not draft'],
-  ] as const)('AC-019.5 shows a %s row as "%s"', (aiFillStatus, label) => {
-    render(<AiFillTags row={{ aiFillStatus, aiDrafted: false, opened: false }} />);
-    expect(screen.getByText(label)).toBeInTheDocument();
-    expect(screen.queryByText('Not opened')).toBeNull();
-  });
-
-  it('AC-019.5 shows the warning icon with the number of findings', () => {
-    render(<AiFillTags row={{ aiDrafted: true, opened: true, findingCount: 2 }} />);
     expect(
       screen.getByRole('img', { name: 'Possible sensitive data' }).parentElement,
     ).toHaveTextContent('2');
   });
-
-  it('AC-019.5 shows nothing on a row AI fill did not touch', () => {
-    const { container } = render(
-      <AiFillTags row={{ aiFillStatus: null, aiDrafted: false, opened: false, findingCount: 0 }} />,
-    );
-    expect(container).toBeEmptyDOMElement();
-  });
 });
 
 describe('AiFindings', () => {
-  it('AC-019.6 names the kind and the section of each finding', () => {
-    render(
+  it('AC-019.6 names each finding kind and section, notes unchecked drafts, and hides when clean or not drafted', () => {
+    const { container, rerender } = render(
       <AiFindings
         row={{
           aiDrafted: true,
@@ -78,19 +82,17 @@ describe('AiFindings', () => {
     expect(screen.getByText('Possible customer name in Scope: Ng****an')).toBeVisible();
     expect(screen.getByText('Possible sensitive data in Symptoms: ****')).toBeVisible();
     expect(screen.queryByText(NOT_CHECKED)).toBeNull();
-  });
 
-  it('AC-019.6 says when AI could not check the draft, also without a finding', () => {
-    render(<AiFindings row={{ aiDrafted: true, aiChecked: false, findings: [] }} />);
+    rerender(<AiFindings row={{ aiDrafted: true, aiChecked: false, findings: [] }} />);
     expect(screen.getByText(NOT_CHECKED)).toBeVisible();
-  });
 
-  it.each([
-    ['a checked draft without findings', { aiDrafted: true, aiChecked: true, findings: [] }],
-    ['a row AI did not draft', { aiDrafted: false, aiChecked: null, findings: [] }],
-  ])('AC-019.6 shows nothing for %s', (_, row) => {
-    const { container } = render(<AiFindings row={row} />);
-    expect(container).toBeEmptyDOMElement();
+    for (const row of [
+      { aiDrafted: true, aiChecked: true, findings: [] },
+      { aiDrafted: false, aiChecked: null, findings: [] },
+    ]) {
+      rerender(<AiFindings row={row} />);
+      expect(container).toBeEmptyDOMElement();
+    }
   });
 });
 
@@ -107,7 +109,7 @@ describe('AI drafts on the Import Preview', () => {
 
   async function openPreview() {
     renderApp('/import/preview?previewId=1', { role: 'PROJECT_MANAGER' });
-    await screen.findByLabelText('Select row 1', undefined, { timeout: 5000 });
+    await screen.findByLabelText('Select row 1');
   }
 
   function rowOf(rowNo: number): HTMLElement {
@@ -118,7 +120,7 @@ describe('AI drafts on the Import Preview', () => {
 
   async function openRow(rowNo: number) {
     fireEvent.click(within(rowOf(rowNo)).getByRole('button', { name: 'Preview' }));
-    return screen.findByRole('dialog', { name: 'Import Ticket Preview' });
+    return activeDialog('Import Ticket Preview');
   }
 
   /** The mock AI drafts one row per read of the Summary. */
@@ -127,6 +129,14 @@ describe('AI drafts on the Import Preview', () => {
     let preview = await getImportPreview(1);
     while (preview.aiFill?.status === 'RUNNING') preview = await getImportPreview(1);
     return preview;
+  }
+
+  function countConfirms() {
+    const confirms = { count: 0 };
+    server.events.on('request:start', ({ request }) => {
+      if (request.url.endsWith('/previews/1/confirm')) confirms.count += 1;
+    });
+    return confirms;
   }
 
   it('AC-019.5 AC-019.6 tags the row, opens its draft in fields and drops Not opened once opened', async () => {
@@ -171,14 +181,6 @@ describe('AI drafts on the Import Preview', () => {
     expect(result.current.data).toMatchObject({ aiDrafted: true, status: 'VALID' });
   });
 
-  function countConfirms() {
-    const confirms = { count: 0 };
-    server.events.on('request:start', ({ request }) => {
-      if (request.url.endsWith('/previews/1/confirm')) confirms.count += 1;
-    });
-    return confirms;
-  }
-
   it('AC-019.7 Finish asks about the drafts not opened: Cancel sends nothing, OK publishes', async () => {
     await draftAllRows();
     const confirms = countConfirms();
@@ -186,22 +188,29 @@ describe('AI drafts on the Import Preview', () => {
     const finish = screen.getByRole('button', { name: 'Finish' });
 
     fireEvent.click(finish);
-    const dialog = await screen.findByRole('dialog');
+    const dialog = await activeDialog();
     expect(dialog).toHaveTextContent(
       '3 AI-drafted row(s) have not been opened. Publish them anyway?',
     );
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(dialog).toHaveClass('ant-zoom-leave'));
     expect(confirms.count).toBe(0);
     expect(finish).toBeEnabled();
     expect(rowOf(1)).toHaveTextContent('Valid');
 
     fireEvent.click(finish);
-    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'OK' }));
+    const again = await activeDialog();
+    expect(again).toHaveTextContent(
+      '3 AI-drafted row(s) have not been opened. Publish them anyway?',
+    );
+    expect(confirms.count).toBe(0);
+    fireEvent.click(within(again).getByRole('button', { name: 'Publish anyway' }));
+
     expect(await screen.findByText(msg('MSG32', { created: 3, skipped: 0 }))).toBeInTheDocument();
     expect(confirms.count).toBe(1);
   });
 
-  it('AC-019.7 Confirm of a file without Solutions asks the same', async () => {
+  it('AC-019.7 Confirm of a file without Solutions asks the same and publishes on OK', async () => {
     seedFileWithoutSolutions();
     const { content } = await getImportPreviewRows(1, { size: 100 });
     const errorRows = content.filter((row) => row.status === 'ERROR').map((row) => row.rowNo);
@@ -213,10 +222,15 @@ describe('AI drafts on the Import Preview', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
 
     expect(aiDraftedNotOpenedCount).toBeGreaterThan(0);
-    expect(await screen.findByRole('dialog')).toHaveTextContent(
-      msg('MSG_NEW_IMPORT_1', { count: aiDraftedNotOpenedCount }),
-    );
+    const dialog = await activeDialog();
+    expect(dialog).toHaveTextContent(msg('MSG_NEW_IMPORT_1', { count: aiDraftedNotOpenedCount }));
     expect(confirms.count).toBe(0);
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Publish anyway' }));
+    expect(
+      await screen.findByText(msg('MSG32', { created: aiDraftedNotOpenedCount, skipped: 5 })),
+    ).toBeInTheDocument();
+    expect(confirms.count).toBe(1);
   });
 
   it('AC-019.7 Finish does not ask once every draft was opened', async () => {

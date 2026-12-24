@@ -500,3 +500,17 @@ AC id. Backend tasks add their operations to `frontend/openapi/tsolve-api.yaml` 
   `project/service/impl/ProjectSyncListenerTest.java`, `project/metrics/ProjectSyncGaugesTest.java`,
   `project/repository/ProjectSyncOutcomeRepositoryIT.java`.
 - **Depends on:** Task 17; platform Task 31/32 (merged, KAN-523).
+
+## Task 28: Issue Assist settings history (KAN-542)
+
+- **Story:** STORY-022
+- **Feature:** `project-assist-history`
+- **Covers:** AC-022.8, AC-022.9
+- **Description:** Changeset 092: `project.assist_first_enabled_at`, filled with the migration time for every `ACTIVE`
+  Project with Issue Assist on, and `project_threshold_change`. `ProjectSettingsRepository` sets the first time in the
+  same statement as the switch (activation, reactivation, settings); `ProjectSettingsServiceImpl` stores a threshold
+  change in the settings transaction. `ProjectAssistSettingsHistory` serves dashboard-audit's `AssistSettingsHistory`.
+- **Files:** create `db/changelog/changes/092-project-assist-history.sql`, `project/repository/ProjectAssistHistoryRepository.java`,
+  `project/service/impl/ProjectAssistSettingsHistory.java`; modify `db.changelog-master.xml`,
+  `project/repository/ProjectSettingsRepository.java`, `project/service/impl/ProjectSettingsServiceImpl.java`; tests.
+- **Depends on:** Task 16, dashboard-audit Task 13.

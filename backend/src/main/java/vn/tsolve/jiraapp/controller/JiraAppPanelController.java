@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 import vn.tsolve.common.security.JiraAppPrincipal;
 import vn.tsolve.common.security.Roles;
+import vn.tsolve.jiraapp.dto.DuplicateDecisionRequest;
 import vn.tsolve.jiraapp.dto.IssuePanelResponse;
 import vn.tsolve.jiraapp.dto.SuggestionAnswerRequest;
 import vn.tsolve.jiraapp.dto.SuggestionAnswerResponse;
@@ -56,5 +57,23 @@ public class JiraAppPanelController {
             @PathVariable @Size(max = 50) @Pattern(regexp = JiraAppSolutionController.ISSUE_KEY) String issueKey,
             @Valid @RequestBody SuggestionAnswerRequest request) {
         return ResponseEntity.ok(solutions.answerSuggestion(caller, issueKey, AnswerKind.valueOf(request.answer())));
+    }
+
+    @PostMapping("/api/v1/jira-app/issues/{issueKey}/duplicate")
+    @PreAuthorize("hasRole('" + Roles.JIRA_APP + "')")
+    @Operation(operationId = "decideIssueDuplicate", summary = "Confirm or dismiss the issue's Possible duplicate")
+    @ApiResponse(responseCode = "204", description = "Decided")
+    @ApiResponse(responseCode = "400", description = "Invalid issue key or decision")
+    @ApiResponse(responseCode = "403", description = "MSG08: unregistered site or not a Resolver of the Project")
+    @ApiResponse(responseCode = "404", description = "MSG04: no Issue Assist result")
+    @ApiResponse(responseCode = "409", description = "MSG06: no open Possible duplicate")
+    @ApiResponse(responseCode = "502", description = "MSG06: Jira refused or did not answer")
+    @ApiResponse(responseCode = "503", description = "MSG06: the Forge token could not be checked")
+    public ResponseEntity<Void> decideIssueDuplicate(
+            @AuthenticationPrincipal JiraAppPrincipal caller,
+            @PathVariable @Size(max = 50) @Pattern(regexp = JiraAppSolutionController.ISSUE_KEY) String issueKey,
+            @Valid @RequestBody DuplicateDecisionRequest request) {
+        solutions.decideDuplicate(caller, issueKey, request.decision());
+        return ResponseEntity.noContent().build();
     }
 }

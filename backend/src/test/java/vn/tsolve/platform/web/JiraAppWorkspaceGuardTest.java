@@ -1,6 +1,7 @@
 package vn.tsolve.platform.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -13,8 +14,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
@@ -69,43 +75,64 @@ class JiraAppWorkspaceGuardTest {
     @MockBean
     private ThreadLocalTenantContext holder;
 
-    @Test
-    void refusesSuspendedUserBeforeTheHandler_AC_006_4_BUG_546() throws Exception {
-        linked(WorkspaceStatus.SUSPENDED);
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("suspendedCalls")
+    void refusesSuspendedWorkspaceBeforeTheHandler_AC_006_4_AC_006_5_BUG_546(
+            String label, Function<JiraAppWorkspaceGuardTest, MockHttpServletRequestBuilder> requestFactory)
+            throws Exception {
+        when(catalog.findByCloudId(CLOUD)).thenReturn(Optional.of(summary(WorkspaceStatus.SUSPENDED)));
 
-        mvc.perform(panel())
+        mvc.perform(requestFactory.apply(this))
                 .andExpect(status().isForbidden())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.code").value("MSG150"))
                 .andExpect(result -> assertThat(result.getHandler()).isNull());
-    }
-
-    @Test
-    void refusesSuspendedEventBeforeRecordingOrQueueing_AC_006_5_BUG_546() throws Exception {
-        linked(WorkspaceStatus.SUSPENDED);
-
-        mvc.perform(event().header("X-Cloud-Id", "other").param("cloudId", "other"))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("MSG150"))
-                .andExpect(result -> assertThat(result.getHandler()).isNull());
         verify(catalog).findByCloudId(CLOUD);
     }
 
-    @Test
-    void letsTheActiveHandlerBindItsWorkspace_AC_006_4() throws Exception {
-        linked(WorkspaceStatus.ACTIVE);
+    static Stream<Arguments> suspendedCalls() {
+        return Stream.of(
+                arguments("panel user call", (Function<JiraAppWorkspaceGuardTest, MockHttpServletRequestBuilder>)
+                        JiraAppWorkspaceGuardTest::panel),
+                arguments("issue-created event with spoofed cloudId", (Function<
+                                JiraAppWorkspaceGuardTest, MockHttpServletRequestBuilder>)
+                        test -> test.event().header("X-Cloud-Id", "other").param("cloudId", "other")));
+    }
 
-        mvc.perform(panel()).andExpect(status().isOk()).andExpect(content().string(CLOUD));
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("allowedCalls")
+    void letsActiveAndUnlinkedCallsReachTheHandler_AC_006_4_AC_006_5(
+            String label,
+            Function<JiraAppWorkspaceGuardTest, MockHttpServletRequestBuilder> requestFactory,
+            Optional<WorkspaceSummary> catalogRow,
+            int expectedStatus,
+            String expectedBody)
+            throws Exception {
+        when(catalog.findByCloudId(CLOUD)).thenReturn(catalogRow);
+
+        mvc.perform(requestFactory.apply(this))
+                .andExpect(status().is(expectedStatus))
+                .andExpect(content().string(expectedBody));
         verify(catalog).findByCloudId(CLOUD);
         verifyNoInteractions(holder);
     }
 
-    @Test
-    void leavesUnlinkedEventsToTheHandler_AC_006_5() throws Exception {
-        when(catalog.findByCloudId(CLOUD)).thenReturn(Optional.empty());
-
-        mvc.perform(event()).andExpect(status().isAccepted());
-        verify(catalog).findByCloudId(CLOUD);
+    static Stream<Arguments> allowedCalls() {
+        return Stream.of(
+                arguments(
+                        "active Workspace panel call",
+                        (Function<JiraAppWorkspaceGuardTest, MockHttpServletRequestBuilder>)
+                                JiraAppWorkspaceGuardTest::panel,
+                        Optional.of(summary(WorkspaceStatus.ACTIVE)),
+                        200,
+                        CLOUD),
+                arguments(
+                        "unlinked site event",
+                        (Function<JiraAppWorkspaceGuardTest, MockHttpServletRequestBuilder>)
+                                JiraAppWorkspaceGuardTest::event,
+                        Optional.empty(),
+                        202,
+                        ""));
     }
 
     @Test
@@ -128,17 +155,16 @@ class JiraAppWorkspaceGuardTest {
         assertThat(output.getAll()).contains("IllegalStateException").doesNotContain("private-registry-url", CLOUD);
     }
 
-    private void linked(WorkspaceStatus status) {
-        when(catalog.findByCloudId(CLOUD))
-                .thenReturn(Optional.of(new WorkspaceSummary(
-                        UUID.randomUUID(),
-                        "acme",
-                        "Acme",
-                        status,
-                        "acme.example",
-                        Optional.empty(),
-                        Optional.empty(),
-                        Optional.of(CLOUD))));
+    private static WorkspaceSummary summary(WorkspaceStatus status) {
+        return new WorkspaceSummary(
+                UUID.randomUUID(),
+                "acme",
+                "Acme",
+                status,
+                "acme.example",
+                Optional.empty(),
+                Optional.empty(),
+                Optional.of(CLOUD));
     }
 
     private MockHttpServletRequestBuilder panel() {
