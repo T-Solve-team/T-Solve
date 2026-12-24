@@ -26,6 +26,7 @@ describe('theme', () => {
     ['colorTextPlaceholder', 'colorBgContainer'],
     ['colorPrimary', 'colorBgContainer'],
     ['colorPrimary', 'colorPrimaryBg'],
+    ['colorLinkHover', 'colorBgContainer'],
     ['colorTextLightSolid', 'colorPrimary'],
     ['colorTextLightSolid', 'colorPrimaryHover'],
     ['colorError', 'colorBgContainer'],

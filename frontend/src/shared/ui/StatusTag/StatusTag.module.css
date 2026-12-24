@@ -4,11 +4,14 @@
   border-radius: 999px;
 }
 
-/* antd's preset text of these two stays under 4.5 : 1 on its own background. */
-.green {
+/*
+ * antd's preset text of these two stays under 4.5 : 1 on its own background. antd's own rule counts
+ * four classes (tag, preset, variant, not disabled), so ours needs five to win.
+ */
+.tag.tag.tag.tag.green {
   color: var(--ant-color-success-text);
 }
 
-.orange {
+.tag.tag.tag.tag.orange {
   color: var(--ant-color-warning-text);
 }

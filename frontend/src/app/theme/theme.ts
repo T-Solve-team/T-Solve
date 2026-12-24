@@ -16,6 +16,7 @@ export const theme: ThemeConfig = {
     // Colour styles
     colorPrimary: PRIMARY, // brand/primary
     colorPrimaryHover: '#3550D0', // brand/primary-hover
+    colorLinkHover: '#3550D0',
     colorPrimaryBorder: PRIMARY, // the keyboard focus outline
     colorPrimaryBg: PRIMARY_BG, // brand/primary-bg
     colorInfo: PRIMARY, // info
