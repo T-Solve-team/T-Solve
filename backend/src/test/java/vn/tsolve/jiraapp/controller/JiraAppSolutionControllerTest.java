@@ -248,4 +248,27 @@ class JiraAppSolutionControllerTest {
     private static JiraAppAuthentication fit() {
         return new JiraAppAuthentication(CALLER, List.of(new SimpleGrantedAuthority("ROLE_" + Roles.JIRA_APP)));
     }
+
+    @Test
+    void decidesADuplicateAndRefusesAnyOtherDecision_AC_015_22_AC_015_23() throws Exception {
+        String url = "/api/v1/jira-app/issues/ITSUP-12/duplicate";
+        for (String decision : java.util.List.of("CONFIRM", "DISMISS")) {
+            mvc.perform(post(url)
+                            .with(authentication(fit()))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"decision\":\"" + decision + "\"}"))
+                    .andExpect(status().isNoContent());
+            org.mockito.Mockito.verify(solutions).decideDuplicate(CALLER, "ITSUP-12", decision);
+        }
+        for (String body : java.util.List.of("{}", "{\"decision\":\"LINK\"}")) {
+            mvc.perform(post(url)
+                            .with(authentication(fit()))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body))
+                    .andExpect(status().isBadRequest());
+        }
+        mvc.perform(post(url).contentType(MediaType.APPLICATION_JSON).content("{\"decision\":\"CONFIRM\"}"))
+                .andExpect(status().isUnauthorized());
+        org.mockito.Mockito.verifyNoMoreInteractions(solutions);
+    }
 }

@@ -13,8 +13,13 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import vn.tsolve.common.exception.CodedException;
 import vn.tsolve.common.security.JiraAppPrincipal;
 import vn.tsolve.common.security.TSolveUser;
@@ -112,13 +117,17 @@ class JiraIssueAccessImplTest {
         verifyNoInteractions(users, projects, scopes);
     }
 
-    @Test
-    void refusesACallWithoutAJiraUser_AC_001_3() {
-        JiraAppPrincipal appCall = new JiraAppPrincipal("cloud-1", null, null);
+    static Stream<Arguments> callsWithoutAJiraUser() {
+        return Stream.of(
+                Arguments.of(new JiraAppPrincipal("cloud-1", null, null)),
+                Arguments.of(new JiraAppPrincipal("cloud-1", "  ", null)),
+                Arguments.of((JiraAppPrincipal) null));
+    }
 
+    @ParameterizedTest
+    @MethodSource("callsWithoutAJiraUser")
+    void refusesACallWithoutAJiraUser_AC_001_3(JiraAppPrincipal appCall) {
         assertThatThrownBy(() -> access.inIssue(appCall, "ITSUP-12", c -> c))
-                .isInstanceOf(JiraIssueAccessDeniedException.class);
-        assertThatThrownBy(() -> access.inIssue(null, "ITSUP-12", c -> c))
                 .isInstanceOf(JiraIssueAccessDeniedException.class);
         verifyNoInteractions(workspaces, users);
     }
@@ -143,10 +152,10 @@ class JiraIssueAccessImplTest {
         assertThat(holder.currentWorkspaceId()).isEmpty();
     }
 
-    @Test
-    void takesTheProjectKeyBeforeTheLastDash() {
-        assertThat(JiraIssueAccessImpl.projectKey("ITSUP-12")).isEqualTo("ITSUP");
-        assertThat(JiraIssueAccessImpl.projectKey("OPS_2-7")).isEqualTo("OPS_2");
+    @ParameterizedTest
+    @CsvSource({"ITSUP-12, ITSUP", "OPS_2-7, OPS_2", "NODASH, NODASH"})
+    void takesTheProjectKeyBeforeTheLastDash(String issueKey, String projectKey) {
+        assertThat(JiraIssueAccessImpl.projectKey(issueKey)).isEqualTo(projectKey);
     }
 
     private void givenRegisteredSite() {
