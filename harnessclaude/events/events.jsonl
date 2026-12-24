@@ -4102,5 +4102,9 @@
 {"ts":"2026-12-24T14:55:16.895Z","type":"spec-approved","module":"platform","specHash":"ca59064324c0581ea34806e0abbab70cd03c661b044683487b041acfe9f2d777"}
 {"ts":"2026-12-24T14:57:48.347Z","type":"spec-approved","module":"fe-foundation","specHash":"897849e7163263545dcc5fb9416b0771fb7d7176110c2be516b0fe196465ca64"}
 {"ts":"2026-12-24T15:07:57.208Z","type":"quick-opened","what":"FolderModal test waits for the shown error instead of holding a replaced element","files":["frontend/src/features/wiki/components/FolderModal.test.tsx"]}
+{"ts":"2026-12-24T15:23:52.049Z","type":"feature-status","module":"jira-app","feature":"no-draft-when-tsolve-closed","from":null,"to":"pending"}
+{"ts":"2026-12-24T15:23:52.395Z","type":"feature-status","module":"jira-app","feature":"no-draft-when-tsolve-closed","from":"pending","to":"in-progress"}
+{"ts":"2026-12-24T15:26:47.286Z","type":"commit-recorded","module":"jira-app","repo":"default","sha":"29676c0ae6a2af5599e62ddc89d631fb932fa40f"}
+{"ts":"2026-12-24T15:30:34.110Z","type":"commit-recorded","module":"jira-app","repo":"default","sha":"658a91b9012e2a1b83791b509b4662e51e1df9d1"}
 {"ts":"2026-12-24T15:20:09.241Z","type":"quick-opened","what":"Point the GPU tunnel at Ollama port 11434 on the GPU server instead of 11435 (KAN-599)","files":["infra/compose.staging.yml","infra/README.md","infra/staging.env.example","docs/bug-log.md"]}
 {"ts":"2026-12-24T15:24:07.380Z","type":"quick-closed","what":"Point the GPU tunnel at Ollama port 11434 on the GPU server instead of 11435 (KAN-599)","files":["infra/compose.staging.yml","infra/README.md","infra/staging.env.example","docs/bug-log.md"]}
