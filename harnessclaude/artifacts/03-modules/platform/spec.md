@@ -10,6 +10,7 @@ owner: BA
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-24 | STORY-010 | New AC-010.13 and AC-010.14: CD also applies changed monitoring files (Prometheus, Loki, Alloy, Grafana), and turns the run red, with the app still deployed, when monitoring does not start | Operator dashboard review of 24/12: the alert "AI not answering" (AC-016.16) was merged but never reached staging, because CD skips the monitoring stack and does not say so. User decision 24/12 (KAN-263) |
 | 2026-12-24 | STORY-015 | AC-015.9: the pages follow the Solutions screen, which replaced Ticket List and Search. New AC-015.13 and AC-015.14: the main flow and the Chatbot answer, end to end | Roadmap review of 24/12: the suite had not run since the screens were merged, and nothing tested the product's main loop on a real database. User decision 24/12 |
 | 2026-12-24 | STORY-014, STORY-016 | AC-014.1: the nightly backup also dumps the Keycloak database and keeps one snapshot a week for four weeks. New AC-016.16: the alert "AI not answering" | Roadmap review of 24/12: losing the server lost every sign-in, a mistake noticed after a week could not be undone, and nobody was told when the AI failed. User decision 24/12 |
 | 2026-10-25 | STORY-001..STORY-012 | Initial spec from Report3 (GBR-03, GBR-12, GBR-14, GBR-19, GBR-24, GBR-37; MSG119–MSG124, MSG125–MSG139; D6, D9, D11, D12, D20, D29, D41, D42, D43; ADR-0001), Stories TS-001…TS-005, TS-010…TS-013, TS-022, the Jira descriptions of KAN-94…KAN-101, KAN-105, KAN-200 (subtasks KAN-6, KAN-8…KAN-14), KAN-203, Phan_cong v6 §1 and the planning decisions Q1–Q15 of 25/10 | Plan the `platform` module (KAN-196): the tenant layer of the pool model and the infrastructure every module runs on |
@@ -330,6 +331,9 @@ owner: BA
   - AC-010.10: THE staging databases SHALL be reachable only on the private network of the stack, and each Workspace's runtime user, the catalog user and the Jobs database user SHALL each reach only their own database (KAN-11, AC-001.26, AC-001.33).
   - AC-010.11: THE staging stack SHALL run Redis as AC-008.10 says and Garage as AC-008.11 says, each with a memory and CPU limit and a health check, and the web process SHALL not start healthy while Redis is unreachable (KAN-12).
   - AC-010.12: IF anyone connects from the internet to the port of PostgreSQL, Redis or Garage of the application VPS, THEN THE server SHALL refuse the connection (NFR 6).
+  - AC-010.13: WHEN CD deploys a commit whose monitoring files (`infra/compose.monitoring.yml`, `infra/monitoring/`) differ from those last applied on the server, or no applied commit is recorded there, THE deploy script SHALL recreate the monitoring services with the files of that commit after the smoke test has passed, wait until they are up, and record that commit as applied (KAN-263).
+    Their stored data (metrics, logs, Grafana) is kept, and a deploy that changes none of these files does not restart them.
+  - AC-010.14: IF the monitoring services do not come up in AC-010.13, THEN THE deploy script SHALL keep the application deployed and recorded as deployed, record no applied monitoring commit, so that the next deploy tries again, and fail the CD run with the step `monitoring` in its log (KAN-263).
 
 ### STORY-011: AI VPS for Ollama (KAN-203)
 - Owner: Trần Trung Hiếu. Sprint S1 (may land after 30/10).
