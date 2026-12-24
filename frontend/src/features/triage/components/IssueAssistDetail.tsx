@@ -76,7 +76,10 @@ export function IssueAssistDetail({ issueKey }: { issueKey: string }) {
   return (
     <article className={styles.detail}>
       <header className={styles.detailHeader}>
-        <h2>{issue.issueKey}</h2>
+        <div>
+          <h2>{issue.issueSummary || issue.issueKey}</h2>
+          {issue.issueSummary && <span className={styles.muted}>{issue.issueKey}</span>}
+        </div>
         {issueUrl && (
           <a href={issueUrl} target="_blank" rel="noopener noreferrer">
             Open in Jira

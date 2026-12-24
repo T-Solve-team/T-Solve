@@ -14,6 +14,11 @@ import type { SuggestionProject } from './suggestionProject';
 export interface IssueAssistSummary {
   /** @maxLength 50 */
   issueKey: string;
+  /**
+   * The issue's title in Jira when T-Solve recorded it; null for an issue recorded without one.
+   * @nullable
+   */
+  issueSummary: string | null;
   /** @nullable */
   jiraIssueUrl: string | null;
   project: SuggestionProject;

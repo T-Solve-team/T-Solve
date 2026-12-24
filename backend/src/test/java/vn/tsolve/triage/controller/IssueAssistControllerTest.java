@@ -95,6 +95,7 @@ class IssueAssistControllerTest {
     void returnsSummaryFieldsAtTheTopLevelOfDetail_AC_009_4() throws Exception {
         var summary = new IssueAssistSummary(
                 "ITSUP-1",
+                "VPN drops",
                 null,
                 new SuggestionProject(ACCOUNT_ID, "ITSUP"),
                 Instant.EPOCH,

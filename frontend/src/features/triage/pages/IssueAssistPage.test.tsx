@@ -12,6 +12,8 @@ const LIST = '*/api/v1/issue-assist';
 const DETAIL = `${LIST}/:issueKey`;
 const ISSUE = 'ITSUP-1001';
 const LEGACY = 'ITSUP-1002';
+/** The mock title of ISSUE; the mock LEGACY issue has none, so its key stands in. */
+const TITLE = 'VPN disconnects every 10 minutes when I work from home';
 const PROJECT = '00000000-0000-4000-8000-000000000101';
 const emptyPage: IssueAssistPage = {
   content: [],
@@ -20,6 +22,7 @@ const emptyPage: IssueAssistPage = {
 
 const detail: IssueAssistDetail = {
   issueKey: ISSUE,
+  issueSummary: null,
   jiraIssueUrl: `https://jira.example/browse/${ISSUE}`,
   project: { projectId: PROJECT, key: 'ITSUP' },
   createdAt: '2026-12-10T02:14:00Z',
@@ -62,6 +65,16 @@ function detailPane() {
 const issueHeading = (name: string) => screen.findByRole('heading', { name }, { timeout: 5000 });
 
 describe('Issue Assist', () => {
+  it('AC-009.2 AC-009.10 names each issue by its title with the key beside it, or by its key without one', async () => {
+    renderApp(`/issue-assist/${ISSUE}`);
+    expect(await issueHeading(TITLE)).toBeVisible();
+    expect(detailPane().getByText(ISSUE)).toBeVisible();
+    expect(
+      await listPane().findByRole('link', { name: new RegExp(`^${TITLE}.*${ISSUE}`) }),
+    ).toBeVisible();
+    expect(listPane().getByRole('link', { name: new RegExp(`^${LEGACY}`) })).toBeVisible();
+  });
+
   it('AC-009.9 opens Issue Assist for every supported role with the menu entry selected', async () => {
     for (const role of ['EMPLOYEE', 'TICKET_RESOLVER', 'PROJECT_MANAGER'] as const) {
       const app = renderApp('/issue-assist', { role });
@@ -176,6 +189,7 @@ describe('Issue Assist', () => {
         HttpResponse.json<IssueAssistDetail>({
           ...detail,
           issueKey: LEGACY,
+          issueSummary: null,
           jiraIssueUrl: null,
           classification: null,
           complexReason: null,
@@ -324,7 +338,7 @@ describe('Issue Assist', () => {
 
   it('AC-009.13 shows no Reassign button to anyone but a Project Manager of the Project', async () => {
     renderApp(paths.issueAssistDetail(ISSUE), { role: 'TICKET_RESOLVER' });
-    await screen.findByRole('heading', { name: ISSUE }, { timeout: 5000 });
+    await screen.findByRole('heading', { name: TITLE }, { timeout: 5000 });
     expect(screen.queryByRole('button', { name: 'Reassign' })).not.toBeInTheDocument();
   });
 
@@ -464,13 +478,13 @@ describe('Issue Assist', () => {
   it('AC-009.10 and AC-008.7 hide the Resolver actions the API disallows, keeping a previous wrong mark visible', async () => {
     // A Resolver who already marked this suggestion cannot mark it again.
     const marker = renderApp(paths.issueAssistDetail(ISSUE), { user: 'tr-two-departments' });
-    await issueHeading(ISSUE);
+    await issueHeading(TITLE);
     expect(detailPane().getByText('The GlobalProtect menu moved in v6.')).toBeVisible();
     expect(detailPane().queryByRole('button', { name: 'Mark as wrong' })).toBeNull();
     marker.unmount();
 
     renderApp(paths.issueAssistDetail(ISSUE), { role: 'EMPLOYEE' });
-    await issueHeading(ISSUE);
+    await issueHeading(TITLE);
     const pane = detailPane();
     expect(pane.getByText(/Possible duplicate of/)).toBeVisible();
     expect(pane.queryByRole('button', { name: 'Confirm' })).toBeNull();
@@ -555,7 +569,7 @@ describe('Issue Assist', () => {
       });
     }
     expect(detailPane().getByRole('heading', { name: LEGACY })).toBeVisible();
-    expect(detailPane().queryByRole('heading', { name: ISSUE })).toBeNull();
+    expect(detailPane().queryByRole('heading', { name: TITLE })).toBeNull();
   });
 
   it('E24 displays HTML in the suggested solution and wrong-mark text literally, and links no unsafe URL', async () => {

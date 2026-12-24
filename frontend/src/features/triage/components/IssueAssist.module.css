@@ -283,3 +283,12 @@
     max-height: 45dvh;
   }
 }
+
+/* A Jira title can be long: two lines in the list, the whole title in the detail. */
+.issueTitle {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
