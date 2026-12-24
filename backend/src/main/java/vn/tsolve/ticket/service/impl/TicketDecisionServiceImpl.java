@@ -3,7 +3,6 @@ package vn.tsolve.ticket.service.impl;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -46,6 +45,7 @@ public class TicketDecisionServiceImpl implements TicketDecisionService {
     private final TicketRepository tickets;
     private final TicketDecisionRepository decisions;
     private final Clock clock;
+    private final ReviewCalendar calendar;
     private final SolutionNotifier notifier;
     private final AuditService audit;
     private final TicketTransitions transitions;
@@ -58,11 +58,22 @@ public class TicketDecisionServiceImpl implements TicketDecisionService {
             TicketRepository tickets,
             TicketDecisionRepository decisions,
             Clock clock,
+            ReviewCalendar calendar,
             SolutionNotifier notifier,
             AuditService audit,
             TicketTransitions transitions,
             UpdateSolutionService updateSolutions) {
-        this(tickets, decisions, clock, notifier, audit, transitions, updateSolutions, Optional.empty(), event -> {});
+        this(
+                tickets,
+                decisions,
+                clock,
+                calendar,
+                notifier,
+                audit,
+                transitions,
+                updateSolutions,
+                Optional.empty(),
+                event -> {});
     }
 
     @Autowired
@@ -70,6 +81,7 @@ public class TicketDecisionServiceImpl implements TicketDecisionService {
             TicketRepository tickets,
             TicketDecisionRepository decisions,
             Clock clock,
+            ReviewCalendar calendar,
             SolutionNotifier notifier,
             AuditService audit,
             TicketTransitions transitions,
@@ -80,6 +92,7 @@ public class TicketDecisionServiceImpl implements TicketDecisionService {
         this.tickets = tickets;
         this.decisions = decisions;
         this.clock = clock;
+        this.calendar = calendar;
         this.notifier = notifier;
         this.audit = audit;
         this.transitions = transitions;
@@ -175,9 +188,9 @@ public class TicketDecisionServiceImpl implements TicketDecisionService {
             throw new BusinessRuleException("MSG06", Map.of());
         }
         Instant now = clock.instant();
-        LocalDate today = LocalDate.ofInstant(now, ZoneId.of("Asia/Ho_Chi_Minh"));
+        LocalDate today = calendar.dateOf(now);
         List<UUID> storedIds = batch.stream().map(Ticket::getId).toList();
-        int count = tickets.sendBack(storedIds, today, now);
+        int count = tickets.sendBack(storedIds, today, calendar.weekdays(), now);
         if (count != batch.size()) {
             throw new BusinessRuleException("MSG06", Map.of());
         }

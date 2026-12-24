@@ -268,8 +268,8 @@ class CallbackAccountChecksTest {
     @EnumSource(
             value = Status.class,
             names = {"NO_ACCOUNT", "SUB_CONFLICT", "DEACTIVATED"})
-    @DisplayName("AC-001.83 AC-001.12 AC-001.56 AC-001.14 only MSG09 ends the Workspace SSO session (BUG-248)")
-    void endsSsoOnlyForMsg09_AC_001_83_BUG_248(Status status, CapturedOutput output) throws Exception {
+    @DisplayName("AC-001.84 AC-001.12 AC-001.56 AC-001.14 only MSG09 ends the Workspace SSO session (BUG-248)")
+    void endsSsoOnlyForMsg09_AC_001_84_BUG_248(Status status, CapturedOutput output) throws Exception {
         stubbed = new Result(status, null);
         MockHttpServletRequest request = request("acme.localhost");
         request.setParameter("id_token_hint", "untrusted");

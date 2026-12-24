@@ -1,7 +1,7 @@
 # Staging deploy (one VPS, Docker Compose)
 
 One Compose project runs everything: Caddy (HTTPS), Postgres (pgvector), Redis, Garage (file storage), Keycloak, the
-backend (web), the worker and the web app. Ollama and Docling run on a separate GPU server, reached through the `gpu-tunnel` service
+backend (web), the Platform Console (`console`, the backend image), the worker and the web app. Ollama and Docling run on a separate GPU server, reached through the `gpu-tunnel` service
 (SSH). Only Caddy faces the internet (80, 443). Files:
 
 | File | What |
@@ -17,12 +17,16 @@ backend (web), the worker and the web app. Ollama and Docling run on a separate 
 | `scripts/seed-first-admin.sh` | creates the first admin Account |
 | `ops/workspace.sh` | creates, suspends and reactivates a company Workspace, and resends the first-Admin invitation (section 15) |
 
-Hosts (all under `TSOLVE_DOMAIN`): `<slug>.<domain>` (company site and `/api`), `admin.<domain>` (Platform Console and
-`/api`), `login.<domain>` (Keycloak, `/admin` blocked), `api.<domain>` (Jira app and health only).
+Hosts (all under `TSOLVE_DOMAIN`): `<slug>.<domain>` (company site and `/api`), `admin.<domain>` (Platform Console;
+its `/api` is answered by `console`), `login.<domain>` (Keycloak, `/admin` blocked), `api.<domain>` (Jira app and health
+only).
 
-Sizing: the memory limits add up to about 6.7 GB (db 2g, keycloak 1.5g, backend 1.5g, worker 1g, garage 256m, redis
-192m, caddy 128m, web 64m, gpu-tunnel 64m); with the `local-ai` profile Ollama adds 6g, meant for a 16 GB box. Change
-them in the env file (`*_MEM_LIMIT`; Redis and Garage also have `REDIS_CPUS` and `GARAGE_CPUS`).
+Sizing: the memory limits add up to about 7.7 GB (db 2g, keycloak 1.5g, backend 1.5g, console 1g, worker 1g, garage
+256m, redis 192m, caddy 128m, web 64m, gpu-tunnel 64m); with the `local-ai` profile Ollama adds 6g, meant for a 16 GB
+box. Change them in the env file (`*_MEM_LIMIT`; Redis and Garage also have `REDIS_CPUS` and `GARAGE_CPUS`).
+
+Database connections: `max_connections` is 300. Each Workspace takes `TENANT_DB_POOL_MAX` in backend and in worker, and
+2 in console: at pool 5 there is room for 20 Workspaces, at staging's 10 for 11.
 
 ## 1. Prerequisites
 
@@ -56,6 +60,11 @@ Run `openssl rand -base64 32` separately for `WORKSPACE_SECRET_KEY` and `CATALOG
 `TSOLVE_DEMO_WORKSPACE_ID` must match any existing `workspace.workspace_id`. The adoption script rejects a mismatch.
 The Registry row stores the Workspace's Google domain and `TSOLVE_DEMO_ORG_ID`. Compose reads this one file.
 
+No container gets the whole file. `backend`, `worker`, `console` and `ops` receive only the names `compose.staging.yml` lists for
+them, so a name that is in the file but in no list has no effect: add a new backend setting to `x-backend-env`, or to one
+service when it is a secret only that service uses. `infra/tests/service-env.test.sh` fails while a setting the backend
+reads is missing from the lists.
+
 To keep the file elsewhere, also run `export TSOLVE_ENV_FILE=/path/to/.env` in your shell. Shorthand used below:
 
 ```bash
@@ -85,7 +94,7 @@ Existing passwords stay unchanged. After editing a password in the env file, cha
 (`dc exec db psql -U postgres -c "ALTER ROLE tsolve PASSWORD '...'"`).
 Never reset a server volume.
 
-CD updates `backend`, `worker` and `web` with `--no-deps`. Section 12 covers conditional Caddy recreation.
+CD updates `backend`, `console`, `worker` and `web` with `--no-deps`. Section 12 covers conditional Caddy recreation.
 Add new variables to `/srv/tsolve/staging/.env` **before** merging.
 For changes to `compose.staging.yml` or `postgres/init/`, check the manual warning after deployment.
 Run `dc up -d --wait` on the VPS to apply those changes and rerun `db-init`.
@@ -318,7 +327,7 @@ job is retried); nothing else stops.
 **On the GPU server** (both bound to loopback only; they have no auth):
 
 ```bash
-# Ollama on 127.0.0.1:11434 with the two models
+# Ollama on 127.0.0.1:11435 with the two models (set OLLAMA_HOST=127.0.0.1:11435 for the server and these commands)
 ollama pull bge-m3 && ollama pull "$OLLAMA_CHAT_MODEL"
 # docling-serve on 127.0.0.1:5001 (CUDA image; without Docker: pip install "docling-serve" and
 #   docling-serve run --host 127.0.0.1 --port 5001)
@@ -329,7 +338,7 @@ docker run -d --name docling --restart unless-stopped --gpus all -p 127.0.0.1:50
 Create a user for the tunnel (not root) and limit its key in `~/.ssh/authorized_keys` to the two ports:
 
 ```
-restrict,port-forwarding,permitopen="127.0.0.1:11434",permitopen="127.0.0.1:5001" ssh-ed25519 AAAA... tsolve-staging
+restrict,port-forwarding,permitopen="127.0.0.1:11435",permitopen="127.0.0.1:5001" ssh-ed25519 AAAA... tsolve-staging
 ```
 
 **On this VPS**:
@@ -396,7 +405,8 @@ git pull
 dc up -d --build --wait
 ```
 
-Compose rebuilds the changed images and recreates only the changed services. Liquibase migrates at backend start.
+Compose rebuilds the changed images and recreates only the changed services (`console` runs the backend's image, so it
+is updated with it). Liquibase migrates at backend start.
 
 ## 9. Keycloak Admin Console (SSH tunnel)
 
@@ -449,8 +459,9 @@ connects over SSH with a dedicated deploy key and sends the commit SHA. The key 
    previous commit (the one in `DEPLOYED`, the last successful deploy);
 2. fails, naming the variables, when `/srv/tsolve/staging/.env` lacks a name that `staging.env.example` has (it never
    prints values);
-3. builds `backend` and `web`, then `up -d --wait --no-deps backend worker web` (so the compose file of the new commit
-   does apply to these three); recreates `caddy` when `infra/caddy/` changed, or when no valid `DEPLOYED` exists;
+3. builds `backend` and `web`, then `up -d --wait --no-deps backend worker web`, and `console` too when the commit's
+   compose file has it (so the compose file of the new commit does apply to these); recreates `caddy` when
+   `infra/caddy/` changed, or when no valid `DEPLOYED` exists;
 4. checks `/actuator/health` for `UP`, `/` for 200 and `/api/v1/me` for 401 with `MSG07`.
    SSH deployments use the fixed API and site URLs in `deploy.sh`. Changing `TSOLVE_DOMAIN` alone leaves those checks unchanged.
    The script prunes dangling images and records the SHA in `/srv/tsolve/staging/DEPLOYED`.
@@ -462,7 +473,7 @@ A run for a push that is no longer the head of `main` (a late CI run) is skipped
 
 - The forced command only limits a stolen key to "deploy a commit of `main`".
 - The protection of `main` (required reviews and checks) is the real boundary: every deploy builds and runs code from
-  `main` (Dockerfiles, and the compose file for backend, worker and web) as a member of the `docker` group, which is
+  `main` (Dockerfiles, and the compose file for backend, console, worker and web) as a member of the `docker` group, which is
   root-equivalent on the VPS and can read `.env`.
 - `~deploy/.ssh/authorized_keys` is owned by `deploy`, so anyone who gets a shell as `deploy` can change the key's
   options. Recommended: a root-owned `AuthorizedKeysFile` for this user (`/etc/ssh/authorized_keys/%u`, mode 644, owned
@@ -534,10 +545,13 @@ To roll back:
    safe. When a changeset dropped, renamed or tightened something the older code uses, do not roll back: fix forward
    with a new commit.
 3. Run the workflow with that version. It runs the same smoke checks as every deploy.
-4. Stop the next merge from deploying `main` again: `gh workflow disable cd-staging.yml`. Do this after step 3: a disabled
+4. If that version's compose file has no `console` service, the deploy leaves the old `console` container running (with
+   the provisioning secrets and its jobs). Remove that one container on the VPS:
+   `docker stop tsolve-staging-console-1 && docker rm tsolve-staging-console-1`. Never `down -v` or `--remove-orphans`.
+5. Stop the next merge from deploying `main` again: `gh workflow disable cd-staging.yml`. Do this after step 3: a disabled
    workflow cannot be run by hand either.
-5. Read the "manual step needed" warning of the run: the files it names are not rolled back by CD either.
-6. When the fix is on `main`: `gh workflow enable cd-staging.yml`, then run it with an empty `sha`.
+6. Read the "manual step needed" warning of the run: the files it names are not rolled back by CD either.
+7. When the fix is on `main`: `gh workflow enable cd-staging.yml`, then run it with an empty `sha`.
 
 ### Production
 
@@ -596,9 +610,21 @@ Rollout of the BUG-207 change (the own `DOCKER_CONFIG` and the `docker config` s
    `gh secret delete STAGING_SSH_USER --env staging --repo T-Solve-team/T-Solve` and the same for `STAGING_SSH_HOST`
    (a revert of the PR needs them until then).
 
+Rollout of the KAN-600 change (the `console` service), in this order. **Reinstall before the merge:** the old script
+does not start `console`, but it does recreate Caddy, so `admin.` would answer 502.
+
+1. On the VPS, install the script from the pull request's branch:
+   `git -C /srv/tsolve/src fetch origin <branch>`, then
+   `git -C /srv/tsolve/src show FETCH_HEAD:infra/scripts/deploy.sh | sudo install -o root -g root -m 755 /dev/stdin /usr/local/sbin/tsolve-deploy`.
+   The new script also deploys commits without `console`.
+2. Merge. CD builds the image, starts `console` and recreates Caddy.
+3. Check: `dc ps` shows `console` healthy, and the Operator can sign in on `admin.<domain>`.
+
+Production uses the same script and compose file: its next release starts `console` too, so reinstall there first.
+
 ### "Manual step needed" warning
 
-Backend, worker and web are deployed (the new compose file applies to them), but `compose.staging.yml` (for the other
+Backend, console, worker and web are deployed (the new compose file applies to them), but `compose.staging.yml` (for the other
 services), a `keycloak/(staging/)realm-*.json` file, `keycloak/themes/`, `postgres/init/`, `garage/` or
 `scripts/garage-init.sh` changed and CD did not apply it. With no valid `DEPLOYED` file the warning lists every such
 file. Read the change (`git -C /srv/tsolve/src diff <previous> <sha> -- <file>`) and apply it by hand as in sections 4,
@@ -693,7 +719,9 @@ sign-in: Caddy adds no password of its own, and Grafana accepts no HTTP basic au
    - Garage. Run step 2 after the switch in section 14, then run `dc stop garage`.
      Expect "Garage unreachable" after a minute of failed scrapes at `garage:3903`. A missing series raises no alert.
      Restore Garage with `dc start garage`.
-   - Nightly backup: silent until Task 24 writes `tsolve_backup_last_run_success`.
+   - Nightly backup failed fires when Alloy reads `tsolve_backup_last_run_success 0` from the last run (section 16).
+     It also fires when the last run is older than 26 hours.
+     A missing series raises no alert. Check the timer and the timestamp after installation.
    - Workspace jobs waiting: make more than `ALERT_JOBS_WAITING` jobs wait in one Active Workspace (lower it first, as
      below, if needed); wait `ALERT_JOBS_WAITING_MINUTES` plus one metrics refresh for one firing message; let the jobs
      drain and wait for the resolved message.
@@ -799,12 +827,23 @@ result but exits 1: the output says the action is not in the Operator Audit, so 
 again. The `ops` profile refuses a command without `TSOLVE_OPS_ACTOR`, which `workspace.sh` sets to the OS user. On the
 VPS that is the shared `deploy` user, so an entry does not name a person (accepted limit).
 
+### Demo Workspaces (dev and staging)
+
+`infra/seed/run-seed.sh` creates the Workspaces of `infra/seed/demo-workspaces.json` through the same provisioning as
+`workspace.sh create`. It leaves a Workspace whose site name exists unchanged and says so, stops at the first failure
+and prints no address or password. The env file must hold `TSOLVE_ENVIRONMENT=dev` or `TSOLVE_ENVIRONMENT=staging`;
+with any other value the script and the backend both refuse, before any database is touched. Each new Workspace queues
+the invitation email of its first Admin, so check that the addresses in the file are yours before you run it on a stack
+that sends email.
+
 ### Orphan databases
 
 A failed `create` undoes its own work. If the undo failed too (the output says so), a database stays that no Registry
 row (`tenant_workspace`) names. Make sure no `create` is running, then list this environment's Workspace databases
 (those starting with `TENANT_DB_NAME_PREFIX`) that are not in its Registry (locally, write `docker compose` for `dc` and
-set `TSOLVE_ENV_FILE=.env`, which must then set `TENANT_DB_NAME_PREFIX`):
+set `TSOLVE_ENV_FILE=.env`, which must then set `TENANT_DB_NAME_PREFIX`). Names ending in `_old` or `_new` belong to a
+restore of one Workspace and can be the only copy of its data: both commands leave them alone (see
+[the restore runbook](../docs/runbooks/restore-workspace.md)).
 
 ```bash
 prefix="$(sed -n 's/^TENANT_DB_NAME_PREFIX=//p' "${TSOLVE_ENV_FILE:-/srv/tsolve/staging/.env}" | tail -n 1)"
@@ -814,12 +853,12 @@ set -eu
 registered="$(psql -X -Atq -U postgres -d "$REGISTRY_DB_NAME" -c 'SELECT db_name FROM tenant_workspace')"
 echo "SELECT datname FROM pg_database WHERE starts_with(datname, :'p')" |
   psql -X -Atq -U postgres -d postgres -v p="$PREFIX" |
-  grep -Fxv -e "$registered" || true
+  grep -Fxv -e "$registered" | grep -Ev '_(old|new)$' || true
 EOF
 ```
 
 Drop one by hand; its role has the same name. This cannot be undone. Put the name from the list above in `name=`; the
-command refuses a name without this environment's prefix or one the Registry holds:
+command refuses a name without this environment's prefix, one of a restore or one the Registry holds:
 
 ```bash
 prefix="$(sed -n 's/^TENANT_DB_NAME_PREFIX=//p' "${TSOLVE_ENV_FILE:-/srv/tsolve/staging/.env}" | tail -n 1)"
@@ -827,12 +866,58 @@ dc exec -T -e PREFIX="$prefix" -e name="<name>" db sh -s <<'EOF'
 set -eu
 : "${PREFIX:?TENANT_DB_NAME_PREFIX is not in the env file}"
 case "$name" in "$PREFIX"*) ;; *) echo "refused: $name does not start with $PREFIX" >&2; exit 1 ;; esac
+case "$name" in *_old|*_new) echo "refused: $name belongs to a restore" >&2; exit 1 ;; esac
 held="$(echo "SELECT 1 FROM tenant_workspace WHERE db_name = :'n'" |
   psql -X -Atq -v ON_ERROR_STOP=1 -U postgres -d "$REGISTRY_DB_NAME" -v n="$name")"
 [ -z "$held" ] || { echo "refused: the Registry holds $name" >&2; exit 1; }
 echo 'DROP DATABASE :"n" WITH (FORCE); DROP ROLE IF EXISTS :"n";' | psql -X -U postgres -d postgres -v n="$name"
 EOF
 ```
+
+---
+
+## 16. Nightly backup
+
+At 02:00 server time plus up to ten minutes, `tsolve-backup.timer` runs as `deploy` from the CD checkout.
+Under `BACKUP_DIR/YYYY-MM-DD` (UTC) it writes a compressed PostgreSQL archive per database (Registry, Jobs and
+each registered Workspace) and `objects/<workspace UUID>/` from Garage. The local files are private but unencrypted.
+Only restic sends data off-server, encrypted and deduplicated. A failed item is named in the journal and the other
+files still go to R2. Snapshots are tagged `complete` or `partial`, and restic keeps seven daily snapshots of each
+tag, pruning a tag only on a night of that kind. Local folders older than seven days are deleted only after a
+complete night that reached R2, so watch the disk while nights fail. On a partial retry the earlier local copy stays
+in place. Redis and the env file are excluded.
+
+"Nightly backup failed" fires when the last run failed or is older than 26 hours. An environment that never ran a
+backup has no metric and stays silent. A killed run can leave a stale restic lock, after which `forget` fails every
+night: check that no backup is running, then run `restic unlock` with the env file's repository settings.
+
+The service reads the staging env file. For production, add a drop-in (`sudo systemctl edit tsolve-backup.service`)
+with `[Service]` and `Environment=TSOLVE_ENV_FILE=/srv/tsolve/production/.env`, set `BACKUP_DIR` and
+`BACKUP_TEXTFILE_DIR` in that file to production's own two folders, and use them in step 2.
+
+1. Create a dedicated private R2 bucket for this environment and an Object Read & Write token scoped to that
+   bucket alone. Before CD, add all seven names from the backup block of `infra/staging.env.example` to the server
+   env file. Set the HTTPS endpoint, bucket, S3 access key ID and secret, and a new random `RESTIC_PASSWORD`.
+   Two people must keep offline copies of the restic password, `CATALOG_SECRET_KEY`, `WORKSPACE_SECRET_KEY` and
+   the env file, separate from all dumps and the R2 bucket. Keep the env file mode 600.
+2. From `/srv/tsolve/src`, prepare the directories (adjust both paths if overridden). Start or recreate the
+   monitoring stack as in section 13 step 2 to pick up the read-only metrics mount, and configure the alert webhook.
+
+   ```bash
+   sudo install -d -o deploy -g deploy -m 700 /srv/tsolve/staging/backups
+   sudo install -d -o deploy -g deploy -m 755 /srv/tsolve/staging/backup-metrics
+   sudo install -m 644 infra/systemd/tsolve-backup.{service,timer} /etc/systemd/system/
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now tsolve-backup.timer
+   sudo systemctl start tsolve-backup.service
+   sudo journalctl -u tsolve-backup.service -n 30
+   systemctl list-timers tsolve-backup.timer
+   ```
+
+3. Confirm the first snapshot ID in the journal and check `tsolve_backup_last_run_success{job="backup"}` is 1
+   and `tsolve_backup_last_run_timestamp_seconds` is recent in Grafana Explore. Fix any named failure and rerun
+   the service. See [RESTORE.md](RESTORE.md) for the staging drill, its timing record and server recovery,
+   and [restore-workspace.md](../docs/runbooks/restore-workspace.md) to restore one Workspace in place.
 
 ---
 

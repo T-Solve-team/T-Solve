@@ -7,53 +7,53 @@
 > Where an entry overrides the DevOps design, it says so; DevOps should update their file to match.
 > MSG codes in older entries were renumbered to Report3 on 2026-10-23 (FE-41); no entry's meaning changed.
 
-| ID    | Topic                                                                                                                         | Status                                                                                                                      |
-| ----- | ----------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| FE-01 | Library versions                                                                                                              | Approved                                                                                                                    |
-| FE-02 | UI kit: antd 6, no ProComponents, component layer mirrors Figma                                                               | Approved — overrides DevOps "ProComponents adopted"                                                                         |
-| FE-03 | Routing: React Router 8, data mode                                                                                            | Approved                                                                                                                    |
-| FE-04 | No client-state library                                                                                                       | Approved                                                                                                                    |
-| FE-05 | Forms: Ant Form + MSG rule builders                                                                                           | Approved                                                                                                                    |
-| FE-06 | Styling: tokens + CSS Modules                                                                                                 | Approved                                                                                                                    |
-| FE-07 | API client: orval, spec and output committed                                                                                  | Approved                                                                                                                    |
-| FE-08 | Error contract with MSG codes                                                                                                 | Approved — needs backend agreement                                                                                          |
-| FE-09 | Session: backend OIDC + cookie + `/me`                                                                                        | Approved — needs backend agreement; sign-in and the MSG123 path updated by FE-43                                            |
-| FE-10 | "Real-time" Review Queue = 5 s polling                                                                                        | Approved                                                                                                                    |
-| FE-11 | Mocking: MSW                                                                                                                  | Approved                                                                                                                    |
-| FE-12 | Testing scope and tools                                                                                                       | Approved — closes DevOps open item #3                                                                                       |
-| FE-13 | One path alias `@/`                                                                                                           | Approved                                                                                                                    |
-| FE-14 | Import boundaries in ESLint                                                                                                   | Approved                                                                                                                    |
-| FE-15 | Node 24 LTS                                                                                                                   | Approved                                                                                                                    |
-| FE-16 | Dates: dayjs, UTC+7                                                                                                           | Approved                                                                                                                    |
-| FE-17 | Git hooks and CI stay with DevOps                                                                                             | Approved (option rejected: hooks in `frontend/`)                                                                            |
-| FE-18 | Guidelines location and format                                                                                                | Approved                                                                                                                    |
-| FE-19 | Jira App is a separate app                                                                                                    | Approved                                                                                                                    |
-| FE-20 | Replace the old skeleton                                                                                                      | Approved                                                                                                                    |
-| FE-21 | Strict TypeScript                                                                                                             | Approved — overrides DevOps "TypeScript (non-strict)"                                                                       |
-| FE-22 | Feature list and folder structure                                                                                             | Approved                                                                                                                    |
-| FE-23 | Reference feature: Review Queue                                                                                               | Approved                                                                                                                    |
-| FE-24 | Not adopted                                                                                                                   | Approved                                                                                                                    |
-| FE-25 | ESLint 10, no accessibility lint plugin                                                                                       | Approved — supersedes the ESLint part of FE-01                                                                              |
-| FE-26 | Import boundaries with import-x instead of eslint-plugin-boundaries                                                           | Approved — supersedes the tool in FE-14                                                                                     |
-| FE-27 | Prettier does not format Markdown                                                                                             | Approved                                                                                                                    |
-| FE-28 | Screen title in the AppShell header, from the route                                                                           | Approved (step 5.2)                                                                                                         |
-| FE-29 | Library chunks and antd reset.css                                                                                             | Approved (step 5.2)                                                                                                         |
-| FE-30 | MSW worker served by Vite, mock mode in dev builds only                                                                       | Approved (step 5.3)                                                                                                         |
-| FE-31 | npm override for Vitest's optional msw peer                                                                                   | Approved (step 5.3)                                                                                                         |
-| FE-32 | API shapes proposed by the OpenAPI stub                                                                                       | Approved (step 5.3) — needs backend agreement                                                                               |
-| FE-33 | Where errors are shown: queries in place, mutations as toasts                                                                 | Approved (step 5.3) — refines FE-08                                                                                         |
-| FE-34 | Review Queue keeps Request changes, for all selected tickets                                                                  | Approved (2026-10-10) — kept by D1 (2026-10-21); Report3 GBR-09 and UC-30 to be updated                                     |
-| FE-35 | Screen sizes win over kit sizes                                                                                               | Approved (2026-10-10)                                                                                                       |
-| FE-36 | Kit built in step 5.4; uploads and date-range rule deferred                                                                   | Approved (step 5.4)                                                                                                         |
-| FE-37 | List state in the URL with `useListSearchParams`                                                                              | Approved (step 5.4)                                                                                                         |
-| FE-38 | Mock data is reset after every test                                                                                           | Approved (step 5.4)                                                                                                         |
-| FE-39 | Docker image: pinned Node build + non-root Caddy on 8080, CSP                                                                 | Approved (step 5.5)                                                                                                         |
-| FE-40 | Five roles, several roles per user: landing page, menus, Workspace Setup                                                      | Approved (2026-10-22) — supersedes the one-role session of FE-09                                                            |
-| FE-41 | Report3 message catalog                                                                                                       | Approved (2026-10-22) — supersedes the SRS V.2 catalog of FE-08                                                             |
-| FE-42 | Route map for the 35 Report3 screens, 15 features                                                                             | Approved (2026-10-22) — supersedes the feature list of FE-22; screen counts superseded by D18 (25/10): 34 screens, 8 popups |
-| FE-43 | Workspace site and central sign-in: same-origin API, `GET /api/v1/auth/sign-in`, MSG119 / MSG120 / MSG123, background header  | Approved (2026-10-26, KAN-198) — updates FE-09                                                                              |
-| FE-44 | Route tree chosen by host: `admin.<domain>` gets only the Platform Console routes, every other host only the Workspace routes | Approved (2026-10-28, KAN-198); `platformConsoleRoutes` name and type to be confirmed by `platform-console`                 |
-| FE-45 | Project filter allowed on My Profile → My Solutions only (KAN-238)                                                            | Approved (FE Lead 1/11); exception to the rule "never a Project filter" in 03 §5 (UI decisions 04/10)                       |
+| ID | Topic | Status |
+|---|---|---|
+| FE-01 | Library versions | Approved |
+| FE-02 | UI kit: antd 6, no ProComponents, component layer mirrors Figma | Approved — overrides DevOps "ProComponents adopted" |
+| FE-03 | Routing: React Router 8, data mode | Approved |
+| FE-04 | No client-state library | Approved |
+| FE-05 | Forms: Ant Form + MSG rule builders | Approved |
+| FE-06 | Styling: tokens + CSS Modules | Approved |
+| FE-07 | API client: orval, spec and output committed | Approved |
+| FE-08 | Error contract with MSG codes | Approved — needs backend agreement |
+| FE-09 | Session: backend OIDC + cookie + `/me` | Approved — needs backend agreement; sign-in and the MSG123 path updated by FE-43 |
+| FE-10 | "Real-time" Review Queue = 5 s polling | Approved |
+| FE-11 | Mocking: MSW | Approved |
+| FE-12 | Testing scope and tools | Approved — closes DevOps open item #3 |
+| FE-13 | One path alias `@/` | Approved |
+| FE-14 | Import boundaries in ESLint | Approved |
+| FE-15 | Node 24 LTS | Approved |
+| FE-16 | Dates: dayjs, UTC+7 | Approved |
+| FE-17 | Git hooks and CI stay with DevOps | Approved (option rejected: hooks in `frontend/`) |
+| FE-18 | Guidelines location and format | Approved |
+| FE-19 | Jira App is a separate app | Approved |
+| FE-20 | Replace the old skeleton | Approved |
+| FE-21 | Strict TypeScript | Approved — overrides DevOps "TypeScript (non-strict)" |
+| FE-22 | Feature list and folder structure | Approved |
+| FE-23 | Reference feature: Review Queue | Approved |
+| FE-24 | Not adopted | Approved |
+| FE-25 | ESLint 10, no accessibility lint plugin | Approved — supersedes the ESLint part of FE-01 |
+| FE-26 | Import boundaries with import-x instead of eslint-plugin-boundaries | Approved — supersedes the tool in FE-14 |
+| FE-27 | Prettier does not format Markdown | Approved |
+| FE-28 | Screen title in the AppShell header, from the route | Approved (step 5.2) |
+| FE-29 | Library chunks and antd reset.css | Approved (step 5.2) |
+| FE-30 | MSW worker served by Vite, mock mode in dev builds only | Approved (step 5.3) |
+| FE-31 | npm override for Vitest's optional msw peer | Approved (step 5.3) |
+| FE-32 | API shapes proposed by the OpenAPI stub | Approved (step 5.3) — needs backend agreement |
+| FE-33 | Where errors are shown: queries in place, mutations as toasts | Approved (step 5.3) — refines FE-08 |
+| FE-34 | Review Queue keeps Request changes, for all selected tickets | Approved (2026-10-10) — kept by D1 (2026-10-21); Report3 GBR-09 and UC-30 to be updated |
+| FE-35 | Screen sizes win over kit sizes | Approved (2026-10-10) |
+| FE-36 | Kit built in step 5.4; uploads and date-range rule deferred | Approved (step 5.4) |
+| FE-37 | List state in the URL with `useListSearchParams` | Approved (step 5.4) |
+| FE-38 | Mock data is reset after every test | Approved (step 5.4) |
+| FE-39 | Docker image: pinned Node build + non-root Caddy on 8080, CSP | Approved (step 5.5) |
+| FE-40 | Five roles, several roles per user: landing page, menus, Workspace Setup | Approved (2026-10-22) — supersedes the one-role session of FE-09 |
+| FE-41 | Report3 message catalog | Approved (2026-10-22) — supersedes the SRS V.2 catalog of FE-08 |
+| FE-42 | Route map for the 35 Report3 screens, 15 features | Approved (2026-10-22) — supersedes the feature list of FE-22; screen counts superseded by D18 (25/10): 34 screens, 8 popups |
+| FE-43 | Workspace site and central sign-in: same-origin API, `GET /api/v1/auth/sign-in`, MSG119 / MSG120 / MSG123, background header | Approved (2026-10-26, KAN-198) — updates FE-09 |
+| FE-44 | Route tree chosen by host: `admin.<domain>` gets only the Platform Console routes, every other host only the Workspace routes | Approved (2026-10-28, KAN-198); `platformConsoleRoutes` name and type to be confirmed by `platform-console` |
+| FE-45 | Project filter allowed on My Profile → My Solutions only (KAN-238) | Withdrawn 23/12: My Solutions is gone, the Mine filter of the Solutions screen replaces it (KAN-335). Was approved (FE Lead 1/11) as an exception to the rule "never a Project filter" in 03 §5 (UI decisions 04/10) |
 
 ---
 

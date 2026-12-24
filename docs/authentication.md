@@ -3,7 +3,7 @@
 How a person signs in to T-Solve, for developers. The decision and its reasons are in
 [ADR-0003](adr/0003-keycloak-sign-in.md); the steps to onboard a company (including the test sign-in) are in the
 [runbook](runbooks/onboard-company.md). The contract is `harnessclaude/artifacts/03-modules/identity/spec.md`
-(STORY-001, including AC-001.83 for refused accounts).
+(STORY-001, including AC-001.84 for refused accounts).
 
 ## The flow
 

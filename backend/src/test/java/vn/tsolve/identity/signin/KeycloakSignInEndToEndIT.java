@@ -266,8 +266,8 @@ class KeycloakSignInEndToEndIT {
     }
 
     @Test
-    @DisplayName("AC-001.83 a retry after MSG09 reaches the Google account chooser again (BUG-248)")
-    void retryAfterMsg09ShowsChooser_AC_001_83_BUG_248() {
+    @DisplayName("AC-001.84 a retry after MSG09 reaches the Google account chooser again (BUG-248)")
+    void retryAfterMsg09ShowsChooser_AC_001_84_BUG_248() {
         TestBrowser browser = newBrowser();
         String email = "alice@acme.test";
         String originalSub = boundSub(email);

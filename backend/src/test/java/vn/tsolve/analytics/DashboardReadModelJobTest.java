@@ -3,11 +3,13 @@ package vn.tsolve.analytics;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -21,11 +23,15 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.jobrunr.jobs.annotations.Job;
 import org.jobrunr.scheduling.JobRequestScheduler;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -51,6 +57,7 @@ class DashboardReadModelJobTest {
     private static final UUID WORKSPACE = UUID.randomUUID();
     private static final UUID APP = UUID.randomUUID();
     private static final UUID OPS = UUID.randomUUID();
+    private static final UUID HELP = UUID.randomUUID();
     private static final Instant NOW = Instant.parse("2026-11-07T16:00:00Z");
     private static final Instant PREVIOUS = NOW.minusSeconds(86400);
     private static final Instant BACKFILL = Instant.parse("2025-11-05T17:00:00Z");
@@ -91,81 +98,72 @@ class DashboardReadModelJobTest {
         schedule.run(dispatch);
         var refresh = new DashboardReadModelJob.Refresh(WORKSPACE);
         new DashboardReadModelJob(tenants, execution, service).run(refresh);
+        assertThat(dispatch.getJobRequestHandler()).isEqualTo(DashboardReadModelSchedule.class);
+        assertThat(refresh.getJobRequestHandler()).isEqualTo(DashboardReadModelJob.class);
         verify(scheduler).scheduleRecurrently("analytics-dashboard-read-model", "0 23 * * *", ZONE, dispatch);
         verify(scheduler).enqueue(refresh);
         verify(service).refresh();
     }
 
     @Test
-    void readsFromPreviousSuccessfulStartAndRecordsThisRun_AC_007_2() {
+    void readsIncrementalIssuesMappingResolutionDatesAndRecordingRun_AC_007_2_AC_007_4() {
         when(tracker.issues("APP", PREVIOUS))
-                .thenReturn(List.of(new Issue("APP-1", PREVIOUS, NOW, "done", PREVIOUS, "test-reporter")));
+                .thenReturn(List.of(
+                        new Issue("APP-1", PREVIOUS, NOW, "done", PREVIOUS, "test-reporter"),
+                        new Issue("APP-2", PREVIOUS, null, "done", NOW, null),
+                        new Issue("APP-3", PREVIOUS, NOW, "in-progress", NOW, null)));
         service().refresh();
         verify(tracker).issues("APP", PREVIOUS);
-        verify(repository).storeIssues(APP, List.of(new IssueSnapshot("APP-1", PREVIOUS, NOW, "test-reporter")));
+        verify(repository)
+                .storeIssues(
+                        APP,
+                        List.of(
+                                new IssueSnapshot("APP-1", PREVIOUS, NOW, "test-reporter"),
+                                new IssueSnapshot("APP-2", PREVIOUS, NOW, null),
+                                new IssueSnapshot("APP-3", PREVIOUS, null, null)));
+        verify(repository).publishIssues();
         verify(repository).recordRun(APP, NOW, true);
         verify(repository).recordRun(null, NOW, true);
     }
 
     @Test
-    void startsEmptyProjectsAtTheEarlierOf366DaysOrThreeMonthsBeforeEnablement_AC_007_3() {
+    void startsEmptyOrUnrecordedProjectsAtBackfillWindow_AC_007_3() {
         var history = mock(AssistSettingsHistory.class);
         beans.addBean("history", history);
         when(repository.findActiveProjects())
                 .thenReturn(List.of(
-                        new ProjectCursor(APP, "APP", false, PREVIOUS), new ProjectCursor(OPS, "OPS", false, null)));
+                        new ProjectCursor(APP, "APP", false, PREVIOUS),
+                        new ProjectCursor(OPS, "OPS", false, null),
+                        new ProjectCursor(HELP, "HELP", true, null)));
         when(history.firstEnabledAt(APP)).thenReturn(Optional.of(Instant.parse("2025-08-15T00:00:00Z")));
         service().refresh();
         verify(tracker).issues("APP", Instant.parse("2025-05-15T00:00:00Z"));
         verify(tracker).issues("OPS", BACKFILL);
+        verify(tracker).issues("HELP", BACKFILL);
     }
 
-    @Test
-    void prefersResolutionDateFallsBackToDoneCategoryChangeAndClearsReopened_AC_007_4() {
-        when(tracker.issues("APP", PREVIOUS))
-                .thenReturn(List.of(
-                        new Issue("APP-1", PREVIOUS, NOW, "done", PREVIOUS, null),
-                        new Issue("APP-2", PREVIOUS, null, "done", NOW, null),
-                        new Issue("APP-3", PREVIOUS, NOW, "in-progress", NOW, null)));
+    @ParameterizedTest
+    @MethodSource("chatbotWindows")
+    void countsUncountedChatbotDaysUpToThreeDaysBeforeToday_AC_007_5_AC_007_7(
+            Optional<LocalDate> countedThrough,
+            int expectedDays,
+            List<LocalDate> expectedCounted,
+            List<LocalDate> forbiddenDays) {
+        when(repository.findCountedThrough()).thenReturn(countedThrough);
         service().refresh();
-        verify(repository)
-                .storeIssues(
-                        APP,
-                        List.of(
-                                new IssueSnapshot("APP-1", PREVIOUS, NOW, null),
-                                new IssueSnapshot("APP-2", PREVIOUS, NOW, null),
-                                new IssueSnapshot("APP-3", PREVIOUS, null, null)));
+        verify(repository, times(expectedDays)).countChatbotDay(any(), any(), any());
+        expectedCounted.forEach(this::verifyDay);
+        forbiddenDays.forEach(day -> verify(repository, never()).countChatbotDay(eq(day), any(), any()));
     }
 
-    @Test
-    void countsTheFirstWindowUpToThreeDaysBeforeToday_AC_007_5() {
-        when(repository.findCountedThrough()).thenReturn(Optional.empty());
-        service().refresh();
-        verifyDay(LocalDate.of(2026, 10, 8));
-        verifyDay(LocalDate.of(2026, 11, 4));
-        verify(repository, never()).countChatbotDay(eq(LocalDate.of(2026, 11, 5)), any(), any());
-    }
-
-    @Test
-    void countsFromTheDayAfterTheWatermark_AC_007_5() {
-        when(repository.findCountedThrough()).thenReturn(Optional.of(LocalDate.of(2026, 11, 3)));
-        service().refresh();
-        verifyDay(LocalDate.of(2026, 11, 4));
-        verify(repository, never()).countChatbotDay(eq(LocalDate.of(2026, 11, 3)), any(), any());
-    }
-
-    @Test
-    void skipsAllDaysAlreadyCounted_AC_007_7() {
-        service().refresh();
-        verify(repository, never()).countChatbotDay(any(), any(), any());
-    }
-
-    @Test
-    void keepsFailedProjectWatermarkAndStoresOtherProjectsWithoutFreezingCounts_AC_007_8() {
+    @ParameterizedTest
+    @MethodSource("trackerFailures")
+    void keepsFailedProjectWatermarkLogsSafelyAndStoresOtherProjects_AC_007_8_AC_007_9(
+            RuntimeException failure, String expectedLog, String[] forbiddenLogText, CapturedOutput output) {
         when(repository.findActiveProjects())
                 .thenReturn(List.of(
                         new ProjectCursor(APP, "APP", true, PREVIOUS), new ProjectCursor(OPS, "OPS", true, PREVIOUS)));
-        when(tracker.issues("APP", PREVIOUS)).thenThrow(new IllegalStateException("private Jira content"));
+        when(tracker.issues("APP", PREVIOUS)).thenThrow(failure);
         service().refresh();
         verify(repository, never()).storeIssues(eq(APP), any());
         verify(repository).recordRun(APP, NOW, false);
@@ -173,6 +171,15 @@ class DashboardReadModelJobTest {
         verify(repository).recordRun(null, NOW, false);
         verify(repository, never()).countChatbotDay(any(), any(), any());
         verify(repository, never()).publishIssues();
+        assertThat(output.getAll()).contains(expectedLog).doesNotContain(forbiddenLogText);
+    }
+
+    @Test
+    void recordsFailureWithTheTrackerStandIn_AC_007_8() {
+        var empty = new StaticListableBeanFactory();
+        service(empty).refresh();
+        verify(repository).recordRun(APP, NOW, false);
+        verify(repository).recordRun(null, NOW, false);
     }
 
     @Test
@@ -192,22 +199,33 @@ class DashboardReadModelJobTest {
     }
 
     @Test
-    void recordsFailureWithTheTrackerStandIn_AC_007_8() {
-        var empty = new StaticListableBeanFactory();
-        service(empty).refresh();
-        verify(repository).recordRun(APP, NOW, false);
+    void propagatesSanitizedFailureWhenRecordingFailureAlsoThrows_AC_007_8(CapturedOutput output) {
+        doThrow(new IllegalStateException("private SQL value")).when(repository).recordRun(null, NOW, true);
+        doThrow(new IllegalStateException("private recording failure"))
+                .when(repository)
+                .recordRun(null, NOW, false);
+        assertThatThrownBy(() -> service().refresh())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Dashboard read model refresh failed")
+                .hasNoCause();
+        verify(transaction, times(2)).rollback(any());
         verify(repository).recordRun(null, NOW, false);
+        assertThat(output.getAll())
+                .contains("Dashboard failure could not be recorded")
+                .doesNotContain("private SQL value", "private recording failure");
     }
 
     @Test
-    void logsOnlyTheProjectAndHttpStatusWhenTrackerFails_AC_007_9(CapturedOutput output) {
-        when(tracker.issues("APP", PREVIOUS))
-                .thenThrow(new RestClientResponseException(
-                        "sensitive tracker body", 503, "sensitive status text", null, null, null));
+    void skipsStoringWhenNewerRunExists(CapturedOutput output) {
+        when(repository.hasNewerRun(NOW)).thenReturn(true);
         service().refresh();
-        assertThat(output.getAll())
-                .contains("Dashboard Project APP failed with HTTP 503")
-                .doesNotContain("sensitive tracker body", "sensitive status text");
+        verify(repository).lockRuns();
+        verify(repository).hasNewerRun(NOW);
+        verify(repository, never()).storeIssues(any(), any());
+        verify(repository, never()).recordRun(any(), any(), anyBoolean());
+        verify(repository, never()).publishIssues();
+        verify(repository, never()).countChatbotDay(any(), any(), any());
+        assertThat(output.getAll()).doesNotContain("Dashboard refresh succeeded");
     }
 
     @Test
@@ -218,6 +236,34 @@ class DashboardReadModelJobTest {
         new DashboardReadModelJob(tenants, execution, service).run(new DashboardReadModelJob.Refresh(WORKSPACE));
         verify(tenants).isWorkspaceActive(WORKSPACE);
         verifyNoInteractions(execution, service);
+    }
+
+    private static Stream<Arguments> chatbotWindows() {
+        return Stream.of(
+                Arguments.of(
+                        Optional.empty(),
+                        28,
+                        List.of(LocalDate.of(2026, 10, 8), LocalDate.of(2026, 11, 4)),
+                        List.of(LocalDate.of(2026, 11, 5))),
+                Arguments.of(
+                        Optional.of(LocalDate.of(2026, 11, 3)),
+                        1,
+                        List.of(LocalDate.of(2026, 11, 4)),
+                        List.of(LocalDate.of(2026, 11, 3), LocalDate.of(2026, 11, 5))),
+                Arguments.of(Optional.of(LocalDate.of(2026, 11, 4)), 0, List.of(), List.of()));
+    }
+
+    private static Stream<Arguments> trackerFailures() {
+        return Stream.of(
+                Arguments.of(
+                        new IllegalStateException("private Jira content"),
+                        "Dashboard Project APP failed",
+                        new String[] {"private Jira content"}),
+                Arguments.of(
+                        new RestClientResponseException(
+                                "sensitive tracker body", 503, "sensitive status text", null, null, null),
+                        "Dashboard Project APP failed with HTTP 503",
+                        new String[] {"sensitive tracker body", "sensitive status text"}));
     }
 
     private void verifyDay(LocalDate day) {

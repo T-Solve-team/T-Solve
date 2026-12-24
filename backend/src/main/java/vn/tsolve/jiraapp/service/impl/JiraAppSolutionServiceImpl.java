@@ -6,6 +6,7 @@ import java.util.concurrent.RejectedExecutionException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import vn.tsolve.ai.exception.AiRewriteUnavailableException;
 import vn.tsolve.common.security.JiraAppPrincipal;
@@ -234,6 +235,17 @@ public class JiraAppSolutionServiceImpl implements JiraAppSolutionService {
         return access.inIssue(caller, issueKey, context -> {
             answers.answerFromPanel(issueKey, caller.accountId(), answer);
             return new SuggestionAnswerResponse(answer == AnswerKind.SOLVED ? "MSG82" : "MSG83");
+        });
+    }
+
+    @Override
+    public void decideDuplicate(JiraAppPrincipal caller, String issueKey, String decision) {
+        access.inIssue(caller, issueKey, context -> {
+            if (!context.member()) {
+                throw new AccessDeniedException("Only a member may decide a Possible duplicate");
+            }
+            issueAssist.decideDuplicate(context.user().orElseThrow(), issueKey, decision);
+            return null;
         });
     }
 }

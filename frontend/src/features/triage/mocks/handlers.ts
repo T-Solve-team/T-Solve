@@ -17,6 +17,7 @@ import {
   type SuggestionResultProject,
   type SuggestionResultSummary,
   type WrongMarkRequest,
+  type ReassignRequest,
 } from '@/shared/api';
 import { MOCK_DELAY_MS, problem } from '@/shared/api/mocks';
 import { getDevUser } from '@/shared/auth';
@@ -305,6 +306,26 @@ export const handlers: HttpHandler[] = [
         reason: null,
       });
     }
+    return new HttpResponse(null, { status: 204 });
+  }),
+  // Reassign the Resolver (tracker AC-021.3, AC-021.4): a Project Manager of the issue's Project only.
+  http.put('*/api/v1/issue-assist/:issueKey/resolver', async ({ params, request }) => {
+    await delay(MOCK_DELAY_MS);
+    const user = await signedInUser();
+    if (!isUser(user)) return user;
+    const data = (await request.json().catch(() => null)) as Partial<ReassignRequest> | null;
+    if (!data?.resolverId)
+      return problem(400, 'MSG01', {
+        fieldErrors: [{ field: 'resolverId', code: 'MSG01', params: { field_name: 'Resolver' } }],
+      });
+    const row = findIssue(params.issueKey);
+    if (!row) return problem(404, 'MSG04');
+    const managed = user.projects.some(
+      (project) =>
+        project.projectId === row.summary.project.projectId &&
+        project.roleInProject === 'PROJECT_MANAGER',
+    );
+    if (!managed) return problem(403, 'MSG08');
     return new HttpResponse(null, { status: 204 });
   }),
   http.post('*/api/v1/issue-assist/:issueKey/wrong-mark', async ({ params, request }) => {

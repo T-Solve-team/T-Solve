@@ -83,7 +83,7 @@ Screenshot: Upload Documents, extracted text and editable rows ready to publish
 
 Knowledge Managers of the Space containing the uploaded document.
 
-1. [Open the document](employee.md#read-or-download-a-document). Select **Delete**, check the title and select **OK**.
+1. [Open the document](employee.md#read-or-download-a-document). Select **Delete**, check the title and select **Move to trash**.
 2. To recover a document, select its Space in **Wiki**. Open **Space Settings** and select **Trash**.
 3. Check **Title**, **Folder**, **Deleted by** and **Deleted on**. Select **Restore** on the matching row.
 
@@ -107,7 +107,7 @@ Knowledge Managers with a document in their Space's **Trash**.
 
 1. Select the Space in **Wiki**. Open **Space Settings** and select **Trash**.
 2. **Warning. Permanent deletion removes the document and its original file. You cannot undo it.**
-3. Select **Delete permanently**. Check the title and select **OK** to confirm or **Cancel** to keep it.
+3. Select **Delete permanently**. Check the title and select **Delete permanently** to confirm or **Cancel** to keep it.
 
 **Result**
 
@@ -126,7 +126,7 @@ Knowledge Managers of the selected Space.
 1. In **Wiki**, select the Space and open **Space Settings**. Check **Department** and **Knowledge Manager**.
 2. Open **Permissions**. Check **Departments** and **Users** for existing access.
 3. Select **Grant access**. Choose one or more entries under **Departments** or **Users** and select **Save**.
-4. To revoke a grant, select **Remove** on its row. Check the name and Space before selecting **OK**.
+4. To revoke a grant, select **Remove** on its row. Check the name and Space before selecting **Remove access**.
 
 **Result**
 

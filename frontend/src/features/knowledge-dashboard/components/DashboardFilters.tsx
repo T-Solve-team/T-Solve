@@ -2,11 +2,7 @@ import { DatePicker, Flex, Select, Typography } from 'antd';
 import dayjs from 'dayjs';
 import type { DashboardOptions } from '@/shared/api';
 import { msg } from '@/shared/messages';
-import {
-  dashboardToday,
-  type DashboardPeriod,
-  type useDashboardFilters,
-} from '../hooks/useDashboardFilters';
+import type { DashboardPeriod, useDashboardFilters } from '../hooks/useDashboardFilters';
 import styles from './DashboardFilters.module.css';
 
 type DashboardFiltersProps = {
@@ -59,7 +55,7 @@ export function DashboardFilters({
                 value={dateValue(filters.from)}
                 status={filters.isRangeValid ? undefined : 'error'}
                 aria-describedby={filters.isRangeValid ? undefined : 'dashboard-date-error'}
-                disabledDate={(date) => date.format('YYYY-MM-DD') > dashboardToday()}
+                disabledDate={(date) => date.format('YYYY-MM-DD') > filters.today}
                 onChange={(date) =>
                   filters.setRange(date?.format('YYYY-MM-DD') ?? null, filters.to)
                 }
@@ -73,7 +69,7 @@ export function DashboardFilters({
                 value={dateValue(filters.to)}
                 status={filters.isRangeValid ? undefined : 'error'}
                 aria-describedby={filters.isRangeValid ? undefined : 'dashboard-date-error'}
-                disabledDate={(date) => date.format('YYYY-MM-DD') > dashboardToday()}
+                disabledDate={(date) => date.format('YYYY-MM-DD') > filters.today}
                 onChange={(date) =>
                   filters.setRange(filters.from, date?.format('YYYY-MM-DD') ?? null)
                 }

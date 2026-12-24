@@ -20,11 +20,14 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.scheduling.config.ScheduledTaskRegistrar;
 import vn.tsolve.common.tenant.TenantContext;
 import vn.tsolve.common.tenant.ThreadLocalTenantContext;
 import vn.tsolve.platform.dto.WorkspaceStatus;
@@ -94,18 +97,24 @@ class PreviewCleanupJobTest {
         assertThat(sweptIn).containsExactly(Optional.of(a), Optional.of(b));
     }
 
-    @Test
-    void runsDailyAtOneInVietnamByDefault_AC_006_1() {
-        assertThat(job.trigger().getExpression()).isEqualTo("0 0 1 * * *");
+    @ParameterizedTest
+    @CsvSource(
+            nullValues = "NULL",
+            value = {"NULL,0 0 1 * * *", "'',0 0 1 * * *", "' 30 2 * * * ',0 30 2 * * *"})
+    void configuresScheduleFromDefaultOrEnvironment_AC_006_1(String configured, String expectedCron) {
+        PreviewCleanupJob scheduled =
+                new PreviewCleanupJob(previews, aiFills, CLOCK, configured, emptyProvider(), tenants);
+        ScheduledTaskRegistrar registrar = new ScheduledTaskRegistrar();
+
+        scheduled.configureTasks(registrar);
+
+        assertThat(scheduled.trigger().getExpression()).isEqualTo(expectedCron);
         assertThat(PreviewCleanupJob.ZONE).isEqualTo(ZoneId.of("Asia/Ho_Chi_Minh"));
-    }
-
-    @Test
-    void takesTheRunTimeFromTheEnvironment_AC_006_1() {
-        PreviewCleanupJob configured =
-                new PreviewCleanupJob(previews, aiFills, CLOCK, " 30 2 * * * ", emptyProvider(), tenants);
-
-        assertThat(configured.trigger().getExpression()).isEqualTo("0 30 2 * * *");
+        assertThat(registrar.getTriggerTaskList()).singleElement().satisfies(task -> {
+            assertThat(task.getTrigger()).isSameAs(scheduled.trigger());
+            task.getRunnable().run();
+        });
+        verify(aiFills).stopStuckRuns();
     }
 
     @Test

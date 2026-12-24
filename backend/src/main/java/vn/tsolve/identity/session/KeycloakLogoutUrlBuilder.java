@@ -9,7 +9,7 @@ import org.springframework.web.util.UriComponentsBuilder;
 import vn.tsolve.identity.signin.SignInProperties;
 
 /**
- * Builds the Keycloak end-session URL for logout (AC-002.1, AC-002.8) or a refused Workspace sign-in (AC-001.83).
+ * Builds the Keycloak end-session URL for logout (AC-002.1, AC-002.8) or a refused Workspace sign-in (AC-001.84).
  * The hint comes from the session or verified callback token. Both flows return to the request's origin plus
  * {@code /login}.
  */

@@ -606,8 +606,8 @@ Used by STORY-005 to STORY-015:
   helpful rate and its number of ratings only (user decision 05/12).
 - Feedback on a Solution in Needs update: Give feedback stays on Published Solutions (AC-003.12, AC-008.3).
 - Solution Detail and its list of versions with the changes between them (ticket-repository AC-013.12, AC-013.15).
-- My Solutions on My Profile (`identity` AC-003.6 to AC-003.24): the Mine filter of the Solutions screen replaces it;
-  removing it is `identity`'s change (Proposed shared changes in the PR).
+- My Solutions on My Profile (retired by `identity` on 2026-12-23): the Mine filter of the Solutions screen replaces
+  it, and My Profile links to it (`identity` AC-003.25).
 - The navigation menu entry "Solutions" in place of "Search" and "Ticket List" (`fe-foundation`).
 - Checking the helpful-rate signal and moving a Solution to Needs update (`ticket-review` AC-017.1); this module only
   publishes the event and counts (STORY-014).

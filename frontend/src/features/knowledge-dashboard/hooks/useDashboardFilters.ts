@@ -1,16 +1,13 @@
 import dayjs from 'dayjs';
 import { useSearchParams } from 'react-router';
 import type { GetKnowledgeDashboardParams } from '@/shared/api';
-import { APP_TIME_ZONE } from '@/shared/lib';
+import { useSession } from '@/shared/auth';
+import { todayIn } from '@/shared/lib';
 
 export type DashboardPeriod = '7d' | '30d' | '90d' | 'custom';
 
-export function dashboardToday(): string {
-  return dayjs().tz(APP_TIME_ZONE).format('YYYY-MM-DD');
-}
-
 /** Round-trip calendar dates so normalized dates such as February 30 cannot reach the API. */
-export function dashboardRange(from: string | null, to: string | null, today = dashboardToday()) {
+export function dashboardRange(from: string | null, to: string | null, today = todayIn()) {
   const isDate = (value: string | null): value is string =>
     value !== null &&
     /^\d{4}-\d{2}-\d{2}$/.test(value) &&
@@ -25,7 +22,7 @@ export function dashboardRange(from: string | null, to: string | null, today = d
   );
 }
 
-export function presetRange(period: Exclude<DashboardPeriod, 'custom'>, today = dashboardToday()) {
+export function presetRange(period: Exclude<DashboardPeriod, 'custom'>, today = todayIn()) {
   const days = { '7d': 7, '30d': 30, '90d': 90 }[period];
   return {
     from: dayjs(today)
@@ -36,6 +33,8 @@ export function presetRange(period: Exclude<DashboardPeriod, 'custom'>, today = 
 }
 
 export function useDashboardFilters() {
+  const { session } = useSession();
+  const today = todayIn(session?.timeZone);
   const [search, setSearch] = useSearchParams();
   const rawPeriod = search.get('period');
   const period: DashboardPeriod =
@@ -46,8 +45,10 @@ export function useDashboardFilters() {
         : '30d';
   // A preset always means the last N days from today: dates left in the URL count only for a custom range.
   const range =
-    period === 'custom' ? { from: search.get('from'), to: search.get('to') } : presetRange(period);
-  const isRangeValid = dashboardRange(range.from, range.to);
+    period === 'custom'
+      ? { from: search.get('from'), to: search.get('to') }
+      : presetRange(period, today);
+  const isRangeValid = dashboardRange(range.from, range.to, today);
   const departmentId = search.get('departmentId') || undefined;
   const projectId = search.get('projectId') || undefined;
 
@@ -70,6 +71,7 @@ export function useDashboardFilters() {
     projectId,
   };
   return {
+    today,
     period,
     ...range,
     departmentId,
@@ -80,7 +82,7 @@ export function useDashboardFilters() {
       update(
         value === 'custom'
           ? { period: value, from: null, to: null }
-          : { period: value, ...presetRange(value) },
+          : { period: value, ...presetRange(value, today) },
       ),
     setRange: (from: string | null, to: string | null) => update({ period: 'custom', from, to }),
     setDepartment: (value: string) => update({ departmentId: value, projectId: null }),

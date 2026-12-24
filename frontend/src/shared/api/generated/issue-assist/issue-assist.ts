@@ -6,15 +6,24 @@
  *
  * OpenAPI spec version: 0.1.0-stub
  */
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import type {
+  DataTag,
+  DefinedInitialDataOptions,
+  DefinedUseQueryResult,
   MutationFunction,
   QueryClient,
+  QueryFunction,
+  QueryKey,
+  UndefinedInitialDataOptions,
   UseMutationOptions,
   UseMutationResult,
+  UseQueryOptions,
+  UseQueryResult,
 } from '@tanstack/react-query';
 
 import type {
+  IssueAnswerPreview,
   IssueAnswerReason,
   IssueAnswerView,
   ProblemResponse,
@@ -23,8 +32,153 @@ import type {
 
 import { http } from '../../http';
 import type { ErrorType } from '../../http';
+import { withBackgroundMarking } from '../../query-options';
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
+
+const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKey: K } => {
+  const result = { queryKey } as T & { queryKey: K };
+  for (const key of Object.keys(query)) {
+    // The explicit queryKey always wins, matching the previous
+    // `{ ...query, queryKey }` spread where it was set last.
+    if (key === 'queryKey') continue;
+    Object.defineProperty(result, key, {
+      enumerable: true,
+      configurable: true,
+      get: () => (query as Record<string, unknown>)[key],
+    });
+  }
+  return result;
+};
+
+export const getGetIssueAnswerUrl = (token: string) => {
+  return `/api/v1/issue-answers/${token}`;
+};
+
+/**
+ * Public like answerIssue. The answer page calls it as it opens and records the answer only when the Reporter confirms, so a link opened by mistake or by a mail scanner changes nothing. 404 MSG06 for an unknown or malformed token or one of another Workspace (AC-017.4, AC-017.5).
+ * @summary Shows what an answer link stands for, recording nothing (tracker AC-017.3).
+ */
+export const getIssueAnswer = async (
+  token: string,
+  options?: Parameters<typeof http>[1],
+): Promise<IssueAnswerPreview> => {
+  return http<IssueAnswerPreview>(getGetIssueAnswerUrl(token), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getGetIssueAnswerQueryKey = (token: string) => {
+  return [`/api/v1/issue-answers/${token}`] as const;
+};
+
+export const getGetIssueAnswerQueryOptions = <
+  TData = Awaited<ReturnType<typeof getIssueAnswer>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  token: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getIssueAnswer>>, TError, TData>>;
+    request?: SecondParameter<typeof http>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetIssueAnswerQueryKey(token);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getIssueAnswer>>> = ({ signal }) =>
+    getIssueAnswer(token, { signal, ...requestOptions });
+
+  const customOptions = withBackgroundMarking({
+    queryKey,
+    queryFn,
+    enabled: token !== null && token !== undefined,
+    ...queryOptions,
+  });
+
+  return customOptions as UseQueryOptions<
+    Awaited<ReturnType<typeof getIssueAnswer>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetIssueAnswerQueryResult = NonNullable<Awaited<ReturnType<typeof getIssueAnswer>>>;
+export type GetIssueAnswerQueryError = ErrorType<ProblemResponse>;
+
+export function useGetIssueAnswer<
+  TData = Awaited<ReturnType<typeof getIssueAnswer>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  token: string,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getIssueAnswer>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getIssueAnswer>>,
+          TError,
+          Awaited<ReturnType<typeof getIssueAnswer>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetIssueAnswer<
+  TData = Awaited<ReturnType<typeof getIssueAnswer>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  token: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getIssueAnswer>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getIssueAnswer>>,
+          TError,
+          Awaited<ReturnType<typeof getIssueAnswer>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetIssueAnswer<
+  TData = Awaited<ReturnType<typeof getIssueAnswer>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  token: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getIssueAnswer>>, TError, TData>>;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Shows what an answer link stands for, recording nothing (tracker AC-017.3).
+ */
+
+export function useGetIssueAnswer<
+  TData = Awaited<ReturnType<typeof getIssueAnswer>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  token: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getIssueAnswer>>, TError, TData>>;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetIssueAnswerQueryOptions(token, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
 
 export const getAnswerIssueUrl = (token: string) => {
   return `/api/v1/issue-answers/${token}`;
@@ -32,7 +186,7 @@ export const getAnswerIssueUrl = (token: string) => {
 
 /**
  * Public: no sign-in, no CSRF token; the Workspace comes from the site host. A used or expired token, or an Issue that no longer waits for the Reporter, answers 200 with the earlier answer and `recorded` false (AC-017.4). 404 MSG06 for an unknown or malformed token or one of another Workspace (AC-017.5); 503 MSG06 when Jira cannot be read before recording (nothing recorded, the link can be opened again).
- * @summary Records the Reporter's Solved or Not solved as the answer page opens (tracker STORY-017).
+ * @summary Records the Reporter's Solved or Not solved when the Reporter confirms it (tracker STORY-017).
  */
 export const answerIssue = async (
   token: string,
@@ -88,7 +242,7 @@ export type AnswerIssueMutationError = ErrorType<ProblemResponse>;
 export type AnswerIssueMutationVariables = { token: string };
 
 /**
- * @summary Records the Reporter's Solved or Not solved as the answer page opens (tracker STORY-017).
+ * @summary Records the Reporter's Solved or Not solved when the Reporter confirms it (tracker STORY-017).
  */
 export const useAnswerIssue = <TError = ErrorType<ProblemResponse>, TContext = unknown>(
   options?: {

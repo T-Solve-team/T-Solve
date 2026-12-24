@@ -59,7 +59,8 @@ class WorkspaceStatusLookupImplTest {
                 beans.getBeanProvider(DepartmentLookup.class),
                 beans.getBeanProvider(ProjectMembershipLookup.class),
                 beans.getBeanProvider(ManagedSpaceLookup.class),
-                beans.getBeanProvider(WorkspaceStatusLookup.class));
+                beans.getBeanProvider(WorkspaceStatusLookup.class),
+                beans.getBeanProvider(vn.tsolve.common.workspace.WorkingHours.class));
         var user = new TSolveUser(UUID.randomUUID(), "admin@example.test", "Admin", Set.of(Role.ADMIN));
         var context = SecurityContextHolder.createEmptyContext();
         context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(user, null, user.authorities()));

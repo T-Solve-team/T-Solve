@@ -141,7 +141,7 @@ groups:
         noDataState: OK
         execErrState: Error
         annotations:
-          summary: The last nightly backup failed.
+          summary: The last nightly backup failed, or none has run for 26 hours.
         labels:
           severity: critical
           service: backup

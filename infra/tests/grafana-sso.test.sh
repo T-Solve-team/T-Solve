@@ -371,13 +371,13 @@ else
   [[ "$GOT" == "$SECRET" ]] || DETAIL+=" [grafana GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET: expected the secret, got '$GOT']"
 fi
 
-# the `ops` profile too: it loads the whole env file
+# the `ops` profile too
 if OUT="$(compose_of "$WORK/staging.env" --profile ops -f "$STAGING_COMPOSE" config 2>"$WORK/err")"; then
   GOT="$(secret_of "$OUT" keycloak)"
   [[ "$GOT" == "$SECRET" ]] || DETAIL+=" [keycloak GRAFANA_OIDC_CLIENT_SECRET: expected the secret, got '$GOT']"
-  for service in backend worker; do
+  for service in backend worker console; do
     GOT="$(secret_of "$OUT" $service)"
-    [[ -z "$GOT" ]] || DETAIL+=" [$service: GRAFANA_OIDC_CLIENT_SECRET is not set to \"\"]"
+    [[ "$GOT" == "<unset>" ]] || DETAIL+=" [$service: gets GRAFANA_OIDC_CLIENT_SECRET]"
   done
   GOT="$(holders "$OUT" "$SECRET")"
   [[ "$GOT" == keycloak ]] || DETAIL+=" [staging services that hold the secret: expected 'keycloak', got '$GOT']"

@@ -1,5 +1,7 @@
 package vn.tsolve.common.security;
 
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -10,7 +12,10 @@ import java.time.Instant;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -23,6 +28,7 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -48,63 +54,38 @@ class JiraAppSecurityConfigTest {
                 .andExpect(content().string(FitTokens.CLOUD_ID));
     }
 
-    @Test
-    void rejectsMissingAuthorization_AC_001_2() throws Exception {
-        mvc.perform(post(URL))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value("MSG08"));
-    }
-
-    @Test
-    void rejectsNonBearerAuthorization_AC_001_2() throws Exception {
-        mvc.perform(post(URL).header("Authorization", "Basic dXNlcjpwYXNz"))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value("MSG08"));
-    }
-
-    @Test
-    void rejectsFitSignedByUnknownKey_AC_001_3() throws Exception {
-        mvc.perform(post(URL).header("Authorization", "Bearer " + FitTokens.sign(FitTokens.OTHER_KEY, b -> b)))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value("MSG08"));
-    }
-
-    @Test
-    void rejectsHs256SignedWithPublicKey_AC_001_3() throws Exception {
-        mvc.perform(post(URL).header("Authorization", "Bearer " + FitTokens.signHs256WithPublicKey()))
-                .andExpect(status().isUnauthorized());
-    }
-
-    @Test
-    void rejectsFitForAnotherApp_AC_001_4() throws Exception {
-        String fit = FitTokens.sign(b -> b.audience(List.of("ari:cloud:ecosystem::app/other")));
-        mvc.perform(post(URL).header("Authorization", "Bearer " + fit))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value("MSG08"));
-    }
-
-    @Test
-    void rejectsFitWithoutCloudId_AC_001_5() throws Exception {
-        String fit = FitTokens.sign(b -> b.claim("context", Map.of()));
-        mvc.perform(post(URL).header("Authorization", "Bearer " + fit))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value("MSG08"));
-    }
-
-    @Test
-    void rejectsExpiredFit_AC_001_5() throws Exception {
+    static Stream<MockHttpServletRequestBuilder> rejectedFitRequests() {
         Instant past = Instant.now().minusSeconds(600);
-        String fit = FitTokens.sign(b -> b.issueTime(Date.from(past.minusSeconds(60)))
+        String expired = FitTokens.sign(b -> b.issueTime(Date.from(past.minusSeconds(60)))
                 .notBeforeTime(Date.from(past.minusSeconds(60)))
                 .expirationTime(Date.from(past)));
-        mvc.perform(post(URL).header("Authorization", "Bearer " + fit)).andExpect(status().isUnauthorized());
+        return Stream.of(
+                post(URL),
+                post(URL).header("Authorization", "Basic dXNlcjpwYXNz"),
+                post(URL).header("Authorization", "Bearer " + FitTokens.sign(FitTokens.OTHER_KEY, b -> b)),
+                post(URL).header("Authorization", "Bearer " + FitTokens.signHs256WithPublicKey()),
+                post(URL)
+                        .header(
+                                "Authorization",
+                                "Bearer " + FitTokens.sign(b -> b.audience(List.of("ari:cloud:ecosystem::app/other")))),
+                post(URL).header("Authorization", "Bearer " + FitTokens.sign(b -> b.claim("context", Map.of()))),
+                post(URL).header("Authorization", "Bearer " + expired));
+    }
+
+    @ParameterizedTest
+    @MethodSource("rejectedFitRequests")
+    void rejectsInvalidOrMissingFit_AC_001_2_AC_001_3_AC_001_4_AC_001_5(MockHttpServletRequestBuilder request)
+            throws Exception {
+        mvc.perform(request)
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("MSG08"));
     }
 
     @Test
     void keepsTokenOutOfErrorResponse_AC_001_7_BUG_110() throws Exception {
         String fit = FitTokens.sign(b -> b.audience(List.of("ari:cloud:ecosystem::app/other")));
         mvc.perform(post(URL).header("Authorization", "Bearer " + fit))
-                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString(fit))))
+                .andExpect(content().string(not(containsString(fit))))
                 .andExpect(jsonPath("$.detail").value("You do not have permission to access this page."))
                 .andExpect(jsonPath("$.params").isMap())
                 .andExpect(jsonPath("$.instance").value(URL));

@@ -65,6 +65,7 @@ const UUID_USER: CurrentUser = {
   ],
   managedSpaces: [{ spaceId: SPACE_IT, name: 'IT Space' }],
   workspaceReady: true,
+  timeZone: 'Asia/Ho_Chi_Minh',
 };
 
 /** Prints the answers of the Project checks for the ids it is given, as `id:manager:member` lines. */

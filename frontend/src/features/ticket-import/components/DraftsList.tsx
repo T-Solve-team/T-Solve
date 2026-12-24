@@ -20,6 +20,8 @@ const TYPE_LABELS: Record<ImportSource, string> = {
   MANUAL: 'Manual',
 };
 
+type DraftRow = ImportDraftSummary & { project: string };
+
 /**
  * Drafts of 5.1 Import Tickets — SRS III.5.1, AC-004.2…AC-004.5: the caller's own Drafts, newest first; Open goes
  * to the Import Preview (a Manual Draft: the Manual entry tab, AC-006.11), Delete asks MSG42 first.
@@ -31,13 +33,14 @@ export function DraftsList() {
   const drafts = useListImportDrafts();
   const [toDelete, setToDelete] = useState<ImportDraftSummary | null>(null);
 
-  const projectLabel = (draft: ImportDraftSummary) =>
-    projects.find((project) => project.value === draft.projectId)?.label;
   // a Draft of a Project the user no longer manages cannot be opened (AC-002.9): hide it (BUG-195)
-  const rows = drafts.data?.filter((draft) => projectLabel(draft) !== undefined);
+  const rows: DraftRow[] | undefined = drafts.data?.flatMap((draft) => {
+    const project = projects.find((item) => item.value === draft.projectId)?.label;
+    return project === undefined ? [] : [{ ...draft, project }];
+  });
   // one name per row, so a screen reader can tell the buttons apart (BUG-194)
-  const draftName = (draft: ImportDraftSummary) =>
-    `Draft ${projectLabel(draft) ?? ''}, saved ${cells.dateTime(draft.savedAt)}`;
+  const draftName = (draft: DraftRow) =>
+    `Draft ${draft.project}, saved ${cells.dateTime(draft.savedAt)}`;
 
   // Errors: the global toast.
   const remove = useDeleteImportDraft({
@@ -47,14 +50,14 @@ export function DraftsList() {
     },
   });
 
-  const columns: DataTableColumn<ImportDraftSummary>[] = [
+  const columns: DataTableColumn<DraftRow>[] = [
     { key: 'type', title: 'Type', render: (_, draft) => TYPE_LABELS[draft.source] },
     {
       key: 'project',
       title: 'Project',
       // no title attribute: the Project options of the import forms are found by their title
       ellipsis: { showTitle: false },
-      render: (_, draft) => projectLabel(draft),
+      render: (_, draft) => draft.project,
     },
     { key: 'rowCount', title: 'Rows', dataIndex: 'rowCount' },
     { key: 'savedAt', title: 'Date saved', render: (_, draft) => cells.dateTime(draft.savedAt) },
@@ -92,7 +95,7 @@ export function DraftsList() {
   return (
     <Flex vertical gap="middle">
       <Typography.Title level={5}>Drafts</Typography.Title>
-      <DataTable<ImportDraftSummary>
+      <DataTable<DraftRow>
         label="Drafts"
         columns={columns}
         rows={rows}
