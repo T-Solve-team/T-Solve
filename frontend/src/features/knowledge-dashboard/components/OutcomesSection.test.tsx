@@ -28,8 +28,8 @@ const OUTCOMES: DashboardOutcomes = {
 };
 
 describe('OutcomesSection', () => {
-  it('AC-005.6 shows totals as statistics, the approval rate as a progress bar and bars per day and Project', () => {
-    renderWithProviders(<OutcomesSection outcomes={OUTCOMES} />);
+  it('AC-005.6 AC-005.8 shows totals, the approval rate and bars per day and Project, and MSG04 without an outcome', () => {
+    const view = renderWithProviders(<OutcomesSection outcomes={OUTCOMES} />);
     // A StatCard (a card inside the section card): BarList legends repeat some labels.
     expect(
       screen.getByText('Changes requested', { selector: '.ant-card .ant-card .ant-typography' }),
@@ -44,10 +44,8 @@ describe('OutcomesSection', () => {
     expect(screen.getByRole('list', { name: 'Outcomes per Project' })).toHaveTextContent(
       'ITSUPApproved 6 · Rejected 2 · Changes requested 4',
     );
-  });
 
-  it('AC-005.8 shows MSG04 when the period has no outcome', () => {
-    renderWithProviders(
+    view.rerender(
       <OutcomesSection
         outcomes={{
           ...OUTCOMES,

@@ -4,12 +4,14 @@ import { todayIn } from '@/shared/lib';
 import { dashboardRange, presetRange } from './useDashboardFilters';
 
 describe('dashboard calendar periods', () => {
-  it.each([
-    ['7d', '2026-10-26'],
-    ['30d', '2026-10-03'],
-    ['90d', '2026-08-04'],
-  ] as const)('AC-005.2 resolves %s to inclusive calendar days', (period, from) => {
-    expect(presetRange(period, '2026-11-01')).toEqual({ from, to: '2026-11-01' });
+  it('AC-005.2 resolves 7d, 30d and 90d to inclusive calendar days', () => {
+    for (const [period, from] of [
+      ['7d', '2026-10-26'],
+      ['30d', '2026-10-03'],
+      ['90d', '2026-08-04'],
+    ] as const) {
+      expect(presetRange(period, '2026-11-01')).toEqual({ from, to: '2026-11-01' });
+    }
   });
 
   it('AC-005.2 uses the Vietnam calendar day at the UTC date boundary', () => {
