@@ -54,6 +54,10 @@ export const ISSUE_ASSIST_TEXTS = {
   askedFirst: 'Asked T-Solve first',
   viewLog: 'View conversation log',
   openInTsolve: 'Open in T-Solve',
+  possibleDuplicate: 'Possible duplicate of',
+  linkDuplicate: 'Link as duplicate',
+  notDuplicate: 'Not a duplicate',
+  dismissed: 'Marked as not a duplicate.',
 };
 
 /** `dd/MM HH:mm` in the user's Jira time zone, or the browser's without one. */

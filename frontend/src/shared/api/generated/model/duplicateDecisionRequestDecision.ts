@@ -6,10 +6,11 @@
  *
  * OpenAPI spec version: 0.1.0-stub
  */
-import type { MySolutionSummaryCounts } from './mySolutionSummaryCounts';
-import type { ProjectRef } from './projectRef';
 
-export interface MySolutionSummary {
-  counts: MySolutionSummaryCounts;
-  projects: ProjectRef[];
-}
+export type DuplicateDecisionRequestDecision =
+  (typeof DuplicateDecisionRequestDecision)[keyof typeof DuplicateDecisionRequestDecision];
+
+export const DuplicateDecisionRequestDecision = {
+  CONFIRM: 'CONFIRM',
+  DISMISS: 'DISMISS',
+} as const;

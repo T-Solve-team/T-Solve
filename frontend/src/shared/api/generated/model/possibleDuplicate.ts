@@ -6,10 +6,9 @@
  *
  * OpenAPI spec version: 0.1.0-stub
  */
-import type { MySolution } from './mySolution';
-import type { PageMetadata } from './pageMetadata';
 
-export interface MySolutionPage {
-  content: MySolution[];
-  page: PageMetadata;
+export interface PossibleDuplicate {
+  issueKey: string;
+  /** The viewer is a Resolver of the Project (AC-015.21). */
+  mayDecide: boolean;
 }

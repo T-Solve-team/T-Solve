@@ -10,12 +10,15 @@ import java.time.LocalDate;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mapstruct.factory.Mappers;
 import org.mockito.Mock;
@@ -187,20 +190,25 @@ class TicketDetailVisibilityTest {
     }
 
     @Test
-    @DisplayName("AC-008.3 denies an inactive or deleted Department to the writer and Project Manager")
-    void inactiveDepartment() {
+    void theWriterWhoDoesNotManageTheProjectCannotDecide_AC_008_2() {
         ticket(TicketStatus.PENDING_REVIEW, CALLER);
-        when(tickets.findPlacement(PROJECT)).thenReturn(Optional.of(mock(Placement.class)));
-        assertThatThrownBy(() -> reads.detail(projects(true), CALLER, true, ID))
-                .isInstanceOf(AccessDeniedException.class);
-        verifyNoInteractions(scopeAccess, evidence);
+
+        assertThat(reads.detail(projects(false), CALLER, true, ID).canDecide()).isFalse();
     }
 
-    @Test
-    @DisplayName("AC-008.3 denies a ticket with no Project or Department row")
-    void missingPlacement() {
-        ticket(TicketStatus.PUBLISHED, CALLER);
-        when(tickets.findPlacement(PROJECT)).thenReturn(Optional.empty());
+    static Stream<Arguments> unusablePlacements() {
+        // the bare mock answers "Department not active"
+        return Stream.of(
+                Arguments.of(TicketStatus.PENDING_REVIEW, Optional.of(mock(Placement.class))),
+                Arguments.of(TicketStatus.PUBLISHED, Optional.empty()));
+    }
+
+    @ParameterizedTest(
+            name = "AC-008.3 denies an inactive, deleted or missing Department to writer and Project Manager: {0} {1}")
+    @MethodSource("unusablePlacements")
+    void unusableDepartment(TicketStatus status, Optional<Placement> placement) {
+        ticket(status, CALLER);
+        when(tickets.findPlacement(PROJECT)).thenReturn(placement);
         assertThatThrownBy(() -> reads.detail(projects(true), CALLER, true, ID))
                 .isInstanceOf(AccessDeniedException.class);
         verifyNoInteractions(scopeAccess, evidence);

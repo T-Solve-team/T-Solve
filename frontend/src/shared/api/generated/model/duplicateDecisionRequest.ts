@@ -6,18 +6,8 @@
  *
  * OpenAPI spec version: 0.1.0-stub
  */
-import type { MySolutionLatestDecision } from './mySolutionLatestDecision';
-import type { TicketStatus } from './ticketStatus';
+import type { DuplicateDecisionRequestDecision } from './duplicateDecisionRequestDecision';
 
-export interface MySolution {
-  ticketId: string;
-  ticketKey: string;
-  title: string;
-  projectId: string;
-  projectName: string;
-  status: TicketStatus;
-  updatedAt: string;
-  canOpen: boolean;
-  /** Null when there is no decision yet. */
-  latestDecision: MySolutionLatestDecision;
+export interface DuplicateDecisionRequest {
+  decision: DuplicateDecisionRequestDecision;
 }
