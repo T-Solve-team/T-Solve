@@ -12,7 +12,7 @@ import { message } from '../messages';
 import { AskLogModal } from './AskLogModal';
 import { IssueAssistPart } from './IssueAssistPart';
 import { ReporterQuestion } from './ReporterQuestion';
-import { publishedText, statusNotice } from './panelTexts';
+import { PANEL_TEXTS, publishedText, statusNotice } from './panelTexts';
 
 export const PANEL_LABELS = {
   writeSolution: 'Write Solution',
@@ -28,13 +28,18 @@ const FEEDBACK_STATUSES = ['CHANGES_REQUESTED', 'REJECTED', 'NEEDS_UPDATE', 'UNP
 // The feedback the writer acts on; the other codes are worded by statusNotice.
 const WRITER_FEEDBACK = ['MSG64', 'REJECTED'];
 
+/** A suspended Workspace is named (AC-008.18); every other failure is MSG06. */
+function failureCode(failure) {
+  return failure?.code === 'MSG150' ? 'MSG150' : 'MSG06';
+}
+
 export function IssuePanel() {
   const context = useProductContext();
   const issueKey = context?.extension?.issue?.key;
   const [panel, setPanel] = useState(null);
   const [issue, setIssue] = useState(null);
   const [feedback, setFeedback] = useState(null);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState(null);
   const [form, setForm] = useState(null);
   const [askLogOpen, setAskLogOpen] = useState(false);
 
@@ -50,9 +55,9 @@ export function IssuePanel() {
       // (AC-008.12, AC-008.13).
       const reviewed = FEEDBACK_STATUSES.includes(state.ticketStatus);
       setFeedback(reviewed ? await getReviewFeedback(issueKey).catch(() => null) : null);
-      setFailed(false);
-    } catch {
-      setFailed(true);
+      setFailed(null);
+    } catch (failure) {
+      setFailed(failureCode(failure));
     }
   }, [issueKey]);
 
@@ -85,8 +90,8 @@ export function IssuePanel() {
       } else {
         load();
       }
-    } catch {
-      setFailed(true);
+    } catch (failure) {
+      setFailed(failureCode(failure));
     }
   };
 
@@ -104,15 +109,15 @@ export function IssuePanel() {
       } else {
         load();
       }
-    } catch {
-      setFailed(true);
+    } catch (failure) {
+      setFailed(failureCode(failure));
     }
   };
 
   if (failed) {
     return (
       <SectionMessage appearance="error">
-        <Text>{message('MSG06')}</Text>
+        <Text>{message(failed)}</Text>
       </SectionMessage>
     );
   }
@@ -135,9 +140,13 @@ export function IssuePanel() {
   const done = issue?.category === DONE;
   const notice = statusNotice(panel.ticketStatus, feedback);
   const writerFeedback = WRITER_FEEDBACK.includes(feedback?.code) ? feedback : null;
+  const mayWrite = done && (panel.hasDraft || panel.mayOpenForm);
+  const empty =
+    !panel.ticketStatus && !mayWrite && !writerFeedback && !panel.mayResubmit && !reporterQuestion && !panel.issueAssist;
   return (
     <Stack space="space.200">
       {reporterQuestion}
+      {empty && <Text>{done ? PANEL_TEXTS.noSolution : PANEL_TEXTS.noSolutionOpen}</Text>}
       {panel.ticketStatus === 'PENDING_REVIEW' && (
         <SectionMessage appearance="information">
           <Text>{message('MSG65')}</Text>

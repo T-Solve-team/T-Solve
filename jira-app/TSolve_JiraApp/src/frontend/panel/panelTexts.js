@@ -7,6 +7,9 @@ export const PANEL_TEXTS = {
   newVersion: 'A new version of this Solution is being written.',
   withdrawn: 'Solution withdrawn.',
   expired: 'Review overdue. A Project Manager can send it back to review.',
+  // Nothing else to show (AC-008.17; system audit, 2026-12-24).
+  noSolution: 'No Solution for this issue yet.',
+  noSolutionOpen: 'No Solution for this issue yet. A Solution can be written when the issue is Done.',
 };
 
 // Worded as on Ticket Detail (ticket-repository AC-011.6).
