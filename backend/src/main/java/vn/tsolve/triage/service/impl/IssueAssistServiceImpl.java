@@ -286,6 +286,7 @@ public class IssueAssistServiceImpl implements IssueAssistService, IssueAssistLo
         DirectoryAccount resolver = row.getResolverId() == null ? null : resolvers.get(row.getResolverId());
         return new IssueAssistSummary(
                 row.getJiraIssueKey(),
+                row.getIssueSummary(),
                 SuggestionResultServiceImpl.issueUrl(site, row.getJiraIssueKey()),
                 new SuggestionProject(projectId.toString(), projects.get(projectId)),
                 row.getCreatedAt(),
