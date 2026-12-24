@@ -124,7 +124,7 @@ describe('DashboardFigures', () => {
 
     const message = 'Figures from Jira and the Chatbot as of 11/12/2026 02:10.';
     expect(screen.getByRole('alert')).toHaveTextContent(message);
-    for (const name of ['Time saved', 'Chatbot']) {
+    for (const name of ['Resolution time', 'Chatbot']) {
       expect(within(screen.getByRole('region', { name })).getByText(message)).toBeVisible();
     }
     expect(
@@ -149,7 +149,7 @@ describe('DashboardFigures', () => {
       expect(rate.getByText(parts)).toBeVisible();
     }
 
-    const timeSaved = within(getFigureCard('Time saved'));
+    const timeSaved = within(getFigureCard('Resolution time'));
     expect(timeSaved.getByText('Baseline MTTR · 21 Issues')).toBeVisible();
     expect(timeSaved.getByText('MTTR · 16 Issues')).toBeVisible();
     expect(timeSaved.getByText('Baseline MTTR · 21 Issues / MTTR · 16 Issues')).toBeVisible();
@@ -168,7 +168,7 @@ describe('DashboardFigures', () => {
           'resolverUse',
         ],
       ],
-      ['Time saved', ['mttr', 'baselineMttr', 'mttrReduction', 'hoursSaved']],
+      ['Resolution time', ['mttr', 'baselineMttr', 'mttrReduction', 'hoursSaved']],
       ['Chatbot', ['deflection']],
     ] as const) {
       const card = getFigureCard(name);
@@ -235,7 +235,7 @@ describe('DashboardFigures', () => {
       <DashboardFigures {...figures} freshness={{ lastSuccessAt: null, lastRunFailed: false }} />,
     );
     const message = 'These figures are computed every night and are not available yet.';
-    for (const name of ['Time saved', 'Chatbot']) {
+    for (const name of ['Resolution time', 'Chatbot']) {
       expect(screen.getByRole('region', { name })).toHaveTextContent(message);
     }
     for (const value of ['9.1 h', '6.4 h', '30% faster', '72.8 h'])
@@ -299,12 +299,12 @@ describe('DashboardFigures', () => {
       baselineIssues: 0,
     } as const;
     const view = renderFigures({ issueAssist: { ...issueAssist, ...noTimes } });
-    const card = () => getFigureCard('Time saved');
+    const card = () => getFigureCard('Resolution time');
     const barWidths = () =>
       Array.from(card().querySelectorAll<HTMLElement>('div[aria-hidden] > span')).map(
         (bar) => bar.style.width,
       );
-    // Hours saved, MTTR and MTTR reduction; the baseline keeps its value and the only bar.
+    // Waiting time avoided, MTTR and MTTR reduction; the baseline keeps its value and the only bar.
     expect(within(card()).getAllByText(msg('MSG04'))).toHaveLength(3);
     expect(within(card()).getByText('MTTR')).toBeVisible();
     expect(within(card()).getByText('9.1 h')).toBeVisible();

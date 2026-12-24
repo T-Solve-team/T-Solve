@@ -40,8 +40,8 @@ export const dashboardFormulas = {
     text: '(baseline MTTR − MTTR) ÷ baseline MTTR',
   },
   hoursSaved: {
-    label: 'Hours saved',
-    text: 'Issues solved automatically × baseline MTTR, per Project',
+    label: 'Waiting time avoided',
+    text: 'Issues solved automatically × baseline MTTR, per Project: the Working hours these Issues would have stayed open, not hours of work',
   },
   deflection: {
     label: 'Chatbot deflection',

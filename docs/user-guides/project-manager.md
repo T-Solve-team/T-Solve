@@ -424,7 +424,7 @@ Project Managers, for their own department. Admins can choose any department.
 
 1. Open **Knowledge Dashboard**. Choose a **Period**. For **Custom range**, choose both dates.
 2. Choose a **Project** or keep **All Projects**.
-3. Read **What Issue Assist did** and **Time saved** for the effect on Jira issues.
+3. Read **What Issue Assist did** and **Resolution time** for the effect on Jira issues.
 4. Read **Solutions** for work waiting on you, such as **Pending review**, **Expired** and **Needs update**.
 5. Read **Solution outcomes**, **Knowledge coverage** and **Reuse & feedback** for the quality of published tickets.
    Project Managers can open a ticket from **Top 5 tickets** or **Bottom 5 tickets**.

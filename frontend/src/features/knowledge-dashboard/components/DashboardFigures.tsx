@@ -46,7 +46,7 @@ export function DashboardFigures({
       )}
       <div className={styles.primaryGrid}>
         <IssueAssistSection issueAssist={issueAssist} />
-        <section aria-label="Time saved">
+        <section aria-label="Resolution time">
           <TimeSavedSection issueAssist={issueAssist} latestRun={latestRun} runNote={runNote} />
         </section>
       </div>

@@ -14,7 +14,7 @@ type TimeSavedSectionProps = {
 
 export function TimeSavedSection({ issueAssist, latestRun, runNote }: TimeSavedSectionProps) {
   return (
-    <SectionCard title="Time saved">
+    <SectionCard title="Resolution time">
       {!issueAssist || latestRun === undefined ? (
         <EmptyState />
       ) : latestRun === null ? (
