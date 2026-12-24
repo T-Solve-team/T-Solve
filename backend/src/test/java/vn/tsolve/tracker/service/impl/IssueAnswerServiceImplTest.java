@@ -378,6 +378,20 @@ class IssueAnswerServiceImplTest {
     }
 
     @Test
+    void anIssueACountdownStepClosedWhileTheAnswerCameInCountsAsSolved_BUG_503() {
+        token(AnswerKind.SOLVED, null, null);
+        answeredAfterClaim(AnswerKind.SOLVED);
+        given(jira.issueState(ACCOUNT, KEY)).willReturn(state("indeterminate"), state("done"));
+        given(jira.doneTransition(ACCOUNT, KEY)).willReturn(Optional.empty());
+
+        assertThat(service().answer(TOKEN).recorded()).isTrue();
+
+        verify(repository).markSolvedAutomatically(eq(SUGGESTION_ID), any());
+        verify(jira, never()).transition(any(), any(), any());
+        verifyNoInteractions(handover, notifier);
+    }
+
+    @Test
     void noDoneTransitionKeepsTheAnswerHandsOverAndTellsTheManagers_AC_017_6() {
         token(AnswerKind.SOLVED, null, null);
         answeredAfterClaim(AnswerKind.SOLVED);

@@ -190,9 +190,11 @@ public class TicketReviewReadServiceImpl implements TicketReviewReadService {
 
     @Override
     public List<UUID> eligibleIds(Map<UUID, ProjectAccess> projects, UUID departmentId) {
+        // The queue's own default order: Ticket Detail walks to the next waiting ticket by it (AC-006.7).
+        Comparator<QueueRow> order = compare(QueueRow::reviewDueDate, false);
         return queueRows(projects, departmentId).stream()
+                .sorted(order.thenComparing(QueueRow::ticketId))
                 .map(QueueRow::ticketId)
-                .sorted()
                 .toList();
     }
 

@@ -32,6 +32,7 @@ import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.oidc.OidcIdToken;
 import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import vn.tsolve.identity.account.AccountSignInService;
+import vn.tsolve.identity.session.KeycloakLogoutUrlBuilder;
 import vn.tsolve.identity.session.OperatorAllowList;
 import vn.tsolve.identity.session.SessionCookie;
 import vn.tsolve.identity.session.WebSessionStore;
@@ -73,6 +74,7 @@ class OidcCallbackHandlerTest {
                 new SessionCookie(),
                 new IdentityClock(Clock.systemUTC()),
                 new OperatorAllowList(""),
+                new KeycloakLogoutUrlBuilder(SignInTestFixtures.properties()),
                 event -> {});
     }
 

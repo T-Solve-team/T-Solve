@@ -1110,6 +1110,47 @@ class SuggestionResultRepositoryIT {
     }
 
     @Test
+    void anAnswerStopsTheCountdownWhileItsHandOverWaitsForJira_AC_017_2_BUG_503() {
+        Instant commentedAt = Instant.parse("2026-12-14T01:00:00Z");
+        Instant dueAt = Instant.parse("2026-12-14T02:00:00Z");
+        Instant now = Instant.parse("2026-12-14T02:05:00Z");
+        Instant claimUntil = now.plus(Duration.ofMinutes(12));
+        repository.updateOutcome(saved.getId(), IssueOutcome.WAITING_FOR_REPORTER);
+        repository.markCountdownPending(saved.getId(), commentedAt);
+        repository.startCountdown(saved.getId(), dueAt);
+        assertThat(repository.claimCountdown(saved.getId(), "REMINDER_DUE", now, claimUntil))
+                .isEqualTo(1);
+
+        assertThat(repository.recordAnswer(saved.getId(), "NO", now)).isEqualTo(1);
+
+        assertThat(repository.findById(saved.getId())).hasValueSatisfying(result -> {
+            assertThat(result.getOutcome()).isEqualTo(IssueOutcome.WAITING_FOR_REPORTER);
+            assertThat(result.getCountdownState()).isEqualTo("STOPPED");
+            assertThat(result.getCountdownClaimedUntil()).isNull();
+        });
+        assertThat(repository.findDueCountdowns(now, PageRequest.of(0, 50))).isEmpty();
+        // The step that had claimed the row before the answer can neither remind nor close.
+        assertThat(repository.markReminded(saved.getId(), now, "10001", claimUntil))
+                .isZero();
+        assertThat(repository.markClosedNoResponse(saved.getId(), now)).isZero();
+
+        // A row answered before this fix still has its countdown running: it is not claimed either.
+        jdbc.update(
+                "UPDATE suggestion_result SET countdown_state = 'CLOSE_DUE' WHERE suggestion_id = ?", saved.getId());
+        assertThat(repository.claimCountdown(saved.getId(), "CLOSE_DUE", now, claimUntil))
+                .isZero();
+    }
+
+    @Test
+    void anAnswerWithNoCountdownStartsNone_BUG_503() {
+        assertThat(repository.recordAnswer(saved.getId(), "YES", Instant.parse("2026-12-14T02:05:00Z")))
+                .isEqualTo(1);
+        assertThat(repository.findById(saved.getId()))
+                .hasValueSatisfying(
+                        result -> assertThat(result.getCountdownState()).isNull());
+    }
+
+    @Test
     void claimSkipsAnAnsweredRow_row_86() {
         Instant commentedAt = Instant.parse("2026-12-14T01:00:00Z");
         Instant dueAt = Instant.parse("2026-12-14T02:00:00Z");
