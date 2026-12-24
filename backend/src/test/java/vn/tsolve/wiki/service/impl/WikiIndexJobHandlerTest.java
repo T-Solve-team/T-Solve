@@ -18,17 +18,21 @@ import static org.mockito.Mockito.when;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -80,23 +84,8 @@ class WikiIndexJobHandlerTest {
     }
 
     @Test
-    void registersTheUploadJobType_AC_004_14() {
-        assertThat(handler.handlerType()).isEqualTo("wiki-index");
-    }
-
-    @Test
-    void neverIndexesADocumentWithConfluenceViewRestrictions_AC_009_11() {
-        WikiDocument document = document("Restricted text");
-        document.markAccessUnmapped(true, java.time.Instant.EPOCH);
-        when(documents.findById(id)).thenReturn(Optional.of(document));
-
-        handler.execute(id);
-
-        verifyNoInteractions(embeddings);
-    }
-
-    @Test
     void embedsFirstTwoHundredPassagesInBatchesOfSixteenBeforeWriting_AC_004_14() {
+        assertThat(handler.handlerType()).isEqualTo("wiki-index");
         List<String> passages = IntStream.range(0, 201)
                 .mapToObj(i -> "passage-%03d ".formatted(i) + "x".repeat(980))
                 .toList();
@@ -163,20 +152,36 @@ class WikiIndexJobHandlerTest {
                 .doesNotContain("Private text", "wiki/file");
     }
 
-    @Test
-    void cleansMarkdownBeforeRecognizingFaqQuestions_AC_008_5() {
-        typed(WikiDocumentType.FAQ, "Guide", """
-                Contents . . . . 14
-                Q\u200b: First question?
-                Contact infor-
-                mation is here.
-                Q\u200b: Second question?
-                Re\u0301sume\u0301 details follow.""");
+    @ParameterizedTest
+    @MethodSource("typedMarkdown")
+    void cleansMarkdownAndStripsHeadingsButKeepsTheDocumentTitle_AC_008_5_AC_008_7(
+            WikiDocumentType type, String title, String markdown, List<String> expected) {
+        typed(type, title, markdown);
 
-        assertThat(embedAndCapture())
-                .containsExactly(
-                        "[faq] Guide\nQ: First question?\nContact information is here.",
-                        "[faq] Guide\nQ: Second question?\nRésumé details follow.");
+        assertThat(embedAndCapture()).containsExactlyElementsOf(expected);
+    }
+
+    private static Stream<Arguments> typedMarkdown() {
+        String title = "**Literal title**\nwith_markdown";
+        return Stream.of(
+                Arguments.of(
+                        WikiDocumentType.FAQ,
+                        "Guide",
+                        """
+                        Contents . . . . 14
+                        Q\u200b: First question?
+                        Contact infor-
+                        mation is here.
+                        Q\u200b: Second question?
+                        Re\u0301sume\u0301 details follow.""",
+                        List.of(
+                                "[faq] Guide\nQ: First question?\nContact information is here.",
+                                "[faq] Guide\nQ: Second question?\nRésumé details follow.")),
+                Arguments.of(
+                        WikiDocumentType.GUIDE,
+                        title,
+                        "# **First section**\n## [Second](https://example.test)\n**Typed body text**",
+                        List.of("[guide] " + title + " > First section > Second\nTyped body text")));
     }
 
     @Test
@@ -185,18 +190,6 @@ class WikiIndexJobHandlerTest {
 
         assertThat(embedAndCapture())
                 .containsExactly("[guide] Guide > Instructions\nFollow these steps.\n    # step\nContinue here.");
-    }
-
-    @Test
-    void stripsTypedHeadingNamesAndBodyButKeepsDocumentTitle_AC_008_7() {
-        String title = "**Literal title**\nwith_markdown";
-        typed(
-                WikiDocumentType.GUIDE,
-                title,
-                "# **First section**\n## [Second](https://example.test)\n**Typed body text**");
-
-        assertThat(embedAndCapture())
-                .containsExactly("[guide] " + title + " > First section > Second\nTyped body text");
     }
 
     @Test
@@ -275,13 +268,12 @@ class WikiIndexJobHandlerTest {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void embeddingFailureKeepsNoNewPassagesAndRecordsFailure_AC_004_15(boolean late, CapturedOutput output) {
+    @MethodSource("embeddingFailures")
+    void embeddingFailureKeepsNoNewPassagesAndRecordsFailure_AC_004_15(
+            RuntimeException failure, boolean late, String reason, CapturedOutput output) {
         published(IntStream.range(0, 17)
                 .mapToObj(i -> "private document " + i + " " + "x".repeat(980))
                 .collect(Collectors.joining("\n\n")));
-        RuntimeException failure =
-                late ? new IllegalStateException("private exception text") : new AiUnavailableException();
         when(embeddings.embed(anyList()))
                 .thenAnswer(call -> {
                     if (late) {
@@ -295,41 +287,53 @@ class WikiIndexJobHandlerTest {
         assertThatThrownBy(() -> handler.execute(id)).isSameAs(failure);
 
         verifyNoInteractions(chunks);
-        verify(documents)
-                .markIndexFailed(
-                        id,
-                        late
-                                ? "The AI embedding service returned an invalid result."
-                                : "The AI embedding service is unavailable.");
+        verify(documents).markIndexFailed(id, reason);
         assertThat(transactions.writesCommitted).isEqualTo(1);
         assertThat(output).doesNotContain("private document", "private exception text");
     }
 
+    private static Stream<Arguments> embeddingFailures() {
+        return Stream.of(
+                Arguments.of(new AiUnavailableException(), false, "The AI embedding service is unavailable."),
+                Arguments.of(
+                        new IllegalStateException("private exception text"),
+                        true,
+                        "The AI embedding service returned an invalid result."),
+                Arguments.of(
+                        new IllegalArgumentException("private exception text"),
+                        false,
+                        "An unexpected error stopped the embedding."));
+    }
+
     @ParameterizedTest
-    @ValueSource(strings = {"count", "dimensions", "nonfinite", "null"})
-    void unusableEmbeddingIsAFailedRun_AC_004_15(String problem) {
+    @MethodSource("unusableEmbeddings")
+    void unusableEmbeddingIsAFailedRun_AC_004_15(List<float[]> answer) {
         published("Guide content");
-        float[] vector = vector(1);
-        if (problem.equals("nonfinite")) vector[0] = Float.NaN;
-        when(embeddings.embed(anyList()))
-                .thenReturn(
-                        switch (problem) {
-                            case "count" -> List.of();
-                            case "dimensions" -> List.of(new float[3]);
-                            case "null" -> null;
-                            default -> List.of(vector);
-                        });
+        when(embeddings.embed(anyList())).thenReturn(answer);
         assertThatThrownBy(() -> handler.execute(id)).isInstanceOf(IllegalStateException.class);
         verifyNoInteractions(chunks);
         verify(documents).markIndexFailed(id, "The AI embedding service returned an invalid result.");
     }
 
+    private static Stream<Arguments> unusableEmbeddings() {
+        float[] notFinite = vector(1);
+        notFinite[0] = Float.NaN;
+        return Stream.of(
+                Arguments.of(List.of()),
+                Arguments.of(List.of(new float[3])),
+                Arguments.of(Collections.singletonList(null)),
+                Arguments.of(List.of(notFinite)),
+                Arguments.of((Object) null));
+    }
+
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void missingOrTrashedDocumentChangesNothing_AC_004_16(boolean missing) {
+    @CsvSource({"true, , false", "false, DELETED, false", "false, PUBLISHED, true"})
+    void missingTrashedOrRestrictedDocumentChangesNothing_AC_004_16_AC_009_11(
+            boolean missing, Status status, boolean restricted) {
         WikiDocument document = document("Guide");
-        ReflectionTestUtils.setField(document, "status", Status.DELETED);
-        when(documents.findById(id)).thenReturn(missing ? Optional.empty() : Optional.of(document));
+        ReflectionTestUtils.setField(document, "status", status);
+        document.markAccessUnmapped(restricted, Instant.EPOCH);
+        when(documents.findById(id)).thenReturn(Optional.of(document).filter(found -> !missing));
         handler.execute(id);
         verify(documents).findById(id);
         verifyNoInteractions(embeddings, chunks);
@@ -338,17 +342,20 @@ class WikiIndexJobHandlerTest {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void documentTrashedDuringEmbeddingIsUnchanged_AC_004_16(boolean embeddingFails) {
-        published("Guide");
-        WikiDocument deleted = document("Guide");
-        ReflectionTestUtils.setField(deleted, "status", Status.DELETED);
-        doReturn(Optional.of(deleted)).when(documents).findForIndexing(id);
+    @CsvSource({"DELETED, false, false", "DELETED, false, true", "PUBLISHED, true, false"})
+    void documentTrashedOrRestrictedDuringEmbeddingIsUnchanged_AC_004_16_AC_009_11(
+            Status status, boolean restricted, boolean embeddingFails) {
+        published("Guide content");
+        WikiDocument changed = document("Guide content");
+        ReflectionTestUtils.setField(changed, "status", status);
+        changed.markAccessUnmapped(restricted, Instant.EPOCH);
+        doReturn(Optional.of(changed)).when(documents).findForIndexing(id);
         when(embeddings.embed(anyList())).thenAnswer(call -> {
             if (embeddingFails) throw new AiUnavailableException();
             return List.of(vector(1));
         });
         handler.execute(id);
+        verify(embeddings).embed(anyList());
         verifyNoInteractions(chunks);
         verify(documents, times(0)).updateIndexStatus(any(), any());
         verify(documents, times(0)).markIndexFailed(any(), any());
@@ -365,12 +372,6 @@ class WikiIndexJobHandlerTest {
         assertThat(transactions.writesCommitted).isZero();
         assertThat(transactions.rollbacks).isEqualTo(1);
         verify(documents, times(0)).updateIndexStatus(any(), any());
-    }
-
-    @Test
-    void unknownFailureGetsAGenericReason() {
-        assertThat(WikiIndexJobHandler.reason(new IllegalArgumentException("private text")))
-                .isEqualTo("An unexpected error stopped the embedding.");
     }
 
     private WikiDocument published(String content) {

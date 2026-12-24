@@ -186,9 +186,11 @@
         "jira-sync-request-run": "passing",
         "jira-sync-finished-event": "passing",
         "department-names-read": "passing",
-        "first-admin-creator": "passing"
+        "first-admin-creator": "passing",
+        "account-tracker-id-lookup": "evaluating",
+        "my-solutions-link": "evaluating"
       },
-      "lastUpdated": "2026-12-22T12:10:18.836Z",
+      "lastUpdated": "2026-12-23T15:54:42.968Z",
       "branch": "feat/identity",
       "repos": [
         "default"
@@ -266,9 +268,10 @@
         "project-detail-readonly-ui": "passing",
         "project-settings-tab": "passing",
         "project-retired-code-removal": "passing",
-        "project-sync-metrics": "pending"
+        "project-sync-metrics": "pending",
+        "project-assist-history": "evaluating"
       },
-      "lastUpdated": "2026-12-17T12:49:25.148Z",
+      "lastUpdated": "2026-12-23T15:31:08.367Z",
       "branch": "feat/KAN-128-project-integration-add-ticket-resolver",
       "repos": [
         "default"
@@ -432,8 +435,8 @@
       }
     },
     "triage": {
-      "status": "completed",
-      "currentPhase": "evaluate",
+      "status": "implementing",
+      "currentPhase": "implement",
       "features": {
         "suggestion-history": "passing",
         "suggestion-history-contract": "passing",
@@ -449,9 +452,10 @@
         "issue-assist-panel-service": "passing",
         "knowledge-gap-event": "passing",
         "history-project-options": "passing",
-        "restricted-sources": "passing"
+        "restricted-sources": "passing",
+        "issue-assist-reassign": "evaluating"
       },
-      "lastUpdated": "2026-12-22T07:28:59.819Z",
+      "lastUpdated": "2026-12-23T23:39:25.525Z",
       "branch": "feat/triage",
       "repos": [
         "default"
@@ -559,7 +563,7 @@
         "ai-draft-on-done": "passing",
         "draft-reminder-open-issue": "evaluating",
         "panel-issue-assist-backend": "evaluating",
-        "issue-assist-actions-backend": "pending",
+        "issue-assist-actions-backend": "evaluating",
         "panel-review-feedback-ui": "evaluating",
         "panel-issue-assist-ui": "evaluating",
         "retire-account-page": "evaluating",
@@ -569,7 +573,7 @@
         "finish-security-level": "evaluating",
         "panel-reporter-answer": "passing"
       },
-      "lastUpdated": "2026-12-22T04:52:35.702Z",
+      "lastUpdated": "2026-12-23T23:26:36.519Z",
       "branch": "feat/KAN-337-jira-app-reject-reason",
       "repos": [
         "default"
@@ -661,13 +665,14 @@
         "workspace-gauges": "passing",
         "grafana-tenant-dashboard": "passing",
         "tenant-alerts": "evaluating",
-        "workspace-restore": "pending",
+        "workspace-restore": "in-progress",
         "new-server-ownership": "passing",
         "new-server-bootstrap": "passing",
         "invitation-email": "passing",
-        "console-workspace-create": "in-progress"
+        "console-workspace-create": "in-progress",
+        "console-service": "passing"
       },
-      "lastUpdated": "2026-12-22T16:09:53.893Z",
+      "lastUpdated": "2026-12-23T15:30:10.827Z",
       "branch": "feat/platform",
       "repos": [
         "default"
@@ -697,9 +702,10 @@
         "operator-audit-trail": "in-progress",
         "landing-page": "evaluating",
         "signup-restyle": "evaluating",
-        "signup-site-check": "passing"
+        "signup-site-check": "passing",
+        "signup-review-fixes": "passing"
       },
-      "lastUpdated": "2026-12-22T07:19:18.620Z",
+      "lastUpdated": "2026-12-23T14:55:05.754Z",
       "branch": "feat/platform-console",
       "repos": [
         "default"
@@ -805,15 +811,17 @@
         "answer-page": "evaluating",
         "issue-reopen-recorded": "evaluating",
         "auto-assign-jira-reads": "passing",
-        "auto-assign-handover": "passing"
+        "auto-assign-handover": "passing",
+        "issue-history": "evaluating",
+        "jira-done-events": "passing"
       },
-      "lastUpdated": "2026-12-22T04:52:35.112Z",
+      "lastUpdated": "2026-12-23T15:26:12.216Z",
       "branch": "feat/tracker",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "7420dd91fe89844542e2c13f0b36b30d787c2c32"
+        "default": "33fe061a43ce985d63e8865f9f1fe66369e42427"
       }
     },
     "ticket-review": {

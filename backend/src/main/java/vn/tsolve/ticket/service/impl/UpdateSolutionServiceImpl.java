@@ -2,8 +2,6 @@ package vn.tsolve.ticket.service.impl;
 
 import java.time.Clock;
 import java.time.Instant;
-import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
@@ -40,7 +38,6 @@ public class UpdateSolutionServiceImpl implements UpdateSolutionService {
     private static final int DESCRIPTION_MAX = 10_000;
     private static final int SOLUTION_MAX = 10_000;
     private static final int WRITER_MAX = 255;
-    private static final ZoneId BUSINESS_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     private static final String TARGET_TYPE = "TICKET";
     private static final String OPEN_VERSION_INDEX = "uq_ticket_open_version";
 
@@ -49,18 +46,21 @@ public class UpdateSolutionServiceImpl implements UpdateSolutionService {
     private final TicketTransitions transitions;
     private final AuditService audit;
     private final Clock clock;
+    private final ReviewCalendar calendar;
 
     public UpdateSolutionServiceImpl(
             TicketRepository tickets,
             TicketDecisionRepository decisions,
             TicketTransitions transitions,
             AuditService audit,
-            Clock clock) {
+            Clock clock,
+            ReviewCalendar calendar) {
         this.tickets = tickets;
         this.decisions = decisions;
         this.transitions = transitions;
         this.audit = audit;
         this.clock = clock;
+        this.calendar = calendar;
     }
 
     @Override
@@ -150,7 +150,7 @@ public class UpdateSolutionServiceImpl implements UpdateSolutionService {
         transitions.move(List.of(draft), TicketStatus.PENDING_REVIEW, now);
         // A version sent back by Request Changes leaves the comment behind once it is resubmitted (AC-013.6).
         draft.recordReviewFeedback(TicketStatus.PENDING_REVIEW, null);
-        tickets.setReviewDueDate(draft.getId(), LocalDate.ofInstant(now, BUSINESS_ZONE));
+        tickets.setReviewDueDate(draft.getId(), calendar.dateOf(now), calendar.weekdays());
         audit(Step.SUBMIT, draft.getId(), draft.getReplacesTicketId());
     }
 

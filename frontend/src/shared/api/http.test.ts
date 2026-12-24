@@ -8,7 +8,7 @@ import {
 import { problem } from '@/shared/api/mocks';
 import { env } from '@/shared/config/env';
 import { ApiError } from './errors';
-import { http } from './http';
+import { http, httpStream } from './http';
 
 const URL = '/api/v1/test-endpoint';
 const BACKGROUND = 'X-TSolve-Background';
@@ -40,16 +40,48 @@ describe('http (fetch wrapper)', () => {
     vi.restoreAllMocks();
   });
 
-  it('returns the JSON body of a 2xx response', async () => {
+  it('returns JSON, text, undefined for empty/invalid/204/201 responses, and preserves a caller Accept header (BUG-275)', async () => {
     server.use(mock.get(`*${URL}`, () => HttpResponse.json({ count: 3 })));
     await expect(http<{ count: number }>(URL)).resolves.toEqual({ count: 3 });
+
+    server.use(mock.get(`*${URL}`, () => HttpResponse.text('hello')));
+    await expect(http<string>(URL)).resolves.toBe('hello');
+
+    server.use(mock.get(`*${URL}`, () => HttpResponse.text('')));
+    await expect(http<string | undefined>(URL)).resolves.toBeUndefined();
+
+    server.use(
+      mock.get(
+        `*${URL}`,
+        () =>
+          new HttpResponse('not-json', {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+      ),
+    );
+    await expect(http(URL)).resolves.toBeUndefined();
+
+    server.use(mock.post(`*${URL}`, () => new HttpResponse(null, { status: 201 })));
+    await expect(http(URL, { method: 'POST' })).resolves.toBeUndefined();
+
+    server.use(mock.post(`*${URL}`, () => new HttpResponse(null, { status: 204 })));
+    await expect(http<void>(URL, { method: 'POST' })).resolves.toBeUndefined();
+
+    const requests = captureRequests();
+    await http(URL, { headers: { Accept: 'text/plain' } });
+    expect(requests[0]?.headers.get('Accept')).toBe('text/plain');
   });
 
-  it.each(['application/pdf', 'application/pdf; name="report.json.pdf"', undefined])(
-    'AC-002.19 returns intact PDF bytes as a Blob for Content-Type %s (BUG-275)',
-    async (contentType) => {
-      const documentId = 'test-document';
-      const bytes = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0xff, 0x00, 0x80]);
+  it('AC-002.19 returns intact PDF bytes as a Blob for plain, parameterized and missing Content-Type (BUG-275)', async () => {
+    const documentId = 'test-document';
+    const bytes = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0xff, 0x00, 0x80]);
+
+    for (const contentType of [
+      'application/pdf',
+      'application/pdf; name="report.json.pdf"',
+      undefined,
+    ]) {
       const headers = contentType === undefined ? undefined : { 'Content-Type': contentType };
       server.use(
         mock.get(
@@ -60,22 +92,12 @@ describe('http (fetch wrapper)', () => {
 
       const body = await downloadWikiDocumentFile(documentId);
 
-      expect(Object.prototype.toString.call(body)).toBe('[object Blob]');
-      expect(new Uint8Array(await body.arrayBuffer())).toEqual(bytes);
-    },
-  );
-
-  it('returns undefined for an empty 201 without Content-Type (BUG-275)', async () => {
-    server.use(mock.post(`*${URL}`, () => new HttpResponse(null, { status: 201 })));
-    await expect(http(URL, { method: 'POST' })).resolves.toBeUndefined();
+      expect(Object.prototype.toString.call(body), String(contentType)).toBe('[object Blob]');
+      expect(new Uint8Array(await body.arrayBuffer()), String(contentType)).toEqual(bytes);
+    }
   });
 
-  it('returns undefined for 204 No Content', async () => {
-    server.use(mock.post(`*${URL}`, () => new HttpResponse(null, { status: 204 })));
-    await expect(http<void>(URL, { method: 'POST' })).resolves.toBeUndefined();
-  });
-
-  it('turns a Problem Details response into an ApiError with the MSG code', async () => {
+  it('maps Problem Details, status fallbacks, unknown codes and network failures to ApiError', async () => {
     server.use(
       mock.post(`*${URL}`, () =>
         problem(409, 'MSG49', {
@@ -84,56 +106,74 @@ describe('http (fetch wrapper)', () => {
         }),
       ),
     );
-    const error = await failureOf(http(URL, { method: 'POST' }));
-    expect(error.status).toBe(409);
-    expect(error.code).toBe('MSG49');
-    expect(error.params).toEqual({ department_name: 'IT' });
-    expect(error.fieldErrors).toEqual([{ field: 'jiraProjectKey', code: 'MSG49', params: {} }]);
-  });
+    const coded = await failureOf(http(URL, { method: 'POST' }));
+    expect(coded).toMatchObject({
+      status: 409,
+      code: 'MSG49',
+      params: { department_name: 'IT' },
+      fieldErrors: [{ field: 'jiraProjectKey', code: 'MSG49', params: {} }],
+    });
 
-  it.each([
-    [401, 'MSG07'],
-    [403, 'MSG08'],
-    [500, 'MSG06'],
-  ] as const)('uses %s → %s when the server sends no known code', async (status, code) => {
-    server.use(mock.get(`*${URL}`, () => HttpResponse.text('Internal error', { status })));
-    expect((await failureOf(http(URL))).code).toBe(code);
-  });
+    for (const [status, code] of [
+      [401, 'MSG07'],
+      [403, 'MSG08'],
+      [500, 'MSG06'],
+    ] as const) {
+      server.use(mock.get(`*${URL}`, () => HttpResponse.text('Internal error', { status })));
+      expect((await failureOf(http(URL))).code, String(status)).toBe(code);
+    }
 
-  it('ignores an unknown code (MSG06)', async () => {
     server.use(
       mock.get(`*${URL}`, () =>
         HttpResponse.json({ status: 400, code: 'MSG999' }, { status: 400 }),
       ),
     );
     expect((await failureOf(http(URL))).code).toBe('MSG06');
-  });
 
-  it('reports a network failure as status 0, MSG06', async () => {
     server.use(mock.get(`*${URL}`, () => HttpResponse.error()));
-    const error = await failureOf(http(URL));
-    expect(error.status).toBe(0);
-    expect(error.code).toBe('MSG06');
+    const networkError = await failureOf(http(URL));
+    expect(networkError).toMatchObject({ status: 0, code: 'MSG06' });
   });
 
-  it('reports an unreadable 503 response as an ApiError with status 503 and MSG06 (BUG-395)', async () => {
+  it('reports unreadable 503 and 200 responses as ApiError with MSG06 (BUG-395)', async () => {
     server.use(mock.get(`*${URL}`, () => HttpResponse.json({}, { status: 503 })));
     vi.spyOn(Response.prototype, 'json').mockRejectedValueOnce(
       new TypeError('Response body could not be read'),
     );
+    expect(await failureOf(http(URL))).toMatchObject({
+      status: 503,
+      code: 'MSG06',
+      fieldErrors: [],
+    });
 
-    const error = await failureOf(http(URL));
-    expect(error).toMatchObject({ status: 503, code: 'MSG06', fieldErrors: [] });
-  });
-
-  it('reports an unreadable 200 response as a network ApiError with MSG06 (BUG-395)', async () => {
     server.use(mock.get(`*${URL}`, () => HttpResponse.json({})));
     vi.spyOn(Response.prototype, 'json').mockRejectedValueOnce(
       new TypeError('Response body could not be read'),
     );
+    expect(await failureOf(http(URL))).toMatchObject({
+      status: 0,
+      code: 'MSG06',
+      message: 'Network error',
+    });
+  });
 
-    const error = await failureOf(http(URL));
-    expect(error).toMatchObject({ status: 0, code: 'MSG06', message: 'Network error' });
+  it('rethrows AbortError from fetch, body reading and httpStream, and allows httpStream with default options', async () => {
+    const abortReason = new DOMException('Aborted', 'AbortError');
+    const aborted = new AbortController();
+    aborted.abort(abortReason);
+
+    await expect(http(URL, { signal: aborted.signal })).rejects.toBe(abortReason);
+    await expect(httpStream(URL, { signal: aborted.signal })).rejects.toBe(abortReason);
+
+    server.use(mock.get(`*${URL}`, () => HttpResponse.json({})));
+    vi.spyOn(Response.prototype, 'json').mockRejectedValueOnce(abortReason);
+    await expect(http(URL)).rejects.toBe(abortReason);
+
+    const requests = captureRequests();
+    const response = await httpStream(URL);
+    expect(response.ok).toBe(true);
+    expect(requests[0]?.headers.get('Accept')).toBe('text/event-stream');
+    expect(requests[0]?.headers.get(BACKGROUND)).toBe('1');
   });
 });
 
@@ -142,49 +182,31 @@ describe('http and CSRF', () => {
     document.cookie = 'XSRF-TOKEN=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
   });
 
-  it('sends the XSRF-TOKEN cookie as X-XSRF-TOKEN on POST, PUT, PATCH and DELETE (BUG-211)', async () => {
+  it('sends X-XSRF-TOKEN from cookie on unsafe methods, skips safe methods and missing cookies, and keeps caller override (BUG-211)', async () => {
     document.cookie = 'XSRF-TOKEN=token%2Bwith%2Fencoding%3D; path=/';
-    const requests = captureRequests();
-    const methods = ['POST', 'PUT', 'PATCH', 'DELETE', 'post'];
-
-    for (const method of methods) await http(URL, { method });
-
-    expect(requests).toHaveLength(methods.length);
-    for (const request of requests) {
+    const unsafeRequests = captureRequests();
+    const unsafeMethods = ['POST', 'PUT', 'PATCH', 'DELETE', 'post'];
+    for (const method of unsafeMethods) await http(URL, { method });
+    expect(unsafeRequests).toHaveLength(unsafeMethods.length);
+    for (const request of unsafeRequests) {
       expect(request.headers.get('X-XSRF-TOKEN')).toBe('token+with/encoding=');
     }
-  });
 
-  it('sends no X-XSRF-TOKEN on GET (BUG-211)', async () => {
-    document.cookie = 'XSRF-TOKEN=token; path=/';
-    const requests = captureRequests();
-
+    const safeRequests = captureRequests();
     await http(URL);
     await http(URL, { method: 'GET' });
     await http(URL, { method: 'get' });
+    expect(safeRequests).toHaveLength(3);
+    for (const request of safeRequests) expect(request.headers.has('X-XSRF-TOKEN')).toBe(false);
 
-    expect(requests).toHaveLength(3);
-    for (const request of requests) expect(request.headers.has('X-XSRF-TOKEN')).toBe(false);
-  });
-
-  it('sends no X-XSRF-TOKEN when there is no XSRF-TOKEN cookie (BUG-211)', async () => {
-    document.cookie = 'XSRF-TOKEN=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
-    const requests = captureRequests();
-
-    await http(URL, { method: 'POST' });
-
-    expect(requests).toHaveLength(1);
-    expect(requests[0]?.headers.has('X-XSRF-TOKEN')).toBe(false);
-  });
-
-  it('keeps an X-XSRF-TOKEN the caller set (BUG-211)', async () => {
-    document.cookie = 'XSRF-TOKEN=cookie-token; path=/';
-    const requests = captureRequests();
-
+    const overrideRequests = captureRequests();
     await http(URL, { method: 'POST', headers: { 'x-xsrf-token': 'caller-token' } });
+    expect(overrideRequests[0]?.headers.get('X-XSRF-TOKEN')).toBe('caller-token');
 
-    expect(requests).toHaveLength(1);
-    expect(requests[0]?.headers.get('X-XSRF-TOKEN')).toBe('caller-token');
+    document.cookie = 'XSRF-TOKEN=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
+    const noCookieRequests = captureRequests();
+    await http(URL, { method: 'POST' });
+    expect(noCookieRequests[0]?.headers.has('X-XSRF-TOKEN')).toBe(false);
   });
 });
 
@@ -194,7 +216,11 @@ describe('http and the Workspace site', () => {
     vi.resetModules();
   });
 
-  it('AC-011.1 sends every request to its own origin as a relative /api/v1 path', async () => {
+  it('AC-011.1 AC-011.2 sends relative own-origin requests without apiBaseUrl or tenant headers and reads env flags', async () => {
+    expect(Object.keys(env)).not.toContain('apiBaseUrl');
+    expect(env.isDev).toBe(true);
+    expect(env.baseDomain).toBe('tsolve.io.vn');
+
     // Even a build that still sets the removed variable must not send requests elsewhere.
     vi.stubEnv('VITE_API_BASE_URL', 'https://api.other.example');
     vi.resetModules();
@@ -202,28 +228,16 @@ describe('http and the Workspace site', () => {
     const requests = captureRequests();
 
     await freshHttp(URL);
-
-    expect(requests).toHaveLength(1);
-    const sent = new window.URL(requests[0]?.url ?? '');
-    expect(sent.origin).toBe(window.location.origin);
-    expect(sent.pathname).toBe(URL);
-  });
-
-  it('AC-011.2 has no setting that sends API requests to another host', () => {
-    expect(Object.keys(env)).not.toContain('apiBaseUrl');
-  });
-
-  it('AC-011.2 adds no Workspace, site or domain header', async () => {
-    const requests = captureRequests();
-
-    await http(URL);
-    await http(URL, {
+    await freshHttp(URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ok: true }),
     });
 
     expect(requests).toHaveLength(2);
+    const sent = new window.URL(requests[0]?.url ?? '');
+    expect(sent.origin).toBe(window.location.origin);
+    expect(sent.pathname).toBe(URL);
     for (const request of requests) {
       // `host` is the page's own host, set by the browser: it is what decides the Workspace (AC-011.1).
       const names = [...request.headers.keys()];
@@ -231,23 +245,18 @@ describe('http and the Workspace site', () => {
     }
   });
 
-  it('AC-012.6 adds X-TSolve-Background: 1 when the request’s signal is marked background', async () => {
+  it('AC-012.6 AC-012.7 adds X-TSolve-Background: 1 only when the signal is marked background', async () => {
     const requests = captureRequests();
     const controller = new AbortController();
 
     markBackground(controller.signal);
     await http(URL, { signal: controller.signal });
-
-    expect(requests[0]?.headers.get(BACKGROUND)).toBe('1');
-  });
-
-  it('AC-012.7 sends no X-TSolve-Background header for an unmarked signal or no signal', async () => {
-    const requests = captureRequests();
-
     await http(URL, { signal: new AbortController().signal });
     await http(URL);
 
-    expect(requests).toHaveLength(2);
-    for (const request of requests) expect(request.headers.has(BACKGROUND)).toBe(false);
+    expect(requests).toHaveLength(3);
+    expect(requests[0]?.headers.get(BACKGROUND)).toBe('1');
+    expect(requests[1]?.headers.has(BACKGROUND)).toBe(false);
+    expect(requests[2]?.headers.has(BACKGROUND)).toBe(false);
   });
 });

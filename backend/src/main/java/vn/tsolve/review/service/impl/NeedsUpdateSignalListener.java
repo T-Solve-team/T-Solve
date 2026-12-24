@@ -7,8 +7,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 import vn.tsolve.review.event.SuggestionMarkedWrongEvent;
-import vn.tsolve.review.event.TicketRatingChangedEvent;
 import vn.tsolve.review.service.NeedsUpdateSignalService;
+import vn.tsolve.search.feedback.event.TicketFeedbackChangedEvent;
 
 /**
  * Checks automatic Needs update signals after the triggering rating or wrong-mark transaction commits (STORY-017,
@@ -26,7 +26,7 @@ public class NeedsUpdateSignalListener {
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-    public void onRatingChanged(TicketRatingChangedEvent event) {
+    public void onRatingChanged(TicketFeedbackChangedEvent event) {
         if (event == null || event.ticketId() == null) {
             return;
         }

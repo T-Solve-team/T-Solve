@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.MissingNode;
 import com.fasterxml.jackson.databind.node.NullNode;
 import org.junit.jupiter.api.Test;
 
@@ -55,6 +56,7 @@ class JiraAdfTextTest {
     void givesNullForAnEmptyOrMissingDocumentAndKeepsPlainText_AC_001_2() throws Exception {
         assertThat(AdfText.of(null)).isNull();
         assertThat(AdfText.of(NullNode.getInstance())).isNull();
+        assertThat(AdfText.of(MissingNode.getInstance())).isNull();
         assertThat(AdfText.of(adf(""))).isNull();
         assertThat(AdfText.of(JSON.readTree("\"plain text\""))).isEqualTo("plain text");
     }

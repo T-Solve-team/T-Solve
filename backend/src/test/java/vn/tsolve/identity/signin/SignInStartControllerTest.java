@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -217,43 +218,38 @@ class SignInStartControllerTest {
     }
 
     @ParameterizedTest(name = "[{index}] {0}")
-    @ValueSource(strings = {"nodomain.localhost", "blankdomain.localhost"})
-    @DisplayName("AC-001.48 refuses sign-in start for a Workspace with no Google domain")
-    void refusesSignInStartForAWorkspaceWithNoGoogleDomain_AC_001_48(String host) throws Exception {
-        MockHttpServletResponse response = perform(start(host));
-
-        assertThat(response.getStatus()).as("status").isEqualTo(302);
-        String location = response.getHeader(HttpHeaders.LOCATION);
-        assertThat(location).as("Location").isNotNull();
-        URI resolved =
-                URI.create("http://" + host + ":8081/api/v1/auth/sign-in").resolve(location);
-        assertThat(resolved.toString()).isEqualTo("http://" + host + ":8081/login?error=MSG141");
-    }
-
-    @ParameterizedTest(name = "[{index}] {0}")
-    @ValueSource(strings = {"noorg.localhost", "blankorg.localhost"})
-    @DisplayName("AC-001.48 refuses sign-in start for a Workspace with no Organization id")
-    void refusesSignInStartForAWorkspaceWithNoOrganizationId_AC_001_48(String host) throws Exception {
-        MockHttpServletResponse response = perform(start(host));
-
-        assertThat(response.getStatus()).as("status").isEqualTo(302);
-        String location = response.getHeader(HttpHeaders.LOCATION);
-        assertThat(location).as("Location").isNotNull();
-        URI resolved =
-                URI.create("http://" + host + ":8081/api/v1/auth/sign-in").resolve(location);
-        assertThat(resolved.toString()).isEqualTo("http://" + host + ":8081/login?error=MSG141");
-    }
-
-    @ParameterizedTest(name = "[{index}] {0}")
     @ValueSource(strings = {"nodomain.localhost", "blankdomain.localhost", "noorg.localhost", "blankorg.localhost"})
-    @DisplayName("AC-001.48 creates no authorization request and no cookie for a Workspace with no Google domain or no"
-            + " Organization id")
-    void createsNoAuthorizationRequestForAWorkspaceWithNoGoogleDomainOrOrganizationId_AC_001_48(String host)
-            throws Exception {
+    @DisplayName(
+            "AC-001.48 refuses sign-in start without Google domain or Organization id, creating no request or cookie")
+    void refusesSignInStartWithoutGoogleDomainOrOrganizationId_AC_001_48(String host) throws Exception {
         MockHttpServletResponse response = perform(start(host));
 
+        assertThat(response.getStatus()).as("status").isEqualTo(302);
+        String location = response.getHeader(HttpHeaders.LOCATION);
+        assertThat(location).as("Location").isNotNull();
+        URI resolved =
+                URI.create("http://" + host + ":8081/api/v1/auth/sign-in").resolve(location);
+        assertThat(resolved.toString()).isEqualTo("http://" + host + ":8081/login?error=MSG141");
         assertThat(requests.saved()).isEmpty();
         assertThat(response.getHeaders(HttpHeaders.SET_COOKIE)).isEmpty();
+    }
+
+    @ParameterizedTest(name = "[{index}] {0} -> {1}")
+    @CsvSource({"/console/audit, /console/audit", "//evil.example, /"})
+    @DisplayName("AC-001.28 starts Platform Console sign-in on admin. against tsolve-ops with filtered returnTo")
+    void startsConsoleSignInOnAdminHost_AC_001_28(String returnTo, String expected) throws Exception {
+        MockHttpServletResponse response = perform(start("admin.localhost").param("returnTo", returnTo));
+
+        assertThat(response.getStatus()).isEqualTo(302);
+        String location = response.getHeader(HttpHeaders.LOCATION);
+        assertThat(location)
+                .startsWith(SignInTestFixtures.LOGIN_ORIGIN + "/realms/tsolve-ops/protocol/openid-connect/auth?");
+        OAuth2AuthorizationRequest saved = requests.onlySaved();
+        assertThat(location).isEqualTo(saved.getAuthorizationRequestUri());
+        assertThat(saved.getAttributes())
+                .containsEntry(KeycloakAuthorizationRequestResolver.TARGET, "PLATFORM_CONSOLE")
+                .containsEntry(KeycloakAuthorizationRequestResolver.RETURN_TO, expected)
+                .doesNotContainKey(KeycloakAuthorizationRequestResolver.WORKSPACE_ID);
     }
 
     static Stream<Arguments> unreadyWorkspaces() {

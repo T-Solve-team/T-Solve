@@ -8,8 +8,10 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import java.io.ByteArrayInputStream;
@@ -19,9 +21,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.ObjectProvider;
@@ -213,14 +219,19 @@ class ManualTicketEvidenceTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void AC_006_16_rejectsTheFirstBadFileBeforeStoringAnything(boolean draft) {
-        for (EvidenceUpload bad : List.of(file("bad.exe", null, 3), file("large.png", "image/png", LIMIT + 1))) {
+        for (EvidenceUpload bad : List.of(
+                file("bad.exe", null, 3),
+                file("noextension", null, 3),
+                file(null, null, 3),
+                file("large.png", "image/png", LIMIT + 1))) {
             InvalidFieldsException error = catchThrowableOfType(
                     () -> save(draft, request(null, null), List.of(file("good.txt", null, 3), bad)),
                     InvalidFieldsException.class);
 
             assertThat(error.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+            String expectedName = bad.fileName() == null ? "" : bad.fileName();
             assertThat(error.getErrors())
-                    .containsExactly(new FieldError("files", "MSG34", Map.of("file_name", bad.fileName())));
+                    .containsExactly(new FieldError("files", "MSG34", Map.of("file_name", expectedName)));
         }
         verifyNoInteractions(storageProvider, storage, evidence, draftEvidence);
         verify(previews, never()).save(any());
@@ -359,17 +370,29 @@ class ManualTicketEvidenceTest {
                 transactions);
     }
 
-    @Test
-    void AC_006_19_draftDeleteSkipsUnavailableStorageAndIgnoresDeleteFailures() {
-        existingDraft(List.of(kept("old.txt", "workspace/old")));
-        when(storageProvider.getIfAvailable()).thenReturn(null);
-        draftService().delete(ManualTicketDraftTest.OWNER, DRAFT);
-        verifyNoInteractions(storage);
+    static Stream<Arguments> storageFailures() {
+        Consumer<ManualTicketEvidenceTest> noStorage =
+                t -> when(t.storageProvider.getIfAvailable()).thenReturn(null);
+        Consumer<ManualTicketEvidenceTest> noBean = t ->
+                when(t.storageProvider.getIfAvailable()).thenThrow(new IllegalStateException("storage bean error"));
+        Consumer<ManualTicketEvidenceTest> deleteFails = t -> doThrow(new IllegalStateException("unavailable"))
+                .when(t.storage)
+                .delete("workspace/old");
+        return Stream.of(Arguments.of(noStorage, 0), Arguments.of(noBean, 0), Arguments.of(deleteFails, 1));
+    }
 
-        when(storageProvider.getIfAvailable()).thenReturn(storage);
-        doThrow(new IllegalStateException("unavailable")).when(storage).delete("workspace/old");
+    @ParameterizedTest
+    @MethodSource("storageFailures")
+    void AC_006_19_draftDeleteSkipsUnavailableStorageAndIgnoresDeleteFailures(
+            Consumer<ManualTicketEvidenceTest> arrange, int objectDeletes) {
+        ImportPreview draft = existingDraft(List.of(kept("old.txt", "workspace/old")));
+        arrange.accept(this);
+
         draftService().delete(ManualTicketDraftTest.OWNER, DRAFT);
-        verify(storage).delete("workspace/old");
+
+        verify(previews).delete(draft);
+        verify(storage, times(objectDeletes)).delete("workspace/old");
+        verifyNoMoreInteractions(storage);
     }
 
     @Test
@@ -430,6 +453,14 @@ class ManualTicketEvidenceTest {
         assertThat(error.getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
         assertThat(error.getCode()).isEqualTo("MSG06");
         assertThat(transactions.committed).isFalse();
+
+        when(storageProvider.getIfAvailable()).thenThrow(new IllegalStateException("storage bean unavailable"));
+        StorageUnavailableException beanError = catchThrowableOfType(
+                () -> save(draft, request(null, null), List.of(file("file.log", null, 3))),
+                StorageUnavailableException.class);
+        assertThat(beanError.getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+        assertThat(beanError.getCode()).isEqualTo("MSG06");
+
         org.mockito.Mockito.clearInvocations(storageProvider);
         save(draft, request(null, null), List.of());
         assertThat(transactions.committed).isTrue();

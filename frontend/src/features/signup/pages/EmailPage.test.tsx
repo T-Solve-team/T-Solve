@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http } from 'msw';
 import { server } from '@/mocks/server';
@@ -19,44 +19,35 @@ async function open(path = '/signup') {
 describe('EmailPage', () => {
   beforeEach(() => sessionStorage.clear());
 
-  it('AC-011.6 AC-001.1 serves only the landing page and the sign-up on the base domain and sends a code to a work email', async () => {
-    const other = renderApp('/users', BASE);
+  it('AC-011.6 AC-001.1 AC-001.4 AC-001.14 serves only landing and sign-up on base domain, checks free-mail and non-Google domains, and sends a code', async () => {
+    const user = userEvent.setup();
+    const { router } = renderApp('/users', BASE);
     expect(
       await screen.findByText('This page does not exist.', {}, { timeout: 5000 }),
     ).toBeInTheDocument();
-    other.unmount();
-    const { user, email, router } = await open('/signup');
-    expect(router.state.location.pathname).toBe('/signup');
-    await user.type(email, 'lan@globex.com');
-    await user.tab();
-    await user.click(screen.getByRole('button', { name: 'Send code' }));
-    await waitFor(() => expect(router.state.location.pathname).toBe('/signup/code'));
-    expect(await screen.findByText(TEXTS.codeSent('l***@globex.com'))).toBeInTheDocument();
-  });
 
-  it('AC-001.4 refuses a free-mail address as soon as the field is left, and when the server says so', async () => {
-    server.use(
-      http.post('*/api/v1/signups/codes', () =>
-        problem(422, undefined, { params: { reason: 'FREE_MAIL' } }),
-      ),
-    );
-    const { user, email } = await open();
-    await user.type(email, 'lan@gmail.com');
+    await act(async () => {
+      await router.navigate('/signup');
+    });
+    const email = await screen.findByRole('textbox', { name: 'Work email' }, { timeout: 5000 });
+    expect(router.state.location.pathname).toBe('/signup');
+
+    await user.click(email);
+    await user.paste('lan@gmail.com');
     await user.tab();
     expect(await screen.findByText(TEXTS.freeMail)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Send code' })).toBeDisabled();
+
+    // Submitting a free-mail address without blurring hits the server's FREE_MAIL refusal.
     await user.clear(email);
-    await user.type(email, 'lan@company.vn');
+    await user.paste('lan@yahoo.com');
     await waitFor(() => expect(screen.queryByText(TEXTS.freeMail)).not.toBeInTheDocument());
     expect(screen.getByRole('button', { name: 'Send code' })).toBeEnabled();
-    await user.tab();
-    await user.click(screen.getByRole('button', { name: 'Send code' }));
+    await user.keyboard('{Enter}');
     expect(await screen.findByText(TEXTS.freeMail)).toBeInTheDocument();
-  });
 
-  it('AC-001.14 warns before any code when the email is not on Google, and lets the visitor change it or go on', async () => {
-    const { user, email } = await open();
-    await user.type(email, 'lan@fpt.com');
+    await user.clear(email);
+    await user.paste('lan@fpt.com');
     await user.tab();
     expect(await screen.findByText(TEXTS.notGoogle)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Send code' })).not.toBeInTheDocument();
@@ -64,6 +55,13 @@ describe('EmailPage', () => {
     expect(email).toHaveFocus();
     await user.click(screen.getByRole('button', { name: 'Continue anyway' }));
     expect(screen.getByRole('button', { name: 'Send code' })).toBeEnabled();
+
+    await user.clear(email);
+    await user.paste('lan@globex.com');
+    await user.tab();
+    await user.click(screen.getByRole('button', { name: 'Send code' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/signup/code'));
+    expect(await screen.findByText(TEXTS.codeSent('l***@globex.com'))).toBeInTheDocument();
   });
 
   it('AC-001.3 AC-001.5 AC-001.19 lets a code be asked for without the check, and shows the server field error, MSG06 and the wait after too many codes', async () => {
@@ -84,7 +82,8 @@ describe('EmailPage', () => {
     const { user, email } = await open();
     await user.click(email);
     await user.tab(); // left empty: nothing to check yet
-    await user.type(email, 'lan@fpt.com');
+    await user.click(email);
+    await user.paste('lan@fpt.com');
     await user.tab(); // the check answers 429: no warning, the code can be asked for
     expect(screen.queryByText(TEXTS.notGoogle)).not.toBeInTheDocument();
     const send = screen.getByRole('button', { name: 'Send code' });

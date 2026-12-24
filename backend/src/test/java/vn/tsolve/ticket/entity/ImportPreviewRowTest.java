@@ -1,12 +1,18 @@
 package vn.tsolve.ticket.entity;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import vn.tsolve.ticket.dto.AiFinding;
 
 /** The AI fill rules held by the preview entities (STORY-018, design "Change 2026-12-12"). */
@@ -33,6 +39,7 @@ class ImportPreviewRowTest {
         void aNeedsSolutionRowIsEligibleUntilDraftingOrDrafted_AC_018_1() {
             ImportPreviewRow row = needsSolution();
             assertThat(row.isAiFillEligible()).isTrue();
+            assertThat(row.isDrafting()).isFalse();
 
             row.markDrafting();
             assertThat(row.isAiFillEligible()).isFalse();
@@ -49,14 +56,6 @@ class ImportPreviewRowTest {
 
             assertThat(valid.isAiFillEligible()).isFalse();
             assertThat(removed.isAiFillEligible()).isFalse();
-        }
-
-        @Test
-        void aRowAiCouldNotDraftIsEligibleAgain_AC_018_1() {
-            ImportPreviewRow row = drafting();
-            row.markAiFailed();
-
-            assertThat(row.isAiFillEligible()).isTrue();
         }
 
         @Test
@@ -82,28 +81,27 @@ class ImportPreviewRowTest {
             assertThat(row.isDrafting()).isFalse();
         }
 
-        @Test
-        void keepsADraftWithoutResolutionStepsAsNeedsSolution_AC_018_5() {
-            ImportPreviewRow row = drafting();
-
-            row.storeAiDraft(new ImportPreviewRow.Sections(null, "Firmware bug", "", null, null), List.of(), true);
-
-            assertThat(row.getStatus()).isEqualTo(PreviewRowStatus.NEEDS_SOLUTION);
-            assertThat(row.getValues().rootCause()).isEqualTo("Firmware bug");
-            assertThat(row.isAiDrafted()).isTrue();
-            assertThat(row.getAiChecked()).isTrue();
+        static Stream<Arguments> incompleteDrafts() {
+            return Stream.of(
+                    Arguments.of("Firmware bug", ""),
+                    Arguments.of("", "Update it"),
+                    Arguments.of(null, "Update it"),
+                    Arguments.of("a".repeat(5_000), "b".repeat(5_001)));
         }
 
-        @Test
-        void keepsADraftOverTenThousandCharactersAsNeedsSolution_AC_018_5() {
+        @ParameterizedTest
+        @MethodSource("incompleteDrafts")
+        void keepsAnIncompleteOrTooLongDraftAsNeedsSolutionAndIneligible_AC_018_5(String rootCause, String steps) {
             ImportPreviewRow row = drafting();
 
-            row.storeAiDraft(
-                    new ImportPreviewRow.Sections(null, "a".repeat(5_000), "b".repeat(5_001), null, null),
-                    List.of(),
-                    true);
+            row.storeAiDraft(new ImportPreviewRow.Sections(null, rootCause, steps, null, null), List.of(), true);
 
+            assertThat(row.getValues().rootCause()).isEqualTo("".equals(rootCause) ? null : rootCause);
+            assertThat(row.getValues().resolutionSteps()).isEqualTo("".equals(steps) ? null : steps);
             assertThat(row.getStatus()).isEqualTo(PreviewRowStatus.NEEDS_SOLUTION);
+            assertThat(row.isAiDrafted()).isTrue();
+            assertThat(row.isAiFillEligible()).isFalse();
+            assertThat(row.getAiChecked()).isTrue();
         }
 
         @Test
@@ -120,11 +118,12 @@ class ImportPreviewRowTest {
         }
 
         @Test
-        void aFailedDraftLeavesTheRowNeedsSolutionWithoutSolution_AC_018_6() {
+        void aFailedDraftLeavesTheRowNeedsSolutionAndEligibleAgain_AC_018_1_AC_018_6() {
             ImportPreviewRow row = drafting();
 
             row.markAiFailed();
 
+            assertThat(row.isAiFillEligible()).isTrue();
             assertThat(row.getAiFillStatus()).isEqualTo(AiFillRowStatus.FAILED);
             assertThat(row.getStatus()).isEqualTo(PreviewRowStatus.NEEDS_SOLUTION);
             assertThat(row.getValues().rootCause()).isNull();
@@ -132,36 +131,38 @@ class ImportPreviewRowTest {
         }
 
         @Test
-        void clearingDraftingKeepsTheRowNeedsSolution_AC_018_8() {
+        void clearingDraftingClearsOnlyDraftingMarkAndKeepsFailed_AC_018_8() {
             ImportPreviewRow row = drafting();
 
             row.clearDrafting();
 
             assertThat(row.getAiFillStatus()).isNull();
             assertThat(row.isAiFillEligible()).isTrue();
+
+            ImportPreviewRow failed = drafting();
+            failed.markAiFailed();
+            failed.clearDrafting();
+            assertThat(failed.getAiFillStatus()).isEqualTo(AiFillRowStatus.FAILED);
         }
 
-        @Test
-        void savingASolutionRemovesTheAiMarksAndFindings_AC_018_12() {
+        static Stream<Consumer<ImportPreviewRow>> aiOutcomes() {
+            return Stream.of(
+                    row -> row.storeAiDraft(
+                            new ImportPreviewRow.Sections(null, "Cause", "Steps", null, null), List.of(FINDING), false),
+                    ImportPreviewRow::markAiFailed);
+        }
+
+        @ParameterizedTest
+        @MethodSource("aiOutcomes")
+        void savingASolutionRemovesTheAiMarksAndFindings_AC_018_12(Consumer<ImportPreviewRow> outcome) {
             ImportPreviewRow row = drafting();
-            row.storeAiDraft(
-                    new ImportPreviewRow.Sections(null, "Cause", "Steps", null, null), List.of(FINDING), false);
+            outcome.accept(row);
 
             row.fillSolution(null, "My cause", "My steps", null, null);
 
             assertThat(row.isAiDrafted()).isFalse();
             assertThat(row.getAiFindings()).isEmpty();
             assertThat(row.getAiChecked()).isNull();
-            assertThat(row.getAiFillStatus()).isNull();
-        }
-
-        @Test
-        void savingASolutionRemovesTheCouldNotDraftMark_AC_018_12() {
-            ImportPreviewRow row = drafting();
-            row.markAiFailed();
-
-            row.fillSolution(null, "My cause", "My steps", null, null);
-
             assertThat(row.getAiFillStatus()).isNull();
         }
 
@@ -192,13 +193,9 @@ class ImportPreviewRowTest {
                 ImportPreview.jira("pm@example.test", new UUID(0, 1), null, null, false, Instant.EPOCH);
 
         @Test
-        void hasNoAiFillUntilStarted_AC_018_14() {
-            assertThat(preview.getAiFillStatus()).isNull();
-        }
-
-        @Test
-        void startRecordsARunningRunWithDoneZero_AC_018_1() {
+        void startRecordsARunningRunWithDoneZero_AC_018_1_AC_018_14() {
             UUID run = UUID.randomUUID();
+            assertThat(preview.getAiFillStatus()).isNull();
 
             preview.startAiFill(run, 7);
 
@@ -207,7 +204,15 @@ class ImportPreviewRowTest {
             assertThat(preview.getAiFillTotal()).isEqualTo(7);
             assertThat(preview.isAiFillRun(run)).isTrue();
             assertThat(preview.isAiFillRun(UUID.randomUUID())).isFalse();
+            assertThat(preview.isAiFillRun(null)).isFalse();
             assertThat(preview.getAiFillUpdatedAt()).isNull();
+        }
+
+        @Test
+        void moveManualDraftRefusesNonManualPreview() {
+            assertThatThrownBy(() -> preview.moveManualDraft(new UUID(0, 2), Instant.EPOCH))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("Only a Manual Draft changes its Project");
         }
 
         @Test

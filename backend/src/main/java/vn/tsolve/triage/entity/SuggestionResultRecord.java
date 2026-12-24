@@ -35,6 +35,9 @@ public class SuggestionResultRecord {
     @Column(name = "jira_issue_key", nullable = false)
     private String jiraIssueKey;
 
+    @Column(name = "issue_summary", columnDefinition = "text")
+    private String issueSummary;
+
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "sources_used", nullable = false, columnDefinition = "jsonb")
     private String sourcesUsed;
@@ -131,6 +134,11 @@ public class SuggestionResultRecord {
 
     public BigDecimal getDuplicateSimilarity() {
         return duplicateSimilarity;
+    }
+
+    /** The Jira title as the tracker stored it when the issue arrived; null for an issue recorded without one. */
+    public String getIssueSummary() {
+        return issueSummary;
     }
 
     public String getDuplicateDecision() {

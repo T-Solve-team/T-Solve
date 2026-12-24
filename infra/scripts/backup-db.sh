@@ -98,7 +98,7 @@ copy_prefix() {
     elif [[ -z $network ]] || ! mkdir "$dest" ||
         ! AWS_ACCESS_KEY_ID="$FILE_STORAGE_ACCESS_KEY" AWS_SECRET_ACCESS_KEY="$FILE_STORAGE_SECRET_KEY" \
         docker run --rm --network "$network" --user "$(id -u):$(id -g)" -v "$dest:/out" \
-            -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY rclone/rclone:v1.70.3 copy \
+            -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY rclone/rclone:1.70.3 copy \
             --s3-provider Other --s3-env-auth --s3-region garage --s3-endpoint "$FILE_STORAGE_ENDPOINT" \
             ":s3:$FILE_STORAGE_BUCKET/$id/" /out; then
         failed "$id/"

@@ -6,6 +6,11 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.http.HttpStatus.BAD_REQUEST;
+import static org.springframework.http.HttpStatus.FORBIDDEN;
+import static org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR;
+import static org.springframework.http.HttpStatus.NOT_FOUND;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -13,16 +18,23 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
-import org.junit.jupiter.api.Test;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
 import vn.tsolve.analytics.controller.DashboardController;
 import vn.tsolve.analytics.dto.KnowledgeDashboardResponse;
 import vn.tsolve.analytics.exception.InvalidDashboardFilterException;
@@ -32,7 +44,6 @@ import vn.tsolve.common.exception.NotFoundException;
 import vn.tsolve.common.security.Role;
 import vn.tsolve.common.security.SecurityConfig;
 import vn.tsolve.common.security.TSolveUser;
-import vn.tsolve.common.security.WithTSolveUser;
 
 @WebMvcTest(DashboardController.class)
 @Import({SecurityConfig.class, GlobalExceptionHandler.class})
@@ -43,78 +54,16 @@ class DashboardControllerTest {
     @MockBean
     private DashboardService service;
 
-    @Test
-    @WithTSolveUser(roles = Role.ADMIN)
-    void servesAdminWithContractShape_AC_004_1() throws Exception {
-        assertContract();
-    }
-
-    @Test
-    @WithTSolveUser(roles = Role.PROJECT_MANAGER)
-    void servesProjectManagerWithContractShape_AC_004_1() throws Exception {
-        assertContract();
-    }
-
-    @Test
-    @WithTSolveUser(roles = Role.ADMIN)
-    void passesPrincipalAndRawFiltersToService_AC_004_1() throws Exception {
-        TSolveUser user = (TSolveUser)
-                SecurityContextHolder.getContext().getAuthentication().getPrincipal();
-        mvc.perform(get("/api/v1/dashboard")
-                        .param("from", "2026-11-01")
-                        .param("to", "2026-11-07")
-                        .param("departmentId", "raw-department")
-                        .param("projectId", "raw-project"))
-                .andExpect(status().isOk());
-        verify(service).dashboard(user, "2026-11-01", "2026-11-07", "raw-department", "raw-project");
-    }
-
     @ParameterizedTest
-    @ValueSource(strings = {"MSG39", "MSG06"})
-    @WithTSolveUser(roles = Role.ADMIN)
-    void rendersInvalidFilter_AC_004_3_AC_004_7(String code) throws Exception {
-        when(service.dashboard(any(), any(), any(), any(), any())).thenThrow(new InvalidDashboardFilterException(code));
-        mvc.perform(get("/api/v1/dashboard"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value(code));
-    }
-
-    @Test
-    @WithTSolveUser(roles = Role.ADMIN)
-    void rendersUnknownPublicId_AC_004_7() throws Exception {
-        when(service.dashboard(any(), any(), any(), any(), any())).thenThrow(new NotFoundException("MSG04", Map.of()));
-        mvc.perform(get("/api/v1/dashboard"))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").value("MSG04"));
-    }
-
-    @Test
-    @WithTSolveUser(roles = Role.PROJECT_MANAGER)
-    void rendersOutOfScopeDenial_AC_004_5() throws Exception {
-        when(service.dashboard(any(), any(), any(), any(), any())).thenThrow(new AccessDeniedException("MSG08"));
-        mvc.perform(get("/api/v1/dashboard"))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("MSG08"));
-    }
-
-    @Test
-    @WithTSolveUser
-    void rejectsEmployeeBeforeService_AC_004_14() throws Exception {
-        mvc.perform(get("/api/v1/dashboard"))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("MSG08"));
-        verifyNoInteractions(service);
-    }
-
-    @Test
-    void rejectsAnonymousBeforeService_AC_004_14() throws Exception {
-        mvc.perform(get("/api/v1/dashboard"))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value("MSG07"));
-        verifyNoInteractions(service);
-    }
-
-    private void assertContract() throws Exception {
+    @MethodSource("allowedCallers")
+    void servesAllowedRolesWithContractShapeAndPassesFilters_AC_004_1(
+            TSolveUser user,
+            MultiValueMap<String, String> params,
+            String from,
+            String to,
+            String departmentId,
+            String projectId)
+            throws Exception {
         LocalDate date = LocalDate.of(2026, 11, 7);
         var zero = KnowledgeDashboardResponse.Rate.of(0, 0);
         var response = new KnowledgeDashboardResponse(
@@ -154,7 +103,8 @@ class DashboardControllerTest {
                 new KnowledgeDashboardResponse.Chatbot(zero, null),
                 new KnowledgeDashboardResponse.Freshness(null, false));
         when(service.dashboard(any(), any(), any(), any(), any())).thenReturn(response);
-        mvc.perform(get("/api/v1/dashboard"))
+
+        mvc.perform(get("/api/v1/dashboard").with(auth(user)).params(params))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.period.from").value("2026-11-07"))
                 .andExpect(jsonPath("$.period.to").value("2026-11-07"))
@@ -189,16 +139,68 @@ class DashboardControllerTest {
                 .andExpect(jsonPath("$.issueAssist.accuracy.value").value(nullValue()))
                 .andExpect(jsonPath("$.chatbot.countedThrough").value(nullValue()))
                 .andExpect(jsonPath("$.freshness.lastRunFailed").value(false));
+        verify(service).dashboard(user, from, to, departmentId, projectId);
     }
 
-    @Test
-    @WithTSolveUser(roles = Role.ADMIN)
-    void rendersSourceFailureAsMsg06_AC_006_19() throws Exception {
-        when(service.dashboard(any(), any(), any(), any(), any()))
-                .thenThrow(new IllegalStateException("Source failed"));
-        mvc.perform(get("/api/v1/dashboard"))
-                .andExpect(status().isInternalServerError())
-                .andExpect(jsonPath("$.code").value("MSG06"))
+    @ParameterizedTest
+    @MethodSource("serviceErrors")
+    void rendersServiceErrorAsProblemDetail_AC_004_3_AC_004_5_AC_004_7_AC_006_19(
+            Role role, RuntimeException failure, HttpStatus expectedStatus, String code) throws Exception {
+        when(service.dashboard(any(), any(), any(), any(), any())).thenThrow(failure);
+        mvc.perform(get("/api/v1/dashboard").with(auth(user(role))))
+                .andExpect(status().is(expectedStatus.value()))
+                .andExpect(jsonPath("$.code").value(code))
                 .andExpect(jsonPath("$.issueAssist").doesNotExist());
+    }
+
+    @ParameterizedTest
+    @MethodSource("unauthorizedCallers")
+    void rejectsUnauthorizedCallerBeforeService_AC_004_14(
+            RequestPostProcessor caller, HttpStatus expectedStatus, String code) throws Exception {
+        mvc.perform(get("/api/v1/dashboard").with(caller))
+                .andExpect(status().is(expectedStatus.value()))
+                .andExpect(jsonPath("$.code").value(code));
+        verifyNoInteractions(service);
+    }
+
+    private static Stream<Arguments> allowedCallers() {
+        var filters = new LinkedMultiValueMap<String, String>();
+        filters.add("from", "2026-11-01");
+        filters.add("to", "2026-11-07");
+        filters.add("departmentId", "raw-department");
+        filters.add("projectId", "raw-project");
+        var empty = new LinkedMultiValueMap<String, String>();
+        return Stream.of(
+                Arguments.of(user(Role.ADMIN), filters, "2026-11-01", "2026-11-07", "raw-department", "raw-project"),
+                Arguments.of(user(Role.PROJECT_MANAGER), empty, null, null, null, null));
+    }
+
+    private static Stream<Arguments> serviceErrors() {
+        return Stream.of(
+                Arguments.of(Role.ADMIN, new InvalidDashboardFilterException("MSG39"), BAD_REQUEST, "MSG39"),
+                Arguments.of(Role.ADMIN, new InvalidDashboardFilterException("MSG06"), BAD_REQUEST, "MSG06"),
+                Arguments.of(Role.ADMIN, new NotFoundException("MSG04", Map.of()), NOT_FOUND, "MSG04"),
+                Arguments.of(Role.PROJECT_MANAGER, new AccessDeniedException("MSG08"), FORBIDDEN, "MSG08"),
+                Arguments.of(Role.ADMIN, new IllegalStateException("Source failed"), INTERNAL_SERVER_ERROR, "MSG06"));
+    }
+
+    private static Stream<Arguments> unauthorizedCallers() {
+        RequestPostProcessor anonymous = request -> request;
+        return Stream.of(
+                Arguments.of(auth(user()), HttpStatus.FORBIDDEN, "MSG08"),
+                Arguments.of(anonymous, HttpStatus.UNAUTHORIZED, "MSG07"));
+    }
+
+    private static TSolveUser user(Role... roles) {
+        return new TSolveUser(
+                UUID.fromString("00000000-0000-0000-0000-000000000001"),
+                "user@example.test",
+                "Test User",
+                Set.of(roles));
+    }
+
+    private static RequestPostProcessor auth(TSolveUser user) {
+        var token = UsernamePasswordAuthenticationToken.authenticated(user, null, user.authorities());
+        return authentication(token);
     }
 }

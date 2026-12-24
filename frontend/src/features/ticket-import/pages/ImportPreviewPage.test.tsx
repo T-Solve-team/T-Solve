@@ -1,9 +1,10 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
-import { delay, http } from 'msw';
+import { http } from 'msw';
 import { server } from '@/mocks/server';
 import {
   fillImportPreviewSolution,
+  getGetImportPreviewQueryKey,
+  getGetImportPreviewRowsQueryKey,
   publishImportPreviewRow,
   type FillSolutionRequest,
 } from '@/shared/api';
@@ -29,6 +30,16 @@ function statCard(label: 'Valid' | 'Error' | 'Removed' | 'Needs Solution'): HTML
   return card;
 }
 
+async function activeDialog(name?: string) {
+  return waitFor(() => {
+    const open = screen
+      .getAllByRole('dialog', name ? { name } : undefined)
+      .find((dialog) => !dialog.classList.contains('ant-zoom-leave'));
+    if (!open) throw new Error(`no open dialog${name ? ` "${name}"` : ''}`);
+    return open;
+  });
+}
+
 /** Counts the confirm requests that reach the mock backend. */
 function countConfirms() {
   const calls = { count: 0 };
@@ -41,11 +52,10 @@ function countConfirms() {
 }
 
 async function openPreview() {
-  const user = userEvent.setup();
   const view = renderApp(PATH, { role: 'PROJECT_MANAGER' });
-  await screen.findByRole('table', { name: 'Import rows' }, { timeout: 5000 });
+  await screen.findByRole('table', { name: 'Import rows' });
   await screen.findByText('ITSUP-0871');
-  return { user, ...view };
+  return view;
 }
 
 describe('ImportPreviewPage', () => {
@@ -53,32 +63,30 @@ describe('ImportPreviewPage', () => {
     await import('./ImportPreviewPage');
   });
 
-  it('AC-009.1 shows the Summary: file name, Valid / Error / Removed counts and MSG30', async () => {
-    await openPreview();
+  afterEach(() => {
+    server.events.removeAllListeners();
+  });
+
+  it('AC-009.1 AC-009.2 AC-009.3 AC-009.4 AC-009.5 AC-010.1 AC-010.2 AC-010.3 AC-015.4 AC-015.7 AC-004.1 AC-019.1 shows Summary, rows, pagination, read-only popup with error retry, Remove, unknown error, zero-Valid disable and rows retry', async () => {
+    const { router, queryClient } = await openPreview();
+
+    // AC-009.1, AC-015.4, AC-015.7, AC-004.1: CSV-with-Solutions Summary & controls.
     expect(screen.getByText('itsup-resolved-2026-09.csv')).toBeInTheDocument();
     for (const [label, value] of [
       ['Valid', '20'],
       ['Error', '4'],
       ['Removed', '1'],
     ] as const) {
-      const card = screen.getByText(label, { selector: '.ant-typography' }).closest('.ant-card');
-      expect(card).toHaveTextContent(value);
+      expect(statCard(label)).toHaveTextContent(value);
     }
     expect(screen.getByText(msg('MSG30', { count: 4 }))).toBeInTheDocument();
-  });
+    expect(screen.queryByRole('button', { name: 'Fill solution' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'AI fill' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save as draft' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Needs Solution', { selector: '.ant-typography' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Confirm' })).toBeEnabled();
 
-  it('AC-009.1 shows no MSG30 when no row is Error', async () => {
-    server.use(
-      http.get('*/api/v1/imports/previews/1', () =>
-        Response.json({ ...seedPreview(), errorCount: 0, message: null }),
-      ),
-    );
-    await openPreview();
-    expect(screen.queryByText(msg('MSG30', { count: 4 }))).not.toBeInTheDocument();
-  });
-
-  it('AC-009.2 lists the rows with Ticket ID, Title, Author, Resolved date, Solution, Result and Error details', async () => {
-    await openPreview();
+    // AC-009.2 & AC-009.3: Table columns, row content, Removed disabled checkbox and paging.
     const table = screen.getByRole('table', { name: 'Import rows' });
     for (const column of [
       'Ticket ID',
@@ -91,67 +99,216 @@ describe('ImportPreviewPage', () => {
     ]) {
       expect(within(table).getByRole('columnheader', { name: column })).toBeInTheDocument();
     }
+    expect(within(table).getAllByRole('checkbox', { name: /^Select row/ })).toHaveLength(20);
+    expect(screen.getByText('Total 25 items')).toBeInTheDocument();
 
     const valid = rowOf(1);
-    expect(valid).toHaveTextContent('ITSUP-0871');
-    expect(valid).toHaveTextContent('Outlook keeps asking for password after M365 migration');
-    expect(valid).toHaveTextContent('Nguyễn Thị Thu Hà');
-    expect(valid).toHaveTextContent('2026-09-12');
-    expect(valid).toHaveTextContent('Symptoms');
-    expect(valid).toHaveTextContent('Root cause');
-    expect(valid).toHaveTextContent('Resolution steps');
-    expect(valid).toHaveTextContent('Workaround');
-    expect(valid).toHaveTextContent('Scope');
-    expect(valid).toHaveTextContent('Valid');
-
+    for (const text of [
+      'ITSUP-0871',
+      'Outlook keeps asking for password after M365 migration',
+      'Nguyễn Thị Thu Hà',
+      '2026-09-12',
+      'Symptoms',
+      'Root cause',
+      'Resolution steps',
+      'Workaround',
+      'Scope',
+      'Valid',
+    ]) {
+      expect(valid).toHaveTextContent(text);
+    }
     expect(rowOf(2)).toHaveTextContent(msg('MSG01', { field_name: 'Root cause' }));
     expect(rowOf(3)).toHaveTextContent(msg('MSG_NEW_3', { ticket_id: 'ITSUP-0880' }));
     expect(rowOf(5)).toHaveTextContent(msg('MSG31', { ticket_id: 'ITSUP-0715' }));
     expect(rowOf(6)).toHaveTextContent('Removed');
-  });
+    expect(screen.getByLabelText('Select row 6')).toBeDisabled();
 
-  it('AC-009.2 shows MSG06 for a row error code the catalog does not know (edge case 38)', async () => {
-    const preview = seedPreview();
-    const rows = preview.rows.content.map((row) =>
+    fireEvent.click(screen.getByRole('listitem', { name: '2' }));
+    expect(await screen.findByLabelText('Select row 21')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Select row 1')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('listitem', { name: '1' }));
+    await screen.findByLabelText('Select row 1');
+
+    // AC-009.3: Remove disabled until a row is selected.
+    const remove = screen.getByRole('button', { name: 'Remove' });
+    expect(remove).toBeDisabled();
+    fireEvent.click(screen.getByLabelText('Select row 1'));
+    expect(screen.getByLabelText('Select row 1')).toBeChecked();
+    expect(remove).toBeEnabled();
+
+    // AC-009.4, AC-010.1, AC-010.2: Read-only popup with all fields, then Close keeping selection.
+    fireEvent.click(within(rowOf(2)).getByRole('button', { name: 'Preview' }));
+    let dialog = await activeDialog('Import Ticket Preview');
+    await within(dialog).findByText('ITSUP-0872');
+    for (const text of [
+      'VPN drops during Teams calls',
+      'Users report the problem after the latest Windows update.',
+      'Phạm Quốc Bảo',
+      '2026-09-14',
+      'Outlook asks for the password again every few minutes after the M365 migration.',
+      '1. Remove the Outlook profile. 2. Clear the cached credentials. 3. Create the profile again.',
+      'Use Outlook on the web until the profile is recreated.',
+      'Windows laptops with Outlook 2019 or later.',
+      'Error',
+      msg('MSG01', { field_name: 'Root cause' }),
+    ]) {
+      expect(within(dialog).getByText(text)).toBeInTheDocument();
+    }
+    for (const label of [
+      'Ticket ID',
+      'Title',
+      'Description',
+      'Author',
+      'Resolved date',
+      'Symptoms',
+      'Root cause',
+      'Resolution steps',
+      'Workaround',
+      'Scope',
+      'Result',
+      'Error details',
+    ]) {
+      expect(within(dialog).getByText(label)).toBeInTheDocument();
+    }
+    expect(within(dialog).queryByRole('textbox')).not.toBeInTheDocument();
+
+    let footerClose = within(dialog).getAllByRole('button', { name: 'Close' }).pop();
+    if (!footerClose) throw new Error('no Close button');
+    fireEvent.click(footerClose);
+    await waitFor(() => expect(dialog).toHaveClass('ant-zoom-leave'));
+    expect(screen.queryByText(msg('MSG37'))).not.toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/import/preview');
+    expect(screen.getByLabelText('Select row 1')).toBeChecked();
+
+    // AC-010.3: Row load error stays inside the popup and recovers on Try again.
+    server.use(http.get('*/api/v1/imports/previews/1/rows/:rowNo', () => problem(500)));
+    fireEvent.click(within(rowOf(1)).getByRole('button', { name: 'Preview' }));
+    dialog = await activeDialog('Import Ticket Preview');
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(msg('MSG06'));
+    expect(screen.getByRole('table', { name: 'Import rows' })).toBeInTheDocument();
+    server.resetHandlers();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Try again' }));
+    await within(dialog).findByText('ITSUP-0871');
+    footerClose = within(dialog).getAllByRole('button', { name: 'Close' }).pop();
+    if (!footerClose) throw new Error('no Close button');
+    fireEvent.click(footerClose);
+    await waitFor(() => expect(dialog).toHaveClass('ant-zoom-leave'));
+
+    // AC-009.3: Remove updates Summary, rows and clears selection.
+    fireEvent.click(screen.getByLabelText('Select row 2'));
+    fireEvent.click(remove);
+    await waitFor(() => expect(statCard('Removed')).toHaveTextContent('3'));
+    expect(statCard('Valid')).toHaveTextContent('19');
+    expect(statCard('Error')).toHaveTextContent('3');
+    await waitFor(() => expect(screen.getByLabelText('Select row 1')).toBeDisabled());
+    expect(rowOf(1)).toHaveTextContent('Removed');
+    expect(rowOf(2)).toHaveTextContent('Removed');
+    expect(screen.queryAllByRole('checkbox', { checked: true })).toHaveLength(0);
+    expect(screen.getByRole('button', { name: /Remove/ })).toBeDisabled();
+
+    // AC-009.1, AC-009.2 (edge case 38), AC-009.5 (edge case 35): no MSG30, unknown row error → MSG06, 0 Valid disables Confirm, omitted aiDraftedNotOpenedCount defaults to 0.
+    const { aiDraftedNotOpenedCount: _omitted, ...previewWithoutNotOpened } = seedPreview();
+    const rowsWithUnknown = previewWithoutNotOpened.rows.content.map((row) =>
       row.rowNo === 2 ? { ...row, errors: [{ code: 'MSG999', field: null, params: {} }] } : row,
     );
     server.use(
+      http.get('*/api/v1/imports/previews/1', () =>
+        Response.json({
+          ...previewWithoutNotOpened,
+          errorCount: 0,
+          validCount: 0,
+          message: null,
+        }),
+      ),
       http.get('*/api/v1/imports/previews/1/rows', () =>
-        Response.json({ ...preview.rows, content: rows }),
+        Response.json({ ...previewWithoutNotOpened.rows, content: rowsWithUnknown }),
       ),
     );
-    await openPreview();
+    await act(() =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: getGetImportPreviewQueryKey(1) }),
+        queryClient.invalidateQueries({ queryKey: getGetImportPreviewRowsQueryKey(1) }),
+      ]),
+    );
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+    expect(screen.getByRole('button', { name: 'Confirm' })).toBeDisabled();
     expect(rowOf(2)).toHaveTextContent(msg('MSG06'));
+
+    // Rows table load failure shows MSG06 and recovers on Try again.
+    server.use(http.get('*/api/v1/imports/previews/1/rows', () => problem(500, 'MSG06')));
+    await act(() =>
+      queryClient.invalidateQueries({ queryKey: getGetImportPreviewRowsQueryKey(1) }),
+    );
+    expect(await screen.findByRole('alert')).toHaveTextContent(msg('MSG06'));
+    server.resetHandlers();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('ITSUP-0871')).toBeInTheDocument();
   });
 
-  it('AC-009.2 lists 20 rows per page and shows the next page', async () => {
-    const { user } = await openPreview();
-    const table = screen.getByRole('table', { name: 'Import rows' });
-    expect(within(table).getAllByRole('checkbox', { name: /^Select row/ })).toHaveLength(20);
-    expect(screen.getByText('Total 25 items')).toBeInTheDocument();
+  it('AC-009.11 AC-009.12 AC-009.13 shows Summary and rows loading states, retries 500, shows 404/403 errors and redirects invalid previewId', async () => {
+    let resolvePreview: () => void = () => {};
+    const previewPending = new Promise<void>((resolve) => {
+      resolvePreview = resolve;
+    });
+    server.use(
+      http.get('*/api/v1/imports/previews/1', async () => {
+        await previewPending;
+        return problem(500, 'MSG06');
+      }),
+    );
+    const { router } = renderApp(PATH, { role: 'PROJECT_MANAGER' });
+    expect(await screen.findByText('Loading ...')).toBeInTheDocument();
+    resolvePreview();
+    expect(await screen.findByRole('alert')).toHaveTextContent(msg('MSG06'));
 
-    await user.click(screen.getByRole('listitem', { name: '2' }));
+    // Retrying a non-final 500 error loads the preview; hold rows to verify table loading state.
+    let resolveRows: () => void = () => {};
+    const rowsPending = new Promise<void>((resolve) => {
+      resolveRows = resolve;
+    });
+    server.resetHandlers();
+    server.use(
+      http.get('*/api/v1/imports/previews/1/rows', async () => {
+        await rowsPending;
+        return Response.json(seedPreview().rows);
+      }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    const table = await screen.findByRole('table', { name: 'Import rows' });
+    const wrapper = table.closest('.ant-table-wrapper');
+    await waitFor(() => expect(wrapper?.querySelector('.ant-spin-spinning')).not.toBeNull());
+    resolveRows();
+    await screen.findByText('ITSUP-0871');
 
-    expect(await screen.findByLabelText('Select row 21')).toBeInTheDocument();
-    expect(screen.queryByLabelText('Select row 1')).not.toBeInTheDocument();
+    // AC-009.12: 404 MSG04 and 403 MSG08 replace Summary and rows without Retry.
+    server.resetHandlers();
+    await act(() => router.navigate('/import/preview?previewId=99'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(msg('MSG04'));
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+
+    server.use(http.get('*/api/v1/imports/previews/2', () => problem(403, 'MSG08')));
+    await act(() => router.navigate('/import/preview?previewId=2'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(msg('MSG08'));
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+
+    // Nothing is shown, so leaving asks no MSG37.
+    await act(() => router.navigate('/my-profile'));
+    expect(router.state.location.pathname).toBe('/my-profile');
+
+    // AC-009.11 (edge case 33): invalid previewId opens Import Tickets.
+    for (const search of [
+      '',
+      '?previewId=abc',
+      '?previewId=0',
+      '?previewId=-3',
+      '?previewId=1.5',
+    ]) {
+      await act(() => router.navigate(`/import/preview${search}`));
+      await waitFor(() => expect(router.state.location.pathname).toBe('/import'));
+    }
   });
-
-  it('AC-009.3 lets the user select rows except Removed ones', async () => {
-    const { user } = await openPreview();
-    await user.click(screen.getByLabelText('Select row 1'));
-    expect(screen.getByLabelText('Select row 1')).toBeChecked();
-    expect(screen.getByLabelText('Select row 6')).toBeDisabled();
-  });
-
-  it.each(['', '?previewId=abc', '?previewId=0', '?previewId=-3', '?previewId=1.5'])(
-    'AC-009.11 opens Import Tickets for the address /import/preview%s (edge case 33)',
-    async (search) => {
-      const { router } = renderApp(`/import/preview${search}`, { role: 'PROJECT_MANAGER' });
-      await waitFor(() => expect(router.state.location.pathname).toBe('/import'), {
-        timeout: 5000,
-      });
-    },
-  );
 
   it('answers MSG04 for a preview or row that is gone, like the backend (BUG-107)', async () => {
     for (const path of ['/previews/99', '/previews/99/rows', '/previews/1/rows/999']) {
@@ -161,321 +318,138 @@ describe('ImportPreviewPage', () => {
     }
   });
 
-  it('AC-009.12 shows MSG04 instead of the Summary and rows when the preview does not exist', async () => {
-    renderApp('/import/preview?previewId=99', { role: 'PROJECT_MANAGER' });
-    expect(await screen.findByRole('alert', {}, { timeout: 5000 })).toHaveTextContent(msg('MSG04'));
-    expect(screen.queryByRole('table')).not.toBeInTheDocument();
-  });
+  it('AC-009.6 AC-009.7 AC-009.8 BUG-108 BUG-115 handles Confirm rejections, deduplicates double clicks, blocks concurrent Remove/Confirm, confirms without MSG37 and prevents stale Back', async () => {
+    const confirms = countConfirms();
+    const { router } = await openPreview();
 
-  it('AC-009.12 shows MSG08 when the caller may not read the preview', async () => {
-    server.use(http.get('*/api/v1/imports/previews/1', () => problem(403, 'MSG08')));
-    renderApp(PATH, { role: 'PROJECT_MANAGER' });
-    expect(await screen.findByRole('alert', {}, { timeout: 5000 })).toHaveTextContent(msg('MSG08'));
-    expect(screen.queryByRole('table')).not.toBeInTheDocument();
-  });
-
-  it('AC-009.13 shows the loading state while the Summary is loading', async () => {
-    server.use(
-      http.get('*/api/v1/imports/previews/1', async () => {
-        await delay('infinite');
-        return problem(500);
-      }),
-    );
-    renderApp(PATH, { role: 'PROJECT_MANAGER' });
-    expect(await screen.findByText('Loading ...', {}, { timeout: 5000 })).toBeInTheDocument();
-  });
-
-  it('AC-009.13 shows the loading state while a page of rows is loading', async () => {
-    server.use(
-      http.get('*/api/v1/imports/previews/1/rows', async () => {
-        await delay('infinite');
-        return problem(500);
-      }),
-    );
-    renderApp(PATH, { role: 'PROJECT_MANAGER' });
-    const table = await screen.findByRole('table', { name: 'Import rows' }, { timeout: 5000 });
-    const wrapper = table.closest('.ant-table-wrapper');
-    await waitFor(() => expect(wrapper?.querySelector('.ant-spin-spinning')).not.toBeNull());
-  });
-  describe('actions', () => {
-    afterEach(() => {
-      server.events.removeAllListeners();
-    });
-
-    it('AC-009.3 disables Remove while no row is selected', async () => {
-      const { user } = await openPreview();
-      const remove = screen.getByRole('button', { name: 'Remove' });
-      expect(remove).toBeDisabled();
-      await user.click(screen.getByLabelText('Select row 1'));
-      expect(remove).toBeEnabled();
-    });
-
-    it('AC-009.3 removes the selected rows, refreshes the Summary and rows and clears the selection', async () => {
-      const { user } = await openPreview();
-      await user.click(screen.getByLabelText('Select row 1'));
-      await user.click(screen.getByLabelText('Select row 2'));
-
-      await user.click(screen.getByRole('button', { name: 'Remove' }));
-
-      await waitFor(() => expect(statCard('Removed')).toHaveTextContent('3'));
-      expect(statCard('Valid')).toHaveTextContent('19');
-      expect(statCard('Error')).toHaveTextContent('3');
-      await waitFor(() => expect(screen.getByLabelText('Select row 1')).toBeDisabled());
-      expect(rowOf(1)).toHaveTextContent('Removed');
-      expect(rowOf(2)).toHaveTextContent('Removed');
-      expect(screen.queryAllByRole('checkbox', { checked: true })).toHaveLength(0);
-      // jsdom never ends antd's fade-out of the loading icon, so "loading" stays in the button's name.
-      expect(screen.getByRole('button', { name: /Remove/ })).toBeDisabled();
-    });
-
-    it('AC-009.5 disables Confirm while the preview has no Valid row (edge case 35)', async () => {
-      server.use(
-        http.get('*/api/v1/imports/previews/1', () =>
-          Response.json({ ...seedPreview(), validCount: 0 }),
-        ),
-      );
-      await openPreview();
-      expect(screen.getByRole('button', { name: 'Confirm' })).toBeDisabled();
-    });
-
-    it('AC-009.6 shows MSG32 with the counts and opens Import Tickets without asking MSG37 (edge case 36)', async () => {
-      const { user, router } = await openPreview();
-
-      await user.click(screen.getByRole('button', { name: 'Confirm' }));
-
-      expect(
-        await screen.findByText(msg('MSG32', { created: 20, skipped: 5 })),
-      ).toBeInTheDocument();
-      await waitFor(() => expect(router.state.location.pathname).toBe('/import'));
-      expect(screen.queryByText(msg('MSG37'))).not.toBeInTheDocument();
-    });
-
-    it.each([
+    // AC-009.7: Confirm errors show toast and keep the preview.
+    for (const [status, code, params] of [
       [409, 'MSG30', { count: 4 }],
       [409, 'MSG40', {}],
       [409, 'MSG33', {}],
       [500, 'MSG33', {}],
-    ] as const)(
-      'AC-009.7 shows %s %s from Confirm and stays on the Import Preview',
-      async (status, code, params) => {
-        server.use(
-          http.post('*/api/v1/imports/previews/1/confirm', () => problem(status, code, { params })),
-        );
-        const { user, router } = await openPreview();
-
-        await user.click(screen.getByRole('button', { name: 'Confirm' }));
-
-        // The toast: MSG30 is also on the Summary.
-        await waitFor(() =>
-          expect(document.querySelector('.ant-message')).toHaveTextContent(msg(code, params)),
-        );
-        expect(router.state.location.pathname).toBe('/import/preview');
-        expect(screen.getByRole('table', { name: 'Import rows' })).toBeInTheDocument();
-      },
-    );
-
-    it('shows only the MSG07 dialog, not a toast, when Confirm answers 401 (BUG-123)', async () => {
-      server.use(http.post('*/api/v1/imports/previews/1/confirm', () => problem(401, 'MSG07')));
-      const { user } = await openPreview();
-
-      await user.click(screen.getByRole('button', { name: 'Confirm' }));
-
-      expect(await screen.findByRole('dialog')).toHaveTextContent(msg('MSG07'));
-      expect(document.querySelector('.ant-message')).not.toBeInTheDocument();
-    });
-
-    it('AC-009.8 shows Confirm as loading and sends one Confirm for a double click (edge case 34)', async () => {
-      let answer: () => void = () => {};
-      const answered = new Promise<void>((resolve) => {
-        answer = resolve;
-      });
+    ] as const) {
       server.use(
-        http.post('*/api/v1/imports/previews/1/confirm', async () => {
-          await answered;
-          return problem(409, 'MSG40');
-        }),
+        http.post('*/api/v1/imports/previews/1/confirm', () => problem(status, code, { params })),
       );
-      const confirms = countConfirms();
-      const { user } = await openPreview();
-      const confirm = screen.getByRole('button', { name: 'Confirm' });
-
-      await user.dblClick(confirm);
-
-      await waitFor(() => expect(confirm).toHaveClass('ant-btn-loading'));
-      expect(confirms.count).toBe(1);
-      answer();
-      await waitFor(() => expect(confirm).not.toHaveClass('ant-btn-loading'));
-      expect(confirms.count).toBe(1);
-    });
-
-    it('AC-009.9 asks MSG37 on Cancel: Cancel in the dialog stays, OK opens Import Tickets without importing', async () => {
-      const confirms = countConfirms();
-      const { user, router } = await openPreview();
-      // The page's Cancel; the dialog's own Cancel stays in the DOM while it fades out.
-      const cancel = screen.getByRole('button', { name: 'Cancel' });
-
-      await user.click(cancel);
-      let dialog = await screen.findByRole('dialog');
-      expect(dialog).toHaveTextContent(msg('MSG37'));
-      await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+      // Two rows share MSG33 and earlier toasts stay: wait for a toast that was not there before the click.
+      const toasts = () =>
+        Array.from(document.querySelectorAll<HTMLElement>('.ant-message')).flatMap((list) =>
+          within(list).queryAllByText(msg(code, params)),
+        );
+      const shown = new Set(toasts());
+      const sent = confirms.count;
+      // A loading button drops the click; its name keeps antd's loading icon.
+      const button = screen.getByRole('button', { name: /Confirm$/ });
+      await waitFor(() => expect(button).not.toHaveClass('ant-btn-loading'));
+      fireEvent.click(button);
+      await waitFor(() => expect(toasts().some((toast) => !shown.has(toast))).toBe(true));
+      expect(confirms.count).toBe(sent + 1);
       expect(router.state.location.pathname).toBe('/import/preview');
-
-      await user.click(cancel);
-      dialog = await screen.findByRole('dialog');
-      await user.click(within(dialog).getByRole('button', { name: 'OK' }));
-
-      await waitFor(() => expect(router.state.location.pathname).toBe('/import'));
-      expect(confirms.count).toBe(0);
-    });
-
-    it('AC-009.10 asks MSG37 before leaving for another screen and leaves only on OK', async () => {
-      const { user, router } = await openPreview();
-
-      await act(() => router.navigate('/my-profile'));
-      let dialog = await screen.findByRole('dialog');
-      expect(dialog).toHaveTextContent(msg('MSG37'));
-      await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-      expect(router.state.location.pathname).toBe('/import/preview');
-
-      await act(() => router.navigate('/my-profile'));
-      dialog = await screen.findByRole('dialog');
-      await user.click(within(dialog).getByRole('button', { name: 'OK' }));
-
-      await waitFor(() => expect(router.state.location.pathname).toBe('/my-profile'));
-    });
-  });
-  describe('Import Ticket Preview popup', () => {
-    async function openPopup(rowNo: number) {
-      const view = await openPreview();
-      await view.user.click(within(rowOf(rowNo)).getByRole('button', { name: 'Preview' }));
-      const dialog = await screen.findByRole('dialog', { name: 'Import Ticket Preview' });
-      return { ...view, dialog };
-    }
-
-    it('AC-009.4 AC-010.1 shows the row read-only: every field, the Solution sections in full, Result and Error details', async () => {
-      const { dialog } = await openPopup(2);
-      await within(dialog).findByText('ITSUP-0872');
-      for (const text of [
-        'VPN drops during Teams calls',
-        'Users report the problem after the latest Windows update.',
-        'Phạm Quốc Bảo',
-        '2026-09-14',
-        'Outlook asks for the password again every few minutes after the M365 migration.',
-        '1. Remove the Outlook profile. 2. Clear the cached credentials. 3. Create the profile again.',
-        'Use Outlook on the web until the profile is recreated.',
-        'Windows laptops with Outlook 2019 or later.',
-        'Error',
-        msg('MSG01', { field_name: 'Root cause' }),
-      ]) {
-        expect(within(dialog).getByText(text)).toBeInTheDocument();
-      }
-      for (const label of [
-        'Ticket ID',
-        'Title',
-        'Description',
-        'Author',
-        'Resolved date',
-        'Symptoms',
-        'Root cause',
-        'Resolution steps',
-        'Workaround',
-        'Scope',
-        'Result',
-        'Error details',
-      ]) {
-        expect(within(dialog).getByText(label)).toBeInTheDocument();
-      }
-      expect(within(dialog).queryByRole('textbox')).not.toBeInTheDocument();
-    });
-
-    it('AC-010.2 closes on Close and keeps the Import Preview as it was', async () => {
-      const user = userEvent.setup();
-      const { router } = renderApp(PATH, { role: 'PROJECT_MANAGER' });
-      await screen.findByText('ITSUP-0871', undefined, { timeout: 5000 });
-      await user.click(screen.getByLabelText('Select row 1'));
-      await user.click(within(rowOf(3)).getByRole('button', { name: 'Preview' }));
-      const dialog = await screen.findByRole('dialog', { name: 'Import Ticket Preview' });
-      await within(dialog).findByText('Printer on floor 7 shows offline');
-
-      // The header's close icon is also named "Close"; the footer button is the last one.
-      const footerClose = within(dialog).getAllByRole('button', { name: 'Close' }).pop();
-      if (!footerClose) throw new Error('no Close button');
-      await user.click(footerClose);
-
-      // jsdom runs no CSS animation, so antd's fade-out never ends and the popup stays in the DOM, closing.
-      await waitFor(() => expect(dialog).toHaveClass('ant-zoom-leave'));
-      expect(screen.queryByText(msg('MSG37'))).not.toBeInTheDocument();
-      expect(router.state.location.pathname).toBe('/import/preview');
-      expect(screen.getByLabelText('Select row 1')).toBeChecked();
-    });
-
-    it('AC-010.3 shows the error state inside the popup when the row cannot be read', async () => {
-      server.use(http.get('*/api/v1/imports/previews/1/rows/:rowNo', () => problem(500)));
-      const { dialog } = await openPopup(1);
-      expect(await within(dialog).findByRole('alert')).toHaveTextContent(msg('MSG06'));
       expect(screen.getByRole('table', { name: 'Import rows' })).toBeInTheDocument();
-    });
-  });
-
-  describe('Remove and Confirm together', () => {
-    /** Holds the answer of `path` until the returned function is called. */
-    function holdAnswer(path: string) {
-      let answer: () => void = () => {};
-      const answered = new Promise<void>((resolve) => {
-        answer = resolve;
-      });
-      server.use(
-        http.post(`*/api/v1/imports/previews/1/${path}`, async () => {
-          await answered;
-          return problem(500, 'MSG06');
-        }),
-      );
-      return answer;
     }
 
-    it('disables Confirm while a Remove is running (BUG-108)', async () => {
-      const answer = holdAnswer('remove-rows');
-      const { user } = await openPreview();
-      await user.click(screen.getByLabelText('Select row 1'));
-
-      await user.click(screen.getByRole('button', { name: 'Remove' }));
-
-      await waitFor(() => expect(screen.getByRole('button', { name: /Confirm/ })).toBeDisabled());
-      answer();
+    // AC-009.8 (edge case 34) & BUG-108: double-click Confirm sends one request and disables Remove while running.
+    fireEvent.click(screen.getByLabelText('Select row 1'));
+    let answerConfirm: () => void = () => {};
+    const confirmPending = new Promise<void>((resolve) => {
+      answerConfirm = resolve;
     });
+    server.use(
+      http.post('*/api/v1/imports/previews/1/confirm', async () => {
+        await confirmPending;
+        return problem(409, 'MSG40');
+      }),
+    );
+    const beforeDouble = confirms.count;
+    const confirm = screen.getByRole('button', { name: 'Confirm' });
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
+    await waitFor(() => expect(confirm).toHaveClass('ant-btn-loading'));
+    expect(screen.getByRole('button', { name: /Remove/ })).toBeDisabled();
+    expect(confirms.count).toBe(beforeDouble + 1);
+    answerConfirm();
+    await waitFor(() => expect(confirm).not.toHaveClass('ant-btn-loading'));
+    expect(confirms.count).toBe(beforeDouble + 1);
 
-    it('disables Remove while a Confirm is running (BUG-108)', async () => {
-      const answer = holdAnswer('confirm');
-      const { user } = await openPreview();
-      await user.click(screen.getByLabelText('Select row 1'));
-
-      await user.click(screen.getByRole('button', { name: 'Confirm' }));
-
-      await waitFor(() => expect(screen.getByRole('button', { name: /Remove/ })).toBeDisabled());
-      answer();
+    // BUG-108: Remove running disables Confirm.
+    let answerRemove: () => void = () => {};
+    const removePending = new Promise<void>((resolve) => {
+      answerRemove = resolve;
     });
+    server.use(
+      http.post('*/api/v1/imports/previews/1/remove-rows', async () => {
+        await removePending;
+        return problem(500, 'MSG06');
+      }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Remove/ }));
+    await waitFor(() => expect(screen.getByRole('button', { name: /Confirm/ })).toBeDisabled());
+    answerRemove();
+    await waitFor(() => expect(screen.getByRole('button', { name: /Confirm/ })).toBeEnabled());
 
-    it('does not show a confirmed preview again on browser Back (BUG-115)', async () => {
-      const { user, router } = await openPreview();
-      await user.click(screen.getByRole('button', { name: 'Confirm' }));
-      await waitFor(() => expect(router.state.location.pathname).toBe('/import'));
+    // AC-009.6 (edge case 36) & BUG-115: Confirm publishes without MSG37 and browser Back shows MSG04.
+    server.resetHandlers();
+    fireEvent.click(screen.getByRole('button', { name: /Confirm/ }));
+    expect(await screen.findByText(msg('MSG32', { created: 20, skipped: 5 }))).toBeInTheDocument();
+    await waitFor(() => expect(router.state.location.pathname).toBe('/import'));
+    expect(screen.queryByText(msg('MSG37'))).not.toBeInTheDocument();
 
-      await act(() => router.navigate(-1));
+    await act(() => router.navigate(-1));
+    expect(await screen.findByText(msg('MSG04'))).toBeInTheDocument();
+    expect(screen.queryByText('itsup-resolved-2026-09.csv')).not.toBeInTheDocument();
+  });
 
-      // findByText: the MSG32 toast is also an alert.
-      expect(await screen.findByText(msg('MSG04'), {}, { timeout: 5000 })).toBeInTheDocument();
-      expect(screen.queryByText('itsup-resolved-2026-09.csv')).not.toBeInTheDocument();
-    });
+  it('AC-009.9 AC-009.10 BUG-123 asks MSG37 on Cancel and route change, and shows only MSG07 dialog on Confirm 401', async () => {
+    const confirms = countConfirms();
+    const { router } = await openPreview();
+
+    // AC-009.9: Cancel asks MSG37; Cancel stays, OK leaves without importing.
+    const cancel = screen.getByRole('button', { name: 'Cancel' });
+    fireEvent.click(cancel);
+    let dialog = await activeDialog();
+    expect(dialog).toHaveTextContent(msg('MSG37'));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(dialog).toHaveClass('ant-zoom-leave'));
+    expect(router.state.location.pathname).toBe('/import/preview');
+
+    // AC-009.10: Navigation asks MSG37; Cancel stays.
+    await act(() => router.navigate('/my-profile'));
+    dialog = await activeDialog();
+    expect(dialog).toHaveTextContent(msg('MSG37'));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(dialog).toHaveClass('ant-zoom-leave'));
+    expect(router.state.location.pathname).toBe('/import/preview');
+
+    fireEvent.click(cancel);
+    dialog = await activeDialog();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Leave' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/import'));
+    expect(confirms.count).toBe(0);
+
+    // Return to preview: navigation OK leaves for /my-profile.
+    // The preview's leave guard goes away only once Import Tickets is on screen.
+    await screen.findByRole('button', { name: 'Upload' });
+    await act(() => router.navigate(PATH));
+    await screen.findByText('ITSUP-0871');
+    await act(() => router.navigate('/my-profile'));
+    dialog = await activeDialog();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Leave' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/my-profile'));
+
+    // BUG-123: 401 on Confirm shows only the MSG07 dialog, not a toast.
+    await act(() => router.navigate(PATH));
+    await screen.findByText('ITSUP-0871');
+    server.use(http.post('*/api/v1/imports/previews/1/confirm', () => problem(401, 'MSG07')));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    expect(await activeDialog()).toHaveTextContent(msg('MSG07'));
+    expect(document.querySelector('.ant-message')).not.toBeInTheDocument();
   });
 
   describe('a file without Solutions', () => {
     beforeEach(() => {
       // 20 Needs Solution, 4 Error and 1 Removed row; Solution columns empty
       seedFileWithoutSolutions();
-    });
-
-    afterEach(() => {
-      server.events.removeAllListeners();
     });
 
     const solution = {
@@ -495,195 +469,78 @@ describe('ImportPreviewPage', () => {
       return saved;
     }
 
-    async function openFillPopup(user: ReturnType<typeof userEvent.setup>) {
-      await user.click(screen.getByRole('button', { name: 'Fill solution' }));
-      return screen.findByRole('dialog', { name: 'Import Ticket Preview' });
+    async function openFillPopup() {
+      fireEvent.click(screen.getByRole('button', { name: 'Fill solution' }));
+      return activeDialog('Import Ticket Preview');
     }
 
     async function replacementDialog(count: number) {
-      // antd uses the same title id for both modals in test mode; find this dialog by its message.
-      const dialog = (await screen.findByText(msg('MSG36', { count }))).closest('[role="dialog"]');
-      if (!(dialog instanceof HTMLElement)) throw new Error('no replacement dialog');
-      return dialog;
+      return waitFor(() => {
+        const dialog = screen.getByText(msg('MSG36', { count })).closest('[role="dialog"]');
+        if (!(dialog instanceof HTMLElement) || dialog.classList.contains('ant-zoom-leave')) {
+          throw new Error('no open replacement dialog');
+        }
+        return dialog;
+      });
     }
 
-    async function openSolutionPopup(rowNo: number) {
+    async function openSolutionPopup(rowNo: number, ticketId = 'ITSUP-0871') {
       const view = await openPreview();
-      await view.user.click(within(rowOf(rowNo)).getByRole('button', { name: 'Preview' }));
-      const dialog = await screen.findByRole('dialog', { name: 'Import Ticket Preview' });
-      await within(dialog).findByText('ITSUP-0871');
+      fireEvent.click(within(rowOf(rowNo)).getByRole('button', { name: 'Preview' }));
+      const dialog = await activeDialog('Import Ticket Preview');
+      await within(dialog).findByText(ticketId);
       return { ...view, dialog };
     }
 
     function writeSolution(dialog: HTMLElement) {
       for (const [label, text] of [
-        ['Symptoms', 'Outlook asks for the password'],
-        ['Root cause', 'Stale cached credentials'],
-        ['Resolution steps', 'Recreate the Outlook profile'],
-        ['Scope', 'Outlook 2019 users'],
+        ['Symptoms', solution.symptoms],
+        ['Root cause', solution.rootCause],
+        ['Resolution steps', solution.resolutionSteps],
+        ['Scope', solution.scope],
       ] as const) {
-        const field = within(dialog).getByRole('textbox', { name: label });
-        fireEvent.change(field, { target: { value: text } });
+        fireEvent.change(within(dialog).getByRole('textbox', { name: label }), {
+          target: { value: text },
+        });
       }
     }
 
-    it('AC-015.4 hides Fill solution for a file with Solutions', async () => {
-      server.use(http.get('*/api/v1/imports/previews/1', () => Response.json(seedPreview())));
-      await openPreview();
-      expect(screen.queryByRole('button', { name: 'Fill solution' })).not.toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Confirm' })).toBeEnabled();
-    });
-
-    it('AC-015.4 enables Fill solution only for a nonempty selection without Error or Removed rows', async () => {
+    it('AC-015.4 AC-015.6 AC-015.7 shows Needs Solution count, enables Fill solution only for valid cross-page selections and controls Confirm readiness alert', async () => {
       await fillImportPreviewSolution(1, { ...solution, rowNumbers: [7] });
-      const { user } = await openPreview();
+      const { queryClient } = await openPreview();
+
+      // AC-015.7: Needs Solution count and row tag.
+      expect(statCard('Needs Solution')).toHaveTextContent('19');
+      expect(statCard('Valid')).toHaveTextContent('1');
+      expect(within(rowOf(1)).getByText('Needs Solution')).toBeInTheDocument();
+
+      // AC-015.4: Selection rules across pages.
       const fill = screen.getByRole('button', { name: 'Fill solution' });
       expect(fill).toBeDisabled();
       expect(screen.getByLabelText('Select row 6')).toBeDisabled();
-
-      await user.click(screen.getByLabelText('Select row 1'));
+      fireEvent.click(screen.getByLabelText('Select row 1'));
       expect(fill).toBeEnabled();
-      await user.click(screen.getByLabelText('Select row 7'));
+      fireEvent.click(screen.getByLabelText('Select row 7'));
       expect(fill).toBeEnabled();
-      await user.click(screen.getByLabelText('Select row 1'));
+      fireEvent.click(screen.getByLabelText('Select row 1'));
       expect(fill).toBeEnabled();
-      await user.click(screen.getByLabelText('Select row 2'));
+      fireEvent.click(screen.getByLabelText('Select row 2'));
       expect(fill).toBeDisabled();
-      await user.click(screen.getByLabelText('Select row 7'));
+      fireEvent.click(screen.getByLabelText('Select row 7'));
       expect(fill).toBeDisabled();
-    });
 
-    it('AC-015.4 keeps Fill solution disabled when an Error row is selected on another page', async () => {
-      const { user } = await openPreview();
-      await user.click(screen.getByLabelText('Select row 2'));
-      await user.click(screen.getByTitle('2'));
+      // Error row 2 stays selected on page 1 while selecting row 21 on page 2.
+      fireEvent.click(screen.getByTitle('2'));
       await screen.findByLabelText('Select row 21');
-      await user.click(screen.getByLabelText('Select row 21'));
-      expect(screen.getByRole('button', { name: 'Fill solution' })).toBeDisabled();
-    });
+      fireEvent.click(screen.getByLabelText('Select row 21'));
+      expect(fill).toBeDisabled();
 
-    it('AC-015.5 opens empty sections, fills selected Needs Solution rows without MSG36 and clears the selection', async () => {
-      const saved = recordFills();
-      const { user } = await openPreview();
-      for (const rowNo of [1, 7]) {
-        await user.click(screen.getByLabelText(`Select row ${rowNo}`));
-      }
-      const dialog = await openFillPopup(user);
-      for (const label of ['Symptoms', 'Root cause', 'Resolution steps', 'Workaround', 'Scope']) {
-        expect(within(dialog).getByRole('textbox', { name: label })).toHaveValue('');
-      }
-      expect(within(dialog).queryByText('Ticket ID')).not.toBeInTheDocument();
-      writeSolution(dialog);
-      await user.click(within(dialog).getByRole('button', { name: 'Apply' }));
-
-      await waitFor(() => expect(statCard('Valid')).toHaveTextContent('2'));
-      expect(saved).toHaveBeenCalledExactlyOnceWith({ ...solution, rowNumbers: [1, 7] });
-      expect(statCard('Needs Solution')).toHaveTextContent('18');
-      expect(screen.queryByText(msg('MSG36', { count: 0 }))).not.toBeInTheDocument();
-      expect(dialog).not.toBeInTheDocument();
-      expect(within(rowOf(1)).getByText('Valid')).toBeInTheDocument();
-      expect(within(rowOf(7)).getByText('Valid')).toBeInTheDocument();
-      expect(screen.queryAllByRole('checkbox', { checked: true })).toHaveLength(0);
-      expect(screen.getByRole('button', { name: 'Fill solution' })).toBeDisabled();
-    });
-
-    it('AC-015.5 counts selected Valid rows across pages in MSG36, saves nothing on refusal and replaces on OK (edge case 50)', async () => {
-      await fillImportPreviewSolution(1, {
-        ...solution,
-        symptoms: 'Previously saved symptoms',
-        rowNumbers: [1, 21],
-      });
-      const saved = recordFills();
-      const { user } = await openPreview();
-      for (const rowNo of [1, 7]) {
-        await user.click(screen.getByLabelText(`Select row ${rowNo}`));
-      }
-      await user.click(screen.getByTitle('2'));
-      await screen.findByLabelText('Select row 21');
-      for (const rowNo of [21, 22]) {
-        await user.click(screen.getByLabelText(`Select row ${rowNo}`));
-      }
-      const dialog = await openFillPopup(user);
-      expect(within(dialog).getByRole('textbox', { name: 'Symptoms' })).toHaveValue('');
-      writeSolution(dialog);
-      await user.click(within(dialog).getByRole('button', { name: 'Apply' }));
-
-      let replace = await replacementDialog(2);
-      expect(saved).not.toHaveBeenCalled();
-      await user.click(within(replace).getByRole('button', { name: 'Cancel' }));
-      expect(saved).not.toHaveBeenCalled();
-      expect(dialog).not.toHaveClass('ant-zoom-leave');
-      expect(within(dialog).getByRole('textbox', { name: 'Symptoms' })).toHaveValue(
-        solution.symptoms,
-      );
-      expect(screen.getByLabelText('Select row 21')).toBeChecked();
-
-      await user.click(within(dialog).getByRole('button', { name: 'Apply' }));
-      replace = await replacementDialog(2);
-      await user.click(within(replace).getByRole('button', { name: 'OK' }));
-
-      await waitFor(() => expect(statCard('Valid')).toHaveTextContent('4'));
-      expect(saved).toHaveBeenCalledExactlyOnceWith({ ...solution, rowNumbers: [1, 7, 21, 22] });
-      expect(statCard('Needs Solution')).toHaveTextContent('16');
-      expect(rowOf(21)).toHaveTextContent(solution.symptoms);
-      expect(rowOf(22)).toHaveTextContent(solution.symptoms);
-      expect(screen.getByLabelText('Select row 21')).not.toBeChecked();
-      expect(screen.getByLabelText('Select row 22')).not.toBeChecked();
-      await user.click(screen.getByTitle('1'));
-      await screen.findByLabelText('Select row 1');
-      expect(screen.getByLabelText('Select row 1')).not.toBeChecked();
-      expect(screen.getByLabelText('Select row 7')).not.toBeChecked();
-    });
-
-    it('AC-015.5 counts a selected row as Valid after its Solution is saved through Preview', async () => {
-      const { user } = await openPreview();
-      await user.click(screen.getByLabelText('Select row 1'));
-      await user.click(within(rowOf(1)).getByRole('button', { name: 'Preview' }));
-      const rowDialog = await screen.findByRole('dialog', { name: 'Import Ticket Preview' });
-      await within(rowDialog).findByText('ITSUP-0871');
-      writeSolution(rowDialog);
-      await user.click(within(rowDialog).getByRole('button', { name: 'Apply' }));
-      await waitFor(() => expect(statCard('Valid')).toHaveTextContent('1'));
-
-      const dialog = await openFillPopup(user);
-      expect(within(dialog).getByRole('textbox', { name: 'Symptoms' })).toHaveValue('');
-      writeSolution(dialog);
-      await user.click(within(dialog).getByRole('button', { name: 'Apply' }));
-      expect(await replacementDialog(1)).toHaveTextContent(msg('MSG36', { count: 1 }));
-    });
-
-    it('AC-015.5 keeps the bulk Solution and selection when Apply is rejected', async () => {
-      server.use(
-        http.post('*/api/v1/imports/previews/1/fill-solution', () =>
-          problem(400, 'MSG01', {
-            fieldErrors: [{ field: 'scope', code: 'MSG01', params: { field_name: 'Scope' } }],
-          }),
-        ),
-      );
-      const { user } = await openPreview();
-      await user.click(screen.getByLabelText('Select row 1'));
-      const dialog = await openFillPopup(user);
-      writeSolution(dialog);
-      await user.click(within(dialog).getByRole('button', { name: 'Apply' }));
-
-      expect(
-        await within(dialog).findByText(msg('MSG01', { field_name: 'Scope' })),
-      ).toBeInTheDocument();
-      expect(dialog).not.toHaveClass('ant-zoom-leave');
-      expect(within(dialog).getByRole('textbox', { name: 'Symptoms' })).toHaveValue(
-        solution.symptoms,
-      );
-      expect(screen.getByLabelText('Select row 1')).toBeChecked();
-      expect(statCard('Valid')).toHaveTextContent('0');
-    });
-
-    it.each([
-      [2, 0],
-      [0, 3],
-      [2, 3],
-    ])(
-      'AC-015.6 blocks Confirm and shows MSG_NEW_4 for %i Needs Solution and %i Error rows',
-      async (needsSolutionCount, errorCount) => {
+      // AC-015.6: Readiness alert states.
+      for (const [needsSolutionCount, errorCount] of [
+        [2, 0],
+        [0, 3],
+        [2, 3],
+      ] as const) {
         server.use(
           http.get('*/api/v1/imports/previews/1', () =>
             Response.json({
@@ -695,19 +552,17 @@ describe('ImportPreviewPage', () => {
             }),
           ),
         );
-        await openPreview();
+        await act(() =>
+          queryClient.invalidateQueries({ queryKey: getGetImportPreviewQueryKey(1) }),
+        );
+        const warning = await screen.findByText(
+          msg('MSG_NEW_4', { count: needsSolutionCount + errorCount }),
+        );
+        expect(warning.closest('[role="alert"]')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Confirm' })).toBeDisabled();
-        expect(
-          screen
-            .getByText(msg('MSG_NEW_4', { count: needsSolutionCount + errorCount }))
-            .closest('[role="alert"]'),
-        ).toBeInTheDocument();
-      },
-    );
+      }
 
-    it.each([1, 0])(
-      'AC-015.6 removes the readiness alert when only Valid and Removed rows remain (Valid count %i)',
-      async (validCount) => {
+      for (const validCount of [1, 0]) {
         server.use(
           http.get('*/api/v1/imports/previews/1', () =>
             Response.json({
@@ -720,68 +575,177 @@ describe('ImportPreviewPage', () => {
             }),
           ),
         );
-        await openPreview();
-        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        await act(() =>
+          queryClient.invalidateQueries({ queryKey: getGetImportPreviewQueryKey(1) }),
+        );
+        await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
         const confirm = screen.getByRole('button', { name: 'Confirm' });
         if (validCount > 0) expect(confirm).toBeEnabled();
         else expect(confirm).toBeDisabled();
-      },
-    );
-
-    it('AC-015.7 shows the Needs Solution count in the Summary and Needs Solution as a Result', async () => {
-      await openPreview();
-      expect(statCard('Needs Solution')).toHaveTextContent('20');
-      expect(statCard('Valid')).toHaveTextContent('0');
-      expect(within(rowOf(1)).getByText('Needs Solution')).toBeInTheDocument();
+      }
     });
 
-    it('AC-015.7 shows no Needs Solution count for a file with Solutions', async () => {
-      server.use(http.get('*/api/v1/imports/previews/1', () => Response.json(seedPreview())));
-      await openPreview();
-      expect(screen.queryByText('Needs Solution', { selector: '.ant-typography' })).toBeNull();
-    });
+    it('AC-015.5 handles bulk Fill solution rejection, cancel guard, empty fill without MSG36, cross-page MSG36 cancel/OK and Preview-saved Valid row', async () => {
+      const saved = recordFills();
+      const { queryClient } = await openPreview();
 
-    it('AC-015.2 opens a Needs Solution row with editable Solution sections and Apply', async () => {
-      const { dialog } = await openSolutionPopup(1);
+      for (const rowNo of [1, 7]) fireEvent.click(screen.getByLabelText(`Select row ${rowNo}`));
+      let dialog = await openFillPopup();
+      for (const label of ['Symptoms', 'Root cause', 'Resolution steps', 'Workaround', 'Scope']) {
+        expect(within(dialog).getByRole('textbox', { name: label })).toHaveValue('');
+      }
+      expect(within(dialog).queryByText('Ticket ID')).not.toBeInTheDocument();
+      writeSolution(dialog);
+
+      // Rejected Apply keeps input and selection; Cancel is ignored while sending and closes when idle.
+      let releaseFill: () => void = () => {};
+      const fillPending = new Promise<void>((resolve) => {
+        releaseFill = resolve;
+      });
+      server.use(
+        http.post('*/api/v1/imports/previews/1/fill-solution', async () => {
+          await fillPending;
+          return problem(400, 'MSG01', {
+            fieldErrors: [{ field: 'scope', code: 'MSG01', params: { field_name: 'Scope' } }],
+          });
+        }),
+      );
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Apply' }));
+      await waitFor(() =>
+        expect(within(dialog).getByRole('button', { name: 'Apply' })).toBeDisabled(),
+      );
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+      expect(dialog).not.toHaveClass('ant-zoom-leave');
+      releaseFill();
 
       expect(
-        within(dialog).getByText('Outlook keeps asking for password after M365 migration'),
+        await within(dialog).findByText(msg('MSG01', { field_name: 'Scope' })),
       ).toBeInTheDocument();
+      expect(dialog).not.toHaveClass('ant-zoom-leave');
+      expect(within(dialog).getByRole('textbox', { name: 'Symptoms' })).toHaveValue(
+        solution.symptoms,
+      );
+      expect(screen.getByLabelText('Select row 1')).toBeChecked();
+      expect(statCard('Valid')).toHaveTextContent('0');
+
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(dialog).not.toBeInTheDocument());
+
+      // Successful fill of Needs Solution rows: no MSG36, clears selection.
+      server.resetHandlers();
+      saved.mockClear();
+      dialog = await openFillPopup();
+      writeSolution(dialog);
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Apply' }));
+
+      await waitFor(() => expect(statCard('Valid')).toHaveTextContent('2'));
+      expect(saved).toHaveBeenCalledExactlyOnceWith({ ...solution, rowNumbers: [1, 7] });
+      expect(statCard('Needs Solution')).toHaveTextContent('18');
+      expect(screen.queryByText(msg('MSG36', { count: 0 }))).not.toBeInTheDocument();
+      expect(dialog).not.toBeInTheDocument();
+      expect(within(rowOf(1)).getByText('Valid')).toBeInTheDocument();
+      expect(within(rowOf(7)).getByText('Valid')).toBeInTheDocument();
+      expect(screen.queryAllByRole('checkbox', { checked: true })).toHaveLength(0);
+      expect(screen.getByRole('button', { name: 'Fill solution' })).toBeDisabled();
+
+      // Edge case 50: cross-page Valid count in MSG36, Cancel keeps, OK replaces.
+      await fillImportPreviewSolution(1, {
+        ...solution,
+        symptoms: 'Previously saved symptoms',
+        rowNumbers: [21],
+      });
+      await act(() =>
+        Promise.all([
+          queryClient.invalidateQueries({ queryKey: getGetImportPreviewQueryKey(1) }),
+          queryClient.invalidateQueries({ queryKey: getGetImportPreviewRowsQueryKey(1) }),
+        ]),
+      );
+      saved.mockClear();
+
+      for (const rowNo of [1, 7]) fireEvent.click(screen.getByLabelText(`Select row ${rowNo}`));
+      fireEvent.click(screen.getByTitle('2'));
+      await screen.findByLabelText('Select row 21');
+      for (const rowNo of [21, 22]) fireEvent.click(screen.getByLabelText(`Select row ${rowNo}`));
+      dialog = await openFillPopup();
+      expect(within(dialog).getByRole('textbox', { name: 'Symptoms' })).toHaveValue('');
+      writeSolution(dialog);
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Apply' }));
+
+      let replace = await replacementDialog(3);
+      expect(saved).not.toHaveBeenCalled();
+      fireEvent.click(within(replace).getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(replace).toHaveClass('ant-zoom-leave'));
+      expect(saved).not.toHaveBeenCalled();
+      expect(dialog).not.toHaveClass('ant-zoom-leave');
+      expect(within(dialog).getByRole('textbox', { name: 'Symptoms' })).toHaveValue(
+        solution.symptoms,
+      );
+      expect(screen.getByLabelText('Select row 21')).toBeChecked();
+
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Apply' }));
+      replace = await replacementDialog(3);
+      const ok = within(replace).getByRole('button', { name: 'Replace' });
+      fireEvent.click(ok);
+      fireEvent.click(ok);
+
+      await waitFor(() => expect(statCard('Valid')).toHaveTextContent('4'));
+      expect(saved).toHaveBeenCalledExactlyOnceWith({ ...solution, rowNumbers: [1, 7, 21, 22] });
+      expect(statCard('Needs Solution')).toHaveTextContent('16');
+      expect(rowOf(21)).toHaveTextContent(solution.symptoms);
+      expect(rowOf(22)).toHaveTextContent(solution.symptoms);
+      expect(screen.getByLabelText('Select row 21')).not.toBeChecked();
+      expect(screen.getByLabelText('Select row 22')).not.toBeChecked();
+      fireEvent.click(screen.getByTitle('1'));
+      await screen.findByLabelText('Select row 1');
+      expect(screen.getByLabelText('Select row 1')).not.toBeChecked();
+      expect(screen.getByLabelText('Select row 7')).not.toBeChecked();
+
+      // A selected row saved via Preview is counted as Valid by Fill solution.
+      fireEvent.click(screen.getByLabelText('Select row 8'));
+      fireEvent.click(within(rowOf(8)).getByRole('button', { name: 'Preview' }));
+      const rowDialog = await activeDialog('Import Ticket Preview');
+      await within(rowDialog).findByText('ITSUP-0908');
+      writeSolution(rowDialog);
+      fireEvent.click(within(rowDialog).getByRole('button', { name: 'Apply' }));
+      await waitFor(() => expect(statCard('Valid')).toHaveTextContent('5'));
+      await waitFor(() => expect(rowDialog).toHaveClass('ant-zoom-leave'));
+
+      dialog = await openFillPopup();
+      expect(within(dialog).getByRole('textbox', { name: 'Symptoms' })).toHaveValue('');
+      writeSolution(dialog);
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Apply' }));
+      expect(await replacementDialog(1)).toHaveTextContent(msg('MSG36', { count: 1 }));
+    });
+
+    it('AC-015.2 AC-015.3 AC-017.8 keeps Error rows read-only, recovers row load error, shows field rejection, saves and reloads Solution (edge case 51)', async () => {
+      const first = await openPreview();
+
+      // Error row stays read-only.
+      fireEvent.click(within(rowOf(2)).getByRole('button', { name: 'Preview' }));
+      let dialog = await activeDialog('Import Ticket Preview');
+      await within(dialog).findByText('ITSUP-0872');
+      expect(within(dialog).queryByRole('button', { name: 'Apply' })).toBeNull();
+      expect(within(dialog).queryByRole('textbox')).toBeNull();
+      const footerClose = within(dialog).getAllByRole('button', { name: 'Close' }).pop();
+      if (!footerClose) throw new Error('no Close button');
+      fireEvent.click(footerClose);
+      await waitFor(() => expect(dialog).toHaveClass('ant-zoom-leave'));
+
+      // Needs Solution row load error inside SolutionFormModal recovers on Try again.
+      server.use(http.get('*/api/v1/imports/previews/1/rows/:rowNo', () => problem(500, 'MSG06')));
+      fireEvent.click(within(rowOf(1)).getByRole('button', { name: 'Preview' }));
+      dialog = await activeDialog('Import Ticket Preview');
+      expect(await within(dialog).findByRole('alert')).toHaveTextContent(msg('MSG06'));
+      server.resetHandlers();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Try again' }));
+      await within(dialog).findByText('Outlook keeps asking for password after M365 migration');
       for (const label of ['Symptoms', 'Root cause', 'Resolution steps', 'Workaround', 'Scope']) {
         expect(within(dialog).getByRole('textbox', { name: label })).toHaveValue('');
       }
       expect(within(dialog).getByRole('button', { name: 'Apply' })).toBeEnabled();
-    });
+      expect(within(dialog).getByRole('button', { name: 'Apply & publish' })).toBeEnabled();
 
-    it('AC-015.2 saves the Solution on Apply, closes the popup and refreshes the Summary and rows', async () => {
-      const { user, dialog } = await openSolutionPopup(1);
-      writeSolution(dialog);
-
-      await user.click(within(dialog).getByRole('button', { name: 'Apply' }));
-
-      // jsdom runs no CSS animation, so antd's fade-out never ends and the popup stays in the DOM, closing.
-      await waitFor(() => expect(dialog).toHaveClass('ant-zoom-leave'));
-      await waitFor(() => expect(statCard('Valid')).toHaveTextContent('1'));
-      expect(statCard('Needs Solution')).toHaveTextContent('19');
-      await waitFor(() => expect(within(rowOf(1)).getByText('Valid')).toBeInTheDocument());
-    });
-
-    it('AC-015.2 shows the saved Solution again after a reload (edge case 51)', async () => {
-      const first = await openSolutionPopup(1);
-      writeSolution(first.dialog);
-      await first.user.click(within(first.dialog).getByRole('button', { name: 'Apply' }));
-      await waitFor(() => expect(statCard('Valid')).toHaveTextContent('1'));
-      first.unmount();
-
-      const { dialog } = await openSolutionPopup(1);
-
-      expect(within(dialog).getByRole('textbox', { name: 'Symptoms' })).toHaveValue(
-        'Outlook asks for the password',
-      );
-      expect(within(dialog).getByRole('button', { name: 'Apply' })).toBeInTheDocument();
-    });
-
-    it('AC-015.3 shows the backend message at its field and keeps the popup open with what was written', async () => {
+      // AC-015.3: Field rejection keeps popup and written text.
       server.use(
         http.post('*/api/v1/imports/previews/1/fill-solution', () =>
           problem(400, 'MSG01', {
@@ -789,153 +753,65 @@ describe('ImportPreviewPage', () => {
           }),
         ),
       );
-      const { user, dialog } = await openSolutionPopup(1);
       writeSolution(dialog);
-
-      await user.click(within(dialog).getByRole('button', { name: 'Apply' }));
-
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Apply' }));
       expect(
         await within(dialog).findByText(msg('MSG01', { field_name: 'Scope' })),
       ).toBeInTheDocument();
-      expect(screen.getByRole('dialog', { name: 'Import Ticket Preview' })).toBeInTheDocument();
+      expect(dialog).not.toHaveClass('ant-zoom-leave');
       expect(within(dialog).getByRole('textbox', { name: 'Symptoms' })).toHaveValue(
-        'Outlook asks for the password',
+        solution.symptoms,
       );
-    });
 
-    it('AC-015.2 keeps an Error row read-only', async () => {
-      const view = await openPreview();
-      await view.user.click(within(rowOf(2)).getByRole('button', { name: 'Preview' }));
-      const dialog = await screen.findByRole('dialog', { name: 'Import Ticket Preview' });
-
-      await within(dialog).findByText('ITSUP-0872');
-      expect(within(dialog).queryByRole('button', { name: 'Apply' })).toBeNull();
-      expect(within(dialog).queryByRole('textbox')).toBeNull();
-    });
-
-    it('AC-017.8 shows Apply & publish next to Apply for a Needs Solution row', async () => {
-      const { dialog } = await openSolutionPopup(1);
-
-      expect(within(dialog).getByRole('button', { name: 'Apply & publish' })).toBeEnabled();
-    });
-
-    it('AC-017.8 AC-017.9 saves the Solution, publishes the row, shows MSG32 and refreshes the preview', async () => {
-      const calls: string[] = [];
-      server.events.on('request:start', ({ request }) => {
-        if (request.method === 'POST') calls.push(new URL(request.url).pathname);
-      });
-      const { user, dialog } = await openSolutionPopup(1);
-      writeSolution(dialog);
-
-      await user.click(within(dialog).getByRole('button', { name: 'Apply & publish' }));
-
-      expect(await screen.findByText(msg('MSG32', { created: 1, skipped: 0 }))).toBeInTheDocument();
-      expect(calls).toEqual([
-        '/api/v1/imports/previews/1/fill-solution',
-        '/api/v1/imports/previews/1/rows/1/publish',
-      ]);
+      // AC-015.2: Apply saves, closes popup and refreshes Summary & rows; reload shows saved Solution.
+      server.resetHandlers();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Apply' }));
       await waitFor(() => expect(dialog).toHaveClass('ant-zoom-leave'));
-      await waitFor(() => expect(statCard('Needs Solution')).toHaveTextContent('19'));
-      expect(statCard('Valid')).toHaveTextContent('0');
-      server.events.removeAllListeners();
-    });
+      await waitFor(() => expect(statCard('Valid')).toHaveTextContent('1'));
+      expect(statCard('Needs Solution')).toHaveTextContent('19');
+      await waitFor(() => expect(within(rowOf(1)).getByText('Valid')).toBeInTheDocument());
+      first.unmount();
 
-    it('AC-017.10 shows the publish rejection and keeps the popup open with what was written', async () => {
-      server.use(
-        http.post('*/api/v1/imports/previews/1/rows/1/publish', () => problem(409, 'MSG40')),
+      const reloaded = await openSolutionPopup(1);
+      expect(within(reloaded.dialog).getByRole('textbox', { name: 'Symptoms' })).toHaveValue(
+        solution.symptoms,
       );
-      const { user, dialog } = await openSolutionPopup(1);
-      writeSolution(dialog);
-
-      await user.click(within(dialog).getByRole('button', { name: 'Apply & publish' }));
-
-      expect(await screen.findByText(msg('MSG40'))).toBeInTheDocument();
-      expect(screen.getByRole('dialog', { name: 'Import Ticket Preview' })).toBeInTheDocument();
-      expect(within(dialog).getByRole('textbox', { name: 'Symptoms' })).toHaveValue(
-        'Outlook asks for the password',
-      );
+      expect(within(reloaded.dialog).getByRole('button', { name: 'Apply' })).toBeInTheDocument();
     });
 
-    it('AC-017.9 drops a published row from the selection, so Fill solution sends only the rows left (BUG-349)', async () => {
-      const saved = recordFills();
-      const { user } = await openPreview();
-      await user.click(screen.getByLabelText('Select row 1'));
-      await user.click(screen.getByLabelText('Select row 7'));
-      await user.click(within(rowOf(1)).getByRole('button', { name: 'Preview' }));
-      const popup = await screen.findByRole('dialog', { name: 'Import Ticket Preview' });
-      await within(popup).findByText('ITSUP-0871');
-      writeSolution(popup);
-      await user.click(within(popup).getByRole('button', { name: 'Apply & publish' }));
-      await screen.findByText(msg('MSG32', { created: 1, skipped: 0 }));
-      await waitFor(() => expect(statCard('Needs Solution')).toHaveTextContent('19'));
-
-      await user.click(screen.getByRole('button', { name: 'Fill solution' }));
-      // jsdom keeps the closing popup in the DOM: wait for the Fill solution popup next to it.
-      const dialog = await waitFor(() => {
-        const found = screen
-          .getAllByRole('dialog', { name: 'Import Ticket Preview' })
-          .find((element) => element !== popup);
-        if (!found) throw new Error('no Fill solution popup yet');
-        return found;
-      });
-      writeSolution(dialog);
-      await user.click(within(dialog).getByRole('button', { name: 'Apply' }));
-
-      await waitFor(() => expect(saved).toHaveBeenCalledTimes(2));
-      expect(saved).toHaveBeenLastCalledWith(expect.objectContaining({ rowNumbers: [7] }));
-      expect(screen.queryByText(msg('MSG04'))).not.toBeInTheDocument();
-    });
-
-    it('AC-017.9 opens the page before when publishing empties the last page (BUG-352)', async () => {
-      // 21 rows left: page 2 holds row 21 only.
-      await fillImportPreviewSolution(1, { ...solution, rowNumbers: [22, 23, 24, 25] });
-      for (const rowNo of [22, 23, 24, 25]) await publishImportPreviewRow(1, rowNo);
-      const { user } = await openPreview();
-      await user.click(screen.getByRole('listitem', { name: '2' }));
-      await screen.findByLabelText('Select row 21');
-      await user.click(within(rowOf(21)).getByRole('button', { name: 'Preview' }));
-      const dialog = await screen.findByRole('dialog', { name: 'Import Ticket Preview' });
-      await within(dialog).findByText('ITSUP-0921');
-      writeSolution(dialog);
-
-      await user.click(within(dialog).getByRole('button', { name: 'Apply & publish' }));
-
-      expect(await screen.findByLabelText('Select row 1')).toBeInTheDocument();
-      expect(screen.getByLabelText('Select row 20')).toBeInTheDocument();
-      expect(screen.queryByLabelText('Select row 21')).not.toBeInTheDocument();
-    });
-
-    it('AC-017.8 sends one save and one publish on a double click', async () => {
+    it('AC-017.8 AC-017.9 AC-017.10 BUG-349 validates Apply & publish, handles fill/publish rejections, deduplicates double clicks, publishes and drops row from selection', async () => {
       const posts: string[] = [];
       server.events.on('request:start', ({ request }) => {
         if (request.method === 'POST') posts.push(new URL(request.url).pathname);
       });
-      const { user, dialog } = await openSolutionPopup(1);
-      writeSolution(dialog);
+      const saved = recordFills();
+      await openPreview();
+      fireEvent.click(screen.getByLabelText('Select row 1'));
+      fireEvent.click(screen.getByLabelText('Select row 7'));
+      fireEvent.click(within(rowOf(1)).getByRole('button', { name: 'Preview' }));
+      const popup = await activeDialog('Import Ticket Preview');
+      await within(popup).findByText('ITSUP-0871');
 
-      await user.dblClick(within(dialog).getByRole('button', { name: 'Apply & publish' }));
+      // Held once: after a request the button's name keeps antd's loading icon ("loading Apply & publish").
+      const applyAndPublish = within(popup).getByRole('button', { name: 'Apply & publish' });
+      const apply = within(popup).getByRole('button', { name: 'Apply' });
+      const clickApplyAndPublish = async () => {
+        await waitFor(() => expect(applyAndPublish).not.toHaveClass('ant-btn-loading'));
+        fireEvent.click(applyAndPublish);
+      };
 
-      await screen.findByText(msg('MSG32', { created: 1, skipped: 0 }));
-      expect(posts).toEqual([
-        '/api/v1/imports/previews/1/fill-solution',
-        '/api/v1/imports/previews/1/rows/1/publish',
-      ]);
-    });
+      // Empty required sections fail client validation without sending requests.
+      await clickApplyAndPublish();
+      expect(
+        await within(popup).findByText(msg('MSG01', { field_name: 'Root cause' })),
+      ).toBeInTheDocument();
+      expect(
+        within(popup).getByText(msg('MSG01', { field_name: 'Resolution steps' })),
+      ).toBeInTheDocument();
+      expect(posts).toHaveLength(0);
 
-    it('AC-017.10 shows MSG04 when the row is gone and keeps the popup open', async () => {
-      server.use(
-        http.post('*/api/v1/imports/previews/1/rows/1/publish', () => problem(404, 'MSG04')),
-      );
-      const { user, dialog } = await openSolutionPopup(1);
-      writeSolution(dialog);
-
-      await user.click(within(dialog).getByRole('button', { name: 'Apply & publish' }));
-
-      expect(await screen.findByText(msg('MSG04'))).toBeInTheDocument();
-      expect(screen.getByRole('dialog', { name: 'Import Ticket Preview' })).toBeInTheDocument();
-    });
-
-    it('AC-017.10 shows a rejected Solution at its field and publishes nothing', async () => {
+      // AC-017.10: Rejected Solution shows field error and publishes nothing.
+      writeSolution(popup);
       let published = false;
       server.use(
         http.post('*/api/v1/imports/previews/1/fill-solution', () =>
@@ -948,15 +824,101 @@ describe('ImportPreviewPage', () => {
           return problem(500, 'MSG33');
         }),
       );
-      const { user, dialog } = await openSolutionPopup(1);
-      writeSolution(dialog);
-
-      await user.click(within(dialog).getByRole('button', { name: 'Apply & publish' }));
-
+      await clickApplyAndPublish();
       expect(
-        await within(dialog).findByText(msg('MSG01', { field_name: 'Scope' })),
+        await within(popup).findByText(msg('MSG01', { field_name: 'Scope' })),
       ).toBeInTheDocument();
       expect(published).toBe(false);
+
+      // AC-017.10: Publish rejections (409 MSG40 and 404 MSG04) keep popup and written text.
+      server.resetHandlers();
+      for (const [status, code] of [
+        [409, 'MSG40'],
+        [404, 'MSG04'],
+      ] as const) {
+        server.use(
+          http.post('*/api/v1/imports/previews/1/rows/1/publish', () => problem(status, code)),
+        );
+        await clickApplyAndPublish();
+        expect(await screen.findByText(msg(code))).toBeInTheDocument();
+        expect(popup).not.toHaveClass('ant-zoom-leave');
+        expect(within(popup).getByRole('textbox', { name: 'Symptoms' })).toHaveValue(
+          solution.symptoms,
+        );
+      }
+
+      // AC-017.8 & AC-017.9: Double-click Apply & publish, then Apply while it runs: one save and one publish.
+      server.resetHandlers();
+      let releaseSave: () => void = () => {};
+      const saveHeld = new Promise<void>((resolve) => {
+        releaseSave = resolve;
+      });
+      // Answers nothing, so the held request goes on to the mock backend once released.
+      server.use(http.post('*/api/v1/imports/previews/1/fill-solution', () => saveHeld));
+      posts.length = 0;
+      saved.mockClear();
+      await clickApplyAndPublish();
+      fireEvent.click(applyAndPublish);
+      await waitFor(() => expect(apply).toBeDisabled());
+      fireEvent.click(apply);
+      releaseSave();
+
+      expect(await screen.findByText(msg('MSG32', { created: 1, skipped: 0 }))).toBeInTheDocument();
+      expect(posts).toEqual([
+        '/api/v1/imports/previews/1/fill-solution',
+        '/api/v1/imports/previews/1/rows/1/publish',
+      ]);
+      await waitFor(() => expect(popup).toHaveClass('ant-zoom-leave'));
+      await waitFor(() => expect(statCard('Valid')).toHaveTextContent('0'));
+      expect(statCard('Needs Solution')).toHaveTextContent('19');
+
+      // BUG-349: Published row 1 is dropped from selection, so Fill solution sends only row 7.
+      const msg04Count = screen.queryAllByText(msg('MSG04')).length;
+      const fillDialog = await openFillPopup();
+      writeSolution(fillDialog);
+      fireEvent.click(within(fillDialog).getByRole('button', { name: 'Apply' }));
+
+      await waitFor(() => expect(saved).toHaveBeenCalledTimes(2));
+      expect(saved).toHaveBeenLastCalledWith(expect.objectContaining({ rowNumbers: [7] }));
+      await waitFor(() => expect(statCard('Valid')).toHaveTextContent('1'));
+      expect(screen.queryAllByText(msg('MSG04'))).toHaveLength(msg04Count);
+    });
+
+    it('AC-017.9 opens the page before when publishing empties the last page (BUG-352)', async () => {
+      // 21 rows left: page 2 holds row 21 only.
+      await fillImportPreviewSolution(1, { ...solution, rowNumbers: [22, 23, 24, 25] });
+      for (const rowNo of [22, 23, 24, 25]) await publishImportPreviewRow(1, rowNo);
+      await openPreview();
+      fireEvent.click(screen.getByRole('listitem', { name: '2' }));
+      await screen.findByLabelText('Select row 21');
+      fireEvent.click(within(rowOf(21)).getByRole('button', { name: 'Preview' }));
+      const dialog = await activeDialog('Import Ticket Preview');
+      await within(dialog).findByText('ITSUP-0921');
+      writeSolution(dialog);
+
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Apply & publish' }));
+
+      expect(await screen.findByLabelText('Select row 1')).toBeInTheDocument();
+      expect(screen.getByLabelText('Select row 20')).toBeInTheDocument();
+      expect(screen.queryByLabelText('Select row 21')).not.toBeInTheDocument();
+    });
+
+    it('AC-015.3 shows only the MSG07 dialog, not a toast, when Fill solution answers 401', async () => {
+      server.use(
+        http.post('*/api/v1/imports/previews/1/fill-solution', () => problem(401, 'MSG07')),
+      );
+      const { dialog } = await openSolutionPopup(1);
+      writeSolution(dialog);
+
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Apply' }));
+
+      // The Solution popup stays open behind it, so the MSG07 dialog is found by its text.
+      // antd also writes the title into a hidden header of the same dialog, hence the selector.
+      const message = await screen.findByText(msg('MSG07'), {
+        selector: '.ant-modal-confirm-title',
+      });
+      expect(message.closest('[role="dialog"]')).not.toBeNull();
+      expect(document.querySelector('.ant-message')).not.toBeInTheDocument();
     });
   });
 });

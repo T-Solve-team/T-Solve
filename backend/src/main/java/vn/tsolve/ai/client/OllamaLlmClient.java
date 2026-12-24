@@ -64,7 +64,7 @@ public class OllamaLlmClient implements LlmClient {
             JsonNode node = json.readerFor(JsonNode.class)
                     .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
                     .readValue(text);
-            return node != null && node.isObject();
+            return node.isObject();
         } catch (JsonProcessingException e) {
             return false;
         }

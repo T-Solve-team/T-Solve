@@ -1,18 +1,30 @@
 package vn.tsolve.wiki.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
 import java.util.Locale;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import vn.tsolve.wiki.entity.WikiDocumentType;
 
 class TypedChunkerTest {
     private final TypedChunker chunker = new TypedChunker(new MarkdownStripper());
+
+    @Test
+    void rejectsOtherDocumentType_AC_007_4() {
+        assertThatThrownBy(() -> chunker.split(WikiDocumentType.OTHER, "Manual", "Plain text"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("OTHER uses plain text");
+    }
 
     @Test
     void keepsBoldFact_BUG_370() {
@@ -38,14 +50,17 @@ class TypedChunkerTest {
                 .containsExactly("[reference] Catalog\nKey: on_call; Value: 7742");
     }
 
-    @Test
-    void stripsNestedEmphasis_BUG_370() {
-        assertThat(chunker.split(WikiDocumentType.RUNBOOK, "Manual", "*italic **bold** more*"))
-                .containsExactly("[runbook] Manual\nitalic bold more");
-        assertThat(chunker.split(WikiDocumentType.RUNBOOK, "Manual", "**Lưu ý: _quan trọng_**"))
-                .containsExactly("[runbook] Manual\nLưu ý: quan trọng");
-        assertThat(chunker.split(WikiDocumentType.RUNBOOK, "Manual", "~~a **b**~~"))
-                .containsExactly("[runbook] Manual\na b");
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '>',
+            value = {
+                "*italic **bold** more* > italic bold more",
+                "**Lưu ý: _quan trọng_** > Lưu ý: quan trọng",
+                "~~a **b**~~ > a b"
+            })
+    void stripsNestedEmphasis_BUG_370(String markdown, String expected) {
+        assertThat(chunker.split(WikiDocumentType.RUNBOOK, "Manual", markdown))
+                .containsExactly("[runbook] Manual\n" + expected);
     }
 
     @ParameterizedTest
@@ -56,11 +71,15 @@ class TypedChunkerTest {
         String prefix = "[" + type.name().toLowerCase(Locale.ROOT) + "] Manual";
         assertThat(chunker.split(type, "Manual", """
                 Intro
-                # Platform
-                ## Linux
+                Platform
+                ===
+                Linux
+                ---
                 First
                 ### Startup
                 Second
+                ##
+                Cleared
                 ## Windows
                 Third
                 """))
@@ -68,47 +87,49 @@ class TypedChunkerTest {
                         prefix + "\nIntro",
                         prefix + " > Platform > Linux\nFirst",
                         prefix + " > Platform > Linux > Startup\nSecond",
+                        prefix + " > Platform\nCleared",
                         prefix + " > Platform > Windows\nThird");
     }
 
-    @Test
-    void splitsPolicyArticlesWithinTheHeading_AC_007_4() {
-        assertThat(chunker.split(WikiDocumentType.POLICY, "Policy", """
-                # Chapter
-                Introduction
-                Điều 1. Access
-                Request access.
-                Article 2: Removal
-                Revoke access.
-                """))
-                .containsExactly(
-                        "[policy] Policy > Chapter\nIntroduction",
-                        "[policy] Policy > Chapter\nĐiều 1. Access\nRequest access.",
-                        "[policy] Policy > Chapter\nArticle 2: Removal\nRevoke access.");
+    @ParameterizedTest
+    @MethodSource("policyCases")
+    void splitsPolicyArticlesAndKeepsArticleCitations_AC_007_4_AC_008_7(String markdown, List<String> expected) {
+        assertThat(chunker.split(WikiDocumentType.POLICY, "Policy", markdown)).containsExactlyElementsOf(expected);
     }
 
-    @Test
-    void splitsBoldPolicyArticlesAndStripsTheMarks_AC_007_4_AC_008_7() {
-        assertThat(chunker.split(WikiDocumentType.POLICY, "Policy", """
-                **Điều 1.** Access
-                Request access.
-                __Article 2:__ Removal
-                Revoke access.
-                """))
-                .containsExactly(
-                        "[policy] Policy\nĐiều 1. Access\nRequest access.",
-                        "[policy] Policy\nArticle 2: Removal\nRevoke access.");
-    }
-
-    @Test
-    void keepsAListThatCitesArticlesWithItsArticle_AC_007_4() {
-        assertThat(chunker.split(WikiDocumentType.POLICY, "Policy", """
-                Điều 3. Scope
-                - Article 5 of Decree 13 applies.
-                - Article 6 of Decree 13 applies.
-                """))
-                .containsExactly(
-                        "[policy] Policy\nĐiều 3. Scope\n- Article 5 of Decree 13 applies.\n- Article 6 of Decree 13 applies.");
+    private static Stream<Arguments> policyCases() {
+        return Stream.of(
+                Arguments.of(
+                        """
+                        # Chapter
+                        Introduction
+                        Điều 1. Access
+                        Request access.
+                        Article 2: Removal
+                        Revoke access.
+                        """,
+                        List.of(
+                                "[policy] Policy > Chapter\nIntroduction",
+                                "[policy] Policy > Chapter\nĐiều 1. Access\nRequest access.",
+                                "[policy] Policy > Chapter\nArticle 2: Removal\nRevoke access.")),
+                Arguments.of(
+                        """
+                        **Điều 1.** Access
+                        Request access.
+                        __Article 2:__ Removal
+                        Revoke access.
+                        """,
+                        List.of(
+                                "[policy] Policy\nĐiều 1. Access\nRequest access.",
+                                "[policy] Policy\nArticle 2: Removal\nRevoke access.")),
+                Arguments.of(
+                        """
+                        Điều 3. Scope
+                        - Article 5 of Decree 13 applies.
+                        - Article 6 of Decree 13 applies.
+                        """,
+                        List.of("[policy] Policy\nĐiều 3. Scope\n- Article 5 of Decree 13 applies."
+                                + "\n- Article 6 of Decree 13 applies.")));
     }
 
     @Test
@@ -136,20 +157,33 @@ class TypedChunkerTest {
     }
 
     @Test
-    void convertsReferenceTableRowsAndKeepsTextInOrder_AC_007_4() {
+    void convertsReferenceTableRowsAndKeepsNonTablesInOrder_AC_007_4() {
         assertThat(chunker.split(WikiDocumentType.REFERENCE, "Catalog", """
                 # Codes
                 An introduction.
                 | Code |   | Description |
                 | --- | --- | :---: |
                 | A | Shared | Alpha |
-                | B | Shared | One \\| two |
+                | B | path\\\\dir | One \\| \\a |
+                | C |
+                not \\| a table
+                a | b\\
+                | X | Y |
+                | --- |
+                | P | Q |
+                | R | S |
+                Key | Value
+                --- | ---
+                K1 | V1
                 Text after the table.
                 """))
                 .containsExactly(
                         "[reference] Catalog > Codes\nAn introduction.",
                         "[reference] Catalog > Codes\nCode: A; Column 2: Shared; Description: Alpha",
-                        "[reference] Catalog > Codes\nCode: B; Column 2: Shared; Description: One | two",
+                        "[reference] Catalog > Codes\nCode: B; Column 2: path\\dir; Description: One | \\a",
+                        "[reference] Catalog > Codes\nCode: C; Column 2: ; Description:",
+                        "[reference] Catalog > Codes\nnot | a table\na | b\\\n| X | Y |\n| --- |\n| P | Q |\n| R | S |",
+                        "[reference] Catalog > Codes\nKey: K1; Value: V1",
                         "[reference] Catalog > Codes\nText after the table.");
     }
 
@@ -175,17 +209,23 @@ class TypedChunkerTest {
                         Final text after table.""");
     }
 
-    @Test
-    void stripsSyntaxEvenWhenAnInlineSpanOrFenceCrossesACut_AC_008_7() {
-        String nearLimit = "word ".repeat(300).strip();
-        var emphasized = chunker.split(WikiDocumentType.GUIDE, "Manual", "**" + nearLimit + "**");
-        assertThat(emphasized).hasSize(2).allSatisfy(passage -> assertThat(passage)
+    @ParameterizedTest
+    @MethodSource("crossingSyntaxCases")
+    void stripsSyntaxEvenWhenAnInlineSpanOrFenceCrossesACut_AC_008_7(
+            String markdown, String forbidden, String expectedEnding) {
+        var passages = chunker.split(WikiDocumentType.GUIDE, "Manual", markdown);
+        assertThat(passages).hasSize(2).allSatisfy(passage -> assertThat(passage)
                 .startsWith("[guide] Manual\n")
-                .doesNotContain("**")
+                .doesNotContain(forbidden)
                 .hasSizeLessThanOrEqualTo(1500));
-        var fenced = chunker.split(WikiDocumentType.GUIDE, "Manual", "```txt\n" + nearLimit + "\n# code\n```");
-        assertThat(fenced).hasSize(2).allSatisfy(passage -> assertThat(passage).doesNotContain("```"));
-        assertThat(fenced.getLast()).endsWith("# code");
+        assertThat(passages.getLast()).endsWith(expectedEnding).doesNotEndWith("```");
+    }
+
+    private static Stream<Arguments> crossingSyntaxCases() {
+        String nearLimit = "word ".repeat(300).strip();
+        return Stream.of(
+                Arguments.of("**" + nearLimit + "**", "**", "word"),
+                Arguments.of("```txt\n" + nearLimit + "\n~~~\n```java\n# code\n```", "```txt", "~~~\n```java\n# code"));
     }
 
     @Test
@@ -208,51 +248,54 @@ class TypedChunkerTest {
             value = WikiDocumentType.class,
             names = {"ANNOUNCEMENT", "FORM"})
     void keepsTheWholeDocumentAsOneUnit_AC_007_4(WikiDocumentType type) {
-        String markdown = "# First\nSome content.\n## Second\nMore content.";
+        String markdown = "# First\nSome content.\nSecond\n---\nMore content.";
         assertThat(chunker.split(type, "Title", markdown))
                 .containsExactly("[" + type.name().toLowerCase(Locale.ROOT)
                         + "] Title\nFirst\nSome content.\nSecond\nMore content.");
     }
 
-    @Test
-    void prefersListThenParagraphThenWhitespaceAndRepeatsPrefix_AC_007_5_AC_007_6() {
+    @ParameterizedTest
+    @MethodSource("boundarySplitCases")
+    void prefersListThenParagraphThenWhitespaceAndRepeatsPrefix_AC_007_5_AC_007_6(
+            String markdown, List<String> expectedPassages) {
+        String prefix = "[runbook] Manual > Steps\n";
+        var passages = chunker.split(WikiDocumentType.RUNBOOK, "Manual", "# Steps\n" + markdown);
+        assertThat(passages)
+                .hasSize(2)
+                .allSatisfy(passage -> assertThat(passage).startsWith(prefix).hasSizeLessThanOrEqualTo(1500))
+                .containsExactlyElementsOf(expectedPassages);
+    }
+
+    private static Stream<Arguments> boundarySplitCases() {
         String prefix = "[runbook] Manual > Steps\n";
         String item = "1. " + "a ".repeat(460).strip();
         String second = "2. " + "b ".repeat(460).strip();
-        assertThat(chunker.split(WikiDocumentType.RUNBOOK, "Manual", "# Steps\n" + item + "\n" + second))
-                .containsExactly(prefix + item, prefix + second);
-
         String paragraph = "c ".repeat(460).strip();
         String next = "d ".repeat(460).strip();
-        assertThat(chunker.split(WikiDocumentType.RUNBOOK, "Manual", "# Steps\n" + paragraph + "\n\n" + next))
-                .containsExactly(prefix + paragraph, prefix + next);
-
         String text = "rest ".repeat(400).strip();
-        var passages = chunker.split(WikiDocumentType.RUNBOOK, "Manual", "# Steps\n" + text);
-        assertThat(passages)
-                .hasSize(2)
-                .allSatisfy(passage -> assertThat(passage).startsWith(prefix).hasSizeLessThanOrEqualTo(1500));
-        assertThat(passages.stream().map(p -> p.substring(prefix.length())).collect(Collectors.joining(" ")))
-                .isEqualTo(text);
+        return Stream.of(
+                Arguments.of(item + "\n" + second, List.of(prefix + item, prefix + second)),
+                Arguments.of(paragraph + "\n\n" + next, List.of(prefix + paragraph, prefix + next)),
+                Arguments.of(
+                        text,
+                        List.of(
+                                prefix + "rest ".repeat(295).strip(),
+                                prefix + "rest ".repeat(105).strip())));
     }
 
     @ParameterizedTest
-    @EnumSource(
-            value = WikiDocumentType.class,
-            mode = EnumSource.Mode.EXCLUDE,
-            names = {"OTHER"})
-    void skipsHeadingOnlyUnits_AC_007_5(WikiDocumentType type) {
-        assertThat(chunker.split(type, "Manual", "# Chapter\n## Empty\n\n### Also empty"))
-                .isEmpty();
-    }
-
-    @ParameterizedTest
-    @EnumSource(
-            value = WikiDocumentType.class,
-            names = {"ANNOUNCEMENT", "FORM"})
-    void skipsWholeDocumentUnitsWithOnlyHeadingsAndFormatting_AC_007_5(WikiDocumentType type) {
-        String markdown = "# Administrative updates\n\n<!-- layout -->\n\n---\n\n" + "```java\n```";
+    @MethodSource("emptyUnitCases")
+    void skipsHeadingAndFormattingOnlyUnits_AC_007_5(WikiDocumentType type, String markdown) {
         assertThat(chunker.split(type, "Manual", markdown)).isEmpty();
+    }
+
+    private static Stream<Arguments> emptyUnitCases() {
+        var headingsOnly = Stream.of(WikiDocumentType.values())
+                .filter(type -> type != WikiDocumentType.OTHER)
+                .map(type -> Arguments.of(type, "# Chapter\n## Empty\n\n### Also empty"));
+        var formattingOnly = Stream.of(WikiDocumentType.ANNOUNCEMENT, WikiDocumentType.FORM)
+                .map(type -> Arguments.of(type, "# Administrative updates\n\n<!-- layout -->\n\n---\n\n```java\n```"));
+        return Stream.concat(headingsOnly, formattingOnly);
     }
 
     @Test

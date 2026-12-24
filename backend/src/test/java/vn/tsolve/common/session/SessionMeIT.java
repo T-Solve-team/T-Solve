@@ -1,11 +1,13 @@
 package vn.tsolve.common.session;
 
+import static org.mockito.BDDMockito.given;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -23,6 +25,8 @@ import org.testcontainers.utility.DockerImageName;
 import vn.tsolve.common.security.Role;
 import vn.tsolve.common.security.WithTSolveUser;
 import vn.tsolve.common.session.lookup.WorkspaceStatusLookup;
+import vn.tsolve.common.workspace.WorkingHours;
+import vn.tsolve.common.workspace.WorkingHoursSettings;
 
 /** Full application: GET /api/v1/me through the real security chains (review finding 4). */
 @SpringBootTest
@@ -75,6 +79,15 @@ class SessionMeIT {
     @MockBean
     private WorkspaceStatusLookup workspaceStatus;
 
+    // Same reason: the Workspace's time zone (AC-003.8) needs a bound Workspace.
+    @MockBean
+    private WorkingHours workingHours;
+
+    @BeforeEach
+    void defaultWorkingHours() {
+        given(workingHours.current()).willReturn(WorkingHoursSettings.DEFAULT);
+    }
+
     @Test
     void answers401Msg07WithoutASession_AC_003_5() throws Exception {
         mvc.perform(get("/api/v1/me"))
@@ -90,7 +103,8 @@ class SessionMeIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.user.email").exists())
                 .andExpect(jsonPath("$.roles[0]").value(Role.EMPLOYEE.name()))
-                .andExpect(jsonPath("$.departments").isArray());
+                .andExpect(jsonPath("$.departments").isArray())
+                .andExpect(jsonPath("$.timeZone").value("Asia/Ho_Chi_Minh"));
     }
 
     @Test

@@ -127,7 +127,7 @@ network="$(docker inspect -f '{{range $name, $_ := .NetworkSettings.Networks}}{{
 garage() {
   AWS_ACCESS_KEY_ID="$(setting FILE_STORAGE_ACCESS_KEY)" AWS_SECRET_ACCESS_KEY="$(setting FILE_STORAGE_SECRET_KEY)" \
     docker run --rm --network "$network" -v "$files/objects/$ws:/in:ro" \
-    -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY rclone/rclone:v1.70.3 \
+    -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY rclone/rclone:1.70.3 \
     --s3-provider Other --s3-env-auth --s3-region garage --s3-endpoint "$endpoint" "$@"
 }
 prefixes="$(garage lsf --dirs-only ":s3:$bucket")"
@@ -236,7 +236,7 @@ and investigate before retrying. Never run a blanket reset or restore over an ex
 Use a clean replacement server for **the same environment only**. Recover the server configuration,
 credentials, original catalog key and other application keys from separate custody. Follow README sections
 3–4 to initialize the database roles, empty databases, template and Garage. Leave application traffic,
-backend, worker and timers off. Recover Keycloak separately. This backup excludes Keycloak and Redis.
+backend, console, worker and timers off. Recover Keycloak separately. This backup excludes Keycloak and Redis.
 
 Use the step 2 restic helper with an authorized token and restore the complete successful snapshot,
 without the two include filters. Use the original env file and Compose helper for this server.
@@ -257,5 +257,5 @@ are outside `pg_dump`. If unavailable, generate fresh ones, encrypt each with th
 using `RegistryPasswordCli` in the backend image, and update only that UUID's `db_password` before startup.
 Restore each database and matching UUID prefix with the grants and identity checks in step 3. Skip the
 drill's account changes and staging inserts. Verify the complete inventory before starting the backend.
-Review pending Jobs for duplicate deliveries, then start the worker, check sign-in and attachments, and
-resume monitoring and backups.
+Review pending Jobs for duplicate deliveries, then start the worker and `console`, check sign-in and
+attachments, and resume monitoring and backups.

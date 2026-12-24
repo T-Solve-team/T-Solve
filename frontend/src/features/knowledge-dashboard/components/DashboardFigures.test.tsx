@@ -77,13 +77,11 @@ async function openFormulas() {
 }
 
 describe('DashboardFigures', () => {
-  it('uses the empty state in each card when its figures are absent (AC-005.8)', () => {
-    renderWithProviders(<DashboardFigures />);
+  it('shows MSG04 in each card without figures, then every figure with its time (AC-005.8, AC-008.1, AC-008.3, AC-008.5)', () => {
+    const view = renderWithProviders(<DashboardFigures />);
     expect(screen.getAllByText(msg('MSG04'))).toHaveLength(5);
-  });
 
-  it('shows the Issue Assist outcomes, thresholds, time saved and deflection (AC-008.1)', () => {
-    renderFigures();
+    view.rerender(<DashboardFigures {...figures} />);
     expect(
       screen.getByRole('img', {
         name: 'Solved automatically 8, Closed for no response 3, Handed to a person 7, Waiting 2',
@@ -110,6 +108,28 @@ describe('DashboardFigures', () => {
       'aria-valuenow',
       '52',
     );
+
+    const solutions = within(screen.getByRole('region', { name: 'Solutions' }));
+    for (const [label, count] of [
+      ['Pending review', '12'],
+      ['Expired', '4'],
+      ['Needs update', '7'],
+    ] as const) {
+      expect(solutions.getByText(label)).toBeVisible();
+      expect(solutions.getByText(count)).toBeVisible();
+    }
+    const gaps = within(screen.getByRole('region', { name: 'Knowledge gaps' }));
+    expect(gaps.getByText('Open topics')).toBeVisible();
+    expect(gaps.getByText('9')).toBeVisible();
+
+    const message = 'Figures from Jira and the Chatbot as of 11/12/2026 02:10.';
+    expect(screen.getByRole('alert')).toHaveTextContent(message);
+    for (const name of ['Resolution time', 'Chatbot']) {
+      expect(within(screen.getByRole('region', { name })).getByText(message)).toBeVisible();
+    }
+    expect(
+      screen.getByText('Counted through 08/12/2026 · the last 3 days are not counted yet.'),
+    ).toBeVisible();
   });
 
   it('AC-008.2 shows rate parts and Issue counts with one collapsible formula list per card', async () => {
@@ -129,7 +149,7 @@ describe('DashboardFigures', () => {
       expect(rate.getByText(parts)).toBeVisible();
     }
 
-    const timeSaved = within(getFigureCard('Time saved'));
+    const timeSaved = within(getFigureCard('Resolution time'));
     expect(timeSaved.getByText('Baseline MTTR · 21 Issues')).toBeVisible();
     expect(timeSaved.getByText('MTTR · 16 Issues')).toBeVisible();
     expect(timeSaved.getByText('Baseline MTTR · 21 Issues / MTTR · 16 Issues')).toBeVisible();
@@ -148,7 +168,7 @@ describe('DashboardFigures', () => {
           'resolverUse',
         ],
       ],
-      ['Time saved', ['mttr', 'baselineMttr', 'mttrReduction', 'hoursSaved']],
+      ['Resolution time', ['mttr', 'baselineMttr', 'mttrReduction', 'hoursSaved']],
       ['Chatbot', ['deflection']],
     ] as const) {
       const card = getFigureCard(name);
@@ -179,24 +199,8 @@ describe('DashboardFigures', () => {
     expect(screen.getByText('MTTR · 16 Issues')).toBeVisible();
   });
 
-  it('shows the three Solution status counts together and open Knowledge gap topics (AC-008.3)', () => {
-    renderFigures();
-    const solutions = within(screen.getByRole('region', { name: 'Solutions' }));
-    for (const [label, count] of [
-      ['Pending review', '12'],
-      ['Expired', '4'],
-      ['Needs update', '7'],
-    ] as const) {
-      expect(solutions.getByText(label)).toBeVisible();
-      expect(solutions.getByText(count)).toBeVisible();
-    }
-    const gaps = within(screen.getByRole('region', { name: 'Knowledge gaps' }));
-    expect(gaps.getByText('Open topics')).toBeVisible();
-    expect(gaps.getByText('9')).toBeVisible();
-  });
-
-  it('substitutes the insufficient baseline message and lists Projects without a baseline (AC-008.4)', () => {
-    renderFigures({
+  it('keeps what it can show when the baseline is short, the latest run failed or none ran (AC-008.4, AC-008.6, AC-008.7)', () => {
+    const view = renderFigures({
       issueAssist: {
         ...issueAssist,
         baselineStatus: 'NOT_ENOUGH_DATA',
@@ -216,34 +220,22 @@ describe('DashboardFigures', () => {
     expect(screen.getByText('6.4 h')).toBeVisible();
     for (const value of ['9.1 h', '30% faster', '72.8 h'])
       expect(screen.queryByText(value)).toBeNull();
-  });
 
-  it('shows the latest successful run and the counted-through day with the three-day note (AC-008.5)', () => {
-    renderFigures();
-    const message = 'Figures from Jira and the Chatbot as of 11/12/2026 02:10.';
-    expect(screen.getByRole('alert')).toHaveTextContent(message);
-    for (const name of ['Time saved', 'Chatbot']) {
-      expect(within(screen.getByRole('region', { name })).getByText(message)).toBeVisible();
-    }
-    expect(
-      screen.getByText('Counted through 08/12/2026 · the last 3 days are not counted yet.'),
-    ).toBeVisible();
-  });
-
-  it('warns after a failed run and keeps the latest successful figures visible (AC-008.6)', () => {
-    renderFigures({ freshness: { lastSuccessAt, lastRunFailed: true } });
+    view.rerender(
+      <DashboardFigures {...figures} freshness={{ lastSuccessAt, lastRunFailed: true }} />,
+    );
     expect(screen.getByRole('alert')).toHaveTextContent(
       'The last update of these figures failed; the figures shown are from 11/12/2026 02:10.',
     );
     expect(screen.getByText('6.4 h')).toBeVisible();
     expect(screen.getByText('72.8 h')).toBeVisible();
     expect(screen.getByRole('progressbar', { name: 'Chatbot deflection' })).toBeVisible();
-  });
 
-  it('substitutes the nightly figures message before the first successful run (AC-008.7)', () => {
-    renderFigures({ freshness: { lastSuccessAt: null, lastRunFailed: false } });
+    view.rerender(
+      <DashboardFigures {...figures} freshness={{ lastSuccessAt: null, lastRunFailed: false }} />,
+    );
     const message = 'These figures are computed every night and are not available yet.';
-    for (const name of ['Time saved', 'Chatbot']) {
+    for (const name of ['Resolution time', 'Chatbot']) {
       expect(screen.getByRole('region', { name })).toHaveTextContent(message);
     }
     for (const value of ['9.1 h', '6.4 h', '30% faster', '72.8 h'])
@@ -252,54 +244,86 @@ describe('DashboardFigures', () => {
     expect(screen.getByRole('img', { name: /^Solved automatically/ })).toBeVisible();
   });
 
-  it('shows MSG04 without formula parts for null rates and open topics (AC-008.8)', async () => {
+  it('shows MSG04 without formula parts for null rates, Resolver use and open topics (AC-008.8, AC-008.11)', async () => {
     renderFigures({
       issueAssist: {
         ...issueAssist,
         accuracy: rate(0, 0),
         coverage: rate(0, 0),
         waiting: rate(0, 0),
+        resolverUse: null,
       },
       chatbot: { deflection: rate(0, 0), countedThrough: null },
       knowledgeGaps: { openTopics: null },
     });
-    for (const name of ['Waiting', 'Suggestion accuracy', 'Coverage', 'Chatbot deflection']) {
+    for (const name of [
+      'Waiting',
+      'Suggestion accuracy',
+      'Coverage',
+      'Resolver use of suggestions',
+      'Chatbot deflection',
+    ]) {
       expect(screen.getByRole('group', { name })).toHaveTextContent(msg('MSG04'));
     }
     expect(screen.getByRole('region', { name: 'Knowledge gaps' })).toHaveTextContent(msg('MSG04'));
     expect(screen.queryByText('0 ÷ 0')).toBeNull();
+    expect(screen.queryByText('4 ÷ 6')).toBeNull();
     await openFormulas();
     expect(screen.queryByText(/Issues still waiting for the Reporter ÷/)).toBeNull();
     expect(screen.queryByText(/New Issues that were Simple ÷/)).toBeNull();
+    expect(
+      screen.queryByText(/Issues handed to a person that the Resolver solved with/),
+    ).toBeNull();
   });
 
-  it('shows a negative MTTR reduction as an increase with the same formula (AC-008.9)', async () => {
+  it('shows the Resolver use formula and parts, and a negative MTTR reduction as an increase (AC-008.9, AC-008.11)', async () => {
     renderFigures({ issueAssist: { ...issueAssist, mttrHours: 11.4, mttrReduction: -0.25 } });
-    expect(screen.getByText('25% increase')).toBeVisible();
-    await openFormulas();
-    expect(screen.getByText('(baseline MTTR − MTTR) ÷ baseline MTTR')).toBeVisible();
-  });
-
-  it('shows the Resolver use formula and parts, or MSG04 when the rate is absent (AC-008.11)', async () => {
-    const view = renderFigures();
     expect(screen.getByRole('group', { name: 'Resolver use of suggestions' })).toHaveTextContent(
       '4 ÷ 6',
     );
+    expect(screen.getByText('25% increase')).toBeVisible();
     await openFormulas();
+    expect(screen.getByText('(baseline MTTR − MTTR) ÷ baseline MTTR')).toBeVisible();
     expect(
       screen.getByText(
         'Issues handed to a person that the Resolver solved with the suggested Solution ÷ Issues handed to a person with a suggested Solution, resolved in the period',
       ),
     ).toBeVisible();
+  });
+
+  it('shows MSG04 for absent time figures, without their counts, bars or formulas (AC-005.8)', () => {
+    const noTimes = { mttrHours: null, mttrReduction: null, hoursSaved: null, resolvedIssues: 0 };
+    const noBaseline = {
+      baselineStatus: 'NOT_ENOUGH_DATA',
+      baselineMttrHours: null,
+      baselineIssues: 0,
+    } as const;
+    const view = renderFigures({ issueAssist: { ...issueAssist, ...noTimes } });
+    const card = () => getFigureCard('Resolution time');
+    const barWidths = () =>
+      Array.from(card().querySelectorAll<HTMLElement>('div[aria-hidden] > span')).map(
+        (bar) => bar.style.width,
+      );
+    // Waiting time avoided, MTTR and MTTR reduction; the baseline keeps its value and the only bar.
+    expect(within(card()).getAllByText(msg('MSG04'))).toHaveLength(3);
+    expect(within(card()).getByText('MTTR')).toBeVisible();
+    expect(within(card()).getByText('9.1 h')).toBeVisible();
+    expect(barWidths()).toEqual(['100%']);
+
     view.rerender(
-      <DashboardFigures {...figures} issueAssist={{ ...issueAssist, resolverUse: null }} />,
+      <DashboardFigures {...figures} issueAssist={{ ...issueAssist, ...noTimes, ...noBaseline }} />,
     );
-    expect(screen.getByRole('group', { name: 'Resolver use of suggestions' })).toHaveTextContent(
-      msg('MSG04'),
+    expect(within(card()).queryByRole('button', { name: /^Formulas?$/ })).toBeNull();
+    expect(barWidths()).toEqual([]);
+
+    // A mean of zero hours draws an empty bar, not a division by zero.
+    view.rerender(
+      <DashboardFigures
+        {...figures}
+        issueAssist={{ ...issueAssist, ...noTimes, ...noBaseline, mttrHours: 0 }}
+      />,
     );
-    expect(screen.queryByText('4 ÷ 6')).toBeNull();
-    expect(
-      screen.queryByText(/Issues handed to a person that the Resolver solved with/),
-    ).toBeNull();
+    expect(within(card()).getByText('0.0 h')).toBeVisible();
+    expect(barWidths()).toEqual(['0%']);
   });
 });

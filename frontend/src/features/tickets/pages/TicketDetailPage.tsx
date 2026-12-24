@@ -19,15 +19,17 @@ export function TicketDetailPage() {
       <ReplacedByNotice key={`replaced-by-${ticketId}`} ticketId={ticketId} />
       <NeedsUpdateWarning key={`needs-update-${ticketId}`} ticketId={ticketId} />
       <ResubmitVersionButton key={`resubmit-${ticketId}`} ticketId={ticketId} />
-      <Flex gap="small" wrap>
-        <TicketPublicationActions key={ticketId} ticketId={ticketId} />
-        <UpdateSolutionButton key={`update-${ticketId}`} ticketId={ticketId} />
-        <ReportOutdatedButton key={`report-${ticketId}`} ticketId={ticketId} />
-        <GiveFeedbackButton key={`feedback-${ticketId}`} ticketId={ticketId} />
-      </Flex>
       <ReviewTicketDetail
         key={`detail-${ticketId}`}
         ticketId={ticketId}
+        actions={
+          <>
+            <TicketPublicationActions ticketId={ticketId} />
+            <ReportOutdatedButton ticketId={ticketId} />
+            <UpdateSolutionButton ticketId={ticketId} />
+            <GiveFeedbackButton ticketId={ticketId} />
+          </>
+        }
         renderSolutionScope={(scope) => <SolutionScopeTag scope={scope} />}
       />
       <VersionList key={`versions-${ticketId}`} ticketId={ticketId} />

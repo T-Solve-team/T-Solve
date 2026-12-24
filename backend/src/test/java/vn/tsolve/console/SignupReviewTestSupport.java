@@ -20,6 +20,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -149,6 +150,24 @@ abstract class SignupReviewTestSupport {
                 VALUES (?, 'Acme', 'ACTIVE', ?, 'u', 'p', 'v', ?)
                 """, site, "db_" + site, domain);
         return catalog.findBySiteName(site).orElseThrow();
+    }
+
+    /** A Workspace whose creation reached its first Admin (AC-004.7). */
+    WorkspaceSummary workspaceWithFirstAdmin(String site, String domain) {
+        var workspace = workspace(site, domain);
+        recordFirstAdmin(workspace.id());
+        return workspace;
+    }
+
+    void recordFirstAdmin(UUID workspaceId) {
+        db.update(
+                "UPDATE tenant_workspace SET first_admin_account_id=? WHERE workspace_id=?",
+                UUID.randomUUID(),
+                workspaceId);
+    }
+
+    static List<String> errorLines(CapturedOutput output) {
+        return output.getOut().lines().filter(line -> line.contains(" ERROR ")).toList();
     }
 
     void provisioningSince(UUID signup, int seconds) {

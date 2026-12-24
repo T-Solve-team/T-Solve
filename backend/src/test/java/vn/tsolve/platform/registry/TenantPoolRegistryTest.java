@@ -3,11 +3,14 @@ package vn.tsolve.platform.registry;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.zaxxer.hikari.HikariConfig;
+import com.zaxxer.hikari.HikariDataSource;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
@@ -26,7 +29,9 @@ import javax.sql.DataSource;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.MockedConstruction;
 import org.springframework.boot.test.context.assertj.AssertableApplicationContext;
 import org.springframework.core.io.ClassPathResource;
 import org.yaml.snakeyaml.Yaml;
@@ -38,8 +43,9 @@ import vn.tsolve.common.tenant.TenantRoutingDataSource;
 /** The connection budget of the staging stack and the gate of tenant routing (Task 6-2). No database is needed. */
 class TenantPoolRegistryTest {
 
-    private static final int WORKSPACES = 25;
-    private static final int PROCESSES = 2; // backend and worker, routing on in both
+    private static final int WORKSPACES = 20;
+    // backend, worker and console, routing on in all three; the console has its own pool size per Workspace
+    private static final int PROCESSES = 3;
     private static final int REGISTRY_POOL = 5; // RegistryDataSourceConfig.java:51
     // outbox pool 1 + 2 (OutboxOnlyConfiguration.java:64-65) and web-jobs pool 1 + 2 (WebJobsConfiguration.java:36,
     // JobRunrRuntime.java:58)
@@ -54,7 +60,7 @@ class TenantPoolRegistryTest {
     private static final String DB_PASSWORD = "fake-db-password";
 
     @Test
-    @DisplayName("edge 15 25 Workspaces in backend and worker stay below max_connections")
+    @DisplayName("edge 15 20 Workspaces in backend, worker and console stay below max_connections")
     void connectionBudgetStaysBelowMaxConnections_edge_15() throws IOException {
         Map<String, Object> compose =
                 new Yaml().load(Files.readString(Path.of("../infra/compose.staging.yml"), StandardCharsets.UTF_8));
@@ -87,11 +93,20 @@ class TenantPoolRegistryTest {
                         StandardCharsets.UTF_8),
                 "\\$\\{TENANT_DB_POOL_MAX:(\\d+)}",
                 missing);
+        Map<?, ?> console = (Map<?, ?>) services.get("console");
+        Integer consolePool = number(
+                "TENANT_DB_POOL_MAX (infra/compose.staging.yml, console)",
+                console == null
+                        ? ""
+                        : String.valueOf(((Map<?, ?>) console.get("environment")).get("TENANT_DB_POOL_MAX")),
+                "^(\\d+)$",
+                missing);
         assertThat(missing).as("values the connection budget needs").isEmpty();
 
-        int total = WORKSPACES * tenantPool * PROCESSES
+        int total = WORKSPACES * tenantPool * (PROCESSES - 1)
+                + WORKSPACES * consolePool
                 + REGISTRY_POOL * PROCESSES
-                + WEB_JOBS
+                + WEB_JOBS * 2 // backend and console
                 + workers
                 + WORKER_JOBS_ON_TOP_OF_WORKERS
                 + keycloakPool
@@ -127,6 +142,7 @@ class TenantPoolRegistryTest {
     }
 
     @ParameterizedTest(name = "AC-001.26 invalid db_name [{0}] opens no pool and is not cached")
+    @NullSource
     @ValueSource(strings = {"a/b", "x?socketFactory=y", "x%2Fy", "x&y", ""})
     @DisplayName("AC-001.26 a db_name that is not a plain database name opens no pool")
     void rejectsNonPlainDatabaseNameAndDoesNotCache_AC_001_26(String badDbName) {
@@ -144,7 +160,7 @@ class TenantPoolRegistryTest {
 
         Throwable rejected = catchThrowable(() -> pools.poolOf(workspaceId));
         assertThat(rejected).isInstanceOf(IllegalStateException.class);
-        if (!badDbName.isEmpty()) {
+        if (badDbName != null && !badDbName.isEmpty()) {
             assertThat(rejected.getMessage()).doesNotContain(badDbName);
         }
         verify(cipher, never()).decrypt(workspaceId, "enc");
@@ -156,6 +172,46 @@ class TenantPoolRegistryTest {
         assertThat(secondAttempt).isNotInstanceOf(IllegalStateException.class);
         verify(registry, times(2)).findConnection(workspaceId);
         verify(cipher, times(1)).decrypt(workspaceId, "enc");
+    }
+
+    @Test
+    @DisplayName("AC-002.22 AC-013.6 caches an opened pool, ignores evicting an absent id, and closes on evict")
+    void cachesOpenedPoolAndEvictsIt_AC_002_22_AC_013_6() {
+        UUID workspaceId = UUID.randomUUID();
+        RegistryRepository registry = mock(RegistryRepository.class);
+        PasswordCipher cipher = mock(PasswordCipher.class);
+        when(registry.findConnection(workspaceId))
+                .thenReturn(Optional.of(new RegistryRepository.WorkspaceConnection(
+                        "tsolve_ws_valid", "tenant_user", "enc", "site-alpha")));
+        when(cipher.decrypt(workspaceId, "enc")).thenReturn("fake-pw");
+
+        List<HikariConfig> configs = new ArrayList<>();
+        try (MockedConstruction<HikariDataSource> constructed = mockConstruction(
+                HikariDataSource.class,
+                (mock, ctx) -> configs.add((HikariConfig) ctx.arguments().getFirst()))) {
+            var pools = new TenantPoolRegistry(registry, cipher, "tenant.invalid", 5432, 3);
+
+            DataSource first = pools.poolOf(workspaceId);
+            DataSource second = pools.poolOf(workspaceId);
+
+            assertThat(second).isSameAs(first);
+            assertThat(constructed.constructed()).hasSize(1);
+            assertThat(configs).singleElement().satisfies(config -> {
+                assertThat(config.getPoolName()).isEqualTo("tenant-site-alpha");
+                assertThat(config.getJdbcUrl()).isEqualTo("jdbc:postgresql://tenant.invalid:5432/tsolve_ws_valid");
+                assertThat(config.getUsername()).isEqualTo("tenant_user");
+                assertThat(config.getPassword()).isEqualTo("fake-pw");
+                assertThat(config.getMaximumPoolSize()).isEqualTo(3);
+                assertThat(config.getMinimumIdle()).isZero();
+                assertThat(config.getIdleTimeout()).isEqualTo(600_000L);
+            });
+
+            pools.evict(UUID.randomUUID());
+            verify(constructed.constructed().getFirst(), never()).close();
+
+            pools.evict(workspaceId);
+            verify(constructed.constructed().getFirst()).close();
+        }
     }
 
     private static void assertRoutingOff(AssertableApplicationContext context) {

@@ -1456,9 +1456,9 @@ Covers AC-005.9 to AC-005.17; decisions Q1–Q3 of 07/11 (spec Changelog). Build
   audit event, return the `UserAccount` read back through Task 32's repository mapping. A unique violation on
   `space_manager` (race) maps to 409 MSG117 and a unique violation on `app_user.email` to 409 MSG11. Field errors
   use the existing `fieldErrors` Problem shape the frontend reads.
-- **Ports.** `WorkspaceEmailRegistry` (`boolean claim(UUID workspaceId, String email)`, `void release(...)`) in
-  `identity.service`, default bean `AcceptAllWorkspaceEmailRegistry` with javadoc "interim until platform's
-  workspace_email registry (Task 14)". Company domain: `WorkspaceLookup.findById(bound).googleDomain()`, then the
+- **Ports.** `WorkspaceEmailRegistry` (`boolean claim(UUID workspaceId, String email)`; `release` is removed by
+  Task 14b, AC-005.16) in `identity.service`. `AcceptAllWorkspaceEmailRegistry` is the interim bean; from Task 14b it
+  stays only where tenant routing is off (see "Workspace email adapter and backfill"). Company domain: `WorkspaceLookup.findById(bound).googleDomain()`, then the
   `identity-mock` property `tsolve.identity.mock.company-domain` (default `acme.test`).
 - **Seed.** `MockUserListSeeder` also ensures one Active Space per demo Department (and one Knowledge Manager
   assignment for the seeded Knowledge Manager), so creation-options and MSG117 are visible in the demo.
@@ -1620,3 +1620,45 @@ Spec: identity changelog 2026-11-17 (14 reworded criteria) and wiki changelog 20
 - Two Admins removing the two co-managers of one Space at the same time: the row locks make the second request see
   itself as the last and require a handover (409 MSG118 when nobody else is eligible).
 - Mock seed (`MockUserListSeeder`, AC-006.19) unchanged: the second Knowledge Manager still manages no Space.
+
+## Workspace email adapter and backfill — KAN-247, Task 14b (2026-12-23)
+
+Covers AC-005.16, AC-005.18 to AC-005.20, AC-013.5 and platform AC-004.31.
+
+- **Adapter.** `PlatformWorkspaceEmailRegistry` (`identity.service.impl`) trims the email, throws
+  `IllegalArgumentException` for a null or blank one before it calls the catalog, rejects a `workspaceId` that is not
+  the bound Workspace, and calls `WorkspaceCatalog.claimEmail`. `MSG155` becomes `false`; every other error passes on.
+  Users never see the argument error: both callers check the email first.
+- **Where it is active.** Exactly where tenant routing is (Registry set, not `dev`), `worker` included. Elsewhere
+  `AcceptAllWorkspaceEmailRegistry` stays: the `dev` Workspaces are not in the Registry, so a claim would break the
+  foreign key of `workspace_email`.
+- **No release.** `release` leaves the port, Add user and the Jira sync. Chosen: keep the claim; alternative: add
+  `release` to the platform contract; rationale: a second claim by the same Workspace succeeds (AC-004.26), so a kept
+  claim blocks only other Workspaces.
+- **Backfill.** `WorkspaceEmailBackfill` (`identity.service.impl`) takes `WorkspaceCatalog.findAllIdsOldestFirst()`,
+  binds each id with `TenantScope.runIn`, reads all its Accounts and claims each email. Web process only (Registry set,
+  not `dev`, `worker`, `ops` or `console`). It is a `SmartInitializingSingleton`, so it runs after the tenant migration
+  and before the web server takes requests. It runs at every start, which also repairs Accounts written without a claim
+  (`seed-first-admin.sh`, an old worker during a deploy). Same deploy as the adapter.
+  Chosen: in `identity` with one catalog read; alternatives: in `platform` with a port into identity, or inside
+  `TenantMigrator`; rationale: identity owns the Accounts and `platform` must not read its tables.
+- **Order.** "Oldest" is `created_at` in the Registry (for an adopted Workspace, the adoption time). It decides only
+  between emails that nobody has claimed; an existing claim is never moved.
+- **Failures.** A refused email logs the Workspace and Account ids. A Workspace that cannot be read or claimed logs an
+  error with its id and the run goes on. A failure to list the Workspaces (Registry down) stops the start.
+- **Cost.** Two small Registry queries per Account at each start.
+  `shortcut: no batching; batch the claims if starts become slow.`
+
+### Edge Cases & Risks
+
+Dimensions analyzed: input extremes, timing, scale, state transitions, environment, error cascades, data integrity,
+compliance · Skipped: user types, authorization, integration, business logic (no new endpoint, Role or external call).
+
+| # | Story | Dimension | Scenario | Severity | Expected behavior | Test task |
+|---|-------|-----------|----------|----------|-------------------|-----------|
+| 163 | STORY-005 | Data integrity / Compliance | Accounts of two Workspaces share an email, or a newer Workspace already holds it (first Admin, restore-drill copy) | High | The existing claim stays; ids logged at every start, never the email; Hiếu resolves it. Both people can still sign in (sign-in does not read `workspace_email`) | 14b B3, B4, B5 |
+| 164 | STORY-005, STORY-013 | Error cascades | The save fails, or the sync discards the Account, after the claim | Medium | The email stays reserved for that Workspace; a second try or the next run succeeds | 14b A8 |
+| 165 | STORY-005 | Error cascades | One company database cannot be read during the backfill | High | Error log with the Workspace id; the others are done and the start goes on; repaired at the next start | 14b B6 |
+| 166 | STORY-013 | Timing / Scale | A long Jira sync that creates Accounts probably holds one of the five Registry connections until its transaction ends (not measured) | Medium | At most one Registry connection per running sync; other Registry reads still answer. Measure in slice A, and report before changing the design | 14b A9 |
+| 167 | STORY-013 | Environment | The old `worker` container adds an Account without a claim during the deploy | Medium | The next start of the web process claims it | 14b B2 |
+| 168 | STORY-005 | Input extremes | A null or blank email reaches the adapter | High | `IllegalArgumentException`; the catalog is not called | 14b A4 |
