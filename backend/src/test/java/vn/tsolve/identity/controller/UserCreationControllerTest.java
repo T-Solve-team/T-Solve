@@ -1,6 +1,7 @@
 package vn.tsolve.identity.controller;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -9,9 +10,15 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -22,11 +29,18 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultMatcher;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import vn.tsolve.common.exception.FieldMessageCodeException;
 import vn.tsolve.common.exception.GlobalExceptionHandler;
 import vn.tsolve.common.security.Role;
 import vn.tsolve.common.security.SecurityConfig;
 import vn.tsolve.common.security.WithTSolveUser;
+import vn.tsolve.identity.account.AccountSource;
+import vn.tsolve.identity.account.AccountStatus;
+import vn.tsolve.identity.dto.SpaceRefResponse;
+import vn.tsolve.identity.dto.UserAccountResponse;
+import vn.tsolve.identity.dto.UserCreationOptionsResponse;
 import vn.tsolve.identity.service.UserCreationService;
 
 @WebMvcTest(
@@ -115,5 +129,67 @@ class UserCreationControllerTest {
         mvc.perform(get("/api/v1/users/creation-options"))
                 .andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.code").value("MSG06"));
+    }
+
+    static Stream<Arguments> successes() {
+        UUID id = UUID.randomUUID();
+        UUID spaceId = UUID.randomUUID();
+        var account = new UserAccountResponse(
+                id,
+                null,
+                "a@acme.test",
+                List.of(Role.EMPLOYEE),
+                null,
+                AccountStatus.ACTIVE,
+                null,
+                AccountSource.T_SOLVE,
+                null,
+                false,
+                false);
+        var options = new UserCreationOptionsResponse("acme.test", List.of(new SpaceRefResponse(spaceId, "IT")));
+        return Stream.of(
+                success(
+                        "create",
+                        post("/api/v1/users")
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"email\":\"a@acme.test\",\"roles\":[]}"),
+                        service -> when(service.create(any())).thenReturn(account),
+                        service -> verify(service).create(any()),
+                        status().isCreated(),
+                        jsonPath("$.id").value(id.toString()),
+                        jsonPath("$.email").value("a@acme.test")),
+                success(
+                        "creation options",
+                        get("/api/v1/users/creation-options"),
+                        service -> when(service.creationOptions()).thenReturn(options),
+                        service -> verify(service).creationOptions(),
+                        status().isOk(),
+                        jsonPath("$.companyDomain").value("acme.test"),
+                        jsonPath("$.spaces[0].spaceId").value(spaceId.toString())));
+    }
+
+    private static Arguments success(
+            String name,
+            MockHttpServletRequestBuilder request,
+            Consumer<UserCreationService> stub,
+            Consumer<UserCreationService> verified,
+            ResultMatcher... expected) {
+        return Arguments.of(name, request, stub, verified, expected);
+    }
+
+    @ParameterizedTest(name = "[{index}] {0}")
+    @MethodSource("successes")
+    @WithTSolveUser(roles = Role.ADMIN)
+    void servesCreationAndItsOptionsToAdmin_AC_005_9_AC_005_15(
+            String name,
+            MockHttpServletRequestBuilder request,
+            Consumer<UserCreationService> stub,
+            Consumer<UserCreationService> verified,
+            ResultMatcher[] expected)
+            throws Exception {
+        stub.accept(service);
+        mvc.perform(request).andExpectAll(expected);
+        verified.accept(service);
     }
 }
