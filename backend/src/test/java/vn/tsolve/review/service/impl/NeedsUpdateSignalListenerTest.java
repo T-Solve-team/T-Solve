@@ -19,8 +19,8 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.slf4j.LoggerFactory;
 import vn.tsolve.review.event.SuggestionMarkedWrongEvent;
-import vn.tsolve.review.event.TicketRatingChangedEvent;
 import vn.tsolve.review.service.NeedsUpdateSignalService;
+import vn.tsolve.search.feedback.event.TicketFeedbackChangedEvent;
 
 class NeedsUpdateSignalListenerTest {
 
@@ -37,7 +37,7 @@ class NeedsUpdateSignalListenerTest {
         return Stream.of(
                 Arguments.of((Consumer<NeedsUpdateSignalListener>) listener -> listener.onRatingChanged(null)),
                 Arguments.of((Consumer<NeedsUpdateSignalListener>)
-                        listener -> listener.onRatingChanged(new TicketRatingChangedEvent(null))),
+                        listener -> listener.onRatingChanged(new TicketFeedbackChangedEvent(null))),
                 Arguments.of((Consumer<NeedsUpdateSignalListener>) listener -> listener.onSuggestionMarkedWrong(null)),
                 Arguments.of((Consumer<NeedsUpdateSignalListener>)
                         listener -> listener.onSuggestionMarkedWrong(new SuggestionMarkedWrongEvent(null))));
@@ -84,7 +84,7 @@ class NeedsUpdateSignalListenerTest {
     private static Stream<Arguments> validEvents() {
         return Stream.of(
                 Arguments.of((BiConsumer<NeedsUpdateSignalListener, UUID>)
-                        (listener, id) -> listener.onRatingChanged(new TicketRatingChangedEvent(id))),
+                        (listener, id) -> listener.onRatingChanged(new TicketFeedbackChangedEvent(id))),
                 Arguments.of((BiConsumer<NeedsUpdateSignalListener, UUID>)
                         (listener, id) -> listener.onSuggestionMarkedWrong(new SuggestionMarkedWrongEvent(id))));
     }
