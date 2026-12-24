@@ -57,6 +57,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
@@ -290,6 +291,17 @@ class GlobalExceptionHandlerTest {
                 .andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.code").value("MSG06"));
 
+        assertThat(handlerLog(Level.ERROR).getFormattedMessage()).contains(IOException.class.getName());
+    }
+
+    @Test
+    void reportsAnIoFailureBeforeTheStreamStarted_BUG_583() {
+        var response = new MockHttpServletResponse();
+        response.setContentType("text/event-stream");
+
+        var answer = new GlobalExceptionHandler().handleIo(new IOException("Disk failure"), response);
+
+        assertThat(answer.getStatus()).isEqualTo(500);
         assertThat(handlerLog(Level.ERROR).getFormattedMessage()).contains(IOException.class.getName());
     }
 
