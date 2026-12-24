@@ -56,7 +56,7 @@ export function ApproveDialog({
       isOpen={isOpen}
       title="Approve"
       form={form}
-      okText="OK"
+      okText={count === 1 ? 'Approve ticket' : `Approve ${count} tickets`}
       isSubmitting={isSubmitting}
       isOkDisabled={isDisabled}
       onSubmit={handleSubmit}
