@@ -223,7 +223,8 @@ Sign in at the new staging host with the test account. Open the ticket list, a k
 attachment. Check that unrelated staging sites and Registry rows are unchanged. Record `echo "$SECONDS"`
 and the result below. Suspend the drill site with `bash infra/ops/workspace.sh suspend --site "$site"`.
 Revoke the temporary R2 token and remove the private download after checking its exact path. Arrange
-cleanup of only the new drill resources. On failure keep the site inaccessible, record the failed step,
+cleanup of only the new drill resources: the web process has claimed every restored email for the drill Workspace, so
+delete its `workspace_email` rows in the Registry before its `tenant_workspace` row. On failure keep the site inaccessible, record the failed step,
 and investigate before retrying. Never run a blanket reset or restore over an existing database.
 
 ## Drill record

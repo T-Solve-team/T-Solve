@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -27,8 +26,6 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpStatus;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import vn.tsolve.common.audit.AuditAction;
 import vn.tsolve.common.audit.AuditService;
 import vn.tsolve.common.exception.FieldMessageCodeException;
@@ -191,17 +188,13 @@ class UserCreationServiceImplTest {
     }
 
     @Test
-    void releasesClaimWhenInsertFailsAndAttachesReleaseFailure_AC_005_16() throws Exception {
+    void passesAnInsertFailureOnAndClaimsOnce_AC_005_16() throws Exception {
         when(registry.claim(workspace, "a@acme.test")).thenReturn(true);
         IllegalStateException insertFailure = new IllegalStateException("failed");
-        RuntimeException releaseFailure = new RuntimeException("release failed");
         when(repository.insertAccount(any(), anyString(), any())).thenThrow(insertFailure);
-        doThrow(releaseFailure).when(registry).release(workspace, "a@acme.test");
         JsonNode body = json("{\"email\":\"a@acme.test\",\"roles\":[]}");
-        assertThatThrownBy(() -> service.create(body))
-                .isSameAs(insertFailure)
-                .satisfies(e -> assertThat(e.getSuppressed()).containsExactly(releaseFailure));
-        verify(registry).release(workspace, "a@acme.test");
+        assertThatThrownBy(() -> service.create(body)).isSameAs(insertFailure);
+        verify(registry).claim(workspace, "a@acme.test");
         verifyNoInteractions(audit);
     }
 
@@ -266,22 +259,20 @@ class UserCreationServiceImplTest {
         details.put("departmentId", null);
         details.put("spaceIds", List.of());
         verify(audit).record(AuditAction.ROLE_CHANGE, "USER", response.id(), details);
-        verify(registry, never()).release(any(), anyString());
     }
 
     @Test
-    void releasesClaimOnEmailConflictAtInsert_AC_005_11_AC_005_16() throws Exception {
+    void refusesAnEmailConflictAtInsert_AC_005_11() throws Exception {
         when(registry.claim(workspace, "a@acme.test")).thenReturn(true);
         JsonNode body = json("{\"email\":\"a@acme.test\",\"roles\":[]}");
         assertThatThrownBy(() -> service.create(body)).isInstanceOfSatisfying(FieldMessageCodeException.class, e -> {
             assertThat(e.getCode()).isEqualTo("MSG11");
             assertThat(e.getStatus()).isEqualTo(HttpStatus.CONFLICT);
         });
-        verify(registry).release(workspace, "a@acme.test");
     }
 
     @Test
-    void releasesClaimOnSpaceInsertFailure_AC_005_16() throws Exception {
+    void passesASpaceInsertFailureOn_AC_005_16() throws Exception {
         UUID id = UUID.randomUUID();
         when(repository.lockActiveSpaces(List.of(id)))
                 .thenReturn(List.of(new UserCreationRepository.Space(1L, id, "Wiki")));
@@ -292,48 +283,7 @@ class UserCreationServiceImplTest {
         var failure = new org.springframework.dao.DataIntegrityViolationException("insert failed");
         org.mockito.Mockito.doThrow(failure).when(repository).insertManager(org.mockito.ArgumentMatchers.eq(1L), any());
         assertThatThrownBy(() -> service.create(body)).isSameAs(failure);
-        verify(registry).release(workspace, "a@acme.test");
         verifyNoInteractions(audit);
-    }
-
-    @Test
-    void releasesOnlyOnceOnRollbackAfterInsertFailure_AC_005_16() throws Exception {
-        when(registry.claim(workspace, "a@acme.test")).thenReturn(true);
-        when(repository.insertAccount(any(), anyString(), any())).thenThrow(new IllegalStateException());
-        JsonNode body = json("{\"email\":\"a@acme.test\",\"roles\":[]}");
-        TransactionSynchronizationManager.initSynchronization();
-        try {
-            assertThatThrownBy(() -> service.create(body)).isInstanceOf(IllegalStateException.class);
-            TransactionSynchronizationManager.getSynchronizations()
-                    .forEach(sync -> sync.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK));
-            verify(registry).release(workspace, "a@acme.test");
-        } finally {
-            TransactionSynchronizationManager.clearSynchronization();
-        }
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void releasesOnCommitFailureAndRetainsClaimAfterCommit_AC_005_16(boolean committed) throws Exception {
-        when(registry.claim(workspace, "a@acme.test")).thenReturn(true);
-        when(repository.insertAccount(any(), anyString(), any())).thenReturn(true);
-        JsonNode body = json("{\"email\":\"a@acme.test\",\"roles\":[]}");
-        TransactionSynchronizationManager.initSynchronization();
-        try {
-            service.create(body);
-            var sync = TransactionSynchronizationManager.getSynchronizations().getFirst();
-            sync.afterCompletion(
-                    committed
-                            ? TransactionSynchronization.STATUS_COMMITTED
-                            : TransactionSynchronization.STATUS_ROLLED_BACK);
-            if (committed) {
-                verify(registry, never()).release(any(), anyString());
-            } else {
-                verify(registry).release(workspace, "a@acme.test");
-            }
-        } finally {
-            TransactionSynchronizationManager.clearSynchronization();
-        }
     }
 
     @Test

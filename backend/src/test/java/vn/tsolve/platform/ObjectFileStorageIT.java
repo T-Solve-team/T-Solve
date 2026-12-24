@@ -631,6 +631,11 @@ class ObjectFileStorageIT extends GarageTestBase {
         }
 
         @Override
+        public java.util.List<UUID> findAllIdsOldestFirst() {
+            return java.util.List.copyOf(workspaces.keySet());
+        }
+
+        @Override
         public java.util.List<WorkspaceSummary> findAll() {
             return java.util.List.copyOf(workspaces.values());
         }

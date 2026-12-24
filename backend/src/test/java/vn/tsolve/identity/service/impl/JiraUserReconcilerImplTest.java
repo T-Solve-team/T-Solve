@@ -11,7 +11,6 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -28,7 +27,6 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import vn.tsolve.common.security.Role;
 import vn.tsolve.identity.account.Account;
@@ -460,7 +458,6 @@ class JiraUserReconcilerImplTest {
         verify(repository).updateJiraFields(reactivatedId, "React", null, false);
         verify(handovers).closeForAccount(reactivatedId);
         verify(repository).discardUnlinkedAccount(insertedIds.get(1));
-        verify(registry, times(1)).release(WORKSPACE, "faillink@acme.test");
         verify(repository).deactivate(removedAdmin1);
         verify(repository).deactivate(removedKm);
         verify(repository).deactivate(removedEmp);
@@ -476,16 +473,6 @@ class JiraUserReconcilerImplTest {
         verify(auditLog, never()).recordRoleChange(eq(unchangedId), anyMap());
         verify(auditLog, never()).recordRoleChange(eq(unrelatedNew), anyMap());
         verify(auditLog).recordRoleChange(eq(lastAdmin), eq(Map.of("warning", "LAST_ADMIN_REMOVED_FROM_JIRA")));
-
-        // Verify rollback compensation runs once for new@acme.test and does not double-release faillink@acme.test
-        List<TransactionSynchronization> syncs = TransactionSynchronizationManager.getSynchronizations();
-        assertThat(syncs).hasSize(2);
-        syncs.get(0).afterCompletion(TransactionSynchronization.STATUS_COMMITTED);
-        verify(registry, never()).release(WORKSPACE, "new@acme.test");
-        syncs.get(0).afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK);
-        verify(registry, times(1)).release(WORKSPACE, "new@acme.test");
-        syncs.get(1).afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK);
-        verify(registry, times(1)).release(WORKSPACE, "faillink@acme.test");
     }
 
     @Test

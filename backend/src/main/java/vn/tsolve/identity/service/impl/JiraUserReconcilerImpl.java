@@ -11,13 +11,10 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import vn.tsolve.common.security.Role;
 import vn.tsolve.identity.account.Account;
 import vn.tsolve.identity.account.AccountSource;
@@ -180,21 +177,18 @@ public class JiraUserReconcilerImpl implements JiraUserReconciler {
             List<SkippedUser> skipped,
             Set<UUID> untouched) {
         UUID id = previous == null ? UUID.randomUUID() : previous.id();
-        Runnable release = null;
         if (previous == null) {
             if (!registry.claim(workspace, email)) {
                 skipped.add(new SkippedUser(user.displayName(), SkipReason.OTHER_WORKSPACE));
                 return Optional.empty();
             }
-            release = compensateOnRollback(workspace, email);
             repository.insertAccount(id, email);
         }
 
         if ((previous == null || !user.accountId().equals(previous.jiraAccountId()))
                 && !links.replaceForSync(new JiraAccountLink(user.accountId(), id, clock.now()))) {
-            if (release != null) {
+            if (previous == null) {
                 repository.discardUnlinkedAccount(id);
-                release.run();
             } else {
                 untouched.add(id);
             }
@@ -221,24 +215,6 @@ public class JiraUserReconcilerImpl implements JiraUserReconciler {
             }
         }
         return Optional.of(id);
-    }
-
-    private Runnable compensateOnRollback(UUID workspace, String email) {
-        AtomicBoolean released = new AtomicBoolean();
-        Runnable release = () -> {
-            if (released.compareAndSet(false, true)) {
-                registry.release(workspace, email);
-            }
-        };
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCompletion(int status) {
-                if (status != STATUS_COMMITTED) {
-                    release.run();
-                }
-            }
-        });
-        return release;
     }
 
     private Map<String, Set<UUID>> mappedDepartments(JiraUserSnapshot snapshot) {

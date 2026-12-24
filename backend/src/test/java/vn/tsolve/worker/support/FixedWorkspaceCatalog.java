@@ -40,6 +40,11 @@ public class FixedWorkspaceCatalog implements WorkspaceCatalog {
     }
 
     @Override
+    public List<UUID> findAllIdsOldestFirst() {
+        return List.copyOf(workspaces.keySet());
+    }
+
+    @Override
     public List<WorkspaceSummary> findAll() {
         return workspaces.entrySet().stream()
                 .map(entry -> summary(entry.getKey(), entry.getValue()))

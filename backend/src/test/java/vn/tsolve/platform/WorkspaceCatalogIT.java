@@ -308,6 +308,35 @@ class WorkspaceCatalogIT {
     }
 
     @Test
+    @DisplayName("AC-004.31 findAllIdsOldestFirst lists Active and Suspended ids in order of creation, binding nothing")
+    void findAllIdsOldestFirstFollowsCreation_AC_004_31() {
+        withCatalog((catalog, context) -> {
+            assertThat(catalog.findAllIdsOldestFirst()).isEmpty();
+            UUID newest;
+            UUID oldest;
+            UUID middle;
+            try (Connection connection = registryConnection()) {
+                newest = insertWorkspace(connection, 1, "alpha", "ACTIVE", "a.test", null, null, null);
+                oldest = insertWorkspace(connection, 2, "zeta", "SUSPENDED", "z.test", null, null, null);
+                middle = insertWorkspace(connection, 3, "mid", "ACTIVE", "m.test", null, null, null);
+                int days = 0;
+                for (UUID id : List.of(newest, middle, oldest)) {
+                    try (PreparedStatement age = connection.prepareStatement(
+                            "UPDATE tenant_workspace SET created_at = now() - make_interval(days => ?) WHERE workspace_id = ?")) {
+                        age.setInt(1, days++);
+                        age.setObject(2, id);
+                        age.executeUpdate();
+                    }
+                }
+            }
+
+            assertThat(catalog.findAllIdsOldestFirst()).containsExactly(oldest, middle, newest);
+            assertThat(context.getBean(TenantContext.class).currentWorkspaceId())
+                    .isEmpty();
+        });
+    }
+
+    @Test
     @DisplayName("AC-004.30 findAll lists Active and Suspended Workspaces ordered by company name ignoring case, "
             + "then site name; each summary carries companyName")
     void findAllListsEveryWorkspaceOrderedByCompanyName_AC_004_30() {
