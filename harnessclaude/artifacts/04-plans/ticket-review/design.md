@@ -381,7 +381,7 @@ ticket-review builds on ticket-repository STORY-011..013 (WP-15, KAN-514) and on
 | From | What ticket-review uses |
 |------|-------------------------|
 | ticket-repository | `Ticket.scope` (DEPARTMENT, COMPANY, PROJECT), `version`, `replaces`, `update_assignee_id` columns and their entity fields; `TicketStatus.NEEDS_UPDATE` and `DRAFT` with the allowed moves Published ⇄ Needs update; `TicketSource.UPDATE`; `ck_ticket_decision` widened with NEEDS_UPDATE and STILL_RIGHT; the report table (AC-012.1); the "tickets need update" event published by the transition step (AC-012.8); the step that moves the replaced Ticket back to Needs update when a new version is Rejected (AC-013.8); unpublish from Needs update (AC-009.1) |
-| search | publishes `review.event.TicketRatingChangedEvent(ticketId)` inside the transaction that records or changes a rating (spec "Required from other modules") |
+| search | publishes `search.feedback.event.TicketFeedbackChangedEvent(ticketId)`, delivered after the transaction that records or changes a rating (spec "Required from other modules"; BUG-589) |
 | triage | publishes `review.event.SuggestionMarkedWrongEvent(ticketId)` per Ticket (triage AC-008.2) and implements `SuggestionWrongMarks` (triage AC-008.3) |
 | project-integration | implements `NeedsUpdateThresholds` (WP-07) |
 | notification | D-R7: telling the writer, the Project Managers and the assignee is not planned here. The notification spec (PR #398) proposes that ticket-review call `NotificationService.notify` with SOLUTION_NEEDS_UPDATE (AC-017.3) and SOLUTION_UPDATE_ASSIGNED (AC-018.2); those calls need a ticket-review spec change first and are a dependency only |
