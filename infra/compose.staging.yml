@@ -36,7 +36,8 @@ x-backend-env: &backend-env
   CONSOLE_FAILING_ERROR_RATE:
   CONSOLE_HEAVY_JOBS_WAITING:
   CONSOLE_HEAVY_RPM:
-  CONSOLE_PROMETHEUS_URL:
+  # Prometheus of compose.monitoring.yml, on the same network; without that stack the Console shows no load figures.
+  CONSOLE_PROMETHEUS_URL: ${CONSOLE_PROMETHEUS_URL:-http://prometheus:9090}
   CONSOLE_REFRESH_SECONDS:
   CONSOLE_STALE_SYNC_HOURS:
   CORS_ALLOWED_ORIGINS:
