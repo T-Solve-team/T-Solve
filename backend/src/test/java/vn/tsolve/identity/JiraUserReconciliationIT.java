@@ -151,7 +151,6 @@ class JiraUserReconciliationIT {
             database.execute("TRUNCATE app_user, project, department CASCADE");
         }
         registry.claims.clear();
-        registry.releases.clear();
         registry.refused = null;
         audit.events.clear();
         audit.fail = false;
@@ -164,7 +163,6 @@ class JiraUserReconciliationIT {
         var result = reconcile(snapshot(new User("new", name, "New@EXAMPLE.TEST"), user("blocked")));
 
         assertThat(registry.claims).containsExactly("new@example.test", "blocked@example.test");
-        assertThat(registry.releases).isEmpty();
         assertThat(result.created()).isEqualTo(1);
         assertThat(result.skipped()).containsExactly(new SkippedUser("blocked", SkipReason.OTHER_WORKSPACE));
         UUID id = accountId("new");
@@ -237,7 +235,6 @@ class JiraUserReconciliationIT {
                     .containsExactlyInAnyOrderEntriesOf(Map.of(id, "PROJECT_MANAGER", accountId("other"), "MEMBER"));
             assertThat(members(resolved)).containsExactlyEntriesOf(Map.of(id, "MEMBER"));
             assertThat(accountId("reject-new")).isNull();
-            assertThat(registry.releases).containsExactly("reject-new@example.test");
         } finally {
             db.execute("ALTER TABLE jira_account_links DROP CONSTRAINT reject_link");
         }
@@ -683,7 +680,7 @@ class JiraUserReconciliationIT {
     }
 
     @Test
-    void rollsBackTenantWritesAndCompensatesNewClaims_AC_013_21() {
+    void rollsBackTenantWritesAndKeepsNewClaims_AC_013_21() {
         UUID id = account("manual", "T_SOLVE", "ACTIVE", null, "ADMIN");
         addLink("previous", id);
         beta.update(
@@ -703,7 +700,6 @@ class JiraUserReconciliationIT {
 
         assertThatThrownBy(() -> reconcile(snapshot)).hasMessage("test audit failure");
         assertThat(registry.claims).containsExactly("new@example.test");
-        assertThat(registry.releases).containsExactly("new@example.test");
         assertThat(accountId("new")).isNull();
         assertThat(account(id)).containsEntry("source", "T_SOLVE");
         assertThat(roles(id)).containsExactly("ADMIN");
@@ -959,7 +955,6 @@ class JiraUserReconciliationIT {
     static class RecordingRegistry implements WorkspaceEmailRegistry {
         private final JdbcTemplate tenantJdbc;
         final List<String> claims = new ArrayList<>();
-        final List<String> releases = new ArrayList<>();
         String refused;
 
         RecordingRegistry(JdbcTemplate tenantJdbc) {
@@ -973,12 +968,6 @@ class JiraUserReconciliationIT {
                     .isZero();
             claims.add(email);
             return !email.equals(refused);
-        }
-
-        @Override
-        public void release(UUID workspaceId, String email) {
-            assertThat(workspaceId).isEqualTo(ACME);
-            releases.add(email);
         }
     }
 

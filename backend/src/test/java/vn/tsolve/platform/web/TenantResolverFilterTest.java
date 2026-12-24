@@ -581,6 +581,11 @@ class TenantResolverFilterTest {
         }
 
         @Override
+        public List<UUID> findAllIdsOldestFirst() {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
         public List<WorkspaceSummary> findAll() {
             throw new UnsupportedOperationException();
         }

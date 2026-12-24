@@ -125,7 +125,7 @@
         "project-handover": "passing",
         "space-handover": "passing",
         "account-checks": "passing",
-        "platform-adapters": "pending",
+        "platform-adapters": "evaluating",
         "profile-account": "evaluating",
         "profile-viewable-spaces": "evaluating",
         "my-solutions-contract": "evaluating",
@@ -190,7 +190,7 @@
         "account-tracker-id-lookup": "evaluating",
         "my-solutions-link": "evaluating"
       },
-      "lastUpdated": "2026-12-23T15:54:42.968Z",
+      "lastUpdated": "2026-12-24T15:40:27.088Z",
       "branch": "feat/identity",
       "repos": [
         "default"
