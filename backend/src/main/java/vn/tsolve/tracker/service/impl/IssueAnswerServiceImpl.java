@@ -363,11 +363,14 @@ public class IssueAnswerServiceImpl implements IssueAnswerService {
         }
         try {
             Optional<String> transition = jira.doneTransition(account.get(), issueKey);
-            if (transition.isEmpty()) {
+            if (transition.isPresent()) {
+                jira.transition(account.get(), issueKey, transition.get());
+            } else if (!DONE_CATEGORY.equalsIgnoreCase(
+                    jira.issueState(account.get(), issueKey).statusCategoryKey())) {
                 closeFailed(row, REASON_NO_DONE_TRANSITION);
                 return;
             }
-            jira.transition(account.get(), issueKey, transition.get());
+            // No transition and already Done: a countdown step closed it in Jira while the answer came in.
         } catch (JiraRejectedException e) {
             log.warn("Close after Solved failed for {}: Jira answered {}", issueKey, e.getStatus());
             closeFailed(row, REASON_CLOSE_REFUSED);
