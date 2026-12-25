@@ -115,7 +115,9 @@ export function HandOverResponsibilitiesModal({
                 }
                 options={field.recipients.map((recipient) => ({
                   value: recipient.id,
-                  label: `${recipient.fullName ?? recipient.email} (${recipient.email})`,
+                  label: recipient.fullName
+                    ? `${recipient.fullName} (${recipient.email})`
+                    : recipient.email,
                 }))}
               />
             </FormField>
