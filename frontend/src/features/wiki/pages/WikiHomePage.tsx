@@ -230,6 +230,7 @@ export function WikiHomePage() {
         <FolderModal
           spaceId={home.spaceId}
           folders={home.folders.data}
+          parentId={home.folderId}
           onClose={() => setNewFolderSpaceId(null)}
         />
       )}

@@ -43,7 +43,7 @@ export function SpaceSettingsPage() {
           {
             key: 'manager',
             label: 'Knowledge Manager',
-            children: space.knowledgeManagers.join(', ') || '—',
+            children: space.knowledgeManagers.filter(Boolean).join(', ') || '—',
           },
         ]}
       />

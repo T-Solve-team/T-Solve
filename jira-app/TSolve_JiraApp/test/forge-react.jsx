@@ -34,12 +34,13 @@ export const Button = ({ children, onClick, isDisabled, appearance }) => (
   </button>
 );
 // Uncontrolled with `defaultValue` (BUG-332), as in Jira; `value` still works for a controlled box.
-export const TextArea = ({ id, value, defaultValue, onChange, isDisabled, isInvalid, placeholder }) => (
+export const TextArea = ({ id, value, defaultValue, onChange, onBlur, isDisabled, isInvalid, placeholder }) => (
   <textarea
     id={id}
     value={value}
     defaultValue={defaultValue}
     onChange={onChange}
+    onBlur={onBlur}
     disabled={isDisabled}
     aria-invalid={isInvalid}
     placeholder={placeholder}
