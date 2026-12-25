@@ -509,9 +509,10 @@
         "issue-access-api": "passing",
         "create-issue-ui": "passing",
         "knowledge-gap-signal": "passing",
-        "min-similarity-065": "evaluating"
+        "min-similarity-065": "evaluating",
+        "search-every-wiki-type": "evaluating"
       },
-      "lastUpdated": "2026-12-23T20:20:47.704Z",
+      "lastUpdated": "2026-12-25T04:31:17.708Z",
       "branch": "feat/chatbot",
       "repos": [
         "default"
@@ -587,8 +588,8 @@
       }
     },
     "dashboard-audit": {
-      "status": "completed",
-      "currentPhase": "evaluate",
+      "status": "implementing",
+      "currentPhase": "implement",
       "features": {
         "audit-log": "passing",
         "audit-log-api": "passing",
@@ -604,9 +605,10 @@
         "issue-assist-figures": "passing",
         "dashboard-read-model": "passing",
         "dashboard-formulas-ui": "passing",
-        "outcomes-update-source": "passing"
+        "outcomes-update-source": "passing",
+        "restore-summary": "evaluating"
       },
-      "lastUpdated": "2026-12-16T11:35:14.941Z",
+      "lastUpdated": "2026-12-25T04:31:18.033Z",
       "branch": "feat/dashboard-audit",
       "repos": [
         "default"

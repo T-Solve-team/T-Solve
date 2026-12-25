@@ -8,7 +8,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -184,10 +183,10 @@ public class ChatbotAnswerServiceImpl implements ChatbotAnswerService {
         return answer(
                 request.question(),
                 history,
-                (vector, wikiTypes, deadline) -> {
+                (vector, deadline) -> {
                     var tickets =
                             solutions.nearest(vector, minSimilarity, sourceLimit * ChatbotRetrieval.TICKET_CANDIDATES);
-                    var passages = wiki.nearest(user, vector, minSimilarity, sourceLimit, wikiTypes);
+                    var passages = wiki.nearest(user, vector, minSimilarity, sourceLimit);
                     remaining(deadline);
                     return retrieval.rank(tickets, passages, sourceLimit);
                 },
@@ -216,13 +215,13 @@ public class ChatbotAnswerServiceImpl implements ChatbotAnswerService {
         return answer(
                 request.question(),
                 request.history(),
-                (vector, wikiTypes, deadline) -> {
+                (vector, deadline) -> {
                     var tickets = solutions.nearestInProjectDepartment(
                             projectId, vector, minSimilarity, sourceLimit * ChatbotRetrieval.TICKET_CANDIDATES);
                     // AC-012.1: a linked asker reads what they may view on the web; anyone else Company-wide only.
                     List<WikiPassage> passages = reader.isPresent()
-                            ? wiki.nearest(reader.get(), vector, minSimilarity, sourceLimit, wikiTypes)
-                            : wiki.nearestCompanyWide(vector, minSimilarity, sourceLimit, wikiTypes);
+                            ? wiki.nearest(reader.get(), vector, minSimilarity, sourceLimit)
+                            : wiki.nearestCompanyWide(vector, minSimilarity, sourceLimit);
                     remaining(deadline);
                     return retrieval.rankProject(tickets, passages, sourceLimit);
                 },
@@ -250,7 +249,7 @@ public class ChatbotAnswerServiceImpl implements ChatbotAnswerService {
 
     /** Finds and ranks the sources for one embedded question. */
     private interface Sources {
-        List<ChatbotSource> find(float[] vector, Set<String> wikiTypes, long deadline);
+        List<ChatbotSource> find(float[] vector, long deadline);
     }
 
     private interface Row {
@@ -320,7 +319,7 @@ public class ChatbotAnswerServiceImpl implements ChatbotAnswerService {
         remaining(deadline);
 
         // Keep database access on the request thread so it retains the request's Workspace database.
-        List<ChatbotSource> kept = sources.find(vector, classification.wikiTypes(), deadline);
+        List<ChatbotSource> kept = sources.find(vector, deadline);
         remaining(deadline);
 
         if (kept.isEmpty()) {
