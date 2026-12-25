@@ -135,6 +135,23 @@ describe('SpaceSettingsPage permissions', () => {
     expect(screen.queryByRole('button', { name: 'Remove' })).not.toBeInTheDocument();
   });
 
+  it('AC-006.11 leaves a Knowledge Manager without a full name out of the names (BUG-603)', async () => {
+    for (const knowledgeManagers of [
+      ['Le Thu Huong', null],
+      [null, 'Le Thu Huong'],
+    ]) {
+      server.use(
+        http.get('*/api/v1/wiki/spaces/:spaceId/settings', () =>
+          HttpResponse.json({ ...settings, knowledgeManagers }),
+        ),
+      );
+      const view = renderApp(paths.spaceSettings(SPACE), { role: 'KNOWLEDGE_MANAGER' });
+      const row = (await screen.findByText('Knowledge Manager')).closest('tr');
+      expect(row?.lastElementChild?.textContent).toBe('Knowledge ManagerLe Thu Huong');
+      view.unmount();
+    }
+  });
+
   it('AC-006.11 shows an error with retry for the Space list, then loading and an in-place settings error with retry', async () => {
     let release = () => {};
     const pending = new Promise<void>((resolve) => {
