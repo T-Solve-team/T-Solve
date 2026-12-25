@@ -1,13 +1,14 @@
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useProductContext } from '@forge/react';
-import { events, invokeRemote, requestJira } from '@forge/bridge';
+import { events, invokeRemote, requestJira, showFlag } from '@forge/bridge';
 import {
   getAskLog,
   getIssuePanel,
   getReviewFeedback,
   openSolutionForm,
 } from '../api/tsolveClient';
+import { LABELS } from '../form/SolutionFormModal';
 import { message } from '../messages';
 import { PANEL_LABELS, IssuePanel } from './IssuePanel';
 
@@ -133,6 +134,27 @@ describe('IssuePanel', () => {
     await show({ ...PANEL, ticketStatus: 'CHANGES_REQUESTED', mayResubmit: true, mayOpenForm: false });
     expect(await screen.findByText('Changes requested.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: PANEL_LABELS.editAndResubmit })).toBeInTheDocument();
+  });
+
+  it('AC-004.14 names the existing Solution in the flag and reads the panel again', async () => {
+    openSolutionForm.mockResolvedValue({ mayOpen: true, origin: 'DRAFT', sections: SECTIONS, message: null, suggested: { id: 's-1', title: 'Reset VPN', ticketUrl: 'https://acme.test/tickets/s-1', similarity: 93, canUse: true } });
+    invokeRemote.mockResolvedValue({ status: 204 });
+    await show(PANEL);
+
+    fireEvent.click(screen.getByRole('button', { name: PANEL_LABELS.writeSolution }));
+    fireEvent.click(await screen.findByRole('button', { name: LABELS.solvedWithExisting }));
+    fireEvent.click(screen.getByRole('button', { name: LABELS.solvedWithThis }));
+
+    await waitFor(() =>
+      expect(showFlag).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'Recorded as solved with Reset VPN.', type: 'success' }),
+      ),
+    );
+    expect(invokeRemote).toHaveBeenCalledWith(
+      expect.objectContaining({ path: expect.stringContaining('/issues/ITSUP-12/solution-use'), body: { solutionId: 's-1' } }),
+    );
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(getIssuePanel).toHaveBeenCalledTimes(2);
   });
 
   it('AC-008.17 shows no empty text beside Write Solution', async () => {
