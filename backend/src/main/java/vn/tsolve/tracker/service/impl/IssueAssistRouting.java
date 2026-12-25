@@ -17,6 +17,7 @@ import vn.tsolve.tracker.service.IssueHandover;
 /**
  * What the suggestion job does with a stored suggestion (STORY-016): a Simple issue not asked first gets the Automatic
  * comment (AC-016.1); a Complex one gets no comment, its outcome and, except for ASSIST_OFF, a Resolver (AC-016.2).
+ * A Complex issue that is already Done in Jira is handed to no one (AC-016.7); the poster checks a Simple one.
  * A hand-over that cannot reach Jira throws, so the job fails and is retried (AC-011.6); the hand-over's dedupe keys
  * keep a retry from recording twice.
  */
@@ -29,16 +30,19 @@ class IssueAssistRouting {
     private final IssueAssistPorts ports;
     private final IssueHandover handover;
     private final IssueAssistRecorder recorder;
+    private final IssueStatusChangesImpl statusChanges;
 
     IssueAssistRouting(
             SuggestionResultRepository repository,
             IssueAssistPorts ports,
             IssueHandover handover,
-            IssueAssistRecorder recorder) {
+            IssueAssistRecorder recorder,
+            IssueStatusChangesImpl statusChanges) {
         this.repository = repository;
         this.ports = ports;
         this.handover = handover;
         this.recorder = recorder;
+        this.statusChanges = statusChanges;
     }
 
     void route(UUID suggestionId) {
@@ -64,7 +68,7 @@ class IssueAssistRouting {
         }
         ComplexReason reason = complexReason(row);
         log.info("Complex issue {}: {}", issueKey, reason);
-        if (reason == ComplexReason.ASSIST_OFF) {
+        if (reason == ComplexReason.ASSIST_OFF || statusChanges.isDoneInJira(issueKey)) {
             recorder.record(issueKey, IssueOutcome.NO_SUGGESTION, null, List.of());
         } else if (reason == ComplexReason.BELOW_THRESHOLD) {
             handover.handOver(issueKey, IssueOutcome.NO_SUGGESTION, cause(reason));
