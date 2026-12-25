@@ -54,9 +54,8 @@ class AccountLookupServiceImplTest {
 
         Optional<TSolveUser> user = service.findActive(ID);
 
-        assertThat(user)
-                .hasValueSatisfying(found -> assertThat(found.roles())
-                        .containsExactlyInAnyOrder(Role.EMPLOYEE, Role.PROJECT_MANAGER, Role.TICKET_RESOLVER));
+        assertThat(user).hasValueSatisfying(found -> assertThat(found.roles())
+                .containsExactlyInAnyOrder(Role.EMPLOYEE, Role.PROJECT_MANAGER, Role.TICKET_RESOLVER));
     }
 
     @Test
