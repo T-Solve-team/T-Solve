@@ -14,6 +14,12 @@ final class AnswerPrompt {
             "[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
+    // ponytail: In unmarked Vietnamese, we skip shared words (the/can/in/that) but quoted English errors still match.
+    private static final Pattern ENGLISH_FUNCTION_WORD = Pattern.compile(
+            "\\b(?:how|what|why|when|where|which|who|is|are|was|were|does|did|should|could|would|will|cannot"
+                    + "|have|has|for|with|from|and|of|you|your|we|this|there|please)\\b",
+            Pattern.CASE_INSENSITIVE);
+
     private static final String SYSTEM = """
             You answer questions of employees of one company. Answer only from the numbered sources below.
             First choose the sources about the thing and the problem in the question. Ignore every other source,
@@ -64,10 +70,13 @@ final class AnswerPrompt {
         boolean hasVietnameseLetter = VIETNAMESE_LETTER
                 .matcher(Normalizer.normalize(question, Normalizer.Form.NFC))
                 .find();
-        data.append(
-                hasVietnameseLetter
-                        ? "Write the answer in Vietnamese."
-                        : "Write the answer in the language of the question.");
+        if (hasVietnameseLetter) {
+            data.append("Write the answer in Vietnamese.");
+        } else if (ENGLISH_FUNCTION_WORD.matcher(question).find()) {
+            data.append("Write the answer in English, even when the sources are in another language.");
+        } else {
+            data.append("Write the answer in the language of the question.");
+        }
         messages.add(new ChatMessage(Role.USER, data.toString()));
         return List.copyOf(messages);
     }

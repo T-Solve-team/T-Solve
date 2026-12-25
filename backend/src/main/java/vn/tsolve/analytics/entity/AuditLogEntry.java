@@ -9,8 +9,11 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.util.Map;
 import java.util.UUID;
 import org.hibernate.annotations.Immutable;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import vn.tsolve.common.audit.AuditAction;
 
 @Entity
@@ -30,6 +33,10 @@ public class AuditLogEntry {
     private String targetType;
     private UUID targetId;
     private Instant createdAt;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(columnDefinition = "jsonb")
+    private Map<String, Object> details;
 
     protected AuditLogEntry() {}
 
@@ -55,5 +62,9 @@ public class AuditLogEntry {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public Map<String, Object> getDetails() {
+        return details;
     }
 }
