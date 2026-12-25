@@ -39,4 +39,10 @@ export interface ReviewQueueItem {
    * @nullable
    */
   replacesTicketId?: string | null;
+  /**
+   * Version number of the Ticket this one replaces, or null when it replaces none; not always version - 1, because a rejected version keeps its number (AC-016.6).
+   * @minimum 1
+   * @nullable
+   */
+  replacesVersion?: number | null;
 }

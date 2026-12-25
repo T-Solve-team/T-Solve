@@ -5590,6 +5590,8 @@ components:
           PROJECT_MEMBER_CHANGE,
           FOLDER_CHANGE,
           KNOWLEDGE_SOURCE_CHANGE,
+          SOLUTION_VERSION_CHANGE,
+          UPDATE_ASSIGNED,
           WORKSPACE_RESTORED,
         ]
     AuditEntry:
@@ -6642,6 +6644,10 @@ components:
           type: [string, 'null']
           format: uuid
           description: Previous version replaced by this Ticket, or null for version 1.
+        replacesVersion:
+          type: [integer, 'null']
+          minimum: 1
+          description: 'Version number of the Ticket this one replaces, or null when it replaces none; not always version - 1, because a rejected version keeps its number (AC-016.6).'
     NotificationType:
       type: string
       enum:
