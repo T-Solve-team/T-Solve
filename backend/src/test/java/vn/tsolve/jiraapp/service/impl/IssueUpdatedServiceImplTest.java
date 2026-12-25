@@ -23,6 +23,8 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import vn.tsolve.common.security.JiraAppPrincipal;
 import vn.tsolve.common.security.TSolveUser;
@@ -285,6 +287,70 @@ class IssueUpdatedServiceImplTest {
         service.receive(SITE, event("indeterminate", "jira-assignee"));
 
         verifyNoInteractions(statusChanges);
+    }
+
+    // The manifest ignores the app's own changes, so T-Solve's own move into Done is never recorded.
+    @ParameterizedTest
+    @EnumSource(names = {"SOLVED_AUTOMATICALLY", "CLOSED_NO_RESPONSE"})
+    void handsOverAnIssueTSolveClosedItself_BUG_622(IssueOutcome closed) throws Exception {
+        given(drafts.findIssueDone(PROJECT, ISSUE)).willReturn(Optional.empty());
+        given(outcomes.of(ISSUE)).willReturn(Optional.of(outcome(closed)));
+        given(jiraAccounts.current()).willReturn(Optional.of(APP));
+        given(statuses.categoryOf(APP, "3")).willReturn(Optional.of("done"));
+
+        service.receive(SITE, event("indeterminate", "jira-assignee"));
+
+        verify(statusChanges).movedOutOfDone(eq(ISSUE), any());
+        assertThat(recorded()).isEqualTo(new IssueStatusChange(PROJECT, ISSUE, false, null, null));
+    }
+
+    @Test
+    void handsOverAnIssueRecordedAsOpenBeforeTSolveClosedIt_BUG_622() throws Exception {
+        given(drafts.findIssueDone(PROJECT, ISSUE)).willReturn(Optional.of(false));
+        given(outcomes.of(ISSUE)).willReturn(Optional.of(outcome(IssueOutcome.SOLVED_AUTOMATICALLY)));
+        given(jiraAccounts.current()).willReturn(Optional.of(APP));
+        given(statuses.categoryOf(APP, "3")).willReturn(Optional.of("done"));
+
+        service.receive(SITE, event("indeterminate", "jira-assignee"));
+
+        verify(statusChanges).movedOutOfDone(eq(ISSUE), any());
+    }
+
+    @Test
+    void handsOverAnIssueTSolveClosedWhenJiraCannotBeRead_BUG_622() throws Exception {
+        given(outcomes.of(ISSUE)).willReturn(Optional.of(outcome(IssueOutcome.SOLVED_AUTOMATICALLY)));
+        given(jiraAccounts.current())
+                .willReturn(Optional.of(APP))
+                .willReturn(Optional.empty())
+                .willThrow(new IllegalStateException("no account"));
+        given(statuses.categoryOf(APP, "3")).willReturn(Optional.empty());
+
+        for (int move = 0; move < 3; move++) {
+            service.receive(SITE, event("indeterminate", "jira-assignee"));
+        }
+
+        verify(statusChanges, org.mockito.Mockito.times(3)).movedOutOfDone(eq(ISSUE), any());
+    }
+
+    @Test
+    void tellsTheTrackerNothingWhenTheStatusBeforeWasNotDone_BUG_622() throws Exception {
+        given(outcomes.of(ISSUE)).willReturn(Optional.of(outcome(IssueOutcome.SOLVED_AUTOMATICALLY)));
+        given(jiraAccounts.current()).willReturn(Optional.of(APP));
+        given(statuses.categoryOf(APP, "3")).willReturn(Optional.of("indeterminate"));
+
+        service.receive(SITE, event("new", "jira-assignee"));
+
+        verifyNoInteractions(statusChanges);
+    }
+
+    @Test
+    void asksJiraNothingForAnOpenIssueTSolveDidNotClose_BUG_622() throws Exception {
+        given(drafts.findIssueDone(PROJECT, ISSUE)).willReturn(Optional.empty());
+        given(outcomes.of(ISSUE)).willReturn(Optional.of(outcome(IssueOutcome.WAITING_FOR_REPORTER)));
+
+        service.receive(SITE, event("indeterminate", "jira-assignee"));
+
+        verifyNoInteractions(statusChanges, jiraAccounts, statuses);
     }
 
     @Test
