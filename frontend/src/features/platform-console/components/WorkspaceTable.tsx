@@ -147,6 +147,7 @@ export function WorkspaceTable({
           >
             {row.status === 'ACTIVE' ? 'Suspend' : 'Reactivate'}
           </Button>
+          {cells.link(`/audit?workspaceId=${row.workspaceId}`, 'Audit')}
           {!row.adminSignedIn && <ResendInvitationButton workspaceId={row.workspaceId} />}
         </Flex>
       ),

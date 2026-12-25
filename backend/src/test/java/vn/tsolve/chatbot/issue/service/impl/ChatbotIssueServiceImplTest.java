@@ -3,6 +3,8 @@ package vn.tsolve.chatbot.issue.service.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -12,6 +14,7 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.TextNode;
 import java.math.BigInteger;
 import java.time.Duration;
 import java.util.List;
@@ -61,8 +64,11 @@ import vn.tsolve.chatbot.issue.service.ChatbotIssueService;
 import vn.tsolve.common.exception.BusinessRuleException;
 import vn.tsolve.common.exception.MessageCodeException;
 import vn.tsolve.common.exception.NotFoundException;
+import vn.tsolve.common.security.JiraAppPrincipal;
 import vn.tsolve.common.security.TSolveUser;
+import vn.tsolve.tracker.dto.IssueCreatedPayload;
 import vn.tsolve.tracker.dto.JiraAccount;
+import vn.tsolve.tracker.service.IssueCreatedService;
 import vn.tsolve.tracker.service.JiraServiceAccount;
 
 @ExtendWith(OutputCaptureExtension.class)
@@ -83,6 +89,7 @@ class ChatbotIssueServiceImplTest {
     private final LlmClient llm = mock(LlmClient.class);
     private final JiraServiceAccount accounts = mock(JiraServiceAccount.class);
     private final JiraIssueCreator creator = mock(JiraIssueCreator.class);
+    private final IssueCreatedService issueCreated = mock(IssueCreatedService.class);
     private final ObjectMapper mapper = new ObjectMapper();
     private ChatbotAnswer createAnswer;
     private ChatbotIssueServiceImpl service;
@@ -199,6 +206,25 @@ class ChatbotIssueServiceImplTest {
                 .isEqualTo(new ChatbotIssueDraftResponse(
                         expectedSummary, expectedDescription, expectedDepartmentId, DEPARTMENTS));
         verify(llm).chat(any(), any());
+    }
+
+    @Test
+    void decodesSummaryAndDescriptionBeforeTruncation_BUG_628() throws Exception {
+        String summary = "s".repeat(252);
+        String description = "d".repeat(9997);
+        when(llm.chat(any(), any()))
+                .thenReturn(mapper.writeValueAsString(Map.of(
+                        "summary",
+                        summary + "R&amp;D",
+                        "description",
+                        description + "&quot;x&quot;",
+                        "department",
+                        1)));
+
+        var response = draft();
+
+        assertThat(response.summary()).isEqualTo(summary + "R&D");
+        assertThat(response.description()).isEqualTo(description + "\"x\"");
     }
 
     @Test
@@ -420,6 +446,54 @@ class ChatbotIssueServiceImplTest {
         verifyNoInteractions(llm);
     }
 
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = "Reviewed description")
+    void recordsTheCreatedIssueForIssueAssist_BUG_612(String description) {
+        when(creator.create(any(), any()))
+                .thenReturn(new CreatedIssue("HELP-12", "https://workspace.atlassian.net/browse/HELP-12"));
+        var request = new ChatbotIssueRequest(CREATE.summary(), description, CREATE.departmentId());
+
+        service.create(USER, ANSWER_ID.toString(), request);
+
+        var payload = ArgumentCaptor.forClass(IssueCreatedPayload.class);
+        verify(issueCreated).receive(eq(new JiraAppPrincipal("cloud-id", null, null)), payload.capture());
+        var event = payload.getValue();
+        assertThat(event.issueKey()).isEqualTo("HELP-12");
+        assertThat(event.projectKey()).isEqualTo("HELP");
+        assertThat(event.summary()).isEqualTo(CREATE.summary());
+        assertThat(event.description()).isEqualTo(TextNode.valueOf(description));
+        assertThat(event.issue().fields().labels()).containsExactly("tsolve-chatbot");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void keepsTheCreatedIssueWhenTheTrackerCannotBeTold_BUG_612(boolean rejected, CapturedOutput output) {
+        when(creator.create(any(), any()))
+                .thenReturn(new CreatedIssue("HELP-12", "https://workspace.atlassian.net/browse/HELP-12"));
+        if (rejected) {
+            service = service(
+                    command -> {
+                        throw new RejectedExecutionException(CREATE.summary());
+                    },
+                    Duration.ofSeconds(60));
+        } else {
+            doThrow(new IllegalStateException(CREATE.summary()))
+                    .when(issueCreated)
+                    .receive(any(), any());
+        }
+
+        assertThat(create())
+                .isEqualTo(new ChatbotIssueCreateResult(
+                        new ChatbotJiraIssueResponse("HELP-12", "https://workspace.atlassian.net/browse/HELP-12"),
+                        true));
+        assertThat(createAnswer.getJiraIssueKey()).isEqualTo("HELP-12");
+        verify(issueCreated, times(rejected ? 0 : 1)).receive(any(), any());
+        assertThat(output.getAll())
+                .contains("HELP-12", rejected ? "RejectedExecutionException" : "IllegalStateException")
+                .doesNotContain(CREATE.summary(), CREATE.description());
+    }
+
     @Test
     void wiresRequiredJiraPortsForCreation_AC_011_1() {
         when(creator.create(any(), any()))
@@ -434,6 +508,7 @@ class ChatbotIssueServiceImplTest {
                 .withBean("applicationTaskExecutor", Executor.class, () -> Runnable::run)
                 .withBean(JiraServiceAccount.class, () -> accounts)
                 .withBean(JiraIssueCreator.class, () -> creator)
+                .withBean(IssueCreatedService.class, () -> issueCreated)
                 .run(context -> {
                     assertThat(context).hasNotFailed();
                     var wired = context.getBean(ChatbotIssueService.class);
@@ -454,7 +529,7 @@ class ChatbotIssueServiceImplTest {
                 .isEqualTo(new ChatbotIssueCreateResult(
                         new ChatbotJiraIssueResponse("HELP-12", "https://workspace.atlassian.net/browse/HELP-12"),
                         false));
-        verifyNoInteractions(targets, creator, llm);
+        verifyNoInteractions(targets, creator, llm, issueCreated);
     }
 
     @ParameterizedTest
@@ -512,6 +587,7 @@ class ChatbotIssueServiceImplTest {
         assertThat(createAnswer.getJiraIssueKey()).isNull();
         verify(creator).create(any(), any());
         verifyNoMoreInteractions(creator);
+        verifyNoInteractions(issueCreated);
         verify(answers).findForUpdateByIdAndUserId(ANSWER_ID, USER.id());
         verifyNoMoreInteractions(answers);
     }
@@ -523,7 +599,7 @@ class ChatbotIssueServiceImplTest {
 
     private ChatbotIssueServiceImpl service(Executor executor, Duration timeout) {
         return new ChatbotIssueServiceImpl(
-                answers, conversations, targets, llm, mapper, executor, timeout, accounts, creator);
+                answers, conversations, targets, llm, mapper, executor, timeout, accounts, creator, issueCreated);
     }
 
     private ChatbotIssueCreateResult create() {

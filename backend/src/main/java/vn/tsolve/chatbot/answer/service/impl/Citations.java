@@ -3,6 +3,7 @@ package vn.tsolve.chatbot.answer.service.impl;
 import java.util.List;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
+import org.springframework.web.util.HtmlUtils;
 import vn.tsolve.chatbot.answer.dto.ChatbotCitation;
 
 /** The model's text with unknown {@code [n]} markers removed, and the kept sources it cites, in number order. */
@@ -25,6 +26,7 @@ record Citations(String text, List<ChatbotCitation> citations) {
     }
 
     static Citations of(String text, List<ChatbotSource> kept) {
+        text = HtmlUtils.htmlUnescape(text);
         text = GROUP.matcher(text).replaceAll(group -> "[" + group.group(1).replaceAll(", ?", "][") + "]");
         var cited = new TreeSet<Integer>();
         var result = new StringBuilder();

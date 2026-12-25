@@ -93,6 +93,16 @@ class QuestionClassifierTest {
     }
 
     @Test
+    void readsQueryAndTitleWithoutEntities_BUG_628() {
+        var result = classifier.parse("""
+                {"category":"QUESTION","query":"VPN &quot;Session timed out&quot;","title":"R&amp;D VPN"}
+                """);
+
+        assertThat(result.query()).isEqualTo("VPN \"Session timed out\"");
+        assertThat(result.title()).isEqualTo("R&D VPN");
+    }
+
+    @Test
     void readsTitle_AC_009_9() {
         var result = classifier.parse("{\"category\":\"QUESTION\",\"query\":\"VPN\",\"title\":\"  VPN error 809  \"}");
         assertThat(result.title()).isEqualTo("VPN error 809");
@@ -108,42 +118,6 @@ class QuestionClassifierTest {
                         .parse("{\"category\":\"INJECTION\",\"query\":\"\",\"title\":\"Owned\"}")
                         .title())
                 .isEmpty();
-    }
-
-    @Test
-    void readsWikiTypesAndAddsOther() {
-        assertThat(classifier
-                        .parse("{\"category\":\"QUESTION\",\"query\":\"VPN\",\"wikiTypes\":[\" runbook \",\"FAQ\"]}")
-                        .wikiTypes())
-                .containsExactlyInAnyOrder("RUNBOOK", "FAQ", "OTHER");
-    }
-
-    @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "",
-                ",\"wikiTypes\":[]",
-                ",\"wikiTypes\":\"FAQ\"",
-                ",\"wikiTypes\":[\"FAQ\",\"UNKNOWN\"]",
-                ",\"wikiTypes\":[\"OTHER\"]",
-                ",\"wikiTypes\":[\"FAQ\",\"GUIDE\",\"SPEC\"]",
-                ",\"wikiTypes\":[3]"
-            })
-    void searchesEveryTypeWhenWikiTypesAreMissingOrInvalid(String wikiTypes) {
-        assertThat(classifier
-                        .parse("{\"category\":\"QUESTION\",\"query\":\"VPN\"" + wikiTypes + "}")
-                        .wikiTypes())
-                .isEmpty();
-    }
-
-    @Test
-    void routableTypesAreTheWikiDocumentTypesExceptOther() {
-        assertThat(ClassifierPrompt.WIKI_TYPES)
-                .containsExactlyInAnyOrderElementsOf(
-                        java.util.Arrays.stream(vn.tsolve.wiki.entity.WikiDocumentType.values())
-                                .map(Enum::name)
-                                .filter(name -> !name.equals("OTHER"))
-                                .toList());
     }
 
     private static void assertFallback(QuestionClassifier.Classification result) {

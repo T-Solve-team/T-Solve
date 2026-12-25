@@ -1,14 +1,16 @@
 // Stand-ins for the UI Kit components, which only render inside Jira. Tests check the page's behaviour with them;
-// the real look is checked in `forge tunnel`.
+// the real look is checked in `forge tunnel`. Export only what the installed @forge/react has (BUG-623, checked by
+// src/frontend/forgeImports.test.js).
 import React from 'react';
 
 const Pass = ({ children }) => <div>{children}</div>;
 
-export const Box = Pass;
+export const Box = ({ xcss: style, children }) => (
+  <div style={style && { width: style.width, overflowX: style.overflowX }}>{children}</div>
+);
 export const Stack = Pass;
 export const Inline = Pass;
 export const ButtonGroup = Pass;
-export const Grid = ({ templateColumns, children }) => <div data-template-columns={templateColumns}>{children}</div>;
 // Icons are decoration here; a labelled one still gets its accessible name.
 export const Icon = ({ label }) => (label ? <span role="img" aria-label={label} /> : null);
 export const xcss = (style) => style;
@@ -32,12 +34,13 @@ export const Button = ({ children, onClick, isDisabled, appearance }) => (
   </button>
 );
 // Uncontrolled with `defaultValue` (BUG-332), as in Jira; `value` still works for a controlled box.
-export const TextArea = ({ id, value, defaultValue, onChange, isDisabled, isInvalid, placeholder }) => (
+export const TextArea = ({ id, value, defaultValue, onChange, onBlur, isDisabled, isInvalid, placeholder }) => (
   <textarea
     id={id}
     value={value}
     defaultValue={defaultValue}
     onChange={onChange}
+    onBlur={onBlur}
     disabled={isDisabled}
     aria-invalid={isInvalid}
     placeholder={placeholder}

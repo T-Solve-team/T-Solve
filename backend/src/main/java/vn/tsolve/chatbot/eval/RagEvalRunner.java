@@ -121,7 +121,7 @@ public class RagEvalRunner implements ApplicationRunner {
                     try {
                         var tickets = solutions.nearest(vector, 0, config.k());
                         var passages = wiki.nearest(user, vector, 0, config.k());
-                        results.add(retrieval.rank(tickets, passages, config.k()));
+                        results.add(retrieval.rankAll(tickets, passages, config.k()));
                     } catch (RuntimeException e) {
                         throw new Failure("line " + line.line() + ": source retrieval failed");
                     }
@@ -176,7 +176,7 @@ public class RagEvalRunner implements ApplicationRunner {
     private Settings readSettings() {
         int sourceLimit = setting("CHATBOT_SOURCE_LIMIT", Integer.class, 5);
         int k = setting("RAG_EVAL_K", Integer.class, 10);
-        double minSimilarity = setting("CHATBOT_MIN_SIMILARITY", Double.class, 0.7);
+        double minSimilarity = setting("CHATBOT_MIN_SIMILARITY", Double.class, 0.65);
         if (sourceLimit < 1) {
             throw new Failure("CHATBOT_SOURCE_LIMIT must be positive");
         }

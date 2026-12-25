@@ -12,6 +12,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
 import java.util.List;
@@ -23,6 +24,8 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import vn.tsolve.common.security.JiraAppPrincipal;
 import vn.tsolve.common.security.TSolveUser;
@@ -124,6 +127,45 @@ class IssueUpdatedServiceImplTest {
         service.receive(SITE, event("done", "jira-assignee"));
 
         assertThat(recorded()).isEqualTo(new IssueStatusChange(PROJECT, ISSUE, true, ASSIGNEE.id(), ISSUE_TEXT));
+    }
+
+    @Test
+    void putsTheDescriptionReadFromJiraInTheDraftAndTheAiDraft_AC_005_7_BUG_624_BUG_404() throws Exception {
+        given(jiraAccounts.current()).willReturn(Optional.of(APP));
+        given(statuses.descriptionOf(APP, ISSUE)).willReturn(Optional.of(description()));
+        given(drafts.recordIssueStatus(any())).willReturn(true);
+
+        service.receive(SITE, event("done", "jira-assignee", null));
+
+        assertThat(recorded().draftSections()).isEqualTo(ISSUE_TEXT);
+        verify(formAi).startDraft(eq("VPN drops"), eq("Reconnect fails."), any(), any());
+    }
+
+    @Test
+    void keepsTheDraftWithTheSummaryWhenTheDescriptionCannotBeRead_BUG_624() {
+        given(jiraAccounts.current()).willReturn(Optional.empty()).willReturn(Optional.of(APP));
+        given(statuses.descriptionOf(APP, ISSUE))
+                .willReturn(Optional.empty())
+                .willThrow(new IllegalStateException("unavailable"));
+
+        for (int move = 0; move < 3; move++) {
+            service.receive(SITE, event("done", "jira-assignee", null));
+        }
+
+        SolutionSections summary = new SolutionSections("VPN drops", "", "", "", "");
+        verify(drafts, org.mockito.Mockito.times(3))
+                .recordIssueStatus(new IssueStatusChange(PROJECT, ISSUE, true, ASSIGNEE.id(), summary));
+        verify(statuses, org.mockito.Mockito.times(2)).descriptionOf(APP, ISSUE);
+    }
+
+    @Test
+    void skipsTheJiraReadWhenTheEventHasADescriptionOrTheMoveOffersNoDraft_BUG_624() throws Exception {
+        service.receive(SITE, event("done", "jira-assignee"));
+
+        given(drafts.findIssueDone(PROJECT, ISSUE)).willReturn(Optional.of(true));
+        service.receive(SITE, event("done", "jira-assignee", null));
+
+        verifyNoInteractions(jiraAccounts, statuses);
     }
 
     @Test
@@ -287,6 +329,70 @@ class IssueUpdatedServiceImplTest {
         verifyNoInteractions(statusChanges);
     }
 
+    // The manifest ignores the app's own changes, so T-Solve's own move into Done is never recorded.
+    @ParameterizedTest
+    @EnumSource(names = {"SOLVED_AUTOMATICALLY", "CLOSED_NO_RESPONSE"})
+    void handsOverAnIssueTSolveClosedItself_BUG_622(IssueOutcome closed) throws Exception {
+        given(drafts.findIssueDone(PROJECT, ISSUE)).willReturn(Optional.empty());
+        given(outcomes.of(ISSUE)).willReturn(Optional.of(outcome(closed)));
+        given(jiraAccounts.current()).willReturn(Optional.of(APP));
+        given(statuses.categoryOf(APP, "3")).willReturn(Optional.of("done"));
+
+        service.receive(SITE, event("indeterminate", "jira-assignee"));
+
+        verify(statusChanges).movedOutOfDone(eq(ISSUE), any());
+        assertThat(recorded()).isEqualTo(new IssueStatusChange(PROJECT, ISSUE, false, null, null));
+    }
+
+    @Test
+    void handsOverAnIssueRecordedAsOpenBeforeTSolveClosedIt_BUG_622() throws Exception {
+        given(drafts.findIssueDone(PROJECT, ISSUE)).willReturn(Optional.of(false));
+        given(outcomes.of(ISSUE)).willReturn(Optional.of(outcome(IssueOutcome.SOLVED_AUTOMATICALLY)));
+        given(jiraAccounts.current()).willReturn(Optional.of(APP));
+        given(statuses.categoryOf(APP, "3")).willReturn(Optional.of("done"));
+
+        service.receive(SITE, event("indeterminate", "jira-assignee"));
+
+        verify(statusChanges).movedOutOfDone(eq(ISSUE), any());
+    }
+
+    @Test
+    void handsOverAnIssueTSolveClosedWhenJiraCannotBeRead_BUG_622() throws Exception {
+        given(outcomes.of(ISSUE)).willReturn(Optional.of(outcome(IssueOutcome.SOLVED_AUTOMATICALLY)));
+        given(jiraAccounts.current())
+                .willReturn(Optional.of(APP))
+                .willReturn(Optional.empty())
+                .willThrow(new IllegalStateException("no account"));
+        given(statuses.categoryOf(APP, "3")).willReturn(Optional.empty());
+
+        for (int move = 0; move < 3; move++) {
+            service.receive(SITE, event("indeterminate", "jira-assignee"));
+        }
+
+        verify(statusChanges, org.mockito.Mockito.times(3)).movedOutOfDone(eq(ISSUE), any());
+    }
+
+    @Test
+    void tellsTheTrackerNothingWhenTheStatusBeforeWasNotDone_BUG_622() throws Exception {
+        given(outcomes.of(ISSUE)).willReturn(Optional.of(outcome(IssueOutcome.SOLVED_AUTOMATICALLY)));
+        given(jiraAccounts.current()).willReturn(Optional.of(APP));
+        given(statuses.categoryOf(APP, "3")).willReturn(Optional.of("indeterminate"));
+
+        service.receive(SITE, event("new", "jira-assignee"));
+
+        verifyNoInteractions(statusChanges);
+    }
+
+    @Test
+    void asksJiraNothingForAnOpenIssueTSolveDidNotClose_BUG_622() throws Exception {
+        given(drafts.findIssueDone(PROJECT, ISSUE)).willReturn(Optional.empty());
+        given(outcomes.of(ISSUE)).willReturn(Optional.of(outcome(IssueOutcome.WAITING_FOR_REPORTER)));
+
+        service.receive(SITE, event("indeterminate", "jira-assignee"));
+
+        verifyNoInteractions(statusChanges, jiraAccounts, statuses);
+    }
+
     @Test
     void stillAnswersTheWebhookWhenTheTrackerFails_E125() throws Exception {
         given(drafts.findIssueDone(PROJECT, ISSUE)).willReturn(Optional.of(true));
@@ -344,9 +450,16 @@ class IssueUpdatedServiceImplTest {
     }
 
     private static IssueUpdatedPayload event(String category, String assignee) throws Exception {
-        var description = new ObjectMapper()
+        return event(category, assignee, description());
+    }
+
+    private static JsonNode description() throws Exception {
+        return new ObjectMapper()
                 .readTree("{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\","
                         + "\"content\":[{\"type\":\"text\",\"text\":\"Reconnect fails.\"}]}]}");
+    }
+
+    private static IssueUpdatedPayload event(String category, String assignee, JsonNode description) {
         Fields fields = new Fields(
                 "VPN drops",
                 description,

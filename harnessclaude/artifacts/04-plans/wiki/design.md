@@ -145,7 +145,7 @@ Every decision is in the decisions log with options and reasons. The ones that s
 |-------|--------|--------------|-----------|
 | File types, extraction | PDF and DOCX; PDFBox 3 + `poi-ooxml` (W2, W3) | Tika | Two formats, two direct libraries |
 | Upload | Stateless extract, then publish with the files again (W4) | Temporary upload id | No temp storage to clean |
-| Indexing | Background job per document, passages ≤ 1,000 chars, ≤ 200 per document, best passage per document (W5 to W7) | Inline; whole document | AI failures do not fail uploads (GBR-12) |
+| Indexing | Background job per document, passages ≤ 1,000 chars, ≤ 200 per document, best passage per document (W5 to W7); the Chatbot gets up to 3 nearest passages, at most 3,000 chars, as one source (AC-001.5, KAN-623) | Inline; whole document | AI failures do not fail uploads (GBR-12) |
 | Search | Full-text `simple` plus similarity, keyword-only fallback, top 50 (W8, W27) | One of them | Works without AI |
 | View rule | One SQL fragment, read-only joins to identity tables; own Department computed (W9 to W11) | Lookup ports in identity | No identity change; one rule |
 | Errors | 404 MSG110 for documents, 403 MSG08 for Spaces, 404 MSG04 for unknown Space or folder (W17, W18) | | Hide documents; same as identity's scope checks |

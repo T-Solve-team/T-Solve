@@ -314,9 +314,10 @@
         "wiki-confluence-link-api": "passing",
         "wiki-confluence-sync": "passing",
         "wiki-confluence-read-only": "passing",
-        "wiki-confluence-ui": "passing"
+        "wiki-confluence-ui": "passing",
+        "wiki-chatbot-more-passages": "evaluating"
       },
-      "lastUpdated": "2026-12-24T15:43:17.327Z",
+      "lastUpdated": "2026-12-25T04:57:49.013Z",
       "branch": "feat/wiki",
       "repos": [
         "default"
@@ -467,8 +468,8 @@
       }
     },
     "chatbot": {
-      "status": "completed",
-      "currentPhase": "evaluate",
+      "status": "implementing",
+      "currentPhase": "implement",
       "features": {
         "ask-answer": "passing",
         "citations": "passing",
@@ -508,9 +509,12 @@
         "needs-update-citations": "passing",
         "issue-access-api": "passing",
         "create-issue-ui": "passing",
-        "knowledge-gap-signal": "passing"
+        "knowledge-gap-signal": "passing",
+        "min-similarity-065": "evaluating",
+        "search-every-wiki-type": "evaluating",
+        "source-similarity-margin": "in-progress"
       },
-      "lastUpdated": "2026-12-17T17:39:32.138Z",
+      "lastUpdated": "2026-12-25T07:21:18.807Z",
       "branch": "feat/chatbot",
       "repos": [
         "default"
@@ -586,8 +590,8 @@
       }
     },
     "dashboard-audit": {
-      "status": "completed",
-      "currentPhase": "evaluate",
+      "status": "implementing",
+      "currentPhase": "implement",
       "features": {
         "audit-log": "passing",
         "audit-log-api": "passing",
@@ -603,9 +607,10 @@
         "issue-assist-figures": "passing",
         "dashboard-read-model": "passing",
         "dashboard-formulas-ui": "passing",
-        "outcomes-update-source": "passing"
+        "outcomes-update-source": "passing",
+        "restore-summary": "evaluating"
       },
-      "lastUpdated": "2026-12-16T11:35:14.941Z",
+      "lastUpdated": "2026-12-25T04:31:18.033Z",
       "branch": "feat/dashboard-audit",
       "repos": [
         "default"
@@ -761,9 +766,10 @@
         "batch-ai-fill": "passing",
         "ai-calls-counter": "passing",
         "batch-permit-wait": "passing",
-        "batch-slot-limit": "passing"
+        "batch-slot-limit": "passing",
+        "chat-think-false": "evaluating"
       },
-      "lastUpdated": "2026-12-22T04:42:00.165Z",
+      "lastUpdated": "2026-12-23T20:20:47.680Z",
       "branch": "feat/ai",
       "repos": [
         "default"
@@ -825,15 +831,16 @@
         "auto-assign-jira-reads": "passing",
         "auto-assign-handover": "passing",
         "issue-history": "evaluating",
-        "jira-done-events": "passing"
+        "jira-done-events": "passing",
+        "closed-issue-no-answer": "evaluating"
       },
-      "lastUpdated": "2026-12-24T15:43:19.580Z",
+      "lastUpdated": "2026-12-25T08:16:50.227Z",
       "branch": "feat/tracker",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "33fe061a43ce985d63e8865f9f1fe66369e42427"
+        "default": "d09b63ea38fdbfa3fbcc50ccaa24bd89f0c4ccea"
       }
     },
     "ticket-review": {

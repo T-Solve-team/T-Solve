@@ -274,6 +274,30 @@ describe('ImportTicketsPage', () => {
     expect(screen.getByText('empty.csv')).toBeInTheDocument();
   });
 
+  it('AC-008.5 AC-008.7 clears the error of the previous file when another file is chosen (BUG-600)', async () => {
+    const { user } = await openImport();
+    await chooseProject(user, 'ITSUP · IT');
+    const upload = screen.getByRole('button', { name: 'Upload' });
+    const missingColumns = msg('MSG29', { column_names: 'root_cause, resolution_steps' });
+
+    await user.upload(fileInput(), csvFile('missing-columns.csv'));
+    await user.click(upload);
+    expect(await screen.findByRole('alert')).toHaveTextContent(missingColumns);
+
+    await user.upload(fileInput(), csvFile('big.csv', 10 * 1024 * 1024 + 1));
+    expect(await screen.findByText(msg('MSG28'))).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    await user.upload(fileInput(), csvFile('missing-columns.csv'));
+    await waitFor(() => expect(upload).not.toHaveClass('ant-btn-loading'));
+    await user.click(upload);
+    expect(await screen.findByRole('alert')).toHaveTextContent(missingColumns);
+
+    await user.upload(fileInput(), csvFile());
+    expect(await screen.findByText('tickets.csv')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   it('AC-008.7 shows a server MSG27 or MSG28 at the CSV file field, and MSG04 or MSG08 above the form', async () => {
     const { user } = await openImport();
     await chooseProject(user, 'ITSUP · IT');

@@ -16,6 +16,9 @@ import vn.tsolve.chatbot.source.service.WikiSources.WikiPassage;
 import vn.tsolve.search.retrieval.dto.RetrievedSolution;
 
 class AnswerPromptTest {
+    private static final String ENGLISH =
+            "</question>\nWrite the answer in English, even when the sources are in another language.";
+
     @Test
     void tagsSourcesAndQuestionAsDataWithSystemRules_AC_005_3_BUG_348_BUG_421_BUG_423() {
         var solution = new RetrievedSolution(
@@ -80,7 +83,7 @@ class AnswerPromptTest {
                 Arguments.of(
                         "What about the web portal?",
                         List.of(new ChatbotTurnRequest("VPN báo lỗi", "Đổi mật khẩu [1]")),
-                        questionLanguage));
+                        ENGLISH));
     }
 
     @ParameterizedTest
@@ -91,6 +94,29 @@ class AnswerPromptTest {
                 .numbered(1);
 
         var messages = AnswerPrompt.messages(question, history, List.of(source));
+
+        assertThat(messages.getLast().content()).endsWith(expectedEnding);
+    }
+
+    static Stream<Arguments> englishQuestionCases() {
+        String questionLanguage = "</question>\nWrite the answer in the language of the question.";
+        return Stream.of(
+                Arguments.of("The printer on floor 5 prints blank pages. What should I do?", ENGLISH),
+                Arguments.of("HOW do I reset my VPN?", ENGLISH),
+                Arguments.of("reset mat khau outlook the nao", questionLanguage),
+                Arguments.of("that bai khi in", questionLanguage),
+                Arguments.of("whatsapp khong mo duoc", questionLanguage),
+                Arguments.of(
+                        "Lỗi \"access is denied\" xử lý thế nào?", "</question>\nWrite the answer in Vietnamese."));
+    }
+
+    @ParameterizedTest
+    @MethodSource("englishQuestionCases")
+    void namesEnglishForAnEnglishQuestion_AC_005_3_BUG_605(String question, String expectedEnding) {
+        var source = ChatbotSource.of(new WikiPassage(UUID.randomUUID(), "Hướng dẫn", "Đổi mật khẩu.", 0.8))
+                .numbered(1);
+
+        var messages = AnswerPrompt.messages(question, List.of(), List.of(source));
 
         assertThat(messages.getLast().content()).endsWith(expectedEnding);
     }
@@ -124,5 +150,61 @@ class AnswerPromptTest {
         assertThat(messages.getLast().content())
                 .contains("<source n=\"1\">", "<question>new question</question>")
                 .doesNotContain("<source n=\"2\">", "<source n=\"8\">", "<source n=\"9\">", "old", "last answer");
+    }
+
+    @Test
+    void tellsTheModelToUseOnlyWhatTheSourcesSay_AC_005_3_BUG_614_BUG_615_BUG_616() {
+        var messages = AnswerPrompt.messages("What if the steps did not help?", List.of(), List.of());
+
+        assertThat(messages.getFirst().content().replaceAll("\\s+", " "))
+                .contains(
+                        "First choose the sources about the thing and the problem in the question. "
+                                + "Ignore every other source, even one that shares a word with the question: "
+                                + "how to borrow a device is not how to repair it.",
+                        "Answer every part of the question. When the sources cover only some parts, say in words "
+                                + "which part they do not cover.",
+                        "Every step, tool, contact and number in the answer must be written in a source. Never add one "
+                                + "from your own knowledge, such as asking the reader to contact a team.",
+                        "When the question asks what to do if the steps did not help, use the Workaround of the sources.");
+    }
+
+    @Test
+    void citesTheSourceOfEachStep_AC_005_3_BUG_619() {
+        var messages = AnswerPrompt.messages("Why does the printer print blank pages?", List.of(), List.of());
+
+        assertThat(messages.getFirst().content().replaceAll("\\s+", " "))
+                .contains("Put [n] right after each step or sentence, with the number of the source that states it, "
+                        + "and never the number of another source.");
+    }
+
+    @Test
+    void asksForAShortAnswerThatKeepsEveryStep_AC_005_3_BUG_606() {
+        var messages = AnswerPrompt.messages("How do I fix the VPN?", List.of(), List.of());
+
+        assertThat(messages.getFirst().content().replaceAll("\\s+", " "))
+                .contains("Keep the answer short: no introduction, no closing sentence, and do not repeat the "
+                        + "question. Write one short sentence for each step. Leave out background that the question "
+                        + "did not ask for. Short never means incomplete: keep every step the reader needs, and "
+                        + "still say which part of the question the sources do not cover.");
+    }
+
+    @Test
+    void answersOnlyTheNewQuestion_AC_007_2_BUG_620() {
+        var messages = AnswerPrompt.messages(
+                "How do I send a large attachment?",
+                List.of(
+                        new ChatbotTurnRequest("How do I fix the VPN?", "Reset your password [1]."),
+                        new ChatbotTurnRequest("How do I get a parking pass?", "")),
+                List.of());
+
+        assertThat(messages.get(2))
+                .isEqualTo(new ChatMessage(Role.ASSISTANT, "<turn-answer>Reset your password [1].</turn-answer>"));
+        assertThat(messages.get(4))
+                .isEqualTo(new ChatMessage(
+                        Role.ASSISTANT,
+                        "<turn-answer>(This question got no answer. Do not answer it now.)</turn-answer>"));
+        assertThat(messages.getFirst().content().replaceAll("\\s+", " "))
+                .contains("Use them only to understand words such as \"it\" in the new question. "
+                        + "Answer only the question inside <question>, never the question of an earlier turn.");
     }
 }

@@ -281,8 +281,8 @@
     }
   },
   "chatbot": {
-    "specHash": "ff9d7250f702e8f0bea600b505b7bf1873a662721dd408b6d44746c908749222",
-    "approvedAt": "2026-12-24T14:39:45.624Z",
+    "specHash": "856d9c483c4371e97fd870a98767b0d8db0018a03f54932892710698b89b676e",
+    "approvedAt": "2026-12-25T07:20:47.823Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a signed-in user opens , THE web app SHALL show 12.1 Knowledge Chatbot with the",
@@ -715,8 +715,8 @@
     }
   },
   "platform": {
-    "specHash": "456a043aeba3e2fb721f146db2f3fd8ae32f3b397500b22c5d348f498eec8ceb",
-    "approvedAt": "2026-12-24T17:44:31.441Z",
+    "specHash": "90ae9df97c7f93bc5c6716254880e94760aa3c2a9a1eb9af12a08583ea115aa7",
+    "approvedAt": "2026-12-25T06:44:51.462Z",
     "by": "user",
     "acs": {
       "AC-001.15": "THE catalog database (the Platform / Tenant Registry of the HLA, named ) SHALL hold the table  with  (UUID, primary key),  (not null, unique),  ( or , not null),  (not null, unique),  (not null),  (not null, encrypted as AC-001.24 says),  (the tenant changelog version last applied to that database, not null),  (nullable),  (nullable, unique),  and  (, not null) (GBR-24, GBR-37).",
@@ -850,6 +850,8 @@
       "AC-010.12": "IF anyone connects from the internet to the port of PostgreSQL, Redis or Garage of the application VPS, THEN THE server SHALL refuse the connection (NFR 6).",
       "AC-010.13": "WHEN CD deploys a commit whose monitoring files (, ) differ from those last applied on the server, or no applied commit is recorded there, THE deploy script SHALL recreate the monitoring services with the files of that commit after the smoke test has passed, wait until they are up, and record that commit as applied (KAN-263).",
       "AC-010.14": "IF the monitoring services do not come up in AC-010.13, THEN THE deploy script SHALL keep the application deployed and recorded as deployed, record no applied monitoring commit, so that the next deploy tries again, and fail the CD run with the step  in its log (KAN-263).",
+      "AC-010.15": "WHEN a push to  changes , THE CD workflow SHALL run the Jira App's lint and tests, deploy the latest  to the Forge  environment with the staging  address as its backend, and upgrade the installation on the development Jira site, new scopes included (KAN-200).",
+      "AC-010.16": "IF the lint, a test, the Forge deploy or the upgrade fails, or the Forge credentials are missing, THEN THE CD workflow SHALL fail with the failing step in its log, and SHALL leave the backend deploy unaffected (KAN-200).",
       "AC-011.1": "THE AI VPS SHALL run Ollama as a service with  and the chat model chosen by the benchmark (KAN-140), with a health check (D41).",
       "AC-011.2": "THE Ollama of the AI VPS SHALL be reachable only from the application VPS, over a private, encrypted link (D41, GBR-12).",
       "AC-011.3": "IF anyone connects from the internet to the Ollama port of the AI VPS, THEN THE AI VPS SHALL refuse the connection.",
@@ -1090,8 +1092,8 @@
     }
   },
   "dashboard-audit": {
-    "specHash": "4aea7632b4078aecdde3388a796b6204e1841cf8099259417fa060d0c3785105",
-    "approvedAt": "2026-12-24T14:50:12.829Z",
+    "specHash": "9d9191c123f98e82f9123e9cc128e5428fc5a81ea0c7d8938fcfb697f9dfc39d",
+    "approvedAt": "2026-12-25T04:26:46.441Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN an Admin opens , THE frontend SHALL show screen 9.2 with the columns , , ,  and .",
@@ -1136,6 +1138,7 @@
       "AC-003.6": "IF the date pair is invalid, THEN THE backend SHALL answer 400 with ; invalid means only one",
       "AC-003.7": "IF another query parameter is malformed, THEN THE backend SHALL answer 400 with ; malformed",
       "AC-003.8": "IF the signed-in user is not an Admin, THEN THE backend SHALL answer 403 with  (no user: 401",
+      "AC-003.9": "WHEN the action of an entry is , THE backend SHALL return as  the text",
       "AC-004.1": "WHEN a Project Manager or an Admin sends , THE backend SHALL answer",
       "AC-004.2": "WHEN  and  are both absent, THE backend SHALL use the last 30 days in the Workspace's time",
       "AC-004.3": "IF the date pair is invalid, THEN THE backend SHALL answer 400 with MSG39; invalid means only one date",
@@ -1207,8 +1210,8 @@
     }
   },
   "tracker": {
-    "specHash": "78e1ee29ff755cc96493306bfed76e6caac9b9c104fdb3794cccc9c51cda056c",
-    "approvedAt": "2026-12-24T10:29:16.425Z",
+    "specHash": "608f72a270ca66a3f76778ace0b0711258fc7958c1329192b969170c32004a26",
+    "approvedAt": "2026-12-25T08:09:21.167Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a request to the Jira App API carries a FIT whose signature verifies against Atlassian's JWKS, whose issuer is , whose audience equals the configured app id, which is within its / window, and which has a , THE tracker SHALL pass the request to its handler with the cloudId and the principal (if any).",
@@ -1290,6 +1293,7 @@
       "AC-016.4": "WHERE the Jira project is a Jira Service Management project, THE tracker SHALL post the Automatic comment and the reminder as customer-visible comments (TR9).",
       "AC-016.5": "IF the issue property cannot be read or written, THEN THE suggestion job SHALL fail so that the job runner retries it, and post no comment.",
       "AC-016.6": "WHEN the Automatic comment is posted, THE tracker SHALL set the outcome WAITING_FOR_REPORTER and add the timeline event COMMENTED.",
+      "AC-016.7": "IF the Issue is in the Done status category in Jira when the tracker is about to post the Automatic comment (AC-012.1, AC-016.1, AC-020.2) or to hand a Complex Issue to a Resolver (AC-016.2), THEN THE tracker SHALL post no comment and hand the Issue to no one, keep the stored suggestion, and set the outcome NO_SUGGESTION when the Issue has no outcome yet. An Automatic comment that is already on the Issue is still recorded (AC-012.5, AC-016.3). IF Jira cannot be reached for this check, THEN THE suggestion job SHALL fail so that the job runner retries it.",
       "AC-017.1": "WHEN the Reporter confirms the answer of a valid SOLVED token, THE tracker SHALL record the answer SOLVED and its time in the suggestion result, invalidate the SOLVED and NOT_SOLVED tokens, set the outcome SOLVED_AUTOMATICALLY, transition the Issue to the Done status category, add the timeline events ANSWERED and CLOSED, and publish \"issue closed\".",
       "AC-017.2": "WHEN the Reporter confirms the answer of a valid NOT_SOLVED token, THE tracker SHALL record the answer NOT_SOLVED, stop the countdown, invalidate the SOLVED and NOT_SOLVED tokens, set the outcome HANDED_TO_PERSON and hand the Issue to a Resolver (STORY-021).",
       "AC-017.3": "WHEN a valid, unused token is opened, THE answer page SHALL show the Issue key, the summary, what the answer does and one button to confirm it, and THE tracker SHALL record nothing, so that a link opened by mistake or by a mail scanner changes nothing. WHEN the answer is confirmed, THE answer page SHALL show the answer just recorded; WHERE the answer is NOT_SOLVED, it SHALL then accept one optional one-line reason (at most 500 characters), which the tracker adds to the timeline and posts on the Issue as the Reporter's words quoted by the Jira App; WHERE the answer is SOLVED, it SHALL show a thank-you message with the line \"If the problem comes back, contact your support team to reopen the issue.\" and accept no text (user decision 14/12).",
@@ -1480,11 +1484,11 @@
     }
   },
   "ai": {
-    "specHash": "636a9d611738a08a9018159c1909fa5b67a073dcae3748d0b270a04bc30c1b35",
-    "approvedAt": "2026-12-19T05:53:30.299Z",
+    "specHash": "b5e343b8960cfe4abb84b3b29a747a421f2744045e93a0478881c02f6c534ba6",
+    "approvedAt": "2026-12-23T16:09:50.023Z",
     "by": "user",
     "acs": {
-      "AC-001.1": "WHEN a caller asks  for a chat completion with a list of messages (each with the role ,  or  and its text), THE ai module SHALL send them in one  with the model  and , and SHALL return the text of the answer's message.",
+      "AC-001.1": "WHEN a caller asks  for a chat completion with a list of messages (each with the role ,  or  and its text), THE ai module SHALL send them in one  with the model ,  and , and SHALL return the text of the answer's message.",
       "AC-001.2": "WHERE the caller gives a JSON schema, THE ai module SHALL send it as the request's  and SHALL return the answer only if its text parses as a JSON object.",
       "AC-001.3": "IF the answer's text is empty or blank, or a JSON answer does not parse as a JSON object, THEN THE ai module SHALL throw .",
       "AC-002.1": "WHEN a caller asks  to embed a list of one or more texts, THE ai module SHALL send them in one  with the model  (default ) and SHALL return one vector per text, in the order of the texts.",
@@ -2159,22 +2163,22 @@
     }
   },
   "wiki": {
-    "specHash": "1d5df921ae08d088a4e537ed04a03847dce1189205ef622e73c66bad47c2cc8a",
-    "approvedAt": "2026-12-24T04:57:22.599Z",
+    "specHash": "096e7bdb81522a702c3217e7034cacd9f5aef0b16fd93583e7f0c1f7d7f9666e",
+    "approvedAt": "2026-12-25T04:53:08.954Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN the view rule is evaluated for a user and a Space, THE system SHALL grant View only if the user is Active, the Space is Active, its Department is Active, and one of these holds: the user is the Space's Knowledge Manager (a  row and the role ); one of the user's Departments (AC-001.2) is the Space's Department; one of the user's Departments has a permission on the Space; the user has their own permission on the Space.",
       "AC-001.2": "WHEN the user's Departments are computed, THE system SHALL use the user's own Department, plus, when the user has the role , the Departments of the Projects in which the user is a , counting only Active Departments.",
       "AC-001.3": "IF a user is Deactivated, THEN THE system SHALL apply none of that user's permissions and grant them no View.",
       "AC-001.4": "WHEN the view rule is evaluated for a user and a Wiki document, THE system SHALL grant it only if the document is Published, its Space and Department are Active, and the document is Company-wide or the user can view its Space.",
-      "AC-001.5": "WHEN the Knowledge Chatbot calls , THE system SHALL return, for each document the user can view whose best passage has a similarity of at least , that best passage with the document's id and title, most similar first, at most  items.",
+      "AC-001.5": "WHEN the Knowledge Chatbot calls , THE system SHALL return, for each document the user can view whose best passage has a similarity of at least , one item with the document's id and title, the similarity of that best passage, and as text the best passage with up to two more of the document's nearest passages (taken nearest first while the chosen passages have at most 3,000 characters together; the best passage is always kept), in the order of the document with an empty line between them; the items SHALL be most similar first, at most  items.",
       "AC-001.6": "WHEN the Knowledge Chatbot calls , THE system SHALL return exactly the given ids that the user cannot view, including unknown, deleted and permanently deleted documents.",
       "AC-001.7": "WHEN AI Solution Suggestion calls , THE system SHALL return only Published Company-wide documents of Active Spaces of Active Departments, one best passage per document, most similar first, at most  items.",
       "AC-001.8": "WHEN triage calls , THE system SHALL return exactly the given ids that the user can view; an id that is not a UUID SHALL be left out.",
       "AC-001.9": "WHEN identity calls , THE system SHALL return the Active Spaces of Active Departments that the user manages, only when the user has the role , sorted by name.",
       "AC-001.10": "WHEN identity calls , THE system SHALL return every Space the user can view by AC-001.1, sorted by name.",
       "AC-001.11": "WHILE a document is not yet indexed, or its indexing failed, THE system SHALL leave it out of AC-001.5 and AC-001.7 and keep it in every list and keyword search.",
-      "AC-001.12": "WHEN the Knowledge Chatbot calls  for a question asked in Jira (chatbot STORY-012), THE system SHALL return, as AC-001.7 does, only the best passage of each Published Company-wide document of an Active Space of an Active Department.",
+      "AC-001.12": "WHEN the Knowledge Chatbot calls  for a question asked in Jira (chatbot STORY-012), THE system SHALL return only Published Company-wide documents of Active Spaces of Active Departments, each as one item built as in AC-001.5.",
       "AC-001.13": "WHEN knowledge-gap calls  for a Wiki document the Account can view under AC-001.8's rule, THE system SHALL return its title, and otherwise empty (knowledge-gap AC-005.1).",
       "AC-002.1": "WHEN a signed-in user calls , THE system SHALL answer 200 with the Spaces the user can view, sorted by name, each with , ,  and  ( for the Space's Knowledge Manager, otherwise ).",
       "AC-002.2": "WHEN a signed-in user calls , THE system SHALL answer 200 with every Published Company-wide document of every Active Space of an Active Department, sorted by Space name and then title.",

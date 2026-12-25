@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.UUID;
 import javax.sql.DataSource;
 import liquibase.integration.spring.SpringLiquibase;
+import org.jobrunr.server.BackgroundJobServerConfigurationReader;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -240,6 +241,17 @@ class WorkerConfigurationTest {
                 .run(context -> assertThat(JobRunrRuntime.poolConfig(context.getBean(WorkerProperties.class))
                                 .getConnectionTimeout())
                         .isEqualTo(2000));
+    }
+
+    @Test
+    void looksForQueuedJobsEvery5Seconds_BUG_632() {
+        var properties = new WorkerProperties("jdbc:postgresql://localhost/jobs", "u", "p", 4, Duration.ofSeconds(3));
+        var reader = new BackgroundJobServerConfigurationReader(JobRunrRuntime.serverConfig(properties));
+        Duration pollInterval = reader.getPollInterval();
+        int multiplier = reader.getServerTimeoutPollIntervalMultiplicand();
+
+        assertThat(pollInterval).isEqualTo(Duration.ofSeconds(5));
+        assertThat(pollInterval.multipliedBy(multiplier)).isEqualTo(Duration.ofSeconds(60));
     }
 
     @Configuration(proxyBeanMethods = false)

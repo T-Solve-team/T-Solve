@@ -4,7 +4,9 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.TextNode;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -14,6 +16,8 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
@@ -21,6 +25,7 @@ import org.springframework.boot.convert.DurationStyle;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.util.HtmlUtils;
 import vn.tsolve.ai.client.LlmClient;
 import vn.tsolve.ai.exception.AiUnavailableException;
 import vn.tsolve.chatbot.answer.dto.ChatbotAnswerResponse.Outcome;
@@ -41,12 +46,17 @@ import vn.tsolve.chatbot.issue.repository.IssueTargetRepository;
 import vn.tsolve.chatbot.issue.service.ChatbotIssueService;
 import vn.tsolve.common.exception.BusinessRuleException;
 import vn.tsolve.common.exception.NotFoundException;
+import vn.tsolve.common.security.JiraAppPrincipal;
 import vn.tsolve.common.security.TSolveUser;
+import vn.tsolve.tracker.dto.IssueCreatedPayload;
 import vn.tsolve.tracker.dto.JiraAccount;
+import vn.tsolve.tracker.service.IssueCreatedService;
 import vn.tsolve.tracker.service.JiraServiceAccount;
 
 @Service
 public class ChatbotIssueServiceImpl implements ChatbotIssueService {
+    private static final Logger log = LoggerFactory.getLogger(ChatbotIssueServiceImpl.class);
+    private static final String CHATBOT_LABEL = "tsolve-chatbot";
     private static final Set<String> SEARCHED = Set.of(Outcome.ANSWERED.name(), Outcome.NO_SOURCE.name());
     private final ChatbotAnswerRepository answers;
     private final ChatConversationService conversations;
@@ -57,6 +67,7 @@ public class ChatbotIssueServiceImpl implements ChatbotIssueService {
     private final long timeoutNanos;
     private final JiraServiceAccount accounts;
     private final JiraIssueCreator creator;
+    private final IssueCreatedService issueCreated;
 
     @Autowired
     public ChatbotIssueServiceImpl(
@@ -68,7 +79,8 @@ public class ChatbotIssueServiceImpl implements ChatbotIssueService {
             @Qualifier("applicationTaskExecutor") Executor executor,
             @Value("${CHATBOT_ASK_TIMEOUT:60s}") String timeout,
             JiraServiceAccount accounts,
-            JiraIssueCreator creator) {
+            JiraIssueCreator creator,
+            IssueCreatedService issueCreated) {
         this(
                 answers,
                 conversations,
@@ -78,7 +90,8 @@ public class ChatbotIssueServiceImpl implements ChatbotIssueService {
                 executor,
                 DurationStyle.detectAndParse(timeout),
                 accounts,
-                creator);
+                creator,
+                issueCreated);
     }
 
     ChatbotIssueServiceImpl(
@@ -90,7 +103,8 @@ public class ChatbotIssueServiceImpl implements ChatbotIssueService {
             Executor executor,
             Duration timeout,
             JiraServiceAccount accounts,
-            JiraIssueCreator creator) {
+            JiraIssueCreator creator,
+            IssueCreatedService issueCreated) {
         if (timeout.isNegative() || timeout.isZero()) {
             throw new IllegalArgumentException("Invalid chatbot settings");
         }
@@ -103,6 +117,7 @@ public class ChatbotIssueServiceImpl implements ChatbotIssueService {
         this.timeoutNanos = timeout.toNanos();
         this.accounts = accounts;
         this.creator = creator;
+        this.issueCreated = issueCreated;
     }
 
     @Override
@@ -159,8 +174,8 @@ public class ChatbotIssueServiceImpl implements ChatbotIssueService {
                             ? offered.get(number.intValue() - 1).departmentId()
                             : null;
             return new ChatbotIssueDraftResponse(
-                    cut(root.path("summary").textValue(), 255),
-                    cut(root.path("description").textValue(), 10000),
+                    cut(HtmlUtils.htmlUnescape(root.path("summary").textValue()), 255),
+                    cut(HtmlUtils.htmlUnescape(root.path("description").textValue()), 10000),
                     departmentId,
                     departments);
         } catch (AiUnavailableException | JsonProcessingException failure) {
@@ -196,7 +211,37 @@ public class ChatbotIssueServiceImpl implements ChatbotIssueService {
         var created = creator.create(
                 account, new NewIssue(target.jiraProjectKey(), request.summary(), request.description(), reporter));
         answer.recordJiraIssue(created.issueKey());
+        notifyIssueAssist(account.cloudId(), created.issueKey(), target.jiraProjectKey(), request);
         return new ChatbotIssueCreateResult(new ChatbotJiraIssueResponse(created.issueKey(), created.issueUrl()), true);
+    }
+
+    // BUG-612: Forge's ignoreSelf hides the app's own issue. Duplicates are harmless because suggestion_result
+    // is unique per issue.
+    private void notifyIssueAssist(String cloudId, String issueKey, String projectKey, ChatbotIssueRequest request) {
+        try {
+            executor.execute(() -> {
+                try {
+                    var fields = new IssueCreatedPayload.Fields(
+                            new IssueCreatedPayload.Project(projectKey),
+                            request.summary(),
+                            TextNode.valueOf(request.description()),
+                            List.of(CHATBOT_LABEL));
+                    var payload = new IssueCreatedPayload(new IssueCreatedPayload.Issue(issueKey, fields));
+                    issueCreated.receive(new JiraAppPrincipal(cloudId, null, null), payload);
+                } catch (RuntimeException failure) {
+                    logTrackerFailure(issueKey, failure);
+                }
+            });
+        } catch (RejectedExecutionException failure) {
+            logTrackerFailure(issueKey, failure);
+        }
+    }
+
+    private static void logTrackerFailure(String issueKey, RuntimeException failure) {
+        log.warn(
+                "Could not notify Issue Assist for {} ({})",
+                issueKey,
+                failure.getClass().getSimpleName());
     }
 
     // BUG-327: only a searched answer has an issue; a refused question must never reach the draft LLM.

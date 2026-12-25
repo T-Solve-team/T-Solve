@@ -232,6 +232,7 @@ class TicketReviewReadServiceImplTest {
                 LocalDate.of(2026, 11, 5),
                 SolutionScope.DEPARTMENT,
                 1,
+                null,
                 null);
         QueueRow r2 = new QueueRow(
                 new UUID(5, 2),
@@ -244,7 +245,8 @@ class TicketReviewReadServiceImplTest {
                 LocalDate.of(2026, 11, 9),
                 SolutionScope.PROJECT,
                 2,
-                new UUID(5, 99));
+                new UUID(5, 99),
+                1);
         QueueRow noDueDate = new QueueRow(
                 new UUID(5, 3),
                 "C-1",
@@ -256,6 +258,7 @@ class TicketReviewReadServiceImplTest {
                 null,
                 SolutionScope.DEPARTMENT,
                 1,
+                null,
                 null);
         when(tickets.findReviewQueue(any())).thenReturn(List.of(r1, r2, noDueDate));
 
@@ -305,6 +308,7 @@ class TicketReviewReadServiceImplTest {
                                 null,
                                 SolutionScope.DEPARTMENT,
                                 1,
+                                null,
                                 null),
                         new QueueRow(
                                 id1,
@@ -317,6 +321,7 @@ class TicketReviewReadServiceImplTest {
                                 null,
                                 SolutionScope.DEPARTMENT,
                                 1,
+                                null,
                                 null)));
         assertThat(service.eligibleIds(PROJECTS, DEPT_A)).containsExactly(id1, id2);
     }
@@ -347,6 +352,7 @@ class TicketReviewReadServiceImplTest {
                 due,
                 SolutionScope.DEPARTMENT,
                 1,
+                null,
                 null);
     }
 

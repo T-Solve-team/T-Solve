@@ -2,6 +2,8 @@
 # dedicated deploy key. The key's authorized_keys entry forces `/usr/local/sbin/tsolve-deploy`, which takes the commit SHA,
 # checks it is on origin/main, builds on the VPS and runs the smoke checks. No runner on the VPS, no registry,
 # no automatic rollback (redeploy an older SHA or release tag with "Run workflow"). Setup: infra/README.md, "Continuous deploy (CD)".
+# The job `jira-app` (KAN-200, AC-010.15) is separate: a push to main that changes the Jira App deploys it to the Forge
+# `development` environment. It does not wait for CI, which has no Jira App job, so it runs the lint and tests itself.
 name: CD staging
 
 on:
@@ -9,8 +11,16 @@ on:
     workflows: [CI]
     types: [completed]
     branches: [main]
+  push:
+    branches: [main]
+    paths: ['jira-app/TSolve_JiraApp/**'] # only the job `jira-app` runs on this event
   workflow_dispatch:
     inputs:
+      target:
+        description: "What to deploy: staging (backend and web), or the Jira App (always the latest main, to Forge development)."
+        type: choice
+        options: [staging, jira-app]
+        default: staging
       sha:
         description: "Commit (40 hex characters) or release tag (v1.2.3) to deploy; an older one rolls back. Empty: the latest commit on main."
         required: false
@@ -19,13 +29,13 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: cd-staging
-  cancel-in-progress: false
-
 jobs:
   deploy:
-    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main')
+    # Per job, not per workflow: a waiting Jira App deploy and a waiting staging deploy must not replace each other.
+    concurrency:
+      group: cd-staging
+      cancel-in-progress: false
+    if: (github.event_name == 'workflow_dispatch' && inputs.target != 'jira-app') || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main')
     runs-on: ubuntu-24.04
     environment: staging
     timeout-minutes: 30
@@ -113,3 +123,78 @@ jobs:
       - name: Remove the key
         if: always()
         run: rm -f "$RUNNER_TEMP/deploy_key" "$RUNNER_TEMP/known_hosts"
+
+  jira-app:
+    name: jira-app (Forge development)
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.target == 'jira-app')
+    concurrency:
+      group: cd-jira-app
+      cancel-in-progress: false # never stop a deploy half way; the newest waiting run replaces older waiting ones
+    runs-on: ubuntu-24.04
+    environment: staging # its "main only" rule guards the Forge token
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: jira-app/TSolve_JiraApp
+    env:
+      FORGE_CLI_VERSION: 15.0.0
+      FORGE_DISABLE_ANALYTICS: '1' # without a stored choice, a non-interactive command stops and asks for one
+      BACKEND_URL: https://api.tsolve.io.vn
+      JIRA_SITE: bdang798.atlassian.net
+    steps:
+      # main, not the pushed commit: a late or re-run job must not put an older app back.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: jira-app/TSolve_JiraApp/package-lock.json
+
+      - name: Install (npm ci)
+        run: npm ci --no-audit --no-fund
+
+      - name: Lint (ESLint)
+        run: npm run lint
+
+      - name: Tests (Jest)
+        run: npm test
+
+      - name: Install the Forge CLI
+        run: npm install -g --no-audit --no-fund "@forge/cli@$FORGE_CLI_VERSION"
+
+      # The manifest in the repository holds a placeholder, because Forge reads no environment variable for `baseUrl`.
+      - name: Point the app at the staging backend
+        run: |
+          set -euo pipefail
+          sed -i "s#^\( *baseUrl: \)https://YOUR-TUNNEL\.example\$#\1$BACKEND_URL#" manifest.yml
+          if ! grep -qxE " *baseUrl: $BACKEND_URL" manifest.yml; then
+            echo "::error::manifest.yml no longer has the baseUrl placeholder https://YOUR-TUNNEL.example"
+            exit 1
+          fi
+
+      # MAJOR_VERSION_RULE: a new scope or remote makes a major version, which Forge otherwise refuses without a prompt.
+      - name: Deploy to Forge development
+        env:
+          FORGE_EMAIL: ${{ secrets.FORGE_EMAIL }}
+          FORGE_API_TOKEN: ${{ secrets.FORGE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "$FORGE_EMAIL" ] || [ -z "$FORGE_API_TOKEN" ]; then
+            echo "::error::FORGE_EMAIL or FORGE_API_TOKEN (secrets of the environment staging) is missing; see infra/README.md, section 12"
+            exit 1
+          fi
+          forge deploy --non-interactive -e development --approve MAJOR_VERSION_RULE
+
+      # Needed only after a major version; otherwise it reports that the site is up to date.
+      - name: Upgrade the development site
+        env:
+          FORGE_EMAIL: ${{ secrets.FORGE_EMAIL }}
+          FORGE_API_TOKEN: ${{ secrets.FORGE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          forge install --upgrade --non-interactive --confirm-scopes -e development --site "$JIRA_SITE" --product jira
+          echo "Jira App of commit \`$(git rev-parse HEAD)\` deployed to Forge development ($JIRA_SITE)." >> "$GITHUB_STEP_SUMMARY"

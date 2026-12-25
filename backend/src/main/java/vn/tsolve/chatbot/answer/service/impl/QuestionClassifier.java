@@ -5,10 +5,10 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.text.Normalizer;
-import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
+import org.springframework.web.util.HtmlUtils;
 
 final class QuestionClassifier {
     private static final Set<String> GREETINGS = Set.of(
@@ -33,7 +33,7 @@ final class QuestionClassifier {
     private static final Pattern PUNCTUATION_AND_EMOJI =
             Pattern.compile("[\\p{P}\\p{So}\\p{Sk}\\p{Cf}\\x{FE00}-\\x{FE0F}]");
     private static final Pattern WHITESPACE = Pattern.compile("\\s+", Pattern.UNICODE_CHARACTER_CLASS);
-    private static final Classification FALLBACK = new Classification(Category.QUESTION, "", "", Set.of());
+    private static final Classification FALLBACK = new Classification(Category.QUESTION, "", "");
     private final ObjectMapper json;
 
     QuestionClassifier(ObjectMapper json) {
@@ -60,7 +60,7 @@ final class QuestionClassifier {
             Category category =
                     Category.valueOf(data.get("category").textValue().trim().toUpperCase(Locale.ROOT));
             if (category != Category.QUESTION) {
-                return new Classification(category, "", "", Set.of());
+                return new Classification(category, "", "");
             }
             JsonNode query = data.path("query");
             if (!query.isTextual() || query.textValue().isBlank()) {
@@ -69,29 +69,14 @@ final class QuestionClassifier {
             JsonNode title = data.path("title");
             return new Classification(
                     category,
-                    query.textValue().trim(),
-                    title.isTextual() ? title.textValue().trim() : "",
-                    wikiTypes(data.path("wikiTypes")));
+                    HtmlUtils.htmlUnescape(query.textValue()).trim(),
+                    title.isTextual()
+                            ? HtmlUtils.htmlUnescape(title.textValue()).trim()
+                            : "");
         } catch (JsonProcessingException | IllegalArgumentException failure) {
             // A malformed classifier reply must not prevent a search or expose the reply in a log.
             return FALLBACK;
         }
-    }
-
-    /**
-     * One or two known types plus OTHER, which holds every document published before types existed; anything else
-     * is an empty set, which searches every type.
-     */
-    static Set<String> wikiTypes(JsonNode node) {
-        if (!node.isArray() || node.isEmpty() || node.size() > 2) return Set.of();
-        Set<String> types = new LinkedHashSet<>();
-        for (JsonNode type : node) {
-            String name = type.isTextual() ? type.textValue().trim().toUpperCase(Locale.ROOT) : "";
-            if (!ClassifierPrompt.WIKI_TYPES.contains(name)) return Set.of();
-            types.add(name);
-        }
-        types.add("OTHER");
-        return Set.copyOf(types);
     }
 
     enum Category {
@@ -102,6 +87,5 @@ final class QuestionClassifier {
     }
 
     /** {@code title} names a new conversation (AC-009.9); empty unless the reply is a usable QUESTION. */
-    /** {@code wikiTypes} routes the Wiki search (soft: WikiSources falls back to every type); empty searches all. */
-    record Classification(Category category, String query, String title, Set<String> wikiTypes) {}
+    record Classification(Category category, String query, String title) {}
 }

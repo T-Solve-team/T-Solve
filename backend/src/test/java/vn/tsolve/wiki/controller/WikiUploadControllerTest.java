@@ -203,6 +203,7 @@ class WikiUploadControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(content().bytes(bytes))
                 .andExpect(content().contentType("application/pdf"))
+                .andExpect(header().longValue("Content-Length", bytes.length))
                 .andExpect(header().string("X-Content-Type-Options", "nosniff"))
                 .andReturn();
         String header = result.getResponse().getHeader("Content-Disposition");

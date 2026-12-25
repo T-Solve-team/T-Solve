@@ -135,6 +135,23 @@ describe('SpaceSettingsPage permissions', () => {
     expect(screen.queryByRole('button', { name: 'Remove' })).not.toBeInTheDocument();
   });
 
+  it('AC-006.11 leaves a Knowledge Manager without a full name out of the names (BUG-603)', async () => {
+    for (const knowledgeManagers of [
+      ['Le Thu Huong', null],
+      [null, 'Le Thu Huong'],
+    ]) {
+      server.use(
+        http.get('*/api/v1/wiki/spaces/:spaceId/settings', () =>
+          HttpResponse.json({ ...settings, knowledgeManagers }),
+        ),
+      );
+      const view = renderApp(paths.spaceSettings(SPACE), { role: 'KNOWLEDGE_MANAGER' });
+      const row = (await screen.findByText('Knowledge Manager')).closest('tr');
+      expect(row?.lastElementChild?.textContent).toBe('Knowledge ManagerLe Thu Huong');
+      view.unmount();
+    }
+  });
+
   it('AC-006.11 shows an error with retry for the Space list, then loading and an in-place settings error with retry', async () => {
     let release = () => {};
     const pending = new Promise<void>((resolve) => {
@@ -236,6 +253,33 @@ describe('SpaceSettingsPage permissions', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
+  it('AC-006.12 lists a user without a full name by the email only (BUG-610)', async () => {
+    server.use(
+      http.get('*/api/v1/wiki/spaces/:spaceId/permission-candidates', () =>
+        HttpResponse.json({
+          ...candidates,
+          users: [
+            {
+              userId: '00000000-0000-4000-8000-000000000003',
+              fullName: null,
+              email: 'new.user@company.example',
+              homeDepartment: null,
+            },
+            ...candidates.users,
+          ],
+        }),
+      ),
+    );
+    const { user, dialog } = await openGrant();
+    await user.click(await within(dialog).findByRole('combobox', { name: 'Users' }));
+    expect(
+      await screen.findByRole('option', { name: 'new.user@company.example' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('option', { name: 'Tran Thi Lan (lan.tran@company.example) · HR' }),
+    ).toBeInTheDocument();
+  });
+
   it('AC-006.13 confirms Remove with MSG106, cancels safely, keeps the row after a failure, then refreshes with MSG05', async () => {
     let current: WikiSpaceSettings = settings;
     const remove = vi.fn<(id: string) => void>();
@@ -287,6 +331,25 @@ describe('SpaceSettingsPage permissions', () => {
       expect(screen.queryByRole('row', { name: new RegExp(name) })).not.toBeInTheDocument();
     }
     expect(remove.mock.calls.map(([id]) => id)).toEqual([departmentId, departmentId, userId]);
+  });
+
+  it('AC-006.13 asks MSG106 with the email of a user without a full name (BUG-646)', async () => {
+    server.use(
+      http.get('*/api/v1/wiki/spaces/:spaceId/settings', () =>
+        HttpResponse.json({ ...settings, users: [{ ...lan, fullName: null }] }),
+      ),
+    );
+    const user = userEvent.setup();
+    renderApp(paths.spaceSettings(SPACE), { role: 'KNOWLEDGE_MANAGER' });
+    const row = await screen.findByRole(
+      'row',
+      { name: /lan\.tran@company\.example/ },
+      { timeout: 5000 },
+    );
+    await user.click(within(row).getByRole('button', { name: 'Remove' }));
+    expect(await screen.findByRole('dialog')).toHaveTextContent(
+      msg('MSG106', { grantee: lan.email, space_name: 'IT Space' }),
+    );
   });
 
   it('AC-006.12 AC-006.13 grants and revokes through stateful mocks and offers the revoked Department again (BUG-284)', async () => {

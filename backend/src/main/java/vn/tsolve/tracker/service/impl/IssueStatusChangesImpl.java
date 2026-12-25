@@ -173,7 +173,7 @@ public class IssueStatusChangesImpl implements IssueStatusChanges {
         log.info("Reopened {} handed over (wrong suggestion: {})", issueKey, wrongSuggestion);
     }
 
-    private boolean isDoneInJira(String issueKey) {
+    boolean isDoneInJira(String issueKey) {
         Optional<JiraAccount> account = serviceAccount.current();
         if (account.isEmpty()) {
             return false;
@@ -182,7 +182,7 @@ public class IssueStatusChangesImpl implements IssueStatusChanges {
             return "done"
                     .equalsIgnoreCase(jira.issueState(account.get(), issueKey).statusCategoryKey());
         } catch (JiraRejectedException e) {
-            log.warn("Reopen status read refused for {}: status {}", issueKey, e.getStatus());
+            log.warn("Status read refused for {}: status {}", issueKey, e.getStatus());
             return false;
         }
     }

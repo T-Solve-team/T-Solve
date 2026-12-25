@@ -64,7 +64,10 @@ const COLUMNS: DataTableColumn<ImportHistoryItem>[] = [
         {cells.tag(row.status)}
         {row.errorCode && (
           <Typography.Text type="danger">
-            {isMsgCode(row.errorCode) ? msg(row.errorCode) : row.errorCode}
+            {/* History returns only the code, so omit the missing detail (AC-007.4, BUG-601). */}
+            {isMsgCode(row.errorCode)
+              ? msg(row.errorCode).replace(': {error_message}', '')
+              : row.errorCode}
           </Typography.Text>
         )}
       </Flex>

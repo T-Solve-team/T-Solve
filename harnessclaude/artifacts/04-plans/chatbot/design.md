@@ -333,7 +333,7 @@ LIMIT :limit
 | Wiki source | Chatbot-owned port `WikiSources`, fail-closed `NoWikiSources` until wiki KAN-169 | Chatbot builds its own Wiki store; wait for wiki | User 06/11 (A); chunking and embedding are Minh's (KAN-169); no file of another owner touched |
 | Follow-up retrieval | Embed "previous question ⏎ new question" | LLM rewrite of the question; new question only | User 06/11 (A): no extra Ollama call inside the 60 s budget. `ponytail:` comment; upgrade to the rewrite when measured weak |
 | Session-end deletion | None until identity has a logout event | `@Scheduled` cleanup after 24 h; delete at logout | User 06/11: keep every answer, note it, do it after identity |
-| Threshold | `CHATBOT_MIN_SIMILARITY` 0.7 in `.env` | 0.5 like search; user-chosen per question | User 06/11: 0.7, operator-set now, a user-chosen threshold on 12.1 later |
+| Threshold | `CHATBOT_MIN_SIMILARITY` in `.env`, default 0.65 (0.7 until 23/12, KAN-377) | 0.5 like search; user-chosen per question | User 06/11: 0.7, operator-set now, a user-chosen threshold on 12.1 later |
 | Search access | search exposes `SolutionRetrieval` (STORY-010) | Chatbot queries `ticket_embedding` itself; reuse `TicketRankingService` (Department-scoped) | `backend/AGENTS.md`: another module only through `service/`; the chatbot scope is the whole Workspace, not the user's Departments |
 | Embedding count | One `embed` call, the vector shared by both sources | Each source embeds | One Ollama slot; the Wiki port takes the vector |
 | Model output | Plain text with `[n]` markers, parsed | JSON schema with `citedSources` | The markers are what the user sees; one source of truth; no schema retry |
@@ -790,3 +790,24 @@ Decisions with their options: `iteration-4/decisions.md`. Paths: `…/` is `back
   `publishesNoEventForOtherOutcomes_AC_018_4` (each outcome, a failed ask, a rating), `noQuestionOrVectorInLog_AC_018_6`.
 - One IT (shared container, existing chatbot IT base): ask → `NO_SOURCE` → a `knowledge_gap_signal` row is stored by
   the real listener (AC-018.1), and a throwing listener leaves the answer and response unchanged (AC-018.5).
+
+## Retrieval threshold (change of 2026-12-23, STORY-005, KAN-377)
+
+The default of `CHATBOT_MIN_SIMILARITY` goes from 0.7 to 0.65 in `ChatbotAnswerServiceImpl`, in `RagEvalRunner` (the
+report must measure what the chatbot uses) and in both env examples. An environment that sets the variable keeps its
+value until its operator changes it, staging included. `SUGGESTION_MIN_SIMILARITY` (triage) stays 0.7: a Simple issue
+gets its suggestion as an automatic comment with no human review (user, 23/12).
+
+## Similarity margin (change of 2026-12-25, STORY-005, KAN-629, BUG-614)
+
+`ChatbotRetrieval.rankSources` drops a source whose similarity is more than 0.10 below the best candidate, for the web
+question (`rank`) and the Project question (`rankProject`). The best candidate is always kept, so AC-005.4 does not
+change, and a question with only weak sources (best 0.55) keeps all of them within the margin.
+
+- Chosen: one constant in `ChatbotRetrieval`. Alternatives: a higher `CHATBOT_MIN_SIMILARITY` (brings BUG-387 back), a
+  new setting (nobody has data to set it). 0.10 is an estimate, not measured on real data.
+- The comparison allows a tiny floating-point error: `0.8 - 0.7` is slightly more than `0.10` in a `double`, and a
+  source exactly 0.10 below the best is kept.
+- `RagEvalRunner` ranks without the margin. Its report gives the similarity of the expected source and of the first
+  result of each line; that gap is what tunes the 0.10, and the margin would turn it into null. `recall` therefore
+  counts an expected source that the Chatbot now drops.

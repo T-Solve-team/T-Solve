@@ -16,7 +16,11 @@ const COLUMNS: DataTableColumn<ReviewQueueItem>[] = [
       <Flex gap="small" align="center" wrap>
         {cells.link(paths.ticketDetail(t.ticketId), t.sourceTicketId)}
         {t.source === 'UPDATE' && t.version !== undefined && (
-          <VersionTag version={t.version} replacesTicketId={t.replacesTicketId} />
+          <VersionTag
+            version={t.version}
+            replacesTicketId={t.replacesTicketId}
+            replacesVersion={t.replacesVersion}
+          />
         )}
       </Flex>
     ),

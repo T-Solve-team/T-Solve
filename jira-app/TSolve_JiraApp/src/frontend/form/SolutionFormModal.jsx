@@ -6,7 +6,6 @@ import {
   Button,
   ButtonGroup,
   ErrorMessage,
-  Grid,
   Inline,
   Label,
   Modal,
@@ -20,6 +19,7 @@ import {
   Stack,
   Text,
   TextArea,
+  xcss,
 } from '@forge/react';
 import { rewriteSolution, saveSolutionDraft, submitSolution } from '../api/tsolveClient';
 import { message } from '../messages';
@@ -60,6 +60,8 @@ export function doneFlag(issueKey, outcome) {
  */
 export function SolutionFormModal({ issueKey, summary, form, onDone, resubmit = false, feedback = null, submit = submitSolution }) {
   const [sections, setSections] = useState(normalize(form?.sections ?? EMPTY_SECTIONS));
+  // Jira can still call the previous render's buttons while the last edit crosses the bridge (BUG-626, BUG-633).
+  const latestSections = useRef(sections);
   const [step, setStep] = useState('form');
   const [rewritten, setRewritten] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -72,8 +74,14 @@ export function SolutionFormModal({ issueKey, summary, form, onDone, resubmit = 
   // Forge cannot cancel an invokeRemote call, but the signal stops polling and makes any late result irrelevant.
   useEffect(() => () => rewriteController.current?.abort(), []);
 
+  const updateSections = (next) => {
+    latestSections.current = next;
+    setSections(next);
+  };
+
   const edit = (field, value) => {
-    setSections((current) => ({ ...current, [field]: value }));
+    if (typeof value !== 'string' || value === latestSections.current[field]) return;
+    updateSections({ ...latestSections.current, [field]: value });
     if (fieldError?.field === field || fieldError?.field === null) {
       setFieldError(null);
     }
@@ -102,10 +110,11 @@ export function SolutionFormModal({ issueKey, summary, form, onDone, resubmit = 
   };
 
   const finish = () => {
-    const invalid = validateSections(sections);
+    const content = latestSections.current;
+    const invalid = validateSections(content);
     setFieldError(invalid);
     if (!invalid) {
-      send(sections);
+      send(content);
     }
   };
 
@@ -120,7 +129,7 @@ export function SolutionFormModal({ issueKey, summary, form, onDone, resubmit = 
     leaving.current = true;
     setBusy(true);
     try {
-      await saveSolutionDraft(issueKey, sections);
+      await saveSolutionDraft(issueKey, latestSections.current);
       onDone('closed');
     } catch {
       setNotice({ appearance: 'error', code: 'MSG06' });
@@ -137,7 +146,7 @@ export function SolutionFormModal({ issueKey, summary, form, onDone, resubmit = 
     rewriteController.current = controller;
     setBusy(true);
     try {
-      const result = await rewriteSolution(sections, { signal: controller.signal });
+      const result = await rewriteSolution(latestSections.current, { signal: controller.signal });
       if (controller.signal.aborted) return;
       setRewritten(normalize(result));
       setStep('rewrite');
@@ -155,7 +164,7 @@ export function SolutionFormModal({ issueKey, summary, form, onDone, resubmit = 
   };
 
   const accept = () => {
-    setSections(rewritten);
+    updateSections(rewritten);
     setStep('form');
   };
 
@@ -187,11 +196,15 @@ export function SolutionFormModal({ issueKey, summary, form, onDone, resubmit = 
                 <Stack key={field} space="space.050">
                   <Label labelFor={`solution-${field}`}>{required ? `${label} *` : label}</Label>
                   {/* Uncontrolled: a value sent back through the Forge bridge arrives late and undoes what a
-                      Vietnamese input method rewrites (BUG-332). The boxes remount with the rewrite on Accept. */}
+                       Vietnamese input method rewrites (BUG-332). The boxes remount with the rewrite on Accept.
+                       A box loses focus before a button gets its click, so onBlur passes along the latest text
+                       even if the change event arrives late (BUG-626, BUG-633). Atlassian does not document
+                       when Jira sends onChange. */}
                   <TextArea
                     id={`solution-${field}`}
                     defaultValue={sections[field]}
                     onChange={(event) => edit(field, event.target.value)}
+                    onBlur={(event) => edit(field, event.target.value)}
                     isDisabled={busy}
                     isInvalid={fieldError?.field === field}
                     minimumRows={3}
@@ -232,6 +245,11 @@ export function SolutionFormModal({ issueKey, summary, form, onDone, resubmit = 
   );
 }
 
+// One of the two columns of 4.2. Both ask for half of the row and give up the same share of the space between them, so
+// they stay equal whatever their texts are (BUG-411). A word wider than the column (a long link) scrolls inside it
+// instead of making it wider. UI Kit has no Grid component, only the type GridProps (BUG-623).
+const columnStyle = xcss({ width: '50%', overflowX: 'auto' });
+
 /** 4.2: the current and the rewritten Solution, section by section (AC-007.1). */
 function RewritePreview({ current, rewritten }) {
   return (
@@ -240,8 +258,8 @@ function RewritePreview({ current, rewritten }) {
         <Stack key={field} space="space.050">
           <Text weight="semibold">{label}</Text>
           {/* Two equal columns, so Current and Rewritten line up in every section (BUG-411). */}
-          <Grid templateColumns="1fr 1fr" columnGap="space.200" alignItems="start">
-            <Box>
+          <Inline space="space.200" alignBlock="start">
+            <Box xcss={columnStyle}>
               <Stack space="space.025">
                 <Text size="small" color="color.text.subtlest">
                   {LABELS.current}
@@ -249,7 +267,7 @@ function RewritePreview({ current, rewritten }) {
                 <Text>{current[field] || '—'}</Text>
               </Stack>
             </Box>
-            <Box>
+            <Box xcss={columnStyle}>
               <Stack space="space.025">
                 <Text size="small" color="color.text.subtlest">
                   {LABELS.rewritten}
@@ -257,7 +275,7 @@ function RewritePreview({ current, rewritten }) {
                 <Text>{rewritten[field] || '—'}</Text>
               </Stack>
             </Box>
-          </Grid>
+          </Inline>
         </Stack>
       ))}
     </Stack>

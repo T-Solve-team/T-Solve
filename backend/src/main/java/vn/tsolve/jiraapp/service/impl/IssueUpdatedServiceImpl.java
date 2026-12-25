@@ -38,7 +38,7 @@ import vn.tsolve.tracker.service.TrackerIssueService;
  * Reads run inside the site's Workspace first, then — only for an issue T-Solve has not recorded yet — Jira is asked
  * for the category of the status before the change, outside any transaction; then the Done state and the Draft are
  * written together (AC-005.10). The event's {@code from} is a status id, not a category, so the recorded state is the
- * "before" whenever there is one (design, KAN-371).
+ * "before" whenever there is one (design, KAN-371), except for an issue T-Solve closed itself (BUG-622).
  */
 @Service
 public class IssueUpdatedServiceImpl implements IssueUpdatedService {
@@ -120,7 +120,7 @@ public class IssueUpdatedServiceImpl implements IssueUpdatedService {
                 && !wasDone(
                         workspace.get(), before.get().recorded(), change.get().from());
         boolean offersDraft = movedIntoDone && !closedByTSolve(workspace.get(), issueKey);
-        String description = AdfText.issueText(event.description());
+        String description = offersDraft ? draftDescription(workspace.get(), issueKey, event) : "";
         Optional<UUID> created = tenantScope.runIn(workspace.get(), () -> {
             Optional<UUID> owner = offersDraft ? owner(caller, event, project, issueKey) : Optional.empty();
             SolutionSections sections = owner.isPresent() ? IssueText.sections(event.summary(), description) : null;
@@ -129,10 +129,34 @@ public class IssueUpdatedServiceImpl implements IssueUpdatedService {
             return isCreated ? owner : Optional.<UUID>empty();
         });
         log.info("Issue status recorded: {} done={} draftOffered={}", issueKey, done, offersDraft);
-        boolean movedOutOfDone = !done && before.get().recorded().orElse(false);
+        boolean movedOutOfDone = !done
+                && (before.get().recorded().orElse(false)
+                        || reopenedAfterTSolveClosed(
+                                workspace.get(), issueKey, change.get().from()));
         tellTracker(workspace.get(), issueKey, movedIntoDone, movedOutOfDone);
         created.ifPresent(
                 owner -> startAiDraft(workspace.get(), project, issueKey, owner, event.summary(), description));
+    }
+
+    // BUG-624: Forge's issue-updated event has no description, so read it from Jira before writing the Draft.
+    private String draftDescription(UUID workspace, String issueKey, IssueUpdatedPayload event) {
+        try {
+            String description = AdfText.issueText(event.description());
+            if (!description.isBlank()) {
+                return description;
+            }
+            return tenantScope
+                    .runIn(workspace, jiraAccounts::current)
+                    .flatMap(account -> statuses.descriptionOf(account, issueKey))
+                    .map(AdfText::issueText)
+                    .orElse("");
+        } catch (RuntimeException e) {
+            log.warn(
+                    "Issue description not read for {}: {}",
+                    issueKey,
+                    e.getClass().getSimpleName());
+            return "";
+        }
     }
 
     // Tracker TR3 and AC-019.2: one call after the status is recorded; it never fails the webhook.
@@ -198,16 +222,47 @@ public class IssueUpdatedServiceImpl implements IssueUpdatedService {
         }
     }
 
+    // BUG-622: the manifest's ignoreSelf hides T-Solve's own move into Done, so the recorded state is missing or older
+    // than the close. The outcome tells of the close; the status before keeps out a move between two open statuses. An
+    // unknown status counts as Done, else the reopen is lost for good. It never fails the webhook.
+    private boolean reopenedAfterTSolveClosed(UUID workspace, String issueKey, String fromStatusId) {
+        try {
+            boolean isClosed = tenantScope
+                    .runIn(workspace, () -> outcomes.of(issueKey))
+                    .map(IssueOutcomeView::outcome)
+                    .filter(CLOSED_BY_TSOLVE::contains)
+                    .isPresent();
+            if (!isClosed) {
+                return false;
+            }
+        } catch (RuntimeException e) {
+            log.warn(
+                    "Issue outcome not read for {}, reopen not checked: {}",
+                    issueKey,
+                    e.getClass().getSimpleName());
+            return false;
+        }
+        try {
+            return isDoneStatus(workspace, fromStatusId).orElse(true);
+        } catch (RuntimeException e) {
+            log.warn(
+                    "Status before not read for {}, counted as Done: {}",
+                    issueKey,
+                    e.getClass().getSimpleName());
+            return true;
+        }
+    }
+
     // A failed or unknown read counts as "not Done before": a missing Draft costs a reminder, an extra one nothing.
     private boolean wasDone(UUID workspace, Optional<Boolean> recorded, String fromStatusId) {
-        if (recorded.isPresent()) {
-            return recorded.get();
-        }
+        return recorded.orElseGet(() -> isDoneStatus(workspace, fromStatusId).orElse(false));
+    }
+
+    private Optional<Boolean> isDoneStatus(UUID workspace, String statusId) {
         return tenantScope
                 .runIn(workspace, jiraAccounts::current)
-                .flatMap(account -> statuses.categoryOf(account, fromStatusId))
-                .map(IssueUpdatedPayload.DONE::equals)
-                .orElse(false);
+                .flatMap(account -> statuses.categoryOf(account, statusId))
+                .map(IssueUpdatedPayload.DONE::equals);
     }
 
     // The assignee, else the mover: linked, a member of the Project, and the issue has no ticket (AC-005.8).

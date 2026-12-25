@@ -78,7 +78,9 @@ export function GrantAccessModal({ spaceId, onClose }: GrantAccessModalProps) {
               optionFilterProp="label"
               options={candidates.data.users.map((user) => ({
                 value: user.userId,
-                label: `${user.fullName} (${user.email})${user.homeDepartment ? ` · ${user.homeDepartment}` : ''}`,
+                label:
+                  (user.fullName ? `${user.fullName} (${user.email})` : user.email) +
+                  (user.homeDepartment ? ` · ${user.homeDepartment}` : ''),
               }))}
             />
           </FormField>

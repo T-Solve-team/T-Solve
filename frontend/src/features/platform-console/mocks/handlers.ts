@@ -157,6 +157,7 @@ export const handlers: HttpHandler[] = [
       if (row.status !== 'PENDING_APPROVAL' || row.version !== version) return decided(row);
       // The site name of an existing Workspace: create fails and is undone (AC-004.5, AC-004.6).
       if (WORKSPACE_LOAD.some((workspace) => workspace.siteName === row.siteName)) {
+        row.version += 2; // Claim for provisioning, then restore to PENDING_APPROVAL.
         return problem(502, undefined, {
           params: { step: '0', taken: 'SITE_NAME', field: 'siteName', code: 'MSG125' },
         });

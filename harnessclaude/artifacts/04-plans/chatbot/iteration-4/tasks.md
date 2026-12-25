@@ -210,3 +210,50 @@ identity/project service interface the Department lookup needs (an existing one 
 **Covers:** AC-018.1–AC-018.6
 **Dependencies:** none (`knowledge-gap` `ChatbotGapListener` is on main)
 **Estimated size:** small
+
+---
+
+## Task 35: Chatbot similarity threshold 0.65 (KAN-377)
+
+**Story:** STORY-005
+**Feature:** min-similarity-065
+**Jira:** KAN-377 · branch `feat/KAN-377-chatbot-tune-rag-retrieval`
+**Description:** AC-005.1 (2026-12-23), design "Retrieval threshold (change of 2026-12-23)".
+**Files:** `…/answer/service/impl/ChatbotAnswerServiceImpl.java`, `…/eval/RagEvalRunner.java`, `.env.example`,
+`infra/staging.env.example`
+**Test:** `ChatbotAnswerServiceImplTest` (the default of the setting), `RagEvalRunnerTest` (the default in the report).
+**Covers:** AC-005.1
+**Dependencies:** none
+**Estimated size:** small
+
+---
+
+## Task 36: Search every Wiki document type (BUG-607, KAN-621)
+
+**Story:** STORY-005, STORY-009
+**Feature:** search-every-wiki-type
+**Jira:** KAN-621 · branch `fix/KAN-621-chatbot-search-every-wiki-type`
+**Description:** fix AC-005.2 and AC-009.2; no criterion changes. The classifier no longer returns `wikiTypes`, and the
+Wiki search has no type filter, so a weak passage of a guessed type cannot hide a more similar one of another type.
+**Files:** `…/answer/service/impl/ClassifierPrompt.java`, `QuestionClassifier.java`, `ChatbotAnswerServiceImpl.java`
+**Test:** `ChatbotAnswerServiceImplTest` (`searchesEveryWikiType_AC_005_2_BUG_607`), `ClassifierPromptTest`,
+`QuestionClassifierTest`.
+**Covers:** AC-005.2, AC-009.2
+**Dependencies:** none
+**Estimated size:** small
+
+---
+
+## Task 37: Drop sources far below the best one (BUG-614, KAN-629)
+
+**Story:** STORY-005, STORY-015
+**Feature:** source-similarity-margin
+**Jira:** KAN-629 · branch `fix/KAN-629-chatbot-source-margin`
+**Description:** AC-005.2 (2026-12-25), design "Similarity margin (change of 2026-12-25)". The report of
+`RagEvalRunner` stays as it is (AC-015.1, AC-015.4).
+**Files:** `…/answer/service/ChatbotRetrieval.java`, `…/eval/RagEvalRunner.java`
+**Test:** `ChatbotRetrievalTest` (`…_AC_005_2_BUG_614`: far below dropped, exactly 0.10 below kept, only weak sources
+kept), `RagEvalRunnerTest` (a source far below the best keeps its rank and similarity, AC-015.1).
+**Covers:** AC-005.2, AC-015.1, AC-015.4
+**Dependencies:** none
+**Estimated size:** small

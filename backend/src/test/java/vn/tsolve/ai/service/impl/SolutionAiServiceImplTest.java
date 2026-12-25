@@ -61,6 +61,27 @@ class SolutionAiServiceImplTest {
                 .contains("symptoms", "rootCause", "resolutionSteps", "workaround", "scopeOfApplicability");
     }
 
+    @Test
+    @DisplayName("AC-004.1 BUG-630 asks for only what the issue states in each draft section")
+    void saysWhatEachSectionNeeds_BUG_630() {
+        StubLlmClient client = new StubLlmClient(VALID_ANSWER);
+
+        service(client).draft(new IssueContent("Missing email", "No confirmation email", List.of("AMS xin tiếp nhận")));
+
+        ChatMessage system = client.messages.get(0);
+        assertThat(system.role()).isEqualTo(ChatMessage.Role.SYSTEM);
+        assertThat(system.content().replaceAll("\\s+", " "))
+                .contains(
+                        "Empty fields are normal. Never fill one with general advice, a guess, a plan, or a sentence "
+                                + "that says that something is not known.",
+                        "rootCause: only a cause that the text states.",
+                        "resolutionSteps: only actions that the text says were done, or that a comment tells the "
+                                + "reporter to do, to fix the problem. A message that the issue was received or will "
+                                + "be checked is not a step.",
+                        "workaround: only a temporary way around the problem that the text gives. Never repeat the "
+                                + "resolution steps, and never use something that the reporter already tried without success.");
+    }
+
     @ParameterizedTest
     @MethodSource("emptySectionDraftAnswers")
     @DisplayName("AC-004.1 / AC-004.2 keeps the AI draft when the LLM leaves any or all sections blank (KAN-474)")
@@ -349,6 +370,29 @@ class SolutionAiServiceImplTest {
                         .keySet().stream().map(Object::toString).toList())
                 .containsExactlyInAnyOrder(
                         "symptoms", "rootCause", "resolutionSteps", "workaround", "scopeOfApplicability");
+    }
+
+    @Test
+    @DisplayName("AC-005.1 BUG-635 tells the model to copy commands exactly and keep unclear words")
+    void tellsTheModelToCopyCommandsAndKeepUnclearWords_BUG_635() {
+        StubLlmClient client = new StubLlmClient(VALID_ANSWER);
+        String command = "\"C:\\Program Files\\X\\updater.exe\" /force /v 4.29.1";
+
+        service(client).rewrite(new SolutionSections("", "", command, "", ""));
+
+        ChatMessage system = client.messages.get(0);
+        assertThat(system.role()).isEqualTo(ChatMessage.Role.SYSTEM);
+        assertThat(system.content().replaceAll("\\s+", " "))
+                .contains(
+                        "Copy every command, path, version, code and quoted text character for character, with the "
+                                + "same quotation marks.",
+                        "In the JSON, escape a double quote as \\\" and a backslash as \\\\ ; never replace or "
+                                + "drop them.",
+                        "When a phrase is unclear or is Vietnamese without accents, keep its words. Never guess "
+                                + "another word or action.",
+                        "Add no step, cause or detail that the Solution does not say.");
+        assertThat(client.messages.get(1).role()).isEqualTo(ChatMessage.Role.USER);
+        assertThat(client.messages.get(1).content()).isEqualTo("Resolution steps: " + command);
     }
 
     @Test

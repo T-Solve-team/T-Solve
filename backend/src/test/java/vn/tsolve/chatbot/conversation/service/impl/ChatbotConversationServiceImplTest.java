@@ -67,6 +67,18 @@ class ChatbotConversationServiceImplTest {
     }
 
     @Test
+    void answersAnEmptyPageBeyondTheIntOffset_AC_013_5_BUG_384() {
+        when(sessions.countByUserId(user.id())).thenReturn(5L);
+
+        var page = service.list(user, PageRequest.of(200_000_000, 20));
+
+        assertThat(page.getContent()).isEmpty();
+        assertThat(page.getTotalElements()).isEqualTo(5);
+        assertThat(page.getNumber()).isEqualTo(200_000_000);
+        verify(sessions, never()).findByUserIdOrderByStartedAtDescIdDesc(any(), any());
+    }
+
+    @Test
     void opensEveryStoredTurnWithCitationsAndCurrentRating_AC_013_6() {
         var session = session(id, "Title", Instant.parse("2026-11-17T00:00:00Z"));
         when(sessions.findByIdAndUserId(id, user.id())).thenReturn(Optional.of(session));

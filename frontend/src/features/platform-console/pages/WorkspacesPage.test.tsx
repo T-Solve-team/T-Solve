@@ -1,8 +1,8 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { server } from '@/mocks/server';
-import type { WorkspaceLoadList } from '@/shared/api';
+import { getListWorkspaceLoadQueryKey, type WorkspaceLoadList } from '@/shared/api';
 import { problem } from '@/shared/api/mocks';
 import { renderApp } from '@/test/render';
 import { WORKSPACE_LOAD } from '../mocks/data';
@@ -163,6 +163,54 @@ describe('WorkspacesPage', () => {
     } finally {
       server.events.removeListener('request:start', onRequest);
     }
+  });
+
+  it('AC-007.7 refreshes the table every refreshSeconds, and not while the tab is hidden (BUG-504)', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    });
+    let updatedAt = Date.parse('2026-12-15T09:30:00Z');
+    server.use(
+      http.get('*/api/v1/console/workspaces', () => {
+        const timestamp = new Date(updatedAt).toISOString();
+        updatedAt += 60_000;
+        return HttpResponse.json<WorkspaceLoadList>({
+          loadAvailable: true,
+          updatedAt: timestamp,
+          refreshSeconds: 20,
+          rows: WORKSPACE_LOAD.slice(0, 1),
+        });
+      }),
+    );
+    const { queryClient } = renderApp('/workspaces', CONSOLE);
+    const workspaceLoad = { queryKey: getListWorkspaceLoadQueryKey() };
+    await screen.findByText('Updated at 15/12/2026 16:30', {}, { timeout: 5000 });
+
+    act(() => {
+      vi.advanceTimersByTime(19_999);
+    });
+    expect(queryClient.isFetching(workspaceLoad)).toBe(0);
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(queryClient.isFetching(workspaceLoad)).toBe(1);
+    await screen.findByText('Updated at 15/12/2026 16:31');
+
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
+    expect(queryClient.isFetching(workspaceLoad)).toBe(0);
+    expect(screen.getByText('Updated at 15/12/2026 16:31')).toBeInTheDocument();
+
+    visibility.mockReturnValue('visible');
+    act(() => {
+      vi.advanceTimersByTime(20_000);
+    });
+    expect(queryClient.isFetching(workspaceLoad)).toBe(1);
+    await screen.findByText('Updated at 15/12/2026 16:32');
   });
 
   it('AC-007.1 AC-007.8 shows the error state, tries again and degrades to "—" without load figures', async () => {
