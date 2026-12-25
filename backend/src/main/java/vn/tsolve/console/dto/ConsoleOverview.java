@@ -7,4 +7,7 @@ public record ConsoleOverview(
         long active,
         long suspended,
         @JsonInclude(JsonInclude.Include.ALWAYS) Long failing,
-        long pendingSignups) {}
+        long pendingSignups,
+        long signupsNeedAction,
+        @JsonInclude(JsonInclude.Include.ALWAYS) String platformStatusUrl,
+        @JsonInclude(JsonInclude.Include.ALWAYS) String alertsUrl) {}

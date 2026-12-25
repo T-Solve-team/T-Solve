@@ -156,7 +156,9 @@ export function SignupsPage() {
         )}
         {row.needsAction === 'APPROVAL_FAILED' && (
           <Typography.Text type="danger">
-            {REVIEW_TEXTS.approvalFailed(String(row.failureStep))}
+            {REVIEW_TEXTS.approvalFailed(
+              row.failureStep === '0' ? 'checks before creation' : String(row.failureStep),
+            )}
           </Typography.Text>
         )}
         {row.mxNotGoogle && <Typography.Text type="warning">MX is not Google</Typography.Text>}

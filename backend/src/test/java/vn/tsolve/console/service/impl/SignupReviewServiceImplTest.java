@@ -40,6 +40,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.transaction.PlatformTransactionManager;
 import vn.tsolve.common.exception.FieldMessageCodeException;
 import vn.tsolve.common.exception.NotFoundException;
+import vn.tsolve.console.config.ConsoleProperties;
 import vn.tsolve.console.dto.OperatorAuditRecord;
 import vn.tsolve.console.dto.SignupApproved;
 import vn.tsolve.console.dto.SignupRejected;
@@ -71,6 +72,7 @@ class SignupReviewServiceImplTest {
     private final WorkspaceProvisioning provisioning = mock(WorkspaceProvisioning.class);
     private final OperatorAuditService audit = mock(OperatorAuditService.class);
     private final EmailOutboxService outbox = mock(EmailOutboxService.class);
+    private final ConsoleProperties settings = mock(ConsoleProperties.class);
 
     @SuppressWarnings("unchecked")
     private SignupReviewServiceImpl service() {
@@ -88,7 +90,8 @@ class SignupReviewServiceImplTest {
                 outbox,
                 "https://{slug}.example.test",
                 clocks,
-                beans);
+                beans,
+                settings);
     }
 
     private SignupReview claim(String siteName) {
@@ -104,6 +107,8 @@ class SignupReviewServiceImplTest {
                 false,
                 "operator@tsolve.io.vn",
                 NOW,
+                null,
+                null,
                 null);
     }
 
@@ -122,10 +127,12 @@ class SignupReviewServiceImplTest {
     @ParameterizedTest
     @CsvSource({"OPEN, false, 20", "HISTORY, true, 20", "OPEN, false, 50"})
     void listsSignupsByView_AC_004_1(String view, boolean history, int size) {
-        when(signups.list(history, PageRequest.of(1, size))).thenReturn(Page.empty());
+        Instant stuckBefore = NOW.minusSeconds(600);
+        when(settings.stuckBefore(NOW)).thenReturn(stuckBefore);
+        when(signups.list(history, stuckBefore, PageRequest.of(1, size))).thenReturn(Page.empty());
 
         assertThat(service().list(view, 1, size)).isEmpty();
-        verify(signups).list(history, PageRequest.of(1, size));
+        verify(signups).list(history, stuckBefore, PageRequest.of(1, size));
     }
 
     @ParameterizedTest
@@ -454,7 +461,9 @@ class SignupReviewServiceImplTest {
                 false,
                 "operator@tsolve.io.vn",
                 NOW,
-                stored);
+                stored,
+                null,
+                null);
         when(signups.reject(id, 0, stored, "operator@tsolve.io.vn", NOW)).thenReturn(Optional.of(rejected));
 
         assertThat(service().reject(id, 0, reason, "operator@tsolve.io.vn")).isEqualTo(new SignupRejected(true));

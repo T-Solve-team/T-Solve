@@ -85,6 +85,26 @@ describe('SignupsPage', () => {
     expect(rowOf('Hooli').queryByText(/Last approval failed/)).not.toBeInTheDocument();
   });
 
+  it('AC-004.12 names step 0 as the checks before creation', async () => {
+    const [hooli] = seedSignups();
+    if (!hooli) throw new Error('Missing seed sign-ups');
+    const content: SignupReviewPage['content'] = [
+      { ...hooli, needsAction: 'APPROVAL_FAILED', failureStep: '0' },
+    ];
+    server.use(
+      http.get('*/api/v1/console/signups', () =>
+        HttpResponse.json<SignupReviewPage>({
+          content,
+          page: { number: 0, size: 20, totalElements: 1, totalPages: 1 },
+        }),
+      ),
+    );
+    await open();
+    const failed = rowOf('Hooli');
+    expect(failed.getByText('Last approval failed (checks before creation)')).toBeInTheDocument();
+    expect(failed.queryByText('Last approval failed (0)')).not.toBeInTheDocument();
+  });
+
   it('edge 1 AC-004.12 follows needsAction, not a left-over failureStep', async () => {
     const [hooli, initech] = seedSignups();
     if (!hooli || !initech) throw new Error('Missing seed sign-ups');

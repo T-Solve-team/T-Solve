@@ -66,6 +66,8 @@ class ProvisioningTimeoutJobTest {
                 false,
                 "operator@tsolve.io.vn",
                 NOW.minus(Duration.ofMinutes(15)),
+                null,
+                null,
                 null);
     }
 }
