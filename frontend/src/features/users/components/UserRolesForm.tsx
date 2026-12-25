@@ -125,6 +125,7 @@ export function UserRolesForm({ user }: UserRolesFormProps) {
             <Select
               mode="multiple"
               virtual={false}
+              optionFilterProp="label"
               options={options.data.spaces.map((space) => ({
                 value: space.spaceId,
                 label: space.name,
