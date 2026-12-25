@@ -67,6 +67,7 @@ import vn.tsolve.common.exception.NotFoundException;
 import vn.tsolve.common.security.TSolveUser;
 import vn.tsolve.identity.TwoTenantDatabases;
 import vn.tsolve.tracker.dto.JiraAccount;
+import vn.tsolve.tracker.service.IssueCreatedService;
 
 class ChatbotIssueIT {
     private static final String PATH = "/api/v1/chatbot/answers/{answerId}/jira-issue";
@@ -77,6 +78,7 @@ class ChatbotIssueIT {
     private static LocalContainerEntityManagerFactoryBean factory;
     private static ChatbotAnswerRepository answers;
     private JiraIssueCreator creator;
+    private final IssueCreatedService issueCreated = mock(IssueCreatedService.class);
     private ChatbotIssueService service;
     private MockMvc mvc;
     private TSolveUser owner;
@@ -138,7 +140,8 @@ class ChatbotIssueIT {
                 Runnable::run,
                 "60s",
                 () -> Optional.of(ACCOUNT),
-                creator);
+                creator,
+                issueCreated);
         var proxy = new ProxyFactory(target);
         proxy.addAdvice(new TransactionInterceptor(
                 new JpaTransactionManager(factory.getObject()), new AnnotationTransactionAttributeSource()));
@@ -171,6 +174,7 @@ class ChatbotIssueIT {
         }
         verify(creator, times(2))
                 .create(ACCOUNT, new NewIssue("HELP", "Reviewed summary", "Reviewed description", "jira-owner"));
+        verify(issueCreated, times(2)).receive(any(), any());
     }
 
     @Test
