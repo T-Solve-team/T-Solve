@@ -3083,6 +3083,126 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
+  /api/v1/jira-app/issues/{issueKey}/solution-checks:
+    parameters:
+      - $ref: '#/components/parameters/IssueKey'
+    post:
+      tags: [jira-app]
+      operationId: checkSolution
+      summary: Look for a very close Solution and for sensitive text before Finish submits (AC-004.11, AC-004.12).
+      description: Starts a background job without waiting for AI; poll getSolutionCheckJob (AC-004.19).
+      security:
+        - forgeInvocationToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SolutionCheckRequest'
+      responses:
+        '202':
+          description: Check job accepted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SolutionCheckJob'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          description: MSG62 (not linked) or MSG08 (not a member of the issue's Project, a Jira site with no registered Workspace, or no Jira user).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '503':
+          description: MSG06 — the check pool is full, the job cannot be stored, or the Forge token could not be checked.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+  /api/v1/jira-app/solution-checks/{jobId}:
+    get:
+      tags: [jira-app]
+      operationId: getSolutionCheckJob
+      summary: Read a check job belonging to the FIT's Jira account and site.
+      security:
+        - forgeInvocationToken: []
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: PENDING, DONE with the answer of both checks, or FAILED.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SolutionCheckJobResult'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '404':
+          description: MSG06 — unknown, expired or another Jira account's or site's job.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '503':
+          description: MSG06 — the job store is unavailable, or the Forge token could not be checked.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+  /api/v1/jira-app/issues/{issueKey}/solution-use:
+    parameters:
+      - $ref: '#/components/parameters/IssueKey'
+    post:
+      tags: [jira-app]
+      operationId: useExistingSolution
+      summary: Record that an existing Solution solved the issue; deletes the viewer's Draft, creates no ticket (AC-004.14).
+      security:
+        - forgeInvocationToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SolutionUseRequest'
+      responses:
+        '204':
+          description: Recorded.
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          description: MSG62 (not linked) or MSG08 (not a Resolver of the issue's Project, or the viewer may not open the Solution).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '404':
+          description: MSG04 — no such Solution.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '409':
+          description: MSG06 — the Solution is no longer Published or in Needs update (AC-004.15); MSG31 — the issue already has a ticket (AC-004.21).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '503':
+          description: MSG06 — the Forge token could not be checked (its signing keys could not be fetched).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
   /api/v1/jira-app/solution-rewrites:
     post:
       tags: [jira-app]
@@ -7440,6 +7560,82 @@ components:
             Only on a FAILED job the chatbot refused, its SRS code (e.g. MSG08 when the Project is no longer Active);
             absent for a timeout or an AI failure, which the Jira App shows as MSG06.
           example: MSG08
+    SolutionCheckRequest:
+      type: object
+      required: [summary, sections]
+      properties:
+        summary:
+          type: string
+          maxLength: 255
+        sections:
+          $ref: '#/components/schemas/SolutionSections'
+    SolutionCheckJob:
+      type: object
+      required: [jobId]
+      properties:
+        jobId:
+          type: string
+          format: uuid
+    SolutionCheckJobResult:
+      type: object
+      required: [status]
+      description: A check that failed or was too slow found nothing (AC-004.13).
+      properties:
+        status:
+          type: string
+          enum: [PENDING, DONE, FAILED]
+        merge:
+          description: The very close Solution; absent when there is none.
+          allOf:
+            - $ref: '#/components/schemas/MergeCandidate'
+        findings:
+          type: array
+          description: Present only when status is DONE.
+          items:
+            $ref: '#/components/schemas/SensitiveText'
+        aiChecked:
+          type: boolean
+          description: Present only when status is DONE; false when only the patterns were checked.
+    MergeCandidate:
+      type: object
+      required: [id, title, ticketUrl, similarity, canUse]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        ticketUrl:
+          type: [string, 'null']
+          description: The Ticket Detail on the Workspace site; null when the site address is unknown.
+        similarity:
+          type: integer
+          description: Whole percentage.
+        canUse:
+          type: boolean
+          description: The viewer is a Resolver of the Project, so may record it as the issue's Solution (AC-004.14).
+    SensitiveText:
+      type: object
+      required: [kind, label, section, maskedExcerpt]
+      properties:
+        kind:
+          type: string
+          enum: [PASSWORD, API_KEY_OR_TOKEN, PRIVATE_KEY, CONNECTION_STRING, EMAIL, PHONE_NUMBER, NATIONAL_ID, CARD_NUMBER, INTERNAL_IP, HOST_NAME, OTHER]
+        label:
+          type: [string, 'null']
+          description: What it is, when the kind is OTHER.
+        section:
+          type: string
+          enum: [SYMPTOMS, ROOT_CAUSE, RESOLUTION_STEPS, WORKAROUND, SCOPE_OF_APPLICABILITY]
+        maskedExcerpt:
+          type: string
+    SolutionUseRequest:
+      type: object
+      required: [solutionId]
+      properties:
+        solutionId:
+          type: string
+          format: uuid
     SolutionRewriteJob:
       type: object
       required: [jobId]
@@ -7528,7 +7724,7 @@ components:
       enum: [DRAFT, ISSUE, TICKET]
     SolutionForm:
       type: object
-      required: [mayOpen, origin, sections, message]
+      required: [mayOpen, origin, sections, message, suggested]
       properties:
         mayOpen:
           type: boolean
@@ -7547,6 +7743,13 @@ components:
             - $ref: '#/components/schemas/MessageRef'
             - type: 'null'
           description: A message to show above the sections; null today (MSG67 went with the AI draft, KAN-371).
+        suggested:
+          anyOf:
+            - $ref: '#/components/schemas/SourceSolution'
+            - type: 'null'
+          description: >-
+            The issue's suggested Solution, offered as "Solved with an existing Solution" (AC-004.14); null when there is
+            none, when the viewer is not a Resolver of the Project or may not open it, and on a resubmission.
     SubmitSolutionRequest:
       type: object
       required: [summary, sections]

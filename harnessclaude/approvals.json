@@ -1843,8 +1843,8 @@
     }
   },
   "jira-app": {
-    "specHash": "3ad4334e39796d14392d7c563b9dd2ef216b99411812358a1dec1efc3954e210",
-    "approvedAt": "2026-12-24T05:12:15.805Z",
+    "specHash": "f2e78cd9e26d863b5c07812a0e3c5bda88b4ee278c23950304275579d7c974cc",
+    "approvedAt": "2026-12-25T11:56:36.352Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN the issue being viewed changes to a status of the Done status category, THE Jira App SHALL ask the server whether the form may open and open the form when it may.",
@@ -1868,13 +1868,16 @@
       "AC-004.16": "WHEN the user clicks Finish with a valid Solution, THE server SHALL read from Jira, with the Workspace's service account, whether the issue has a security level, and SHALL create the ticket with scope PROJECT when it has one and DEPARTMENT when it has none (ticket-repository AC-011.3, D56); it SHALL take no security level or scope from the Jira App's request.",
       "AC-004.17": "IF Jira does not answer within 5 seconds, answers an error, or does not let the service account read the issue, THEN THE server SHALL create the ticket with scope PROJECT, SHALL log the issue key and the error type only, and SHALL not block Finish.",
       "AC-004.18": "WHEN the server reads the security level, THE server SHALL do so outside any database transaction.",
+      "AC-004.19": "WHEN the user clicks Finish with a valid Solution, THE Jira App SHALL start one check job with  and poll it as AC-007.1 polls a rewrite, and THE server SHALL run  (at most 15 seconds) and  (at most 70 seconds) of AC-004.11 and AC-004.12 in that job, only for a member of the issue's Project, under the job rules of AC-007.6 and AC-007.7.",
+      "AC-004.20": "IF a call of AC-004.19 fails or is refused, the job is , or the job is not  75 seconds after the click, THEN THE Jira App SHALL submit as if both checks had returned nothing (AC-004.13).",
+      "AC-004.21": "WHILE the form resubmits a ticket in Changes requested, THE Jira App SHALL offer no \"Solved with an existing Solution\"; IF the issue already has a ticket, THEN THE server SHALL record no use and SHALL answer 409 MSG31.",
       "AC-005.1": "WHEN the user closes the form (its Close button or the dialog's close control), THE server SHALL store the five sections as the user's only Solution Form Draft for the issue, without validation and without creating a ticket, and THE Jira App SHALL close the form and show the flag \"Saved as draft\" (a Jira App label, not an SRS message — user, 2026-11-14).",
       "AC-005.2": "WHEN the form opens and the user has a Draft for the issue, THE Jira App SHALL fill the sections from the Draft instead of the issue text.",
       "AC-005.3": "THE server SHALL show a Draft only to its creator.",
       "AC-005.4": "IF saving the Draft fails, THEN THE Jira App SHALL show MSG06 and keep the form open with its content.",
       "AC-005.5": "THE Jira App SHALL offer no separate Save as draft button and SHALL never create a ticket when the form is closed; THE server SHALL create a Solution Form ticket only from a submission that passes AC-002.5, so a Solution with every section empty never enters the Review Queue.",
       "AC-005.6": "THE manifest SHALL declare a trigger on  that invokes the remote endpoint of  directly (not through a Forge function), as the issue-created trigger does; THE server SHALL accept the call only from the Jira App (role ) and SHALL take the Workspace only from the verified call's site, never from the payload.",
-      "AC-005.7": "WHEN the event's changelog changes the issue's status from a status outside the Done status category to one in it, THE server SHALL create a Draft for the issue whose Symptoms is the issue text of AC-002.1, read from the event's issue summary and description, with the other four sections empty, owned by the issue's assignee or, when the issue has no assignee, by the Jira account that made the change (the event's ).",
+      "AC-005.7": "WHEN the event's changelog changes the issue's status from a status outside the Done status category to one in it, THE server SHALL create a Draft for the issue whose Symptoms is the issue text of AC-002.1, read from the event's issue summary and description — from Jira, with the Workspace's service account, when the event carries no description — with the other four sections empty, owned by the issue's assignee or, when the issue has no assignee, by the Jira account that made the change (the event's ).",
       "AC-005.8": "IF the owner of AC-005.7 is not linked to an active T-Solve Account, is not a member of the Project, already has a Draft for the issue, or the issue's ticket already exists, or the issue's project key is no Project's, THEN THE server SHALL create no Draft and SHALL leave any existing Draft unchanged; a change made by an app or automation with no assignee on the issue creates no Draft.",
       "AC-005.13": "IF the tracker outcome of the issue (, tracker AC-021.6) is SOLVED_AUTOMATICALLY or CLOSED_NO_RESPONSE, or its timeline has DUPLICATE_LINKED, THEN THE server SHALL create no Draft for that Done transition, so that a close T-Solve made itself starts no Draft and no reminder (ai AC-006.2).",
       "AC-005.9": "WHEN the event's changelog changes the issue's status, THE server SHALL record whether the issue's new status is in the Done status category, for issues of a Project only; a later move out of Done keeps every Draft for the issue (AC-008.11).",

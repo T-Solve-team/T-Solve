@@ -2,14 +2,21 @@ import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { invokeRemote } from '@forge/bridge';
 import * as UIKit from '@forge/react';
-import { rewriteSolution, saveSolutionDraft, TsolveError } from '../api/tsolveClient';
+import { checkSolution, rewriteSolution, saveSolutionDraft, TsolveError, useExistingSolution } from '../api/tsolveClient';
 import { message } from '../messages';
 import { doneFlag, LABELS, SolutionFormModal } from './SolutionFormModal';
 import { EMPTY_SECTIONS, validateSections } from './sections';
 
 jest.mock('../api/tsolveClient', () => {
   const actual = jest.requireActual('../api/tsolveClient');
-  return { ...actual, rewriteSolution: jest.fn(), saveSolutionDraft: jest.fn(), submitSolution: jest.fn() };
+  return {
+    ...actual,
+    checkSolution: jest.fn(),
+    rewriteSolution: jest.fn(),
+    saveSolutionDraft: jest.fn(),
+    submitSolution: jest.fn(),
+    useExistingSolution: jest.fn(),
+  };
 });
 jest.mock('@forge/bridge', () => ({ invokeRemote: jest.fn() }));
 
@@ -27,6 +34,8 @@ let onDone;
 beforeEach(() => {
   jest.clearAllMocks();
   rewriteSolution.mockReset();
+  checkSolution.mockReset().mockResolvedValue({ merge: null, findings: [], aiChecked: true });
+  useExistingSolution.mockReset().mockResolvedValue(undefined);
   invokeRemote.mockReset();
   submit = jest.fn().mockResolvedValue({ ticketId: 'ITSUP-12', status: 'PENDING_REVIEW' });
   onDone = jest.fn();
@@ -61,7 +70,7 @@ describe('SolutionFormModal', () => {
     expect(submit).not.toHaveBeenCalled();
   });
 
-  it('AC-002.3 sends a Solution with Symptoms and Scope of applicability empty (KAN-474)', () => {
+  it('AC-002.3 sends a Solution with Symptoms and Scope of applicability empty (KAN-474)', async () => {
     open({
       mayOpen: true,
       origin: 'DRAFT',
@@ -72,7 +81,7 @@ describe('SolutionFormModal', () => {
     click(LABELS.finish);
 
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(submit).toHaveBeenCalled();
+    await waitFor(() => expect(submit).toHaveBeenCalled());
   });
 
   it('AC-002.4 shows MSG02 over 10,000 characters and sends nothing', () => {
@@ -157,6 +166,111 @@ describe('SolutionFormModal', () => {
     expect(onDone).not.toHaveBeenCalled();
   });
 
+  describe('the checks on Finish (BUG-629)', () => {
+    const MERGE = { id: 's-1', title: 'Reset VPN', ticketUrl: 'https://acme.test/tickets/s-1', similarity: 93, canUse: true };
+    const PASSWORD = { kind: 'PASSWORD', label: null, section: 'RESOLUTION_STEPS', maskedExcerpt: 'Ab***45' };
+    const finds = (answer) => checkSolution.mockResolvedValue({ merge: null, findings: [], aiChecked: true, ...answer });
+
+    it('AC-004.11 names a very close Solution and submits only on "Submit anyway"', async () => {
+      finds({ merge: MERGE });
+      open();
+      click(LABELS.finish);
+
+      expect(await screen.findByText('Very close to Reset VPN (93%).')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: LABELS.openIt })).toHaveAttribute('href', MERGE.ticketUrl);
+      expect(checkSolution).toHaveBeenCalledWith('ITSUP-12', { summary: 'VPN drops', sections: FULL }, expect.anything());
+      expect(submit).not.toHaveBeenCalled();
+
+      click(LABELS.submitAnyway);
+      await waitFor(() => expect(onDone).toHaveBeenCalledWith('submitted'));
+      expect(submit).toHaveBeenCalledWith('ITSUP-12', { summary: 'VPN drops', sections: FULL });
+    });
+
+    it('AC-004.12 lists each finding with its section and says when AI could not check', async () => {
+      finds({ findings: [PASSWORD, { ...PASSWORD, kind: 'OTHER', label: 'badge number', section: 'SYMPTOMS' }], aiChecked: false });
+      open();
+      click(LABELS.finish);
+
+      expect(await screen.findByText('Possible password in Resolution steps: Ab***45')).toBeInTheDocument();
+      expect(screen.getByText('Possible badge number in Symptoms: Ab***45')).toBeInTheDocument();
+      expect(screen.getByText(LABELS.aiNotChecked)).toBeInTheDocument();
+      expect(submit).not.toHaveBeenCalled();
+
+      click(LABELS.back);
+      expect(field('Root cause')).toHaveValue('Old client');
+      expect(submit).not.toHaveBeenCalled();
+    });
+
+    it('AC-004.14 records the close Solution instead of submitting', async () => {
+      finds({ merge: MERGE });
+      open();
+      click(LABELS.finish);
+      fireEvent.click(await screen.findByRole('button', { name: LABELS.solvedWithThis }));
+
+      await waitFor(() => expect(onDone).toHaveBeenCalledWith('solved', 'Reset VPN'));
+      expect(useExistingSolution).toHaveBeenCalledWith('ITSUP-12', 's-1');
+      expect(submit).not.toHaveBeenCalled();
+      expect(doneFlag('ITSUP-12', 'solved', 'Reset VPN').title).toBe('Recorded as solved with Reset VPN.');
+    });
+
+    it('AC-004.14 AC-004.21 offers the close Solution neither to a non-Resolver nor on a resubmission', async () => {
+      finds({ merge: { ...MERGE, canUse: false } });
+      open();
+      click(LABELS.finish);
+      await screen.findByText('Very close to Reset VPN (93%).');
+      expect(screen.queryByRole('button', { name: LABELS.solvedWithThis })).not.toBeInTheDocument();
+    });
+
+    it('AC-004.14 records the suggested Solution only after a confirmation', async () => {
+      open({ mayOpen: true, origin: 'ISSUE', sections: FULL, message: null, suggested: MERGE });
+      click(LABELS.solvedWithExisting);
+      expect(screen.getByText(LABELS.confirmExisting)).toBeInTheDocument();
+      expect(useExistingSolution).not.toHaveBeenCalled();
+
+      click(LABELS.solvedWithThis);
+      await waitFor(() => expect(onDone).toHaveBeenCalledWith('solved', 'Reset VPN'));
+    });
+
+    it('AC-004.21 offers no existing Solution on a resubmission', async () => {
+      finds({ merge: MERGE });
+      render(
+        <SolutionFormModal issueKey="ITSUP-12" summary="VPN" form={{ sections: FULL, suggested: MERGE }} resubmit onDone={onDone} submit={submit} />,
+      );
+      expect(screen.queryByRole('button', { name: LABELS.solvedWithExisting })).not.toBeInTheDocument();
+      click(LABELS.finish);
+      await screen.findByText('Very close to Reset VPN (93%).');
+      expect(screen.queryByRole('button', { name: LABELS.solvedWithThis })).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ['MSG08', 'MSG08'],
+      ['MSG06', 'MSG06'],
+      ['MSG31', 'MSG06'],
+    ])('AC-004.15 shows the refusal %s as %s and keeps the form open', async (code, shown) => {
+      useExistingSolution.mockRejectedValue(new TsolveError(code));
+      open({ mayOpen: true, origin: 'ISSUE', sections: FULL, message: null, suggested: MERGE });
+      click(LABELS.solvedWithExisting);
+      click(LABELS.solvedWithThis);
+
+      expect(await screen.findByText(message(shown))).toBeInTheDocument();
+      expect(field('Root cause')).toHaveValue('Old client');
+      expect(onDone).not.toHaveBeenCalled();
+    });
+
+    it('AC-005.1 Close during the checks keeps the Draft and never submits', async () => {
+      let answer;
+      checkSolution.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+      saveSolutionDraft.mockResolvedValue(undefined);
+      open();
+      click(LABELS.finish);
+      click('Close dialog');
+      await waitFor(() => expect(onDone).toHaveBeenCalledWith('closed'));
+
+      await act(async () => answer({ merge: null, findings: [], aiChecked: true }));
+      expect(submit).not.toHaveBeenCalled();
+    });
+  });
+
   it('does not save a Draft when Close comes while Finish is still sending (BUG-237)', async () => {
     let finishSent;
     submit.mockImplementation(() => new Promise((resolve) => (finishSent = resolve)));
@@ -164,6 +278,7 @@ describe('SolutionFormModal', () => {
     open();
 
     click(LABELS.finish);
+    await waitFor(() => expect(submit).toHaveBeenCalled());
     click('Close dialog');
     finishSent({ ticketId: 'ITSUP-12', status: 'PENDING_REVIEW' });
 

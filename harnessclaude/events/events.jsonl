@@ -4276,3 +4276,8 @@
 {"ts":"2026-12-25T08:12:20.446Z","type":"feature-status","module":"tracker","feature":"closed-issue-no-answer","from":"pending","to":"in-progress"}
 {"ts":"2026-12-25T08:16:48.963Z","type":"commit-recorded","module":"tracker","repo":"default","sha":"d09b63ea38fdbfa3fbcc50ccaa24bd89f0c4ccea"}
 {"ts":"2026-12-25T08:16:50.231Z","type":"feature-status","module":"tracker","feature":"closed-issue-no-answer","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-25T07:23:18.994Z","type":"spec-approved","module":"jira-app","specHash":"f2e78cd9e26d863b5c07812a0e3c5bda88b4ee278c23950304275579d7c974cc"}
+{"ts":"2026-12-25T07:37:37.090Z","type":"feature-status","module":"jira-app","feature":"finish-checks","from":null,"to":"pending"}
+{"ts":"2026-12-25T07:37:37.396Z","type":"feature-status","module":"jira-app","feature":"finish-checks","from":"pending","to":"in-progress"}
+{"ts":"2026-12-25T07:37:37.740Z","type":"feature-status","module":"jira-app","feature":"finish-checks","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-25T11:56:36.360Z","type":"spec-approved","module":"jira-app","specHash":"f2e78cd9e26d863b5c07812a0e3c5bda88b4ee278c23950304275579d7c974cc"}
