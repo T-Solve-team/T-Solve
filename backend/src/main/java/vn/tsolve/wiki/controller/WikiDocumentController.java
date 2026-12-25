@@ -3,6 +3,9 @@ package vn.tsolve.wiki.controller;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
@@ -63,11 +66,10 @@ public class WikiDocumentController {
     @ApiResponse(responseCode = "404", description = "MSG110: document unknown or unavailable")
     @PreAuthorize("hasRole('" + Roles.EMPLOYEE + "')")
     public ResponseEntity<StreamingResponseBody> download(
-            @AuthenticationPrincipal TSolveUser user, @PathVariable UUID documentId) {
+            @AuthenticationPrincipal TSolveUser user, @PathVariable UUID documentId, HttpServletResponse response) {
         var file = uploads.download(user.id(), documentId);
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(file.contentType()))
-                .contentLength(file.fileSize())
                 .header(
                         HttpHeaders.CONTENT_DISPOSITION,
                         ContentDisposition.attachment()
@@ -75,6 +77,46 @@ public class WikiDocumentController {
                                 .build()
                                 .toString())
                 .header("X-Content-Type-Options", "nosniff")
-                .body(file.content());
+                .body(out -> file.content().writeTo(new DownloadOutputStream(out, response, file.fileSize())));
+    }
+
+    private static final class DownloadOutputStream extends OutputStream {
+        private final OutputStream delegate;
+        private final HttpServletResponse response;
+        private final long fileSize;
+        private boolean lengthSet;
+
+        private DownloadOutputStream(OutputStream delegate, HttpServletResponse response, long fileSize) {
+            this.delegate = delegate;
+            this.response = response;
+            this.fileSize = fileSize;
+        }
+
+        // BUG-586: An error before the first byte must not inherit the file's length.
+        private void setLengthOnce() {
+            if (!lengthSet) {
+                response.setContentLengthLong(fileSize);
+                lengthSet = true;
+            }
+        }
+
+        @Override
+        public void write(int b) throws IOException {
+            setLengthOnce();
+            delegate.write(b);
+        }
+
+        @Override
+        public void write(byte[] bytes, int offset, int length) throws IOException {
+            if (length > 0) {
+                setLengthOnce();
+            }
+            delegate.write(bytes, offset, length);
+        }
+
+        @Override
+        public void flush() throws IOException {
+            delegate.flush();
+        }
     }
 }
