@@ -17,9 +17,9 @@ How a person signs in to T-Solve, for developers. The decision and its reasons a
    request, the code exchange and ID token, the Organization and `hd`, Workspace Active, the Account, Account Active
    (AC-001.14). Only then does it create the Redis session (`__Host-TSOLVE_SESSION`).
 
-For MSG09, the callback sends the browser through Keycloak logout so the next attempt can use another account.
-Keycloak returns to `/login?state=MSG09` on the same Workspace site. Other callback failures redirect directly to
-`/login?error=MSGnn`.
+For MSG09 and MSG10, the callback sends the browser through Keycloak logout so the next attempt can use another
+account. Keycloak returns to `/login?state=MSG09` or `/login?state=MSG10` on the same Workspace site. Other callback
+failures redirect directly to `/login?error=MSGnn`.
 
 ## The T-Solve theme
 

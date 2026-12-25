@@ -91,7 +91,8 @@ describe('Mock sign-in page', () => {
     await user.click(screen.getByRole('button', { name: OUTCOMES[outcome] }));
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/login'));
-    expect(router.state.location.search).toBe(code === 'MSG09' ? '?state=MSG09' : `?error=${code}`);
+    const param = code === 'MSG09' || code === 'MSG10' ? 'state' : 'error'; // BUG-598
+    expect(router.state.location.search).toBe(`?${param}=${code}`);
     expect(await screen.findByText(msg(code))).toBeInTheDocument();
     expect(getDevUser()).toBe(before);
   });

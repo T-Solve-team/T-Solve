@@ -1,7 +1,7 @@
 {
   "fe-foundation": {
-    "specHash": "897849e7163263545dcc5fb9416b0771fb7d7176110c2be516b0fe196465ca64",
-    "approvedAt": "2026-12-24T14:57:48.343Z",
+    "specHash": "495b2cb85b15566dd09aba8223c45219ef6b7fba6892bd051ef296a495541507",
+    "approvedAt": "2026-12-25T00:05:31.073Z",
     "by": "user",
     "acs": {
       "AC-001.1": "THE web app SHALL know exactly five roles — , , ,",
@@ -456,8 +456,8 @@
     }
   },
   "identity": {
-    "specHash": "851887914881f88fe57bb0294d028184256e8dc3878137140f1234483f06938a",
-    "approvedAt": "2026-12-24T17:44:30.083Z",
+    "specHash": "f2deee0ff23d8a31cad68ff3d0bd2ebc30bb23f15fd6bdc02c3337bb7c1ea91d",
+    "approvedAt": "2026-12-25T00:05:31.017Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a browser opens  on a Workspace site whose Workspace passes AC-001.48, THE backend SHALL save an authorization request for the Workspace that the platform resolved from the host (AC-001.53) and answer 302 to the authorization endpoint of the Keycloak realm  ( + ;  in production), without a signed-in user.",
@@ -469,7 +469,7 @@
       "AC-001.10": "IF the callback's Workspace is not Active, THEN THE backend SHALL redirect to  on its Workspace site and create no session.",
       "AC-001.11": "IF the ID token's  claim does not name the Keycloak Organization of the callback's Workspace, or its  claim is missing or differs (ignoring case) from the Workspace's Google domain, THEN THE backend SHALL redirect to  on its Workspace site and create no session (GBR-03, D22); both claims are required.",
       "AC-001.12": "IF the Workspace's database has no Account whose Keycloak  equals the token's  and no Account with no  yet whose email equals the verified email (compared ignoring case), THEN THE backend SHALL refuse the sign-in with MSG09 through the Keycloak end-session URL (AC-001.84) and create no session.",
-      "AC-001.13": "IF the matched Account is Deactivated, THEN THE backend SHALL redirect to  on its Workspace site and create no session.",
+      "AC-001.13": "IF the matched Account is Deactivated, THEN THE backend SHALL refuse the sign-in with MSG10 through the Keycloak end-session URL (AC-001.84) and create no session.",
       "AC-001.14": "THE callback SHALL check a Workspace sign-in in this order and report only the first failure: the saved authorization request (MSG141; AC-001.6), the Keycloak result and ID token (MSG06; AC-001.8, AC-001.9), the Organization and  (MSG122), Workspace Active (MSG120), the Account match (MSG09; AC-001.12, AC-001.56), Account Active (MSG10).",
       "AC-001.15": "THE callback SHALL look up the Account only in the database of the callback's Workspace, reached through that Workspace's tenant context bound before the transaction, so an Account of another Workspace is never found or changed (GBR-37).",
       "AC-001.16": "WHEN every check of AC-001.14 passes, THE backend SHALL:",
@@ -491,8 +491,8 @@
       "AC-001.34": "THE backend SHALL apply the limits of AC-001.23 to AC-001.25 to Operator sessions as well.",
       "AC-001.40": "THE Login screen (1.1.1) SHALL show one button \"Sign in with Google\" and a message area, and no email, password or sign-up field.",
       "AC-001.41": "WHEN the user clicks \"Sign in with Google\", THE Login screen SHALL start the sign-in through fe-foundation's  with the  of the Login URL.",
-      "AC-001.42": "WHEN the Login URL has  set to MSG06, MSG09, MSG10, MSG122, MSG123 or MSG141, THE Login screen SHALL show that message's catalog text in its message area, as given by fe-foundation's  (AC-012.3), with  filled in from  for MSG122. MSG122 SHALL be shown only with a valid  (fe-foundation AC-012.4).  SHALL leave the message area empty; on a suspended Workspace the web app shows the MSG120 full page instead (fe-foundation AC-011.4).  without  SHALL show MSG09 (AC-001.84, fe-foundation AC-012.3).",
-      "AC-001.84": "WHEN the callback refuses a Workspace sign-in with MSG09, THE backend SHALL redirect to the end-session URL of the realm  built as in AC-002.8 from the verified ID token of that callback, with  set to  on the same Workspace site and  set to , so that Keycloak ends its SSO session, returns the browser to , and the next sign-in does not reuse the refused account. The redirect SHALL carry , and THE backend SHALL never log the URL.",
+      "AC-001.42": "WHEN the Login URL has  set to MSG06, MSG09, MSG10, MSG122, MSG123 or MSG141, THE Login screen SHALL show that message's catalog text in its message area, as given by fe-foundation's  (AC-012.3), with  filled in from  for MSG122. MSG122 SHALL be shown only with a valid  (fe-foundation AC-012.4).  SHALL leave the message area empty; on a suspended Workspace the web app shows the MSG120 full page instead (fe-foundation AC-011.4).  or  without  SHALL show that message (AC-001.84, fe-foundation AC-012.3).",
+      "AC-001.84": "WHEN the callback refuses a Workspace sign-in with MSG09 or MSG10, THE backend SHALL redirect to the end-session URL of the realm  built as in AC-002.8 from the verified ID token of that callback, with  set to  on the same Workspace site and  set to that code, so that Keycloak ends its SSO session, returns the browser to  or , and the next sign-in does not reuse the refused account. The redirect SHALL carry , and THE backend SHALL never log the URL.",
       "AC-001.43": "IF the Login URL has an  value that is not one of the codes of AC-001.42, THEN THE Login screen SHALL show an empty message area.",
       "AC-001.48": "IF  on a Workspace site resolves a Workspace that has no Google domain or has no Keycloak Organization id, THEN THE backend SHALL answer 302 to  on that Workspace site, create no authorization request, and log a  entry that names only the Workspace id.",
       "AC-001.52": "THE authorization request that sign-in start sends to Keycloak SHALL carry  ,  ,  , a random  value, a random nonce, a PKCE  code challenge, the redirect URI of AC-001.54 and  set to  (the alias of AC-001.58), and the PKCE verifier and the nonce SHALL stay on the server (K5, K7, D9).",

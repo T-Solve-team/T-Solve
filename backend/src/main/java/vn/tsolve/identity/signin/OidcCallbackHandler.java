@@ -36,7 +36,7 @@ import vn.tsolve.identity.signin.port.WorkspaceRef;
  * Ends the Keycloak callback on a Workspace site (AC-001.6, .7, .8, .9, .10, .11, .14, .53, .55, .74). Every answer
  * expires the auth-request cookie. A failed request check answers MSG141; a wrong Organization or {@code hd} MSG122;
  * a Workspace that is not Active MSG120; a missing email claim or a failed Account step MSG06; an Account mismatch
- * MSG09 through Keycloak logout (AC-001.84); a deactivated Account MSG10. Only the first failure is reported
+ * MSG09 and a deactivated Account MSG10, both through Keycloak logout (AC-001.84). Only the first failure is reported
  * (AC-001.14). A passing sign-in creates the session at once (AC-001.16, .18) and redirects to the kept
  * {@code return_to} (or {@code /}) with {@code __Host-TSOLVE_SESSION}. A failing session store answers MSG06 and
  * creates no session.
@@ -165,13 +165,14 @@ public class OidcCallbackHandler implements AuthenticationSuccessHandler, Authen
             redirect(response, MSG06);
             return;
         }
-        if (result.status() == AccountSignInService.Status.DEACTIVATED) {
-            redirect(response, "/login?error=MSG10");
-        } else if (result.status() != AccountSignInService.Status.SIGNED_IN) {
+        if (result.status() != AccountSignInService.Status.SIGNED_IN) {
+            String code = result.status() == AccountSignInService.Status.DEACTIVATED ? "MSG10" : "MSG09";
             response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
             redirect(
                     response,
-                    logoutUrls.forRefusedAccount(token.getTokenValue(), request).toString());
+                    logoutUrls
+                            .forRefusedAccount(token.getTokenValue(), request, code)
+                            .toString());
         } else {
             startSession(request, response, workspace, result.accountId(), token.getTokenValue());
         }

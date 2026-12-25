@@ -179,7 +179,7 @@ export const getSignInUrl = (params?: SignInParams) => {
 };
 
 /**
- * The web app navigates the whole page here from the Login screen. The server saves the sign-in request and redirects (302) to Keycloak. For MSG09, Keycloak ends the session and returns to `/login?state=MSG09`. Other callback failures redirect to `/login?error=MSGxx` (MSG122 adds `google_domain`). The Workspace is decided by the Host of the request, so there is no Workspace or site parameter.
+ * The web app navigates the whole page here from the Login screen. The server saves the sign-in request and redirects (302) to Keycloak. For MSG09 and MSG10, Keycloak ends the session and returns to `/login?state=MSG09` or `/login?state=MSG10`. Other callback failures redirect to `/login?error=MSGxx` (MSG122 adds `google_domain`). The Workspace is decided by the Host of the request, so there is no Workspace or site parameter.
  * @summary Starts the Keycloak sign-in; the browser opens it as a page (never a fetch call).
  */
 export const signIn = async (
@@ -301,7 +301,7 @@ export const getAuthCallbackUrl = (params?: AuthCallbackParams) => {
 };
 
 /**
- * The Workspace site checks the Keycloak answer. MSG09 redirects through Keycloak logout to `/login?state=MSG09` with Cache-Control: no-store on the callback. Other failures redirect to `/login?error=MSGxx`, including MSG06 (Keycloak or token check failed) and MSG141 (missing or mismatched sign-in request). The web app never calls it.
+ * The Workspace site checks the Keycloak answer. MSG09 and MSG10 redirect through Keycloak logout to `/login?state=MSG09` or `/login?state=MSG10` with Cache-Control: no-store on the callback. Other failures redirect to `/login?error=MSGxx`, including MSG06 (Keycloak or token check failed) and MSG141 (missing or mismatched sign-in request). The web app never calls it.
  * @summary Keycloak redirects here after sign-in, on the Workspace site; the browser follows it as a page (never a fetch call).
  */
 export const authCallback = async (
