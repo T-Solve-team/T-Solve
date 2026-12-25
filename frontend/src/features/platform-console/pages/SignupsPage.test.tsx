@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { server } from '@/mocks/server';
-import type { SignupReviewPage } from '@/shared/api';
+import type { SignupApproveRequest, SignupReviewPage } from '@/shared/api';
 import { problem } from '@/shared/api/mocks';
 import { msg } from '@/shared/messages';
 import { renderApp } from '@/test/render';
@@ -174,6 +174,36 @@ describe('SignupsPage', () => {
     expect(await screen.findByRole('textbox', { name: 'Reason' })).toHaveValue(
       REVIEW_TEXTS.siteTaken('acme'),
     );
+  });
+
+  it('AC-004.5 AC-004.6 approves again and rejects with the version the mock raised on a 502 (BUG-507)', async () => {
+    const signup = seedSignups().find((row) => row.companyName === 'Acme Again');
+    if (!signup) throw new Error('Missing Acme Again sign-up');
+    const path = `/api/v1/console/signups/${signup.signupId}/approve`;
+    const versions: Promise<number>[] = [];
+    const onRequest = ({ request }: { request: Request }) => {
+      if (request.method === 'POST' && new URL(request.url).pathname === path) {
+        const body = request.clone().json();
+        versions.push(body.then((data: SignupApproveRequest) => data.version));
+      }
+    };
+    server.events.on('request:start', onRequest);
+    try {
+      const { user } = await open();
+      await user.click(rowOf('Acme Again').getByRole('button', { name: /Approve/ }));
+      await refused(msg('MSG125'));
+      const firstNotice = screen.getByText(msg('MSG125'));
+      await user.click(rowOf('Acme Again').getByRole('button', { name: /Approve/ }));
+      await waitFor(() => expect(firstNotice).not.toBeInTheDocument());
+      await refused(msg('MSG125'));
+      await user.click(await offeredReject());
+      const dialog = within(await screen.findByRole('dialog', { name: 'Reject Sign-up' }));
+      await user.click(dialog.getByRole('button', { name: 'Reject' }));
+      await waitFor(() => expect(screen.queryByText('Acme Again')).not.toBeInTheDocument());
+      expect(await Promise.all(versions)).toEqual([signup.version, signup.version + 2]);
+    } finally {
+      server.events.removeListener('request:start', onRequest);
+    }
   });
 
   it('AC-004.5 AC-004.6 sends the refreshed version on retry and on the offered Reject (BUG-541)', async () => {

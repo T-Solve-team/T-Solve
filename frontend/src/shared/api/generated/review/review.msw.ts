@@ -221,6 +221,7 @@ export const getGetExpiredTicketsResponseMock = (
         ]),
         version: faker.helpers.arrayElement([faker.number.int({ min: 1 }), undefined]),
         replacesTicketId: faker.helpers.arrayElement([faker.string.uuid(), null]),
+        replacesVersion: faker.helpers.arrayElement([faker.number.int({ min: 1 }), null]),
       },
       ...{
         expiredAt: faker.date.past().toISOString().slice(0, 19) + 'Z',
@@ -352,6 +353,7 @@ export const getGetReviewQueueResponseMock = (
       ]),
       version: faker.helpers.arrayElement([faker.number.int({ min: 1 }), undefined]),
       replacesTicketId: faker.helpers.arrayElement([faker.string.uuid(), null]),
+      replacesVersion: faker.helpers.arrayElement([faker.number.int({ min: 1 }), null]),
     }),
   ),
   page: {

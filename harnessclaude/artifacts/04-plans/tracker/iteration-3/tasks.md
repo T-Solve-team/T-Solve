@@ -332,3 +332,21 @@ are read too: that is the resolved time when Jira has no resolution date, and ho
 - Test: `test/tracker/client/JiraClientIssueHistoryTest.java`, `test/tracker/service/impl/TrackerIssueHistoryImplTest.java`, `backend/src/test/java/vn/tsolve/integration/DashboardIssueHistoryAdapterTest.java`
 **Dependencies:** none
 **Estimated size:** small
+
+## Task 51: Say nothing on an Issue that is already Done
+
+**Story:** STORY-016
+**Feature:** closed-issue-no-answer
+**Jira:** KAN-640 (BUG-637)
+**Description:** AC-016.7. `AutomaticCommentPosterImpl` already reads the Issue before it posts; when no earlier comment
+exists and the status category is Done it posts nothing, issues no answer token and records NO_SUGGESTION if the row has
+no outcome. That covers the suggestion job and the dismissal of a Possible duplicate. `IssueAssistRouting` asks
+`IssueStatusChangesImpl.isDoneInJira` before it hands a Complex Issue over, except for ASSIST_OFF, which is
+NO_SUGGESTION anyway. `IssueHandoverImpl` does not change: a reopen or a "Not solved" answer must still be handed over.
+**Files:**
+- Modify: `tracker/service/impl/AutomaticCommentPosterImpl.java`, `tracker/service/impl/IssueAssistRouting.java`, `tracker/service/impl/IssueStatusChangesImpl.java` (visibility of `isDoneInJira`)
+- Test: `test/tracker/service/impl/AutomaticCommentPosterImplTest.java`, `test/tracker/service/impl/IssueAssistRoutingTest.java`
+**Tests:** AC-016.7 for a Simple Issue, for each Complex reason, for a stored outcome, for an earlier comment (E130), and
+for Jira unavailable.
+**Dependencies:** Task 50
+**Estimated size:** small

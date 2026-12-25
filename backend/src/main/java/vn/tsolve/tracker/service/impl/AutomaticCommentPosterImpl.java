@@ -14,6 +14,7 @@ import vn.tsolve.tracker.dto.IssueOutcome;
 import vn.tsolve.tracker.dto.JiraAccount;
 import vn.tsolve.tracker.dto.TimelineEvent;
 import vn.tsolve.tracker.dto.TimelineEventType;
+import vn.tsolve.tracker.dto.TrackerIssueState;
 import vn.tsolve.tracker.entity.SuggestionResult;
 import vn.tsolve.tracker.repository.SuggestionResultRepository;
 import vn.tsolve.tracker.service.AutomaticCommentPoster;
@@ -29,6 +30,7 @@ import vn.tsolve.tracker.service.JiraServiceAccount;
  *   <li>{@code tsolve.assist} says {@code commented} → the comment found by its prefix is adopted, nothing else is
  *       stored (AC-016.3, AC-012.5); a read failure throws so the job retries (AC-016.5);
  *   <li>a comment with the prefix posted by an earlier run whose property write failed → adopted (edge row 118);
+ *   <li>the Issue is already Done in Jira → no comment, NO_SUGGESTION if it has no outcome yet (AC-016.7, BUG-637);
  *   <li>otherwise two answer tokens are issued and the comment with their links is posted, customer-visible on a
  *       service project (AC-016.1, AC-016.4);
  *   <li>{@code commented} is merged into {@code tsolve.assist} (a write failure throws, AC-016.5);
@@ -43,6 +45,7 @@ public class AutomaticCommentPosterImpl implements AutomaticCommentPoster {
 
     static final String DEDUPE_COMMENTED = "commented";
     private static final String PROJECT_TYPE_SERVICE_DESK = "service_desk";
+    private static final String STATUS_CATEGORY_DONE = "done";
 
     private static final Logger log = LoggerFactory.getLogger(AutomaticCommentPosterImpl.class);
 
@@ -109,7 +112,16 @@ public class AutomaticCommentPosterImpl implements AutomaticCommentPoster {
             log.info("Automatic comment already posted on {}, adopted: {}", issueKey, earlier.isPresent());
             return;
         }
-        String commentId = earlier.orElseGet(() -> postComment(account.get(), row));
+        TrackerIssueState state = earlier.isPresent() ? null : jira.issueState(account.get(), issueKey);
+        if (state != null && STATUS_CATEGORY_DONE.equalsIgnoreCase(state.statusCategoryKey())) {
+            // A dismissed duplicate keeps its outcome.
+            if (row.getOutcome() == null) {
+                recorder.record(issueKey, IssueOutcome.NO_SUGGESTION, null, List.of());
+            }
+            log.info("Automatic comment not posted for {}: the issue is Done", issueKey);
+            return;
+        }
+        String commentId = earlier.orElseGet(() -> postComment(account.get(), row, state));
         Instant commentedAt = clock.instant();
         assistProperty.writeCommented(account.get(), issueKey, property.raw(), commentedAt);
         TimelineEvent commented = new TimelineEvent(
@@ -130,10 +142,9 @@ public class AutomaticCommentPosterImpl implements AutomaticCommentPoster {
         log.info("Automatic comment posted: {}", issueKey);
     }
 
-    private String postComment(JiraAccount account, SuggestionResult row) {
+    private String postComment(JiraAccount account, SuggestionResult row, TrackerIssueState state) {
         String issueKey = row.getJiraIssueKey();
-        boolean customerVisible = PROJECT_TYPE_SERVICE_DESK.equalsIgnoreCase(
-                jira.issueState(account, issueKey).projectTypeKey());
+        boolean customerVisible = PROJECT_TYPE_SERVICE_DESK.equalsIgnoreCase(state.projectTypeKey());
         AnswerTokens.Issued tokens = answerTokens.issue(row.getId());
         return jira.addLinkedComment(
                 account,
