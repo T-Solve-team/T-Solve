@@ -188,9 +188,11 @@
         "department-names-read": "passing",
         "first-admin-creator": "passing",
         "account-tracker-id-lookup": "passing",
-        "my-solutions-link": "passing"
+        "my-solutions-link": "passing",
+        "jira-connected-signal": "pending",
+        "sign-in-activity-port": "pending"
       },
-      "lastUpdated": "2026-12-24T15:43:16.278Z",
+      "lastUpdated": "2026-12-24T17:41:02.431Z",
       "branch": "feat/identity",
       "repos": [
         "default"
@@ -672,9 +674,11 @@
         "new-server-bootstrap": "passing",
         "invitation-email": "passing",
         "console-workspace-create": "in-progress",
-        "console-service": "passing"
+        "console-service": "passing",
+        "jira-connected-gauge": "pending",
+        "company-creation-date": "pending"
       },
-      "lastUpdated": "2026-12-24T17:23:25.462Z",
+      "lastUpdated": "2026-12-24T17:41:03.025Z",
       "branch": "feat/platform",
       "repos": [
         "default"
@@ -705,9 +709,16 @@
         "landing-page": "passing",
         "signup-restyle": "evaluating",
         "signup-site-check": "passing",
-        "signup-review-fixes": "passing"
+        "signup-review-fixes": "passing",
+        "honest-health-screen": "pending",
+        "honest-health-api": "pending",
+        "signups-need-action-screen": "pending",
+        "signups-need-action-api": "pending",
+        "console-refresh-links": "pending",
+        "company-setup-screen": "pending",
+        "company-setup-api": "pending"
       },
-      "lastUpdated": "2026-12-24T15:43:18.893Z",
+      "lastUpdated": "2026-12-24T17:41:01.841Z",
       "branch": "feat/platform-console",
       "repos": [
         "default"

@@ -62,14 +62,15 @@ const GOOGLE_DOMAIN = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z
 export type SignInMessage = { code: SignInCode; params: MsgParams };
 
 /**
- * Login uses `?state=MSG09` after Keycloak logout only when `error` is absent (AC-012.3, AC-012.4).
+ * Login uses `?state=MSG09` or `?state=MSG10` after Keycloak logout only when `error` is absent (AC-012.3, AC-012.4).
  * MSG122 needs a valid `google_domain` (lower-cased) to fill `{google_domain}`.
  * The screen renders the text with `msg(code, params)` — never as HTML.
  */
 export function useSignInMessage(): SignInMessage | null {
   const [searchParams] = useSearchParams();
   const state = searchParams.get('state');
-  const error = searchParams.get('error') ?? (state === 'MSG09' ? state : null);
+  const error =
+    searchParams.get('error') ?? (state === 'MSG09' || state === 'MSG10' ? state : null);
   const googleDomain = searchParams.get('google_domain');
   return useMemo<SignInMessage | null>(() => {
     if (!isSignInCode(error)) return null;

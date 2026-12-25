@@ -227,3 +227,68 @@ Risk review (inline, 06/12): module touches a public unauthenticated API, person
   already used in another T-Solve workspace."
 - **Go-live gate:** Task 18 is merged before the `console` service goes live on staging.
 
+## KAN-614: honest health, Sign-ups that need action, company setup (25/12)
+
+Spec: Changelog row of 2026-12-25. Out (KAN-615): server disk and memory, all-companies dashboard, alert rules,
+"Last backup" panel, and the Grafana "Last Jira synchronisation result" panel. No Ticket, Wiki or chat content
+(GBR-38). No new table, endpoint or dependency.
+
+### Data flow
+
+```
+identity JiraConnectionReader ─► platform WorkspaceGaugeCollector ─► tsolve_jira_connected ─► Prometheus
+                                                                                                 │
+identity WorkspaceAccountReader (sign-ins) · platform WorkspaceSummary.createdAt ─► WorkspaceLoadServiceImpl
+catalog workspace_signup (acted_at, failure_step) ─► SignupReviewServiceImpl, ConsoleOverviewServiceImpl
+```
+
+Three PRs, each screen first on mocks and the contract: (1) Tasks 19, identity 67, platform 38, Task 20;
+(2) Tasks 21–23; (3) Task 24, identity 68, platform 39, Task 25. PR 3 needs the signal of PR 1; PR 2 needs neither.
+
+### Key decisions
+
+| Decision | Choice | Alternatives | Rationale |
+|---|---|---|---|
+| "Jira connected" (Q1) | A valid token now, or a users synchronisation has worked at least once | Store the first token time; a saved site address | No new storage; a company whose connection broke stays "Failing". Known limit: one that never synchronised can flip to "not connected" while its token is expired |
+| How the Console learns it | A per-Workspace gauge | A new identity port | KAN-615's alert for BUG-596 reuses it |
+| Grafana panel (Q2) | KAN-615 changes it | Change it in PR 1 | Monitoring changes and the server restart are there; BUG-595 stays "In progress" |
+| Minimum traffic (Q3) | 20 requests in 5 minutes | 50; 100 | Smallest number at which one error is not above 5% |
+| "Unknown" (Q4) | No problem found, and load unavailable or failed jobs, waiting jobs or the signal missing | Only when no figure at all | "No problem" must not hide a missing figure |
+| Sign-ups needing action (Q5) | Fifth count, marked rows first in the Open tab | New tab; suffix on "waiting" | No new view in the API |
+
+### Decided in planning (25/12)
+- `WorkspaceFlag.kind` gains `UNKNOWN` and `JIRA_NOT_CONNECTED`; reason codes `LOAD_UNAVAILABLE`, `FIGURES_MISSING`,
+  `JIRA_NOT_CONNECTED` (value and limit 0). Hover texts: "Load figures are unavailable", "Some figures of this company
+  are missing", "This company has not connected Jira". Flag order: Failing, Heavy, Unknown, Jira not connected.
+- Requests in the last 5 minutes = `round(requestsPerMinute * 5)`, compared with `>=`.
+- A not-connected row has `lastSyncAt` and `lastSyncResult` null; the screen shows "—" without a rule of its own.
+- "—" under Health for a Suspended row is decided by the screen from `status`; the `NONE` filter excludes it.
+- The signal is read with `max by (workspace) (tsolve_jira_connected)`; no series = not known.
+- `SignupReview` gains `needsAction` (`CREATION_STUCK`, `APPROVAL_FAILED` or null) and `failureStep`; "stuck since"
+  is `actedAt`. Marked rows are ordered first in SQL, so paging keeps the order.
+- Grafana address for the menu = scheme and host (with port) of `GRAFANA_TENANT_DASHBOARD_URL`, given by the backend
+  in `ConsoleOverview.platformStatusUrl` and `alertsUrl`; null when AC-007.10 applies or the URL has no host.
+- Setup stage: `setupStage` = `APPROVED`, `ADMIN_SIGNED_IN`, `JIRA_CONNECTED`, `SET_UP` or null ("Unknown"), with
+  `createdAt`; days are whole days since it. Sorting follows that order, "Unknown" last.
+- "Unknown" stage: the admin-signed-in read failed (the stage must not use the fail-closed `true` of the resend
+  button), `createdAt` is missing, Prometheus is unavailable, or the Jira signal is missing. With the signal present,
+  no success series means the first synchronisation has not worked yet.
+- `aiCallsToday` becomes the successful calls (`status="success"`), new `aiCallsFailedToday` (`status="failure"`);
+  one without the other counts as 0. Known limit: `increase()` misses a series' first value, so the first failed call
+  after a restart can read 0 (a fix belongs in `ai`).
+- New columns Grafana and Setup stand right after Health; "Active users 24 h" stays.
+- Counts and table each query Prometheus, so the 30-second refresh of both doubles those queries.
+
+### Edge cases added
+
+| # | Story | Dimension | Scenario | Severity | Expected behavior | Test task |
+|---|-------|-----------|----------|----------|-------------------|-----------|
+| E21 | 007 | Dependency | Prometheus down | High | "Unknown", never "No problem" (BUG-594) | 20 |
+| E22 | 007 | Data | One company's jobs or signal series missing | High | "Unknown" unless it has a known problem | 20 |
+| E23 | 007 | Boundary | Error rate above 5% with 19 and with 20 requests | High | Not Failing at 19, Failing at 20 | 20 |
+| E24 | 007 | Business logic | Not-connected company with a failed synchronisation, then also a failed job | High | "Jira not connected" only; then both (BUG-595) | 20 |
+| E25 | 004 | Timing | PROVISIONING just before and after the timeout | Medium | Marked only after it | 22 |
+| E26 | 006 | Dependency | A refresh of the counts fails | Medium | Last numbers stay | 23 |
+| E27 | 011 | Config | Grafana URL unset or without a host | Medium | No menu link | 22, 23 |
+| E28 | 007 | Privacy | Sign-in data of a company reaches the Console | Critical | A time and a count only, no name, email or id | 25, identity 68 |
+| E29 | 007 | Dependency | The admin-signed-in read fails | High | Stage "Unknown", not "Set up"; resend stays hidden | 25 |

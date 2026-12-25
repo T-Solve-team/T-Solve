@@ -253,7 +253,7 @@ class SessionCreationIT extends AbstractSessionIT {
         MockHttpServletResponse response = callback(host, claims, null, null);
 
         assertThat(response.getStatus()).isEqualTo(302);
-        if ("MSG09".equals(code)) {
+        if ("MSG09".equals(code) || "MSG10".equals(code)) { // AC-001.84, BUG-598
             URI logout = locationOf(response, host);
             assertThat(logout.getPath()).isEqualTo("/realms/tsolve/protocol/openid-connect/logout");
             assertThat(TestBrowser.param(logout.toString(), "state")).isEqualTo(code);

@@ -15,7 +15,7 @@ import styles from './MockSignInPage.module.css';
 const OUTCOMES = [
   { label: 'Cancel', to: '/login?error=MSG06' },
   { label: 'Unknown account', to: '/login?state=MSG09' },
-  { label: 'Deactivated account', to: '/login?error=MSG10' },
+  { label: 'Deactivated account', to: '/login?state=MSG10' },
   { label: 'Wrong Google domain', to: '/login?error=MSG122&google_domain=company.example' },
   { label: 'Expired link', to: '/login?error=MSG141' },
 ] as const;

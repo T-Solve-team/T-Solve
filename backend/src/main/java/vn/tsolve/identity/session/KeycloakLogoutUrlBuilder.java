@@ -26,8 +26,9 @@ public class KeycloakLogoutUrlBuilder {
         return build(session.kind(), session.idTokenHint(), request, null);
     }
 
-    public URI forRefusedAccount(String idToken, HttpServletRequest request) {
-        return build(WebSession.Kind.WORKSPACE, idToken, request, "MSG09");
+    /** {@code messageCode} comes back to Login as {@code state}. */
+    public URI forRefusedAccount(String idToken, HttpServletRequest request, String messageCode) {
+        return build(WebSession.Kind.WORKSPACE, idToken, request, messageCode);
     }
 
     private URI build(WebSession.Kind kind, String idToken, HttpServletRequest request, String state) {

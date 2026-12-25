@@ -352,3 +352,162 @@ row in `docs/bug-log.md` to Fixed.
 **Dependencies:** Task 13, Task 14
 **Estimated size:** medium
 
+---
+
+KAN-614 (Tasks 19–25; design "KAN-614"). PR 1: Task 19, identity Task 67, platform Task 38, Task 20.
+PR 2: Tasks 21–23. PR 3: Task 24, identity Task 68, platform Task 39, Task 25.
+
+## Task 19: Honest health on the screen — contract and mocks (PR 1)
+
+**Story:** STORY-007
+**Feature:** honest-health-screen
+**Acceptance criteria:** AC-007.3, AC-007.4, AC-007.6, AC-007.8
+**Description:** Contract first: flag kinds, reason codes and `health` values of the design. The screen shows
+"Unknown" and "Jira not connected" with their hover texts, offers them in the Health filter and shows "—" under Health
+for a Suspended row. Mocks hold one company of each kind.
+**Files:**
+- Modify: `frontend/openapi/tsolve-api.yaml` (then `npm run generate:api`), `features/platform-console/hooks/workspace-load.ts`, `components/HealthFlag.tsx`, `components/WorkspaceTable.tsx`, `mocks/data.ts`, `mocks/handlers.ts`
+- Test: `pages/WorkspacesPage.test.tsx`, `hooks/workspace-load.test.ts`
+  - "AC-007.4 explains Unknown and Jira not connected on hover"
+  - "AC-007.4 says why figures are missing"
+  - "AC-007.3 shows a dash under Health for a suspended Workspace"
+  - "AC-007.6 filters by Unknown and Jira not connected"
+  - "AC-007.6 keeps the new health values in the address"
+  - "AC-007.8 reads Unknown when the load figures are unavailable"
+  - "AC-007.12 shows Failing and Jira not connected together"
+**Dependencies:** none
+**Visible result:** on the mocks, the table shows the two new states and filters by them.
+**Estimated size:** medium
+
+## Task 20: Health flags, minimum traffic, filter and order — backend (PR 1)
+
+**Story:** STORY-007
+**Feature:** honest-health-api
+**Acceptance criteria:** AC-007.1 (ticket tracker name and "—"), AC-007.2, AC-007.3, AC-007.5, AC-007.6, AC-007.8, AC-007.11, AC-007.12
+**Description:** Read `tsolve_jira_connected`, apply the flag rules, minimum traffic, filter and default order of the
+spec and design, and add the setting `CONSOLE_FAILING_MIN_REQUESTS` (20). Set BUG-594 to Fixed and BUG-595 to "In
+progress" (the Grafana panel is KAN-615) in `docs/bug-log.md`.
+**Files:**
+- Modify: `console/service/impl/PrometheusLoadReader.java`, `console/service/impl/WorkspaceLoadServiceImpl.java`, `console/dto/WorkspaceFlag.java`, `console/config/ConsoleProperties.java`, `console/controller/ConsoleWorkspaceController.java`, `backend/src/main/resources/application.yml`, `.env.example`, `infra/compose.staging.yml`, `docs/bug-log.md`
+- Test: `console/service/impl/WorkspaceLoadServiceImplTest.java`, `PrometheusLoadReaderTest.java` (existing or new)
+  - `unavailableLoadReadsUnknownNotNoProblem_BUG_594_AC_007_8`
+  - `missingJobsOrSignalReadsUnknown_AC_007_11`
+  - `knownProblemIsShownInsteadOfUnknown_AC_007_11`
+  - `noTrafficAndNoFirstSyncAreNotUnknown_AC_007_11`
+  - `notConnectedIsNotFailingAndHidesTheSync_BUG_595_AC_007_12`
+  - `notConnectedWithFailedJobIsBoth_AC_007_12`
+  - `errorRateCountsFromTwentyRequests_AC_007_3`
+  - `suspendedGetsNoFlagAndIsNotNoProblem_AC_007_6`
+  - `filtersByTheNewHealthValues_AC_007_6`
+  - `ordersFailingHeavyUnknownNotConnectedThenRest_AC_007_5`
+  - `readsTheConnectionSignalPerWorkspace_AC_007_2`
+**Dependencies:** Task 19; identity Task 67 and platform Task 38 (the gauge)
+**Visible result:** on the local stack a company without Jira reads "Jira not connected"; with Prometheus stopped every Active row reads "Unknown".
+**Estimated size:** medium
+
+## Task 21: Sign-ups that need action on the screen — contract and mocks (PR 2)
+
+**Story:** STORY-004
+**Feature:** signups-need-action-screen
+**Acceptance criteria:** AC-004.1, AC-004.11, AC-004.12, AC-006.1
+**Description:** Contract for the whole PR: `SignupReview.needsAction` and `failureStep`, `ConsoleOverview.signupsNeedAction`,
+`platformStatusUrl`, `alertsUrl`. The fifth count and the two marks, on mocks.
+**Files:**
+- Modify: `frontend/openapi/tsolve-api.yaml` (then `npm run generate:api`), `features/platform-console/components/OverviewCounts.tsx`, `pages/SignupsPage.tsx`, `hooks/signup-review.ts`, `mocks/data.ts`, `mocks/handlers.ts`
+- Test: `components/OverviewCounts.test.tsx`, `pages/SignupsPage.test.tsx`
+  - "AC-006.1 counts the Sign-ups that need action"
+  - "AC-006.1 opens the open Sign-ups from that count"
+  - "AC-004.1 lists the marked Sign-ups first"
+  - "AC-004.11 marks a stuck creation with its time and keeps the buttons disabled"
+  - "AC-004.12 names the failed step"
+**Dependencies:** none
+**Visible result:** on the mocks, the fifth count and the marked rows.
+**Estimated size:** medium
+
+## Task 22: Marks, count and Grafana addresses — backend (PR 2)
+
+**Story:** STORY-004
+**Feature:** signups-need-action-api
+**Acceptance criteria:** AC-004.1, AC-004.11, AC-004.12, AC-006.1, AC-011.10, AC-011.11
+**Description:** Compute the marks from `acted_at`, `failure_step` and `SIGNUP_PROVISIONING_TIMEOUT_MINUTES`, order the
+open list, count them, and give the two Grafana addresses in the overview. Set BUG-597 to Fixed in `docs/bug-log.md`.
+**Files:**
+- Modify: `console/dto/SignupReview.java`, `console/dto/ConsoleOverview.java`, `console/repository/WorkspaceSignupRepository.java`, `console/service/impl/SignupReviewServiceImpl.java`, `console/service/impl/ConsoleOverviewServiceImpl.java`, `console/config/ConsoleProperties.java`, `docs/bug-log.md`
+- Test: `console/SignupReviewIT.java` (existing or new), `console/ConsoleOverviewIT.java` (existing or new), `console/config/ConsolePropertiesTest.java`
+  - `marksCreationStuckOnlyAfterTheTimeout_AC_004_11_E25`
+  - `marksAPendingSignupWhoseApprovalFailed_AC_004_12`
+  - `listsMarkedSignupsFirstThenOldest_AC_004_1`
+  - `rejectedOrApprovedSignupsCarryNoMark_AC_004_12`
+  - `countsStuckAndFailedSignups_BUG_597_AC_006_1`
+  - `aFailedSignupIsAlsoStillWaiting_AC_006_1`
+  - `givesPlatformStatusAndAlertsOnTheGrafanaHost_AC_011_10`
+  - `givesNoAddressWithoutAUsableGrafanaUrl_AC_011_11_E27`
+**Dependencies:** Task 21
+**Visible result:** a stuck Sign-up on the local stack is counted and marked.
+**Estimated size:** medium
+
+## Task 23: Counts refresh with the table, Grafana column and menu links (PR 2)
+
+**Story:** STORY-007
+**Feature:** console-refresh-links
+**Acceptance criteria:** AC-006.3, AC-007.7, AC-007.9, AC-011.10, AC-011.11
+**Description:** The counts use the table's interval, hidden-tab pause and Refresh button and keep their last numbers on
+a failed refresh; the Grafana column moves next to Health; the menu gets "Platform status" and "Alerts".
+**Files:**
+- Modify: `features/platform-console/hooks/useWorkspaceLoad.ts`, `components/OverviewCounts.tsx`, `pages/WorkspacesPage.tsx`, `components/WorkspaceTable.tsx`, `components/ConsoleLayout.tsx`
+- Test: `components/OverviewCounts.test.tsx`, `pages/WorkspacesPage.test.tsx`, `components/ConsoleLayout.test.tsx` (new)
+  - "AC-007.7 refreshes the counts with the table"
+  - "AC-007.7 the Refresh button refreshes both"
+  - "AC-007.7 does not refresh while the tab is hidden"
+  - "AC-006.3 keeps the last numbers when a refresh fails"
+  - "AC-007.9 puts the Grafana link next to Health"
+  - "AC-011.10 opens Platform status and Alerts in a new tab"
+  - "AC-011.11 shows neither link without an address"
+**Dependencies:** Task 21, Task 22
+**Visible result:** counts move with the table; two new menu links.
+**Estimated size:** small
+
+## Task 24: Company setup, sign-ins and AI calls on the screen — contract and mocks (PR 3)
+
+**Story:** STORY-007
+**Feature:** company-setup-screen
+**Acceptance criteria:** AC-007.1, AC-007.13, AC-007.14
+**Description:** Contract: `WorkspaceLoadRow` gains `setupStage`, `createdAt`, `lastSignInAt`, `activeUsers7d`,
+`aiCallsFailedToday`, and the new sort columns. Columns on mocks, Setup right after Grafana.
+**Files:**
+- Modify: `frontend/openapi/tsolve-api.yaml` (then `npm run generate:api`), `features/platform-console/components/WorkspaceTable.tsx`, `hooks/workspace-load.ts`, `mocks/data.ts`, `mocks/handlers.ts`
+- Test: `pages/WorkspacesPage.test.tsx`, `hooks/workspace-load.test.ts`
+  - "AC-007.13 shows the latest step with the days since creation"
+  - "AC-007.13 reads Set up without days"
+  - "AC-007.13 sorts by setup stage"
+  - "AC-007.14 reads Unknown for a stage that could not be read"
+  - "AC-007.1 shows the last sign-in and the 7-day number"
+  - "AC-007.1 shows successful and failed AI calls"
+  - "AC-007.1 shows a dash when there is no sign-in or figure"
+**Dependencies:** Task 23
+**Visible result:** on the mocks, the Setup, sign-in and AI columns.
+**Estimated size:** medium
+
+## Task 25: Setup stage, sign-ins and AI calls — backend (PR 3)
+
+**Story:** STORY-007
+**Feature:** company-setup-api
+**Acceptance criteria:** AC-007.1, AC-007.2, AC-007.13, AC-007.14, AC-007.15, AC-011.4
+**Description:** Build the stage from `createdAt`, the admin-signed-in read, the Jira signal and the users
+synchronisation success series; read the sign-in activity (cached like the users count) and split AI calls by result.
+**Files:**
+- Modify: `console/service/impl/WorkspaceLoadServiceImpl.java`, `console/service/impl/PrometheusLoadReader.java`, `console/dto/WorkspaceLoadRow.java`, `console/service/WorkspaceLoadService.java` (sort columns)
+- Test: `console/service/impl/WorkspaceLoadServiceImplTest.java`, `PrometheusLoadReaderTest.java`
+  - `stageIsTheLatestStepDone_AC_007_13`
+  - `aFullySetUpWorkspaceIsSetUp_AC_007_13`
+  - `failedAdminReadMakesTheStageUnknown_AC_007_14_E29`
+  - `unavailableLoadMakesTheStageUnknown_AC_007_14`
+  - `missingSignalMakesTheStageUnknown_AC_007_14`
+  - `lastSyncSuccessCountsOnlyThePeopleSync_AC_007_13`
+  - `rowCarriesLastSignInAndSevenDayCount_AC_007_1`
+  - `unreadableActivityLeavesTheTableStanding_AC_007_15`
+  - `splitsAiCallsBySuccessAndFailure_AC_007_2`
+  - `rowHoldsNoNameOrEmailOfAUser_AC_011_4_E28`
+**Dependencies:** Task 24; identity Task 68, platform Task 39; PR 1
+**Visible result:** on the local stack each company shows its setup stage, sign-ins and AI calls.
+**Estimated size:** medium
