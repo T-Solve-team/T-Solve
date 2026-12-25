@@ -421,4 +421,119 @@ class DepartmentServiceImplTest {
                                 spaceId));
         verifyNoInteractions(tracker);
     }
+
+    @Test
+    void deletesDepartmentRemovesProjectsHidesSpaceAndAudits_AC_019_2_AC_019_6() {
+        UUID spaceId = UUID.randomUUID();
+        UUID projectId = UUID.randomUUID();
+        when(repository.lockActive(ID)).thenReturn(Optional.of(current("IT")));
+        when(repository.removeActiveProjects(42L)).thenReturn(List.of(projectId));
+        when(repository.setSpaceStatus(42L, "HIDDEN")).thenReturn(spaceId);
+
+        service.delete(ID);
+
+        verify(repository).markDeleted(42L);
+        verify(audit)
+                .record(
+                        AuditAction.DEPARTMENT_CHANGE,
+                        "DEPARTMENT",
+                        ID,
+                        Map.of(
+                                "operation",
+                                "DELETE",
+                                "name",
+                                "IT",
+                                "spaceId",
+                                spaceId,
+                                "removedProjectIds",
+                                List.of(projectId)));
+    }
+
+    @Test
+    void throwsNotFoundWhenDeletingNoActiveDepartment_AC_019_10() {
+        when(repository.lockActive(ID)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.delete(ID))
+                .isInstanceOf(NotFoundException.class)
+                .hasFieldOrPropertyWithValue("code", "MSG04");
+        verify(repository, never()).markDeleted(anyLong());
+        verifyNoInteractions(audit);
+    }
+
+    @Test
+    void recordsNoAuditWhenSpaceIsMissingOnDelete_AC_019_12() {
+        when(repository.lockActive(ID)).thenReturn(Optional.of(current("IT")));
+        var failure = new IllegalStateException("no Space");
+        when(repository.setSpaceStatus(42L, "HIDDEN")).thenThrow(failure);
+
+        assertThatThrownBy(() -> service.delete(ID)).isSameAs(failure);
+        verifyNoInteractions(audit);
+    }
+
+    @Test
+    void deleteFailsBeforeAnyRepositoryCallWithoutWorkspace_AC_019_15() {
+        var failure = new IllegalStateException("no Workspace is bound");
+        when(scope.currentWorkspaceId()).thenThrow(failure);
+
+        assertThatThrownBy(() -> service.delete(ID)).isSameAs(failure);
+        verifyNoInteractions(repository, audit);
+    }
+
+    @Test
+    void readsProjectCount_AC_019_1() {
+        when(repository.findActive(ID)).thenReturn(Optional.of(current("IT")));
+        when(repository.countProjects(42L)).thenReturn(3);
+
+        assertThat(service.get(ID).projectCount()).isEqualTo(3);
+    }
+
+    @Test
+    void restoresDepartmentAndSpaceAndAudits_AC_021_1_AC_021_2_AC_021_4() {
+        UUID spaceId = UUID.randomUUID();
+        when(repository.lockDeleted(ID)).thenReturn(Optional.of(new DepartmentRepository.Deleted(42L, "IT")));
+        when(repository.setSpaceStatus(42L, "ACTIVE")).thenReturn(spaceId);
+
+        var result = service.restore(ID);
+
+        assertThat(result.departmentId()).isEqualTo(ID);
+        assertThat(result.name()).isEqualTo("IT");
+        verify(repository).markActive(42L);
+        verify(repository, never()).removeActiveProjects(anyLong());
+        verify(audit)
+                .record(
+                        AuditAction.DEPARTMENT_CHANGE,
+                        "DEPARTMENT",
+                        ID,
+                        Map.of("operation", "RESTORE", "name", "IT", "spaceId", spaceId));
+    }
+
+    @Test
+    void throwsNotFoundWhenRestoringNoDeletedDepartment_AC_021_6() {
+        when(repository.lockDeleted(ID)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.restore(ID))
+                .isInstanceOfSatisfying(NotFoundException.class, error -> assertThat(error.getCode())
+                        .isEqualTo("MSG04"));
+        verify(repository, never()).markActive(anyLong());
+        verifyNoInteractions(audit);
+    }
+
+    @Test
+    void recordsNoAuditWhenSpaceIsMissingOnRestore_AC_021_8() {
+        when(repository.lockDeleted(ID)).thenReturn(Optional.of(new DepartmentRepository.Deleted(42L, "IT")));
+        var failure = new IllegalStateException("no Space");
+        when(repository.setSpaceStatus(42L, "ACTIVE")).thenThrow(failure);
+
+        assertThatThrownBy(() -> service.restore(ID)).isSameAs(failure);
+        verifyNoInteractions(audit);
+    }
+
+    @Test
+    void restoreFailsBeforeAnyRepositoryCallWithoutWorkspace_AC_021_11() {
+        var failure = new IllegalStateException("no Workspace is bound");
+        when(scope.currentWorkspaceId()).thenThrow(failure);
+
+        assertThatThrownBy(() -> service.restore(ID)).isSameAs(failure);
+        verifyNoInteractions(repository, audit);
+    }
 }
