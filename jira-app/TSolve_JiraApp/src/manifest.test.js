@@ -59,6 +59,15 @@ describe('manifest: app token for the backend', () => {
     });
   });
 
+  it('AC-013.3 leaves a failed token call to the next run: no code of the app calls the endpoint', () => {
+    const sources = fs
+      .readdirSync(__dirname, { recursive: true })
+      .filter((file) => /\.jsx?$/.test(file) && !/\.test\.jsx?$/.test(file));
+    expect(sources.length).toBeGreaterThan(10);
+    const callers = sources.filter((file) => fs.readFileSync(path.join(__dirname, file), 'utf8').includes('app-token'));
+    expect(callers).toEqual([]);
+  });
+
   it('sends a new issue through the issue-created function, which may call the backend (BUG-416)', () => {
     const trigger = manifest.modules.trigger.find((t) => t.key === 'tsolve-issue-created-trigger');
     expect(trigger).toEqual({

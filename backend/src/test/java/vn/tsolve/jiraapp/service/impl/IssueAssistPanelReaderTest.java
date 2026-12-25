@@ -5,6 +5,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Optional;
@@ -15,6 +18,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.slf4j.LoggerFactory;
 import vn.tsolve.chatbot.answer.service.AskConversationLinks;
 import vn.tsolve.common.security.TSolveUser;
 import vn.tsolve.identity.service.ProjectRoles;
@@ -173,9 +177,24 @@ class IssueAssistPanelReaderTest {
     }
 
     @Test
-    void marksThePartUnavailableWhenReadingFails_AC_015_13_E3() {
-        when(issueAssist.detail(KEY, USER)).thenThrow(new IllegalStateException("database down"));
+    void marksThePartUnavailableAndLogsOnlyTheIssueAndTheErrorType_AC_015_13_E3_AC_015_14() {
+        when(issueAssist.detail(KEY, USER))
+                .thenThrow(new IllegalStateException("question of jira-acc-1: how do I reset my VPN password?"));
+        Logger logger = (Logger) LoggerFactory.getLogger(IssueAssistPanelReader.class);
+        ListAppender<ILoggingEvent> logs = new ListAppender<>();
+        logs.start();
+        logger.addAppender(logs);
 
-        assertThat(reader.read(USER, KEY, CLOUD)).isEqualTo(IssueAssistPart.failed());
+        try {
+            assertThat(reader.read(USER, KEY, CLOUD)).isEqualTo(IssueAssistPart.failed());
+        } finally {
+            logger.detachAppender(logs);
+        }
+
+        assertThat(logs.list).singleElement().satisfies(entry -> {
+            assertThat(entry.getFormattedMessage())
+                    .isEqualTo("Issue Assist part unavailable for SAM1-11: IllegalStateException");
+            assertThat(entry.getThrowableProxy()).isNull();
+        });
     }
 }

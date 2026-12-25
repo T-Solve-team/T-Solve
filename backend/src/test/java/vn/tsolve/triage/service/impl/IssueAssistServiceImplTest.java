@@ -319,9 +319,9 @@ class IssueAssistServiceImplTest {
     @Test
     void AC_009_4_AC_012_1_showsOpenableTicketAndCountsRestrictedTicket_BUG_475() {
         var row = detailRow("""
-                [{"type":"TICKET","id":"%s","similarity":0.91},
-                 {"type":"TICKET","id":"%s","title":"Restricted ticket","similarity":0.85}]
-                """.formatted(OPEN_TICKET, RESTRICTED_TICKET));
+            [{"type":"TICKET","id":"%s","similarity":0.91},
+             {"type":"TICKET","id":"%s","title":"Restricted ticket","similarity":0.85}]
+            """.formatted(OPEN_TICKET, RESTRICTED_TICKET));
         when(row.getBestTicketId()).thenReturn(OPEN_TICKET);
         var ticketRepository = mock(TicketRepository.class);
         var access = mock(TicketOpenAccess.class);
@@ -489,6 +489,17 @@ class IssueAssistServiceImplTest {
     }
 
     @Test
+    void answers404ForADecisionOnAnIssueWithoutAResult_AC_009_8_AC_015_24() {
+        when(repository.findByJiraIssueKey(KEY)).thenReturn(Optional.empty());
+
+        assertThatExceptionOfType(NotFoundException.class)
+                .isThrownBy(() -> service(email -> Set.of())
+                        .decideDuplicate(ACTING_RESOLVER, KEY, new IssueAssistDecision("CONFIRM")))
+                .matches(error -> "MSG04".equals(error.getCode()));
+        verifyNoInteractions(roles, actions);
+    }
+
+    @Test
     void invalidDecisionIsRejectedBeforeRepositoryAccess_AC_009_6() {
         assertMessage(HttpStatus.BAD_REQUEST, "MSG06", () -> service(email -> Set.of())
                 .decideDuplicate(ACTING_RESOLVER, KEY, new IssueAssistDecision("LINK")));
@@ -605,11 +616,11 @@ class IssueAssistServiceImplTest {
 
     private SuggestionResultRecord detailRow() {
         return detailRow("""
-                [{"type":"TICKET","id":"%s","similarity":0.91},
-                 {"type":"TICKET","id":"%s","title":"Restricted ticket","similarity":0.85},
-                 {"type":"WIKI","id":"wiki-open","title":"VPN wiki","similarity":0.82},
-                 {"type":"WIKI","id":"wiki-restricted","title":"Restricted wiki","similarity":0.83}]
-                """.formatted(OPEN_TICKET, RESTRICTED_TICKET));
+            [{"type":"TICKET","id":"%s","similarity":0.91},
+             {"type":"TICKET","id":"%s","title":"Restricted ticket","similarity":0.85},
+             {"type":"WIKI","id":"wiki-open","title":"VPN wiki","similarity":0.82},
+             {"type":"WIKI","id":"wiki-restricted","title":"Restricted wiki","similarity":0.83}]
+            """.formatted(OPEN_TICKET, RESTRICTED_TICKET));
     }
 
     private SuggestionResultRecord detailRow(String sources) {
