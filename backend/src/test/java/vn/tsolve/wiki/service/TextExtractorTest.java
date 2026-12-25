@@ -7,6 +7,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -32,6 +33,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import vn.tsolve.common.exception.CodedException;
 
 class TextExtractorTest {
@@ -125,6 +127,69 @@ class TextExtractorTest {
 
         assertThat(extractor.extract(bytes, "short.pdf").lines())
                 .containsExactly("Repeated heading", "First body", "1", "Repeated heading", "Second body", "2");
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 3})
+    void putsLettersOfASecondFontBackInTheirPlace_BUG_639(int pageCount) throws IOException {
+        String[] labels = {"Alpha", "Beta", "Gamma"};
+        String[][] splitLines = {{"The lab ", "u", "ses PLA only"}, {"Order the ", "k", "ey today"}};
+        var bytes = new ByteArrayOutputStream();
+        var expected = new ArrayList<String>();
+        try (var document = new PDDocument()) {
+            var helvetica = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
+            var times = new PDType1Font(Standard14Fonts.FontName.TIMES_ROMAN);
+            for (int i = 0; i < pageCount; i++) {
+                String label = labels[i];
+                var page = new PDPage();
+                document.addPage(page);
+                try (var stream = new PDPageContentStream(document, page)) {
+                    drawAt(stream, helvetica, 45, 740, label + " top");
+                    drawAt(stream, helvetica, 45, 722, label + " lead");
+                    float y = 704;
+                    for (String[] parts : splitLines) {
+                        float gapX = 45 + helvetica.getStringWidth(parts[0]) / 1000 * 12;
+                        float afterX = gapX + times.getStringWidth(parts[1]) / 1000 * 12;
+                        drawAt(stream, helvetica, 45, y, parts[0]);
+                        drawAt(stream, helvetica, afterX, y, parts[2]);
+                        drawAt(stream, times, gapX, y, parts[1]);
+                        y -= 18;
+                    }
+                    drawAt(stream, helvetica, 45, 668, label + " note");
+                    drawAt(stream, helvetica, 45, 650, label + " end");
+                }
+                expected.add(label + " top");
+                expected.add(label + " lead");
+                expected.add("The lab uses PLA only");
+                expected.add("Order the key today");
+                expected.add(label + " note");
+                expected.add(label + " end");
+            }
+            document.save(bytes);
+        }
+
+        String extracted = extractor.extract(bytes.toByteArray(), "two-fonts.pdf");
+        assertThat(extracted.lines()).containsExactlyElementsOf(expected);
+    }
+
+    @Test
+    void keepsColumnsApartWhenTheyAreDrawnOneAfterTheOther_BUG_639() throws IOException {
+        var bytes = new ByteArrayOutputStream();
+        try (var document = new PDDocument()) {
+            var font = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
+            var page = new PDPage();
+            document.addPage(page);
+            try (var stream = new PDPageContentStream(document, page)) {
+                drawAt(stream, font, 45, 740, "Left one");
+                drawAt(stream, font, 45, 722, "Left two");
+                drawAt(stream, font, 320, 740, "Right one");
+                drawAt(stream, font, 320, 722, "Right two");
+            }
+            document.save(bytes);
+        }
+
+        String extracted = extractor.extract(bytes.toByteArray(), "columns.pdf");
+        assertThat(extracted.lines()).containsExactly("Left one", "Left two", "Right one", "Right two");
     }
 
     @Test
@@ -298,5 +363,14 @@ class TextExtractorTest {
             document.save(bytes);
         }
         return bytes.toByteArray();
+    }
+
+    private static void drawAt(PDPageContentStream stream, PDType1Font font, float x, float y, String text)
+            throws IOException {
+        stream.beginText();
+        stream.setFont(font, 12);
+        stream.newLineAtOffset(x, y);
+        stream.showText(text);
+        stream.endText();
     }
 }
