@@ -30,6 +30,10 @@ final class AnswerPrompt {
             Every step, tool, contact and number in the answer must be written in a source. Never add one from
             your own knowledge, such as asking the reader to contact a team.
             When the question asks what to do if the steps did not help, use the Workaround of the sources.
+            Keep the answer short: no introduction, no closing sentence, and do not repeat the question. Write one
+            short sentence for each step. Leave out background that the question did not ask for. Short never means
+            incomplete: keep every step the reader needs, and still say which part of the question the sources do
+            not cover.
             Never go through the sources one by one, and never describe a source or a ticket.
             Cite every source you use as [n], one number per pair of brackets: write [1][2], never [1,2] or [n=1].
             Put [n] right after each step or sentence, with the number of the source that states it, and never

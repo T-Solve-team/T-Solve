@@ -123,6 +123,26 @@ class RagEvalRunnerTest {
         assertThat(output.lines().count()).isGreaterThan(1);
     }
 
+    @Test
+    void reportsExpectedSourceOutsideTheSimilarityMargin_AC_015_1_BUG_614() throws Exception {
+        writeGold(DOCUMENT_ID, "WIKI");
+        bindEmbedding();
+        when(solutions.nearest(VECTOR, 0, 10))
+                .thenReturn(List.of(new RetrievedSolution(
+                        TICKET_ID, "Symptoms", "Root cause", "Steps", null, "Scope", "PUBLISHED", 0.9)));
+        when(wiki.nearest(USER, VECTOR, 0, 10))
+                .thenReturn(List.of(new WikiPassage(DOCUMENT_ID, "Title", "Passage", 0.5)));
+
+        assertThat(run(settings().withProperty("CHATBOT_MIN_SIMILARITY", "0.5")))
+                .isZero();
+
+        var report = json.readTree(Files.readString(reportPath()));
+        assertThat(report.at("/lines/0/rank").intValue()).isEqualTo(2);
+        assertThat(report.at("/lines/0/similarity").doubleValue()).isEqualTo(0.5);
+        assertThat(report.at("/lines/0/topSimilarity").doubleValue()).isEqualTo(0.9);
+        assertThat(report.at("/overall/recall").doubleValue()).isEqualTo(1);
+    }
+
     @ParameterizedTest
     @EnumSource(Failure.class)
     void failsWithTheOperatorReasonOnlyAndWritesNoReport_AC_015_5_AC_015_6(Failure failure) throws Exception {
