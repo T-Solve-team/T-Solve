@@ -64,6 +64,9 @@ Dispatch only from `main` (the default branch), after the workflow is available 
 gh workflow run loadtest.yml --ref main -f total_vus=500 -f duration=60s
 ```
 
+The edge answers 429 above `EDGE_RATE_PER_IP` requests per window: raise the edge rates on staging before a run
+(`infra/README.md`, "Edge limits").
+
 Staging limits about 100 concurrent requests per source IP. This workflow uses
 `ceil(total_vus / 90)` GitHub-hosted runners, each capped at 90 VUs. Equal runner
 allocations can round the total up: 500 requested VUs becomes 6 × 84 = 504 VUs.

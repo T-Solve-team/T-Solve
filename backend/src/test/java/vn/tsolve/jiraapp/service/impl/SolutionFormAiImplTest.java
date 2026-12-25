@@ -4,21 +4,26 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import vn.tsolve.ai.dto.IssueContent;
 import vn.tsolve.ai.dto.SolutionDraft;
 import vn.tsolve.ai.exception.AiRewriteUnavailableException;
@@ -51,13 +56,16 @@ class SolutionFormAiImplTest {
                 .isEqualTo(new SolutionSections("Drops hourly", "Old client", "Update to 5.2", "", "Laptops"));
     }
 
-    @Test
-    void answersMsg68WhenTheRewriteFails_AC_007_4() {
+    @ParameterizedTest
+    @CsvSource({"AI, 1", "UNAVAILABLE, 0"})
+    void answersMsg68WhenTheRewriteFailsOrIsStubbedUnavailable_AC_007_4(Mode mode, int aiCalls) {
         when(ai.rewrite(any())).thenThrow(new AiRewriteUnavailableException());
 
-        assertThatThrownBy(() -> rewrite(service(Mode.AI), new SolutionSections("a", "b", "c", "", "d")))
+        assertThatThrownBy(() -> rewrite(service(mode), new SolutionSections("a", "b", "c", "", "d")))
                 .isInstanceOf(CompletionException.class)
                 .hasCauseInstanceOf(AiRewriteUnavailableException.class);
+        verify(ai, times(aiCalls)).rewrite(any());
+        verifyNoMoreInteractions(ai);
     }
 
     @Test
@@ -83,50 +91,27 @@ class SolutionFormAiImplTest {
     }
 
     @Test
-    void servesCannedAnswersWithoutTheAiServerWhenStubbedAvailable() {
-        SolutionFormAiImpl stub = service(Mode.AVAILABLE);
-
-        assertThat(rewrite(stub, new SolutionSections("drops", "old", "update", "", "laptops"))
-                        .symptoms())
-                .isEqualTo("drops.");
-        verifyNoInteractions(ai);
-    }
-
-    @Test
-    void behavesAsAnUnavailableAiWhenStubbedUnavailable_AC_007_4() {
-        SolutionFormAiImpl stub = service(Mode.UNAVAILABLE);
-
-        assertThatThrownBy(() -> rewrite(stub, new SolutionSections("a", "b", "c", "", "d")))
-                .isInstanceOf(CompletionException.class)
-                .hasCauseInstanceOf(AiRewriteUnavailableException.class);
-        verifyNoInteractions(ai);
+    @Timeout(60)
+    void servesCannedAnswersWithoutTheAiWhenCreatedByTheContainerStubbedAvailable_AC_007_5() throws Exception {
+        var completions = new JiraAppJobCompletions();
+        var created = new SolutionFormAiImpl(ai, completions, "available", 1, "30s");
+        try {
+            assertThat(rewrite(created, new SolutionSections(" drops ", "old.", "update", "", "laptops")))
+                    .isEqualTo(new SolutionSections("drops.", "old.", "update.", "", "laptops."));
+            verifyNoInteractions(ai);
+        } finally {
+            created.stop();
+            completions.stop();
+        }
     }
 
     @Test
     void readsTheStubSetting() {
+        assertThat(Mode.of(null)).isEqualTo(Mode.AI);
         assertThat(Mode.of("")).isEqualTo(Mode.AI);
         assertThat(Mode.of(" Available ")).isEqualTo(Mode.AVAILABLE);
         assertThat(Mode.of("unavailable")).isEqualTo(Mode.UNAVAILABLE);
         assertThatThrownBy(() -> Mode.of("maybe")).isInstanceOf(IllegalArgumentException.class);
-    }
-
-    @Test
-    void rewritePoolHasAsManyWaitingSlotsAsWorkersAndAbortsWhenFull_AC_007_8() {
-        var pool = JiraAppJobs.pool(4, "JIRA_APP_REWRITE_THREADS", "jira-app-rewrite-");
-        try {
-            assertThat(pool.getCorePoolSize()).isEqualTo(4);
-            assertThat(pool.getMaximumPoolSize()).isEqualTo(4);
-            assertThat(pool.getQueue().remainingCapacity()).isEqualTo(4);
-            assertThat(pool.getRejectedExecutionHandler()).isInstanceOf(ThreadPoolExecutor.AbortPolicy.class);
-            var thread = pool.getThreadFactory().newThread(() -> {});
-            assertThat(thread.isDaemon()).isTrue();
-            assertThat(thread.getName()).startsWith("jira-app-rewrite-");
-        } finally {
-            pool.shutdownNow();
-        }
-        assertThatThrownBy(() -> JiraAppJobs.pool(0, "JIRA_APP_REWRITE_THREADS", "jira-app-rewrite-"))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("JIRA_APP_REWRITE_THREADS must be positive");
     }
 
     @Test
@@ -140,6 +125,17 @@ class SolutionFormAiImplTest {
 
         verify(rewrites).shutdownNow();
         verifyNoInteractions(completions);
+    }
+
+    @Test
+    void leavesAnExecutorThatIsNotAPoolRunning_AC_007_8() {
+        Executor plain = mock(Executor.class);
+        var service = new SolutionFormAiImpl(
+                ai, Mode.AI, plain, Runnable::run, Duration.ofSeconds(60), (future, limit) -> {});
+
+        service.stop();
+
+        verifyNoInteractions(plain);
     }
 
     @Test

@@ -44,8 +44,9 @@ Two faces, one backend package `vn.tsolve.console`, both bound to **no Workspace
 2. Outside any transaction: `WorkspaceProvisioning.create(...)` — platform's saga with its own undo (AC-013.6).
 3. `settle`: one transaction, PROVISIONING → APPROVED (+ workspace id) or → PENDING_APPROVAL, and the Operator Audit
    entry in the same transaction (AC-010.1).
-4. `ProvisioningTimeoutJob` (every minute): PROVISIONING older than the timeout → reconcile against the catalog
-   (AC-004.7).
+4. `ProvisioningTimeoutJob` (every minute): PROVISIONING older than the timeout → reconcile against the catalog:
+   Workspace with first Admin recorded → APPROVED; without one → stays PROVISIONING, ERROR log; none →
+   PENDING_APPROVAL (AC-004.7).
 
 Reject, suspend and reactivate are single transactions with the same optimistic version check.
 
@@ -154,7 +155,7 @@ Risk review (inline, 06/12): module touches a public unauthenticated API, person
 | # | Story | Dimension | Scenario | Severity | Expected behavior | Test task |
 |---|-------|-----------|----------|----------|-------------------|-----------|
 | E1 | 004 | Concurrency | Two Operators approve the same Sign-up at once | Critical | One claim wins, the other 409, one `create` call | 13 |
-| E2 | 004 | Failure | App crashes after `create` succeeded, before settle | Critical | Timeout job finds the Workspace, marks APPROVED (AC-004.7) | 13 |
+| E2 | 004 | Failure | App crashes after `create` succeeded, before settle | Critical | Timeout job finds the Workspace with its first Admin, marks APPROVED (AC-004.7) | 13, 18 |
 | E3 | 002 | Concurrency | Two submits of the same site name at once | Critical | Partial unique index lets one in, the other 409 `MSG125` | 10 |
 | E4 | 001 | Security | Brute force of a 6-digit code | Critical | Locked after 5 wrong tries; constant-time compare | 9 |
 | E5 | 001 | Security | Account enumeration via code request | High | Identical 202 for every domain (AC-001.2) | 9 |
@@ -170,6 +171,8 @@ Risk review (inline, 06/12): module touches a public unauthenticated API, person
 | E16 | 011 | Security | Workspace session or anonymous call to `/api/v1/console/**` | Critical | 401/403, endpoint not run | 1 |
 | E17 | 011 | Host | `/api/v1/signups/**` called on a Workspace site or `admin.` | High | Not served (404) | 1 |
 | E18 | 007 | Scale | 200 Workspaces, users count per refresh | Medium | 60 s cache; one Prometheus query per column | 4 |
+| E19 | 004 | Failure | Process dies, or the creation is still running, after the catalog row is written and before the first Admin is recorded | Critical | Sign-up stays PROVISIONING, ERROR with ids each run; never APPROVED (AC-004.7) | 18 |
+| E20 | 004 | Timing | `create` succeeds after the check restored the Sign-up and it was decided again | High | Sign-up unchanged, ERROR with Sign-up and Workspace id, 409; if the check itself approved it with that Workspace, 200 (AC-004.10) | 18 |
 
 ## Decided in planning (builder check, 06/12)
 - Verification token sent as header `X-Signup-Token`; kept in `sessionStorage`, never a cookie.
@@ -210,3 +213,82 @@ Risk review (inline, 06/12): module touches a public unauthenticated API, person
   stand-in English template, which Task 11 replaces.
 - **Defaults:** unknown attempt id on `GET /attempts/<id>` answers 200 `{verified:false}`; a correct code on a domain
   with an existing Workspace consumes the code and issues no token; the cleanup job runs hourly.
+
+## Decided for KAN-601 (Q14–Q17, Hiếu 22/12)
+- **First Admin recorded** = `tenant_workspace.first_admin_account_id` is set. `reconcile` reads it through
+  `WorkspaceActionRepository.find(workspaceId)`; no change to `platform`'s `WorkspaceCatalog` port.
+- **No new state for an unfinished Workspace:** the row stays PROVISIONING, so every run logs it again until
+  operations clean up (remove the Workspace, and the next run restores the Sign-up).
+- **502 body of a field refusal (AC-004.6):** `params.step` and `params.taken` as before, plus `params.field` and
+  either `params.code` (`MSG125`, `MSG126`, `MSG138`, `MSG139`, `MSG155`) or `params.rule` (the refusal's sentence,
+  which never holds the refused value). Reserved and invalid site names carry no code in `platform`, so the Console
+  backend picks `MSG139` / `MSG126` with `SiteNameRule`.
+- **`MSG155` text** (SRS System Messages, not yet in the web catalog): "This email cannot be added because it is
+  already used in another T-Solve workspace."
+- **Go-live gate:** Task 18 is merged before the `console` service goes live on staging.
+
+## KAN-614: honest health, Sign-ups that need action, company setup (25/12)
+
+Spec: Changelog row of 2026-12-25. Out (KAN-615): server disk and memory, all-companies dashboard, alert rules,
+"Last backup" panel, and the Grafana "Last Jira synchronisation result" panel. No Ticket, Wiki or chat content
+(GBR-38). No new table, endpoint or dependency.
+
+### Data flow
+
+```
+identity JiraConnectionReader ─► platform WorkspaceGaugeCollector ─► tsolve_jira_connected ─► Prometheus
+                                                                                                 │
+identity WorkspaceAccountReader (sign-ins) · platform WorkspaceSummary.createdAt ─► WorkspaceLoadServiceImpl
+catalog workspace_signup (acted_at, failure_step) ─► SignupReviewServiceImpl, ConsoleOverviewServiceImpl
+```
+
+Three PRs, each screen first on mocks and the contract: (1) Tasks 19, identity 67, platform 38, Task 20;
+(2) Tasks 21–23; (3) Task 24, identity 68, platform 39, Task 25. PR 3 needs the signal of PR 1; PR 2 needs neither.
+
+### Key decisions
+
+| Decision | Choice | Alternatives | Rationale |
+|---|---|---|---|
+| "Jira connected" (Q1) | A valid token now, or a users synchronisation has worked at least once | Store the first token time; a saved site address | No new storage; a company whose connection broke stays "Failing". Known limit: one that never synchronised can flip to "not connected" while its token is expired |
+| How the Console learns it | A per-Workspace gauge | A new identity port | KAN-615's alert for BUG-596 reuses it |
+| Grafana panel (Q2) | KAN-615 changes it | Change it in PR 1 | Monitoring changes and the server restart are there; BUG-595 stays "In progress" |
+| Minimum traffic (Q3) | 20 requests in 5 minutes | 50; 100 | Smallest number at which one error is not above 5% |
+| "Unknown" (Q4) | No problem found, and load unavailable or failed jobs, waiting jobs or the signal missing | Only when no figure at all | "No problem" must not hide a missing figure |
+| Sign-ups needing action (Q5) | Fifth count, marked rows first in the Open tab | New tab; suffix on "waiting" | No new view in the API |
+
+### Decided in planning (25/12)
+- `WorkspaceFlag.kind` gains `UNKNOWN` and `JIRA_NOT_CONNECTED`; reason codes `LOAD_UNAVAILABLE`, `FIGURES_MISSING`,
+  `JIRA_NOT_CONNECTED` (value and limit 0). Hover texts: "Load figures are unavailable", "Some figures of this company
+  are missing", "This company has not connected Jira". Flag order: Failing, Heavy, Unknown, Jira not connected.
+- Requests in the last 5 minutes = `round(requestsPerMinute * 5)`, compared with `>=`.
+- A not-connected row has `lastSyncAt` and `lastSyncResult` null; the screen shows "—" without a rule of its own.
+- "—" under Health for a Suspended row is decided by the screen from `status`; the `NONE` filter excludes it.
+- The signal is read with `max by (workspace) (tsolve_jira_connected)`; no series = not known.
+- `SignupReview` gains `needsAction` (`CREATION_STUCK`, `APPROVAL_FAILED` or null) and `failureStep`; "stuck since"
+  is `actedAt`. Marked rows are ordered first in SQL, so paging keeps the order.
+- Grafana address for the menu = scheme and host (with port) of `GRAFANA_TENANT_DASHBOARD_URL`, given by the backend
+  in `ConsoleOverview.platformStatusUrl` and `alertsUrl`; null when AC-007.10 applies or the URL has no host.
+- Setup stage: `setupStage` = `APPROVED`, `ADMIN_SIGNED_IN`, `JIRA_CONNECTED`, `SET_UP` or null ("Unknown"), with
+  `createdAt`; days are whole days since it. Sorting follows that order, "Unknown" last.
+- "Unknown" stage: the admin-signed-in read failed (the stage must not use the fail-closed `true` of the resend
+  button), `createdAt` is missing, Prometheus is unavailable, or the Jira signal is missing. With the signal present,
+  no success series means the first synchronisation has not worked yet.
+- `aiCallsToday` becomes the successful calls (`status="success"`), new `aiCallsFailedToday` (`status="failure"`);
+  one without the other counts as 0. Known limit: `increase()` misses a series' first value, so the first failed call
+  after a restart can read 0 (a fix belongs in `ai`).
+- New columns Grafana and Setup stand right after Health; "Active users 24 h" stays.
+- Counts and table each query Prometheus, so the 30-second refresh of both doubles those queries.
+
+### Edge cases added
+
+| # | Story | Dimension | Scenario | Severity | Expected behavior | Test task |
+|---|-------|-----------|----------|----------|-------------------|-----------|
+| E21 | 007 | Dependency | Prometheus down | High | "Unknown", never "No problem" (BUG-594) | 20 |
+| E22 | 007 | Data | One company's jobs or signal series missing | High | "Unknown" unless it has a known problem | 20 |
+| E23 | 007 | Boundary | Error rate above 5% with 19 and with 20 requests | High | Not Failing at 19, Failing at 20 | 20 |
+| E24 | 007 | Business logic | Not-connected company with a failed synchronisation, then also a failed job | High | "Jira not connected" only; then both (BUG-595) | 20 |
+| E25 | 004 | Timing | PROVISIONING just before and after the timeout | Medium | Marked only after it | 22 |
+| E26 | 006 | Dependency | A refresh of the counts fails | Medium | Last numbers stay | 23 |
+| E27 | 011 | Config | Grafana URL unset or without a host | Medium | No menu link | 22, 23 |
+| E28 | 007 | Privacy | Sign-in data of a company reaches the Console | Critical | A time and a count only, no name, email or id | 25, identity 68 |
+| E29 | 007 | Dependency | The admin-signed-in read fails | High | Stage "Unknown", not "Set up"; resend stays hidden | 25 |

@@ -23,4 +23,6 @@ export interface CurrentUser {
   projects: ProjectMembership[];
   managedSpaces: SpaceRef[];
   workspaceReady: boolean;
+  /** IANA time zone of the Workspace: its days start at midnight there. */
+  timeZone: string;
 }

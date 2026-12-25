@@ -2,6 +2,7 @@ package vn.tsolve.triage.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -24,6 +25,7 @@ import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -214,6 +216,33 @@ class IssueAssistServiceImplTest {
     }
 
     @Test
+    void hidesTheSolutionBuiltFromARestrictedTicketFromTheReporter_AC_009_12_BUG_486() {
+        detailRow();
+        when(repository.hasProjectScopeTicket(Set.of(OPEN_TICKET, RESTRICTED_TICKET)))
+                .thenReturn(true);
+
+        var detail = service(email -> Set.of(KEY)).detail(EMPLOYEE, KEY);
+
+        assertThat(detail.suggestedSolution()).isNull();
+        assertThat(detail.restrictedSourceCount()).isEqualTo(4);
+    }
+
+    @Test
+    void showsTheRestrictedSolutionToAResolverAndAProjectManagerOfTheProject_AC_009_12() {
+        detailRow();
+        when(repository.hasProjectScopeTicket(Set.of(OPEN_TICKET, RESTRICTED_TICKET)))
+                .thenReturn(true);
+        var service = service(email -> Set.of(KEY));
+
+        when(roles.isResolver(ACCOUNT, PROJECT)).thenReturn(true);
+        assertThat(service.detail(ACTING_RESOLVER, KEY).suggestedSolution()).isEqualTo("Restart the VPN.");
+
+        when(roles.isResolver(ACCOUNT, PROJECT)).thenReturn(false);
+        when(roles.isProjectManager(ACCOUNT, PROJECT)).thenReturn(true);
+        assertThat(service.detail(EMPLOYEE, KEY).suggestedSolution()).isEqualTo("Restart the VPN.");
+    }
+
+    @Test
     void otherReportersIssueAndMissingResultHaveTheSame404_AC_009_5_E18() {
         assertThatExceptionOfType(NotFoundException.class)
                 .isThrownBy(() -> service(email -> Set.of("ITSUP-7")).detail(EMPLOYEE, KEY))
@@ -228,7 +257,8 @@ class IssueAssistServiceImplTest {
     void AC_012_2_panelUsesTheVisibleRowWithoutASecondLookup_BUG_473() {
         var row = detailRow();
         when(row.getJiraCommentId()).thenReturn("10042");
-        var panel = new IssueAssistPanelImpl(service(email -> Set.of(KEY)));
+        var service = service(email -> Set.of(KEY));
+        var panel = new IssueAssistPanelImpl(service, service);
 
         assertThat(panel.detail(KEY, EMPLOYEE).orElseThrow().commentId()).isEqualTo("10042");
         verify(repository, never()).findByJiraIssueKey(KEY);
@@ -364,6 +394,11 @@ class IssueAssistServiceImplTest {
         assertMessage(
                 HttpStatus.BAD_REQUEST,
                 "MSG06",
+                () -> service.list(
+                        EMPLOYEE, new IssueAssistQuery("CLOSED_IN_JIRA", null, null, null, null, null, null)));
+        assertMessage(
+                HttpStatus.BAD_REQUEST,
+                "MSG06",
                 () -> service.list(EMPLOYEE, new IssueAssistQuery(null, "unknown", null, null, null, null, null)));
         assertMessage(
                 HttpStatus.BAD_REQUEST,
@@ -482,6 +517,21 @@ class IssueAssistServiceImplTest {
                 .containsExactly("JIRA_REFUSED");
     }
 
+    @Test
+    void answersAConflictWhenAColleagueDecidesAtTheSameMoment_BUG_582() {
+        actionRow(DUPLICATE);
+        when(roles.isResolver(ACCOUNT, PROJECT)).thenReturn(true);
+        doThrow(new IssueAssistActionException(IssueAssistActionException.Failure.ALREADY_DECIDED, KEY))
+                .when(actions)
+                .dismissDuplicate(KEY);
+
+        assertThatThrownBy(() -> service(email -> Set.of())
+                        .decideDuplicate(ACTING_RESOLVER, KEY, new IssueAssistDecision("DISMISS")))
+                .isInstanceOfSatisfying(
+                        vn.tsolve.common.exception.BusinessRuleException.class,
+                        refusal -> assertThat(refusal.getCode()).isEqualTo("MSG06"));
+    }
+
     private ApplicationContextRunner issueAssistContext() {
         return new ApplicationContextRunner()
                 .withUserConfiguration(IssueAssistServiceImpl.class)
@@ -514,6 +564,32 @@ class IssueAssistServiceImplTest {
                 new ObjectMapper());
     }
 
+    @ParameterizedTest
+    @CsvSource({
+        "CONFIRMED, CONFIRM, false",
+        "CONFIRMED, DISMISS, false",
+        "DISMISSED, CONFIRM, false",
+        "DISMISSED, DISMISS, true",
+    })
+    void AC_009_7_refusesADecidedDuplicateExceptARepeatedDismissal(String decided, String decision, boolean passed) {
+        var row = actionRow(DUPLICATE);
+        when(row.getDuplicateDecision()).thenReturn(decided);
+        when(roles.isResolver(ACCOUNT, PROJECT)).thenReturn(true);
+        var service = service(email -> Set.of());
+        var request = new IssueAssistDecision(decision);
+
+        if (passed) {
+            service.decideDuplicate(ACTING_RESOLVER, KEY, request);
+            verify(actions).dismissDuplicate(KEY);
+        } else {
+            assertThatThrownBy(() -> service.decideDuplicate(ACTING_RESOLVER, KEY, request))
+                    .isInstanceOfSatisfying(
+                            vn.tsolve.common.exception.BusinessRuleException.class,
+                            refusal -> assertThat(refusal.getCode()).isEqualTo("MSG06"));
+            org.mockito.Mockito.verifyNoInteractions(actions);
+        }
+    }
+
     private SuggestionResultRecord summaryRow() {
         var row = mock(SuggestionResultRecord.class);
         when(row.getProjectId()).thenReturn(PROJECT);
@@ -544,13 +620,14 @@ class IssueAssistServiceImplTest {
         return row;
     }
 
-    private void actionRow(String duplicateKey) {
+    private SuggestionResultRecord actionRow(String duplicateKey) {
         SuggestionResultRecord row = mock(SuggestionResultRecord.class);
         when(row.getProjectId()).thenReturn(PROJECT);
         if (duplicateKey != null) {
             when(row.getDuplicateIssueKey()).thenReturn(duplicateKey);
         }
         when(repository.findByJiraIssueKey(KEY)).thenReturn(Optional.of(row));
+        return row;
     }
 
     private static TSolveUser caller(Role... roles) {

@@ -6,14 +6,18 @@ import { paths } from '@/shared/routing';
 import { cells, ConfirmDialog, DataTable, LoadingState, type DataTableColumn } from '@/shared/ui';
 import { useWikiTrashMutations } from '../hooks/useWikiTrashMutations';
 
-type TrashTableProps = { spaceId: string };
+type TrashTableProps = {
+  spaceId: string;
+  /** A Space linked to Confluence changes only through its synchronisation (AC-009.20). */
+  isReadOnly?: boolean;
+};
 
-export function TrashTable({ spaceId }: TrashTableProps) {
+export function TrashTable({ spaceId, isReadOnly = false }: TrashTableProps) {
   const trash = useListWikiTrash(spaceId);
   const { restore, permanent } = useWikiTrashMutations(spaceId);
   const [selected, setSelected] = useState<WikiTrashItem | null>(null);
   const isBusy = restore.isPending || permanent.isPending;
-  const columns: DataTableColumn<WikiTrashItem>[] = [
+  const allColumns: DataTableColumn<WikiTrashItem>[] = [
     {
       key: 'title',
       title: 'Title',
@@ -68,6 +72,8 @@ export function TrashTable({ spaceId }: TrashTableProps) {
     },
   ];
 
+  const columns = isReadOnly ? allColumns.filter((column) => column.key !== 'actions') : allColumns;
+
   if (trash.isPending) return <LoadingState />;
   return (
     <Flex vertical gap="middle">
@@ -87,6 +93,7 @@ export function TrashTable({ spaceId }: TrashTableProps) {
         <ConfirmDialog
           isOpen
           code="MSG103"
+          okText="Delete permanently"
           params={{ title: selected.title }}
           isDanger
           isConfirming={permanent.isPending}

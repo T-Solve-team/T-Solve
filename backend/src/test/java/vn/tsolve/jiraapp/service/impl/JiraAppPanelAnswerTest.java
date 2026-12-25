@@ -40,6 +40,7 @@ import vn.tsolve.jiraapp.service.JiraAskerLookup;
 import vn.tsolve.jiraapp.service.JiraWorkspaceLookup;
 import vn.tsolve.jiraapp.service.SolutionFormAi;
 import vn.tsolve.project.service.ProjectService;
+import vn.tsolve.ticket.service.IssueSecurityLevels;
 import vn.tsolve.ticket.service.SolutionDraftService;
 import vn.tsolve.ticket.service.SolutionFormTicketService;
 import vn.tsolve.tracker.dto.AnswerKind;
@@ -91,6 +92,9 @@ class JiraAppPanelAnswerTest {
 
     @MockBean
     private IssueAnswerService answers;
+
+    @MockBean
+    private IssueSecurityLevels securityLevels;
 
     @Test
     void AC_010_3_requiresFitAndJiraUser() throws Exception {

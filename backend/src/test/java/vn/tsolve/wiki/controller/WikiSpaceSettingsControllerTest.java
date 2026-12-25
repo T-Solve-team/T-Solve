@@ -16,8 +16,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -68,7 +71,8 @@ class WikiSpaceSettingsControllerTest {
                         List.of("Manager"),
                         new WikiSpaceSettings.OwnDepartment(UUID.randomUUID(), "Support", true),
                         List.of(),
-                        List.of()));
+                        List.of(),
+                        null));
         mvc.perform(request("SETTINGS"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.spaceId").value(SPACE.toString()))
@@ -100,17 +104,35 @@ class WikiSpaceSettingsControllerTest {
         verify(service).grant(USER, SPACE, new GrantWikiPermissionsRequest(List.of(department), List.of()));
     }
 
-    @Test
+    @ParameterizedTest
+    @MethodSource("serviceRefusals")
     @WithTSolveUser(roles = Role.KNOWLEDGE_MANAGER)
-    void mapsEmptySelectionToGranteesField_AC_006_4() throws Exception {
-        doThrow(new FieldMessageCodeException(
-                        HttpStatus.BAD_REQUEST, "MSG01", Map.of("field_name", "grantees"), "grantees"))
-                .when(service)
-                .grant(any(), any(), any());
-        mvc.perform(request("GRANT").content("{\"departmentIds\":[],\"userIds\":[]}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("MSG01"))
-                .andExpect(jsonPath("$.fieldErrors[0].field").value("grantees"));
+    void mapsServiceRefusalsToContractErrors_AC_006_4_AC_006_5_AC_006_7_AC_006_8(
+            String operation, RuntimeException refusal, int httpStatus, Map<String, Object> expected) throws Exception {
+        doThrow(refusal).when(service).getSettings(USER, SPACE);
+        doThrow(refusal).when(service).grant(any(), any(), any());
+        doThrow(refusal).when(service).revoke(USER, PERMISSION);
+
+        var response = mvc.perform(request(operation).content("{\"departmentIds\":[],\"userIds\":[]}"))
+                .andExpect(status().is(httpStatus));
+
+        for (var entry : expected.entrySet()) {
+            response.andExpect(jsonPath(entry.getKey()).value(entry.getValue()));
+        }
+    }
+
+    private static Stream<Arguments> serviceRefusals() {
+        var notFound = new NotFoundException("MSG04", Map.of());
+        return Stream.of(
+                Arguments.of(
+                        "GRANT",
+                        new FieldMessageCodeException(
+                                HttpStatus.BAD_REQUEST, "MSG01", Map.of("field_name", "grantees"), "grantees"),
+                        400,
+                        Map.of("$.code", "MSG01", "$.fieldErrors[0].field", "grantees")),
+                Arguments.of("GRANT", notFound, 404, Map.of("$.code", "MSG04")),
+                Arguments.of("REVOKE", notFound, 404, Map.of("$.code", "MSG04")),
+                Arguments.of("SETTINGS", new AccessDeniedException("MSG08"), 403, Map.of("$.code", "MSG08")));
     }
 
     @ParameterizedTest
@@ -126,29 +148,11 @@ class WikiSpaceSettingsControllerTest {
 
     @Test
     @WithTSolveUser(roles = Role.KNOWLEDGE_MANAGER)
-    void mapsInvalidGrantee_AC_006_5() throws Exception {
-        doThrow(new NotFoundException("MSG04", Map.of())).when(service).grant(any(), any(), any());
-        mvc.perform(request("GRANT").content("{\"departmentIds\":[],\"userIds\":[\"" + USER + "\"]}"))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").value("MSG04"));
-    }
-
-    @Test
-    @WithTSolveUser(roles = Role.KNOWLEDGE_MANAGER)
     void revokesWithNoResponseBody_AC_006_6() throws Exception {
         mvc.perform(request("REVOKE"))
                 .andExpect(status().isNoContent())
                 .andExpect(content().string(""));
         verify(service).revoke(USER, PERMISSION);
-    }
-
-    @Test
-    @WithTSolveUser(roles = Role.KNOWLEDGE_MANAGER)
-    void mapsUnknownOrForeignPermission_AC_006_7() throws Exception {
-        doThrow(new NotFoundException("MSG04", Map.of())).when(service).revoke(USER, PERMISSION);
-        mvc.perform(request("REVOKE"))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").value("MSG04"));
     }
 
     @ParameterizedTest
@@ -159,15 +163,6 @@ class WikiSpaceSettingsControllerTest {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("MSG08"));
         verifyNoInteractions(service);
-    }
-
-    @Test
-    @WithTSolveUser(roles = Role.KNOWLEDGE_MANAGER)
-    void mapsManagerScopeDenial_AC_006_8() throws Exception {
-        when(service.getSettings(USER, SPACE)).thenThrow(new AccessDeniedException("MSG08"));
-        mvc.perform(request("SETTINGS"))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("MSG08"));
     }
 
     @ParameterizedTest

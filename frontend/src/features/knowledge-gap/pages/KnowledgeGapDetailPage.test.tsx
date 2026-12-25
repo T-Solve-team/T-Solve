@@ -32,6 +32,56 @@ describe('KnowledgeGapDetailPage', () => {
     await import('./KnowledgeGapDetailPage');
   });
 
+  it('AC-010.11 takes a Project Manager from the topic to a prefilled Manual entry, and after Publish back to the Close dialog', async () => {
+    const user = userEvent.setup();
+    const gap = seededGap(GAP_IDS.itOverdue);
+    const { router } = await openDetail(GAP_IDS.itOverdue, 'PROJECT_MANAGER');
+    await user.click(screen.getByRole('button', { name: 'Write Solution' }));
+
+    expect(await screen.findByLabelText('Title', {}, { timeout: 5000 })).toHaveValue(gap.title);
+    expect(router.state.location.search).toBe('?tab=manual');
+    expect(screen.getByLabelText('Description')).toHaveValue(gap.examples[0]?.text);
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Project' }));
+    fireEvent.click(await screen.findByTitle('ITSUP · IT'));
+    for (const label of ['Ticket ID', 'Root cause', 'Resolution steps']) {
+      fireEvent.change(screen.getByLabelText(label), { target: { value: 'GAP-1' } });
+    }
+    expect(screen.queryByRole('button', { name: 'Close the Knowledge gap' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Publish' }));
+
+    await user.click(await screen.findByRole('button', { name: 'Close the Knowledge gap' }));
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(paths.knowledgeGapDetail(gap.id)),
+    );
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Paste a link');
+  });
+
+  it('AC-010.12 offers Upload document to a Knowledge Manager and tells an assigned Ticket Resolver to write in Jira', async () => {
+    const user = userEvent.setup();
+    const view = await openDetail(GAP_IDS.itOverdue, 'KNOWLEDGE_MANAGER');
+    expect(screen.queryByRole('button', { name: 'Write Solution' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Upload document' }));
+    await waitFor(() => expect(view.router.state.location.pathname).toBe(paths.wikiUpload));
+    view.unmount();
+
+    const issueKey = seededGap(GAP_IDS.itOverdue).examples.find((e) => e.issueKey)?.issueKey;
+    await openDetail(GAP_IDS.itOverdue, 'TICKET_RESOLVER');
+    expect(screen.getByRole('alert')).toHaveTextContent('Write the Solution on a Jira issue');
+    expect(screen.getByRole('link', { name: `Open ${issueKey}` })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Write Solution' })).toBeNull();
+  });
+
+  it('AC-010.4 shows the Solution as text to a Knowledge Manager, who cannot open Ticket Detail', async () => {
+    seededGap(GAP_IDS.noDepartment).link = {
+      type: 'SOLUTION',
+      id: LINK_IDS.companySolution,
+      title: 'VPN fix',
+    };
+    await openDetail(GAP_IDS.noDepartment, 'KNOWLEDGE_MANAGER');
+    expect(screen.getByText('VPN fix')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'VPN fix' })).not.toBeInTheDocument();
+  });
+
   it('AC-010.4 AC-010.9 shows the fields, examples and links of open, No Department, closed and reopened topics, and renders title, link title and example text as plain text, never as HTML', async () => {
     // An open overdue topic with examples of every kind and an Issue Assist link.
     const gap = seededGap(GAP_IDS.itOverdue);

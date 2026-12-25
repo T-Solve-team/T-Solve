@@ -1,6 +1,7 @@
 package vn.tsolve.console.controller;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -17,6 +18,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -26,8 +28,12 @@ import vn.tsolve.console.dto.SignupCodeCheck;
 import vn.tsolve.console.dto.SignupCodeRequest;
 import vn.tsolve.console.dto.SignupCodeSent;
 import vn.tsolve.console.dto.SignupEmailCheck;
+import vn.tsolve.console.dto.SignupReceived;
+import vn.tsolve.console.dto.SignupSubmit;
 import vn.tsolve.console.dto.SignupVerified;
+import vn.tsolve.console.dto.SiteNameAnswer;
 import vn.tsolve.console.service.SignupCodeService;
+import vn.tsolve.console.service.SignupService;
 
 @RestController
 @ConditionalOnExpression(ConsoleCatalog.CONFIGURED)
@@ -37,9 +43,33 @@ import vn.tsolve.console.service.SignupCodeService;
 @PreAuthorize("permitAll()")
 public class SignupController {
     private final SignupCodeService service;
+    private final SignupService signups;
 
-    public SignupController(SignupCodeService service) {
+    public SignupController(SignupCodeService service, SignupService signups) {
         this.service = service;
+        this.signups = signups;
+    }
+
+    @GetMapping("/site-names/{siteName}")
+    @Operation(operationId = "checkSignupSiteName", summary = "Check a site name live")
+    @ApiResponse(responseCode = "401", description = "No valid verification token")
+    @ApiResponse(responseCode = "429", description = "Too many checks for this token")
+    public SiteNameAnswer checkSignupSiteName(
+            @PathVariable @Size(max = 100) String siteName,
+            // Optional here so that a missing header is a 401 from the service, not a 400.
+            @Parameter(required = true) @RequestHeader(name = "X-Signup-Token", required = false) String token) {
+        return signups.checkSiteName(token, siteName);
+    }
+
+    @PostMapping
+    @Operation(operationId = "submitSignup", summary = "Store the Sign-up in PENDING_APPROVAL")
+    @ApiResponse(responseCode = "400", description = "Company name or site name refused")
+    @ApiResponse(responseCode = "401", description = "No valid verification token")
+    @ApiResponse(responseCode = "409", description = "Site name or domain held, or a Sign-up is provisioning")
+    public ResponseEntity<SignupReceived> submitSignup(
+            @RequestBody SignupSubmit input,
+            @Parameter(required = true) @RequestHeader(name = "X-Signup-Token", required = false) String token) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(signups.submit(token, input));
     }
 
     @GetMapping("/email-checks")

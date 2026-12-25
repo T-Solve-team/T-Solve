@@ -43,12 +43,15 @@ public class WorkspaceLoadServiceImpl implements WorkspaceLoadService {
 
     private record Users(long count, Instant readAt) {}
 
+    private record AdminSignedIn(boolean signedIn, Instant readAt) {}
+
     private final WorkspaceCatalog catalog;
     private final WorkspaceAccountReader accounts;
     private final PrometheusLoadReader load;
     private final ConsoleProperties properties;
     private final Clock clock;
     private final Map<UUID, Users> users = new ConcurrentHashMap<>();
+    private final Map<UUID, AdminSignedIn> admins = new ConcurrentHashMap<>();
 
     public WorkspaceLoadServiceImpl(
             WorkspaceCatalog catalog,
@@ -91,7 +94,7 @@ public class WorkspaceLoadServiceImpl implements WorkspaceLoadService {
                 workspace.siteName(),
                 workspace.googleDomain(),
                 workspace.status(),
-                0, // shortcut: no row version in the catalog yet; suspend/reactivate (Task 6) provides it
+                workspace.version(),
                 users(workspace.id(), now),
                 figures.requestsPerMinute(),
                 figures.errorRate(),
@@ -104,7 +107,26 @@ public class WorkspaceLoadServiceImpl implements WorkspaceLoadService {
                 figures.lastSyncResult(),
                 workspace.status() == WorkspaceStatus.SUSPENDED ? List.of() : flags(figures, now),
                 properties.grafanaDashboardFor(workspace.siteName()).orElse(null),
-                true); // shortcut: no "Admin signed in" read yet; resend invitation (Task 7) provides it
+                adminSignedIn(workspace.id(), now));
+    }
+
+    /** True when the read fails: no resend button is shown for a Workspace we cannot read (fail closed). */
+    private boolean adminSignedIn(UUID workspaceId, Instant now) {
+        AdminSignedIn cached = admins.get(workspaceId);
+        if (cached != null && now.isBefore(cached.readAt().plus(USERS_CACHE))) {
+            return cached.signedIn();
+        }
+        try {
+            boolean signedIn = accounts.hasAdminSignedIn(workspaceId);
+            admins.put(workspaceId, new AdminSignedIn(signedIn, now));
+            return signedIn;
+        } catch (RuntimeException e) {
+            log.warn(
+                    "Admin sign-in not read; workspaceId={}, cause={}",
+                    workspaceId,
+                    e.getClass().getSimpleName());
+            return true;
+        }
     }
 
     /** Null when the Workspace's database cannot be read: the rest of the table still answers. */

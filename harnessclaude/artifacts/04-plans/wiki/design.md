@@ -236,3 +236,80 @@ Decided in planning (KAN-374, builder check): a document whose typed chunking yi
 | 33 | Input | Browser sniffs a downloaded file as HTML | Download answers `X-Content-Type-Options: nosniff` | AC-002.12 | Low |
 
 Risk: two blockers outside wiki, `FileStorage` (KAN-96) and `TenantContext` (platform Task 6). Tasks 1 and 2 do not need them; tasks that store files start once KAN-96 is merged and use a test fake of `FileStorage` until Task 6 binds a tenant.
+
+## Confluence source (STORY-009, KAN-509)
+
+Spec: STORY-009 (AC-009.1 to AC-009.22) · Decisions C0 to C9: `confluence-source-decisions.md` · Branch `feat/KAN-509-wiki-confluence-source` · Tasks 24 to 29.
+
+### Flow
+
+```
+Knowledge Manager ──PUT confluence-link──► WikiConfluenceServiceImpl ──GET space──► ConfluenceClient ──Basic──► https://{site}/wiki/rest/api
+                                              │ stores wiki_confluence_link (token via TokenCipher), audit LINK
+                                              └ after commit: reserve + enqueue
+JobRunr recurring "wiki-confluence-sync" (every WIKI_CONFLUENCE_SYNC_INTERVAL) ─► per Active Workspace ─► reserve each linked Space
+POST confluence-sync ────────────────────────────────────────────────────────► reserve (no-op if QUEUED/RUNNING) → 202
+WikiConfluenceSyncJobHandler (TenantJobHandler, recordId = link id)
+  1. read every page + ancestors' restrictions into memory (no DB writes)        ── any failure → FAILED, documents untouched (AC-009.14)
+  2. one transaction: lock the link row (gone or other id → store nothing, AC-009.15); create / update / mark notAtSource / accessUnmapped;
+     delete passages of newly accessUnmapped documents; SUCCEEDED; audit SYNC if anything changed
+  3. after commit: enqueue WikiIndexJobHandler for every created or changed document that is not accessUnmapped
+```
+
+### Data model
+
+- `wiki_confluence_link`: `id` (uuid, pk), `space_id` (unique, fk `space`), `space_key` (varchar 255; unique per Workspace database), `account_email` (varchar 255), `api_token_encrypted` (text), `linked_by`, `linked_at`, `sync_state` (`IDLE`, `QUEUED`, `RUNNING`), `sync_reserved_at`, `last_sync_at`, `last_sync_result` (`SUCCEEDED`, `FAILED`), `last_sync_error_code` (varchar 64).
+- `wiki_document` gains `source` (`UPLOAD`, `CONFLUENCE`; existing rows `UPLOAD`), `source_page_id`, `source_url`, `source_modified_at`, `source_author`, `not_at_source` (default false), `access_unmapped` (default false); unique (`space_id`, `source_page_id`) where `source_page_id` is not null; `owner_id`, `file_key`, `file_name`, `file_size`, `content_type` become nullable with a check that they are set when `source = 'UPLOAD'`.
+- The view rule `AccessSql` gains: `access_unmapped` → only the Space's Knowledge Managers (AC-009.11); `WikiSources`, `WikiSourceRetrieval`, `WikiDocumentAccess.available` and `WikiDocumentTitles` add `not_at_source = false AND access_unmapped = false` (AC-009.9, AC-009.11).
+
+### Key decisions
+
+| Topic | Chosen | Alternatives | Rationale |
+|-------|--------|--------------|-----------|
+| Storage XHTML to text (AC-009.7, C9) | `org.jsoup:jsoup` in `ConfluenceStorageText` | JDK XML parser; ADF body with `AdfTextExtractor` | User decision 17/12: tolerates malformed XHTML, `ac:`/`ri:` tags and HTML entities; the spec names the storage format |
+| HTTP client | Spring `RestClient` built per run with Basic auth, 10 s connect / 30 s read timeout, GET only | Reuse `JiraClient` | Different base path and credential; `JiraClient` holds the Jira App token |
+| Recurring sync (AC-009.5) | One JobRunr recurring job like `JiraSyncRegistration`, iterating `WorkerTenantService.activeWorkspaceIds()` and reserving each linked Space with an Active Space and Department | One recurring job per Space | No job to add or remove on link and unlink |
+| One run per Space (AC-009.5, AC-009.6) | Conditional `UPDATE … SET sync_state = 'QUEUED' WHERE sync_state = 'IDLE'`; a reservation older than 2 × the interval is taken over | A run table like identity's | One row per Space already exists |
+| All-or-nothing run (AC-009.14) | Read everything first, write in one transaction | Write page by page | A failure keeps every document as it was |
+| Unlink during a run (AC-009.15) | The job locks the link row `FOR UPDATE` and checks the id it was queued with before writing | Cancel the JobRunr job | A re-link gets a new id, so an old run never writes into it |
+| Read-only Space (AC-009.12) | `WikiSpaceWriteGuard.requireWritable(spaceId)` called first by folder, upload, publish and trash services → 409 MSG06 | A filter on URLs | Services already load the Space; one call per write path |
+| Interval (AC-009.5) | `WIKI_CONFLUENCE_SYNC_INTERVAL` bound to a `@Validated` record, `@Min(15)`, default 60 | | Start-up fails naming the variable |
+
+Decided in planning (builder check): pages are read with `GET /wiki/rest/api/content?spaceKey={key}&type=page&status=current&expand=body.storage,version,history,ancestors&limit=50` following `_links.next`; restrictions with `GET /wiki/rest/api/content/{id}/restriction/byOperation/read`, each ancestor read once per run; the error code of AC-009.13 is one of `NO_SITE`, `UNAUTHORIZED`, `FORBIDDEN`, `UNREACHABLE`, `PAGE_UNREADABLE`; a sync reads at most 5,000 pages (`shortcut:` comment, raise when a Space needs more). Every query that joins `app_user` on `owner_id` (today `WikiSearchRepository`) becomes a LEFT JOIN, the owner name falling back to `source_author`, so Confluence documents (no Owner) stay listed and searchable; indexing a Confluence document never reads storage, since type `OTHER` takes the plain splitter on `content`.
+
+### File structure
+
+```
+backend/src/main/java/vn/tsolve/wiki/
+  controller/ WikiConfluenceController            (4 endpoints)
+  service/    WikiConfluenceService, ConfluenceClient, ConfluenceStorageText, WikiSpaceWriteGuard
+  service/impl/ WikiConfluenceServiceImpl, WikiConfluenceSyncJobHandler, WikiConfluenceSyncRegistration
+  entity/     WikiConfluenceLink   · repository/ WikiConfluenceLinkRepository
+  dto/        LinkWikiConfluenceRequest, ReplaceWikiConfluenceCredentialRequest, WikiConfluenceLink
+backend/src/main/resources/db/changelog/changes/0NN-wiki-confluence-source.sql   (next free number)
+frontend/src/features/wiki/components/ConfluenceLinkPanel.tsx (+ test); pages SpaceSettingsPage, WikiHomePage, WikiDocumentPage; WikiPreview
+```
+
+### External dependencies
+
+- New Maven dependency: `org.jsoup:jsoup` (latest 1.x, pinned in `backend/pom.xml`; named for the reviewer, `backend/AGENTS.md`).
+- Confluence Cloud REST API v1 of the Workspace's site (`JiraServiceAccount.current()`), GET only. Tests use WireMock; no real Atlassian account.
+- Already present: `TokenCipher`, `AuditService`, JobRunr, `WikiIndexJobHandler`, `TextCleaner`. `KNOWLEDGE_SOURCE_CHANGE` and its Audit Log label (AC-009.21) are already merged (KAN-499, changeset 060).
+
+### Edge cases & risks
+
+| # | Dimension | Case | Handling | Test target | Severity |
+|---|-----------|------|----------|-------------|----------|
+| C1 | Security | Token in logs, answers, exceptions | Never in DTOs or `toString`; WARN logs Space id, key, status, error class only; `TokenCipher` errors carry no cause | AC-009.1, AC-009.14 unit + log capture | Critical |
+| C2 | Access | Restricted page or restricted ancestor | `accessUnmapped`; KM-only view; passages deleted, never indexed | AC-009.10, AC-009.11 IT | Critical |
+| C3 | Access | Restriction removed later | Mark cleared, document indexed again | AC-009.10 IT | High |
+| C4 | Concurrency | Unlink while a run is reading | Run finds no link row (or another id) and stores nothing | AC-009.15 IT | High |
+| C5 | Concurrency | Sync now twice, or recurring + Sync now | Second reservation is a no-op, 202 | AC-009.6 IT | High |
+| C6 | Concurrency | Worker crash leaves `RUNNING` | Taken over after 2 × interval | AC-009.5 unit | Medium |
+| C7 | Availability | Confluence 5xx or timeout mid-pagination | FAILED, `UNREACHABLE`, documents unchanged | AC-009.14 IT (WireMock) | High |
+| C8 | Availability | Token expired after link | FAILED `UNAUTHORIZED`; KM replaces it (AC-009.22) | AC-009.14, AC-009.22 | Medium |
+| C9 | Data | Page moved out of the space, then back | `notAtSource`, then cleared and updated | AC-009.9 IT | Medium |
+| C10 | Data | Title > 200 chars, empty body, macro-only body | Cut to 200; empty text → `INDEXED` with no passages (AC-008.9) | AC-009.7 unit | Medium |
+| C11 | Data | Same Confluence key linked to a second Space; Space not empty | 409 MSG06 | AC-009.3, AC-009.4 IT | Medium |
+| C12 | Write | Upload, folder, trash or publish on a linked Space | 409 MSG06 from the guard | AC-009.12 IT per endpoint | High |
+| C13 | Migration | Existing documents | `source = 'UPLOAD'`, flags false; nothing re-indexed | changeset IT | High |

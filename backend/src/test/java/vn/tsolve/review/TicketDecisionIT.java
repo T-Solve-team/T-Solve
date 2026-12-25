@@ -35,12 +35,14 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 import vn.tsolve.common.exception.BusinessRuleException;
 import vn.tsolve.common.exception.NotFoundException;
+import vn.tsolve.support.FixedWorkingHoursConfig;
 import vn.tsolve.ticket.config.TicketClockConfig;
 import vn.tsolve.ticket.event.TicketsPublishedEvent;
 import vn.tsolve.ticket.exception.ProjectAccessDeniedException;
 import vn.tsolve.ticket.exception.ReviewSourceNotEligibleException;
 import vn.tsolve.ticket.service.TicketDecisionService;
 import vn.tsolve.ticket.service.TicketDecisionService.Action;
+import vn.tsolve.ticket.service.impl.ReviewCalendar;
 import vn.tsolve.ticket.service.impl.TicketDecisionServiceImpl;
 import vn.tsolve.ticket.service.impl.TicketTransitions;
 import vn.tsolve.ticket.service.impl.UpdateSolutionServiceImpl;
@@ -51,6 +53,8 @@ import vn.tsolve.ticket.service.impl.UpdateSolutionServiceImpl;
 @Import({
     TicketClockConfig.class,
     TicketDecisionServiceImpl.class,
+    FixedWorkingHoursConfig.class,
+    ReviewCalendar.class,
     TicketTransitions.class,
     UpdateSolutionServiceImpl.class,
     TicketDecisionIT.AfterCommitProbe.class

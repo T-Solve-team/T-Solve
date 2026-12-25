@@ -156,7 +156,7 @@ signed-in user (every user has the Employee role).
 | `users` | 1.3.1 User List · 1.3.2 User Detail · 1.3.3 Hand Over Responsibilities (popup) | Admin | — |
 | `workspace` | 2.1 Workspace Setup · 2.2 Workspace Settings · 2.3 Department Detail · 2.4 Delete Department (popup) | Admin | — |
 | `jira-integration` | 3.1 Jira Integration · 3.2 Project Detail | Admin, Project Manager (3.1) · Project Manager (3.2) | — |
-| `ticket-import` | 5.1 Import Tickets · 5.2 Import Preview · 5.3 Import Ticket Preview (popup) · 5.4 Import History | Project Manager | — |
+| `ticket-import` | 5.1 Import · 5.2 Import Preview · 5.3 Import Ticket Preview (popup) · 5.4 Import, History tab | Project Manager | — |
 | `tickets` | 5.5 Ticket Detail · 6.2 Ticket List | Ticket Resolver, Project Manager | `review`, `feedback` |
 | `search` | 6.1 Search | Ticket Resolver, Project Manager | — |
 | `review` | 7.1 Review Queue · 7.2 Request Changes (popup) · 7.3 Reject Ticket (popup) · 7.4 Review History · 7.5 Expired Tickets | Project Manager | — |

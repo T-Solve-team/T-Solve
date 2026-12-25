@@ -133,7 +133,9 @@ public class WikiFolderServiceImpl implements WikiFolderService {
         long internalId = access.findActiveSpace(spaceId).orElseThrow(() -> new NotFoundException("MSG04", Map.of()));
         if (!access.managesSpace(userId, internalId)) throw new AccessDeniedException("MSG08");
         // Serialize this Space's tree mutations only after checking management access.
-        return access.lockActiveSpace(spaceId).orElseThrow(() -> new NotFoundException("MSG04", Map.of()));
+        long locked = access.lockActiveSpace(spaceId).orElseThrow(() -> new NotFoundException("MSG04", Map.of()));
+        if (access.isConfluenceLinked(locked)) throw new BusinessRuleException("MSG06", Map.of());
+        return locked;
     }
 
     private UUID findSpace(UUID folderId) {

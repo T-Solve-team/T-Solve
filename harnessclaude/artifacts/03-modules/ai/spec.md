@@ -19,6 +19,8 @@ owner: BA
 | 2026-12-06 | STORY-003 | Added AC-003.9 (counter `tsolve_ai_calls_total{workspace, status}`, once per `LlmClient` / `EmbeddingClient` call, retries in one count, a refused slot counts as `failure`) and AC-003.10 (no other label, no content); Non-Functional 3 reads the bound Workspace only for the metric label; "Required from other modules" gains a `platform` row (`TenantMetrics`, registry, `WorkspaceCatalog.findAll()`) (platform WP-11) | Platform design "Ports owed by other modules" (WP-11); Hiếu 06/12 (KAN-518 / KAN-528, KAN-532): Q11 → A |
 | 2026-12-07 | STORY-009 | AC-009.4 reworded: `progress` also receives the `BatchDraft` of the issue that is done; `BatchProgress.onIssueDone` gains the parameter `draft` | Contract pair WP-02 ↔ WP-03: import-ticket-list decision A5 asked for it, so each imported row is stored as soon as it is drafted (`02-discovery/issue-assist-spec-conflicts.md` D7). Asked by the user (Đặng Nhật Minh) 07/12; module owner Trần Hải Anh to be told |
 | 2026-12-08 | — | Non-Functional 2 and 3 were listed twice (the 05/12 and 06/12 rows merged side by side): one item each now, 2 keeping the sensitive-data match and masked excerpt, 3 keeping the metric label of AC-003.9. No criterion changed | Planning KAN-501 (Trần Hải Anh, 08/12): a merge left duplicate items |
+| 2026-12-15 | STORY-003, STORY-009 | New AC-009.8: an LLM call of a batch waits up to `AI_BATCH_PERMIT_WAIT` (default 5 min) for a free slot. AC-003.5 names that exception. Other calls keep `AI_PERMIT_WAIT` | Evaluation of import-ticket-list Task 37 (KAN-502): a busy AI server made a batch mark issues `FAILED` that the LLM never saw. Decided by the user (Đặng Nhật Minh) 15/12; module owner Trần Hải Anh to be told |
+| 2026-12-19 | STORY-009 | AC-009.8: calls of batches hold at most `AI_MAX_CONCURRENT` − 1 slots (at least 1), so one slot stays free for other calls | PR #551 review (KAN-502): two Workspaces running AI fill held both slots, so a Wiki embed or a suggestion call got no slot for the whole runs. Done in this PR instead of the follow-up KAN-571; decided by the user (Đặng Nhật Minh) 19/12 |
 
 ## Sources
 
@@ -88,7 +90,7 @@ and the `tracker` outcomes (TR8, `IssueOutcomes`).
   - AC-003.2: IF Ollama does not accept the connection within `AI_CONNECT_TIMEOUT` (default 2 s), or does not answer within `AI_CHAT_TIMEOUT` (default 60 s) for a chat completion or `AI_EMBED_TIMEOUT` (default 10 s) for an embedding, THEN THE ai module SHALL stop waiting and throw `AiUnavailableException`.
   - AC-003.3: IF the connection to Ollama fails or Ollama answers with a 5xx status, THEN THE ai module SHALL send the same request once more, and IF that also fails, THEN THE ai module SHALL throw `AiUnavailableException`.
   - AC-003.4: IF Ollama answers with a 4xx status or the answer times out (AC-003.2), THEN THE ai module SHALL throw `AiUnavailableException` without sending the request again.
-  - AC-003.5: WHILE `AI_MAX_CONCURRENT` (default 2) calls of one backend process are waiting for Ollama, THE ai module SHALL hold any further call for at most `AI_PERMIT_WAIT` (default 1 s) for a free slot, and IF no slot frees in that time, THEN THE ai module SHALL throw `AiUnavailableException` without calling Ollama.
+  - AC-003.5: WHILE `AI_MAX_CONCURRENT` (default 2) calls of one backend process are waiting for Ollama, THE ai module SHALL hold any further call for at most `AI_PERMIT_WAIT` (default 1 s; a call of a batch waits as AC-009.8 says) for a free slot, and IF no slot frees in that time, THEN THE ai module SHALL throw `AiUnavailableException` without calling Ollama.
   - AC-003.6: THE ai module SHALL log no message text, issue text, Solution text, answer or vector; the log line of a call SHALL hold only the operation (`chat` or `embed`), the model, the duration, the outcome and, on a failure, the class of the error.
   - AC-003.7: WHEN the backend starts while Ollama cannot be reached, THE backend SHALL start and serve the requests that need no AI.
   - AC-003.8: IF an `AiUnavailableException` is not caught by its caller and reaches the global error handler, THEN THE backend SHALL answer `503` with a `ProblemDetail` whose `code` is `MSG06`.
@@ -175,6 +177,7 @@ and the `tracker` outcomes (TR8, `IssueOutcomes`).
   - AC-009.5: IF `progress` answers stop, THEN THE ai module SHALL call the LLM for no further issue of the batch and SHALL return the remaining issues with the status `NOT_RUN`.
   - AC-009.6: IF the list of issues is empty, THEN THE ai module SHALL return an empty list without calling the LLM or `progress`.
   - AC-009.7: THE `draftBatch` operation SHALL never throw because of an AI failure.
+  - AC-009.8: WHILE no slot is free (AC-003.5), THE ai module SHALL hold an LLM call of a `draftBatch` batch, for a draft or for the scan of its sections, for at most `AI_BATCH_PERMIT_WAIT` (default 5 min) instead of `AI_PERMIT_WAIT`, and SHALL let at most `AI_MAX_CONCURRENT` − 1 (at least 1) calls of batches hold a slot at a time, so that WHILE `AI_MAX_CONCURRENT` is 2 or more, a slot stays free for other calls; IF no slot frees in that time, THEN THE ai module SHALL treat the call as failed, as AC-009.3 says for a draft and STORY-008 says for a scan.
 
 ## Out of Scope
 - REST endpoints: the Solution Form calls `tracker`'s FIT-secured `/api/v1/jira-app/**` endpoints, which call
@@ -261,7 +264,7 @@ public class AiRewriteUnavailableException extends MessageCodeException {}   // 
 
 Environment variables (read only by `ai`): `OLLAMA_BASE_URL`, `OLLAMA_CHAT_MODEL` (no default);
 `OLLAMA_EMBED_MODEL` (default `bge-m3`), `AI_CONNECT_TIMEOUT` (2s), `AI_CHAT_TIMEOUT` (60s), `AI_EMBED_TIMEOUT`
-(10s), `AI_MAX_CONCURRENT` (2), `AI_PERMIT_WAIT` (1s), `AI_MERGE_SIMILARITY` (0.9); all listed in `.env.example`.
+(10s), `AI_MAX_CONCURRENT` (2), `AI_PERMIT_WAIT` (1s), `AI_BATCH_PERMIT_WAIT` (5m), `AI_MERGE_SIMILARITY` (0.9); all listed in `.env.example`.
 
 Port declared by `ai` and implemented by `search` (STORY-007):
 

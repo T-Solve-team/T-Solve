@@ -38,7 +38,7 @@ import vn.tsolve.project.service.ProjectSyncOutcomeReader;
  * AC-015.9 to AC-015.11).
  */
 @Component
-@Profile("!worker")
+@Profile("!worker & !console")
 @ConditionalOnExpression("!'${tsolve.registry.url:}'.isBlank() and !'${tsolve.storage.endpoint:}'.isBlank()")
 public class WorkspaceGaugeCollector {
 

@@ -11,8 +11,17 @@ import type { WikiDocumentSummary } from './wikiDocumentSummary';
 export type WikiDocumentDetail = WikiDocumentSummary & {
   /** Extracted plain text. */
   content: string;
-  fileName: string;
-  fileSize: number;
+  /**
+   * Null for a Confluence document.
+   * @nullable
+   */
+  fileName: string | null;
+  /**
+   * Null for a Confluence document.
+   * @nullable
+   */
+  fileSize: number | null;
+  /** Always false for a Confluence document. */
   canDelete: boolean;
   /** True only on the Knowledge Manager's read of a trashed document. */
   inTrash: boolean;

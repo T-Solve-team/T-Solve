@@ -26,5 +26,8 @@ class Msg80Test {
         int total = paragraphs.stream().mapToInt(String::length).sum();
         assertThat(total).isLessThanOrEqualTo(Msg80.MAX_LENGTH - 200);
         assertThat(paragraphs.get(1)).endsWith("…");
+        // No room left for even the ellipsis: the prefix alone is kept.
+        assertThat(Msg80.paragraphs("x".repeat(40_000), Msg80.MAX_LENGTH - Msg80.PREFIX.length() - 1))
+                .containsExactly(Msg80.PREFIX);
     }
 }

@@ -10,7 +10,14 @@ owner: BA
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-25 | STORY-012 | **MSG10 also from `state` (KAN-433).** AC-012.3: Login shows MSG10 for `/login?state=MSG10`, as it does MSG09; Interface Contracts follow. No criterion added or removed | The backend now returns a Deactivated user through Keycloak's logout too (identity AC-001.84); system test on staging, 25/12 (Phạm Tùng Dương) |
+| 2026-12-24 | STORY-014 | AC-014.2: the open guide of another Role has a tab too | Independent review of #752: without it no tab could be reached with the keyboard |
+| 2026-12-24 | new STORY-014, STORY-005 | Help inside the app: the user guides by Role, opened from the user menu | Roadmap review of 24/12: the guides were only in the repository, where no customer can read them. User decision 24/12 |
+| 2026-12-24 | STORY-004 | AC-004.1: one menu item Import instead of Import Tickets and Import History | UI review of 24/12: one job, one menu item. User decision 24/12 |
+| 2026-12-24 | STORY-011 | AC-011.3 to AC-011.5 name the codes the backend sends (MSG151 unknown, MSG150 suspended); the page keeps the texts of MSG119 and MSG120 | BUG-567: the backend never sends MSG119 or MSG120, so the site page never appeared. System audit, under the user's delegation of 23/12 |
+| 2026-12-22 | STORY-012 | **MSG09 also from `state` (KAN-433).** AC-012.3: Login shows MSG09 for `/login?state=MSG09`. No criterion added or removed | Keycloak returns the refused user through its logout, which passes back only `state` (identity AC-001.84); Hải Anh, 22/12 |
 | 2026-12-16 | STORY-006 | **MSG128 in the catalog (platform-console KAN-536).** AC-006.1 also keeps MSG128, the toast after an Operator approves a Sign-up. No criterion added or removed | User, 2026-12-16 (KAN-536); fe-foundation owner Hiếu to be told |
+| 2026-12-17 | STORY-002, STORY-005 | **Public answer page (tracker KAN-566).** New AC-002.6: a public screen opens signed in or out, outside the AppShell, with no redirect. AC-005.1 adds the tracker's answer page `/answer/:token` (public), outside the 34 SRS screens. | The Reporter opens the Solved / Not solved link of the Automatic comment from Jira, signed in to T-Solve or not (tracker STORY-017, design "Web answer page") |
 | 2026-12-17 | STORY-004, STORY-005 | **Jira Integration for Admins again (project-integration WP-07, KAN-574).** AC-004.1: the Admin menu gets Jira Integration after Workspace Settings. AC-005.1: 3.1 Jira Integration and 3.2 Project Detail allow Admin and Project Manager. This follows the project-integration redesign of 2026-12-06 (AC-001.1, AC-013.7, AC-017.4: an Admin activates and deactivates the Jira site projects on `/jira-integration` and opens any Project Detail), which came after the 2026-12-01 change below; the backend already allows it | Cross-spec conflict found while building project-integration Tasks 23–24; user approval pending |
 | 2026-12-16 | STORY-011 | **AC-011.2 names its scope (platform-console KAN-536).** It covers the ids that choose the Workspace of a request; the Console API and the sign-up API, which bind no Workspace, are left out by name (the guideline test already left the Console out, decision Q10). No criterion added or removed | User, 2026-12-16 (KAN-536); fe-foundation owner Hiếu to be told |
 | 2026-12-16 | STORY-006 | **Sign-up messages in the catalog (platform-console KAN-536).** AC-006.1 also keeps MSG125, MSG126, MSG138 and MSG139, shown under the site name and email of the sign-up. No criterion added or removed | User, 2026-12-16 (KAN-536); fe-foundation owner Hiếu to be told |
@@ -29,6 +36,9 @@ owner: BA
 | 2026-11-01 | STORY-006 | New AC-006.9 (`MSG_NEW_3`, a duplicate Ticket ID inside one CSV file); AC-006.7 also allows `MSG_NEW_3` | import-ticket-list asked for MSG78 as a new code, but System_Messages v3460 gave MSG78 to another message; the Import Preview shows the row error from the catalog (import-ticket-list D14, user decision 2026-11-01) |
 | 2026-11-12 | STORY-008 | AC-008.1 reworded (order: call, then clear); AC-008.2 reworded (navigate the browser to `logoutUrl`, full page load); new AC-008.4 (no usable `logoutUrl` or old 204: clear and go to Login, no error); AC-008.3 says Login inside the app; Interface: logout answers 200 `{ logoutUrl }` | `POST /api/v1/auth/logout` answers 200 `{ logoutUrl }` instead of 204 (identity Task 27, AC-002.1, AC-002.8; KAN-311, KAN-106) so Keycloak ends its own SSO session |
 | 2026-11-17 | STORY-006 | AC-006.7 reworded: the catalog also holds the provisional codes `MSG_NEW_5`, `MSG_NEW_6`, `MSG_NEW_7` (Chatbot greeting, off-topic, injection replies), and the list names `MSG_NEW_2` to `MSG_NEW_7` (`MSG_NEW_4` was already in the catalog and its test) | Chatbot KAN-243 needs three replies that System_Messages does not number; decision D3 gives them provisional keys (user, 17/11). MSG157/MSG158 are not used: the workspace spec plans them |
+| 2026-12-24 | STORY-006 | AC-006.1: the catalog holds MSG135 | The Console sign-in page shows it (platform-console AC-011.7, BUG-566). System audit, under the user's delegation of 23/12 |
+| 2026-12-24 | STORY-006 | New AC-006.10: `MSG_NEW_LEAVE_1`, asked before unsaved text is lost | Independent UI/UX review of 24/12 (ticket-repository AC-013.20) |
+| 2026-12-24 | STORY-004 | New AC-004.6 to AC-004.8: the menu in a drawer below 992 px, a link that skips the menu, and the focus after a page change | Independent UI/UX review: on a phone the menu took 252 of 375 px, and a keyboard user passed 24 stops before the content. User decision 24/12 |
 
 ## Requirements
 
@@ -96,6 +106,9 @@ owner: BA
     they asked for.
   - AC-002.4: WHEN a signed-in user opens Login, THE web app SHALL send them to their landing page (STORY-003).
   - AC-002.5: THE route of each screen SHALL list exactly the roles of the screen table under STORY-005.
+  - AC-002.6: WHERE a screen of the table under STORY-005 is public, THE web app SHALL show it to a signed-out and a
+    signed-in user alike, outside the AppShell, and SHALL not send the user to Login, their landing page or Workspace
+    Setup.
 
 ### STORY-003: Landing page and Workspace Setup
 - As a user, I want to land on the screen of my main job so that I start where my work is; as an Admin of a new
@@ -117,8 +130,8 @@ owner: BA
   - AC-004.1: THE menu of one role SHALL be, in this order —
     Employee: Knowledge Chatbot, Wiki ·
     Ticket Resolver: Search, Ticket List ·
-    Project Manager: Review Queue, Expired Tickets, Review History, Search, Ticket List, Import Tickets, Import
-    History, Triage History, Knowledge Dashboard, Jira Integration ·
+    Project Manager: Review Queue, Expired Tickets, Review History, Search, Ticket List, Import,
+    Triage History, Knowledge Dashboard, Jira Integration ·
     Knowledge Manager: Wiki, Knowledge Chatbot ·
     Admin: User List, Workspace Settings, Jira Integration, Knowledge Dashboard, Audit Log.
   - AC-004.2: WHEN a user has several roles, THE menu SHALL list the menu of each role in the order Admin, Project
@@ -132,6 +145,12 @@ owner: BA
     History request is sent.
     - Temporary: while hidden, this replaces the Triage History item of AC-004.1 and the 10.1 row of AC-005.1; both
       apply again once it is shown. The triage feature's code, the backend and the API contract do not change.
+  - AC-004.6: WHILE the window is narrower than 992 px, THE web app SHALL hide the side menu and show a button "Open menu"
+    in the header that opens the same menu in a drawer; WHEN the user goes to another page, THE web app SHALL close it.
+  - AC-004.7: THE first keyboard stop of every screen with the menu SHALL be a link "Skip to content", visible while it
+    has the focus, that moves the focus to the page content.
+  - AC-004.8: WHEN a page change removes the control that had the focus, THE web app SHALL move the focus to the title of
+    the new page.
 
 ### STORY-005: Route map with placeholders
 - As a feature owner, I want my screen's route, path, title, roles and menu entry to exist already so that I only
@@ -143,15 +162,16 @@ owner: BA
     |---|-------|------|-------|
     | 1.1.1 | Login | `/login` | signed out only |
     | 1.2.1 | My Profile | `/profile` | Employee |
+    | — | Help | `/help`, `/help/:guide` | Employee |
     | 1.3.1 | User List | `/users` | Admin |
     | 1.3.2 | User Detail | `/users/new`, `/users/:userId` | Admin |
     | 2.1 | Workspace Setup | `/workspace-setup` | Admin |
     | 2.2 | Workspace Settings | `/workspace-settings` | Admin |
     | 3.1 | Jira Integration | `/jira-integration` | Admin, Project Manager |
     | 3.2 | Project Detail | `/jira-integration/projects/:projectId` | Admin, Project Manager |
-    | 5.1 | Import Tickets | `/import` | Project Manager |
+    | 5.1 | Import | `/import` | Project Manager |
     | 5.2 | Import Preview | `/import/preview` | Project Manager |
-    | 5.4 | Import History | `/import/history` | Project Manager |
+    | 5.4 | Import | `/import/history` | Project Manager |
     | 5.5 | Ticket Detail | `/tickets/:ticketId` | Ticket Resolver, Project Manager |
     | 6.1 | Search | `/search` | Ticket Resolver, Project Manager |
     | 6.2 | Ticket List | `/tickets` | Ticket Resolver, Project Manager |
@@ -166,6 +186,7 @@ owner: BA
     | 11.4 | Upload Documents | `/wiki/upload` | Knowledge Manager |
     | 11.7 | Space Settings | `/wiki/spaces/:spaceId/settings` | Knowledge Manager |
     | 12.1 | Knowledge Chatbot | `/chatbot` | Employee |
+    | — | Answer | `/answer/:token` | public (AC-002.6); tracker STORY-017, outside the 34 SRS screens |
 
   - AC-005.2: THE web app SHALL give these popups no path and SHALL name each in the `routes.ts` of its feature:
     1.3.3 Hand Over Responsibilities, 2.3 Department Detail, 2.4 Delete Department, 5.3 Import Ticket Preview, 7.2 Request Changes, 7.3
@@ -183,8 +204,8 @@ owner: BA
 - Acceptance:
   - AC-006.1: THE catalog SHALL hold every code of Report3 System_Messages with its exact text, except the codes
     whose type is "Inline (tracker panel)", "Toast (tracker panel)", "Banner (tracker panel)" or "Tracker comment"
-    (Jira App only), the codes whose Context is "Retired", the Platform Console codes MSG127, MSG133 and
-    MSG135 to MSG137 (UC-54 to UC-56, module `platform-console`; MSG125, MSG126, MSG128 to MSG132 and MSG138 to
+    (Jira App only), the codes whose Context is "Retired", the Platform Console codes MSG127, MSG133,
+    MSG136 and MSG137 (UC-54 to UC-56, module `platform-console`; MSG125, MSG126, MSG128 to MSG132, MSG135 and MSG138 to
     MSG140 are held, the Console and sign-up screens use them), MSG20 and MSG70 (decision D2), and MSG58 and MSG79
     (replaced by the Hand Over popup, D3); MSG117 holds the text set by identity KAN-362, "`{space_name}` already has
     the maximum of 3 Knowledge Managers.", instead of the Report3 text.
@@ -208,6 +229,9 @@ owner: BA
     MSG122, MSG123 and MSG141 (type inline) and MSG134 (type field, adding a user, UC-05).
   - AC-006.9: THE catalog SHALL hold `MSG_NEW_3` (type inline) until System_Messages numbers it (import-ticket-list
     D14), with the text `Ticket ID {ticket_id} appears more than once in this file.`
+  - AC-006.10: THE catalog SHALL hold `MSG_NEW_LEAVE_1` (type confirm) "Leave this page? Your unsaved changes will be
+    lost." until System_Messages numbers it; a form whose spec asks before unsaved text
+    is lost (ticket-repository AC-013.20) SHALL ask it through `UnsavedChangesGuard`.
 
 ### STORY-007: Triage status tags
 - As the Triage and Dashboard owners, I want ready-made tags for the triage class so that both screens show it the
@@ -282,14 +306,14 @@ owner: BA
     host (`VITE_API_BASE_URL` is removed). The Platform Console API `/api/v1/console/**` and the sign-up API
     `/api/v1/signups/**` bind no Workspace (platform-console AC-011.1, AC-011.2; platform AC-002.26): there a Workspace
     id is the Workspace an Operator acts on and a site name is the one a company asks for, so they are left out.
-  - AC-011.3: IF any API response has the code MSG119, THEN THE web app SHALL show a full page with MSG119 in
+  - AC-011.3: IF any API response has the code MSG151 (platform AC-002.4 to AC-002.7) or MSG119, THEN THE web app SHALL show a full page with MSG119 in
     place of every screen of the Workspace app, Login included, with no menu, no user menu and no Try again.
-  - AC-011.4: IF any API response has the code MSG120, THEN THE web app SHALL show a full page with MSG120 in
+  - AC-011.4: IF any API response has the code MSG150 (platform AC-002.4 to AC-002.7) or MSG120, THEN THE web app SHALL show a full page with MSG120 in
     place of every screen of the Workspace app in the same way, whether a user is signed in or not.
-  - AC-011.5: WHEN MSG119 or MSG120 arrives while a user is signed in, THE web app SHALL drop every cached query
+  - AC-011.5: WHEN one of those codes arrives while a user is signed in, THE web app SHALL drop every cached query
     and mutation and SHALL show no toast or dialog for that error, only the page of AC-011.3 or AC-011.4.
   - AC-011.6: WHERE mock mode is on, THE dev user switcher SHALL offer "Unknown site" and "Suspended Workspace",
-    which make every mock API request answer MSG119 or MSG120, and THE test helpers SHALL accept
+    which make every mock API request answer MSG151 or MSG150, and THE test helpers SHALL accept
     `{ site: 'unknown' }` and `{ site: 'suspended' }` for the same answers.
 
 ### STORY-012: Sign in through the central sign-in
@@ -305,7 +329,9 @@ owner: BA
     control or whitespace character; the backend checks it again).
   - AC-012.3: WHEN Login opens with `error` = MSG06, MSG09, MSG10, MSG122, MSG123 or MSG141, THE web app SHALL
     give the Login screen that code and its text to show inline, with `{google_domain}` of MSG122 filled from the
-    parameter `google_domain`.
+    parameter `google_domain`. WHEN Login opens with no `error` and with `state` = MSG09 or MSG10 (the return from
+    Keycloak's logout, identity AC-001.84), it SHALL give that code the same way; any other `state` value gives no
+    message.
   - AC-012.4: IF `error` holds another value, or MSG122 has no valid `google_domain`, THEN THE web app SHALL give
     the Login screen no message (a valid domain name is two or more dot-separated labels,
     the last one two or more letters only, e.g. `company.com`).
@@ -334,6 +360,14 @@ owner: BA
     "Platform Console" at `/` on the Platform Console host.
   - AC-013.4: IF a path on the Platform Console host matches no Platform Console route, THEN THE web app SHALL show
     the 404 page.
+
+### STORY-014: Help inside the app
+- As any signed-in user, I want the guide for my roles inside T-Solve, so that I can look something up without asking a colleague.
+- Acceptance:
+  - AC-014.1: THE user menu SHALL have the item Help, for every Role, which opens `/help` on the guide of the user's strongest Role (Admin, Project Manager, Knowledge Manager, Ticket Resolver, Employee).
+  - AC-014.2: THE Help screen SHALL offer one tab for each guide of the user's Roles, one for Getting started and one for the open guide when a link led to the guide of another Role, and keep the open guide in the address (`/help/<guide>`).
+  - AC-014.3: WHEN the user follows a link inside a guide, THE web app SHALL open that guide at that section; every link SHALL lead to a section that exists; IF the address names no guide, THEN THE Help screen SHALL show MSG04.
+  - AC-014.4: THE web app SHALL show the guides as headings, lists, tables, bold text and links, and any HTML in them as text.
 
 ## Out of Scope
 - The Review Queue's behaviour (gap report B: the Project filter, decisions, popups) and Ticket Detail's content —
@@ -407,8 +441,9 @@ owner: BA
   domain is `localhost`.
 - `identity` (KAN-197, Trần Trung Hiếu): serves `GET /api/v1/auth/sign-in`; the callback on `login.` sends the
   user back to `/login?error=<code>` on the Workspace site named by the state value (with `google_domain` for
-  MSG122), or to `returnTo` / `/` on success; a missing or invalid state value with no Workspace site is shown on
-  `login.` with MSG141; a session of another Workspace site answers 401 with code MSG123; a request with
+  MSG122; MSG09 and MSG10 come back as `/login?state=<code>`, identity AC-001.84), or to `returnTo` / `/` on
+  success; a missing or invalid state value with no Workspace site is shown on `login.` with MSG141;
+  a session of another Workspace site answers 401 with code MSG123; a request with
   `X-TSolve-Background: 1` does not extend the idle time.
 - `platform-console` (Đặng Tấn Bình): `features/platform-console` exports `platformConsoleRoutes` (its screens,
   guards and session); it replaces the placeholder of AC-013.3 with a quick change when it builds its first

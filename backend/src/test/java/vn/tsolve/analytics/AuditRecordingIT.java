@@ -61,6 +61,8 @@ import vn.tsolve.ticket.service.impl.UpdateSolutionServiceImpl;
     JacksonAutoConfiguration.class,
     AuditServiceImpl.class,
     TicketDecisionServiceImpl.class,
+    vn.tsolve.ticket.service.impl.ReviewCalendar.class,
+    vn.tsolve.support.FixedWorkingHoursConfig.class,
     TicketTransitions.class,
     UpdateSolutionServiceImpl.class,
     ImportConfirmServiceImpl.class,

@@ -10,6 +10,7 @@ owner: BA
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-24 | STORY-001, STORY-002 | AC-001.1, AC-001.3, AC-001.8 and AC-001.12 reworded: the table keeps Title, Project, Visible to, Status, Helpful, Review due and Updated (No., Department and Source go; both stay as filters and on Ticket Detail). New AC-001.21: Department, Visible to and Source sit behind "More filters". AC-002.12 reworded and new AC-002.18: an empty search names the query and offers the next step. The filter "Solution scope" is now labelled "Visible to" | UI review of 24/12: the table was wider than a 1366 px screen, and an empty result was a dead end. User decision 24/12 |
 | 2026-10-25 | STORY-001..STORY-004 | Initial spec of the web app part: 6.2 Ticket List (UC-27), 6.1 Search (UC-26), 8.1 Give Feedback (UC-28) on MSW mocks; ids are UUID strings | Plan the search module's screens (KAN-147, KAN-145, KAN-148) from the 25/10 baseline (UC list, SRS_Delta §6, Report3 §III 6.1, 6.2, 8.1) and Figma; Hải Anh 25/10: the popup is a component that 5.5 mounts (Q1), UUID ids now without waiting for fe-foundation Task 10 (Q2), no search before a query (Q3), no helpful rate without Feedback (Q4); 24/10: Keyword on Enter, Ticket List sorted by Updated newest first |
 | 2026-10-25 | STORY-003, STORY-004 | AC-003.5, AC-003.8, AC-003.11, AC-004.4 and the contract: the Feedback field `helpful` is named `isHelpful` and the popup prop `open` is named `isOpen`; no behaviour changes | Builder check of the plan: guideline 03 (booleans start with `is`; glossary row "Feedback: `isHelpful`"), backend `AGENTS.md` (boolean `is` prefix) and `FormModal`'s `isOpen` |
 | 2026-11-05 | STORY-005..STORY-009 (new) | **Backend change.** New STORY-005 embedding pipeline (KAN-141), STORY-006 Ticket List API (KAN-147), STORY-007 search API with Ollama fallback and Search Log (KAN-144), STORY-008 Feedback API (KAN-148), STORY-009 similar-ticket suggestions (KAN-146). The backend items leave Out of Scope; Requirements 5–7, NFR 1 (Java test names), NFR 4 (contract drift found by the backend may change the feature's hooks and components), NFR 7–10, Interface Contracts (new `POST /api/v1/search/suggestions`, the search tables, the `VisibleScope` port) and Definition of Done updated. STORY-001..STORY-004 criteria unchanged; AC-001.3 and AC-002.7 may be reworded once the open questions on `project.name`, `reviewDueDate` and `resolvedAt` are answered | A task is done only with real backend and frontend (user, 05/11). User decisions of 05/11: bge-m3 query embedding ranked by cosine distance on pgvector, keyword fallback when Ollama fails or times out, a `search_log` row per search; one Feedback per user per ticket, a new one replaces the old; suggestions reuse the search ranking on the web session (Forge token out of scope); search adds its own changesets only (`ticket_embedding`, `search_log`, `ticket_feedback`, `public_id` UUID on `ticket`, `project`, `department`, `updated_at` on `ticket`); visibility through a fail-closed port until identity and project-integration provide membership. No table holds a Project name, a review due date or a resolved time, so those are open questions |
@@ -31,6 +32,7 @@ owner: BA
 | 2026-12-07 | STORY-010 | Terms "Workspace Solution", AC-010.2 and AC-010.3 reworded: `SolutionRetrieval.nearest` also returns Solutions in Needs update, and each hit carries its `status` (`PUBLISHED` or `NEEDS_UPDATE`); `RetrievedSolution` gains `status`; the Out of Scope line "until then `nearest` returns Published Solutions only" replaced. `nearestInProjectDepartment` unchanged (Published only) | Cross-check of the Issue Assist specs (`02-discovery/issue-assist-spec-conflicts.md` A2, fix F2): chatbot STORY-019 (KAN-504) needs Needs update sources and could never fire; brief story 95. Asked by the user (Đặng Nhật Minh) 07/12; module owner Trần Hải Anh to be told |
 | 2026-12-08 | — | Required from other modules: the ticket-repository AC-008.1 and ticket-review items are no longer proposed changes (both specs now say it). No criterion changed | Cross-check of the Issue Assist specs (`02-discovery/issue-assist-spec-conflicts.md` D1, B11) |
 
+| 2026-12-20 | new STORY-016 | New STORY-016 (AC-016.1 to AC-016.5): `SolutionRetrieval.nearestJiraTicketsOfProject` returns the Jira key and similarity of the past tickets of one Project nearest to a vector, for tracker auto-assign; Interface Contracts and "Used by" follow | tracker STORY-023 (KAN-588, decision 20/12): tracker needs the Jira key to read who resolved each ticket, cannot call `ticket` (which depends on tracker), and AC-011.2 returns no Jira key |
 ## Requirements
 
 ### Functional
@@ -94,24 +96,23 @@ owner: BA
 - Acceptance:
   - AC-001.1: WHEN a Ticket Resolver or Project Manager opens `/solutions` with no query, THE web app SHALL show
     the Solutions screen with the Search box of STORY-002, the filters Project, Department, Status,
-    Solution scope, Source and Mine, and a table with the columns No., Title, Project, Department, Scope, Source,
-    Status, Helpful, Review due date and Updated, in that order.
+    Solution scope (labelled "Visible to"), Source and Mine, and a table with the columns Title, Project, Visible to,
+    Status, Helpful, Review due and Updated, in that order, that fits a 1366 px wide screen without sideways scroll.
   - AC-001.2: WHEN the screen is opened with no query, filter, page or sort in the URL, THE web app SHALL call
     `GET /api/v1/tickets` with page 0, size 20 and sort `updatedAt,desc`, and no filter.
-  - AC-001.3: THE web app SHALL show each row's No. as its position in the whole list ((page − 1) × 20 + its
-    position on the page, from 1), its Title as a link to 5.5 Ticket Detail of that Solution (`ticketId`), the
-    Project name, the Department name, the Solution scope label (Department · Whole company · This Project only),
-    the source label (Solution Form · Jira import · CSV · Manual · Update), the status as a status tag (Draft ·
+  - AC-001.3: THE web app SHALL show each row's Title as a link to 5.5 Ticket Detail of that Solution (`ticketId`), the
+    Project name, the Solution scope label (Department · Whole company · This Project only), the status as a status tag (Draft ·
     Pending review · Changes requested · Published · Needs update · Rejected · Unpublished · Expired), Helpful as
-    "<N>% helpful (<count>)" from `helpfulRate` and `ratingCount`, and Review due date and Updated as date and time;
-    an empty Review due date and a null `helpfulRate` SHALL show "—".
+    "<N>% (<count>)" from `helpfulRate` and `ratingCount`, and Review due and Updated as date and time;
+    an empty Review due and a null `helpfulRate` SHALL show "—".
   - AC-001.6: THE Department filter SHALL offer "All Departments" (the default) and each Department of the filter
     options (STORY-013); WHEN the user picks one, THE web app SHALL reload the list from page 1 with that
     Department's id as a string in `departmentId`, and "All Departments" SHALL remove it.
-  - AC-001.7: THE Source filter SHALL offer "All" (the default) and the five source labels; THE Status filter
+  - AC-001.7: THE Source filter SHALL offer "All" (the default) and the five source labels (Solution Form · Jira import · CSV ·
+    Manual · Update); THE Status filter
     SHALL offer "All statuses" (the default) and the eight status labels. WHEN the user picks a value, THE web app
     SHALL reload the list from page 1 with `source` or `status`; the default SHALL remove it.
-  - AC-001.8: THE columns Title, Project, Review due date and Updated SHALL be sortable, and No. SHALL not be; WHEN the user
+  - AC-001.8: THE columns Title, Project, Review due and Updated SHALL be sortable; WHEN the user
     clicks a sortable header, THE web app SHALL reload the list with that sort.
   - AC-001.9: THE table SHALL show "Total N items" and pagination of 20 rows per page; WHEN the user picks a page,
     THE web app SHALL load that page with the same filters and sort.
@@ -119,7 +120,8 @@ owner: BA
     so that a reload or a shared link shows the same list, with the filter controls showing those values.
   - AC-001.11: WHILE the list is loading, THE web app SHALL show the loading state of the table (Figma 6.2 (c)).
   - AC-001.12: WHEN the API returns no ticket, THE web app SHALL show MSG04 ("No results found.") in the table
-    (Figma 6.2 (b)).
+    (Figma 6.2 (b)), with "Clear filters" WHERE a filter is set; "Clear filters" SHALL remove every filter and the page
+    and keep the query and the sort.
   - AC-001.13: IF the request fails with an error other than 401, THEN THE web app SHALL show the error state of
     the table with Try again, and Try again SHALL load the list again.
   - AC-001.14: THE web app SHALL show the title and every text field as plain text, never as HTML.
@@ -138,6 +140,9 @@ owner: BA
     fill the Project and Department filters from its answer, sorted as returned.
   - AC-001.20: IF loading the filter options fails with an error other than 401, THEN THE web app SHALL offer only
     the default value in the Project and Department filters and SHALL still load the list or the search.
+  - AC-001.21: THE web app SHALL show the filters Project, Status and Mine at once, and Department, Visible to and
+    Source after a click on "More filters"; WHILE some of these three are set, THE button SHALL show how many ("More
+    filters (2)"), and a link that sets one SHALL open them.
 
 ### STORY-002: Search Solutions on the Solutions screen
 - As a Ticket Resolver or Project Manager, I want to search by meaning and keywords the Published and Needs update
@@ -172,8 +177,10 @@ owner: BA
     shared link runs the same search, with the Search box and the filters showing those values.
   - AC-002.11: WHILE a search is loading, THE web app SHALL show the loading state in the results area (Figma
     6.1 (c)).
-  - AC-002.12: WHEN the API returns no result, THE web app SHALL show MSG04 ("No results found.") in the results
-    area (Figma 6.1 (b)).
+  - AC-002.12: WHEN the API returns no result, THE web app SHALL show MSG_NEW_SEARCH_1 ('No Solution matches
+    "<query>".') in the results area (Figma 6.1 (b)).
+  - AC-002.18: WHILE the search has no result, THE web app SHALL offer "Ask the Chatbot", which opens the Knowledge
+    Chatbot, and, WHERE a filter is set, "Clear filters" (AC-001.12).
   - AC-002.13: IF the search fails with an error other than 401, THEN THE web app SHALL show the error state in
     the results area with Try again, and Try again SHALL run the same search again.
   - AC-002.14: THE web app SHALL show the title, the excerpt and every text field as plain text, never as HTML.
@@ -560,6 +567,16 @@ Used by STORY-005 to STORY-015:
   - AC-015.6: THE backend SHALL provide the only `SimilarSolutions` bean, so that `ai`'s stand-in that returns no
     Solution is no longer used.
 
+### STORY-016: Find the Jira tickets of a Project nearest to an issue for tracker auto-assign
+- As the `tracker` module, I want the Jira keys of the past tickets of a Project nearest in meaning to a new issue, so
+  that it can read from Jira who resolved each one and assign the issue to that Resolver (tracker STORY-023, KAN-588).
+- Acceptance:
+  - AC-016.1: WHEN `nearestJiraTicketsOfProject(projectId, queryVector, minSimilarity, limit)` is called, THE backend SHALL return at most `limit` tickets of the Project whose `public_id` is `projectId`, of source `JIRA_IMPORT`, `SOLUTION_FORM` or `UPDATE`, with status `PUBLISHED` or `NEEDS_UPDATE` and a `ticket_embedding` row whose cosine similarity to `queryVector` is at least `minSimilarity`, most similar first, the internal ticket id as the tie-breaker.
+  - AC-016.2: THE backend SHALL return each hit as `SimilarJiraTicket` with the ticket's Ticket ID (`source_ticket_id`, the Jira key) and the similarity only; it SHALL return no title, Solution text, writer or Solution scope.
+  - AC-016.3: IF a ticket is of another Project, of another source, in any other status or below `minSimilarity`, THEN THE backend SHALL leave it out, and SHALL return an empty list when no Project has `public_id` `projectId`.
+  - AC-016.4: IF an argument is out of range, THEN THE service SHALL throw `IllegalArgumentException` and SHALL run no query (`projectId` null, `queryVector` without 1024 dimensions, `minSimilarity` outside 0 to 1, or `limit` below 1).
+  - AC-016.5: THE service SHALL take no user argument and SHALL call no `EmbeddingClient`, write no `search_log` row and log no ticket key or text.
+
 ## Out of Scope
 - Changing who belongs to a Department or Project: `MembershipVisibleScope` only reads identity's rule (STORY-012);
   the dev stand-in of AC-006.11 is for a local demo only and is never set in a deployed environment.
@@ -595,8 +612,8 @@ Used by STORY-005 to STORY-015:
   helpful rate and its number of ratings only (user decision 05/12).
 - Feedback on a Solution in Needs update: Give feedback stays on Published Solutions (AC-003.12, AC-008.3).
 - Solution Detail and its list of versions with the changes between them (ticket-repository AC-013.12, AC-013.15).
-- My Solutions on My Profile (`identity` AC-003.6 to AC-003.24): the Mine filter of the Solutions screen replaces it;
-  removing it is `identity`'s change (Proposed shared changes in the PR).
+- My Solutions on My Profile (retired by `identity` on 2026-12-23): the Mine filter of the Solutions screen replaces
+  it, and My Profile links to it (`identity` AC-003.25).
 - The navigation menu entry "Solutions" in place of "Search" and "Ticket List" (`fe-foundation`).
 - Checking the helpful-rate signal and moving a Solution to Needs update (`ticket-review` AC-017.1); this module only
   publishes the event and counts (STORY-014).
@@ -790,6 +807,17 @@ public record RetrievedTicketSolution(
 // solutionScope = DEPARTMENT, COMPANY or PROJECT (AC-011.2)
 ```
 
+For the `tracker` module (STORY-016):
+
+```java
+// vn.tsolve.search.retrieval.service.SolutionRetrieval
+    /** Jira tickets of one Project nearest to queryVector, most similar first; AC-016.1 to AC-016.5. */
+    List<SimilarJiraTicket> nearestJiraTicketsOfProject(
+            UUID projectId, float[] queryVector, double minSimilarity, int limit); // projectId = project.public_id
+// vn.tsolve.search.retrieval.dto
+public record SimilarJiraTicket(String issueKey, double similarity) {} // issueKey = ticket.source_ticket_id
+```
+
 For the `ticket-review` module (STORY-014):
 
 ```java
@@ -846,6 +874,7 @@ public record SimilarSolution(UUID solutionId, String title, double similarity) 
   - `ticket-review` D-R4: listens to `TicketFeedbackChangedEvent` and calls `TicketFeedbackCounts` (STORY-014)
     (named in its "Required from other modules", 08/12).
   - `triage` T2: reads the Solution scope of each hit of `nearestInProjectDepartment` (AC-011.2).
+  - `tracker` STORY-023: `nearestJiraTicketsOfProject` for auto-assign (STORY-016, 20/12).
   - `identity`: `ProjectMembershipLookup.findProjects` for every role (AC-012.7); removing My Solutions from My
     Profile (Proposed shared change).
   - `fe-foundation`: one menu entry "Solutions" (`/solutions`) for Ticket Resolver and Project Manager in place of

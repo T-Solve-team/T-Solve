@@ -31,6 +31,7 @@ import vn.tsolve.ticket.dto.SolutionSections;
 import vn.tsolve.ticket.dto.TicketReviewView.Project;
 import vn.tsolve.ticket.dto.TicketReviewView.ProjectAccess;
 import vn.tsolve.ticket.dto.TicketReviewView.QueueItem;
+import vn.tsolve.ticket.entity.SolutionScope;
 import vn.tsolve.ticket.exception.TicketAlreadyExistsException;
 import vn.tsolve.ticket.exception.TicketNotResubmittableException;
 import vn.tsolve.ticket.service.SolutionDraftService;
@@ -124,7 +125,7 @@ class SolutionFormTicketIT {
             assertThat(item.source()).isEqualTo("SOLUTION_FORM");
             assertThat(item.authorName()).isEqualTo("Ngo Bao");
             assertThat(item.enteredQueueAt()).isNotNull();
-            assertThat(item.reviewDueDate().toLocalDate()).isEqualTo(today.plusDays(REVIEW_RANGE));
+            assertThat(item.reviewDueDate().toLocalDate()).isEqualTo(workingDaysAfter(today, REVIEW_RANGE));
         });
         assertThat(db.queryForObject("SELECT writer_id FROM ticket WHERE source_ticket_id = ?", UUID.class, issue))
                 .isEqualTo(WRITER);
@@ -300,8 +301,10 @@ class SolutionFormTicketIT {
                         + " review_due_date = DATE '2026-01-04', review_queue_entered_at = TIMESTAMPTZ '2026-01-01 00:00:00+00' WHERE source_ticket_id = ?",
                 issue);
         SolutionSections fixed = new SolutionSections("Drops hourly", "Old client", "Update to 5.3", "", "All laptops");
-        SolutionFormSubmission byWriter = new SolutionFormSubmission(PROJECT, issue, "VPN", WRITER, "Ngo Bao", fixed);
-        SolutionFormSubmission byOther = new SolutionFormSubmission(PROJECT, issue, "VPN", OTHER, "Tran Lan", fixed);
+        SolutionFormSubmission byWriter =
+                new SolutionFormSubmission(PROJECT, issue, "VPN", WRITER, "Ngo Bao", fixed, SolutionScope.DEPARTMENT);
+        SolutionFormSubmission byOther =
+                new SolutionFormSubmission(PROJECT, issue, "VPN", OTHER, "Tran Lan", fixed, SolutionScope.DEPARTMENT);
 
         assertThat(scope.runIn(TwoTenantDatabases.ACME, () -> tickets.findResubmittable(issue, OTHER)))
                 .isEmpty();
@@ -325,7 +328,8 @@ class SolutionFormTicketIT {
         assertThat(row.get("scope")).isEqualTo("All laptops");
         assertThat(row.get("title")).isEqualTo("VPN drops after sleep");
         assertThat(row.get("change_request_comment")).isNull();
-        assertThat(((java.sql.Date) row.get("review_due_date")).toLocalDate()).isEqualTo(today.plusDays(REVIEW_RANGE));
+        assertThat(((java.sql.Date) row.get("review_due_date")).toLocalDate())
+                .isEqualTo(workingDaysAfter(today, REVIEW_RANGE));
         assertThat(((java.sql.Timestamp) row.get("review_queue_entered_at")).toInstant())
                 .isAfter(java.time.Instant.parse("2026-01-02T00:00:00Z"));
         assertThat(scope.runIn(TwoTenantDatabases.ACME, () -> drafts.find(WRITER, PROJECT, issue)))
@@ -349,6 +353,19 @@ class SolutionFormTicketIT {
                 "VPN drops after sleep",
                 writer,
                 "Ngo Bao",
-                new SolutionSections("Drops hourly", "Old client", "Update to 5.2", "", "Windows laptops"));
+                new SolutionSections("Drops hourly", "Old client", "Update to 5.2", "", "Windows laptops"),
+                SolutionScope.DEPARTMENT);
+    }
+
+    /** Monday to Friday, the hours of a Workspace that set none (ticket-review D-R8). */
+    private static LocalDate workingDaysAfter(LocalDate from, int days) {
+        LocalDate date = from;
+        for (int left = days; left > 0; ) {
+            date = date.plusDays(1);
+            if (date.getDayOfWeek().getValue() <= 5) {
+                left--;
+            }
+        }
+        return date;
     }
 }

@@ -4,7 +4,9 @@ import { http } from 'msw';
 import { server } from '@/mocks/server';
 import { problem } from '@/shared/api/mocks';
 import { msg } from '@/shared/messages';
-import { renderApp } from '@/test/render';
+import { renderApp, renderWithProviders } from '@/test/render';
+import { ACME_WORKSPACE } from '../mocks/data';
+import { ResendInvitationButton } from './ResendInvitationButton';
 
 const CONSOLE = { host: 'admin.localhost' };
 
@@ -13,34 +15,40 @@ describe('ResendInvitationButton', () => {
     await import('../pages/WorkspacesPage');
   });
 
-  it('AC-009.1 AC-009.2 is offered only while no Admin signed in, and says who it was sent to', async () => {
+  it('AC-009.1 AC-009.2 AC-009.3 keeps the button enabled with MSG06 on a non-MSG140 409, then resends when no Admin signed in (BUG-532)', async () => {
     const user = userEvent.setup();
+    server.use(
+      http.post('*/api/v1/console/workspaces/:id/invitation', () => problem(409, 'MSG06'), {
+        once: true,
+      }),
+    );
     renderApp('/workspaces', CONSOLE);
     const cell = await screen.findByText('Initech', {}, { timeout: 5000 });
     expect(screen.getAllByRole('button', { name: 'Resend invitation' })).toHaveLength(1);
     const row = within(cell.closest('tr') as HTMLElement);
     await user.click(row.getByRole('button', { name: 'Resend invitation' }));
+    expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
+    expect(screen.queryByText(msg('MSG140'))).not.toBeInTheDocument();
+    expect(await row.findByRole('button', { name: /Resend invitation/ })).toBeEnabled();
+
+    await user.click(row.getByRole('button', { name: /Resend invitation/ }));
     expect(await row.findByText('Invitation sent to admin@initech.com.')).toBeInTheDocument();
   });
 
-  it('AC-009.3 shows MSG140 once an Admin signed in, and MSG06 on another failure', async () => {
+  it('AC-009.3 shows MSG06 on failure and disables the button with MSG140 once an Admin signed in', async () => {
     const user = userEvent.setup();
     server.use(
-      http.post('*/api/v1/console/workspaces/:id/invitation', () => problem(500, 'MSG06')),
+      http.post('*/api/v1/console/workspaces/:id/invitation', () => problem(500, 'MSG06'), {
+        once: true,
+      }),
     );
-    renderApp('/workspaces', CONSOLE);
-    const button = await screen.findByRole(
-      'button',
-      { name: 'Resend invitation' },
-      { timeout: 5000 },
-    );
+    renderWithProviders(<ResendInvitationButton workspaceId={ACME_WORKSPACE} />);
+    const button = screen.getByRole('button', { name: 'Resend invitation' });
     await user.click(button);
     expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
-    server.use(
-      http.post('*/api/v1/console/workspaces/:id/invitation', () => problem(409, 'MSG140')),
-    );
     await user.click(button);
     expect(await screen.findByText(msg('MSG140'))).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Resend invitation' })).toBeDisabled();
+    // antd keeps a "loading" icon in the name while its exit motion never ends in jsdom.
+    expect(await screen.findByRole('button', { name: /Resend invitation/ })).toBeDisabled();
   });
 });

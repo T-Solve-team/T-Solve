@@ -1,5 +1,5 @@
 import { Modal, type FormInstance } from 'antd';
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { AppForm } from '../AppForm';
 import { ModalTitle, type ModalKind } from '../ModalTitle';
 
@@ -42,6 +42,22 @@ export function FormModal<T>({
   onCancel,
   children,
 }: FormModalProps<T>) {
+  const submitLocked = useRef(false);
+
+  function handleFinish(values: T) {
+    // Two validations can finish before the parent renders isSubmitting (BUG-068).
+    if (isSubmitting || submitLocked.current) return;
+    submitLocked.current = true;
+    try {
+      onSubmit(values);
+    } finally {
+      // mutate queues its pending notification first. The parent may also skip the request.
+      setTimeout(() => {
+        submitLocked.current = false;
+      }, 0);
+    }
+  }
+
   return (
     <Modal
       open={isOpen}
@@ -62,7 +78,7 @@ export function FormModal<T>({
       onCancel={onCancel}
       destroyOnHidden
       modalRender={(dialog) => (
-        <AppForm<T> form={form} onFinish={onSubmit} clearOnDestroy>
+        <AppForm<T> form={form} onFinish={handleFinish} clearOnDestroy>
           {dialog}
         </AppForm>
       )}

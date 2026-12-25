@@ -31,7 +31,7 @@ public class SignupCodeServiceImpl implements SignupCodeService {
     private final Clock clock;
     private final MxLookup mx;
     private final SignupRateLimiter limits;
-    private final EmailOutboxService outbox;
+    private final SignupEmails emails;
     private final String origin;
 
     public SignupCodeServiceImpl(
@@ -51,7 +51,7 @@ public class SignupCodeServiceImpl implements SignupCodeService {
         this.clock = clock;
         this.mx = mx;
         this.limits = limits;
-        this.outbox = outbox;
+        this.emails = new SignupEmails(outbox, origin);
         this.origin = origin;
     }
 
@@ -71,7 +71,6 @@ public class SignupCodeServiceImpl implements SignupCodeService {
         boolean notGoogle = mx.notGoogle(domain);
         String code = SignupTokens.code();
         String link = SignupTokens.link();
-        var mail = SignupCodeEmail.create(address, code, link, origin);
         UUID id = UUID.randomUUID();
         Instant now = now();
         var row = new SignupEmailCode(
@@ -87,7 +86,7 @@ public class SignupCodeServiceImpl implements SignupCodeService {
                 null,
                 notGoogle);
         transaction.executeWithoutResult(status -> codes.replaceAndInsert(row));
-        outbox.queuePlatform(mail);
+        emails.queueCode(address, code, link);
         return new SignupCodeSent(id, mask(address));
     }
 
@@ -212,7 +211,7 @@ public class SignupCodeServiceImpl implements SignupCodeService {
         return email.strip().toLowerCase(Locale.ROOT);
     }
 
-    private static String mask(String email) {
+    static String mask(String email) {
         return email.substring(0, email.offsetByCodePoints(0, 1)) + "***@" + domain(email);
     }
 }

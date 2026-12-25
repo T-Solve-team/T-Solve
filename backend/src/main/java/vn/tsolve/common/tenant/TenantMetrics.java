@@ -82,6 +82,14 @@ public final class TenantMetrics {
         installed = null;
     }
 
+    /** Removes the wiring only when {@code owner} installed it: another application context may have replaced it. */
+    public static void uninstall(TenantContext owner) {
+        Installed current = installed;
+        if (current != null && current.tenantContext() == owner) {
+            installed = null;
+        }
+    }
+
     private record Installed(
             TenantContext tenantContext,
             Function<UUID, Optional<String>> siteNameLookup,

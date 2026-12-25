@@ -14,4 +14,12 @@ public interface LlmClient {
      * @throws AiUnavailableException when no usable answer comes back
      */
     String chat(List<ChatMessage> messages, Map<String, Object> jsonSchema);
+
+    /**
+     * {@link #chat} for a background batch: waits up to {@code AI_BATCH_PERMIT_WAIT} for a free slot (AC-009.8), so
+     * never call it while a user waits.
+     */
+    default String chatInBatch(List<ChatMessage> messages, Map<String, Object> jsonSchema) {
+        return chat(messages, jsonSchema);
+    }
 }

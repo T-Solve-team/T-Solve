@@ -80,6 +80,17 @@ class WikiFolderIT extends WikiReadTestSupport {
     }
 
     @Test
+    void refusesCreateRenameMoveAndDeleteInALinkedSpace_AC_009_12_edge_C12() {
+        UUID folder = folder(space, null, "Guides", 1);
+        link();
+
+        assertReadOnly(() -> service.create(user, spaceId, new CreateWikiFolderRequest("New", null)));
+        assertReadOnly(() -> service.update(user, folder, new UpdateWikiFolderRequest("Renamed", null)));
+        assertReadOnly(() -> service.delete(user, folder));
+        assertThat(jdbc.queryForList("SELECT name FROM folder", String.class)).containsExactly("Guides");
+    }
+
+    @Test
     void createsRenamesMovesAndDeletesWithTransactionalAudit_AC_003_1_AC_003_2_AC_003_8_AC_003_11() {
         WikiFolder root = create("\u2003 Root \n", null);
         WikiFolder child = create("Child", root.folderId());

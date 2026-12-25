@@ -1,0 +1,153 @@
+# CD to production (KAN-15): started by hand with a version, approved by a reviewer of the GitHub environment
+# `production`, then deployed like staging: SSH with a dedicated key whose forced command is `/usr/local/sbin/tsolve-deploy`.
+# A new version gets its tag and GitHub Release after the deploy; an existing version is deployed again (a rollback).
+# Setup and use: infra/README.md, "Production".
+name: CD production
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version, v1.2.3. A new one needs the sha; an existing one deploys its tag again (rollback)."
+        required: true
+      sha:
+        description: "Commit for a new version (40 hex characters), the one checked on staging."
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  actions: read # the CI runs and the environment's rules
+
+concurrency:
+  group: cd-production
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      sha: ${{ steps.check.outputs.sha }}
+      is-new: ${{ steps.check.outputs.is-new }}
+    env:
+      VERSION: ${{ inputs.version }}
+      INPUT_SHA: ${{ inputs.sha }}
+      REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check the version, the commit and the approval rule
+        id: check
+        run: |
+          set -euo pipefail
+          stop() { echo "::error::$1"; exit 1; }
+          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || stop "version must look like v1.2.3"
+          [[ -z "$INPUT_SHA" || "$INPUT_SHA" =~ ^[0-9a-f]{40}$ ]] || stop "sha must be 40 lowercase hex characters"
+
+          # GitHub creates a missing environment without any rule on first use, so check before a job names it.
+          RULES="$(gh api "repos/$REPO/environments/production" --jq '[.protection_rules[].type] | join(" ")')" ||
+            stop "no environment 'production': see infra/README.md, 'Production'"
+          [[ " $RULES " == *" required_reviewers "* && " $RULES " == *" branch_policy "* ]] ||
+            stop "the environment 'production' needs required reviewers and a deployment branch rule"
+
+          TAG="$(gh api "repos/$REPO/git/matching-refs/tags/$VERSION" --jq ".[] | select(.ref == \"refs/tags/$VERSION\") | .ref")"
+          if [[ -n "$TAG" ]]; then
+            NEW=false
+            SHA="$(gh api "repos/$REPO/commits/tags/$VERSION" --jq .sha)"
+            [[ -z "$INPUT_SHA" || "$INPUT_SHA" == "$SHA" ]] || stop "$VERSION already exists and is commit $SHA"
+          else
+            NEW=true
+            SHA="$INPUT_SHA"
+            [[ -n "$SHA" ]] || stop "$VERSION does not exist yet: give the sha to release"
+          fi
+
+          STATUS="$(gh api "repos/$REPO/compare/main...$SHA" --jq .status)"
+          [[ "$STATUS" == "behind" || "$STATUS" == "identical" ]] || stop "$SHA is not on main"
+          GREEN="$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$SHA&branch=main&event=push&status=success" --jq .total_count)"
+          [[ "$GREEN" -gt 0 ]] || stop "no green CI run on main for $SHA"
+
+          {
+            echo "sha=$SHA"
+            echo "is-new=$NEW"
+          } >> "$GITHUB_OUTPUT"
+          echo "### $VERSION is commit \`$SHA\` ($([ "$NEW" = true ] && echo "new release" || echo "existing version, deployed again"))" >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    needs: check
+    runs-on: ubuntu-24.04
+    environment: production # waits here for the approval
+    timeout-minutes: 30
+    env:
+      SHA: ${{ needs.check.outputs.sha }}
+      VERSION: ${{ inputs.version }}
+      SSH_HOST: ${{ vars.PRODUCTION_SSH_HOST }}
+      SSH_USER: ${{ vars.PRODUCTION_SSH_USER }}
+      SSH_KEY: ${{ secrets.PRODUCTION_SSH_KEY }}
+      SSH_KNOWN_HOSTS: ${{ secrets.PRODUCTION_SSH_KNOWN_HOSTS }}
+    steps:
+      # The same as in cd-staging.yml, with the production names.
+      - name: Deploy over SSH
+        run: |
+          set -euo pipefail
+          if ! [[ "$SSH_USER" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]]; then
+            echo "::error::PRODUCTION_SSH_USER (environment variable) is missing or not a plain user name"
+            exit 1
+          fi
+          if ! [[ "$SSH_HOST" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$ ]]; then
+            echo "::error::PRODUCTION_SSH_HOST (environment variable) is missing or not a plain host name"
+            exit 1
+          fi
+          umask 077
+          KEY="$RUNNER_TEMP/deploy_key"
+          KNOWN="$RUNNER_TEMP/known_hosts"
+          printf '%s\n' "$SSH_KEY" > "$KEY"
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$KNOWN"
+          OUT="$RUNNER_TEMP/deploy.out"
+          set +e
+          ssh -i "$KEY" -o IdentitiesOnly=yes -o BatchMode=yes \
+            -o UserKnownHostsFile="$KNOWN" -o StrictHostKeyChecking=yes \
+            -o ConnectTimeout=20 -o ServerAliveInterval=30 \
+            "$SSH_USER@$SSH_HOST" "$SHA" 2>&1 | tee "$OUT"
+          STATUS="${PIPESTATUS[0]}"
+          set -e
+          {
+            echo "### Production deploy of $VERSION"
+            echo "- Commit: \`$SHA\`"
+            echo "- Result: $([ "$STATUS" -eq 0 ] && echo deployed || echo "FAILED (exit $STATUS)")"
+            echo
+            echo "Smoke checks and warnings:"
+            echo '```'
+            grep -E '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z (SMOKE|WARNING|FAILED|DEPLOYED|previous)' "$OUT" || echo "(none)"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$STATUS"
+
+      - name: Remove the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/deploy_key" "$RUNNER_TEMP/known_hosts"
+
+  # Its own job: only this one can write to the repository, and it never sees the SSH key.
+  release:
+    needs: [check, deploy]
+    if: needs.check.outputs.is-new == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      SHA: ${{ needs.check.outputs.sha }}
+      VERSION: ${{ inputs.version }}
+      REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Tag the commit and publish the release
+        run: |
+          set -euo pipefail
+          # A re-run after a half-finished attempt finds the tag and only publishes the release.
+          FOUND="$(gh api "repos/$REPO/git/matching-refs/tags/$VERSION" --jq ".[] | select(.ref == \"refs/tags/$VERSION\") | .ref")"
+          if [[ -z "$FOUND" ]]; then
+            TAG="$(gh api "repos/$REPO/git/tags" -f tag="$VERSION" -f message="T-Solve $VERSION" -f object="$SHA" -f type=commit --jq .sha)"
+            gh api "repos/$REPO/git/refs" -f ref="refs/tags/$VERSION" -f sha="$TAG" --silent
+          fi
+          gh release create "$VERSION" --repo "$REPO" --verify-tag --generate-notes --title "T-Solve $VERSION"

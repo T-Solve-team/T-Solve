@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -18,8 +19,12 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import vn.tsolve.common.tenant.TenantContext;
@@ -120,19 +125,41 @@ class SignupCodeIT {
                                     "insert into tenant_workspace (site_name,company_name,status,db_name,db_user,db_password,schema_version,google_domain) values ('co','Co','ACTIVE','db_co','u','p','v','company.test')")
                             .update();
                 }
-                String body = mvc.perform(post("/api/v1/signups/codes")
-                                .contentType("application/json")
-                                .content("{\"email\":\"alice@company.test\"}"))
-                        .andExpect(status().isAccepted())
-                        .andReturn()
-                        .getResponse()
-                        .getContentAsString();
-                String id = new ObjectMapper().readTree(body).get("attemptId").asText();
-                assertThat(body.replace(UUID.fromString(id).toString(), "ID"))
-                        .isEqualTo("{\"attemptId\":\"ID\",\"maskedEmail\":\"a***@company.test\"}");
+                assertCodeAccepted(mvc);
             }
             assertThat(sent).hasSize(3);
         });
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void acceptsCodeRequestWithoutLoggingAddressWhenQueueFails_AC_001_1_AC_003_4(CapturedOutput logs) {
+        runner.run(context -> {
+            var outbox = context.getBean(EmailOutboxService.class);
+            doThrow(new IllegalStateException("Cannot queue for " + ADDRESS))
+                    .when(outbox)
+                    .queuePlatform(any());
+            var mvc = MockMvcBuilders.standaloneSetup(context.getBean(SignupController.class))
+                    .build();
+
+            assertCodeAccepted(mvc);
+
+            verify(outbox).queuePlatform(any());
+            assertThat(logs.getAll()).doesNotContain(ADDRESS);
+        });
+    }
+
+    private void assertCodeAccepted(MockMvc mvc) throws Exception {
+        String body = mvc.perform(post("/api/v1/signups/codes")
+                        .contentType("application/json")
+                        .content("{\"email\":\"" + ADDRESS + "\"}"))
+                .andExpect(status().isAccepted())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        String id = new ObjectMapper().readTree(body).get("attemptId").asText();
+        assertThat(body.replace(UUID.fromString(id).toString(), "ID"))
+                .isEqualTo("{\"attemptId\":\"ID\",\"maskedEmail\":\"a***@company.test\"}");
     }
 
     @Test

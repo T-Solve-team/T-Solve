@@ -21,6 +21,7 @@ public interface ImportPreviewMapper {
     @Mapping(target = "resolutionSteps", source = "values.resolutionSteps", qualifiedByName = "snippet")
     @Mapping(target = "workaround", source = "values.workaround", qualifiedByName = "snippet")
     @Mapping(target = "scope", source = "values.scope", qualifiedByName = "snippet")
+    @Mapping(target = "findingCount", expression = "java(row.getAiFindings().size())")
     ImportPreviewRowSummary toSummary(ImportPreviewRow row);
 
     @Mapping(target = "ticketId", source = "values.ticketId")
@@ -33,6 +34,8 @@ public interface ImportPreviewMapper {
     @Mapping(target = "resolutionSteps", source = "values.resolutionSteps")
     @Mapping(target = "workaround", source = "values.workaround")
     @Mapping(target = "scope", source = "values.scope")
+    @Mapping(target = "findingCount", expression = "java(row.getAiFindings().size())")
+    @Mapping(target = "findings", source = "aiFindings")
     ImportPreviewRowResponse toResponse(ImportPreviewRow row);
 
     /** The first 200 characters, counted in code points so an emoji is never split. */

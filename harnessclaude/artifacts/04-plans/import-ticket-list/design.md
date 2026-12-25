@@ -73,11 +73,11 @@ CREATE TABLE ticket (
     description       TEXT,
     writer            VARCHAR(100),
     resolved_date     DATE,
-    symptoms          TEXT NOT NULL,
+    symptoms          TEXT,                             -- nullable since KAN-474
     root_cause        TEXT NOT NULL,
     resolution_steps  TEXT NOT NULL,
     workaround        TEXT,
-    scope             TEXT NOT NULL,
+    scope             TEXT,                             -- nullable since KAN-474
     import_batch_id   BIGINT REFERENCES import_batch (id),
     created_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
     CONSTRAINT uq_ticket_ticket_id UNIQUE (ticket_id)
@@ -123,12 +123,12 @@ The preview rows keep raw text without length limits, so an Error row can still 
 
 | Decision | Choice | Alternatives Considered | Rationale |
 |----------|--------|------------------------|-----------|
-| Required Solution sections (D1) | Symptoms, Root cause, Resolution steps, Scope | GBR-33 two sections | User, 2026-10-21: same completeness as the Solution Form |
+| Required Solution sections (D1) | Root cause, Resolution steps (KAN-474, 2026-11-27; before: also Symptoms and Scope) | Four sections | User, 2026-11-27: the other sections may be empty |
 | Ticket model (D2) | New `ticket` table with the Solution inside it | Extend `resolved_ticket_snapshot` + `solution` | One Solution per Ticket, reject duplicates. The old upsert contradicts MSG31 |
 | Old snapshot code | Delete `ResolvedTicketSnapshot`, `ResolvedTicketRepository`, `ImportTicketRequest`, `TicketService`, `TicketController` (`/api/tickets/**`). **Keep** the `resolved_ticket_snapshot` table | Drop the table as well | No caller outside the package (checked). `solution_source` has an FK to the table, so dropping it would break `knowledge`. A later cleanup changeset can drop it. |
 | Project source (D3) | `ProjectAccess` interface + `StubProjectAccess` (`@ConditionalOnMissingBean`; projects from `tsolve.stub.projects` config) | Minimal `project` table | User decision. No FK until the workspace module exists |
 | CSV parser | Apache Commons CSV 1.12.0 | Jackson CSV, OpenCSV | RESEARCH-001: RFC 4180, streaming, header map, record numbers, no transitive dependencies |
-| Header contract (D4) | Required `ticket_id,title,symptoms,root_cause,resolution_steps,scope`; optional `description,author,resolved_date,workaround`; extras ignored | Minimal set | User decision |
+| Header contract (D4) | Required `ticket_id,title,root_cause,resolution_steps`; optional `symptoms,scope,description,author,resolved_date,workaround` (KAN-474); extras ignored | Minimal set | User decision |
 | Duplicates in the file (D5) | All copies ERROR, MSG78 | First row wins | User decision |
 | Bad files (D6) | MSG27 / MSG29 / MSG04 | Auto-detect `;` | User decision; no new behaviour beyond the SRS |
 | Lengths (D7) | 50 / 200 / 10,000 / 100; Solution ≤ 10,000 in total | 500 / none / 150 | User decision |
@@ -467,7 +467,7 @@ Spec decisions A1–A10: `ai-fill-decisions.md`. `ai` STORY-009 is on `main`: `S
 
 ### Backend
 
-- **Data (changeset `080-ticket-import-ai-fill.sql`, renumbered at merge if `main` took 080):**
+- **Data (changeset `084-ticket-import-ai-fill.sql`, renumbered from 080 when `main` was merged):**
   - `import_preview`: `ai_fill_status` (text, null, `RUNNING` | `DONE` | `STOPPED`), `ai_fill_done` int, `ai_fill_total` int,
     `ai_fill_run_id` uuid (null), `ai_fill_updated_at` timestamptz (null).
   - `import_preview_row`: `ai_fill_status` (text, null, `DRAFTING` | `FAILED`), `ai_drafted` bool not null default false,
@@ -501,6 +501,8 @@ Spec decisions A1–A10: `ai-fill-decisions.md`. `ai` STORY-009 is on `main`: `S
      `log.warn("AI fill ended early for preview {}: {}", previewId, e.getClass().getSimpleName())` (AC-018.10, AC-018.11).
 - **Stuck run sweep:** `PreviewCleanupJob` (daily) also sets `STOPPED` and clears Drafting on previews `RUNNING` with
   `ai_fill_updated_at` older than 1 hour — a job lost without redelivery cannot keep the button disabled for ever (Drafts live past 24 h).
+  It also covers runs no job picked up (`ai_fill_updated_at` null), through `AiFillService.stopStuckRuns()` (Task 37).
+- **Save as draft during a run:** it writes the preview without the lock, so `ImportPreview` is `@DynamicUpdate` (BUG-490).
 - **Queue:** `AiFillJobQueue` like `GapJobQueue`: `TenantJobService.enqueueFromRequest` when the worker is active, else `WebJobQueue`.
 - **Opened** (AC-018.13): `GET /imports/previews/{previewId}/rows/{rowNo}` becomes a write transaction that calls `markOpened()`;
   it serves CSV and Jira rows (ticket-repository AC-002.2 uses the same endpoint).
@@ -523,8 +525,8 @@ Spec decisions A1–A10: `ai-fill-decisions.md`. `ai` STORY-009 is on `main`: `S
 - `ImportTicketPreviewModal` / `SolutionFormModal`: the findings list above the sections and the "AI could not check this text"
   line while `aiChecked === false` (AC-019.6).
 - Confirm (`ImportPreviewPage`) and Finish (`JiraImportPreviewPage`): when `aiDraftedNotOpenedCount > 0`, `Modal.confirm`
-  through the kit with `MSG_NEW_5`; refusal sends nothing (AC-019.7). The Summary shows the not-opened count next to Valid (AC-019.8).
-- `shared/messages/catalog.ts`: `MSG_NEW_5`.
+  through the kit with `MSG_NEW_IMPORT_1`; refusal sends nothing (AC-019.7). The Summary shows the not-opened count next to Valid (AC-019.8).
+- `shared/messages/catalog.ts`: `MSG_NEW_IMPORT_1`.
 
 ### Key decisions (change)
 
@@ -559,7 +561,7 @@ Spec decisions A1–A10: `ai-fill-decisions.md`. `ai` STORY-009 is on `main`: `S
 
 ### File structure (change)
 
-- Create: `backend/src/main/resources/db/changelog/changes/080-ticket-import-ai-fill.sql`
+- Create: `backend/src/main/resources/db/changelog/changes/084-ticket-import-ai-fill.sql`
 - Create: `backend/src/main/java/vn/tsolve/ticket/service/AiFillService.java`, `service/impl/AiFillServiceImpl.java`,
   `service/impl/AiFillJobHandler.java`, `service/impl/AiFillJobQueue.java`, `dto/AiFillState.java`, `dto/AiFinding.java`
 - Modify: `entity/ImportPreview.java`, `entity/ImportPreviewRow.java`, `dto/ImportPreviewResponse.java`, `dto/ImportPreviewRowSummary.java`,
@@ -570,3 +572,42 @@ Spec decisions A1–A10: `ai-fill-decisions.md`. `ai` STORY-009 is on `main`: `S
 - Web: create `components/AiFillBar.tsx`, `components/AiFillTags.tsx`, `hooks/useAiFill.ts` and their tests; modify
   `hooks/useImportPreview.ts`, `components/ImportPreviewTable.tsx`, `components/ImportTicketPreviewModal.tsx`, `components/SolutionFormModal.tsx`,
   `pages/ImportPreviewPage.tsx`, `pages/JiraImportPreviewPage.tsx` (owned by `ticket-repository`), `mocks/`, `shared/messages/catalog.ts`
+
+## Change 2026-12-15 — One AI fill per Workspace, MSG36 for incomplete drafts (AC-018.17, AC-018.18, AC-019.9)
+
+From the evaluation of Tasks 33, 37 and 38. A busy AI server is handled in `ai` (AC-009.8, its Task 11).
+
+| Decision | Chosen | Alternatives | Rationale |
+|---|---|---|---|
+| One start at a time | `pg_advisory_xact_lock` in `AiFillServiceImpl.start`, taken **before** the lock of the caller's preview | A partial unique index on `RUNNING` | Each Workspace has its own database, so the lock is per Workspace. No changeset. Taken after the preview lock, two starts could wait for each other while one ends the stalled run of the other |
+| Stalled run | `start` ends a blocking run whose `ai_fill_updated_at` is older than `STUCK_AFTER` (1 h), with the existing `end(…)` and its WARN line | Wait for the daily sweep | A crashed run would block the Workspace until 01:00 |
+| Run no job picked up | Blocks until Stop or the daily sweep (`ai_fill_updated_at` is null) | A start time column | A failed enqueue already ends the run (`queueJob`) |
+| MSG36 count | `useCountSolutions` reads the rows up to the highest selected number, 100 per request, and counts Valid rows and `aiDrafted` rows with a section | A count endpoint; one read per status | Rows are ordered by number, so one pass finds both kinds. Selecting row 5,000 takes 50 requests; a count endpoint if that is too slow |
+
+Order of the checks in `start`: 404 / 403 (AC-018.3), then 409 MSG06 (AC-018.2), then 409 `MSG_NEW_IMPORT_2` (AC-018.17).
+
+| # | Case | Handling | Test |
+|---|------|----------|------|
+| 14 | Two Project Managers start at the same time | one 202, one 409 `MSG_NEW_IMPORT_2` | `AiFillIT` AC-018.17 |
+| 15 | The other run is in another Workspace | not seen, the start is accepted | one database per Workspace |
+| 16 | The blocking run made progress less than 1 h ago, or waits in the queue | 409, the run is unchanged | `AiFillServiceImplTest` AC-018.17 |
+| 17 | The blocking run stalled for over 1 h | ended `STOPPED`, the start is accepted | AC-018.18 |
+| 18 | An AI draft with every section empty | not counted in MSG36, nothing is lost | `AiFillBar.test.tsx` AC-019.9 |
+
+## Change 2026-12-16 — The Workspace limit counts a run until its job has ended (AC-018.17, AC-018.18)
+
+Replaces the blocking rule of "Change 2026-12-15": a stopped run, or one whose preview is gone, still holds its worker thread until its current row ends.
+
+| Decision | Chosen | Alternatives | Rationale |
+|---|---|---|---|
+| Where a job that has not ended is recorded | Table `ai_fill_job (ai_fill_job_id, run_id, updated_at)`, changeset `089-ticket-ai-fill-job.sql`: inserted by `start`, touched per stored row, deleted by the job when it ends | A column on `import_preview`; a lock held by the job | The preview can be deleted or started again before the job ends. A lock would hold a database connection for the whole run |
+| Stalled job | `start` deletes a row idle for `STUCK_AFTER` (1 h), under the lock of its preview when there is one, and ends that run if it is `RUNNING` | The daily sweep | Covers a run no job picked up too: `updated_at` is the start time until a row has a result |
+| Lock order | advisory lock, own preview, then the preview of the blocking run; the job locks its preview, then touches its row | — | Nobody waits for a preview while holding a job row |
+
+| # | Case | Handling | Test |
+|---|------|----------|------|
+| 19 | Stop, then Start while the row is still drafted | 409 `MSG_NEW_IMPORT_2` | `AiFillIT` AC-018.17 |
+| 20 | Upload, Confirm or delete during a run, then Start on the next preview | 409 until the job ends | `AiFillIT` AC-018.17 |
+| 21 | The job cannot be queued | its row is deleted with the stop of the run | `AiFillServiceImplTest` AC-018.10 |
+| 22 | The job stores a row while a start waits to end it | the row is no longer idle, 409 | `AiFillServiceImplTest` AC-018.18 |
+| 23 | The job cannot delete its row | WARN; the row blocks for at most 1 h | `AiFillJobHandlerTest` AC-018.18 |

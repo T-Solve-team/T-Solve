@@ -12,9 +12,10 @@ export type FeatureRoute = {
   title: string;
   /**
    * Who may open it: a user with any of these roles. ['EMPLOYEE'] = every signed-in user (each has Employee,
-   * GBR-28). 'GUEST' = signed-out users only (Login). Required, so no screen is unguarded.
+   * GBR-28). 'GUEST' = signed-out users only (Login). 'PUBLIC' = anyone, signed in or out, outside the AppShell
+   * (fe-foundation AC-002.6). Required, so no screen is unguarded.
    */
-  roles: readonly Role[] | 'GUEST';
+  roles: readonly Role[] | 'GUEST' | 'PUBLIC';
   /** Loads the page module only when the screen is opened. */
   lazy: () => Promise<{ default: ComponentType }>;
 };

@@ -3,15 +3,15 @@ package vn.tsolve.wiki.service.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.argThat;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -19,8 +19,11 @@ import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.TextNode;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
@@ -28,21 +31,30 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 import org.apache.poi.xwpf.usermodel.XWPFDocument;
+import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mapstruct.factory.Mappers;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.mock.web.MockMultipartFile;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.AbstractPlatformTransactionManager;
 import org.springframework.transaction.support.DefaultTransactionStatus;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.MultipartFile;
 import vn.tsolve.ai.client.LlmClient;
 import vn.tsolve.common.audit.AuditAction;
@@ -55,6 +67,7 @@ import vn.tsolve.wiki.InMemoryFileStorage;
 import vn.tsolve.wiki.dto.WikiDocumentRef;
 import vn.tsolve.wiki.dto.WikiPublishMetadata;
 import vn.tsolve.wiki.dto.WikiUploadPreview;
+import vn.tsolve.wiki.entity.Folder;
 import vn.tsolve.wiki.entity.WikiDocument;
 import vn.tsolve.wiki.entity.WikiDocument.Visibility;
 import vn.tsolve.wiki.entity.WikiDocumentType;
@@ -71,34 +84,30 @@ import vn.tsolve.worker.service.TenantJobService;
 import vn.tsolve.worker.service.WebJobQueue;
 
 class WikiUploadServiceImplTest {
+    private static final UUID FOLDER = UUID.randomUUID();
+
     private final WikiDocumentRepository documents = mock(WikiDocumentRepository.class);
     private final FolderRepository folders = mock(FolderRepository.class);
     private final AccessRepository access = mock(AccessRepository.class);
     private final WikiSearchRepository spaces = mock(WikiSearchRepository.class);
     private final AuditService audit = mock(AuditService.class);
     private final TenantJobService jobs = mock(TenantJobService.class);
-    private final InMemoryFileStorage storage = new InMemoryFileStorage();
+    private boolean deleteFails;
+    private final InMemoryFileStorage storage = new InMemoryFileStorage() {
+        @Override
+        public void delete(String key) {
+            if (deleteFails) throw new IllegalStateException("Delete failed");
+            super.delete(key);
+        }
+    };
     private final TestTransactions transactions = new TestTransactions();
     private final UUID user = UUID.randomUUID();
     private final UUID space = UUID.randomUUID();
     private final LlmClient llm = mock(LlmClient.class);
     private final DocumentTypeClassifier classifier =
             spy(new DocumentTypeClassifier(llm, new ObjectMapper(), "3s", "60s"));
-    private final WikiUploadServiceImpl service = new WikiUploadServiceImpl(
-            documents,
-            folders,
-            access,
-            spaces,
-            new TextExtractor(new TextCleaner()),
-            classifier,
-            provider(FileStorage.class, storage),
-            audit,
-            provider(TenantJobService.class, jobs),
-            new StaticListableBeanFactory().getBeanProvider(WebJobQueue.class),
-            transactions,
-            new StaticListableBeanFactory().getBeanProvider(TenantContext.class),
-            Mappers.getMapper(WikiDocumentMapper.class),
-            new ObjectMapper());
+    private final WikiUploadServiceImpl service = service(
+            new TextExtractor(new TextCleaner()), provider(FileStorage.class, storage), jobProvider(), none(), none());
 
     @BeforeEach
     void setup() {
@@ -139,20 +148,16 @@ class WikiUploadServiceImplTest {
         verifyNoInteractions(documents, audit, jobs);
     }
 
-    @Test
-    void treatsZeroWidthOnlyDocxAsUnreadable_AC_008_1() throws IOException {
-        var result = service.extract(user, space, List.of(docx("\u200b")));
-
-        assertThat(result.getFirst().result()).isEqualTo("UNREADABLE");
-    }
-
-    @Test
-    void passesCleanedDocxTextToClassifier_AC_008_1() throws IOException {
+    @ParameterizedTest
+    @CsvSource({"'\u200b', UNREADABLE, ''", "'Wiki\u200b\u00a0guide', READY, 'Wiki guide\n'"})
+    void previewsAndClassifiesCleanedDocxText_AC_008_1(String text, String result, String classified)
+            throws IOException {
         when(llm.chat(any(), any())).thenReturn("{\"documentType\":\"GUIDE\"}");
 
-        service.extract(user, space, List.of(docx("Wiki\u200b\u00a0guide")));
+        var preview = service.extract(user, space, List.of(docx(text)));
 
-        verify(classifier).classify(any(), eq("Wiki guide\n"), any());
+        assertThat(preview.getFirst().result()).isEqualTo(result);
+        verify(classifier).classify(any(), eq(classified), any());
     }
 
     @Test
@@ -173,38 +178,59 @@ class WikiUploadServiceImplTest {
         assertThat(mostAtOnce).hasValue(1);
     }
 
-    @Test
-    void rejectsMissingAndEleventhFileOnBothOperations_AC_004_3_AC_004_10() throws IOException {
-        for (boolean publish : new boolean[] {false, true}) {
-            assertCode(() -> invoke(publish, List.of(), metadata("Guide")), "MSG01", "files");
-            var eleven = Collections.<MultipartFile>nCopies(11, file("guide.pdf", "guide.pdf"));
-            assertCode(() -> invoke(publish, eleven, metadata("Guide")), "MSG88", null);
-        }
-        assertThat(storage.files).isEmpty();
-    }
-
-    @Test
-    void rejectsWrongSignatureAndOversizeBeforeAnyStore_AC_004_4_AC_004_5_AC_004_10_AC_004_11() throws IOException {
-        for (boolean publish : new boolean[] {false, true}) {
-            assertCode(() -> invoke(publish, List.of(file("fake.pdf", "fake.pdf")), metadata("Guide")), "MSG89", null);
-            var large = new MockMultipartFile("files", "large.pdf", "application/pdf", new byte[10 * 1024 * 1024 + 1]);
-            assertThatThrownBy(() -> invoke(publish, List.of(large), metadata("Guide")))
-                    .isInstanceOf(org.springframework.web.multipart.MaxUploadSizeExceededException.class);
-        }
+    @ParameterizedTest
+    @MethodSource("refusedSelections")
+    void refusesTheFileSelectionBeforeAnyStore_AC_004_3_AC_004_4_AC_004_10_AC_004_11(
+            boolean publish, List<MultipartFile> files, String code, String field) {
+        assertCode(() -> invoke(publish, files), code, field);
         assertThat(storage.files).isEmpty();
         verifyNoInteractions(documents, audit, jobs);
     }
 
-    @Test
-    void treatsMultipartReadFailureAsUnreadable_AC_004_2_AC_004_9_BUG_270() throws IOException {
-        var broken = mock(MultipartFile.class);
-        when(broken.getOriginalFilename()).thenReturn("broken.pdf");
-        when(broken.getInputStream()).thenThrow(new IOException("Cannot read"));
+    private static Stream<Arguments> refusedSelections() throws IOException {
+        var eleven = Collections.<MultipartFile>nCopies(11, file("guide.pdf", "guide.pdf"));
+        var fake = List.<MultipartFile>of(file("fake.pdf", "fake.pdf"));
+        return Stream.of(false, true)
+                .flatMap(publish -> Stream.of(
+                        Arguments.of(publish, null, "MSG01", "files"),
+                        Arguments.of(publish, List.of(), "MSG01", "files"),
+                        Arguments.of(publish, eleven, "MSG88", null),
+                        Arguments.of(publish, fake, "MSG89", null),
+                        Arguments.of(publish, List.of(unreadable("notes.txt")), "MSG89", null),
+                        Arguments.of(publish, List.of(unreadable(null)), "MSG89", null)));
+    }
+
+    @ParameterizedTest
+    @MethodSource("oversizedFiles")
+    void refusesOversizedFilesBeforeAnyStore_AC_004_5_AC_004_10_AC_004_11(boolean publish, MultipartFile large) {
+        assertThatThrownBy(() -> invoke(publish, List.of(large))).isInstanceOf(MaxUploadSizeExceededException.class);
+        assertThat(storage.files).isEmpty();
+        verifyNoInteractions(documents, audit, jobs);
+    }
+
+    private static Stream<Arguments> oversizedFiles() throws IOException {
+        byte[] bytes = new byte[10 * 1024 * 1024 + 1];
+        var declared = new MockMultipartFile("files", "large.pdf", "application/pdf", bytes);
+        // A part whose declared size is small is still cut off by what it actually streams.
+        var understated = mock(MultipartFile.class);
+        when(understated.getOriginalFilename()).thenReturn("large.pdf");
+        when(understated.getInputStream()).thenAnswer(call -> new ByteArrayInputStream(bytes));
+        return Stream.of(
+                Arguments.of(false, declared),
+                Arguments.of(true, declared),
+                Arguments.of(false, understated),
+                Arguments.of(true, understated));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"broken.pdf", "broken.DOCX"})
+    void treatsMultipartReadFailureAsUnreadable_AC_004_2_AC_004_9_BUG_270(String name) {
+        var broken = unreadable(name);
         var result = service.extract(user, space, List.of(broken));
         assertThat(result.getFirst().result()).isEqualTo("UNREADABLE");
         assertThat(result.getFirst().excerpt()).isEmpty();
         assertThat(result.getFirst().wordCount()).isZero();
-        assertCode(() -> publish(user, space, List.of(broken), metadata("Guide")), "MSG90", null);
+        assertCode(() -> publish(List.of(broken), metadata("Guide")), "MSG90", null);
         assertThat(storage.files).isEmpty();
     }
 
@@ -214,21 +240,7 @@ class WikiUploadServiceImplTest {
         System.arraycopy("%PDF-".getBytes(), 0, bytes, 0, 5);
         TextExtractor parser = mock(TextExtractor.class);
         when(parser.extract(any(), any())).thenReturn("word ".repeat(100));
-        var boundary = new WikiUploadServiceImpl(
-                documents,
-                folders,
-                access,
-                spaces,
-                parser,
-                classifier,
-                provider(FileStorage.class, storage),
-                audit,
-                provider(TenantJobService.class, jobs),
-                new StaticListableBeanFactory().getBeanProvider(WebJobQueue.class),
-                transactions,
-                new StaticListableBeanFactory().getBeanProvider(TenantContext.class),
-                Mappers.getMapper(WikiDocumentMapper.class),
-                new ObjectMapper());
+        var boundary = service(parser, provider(FileStorage.class, storage), jobProvider(), none(), none());
         var file = new MockMultipartFile("files", "large.pdf", "application/pdf", bytes);
         assertThat(boundary.extract(user, space, Collections.nCopies(10, file)))
                 .hasSize(10)
@@ -240,34 +252,57 @@ class WikiUploadServiceImplTest {
         assertThat(storage.files).isEmpty();
     }
 
-    @Test
-    void rejectsExistingTitleAndMapsOnlyTitleConstraintWithCleanup_AC_004_8_AC_004_11() throws IOException {
-        when(documents.existsBySpaceIdAndFolderIdAndStatusAndTitleIgnoreCase(
-                        1L, null, WikiDocument.Status.PUBLISHED, "Guide"))
-                .thenReturn(true);
-        assertCode(
-                () -> publish(user, space, List.of(file("guide.pdf", "guide.pdf")), metadata("Guide")),
-                "MSG84",
-                "documents[0].title");
-        assertThat(storage.files).isEmpty();
-        when(documents.existsBySpaceIdAndFolderIdAndStatusAndTitleIgnoreCase(anyLong(), any(), any(), any()))
-                .thenReturn(false);
-        var constraint = new org.hibernate.exception.ConstraintViolationException(
-                "duplicate", new java.sql.SQLException(), "uq_wiki_document_published_title");
-        doThrow(new org.springframework.dao.DataIntegrityViolationException("duplicate", constraint))
-                .when(documents)
-                .saveAndFlush(any());
-        assertCode(
-                () -> publish(user, space, List.of(file("guide.pdf", "guide.pdf")), metadata("Guide")),
-                "MSG84",
-                "documents[0].title");
+    @ParameterizedTest
+    @MethodSource("refusedPublications")
+    void refusesConflictingTitlesUnreadableFilesAndForeignFolders_AC_004_8_AC_004_9_AC_004_11(
+            Consumer<WikiUploadServiceImplTest> arrange,
+            List<MultipartFile> files,
+            WikiPublishMetadata metadata,
+            String code,
+            String field) {
+        arrange.accept(this);
+        assertCode(() -> publish(files, metadata), code, field);
         assertThat(storage.files).isEmpty();
         verifyNoInteractions(audit, jobs);
     }
 
-    @Test
-    void publishesOriginalTextOwnerVisibilityAndPendingIndexWithAudit_AC_004_6_AC_004_12_AC_004_13()
+    private static Stream<Arguments> refusedPublications() throws IOException {
+        Consumer<WikiUploadServiceImplTest> nothing = t -> {};
+        Consumer<WikiUploadServiceImplTest> titleExists =
+                t -> when(t.documents.existsBySpaceIdAndFolderIdAndStatusAndTitleIgnoreCase(
+                                1L, null, WikiDocument.Status.PUBLISHED, "Guide"))
+                        .thenReturn(true);
+        Consumer<WikiUploadServiceImplTest> titleRace =
+                t -> doThrow(integrityFailure("uq_wiki_document_published_title"))
+                        .when(t.documents)
+                        .saveAndFlush(any());
+        Consumer<WikiUploadServiceImplTest> foreignFolder = t -> when(t.folders.findById(FOLDER))
+                .thenReturn(Optional.of(new Folder(2, null, "Other", (short) 1, t.user, Instant.EPOCH)));
+        var one = List.<MultipartFile>of(file("guide.pdf", "guide.pdf"));
+        var two = List.<MultipartFile>of(file("guide.pdf", "first.pdf"), file("guide.docx", "second.docx"));
+        var intoFolder = new WikiPublishMetadata(FOLDER, List.of(row("Guide")));
+        return Stream.of(
+                Arguments.of(titleExists, one, metadata("Guide"), "MSG84", "documents[0].title"),
+                Arguments.of(titleRace, one, metadata("Guide"), "MSG84", "documents[0].title"),
+                Arguments.of(
+                        nothing,
+                        two,
+                        new WikiPublishMetadata(null, List.of(row("Guide"), row(" GUIDE "))),
+                        "MSG84",
+                        "documents[1].title"),
+                Arguments.of(
+                        nothing, List.of(file("encrypted.pdf", "encrypted.pdf")), metadata("Secret"), "MSG90", null),
+                Arguments.of(nothing, one, intoFolder, "MSG04", null),
+                Arguments.of(foreignFolder, one, intoFolder, "MSG04", null));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void publishesOriginalTextOwnerVisibilityAndPendingIndexWithAudit_AC_004_6_AC_004_12_AC_004_13(boolean inFolder)
             throws IOException {
+        UUID folder = inFolder ? FOLDER : null;
+        when(folders.findById(FOLDER))
+                .thenReturn(Optional.of(new Folder(1, null, "Own", (short) 1, user, Instant.EPOCH)));
         doAnswer(call -> {
                     assertThat(TransactionSynchronizationManager.isActualTransactionActive())
                             .isTrue();
@@ -281,7 +316,8 @@ class WikiUploadServiceImplTest {
                 })
                 .when(jobs)
                 .enqueueFromRequest(eq("wiki-index"), any());
-        var result = publish(user, space, List.of(file("guide.pdf", "guide.pdf")), metadata("  Guide  "));
+        var result = publish(
+                List.of(file("guide.pdf", "guide.pdf")), new WikiPublishMetadata(folder, List.of(row("  Guide  "))));
         assertThat(result).hasSize(1);
         assertThat(result.getFirst().title()).isEqualTo("Guide");
         var captor = org.mockito.ArgumentCaptor.forClass(WikiDocument.class);
@@ -293,7 +329,7 @@ class WikiUploadServiceImplTest {
         assertThat(document.getVisibility()).isEqualTo(Visibility.DEPARTMENT);
         assertThat(document.getStatus()).isEqualTo(WikiDocument.Status.PUBLISHED);
         assertThat(document.getIndexStatus()).isEqualTo(WikiDocument.IndexStatus.PENDING);
-        assertThat(document.getFolderId()).isNull();
+        assertThat(document.getFolderId()).isEqualTo(folder);
         assertThat(document.getContentType()).isEqualTo("application/pdf");
         assertThat(storage.files.get(document.getFileKey()))
                 .isEqualTo(file("guide.pdf", "guide.pdf").getBytes());
@@ -318,12 +354,10 @@ class WikiUploadServiceImplTest {
                 .thenThrow(new IllegalStateException("JobRunr down"))
                 .thenReturn(UUID.randomUUID());
         var result = publish(
-                user,
-                space,
                 List.of(file("guide.pdf", "a.pdf"), file("guide.pdf", "b.pdf")),
                 new WikiPublishMetadata(null, List.of(row("A"), row("B"))));
         assertThat(result).extracting(WikiDocumentRef::title).containsExactly("A", "B");
-        verify(jobs, org.mockito.Mockito.times(2)).enqueueFromRequest(eq("wiki-index"), any());
+        verify(jobs, times(2)).enqueueFromRequest(eq("wiki-index"), any());
         assertThat(storage.files).hasSize(2);
     }
 
@@ -336,47 +370,42 @@ class WikiUploadServiceImplTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", " ", "\u2003"})
-    void rejectsBlankTitles_AC_004_7(String title) throws IOException {
-        assertCode(
-                () -> publish(user, space, List.of(file("guide.pdf", "guide.pdf")), metadata(title)),
-                "MSG01",
-                "documents[0].title");
-        assertThat(storage.files).isEmpty();
-    }
-
-    @Test
-    void rejectsLongTitlesAndMissingOrMismatchedMetadata_AC_004_7_AC_004_10() throws IOException {
-        var files = List.<MultipartFile>of(file("guide.pdf", "guide.pdf"));
-        assertCode(() -> publish(user, space, files, metadata("a".repeat(201))), "MSG02", "documents[0].title");
-        assertCode(() -> publish(user, space, files, null), "MSG01", "metadata");
-        assertCode(() -> publish(user, space, files, new WikiPublishMetadata(null, List.of())), "MSG01", "metadata");
-        assertThat(storage.files).isEmpty();
-    }
-
-    @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "",
-                " ",
-                "null",
-                "{",
-                "{}",
-                "{\"documents\":[null]}",
-                "{\"documents\":[{\"title\":\"Guide\",\"visibility\":\"PUBLIC\"}]}"
-            })
-    void rejectsInvalidJsonMetadataWithoutWrites_AC_004_10_AC_004_11_BUG_272(String metadata) throws IOException {
-        assertCode(
-                () -> service.publish(user, space, List.of(file("guide.pdf", "guide.pdf")), metadata),
-                "MSG01",
-                "metadata");
+    @MethodSource("invalidMetadata")
+    void refusesInvalidMetadataWithoutWrites_AC_004_7_AC_004_10_AC_004_11_BUG_272(
+            String metadata, String code, String field) throws IOException {
+        assertCode(() -> service.publish(user, space, List.of(file("guide.pdf", "guide.pdf")), metadata), code, field);
         assertThat(storage.files).isEmpty();
         verify(documents, never()).saveAndFlush(any());
         verifyNoInteractions(audit, jobs);
     }
 
+    private static Stream<Arguments> invalidMetadata() {
+        String typed = "\"visibility\":\"DEPARTMENT\",\"documentType\":\"GUIDE\"}]}";
+        String titled = "{\"documents\":[{\"title\":\"";
+        return Stream.concat(
+                Stream.of(
+                                null,
+                                "",
+                                " ",
+                                "null",
+                                "{",
+                                "{}",
+                                "{\"documents\":[]}",
+                                "{\"documents\":[null]}",
+                                "{\"documents\":[{\"title\":\"Guide\",\"visibility\":\"PUBLIC\"}]}")
+                        .map(json -> Arguments.of(json, "MSG01", "metadata")),
+                Stream.of(
+                        Arguments.of(titled + "\"," + typed, "MSG01", "documents[0].title"),
+                        Arguments.of(titled + " \"," + typed, "MSG01", "documents[0].title"),
+                        Arguments.of(titled + "\u2003\"," + typed, "MSG01", "documents[0].title"),
+                        Arguments.of("{\"documents\":[{" + typed, "MSG01", "documents[0].title"),
+                        Arguments.of(titled + "a".repeat(201) + "\"," + typed, "MSG02", "documents[0].title"),
+                        Arguments.of(
+                                titled + "Guide\",\"documentType\":\"GUIDE\"}]}", "MSG01", "documents[0].visibility")));
+    }
+
     @ParameterizedTest
-    @org.junit.jupiter.params.provider.CsvSource({
+    @CsvSource({
         "'', MSG01", "' , \"documentType\": null', MSG01",
         "' , \"documentType\": \"\"', MSG01", "' , \"documentType\": \"guide\"', MSG06",
         "' , \"documentType\": 1', MSG06", "' , \"documentType\": {}', MSG06"
@@ -392,102 +421,115 @@ class WikiUploadServiceImplTest {
         verifyNoInteractions(documents, audit, jobs);
     }
 
-    @Test
-    void rejectsDuplicateRequestTitlesAndUnreadablePublish_AC_004_8_AC_004_9_AC_004_11() throws IOException {
-        assertCode(
-                () -> publish(
-                        user,
-                        space,
-                        List.of(file("guide.pdf", "first.pdf"), file("guide.docx", "second.docx")),
-                        new WikiPublishMetadata(null, List.of(row("Guide"), row(" GUIDE ")))),
-                "MSG84",
-                "documents[1].title");
-        assertCode(
-                () -> publish(user, space, List.of(file("encrypted.pdf", "encrypted.pdf")), metadata("Secret")),
-                "MSG90",
-                null);
-        assertThat(storage.files).isEmpty();
-        verifyNoInteractions(audit, jobs);
+    @ParameterizedTest
+    @MethodSource("failedPublications")
+    void removesStoredFilesUnlessTheRowsWereCommitted_AC_004_11_AC_004_13(
+            Consumer<WikiUploadServiceImplTest> arrange,
+            Class<? extends Throwable> failure,
+            int saved,
+            int audited,
+            boolean rolledBack,
+            int filesLeft,
+            int queued)
+            throws IOException {
+        arrange.accept(this);
+        var files = List.<MultipartFile>of(file("guide.pdf", "one.pdf"), file("guide.docx", "two.docx"));
+        var metadata = new WikiPublishMetadata(null, List.of(row("One"), row("Two")));
+
+        assertThatThrownBy(() -> publish(files, metadata)).isInstanceOf(failure);
+
+        assertThat(storage.files).hasSize(filesLeft);
+        assertThat(transactions.rolledBack).isEqualTo(rolledBack);
+        verify(documents, times(saved)).saveAndFlush(any());
+        verify(audit, times(audited)).record(any(), any(), any(), any());
+        verify(jobs, times(queued)).enqueueFromRequest(any(), any());
     }
 
-    @Test
-    void removesStoredFilesOnStorageRowOrCommitFailureAndNeverQueues_AC_004_11_AC_004_13() throws IOException {
-        storage.failOnStore = 2;
-        assertThatThrownBy(() -> publish(
-                        user,
-                        space,
-                        List.of(file("guide.pdf", "one.pdf"), file("guide.docx", "two.docx")),
-                        new WikiPublishMetadata(null, List.of(row("One"), row("Two")))))
-                .isInstanceOf(IllegalStateException.class);
-        assertThat(storage.files).isEmpty();
-        verify(documents, never()).saveAndFlush(any());
-        verifyNoInteractions(audit, jobs);
-        storage.failOnStore = Integer.MAX_VALUE;
-        doThrow(new IllegalStateException("Database down")).when(documents).saveAndFlush(any());
-        assertThatThrownBy(() -> publish(user, space, List.of(file("guide.pdf", "guide.pdf")), metadata("Guide")))
-                .isInstanceOf(IllegalStateException.class);
-        assertThat(storage.files).isEmpty();
-        assertThat(transactions.rolledBack).isTrue();
-        verifyNoInteractions(audit, jobs);
-        reset(documents);
-        when(documents.saveAndFlush(any())).thenAnswer(call -> {
-            WikiDocument document = call.getArgument(0);
-            ReflectionTestUtils.setField(document, "id", UUID.randomUUID());
-            return document;
-        });
-        transactions.failCommit = true;
-        assertThatThrownBy(() -> publish(user, space, List.of(file("guide.pdf", "guide.pdf")), metadata("Guide")))
-                .isInstanceOf(IllegalStateException.class);
-        assertThat(storage.files).isEmpty();
-        verifyNoInteractions(jobs);
+    private static Stream<Arguments> failedPublications() {
+        Consumer<WikiUploadServiceImplTest> storeFails = t -> t.storage.failOnStore = 2;
+        Consumer<WikiUploadServiceImplTest> databaseDown = t -> doThrow(new IllegalStateException("Database down"))
+                .when(t.documents)
+                .saveAndFlush(any());
+        Consumer<WikiUploadServiceImplTest> otherConstraint = t ->
+                doThrow(integrityFailure("unrelated_key")).when(t.documents).saveAndFlush(any());
+        Consumer<WikiUploadServiceImplTest> noConstraint = t -> doThrow(new DataIntegrityViolationException("other"))
+                .when(t.documents)
+                .saveAndFlush(any());
+        Consumer<WikiUploadServiceImplTest> commitFails = t -> t.transactions.failCommit = true;
+        Consumer<WikiUploadServiceImplTest> cleanupFailsToo = t -> {
+            t.transactions.failCommit = true;
+            t.deleteFails = true;
+        };
+        Consumer<WikiUploadServiceImplTest> failsAfterCommit = t -> t.transactions.failAfterCommit = true;
+        return Stream.of(
+                Arguments.of(storeFails, IllegalStateException.class, 0, 0, false, 0, 0),
+                Arguments.of(databaseDown, IllegalStateException.class, 1, 0, true, 0, 0),
+                Arguments.of(otherConstraint, DataIntegrityViolationException.class, 1, 0, true, 0, 0),
+                Arguments.of(noConstraint, DataIntegrityViolationException.class, 1, 0, true, 0, 0),
+                Arguments.of(commitFails, IllegalStateException.class, 2, 2, true, 0, 0),
+                Arguments.of(cleanupFailsToo, IllegalStateException.class, 2, 2, true, 2, 0),
+                Arguments.of(failsAfterCommit, IllegalStateException.class, 2, 2, false, 2, 2));
     }
 
-    @Test
-    void deniesOtherUsersBeforeReadingOrWritingFiles_AC_004_17() throws IOException {
-        when(access.managesSpace(user, 1L)).thenReturn(false);
+    @ParameterizedTest
+    @CsvSource({
+        "false, false, org.springframework.security.access.AccessDeniedException",
+        "true, true, vn.tsolve.common.exception.BusinessRuleException"
+    })
+    void deniesOtherUsersAndLinkedSpacesBeforeReadingOrWritingFiles_AC_004_17(
+            boolean manages, boolean linked, Class<? extends RuntimeException> refusal) throws IOException {
+        when(access.managesSpace(user, 1L)).thenReturn(manages);
+        when(access.isConfluenceLinked(1L)).thenReturn(linked);
         var files = List.<MultipartFile>of(file("guide.pdf", "guide.pdf"));
-        assertThatThrownBy(() -> service.extract(user, space, files)).isInstanceOf(AccessDeniedException.class);
-        assertThatThrownBy(() -> publish(user, space, files, metadata("Guide")))
-                .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> service.extract(user, space, files)).isInstanceOf(refusal);
+        assertThatThrownBy(() -> publish(files, metadata("Guide"))).isInstanceOf(refusal);
         assertThat(storage.files).isEmpty();
         verifyNoInteractions(documents, audit, jobs);
     }
 
+    @ParameterizedTest
+    @CsvSource({
+        "false, false, org.springframework.security.access.AccessDeniedException, MSG08",
+        "true, true, vn.tsolve.common.exception.BusinessRuleException, MSG06"
+    })
+    void rechecksAccessUnderTheSpaceLockAndRemovesTheStoredFiles_AC_004_11_AC_004_17(
+            boolean stillManages, boolean linkedSince, Class<? extends RuntimeException> refusal, String message)
+            throws IOException {
+        when(access.managesSpace(user, 1L)).thenReturn(true, stillManages);
+        when(access.isConfluenceLinked(1L)).thenReturn(false, linkedSince);
+
+        assertThatThrownBy(() -> publish(List.of(file("guide.pdf", "guide.pdf")), metadata("Guide")))
+                .isInstanceOf(refusal)
+                .hasMessageContaining(message);
+
+        assertThat(storage.files).isEmpty();
+        verify(documents, never()).saveAndFlush(any());
+        verifyNoInteractions(audit, jobs);
+    }
+
     @Test
     void streamsOnlyViewableOriginalAndClosesOnSuccessOrClientFailure_AC_002_12() throws IOException {
-        var stored = storage.store(file("guide.pdf", "guide.pdf").getInputStream());
         UUID id = UUID.randomUUID();
-        var document = new WikiDocument(
-                1,
-                null,
-                "Guide",
-                Visibility.DEPARTMENT,
-                WikiDocumentType.OTHER,
-                "text",
-                stored.key(),
-                "guide.pdf",
-                stored.sizeBytes(),
-                "application/pdf",
-                1,
-                user,
-                Instant.now());
-        when(access.findAvailableDocuments(user, List.of(id))).thenReturn(Set.of(id));
-        when(documents.findById(id)).thenReturn(Optional.of(document));
+        var document = stored(storage, id);
         var download = service.download(user, id);
         var output = new ByteArrayOutputStream();
         download.content().writeTo(output);
-        assertThat(output.toByteArray()).isEqualTo(storage.files.get(stored.key()));
+        assertThat(output.toByteArray()).isEqualTo(storage.files.get(document.getFileKey()));
         assertThat(download.fileName()).isEqualTo("guide.pdf");
         assertThat(storage.closedReads).isEqualTo(1);
-        assertThatThrownBy(() -> download.content().writeTo(new java.io.OutputStream() {
-                    @Override
-                    public void write(int value) throws IOException {
-                        throw new IOException("Disconnected");
-                    }
-                }))
-                .isInstanceOf(IOException.class);
+        assertThatThrownBy(() -> download.content().writeTo(disconnected())).isInstanceOf(IOException.class);
         assertThat(storage.closedReads).isEqualTo(2);
-        when(access.findAvailableDocuments(user, List.of(id))).thenReturn(Set.of());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false, UPLOAD", "true, CONFLUENCE"})
+    void hidesDownloadsThatAreNotViewableOrHaveNoOriginal_AC_002_12_AC_009_18(boolean viewable, String source)
+            throws IOException {
+        UUID id = UUID.randomUUID();
+        var document = stored(storage, id);
+        ReflectionTestUtils.setField(document, "source", vn.tsolve.wiki.entity.WikiDocumentSource.valueOf(source));
+        when(access.findAvailableDocuments(user, List.of(id))).thenReturn(viewable ? Set.of(id) : Set.of());
+
         assertCode(() -> service.download(user, id), "MSG110", null);
     }
 
@@ -496,51 +538,27 @@ class WikiUploadServiceImplTest {
     void theDownloadBodyOnAnotherThreadReadsInTheRequestsWorkspace_AC_002_12() throws Exception {
         UUID workspace = UUID.randomUUID();
         var holder = new ThreadLocalTenantContext(Set.of(workspace)::contains);
-        var readAt = new java.util.concurrent.atomic.AtomicReference<Optional<UUID>>();
+        var readAt = new AtomicReference<Optional<UUID>>();
         var recording = new InMemoryFileStorage() {
             @Override
-            public java.io.InputStream read(String key) {
+            public InputStream read(String key) {
                 readAt.set(holder.currentWorkspaceId());
                 return super.read(key);
             }
         };
-        var stored = recording.store(file("guide.pdf", "guide.pdf").getInputStream());
         UUID id = UUID.randomUUID();
-        var document = new WikiDocument(
-                1,
-                null,
-                "Guide",
-                Visibility.DEPARTMENT,
-                WikiDocumentType.OTHER,
-                "text",
-                stored.key(),
-                "guide.pdf",
-                stored.sizeBytes(),
-                "application/pdf",
-                1,
-                user,
-                Instant.now());
-        when(access.findAvailableDocuments(user, List.of(id))).thenReturn(Set.of(id));
-        when(documents.findById(id)).thenReturn(Optional.of(document));
-        var requestScoped = new WikiUploadServiceImpl(
-                documents,
-                folders,
-                access,
-                spaces,
+        var document = stored(recording, id);
+        var requestScoped = service(
                 new TextExtractor(new TextCleaner()),
-                classifier,
                 provider(FileStorage.class, recording),
-                audit,
-                provider(TenantJobService.class, jobs),
-                new StaticListableBeanFactory().getBeanProvider(WebJobQueue.class),
-                transactions,
-                provider(TenantContext.class, holder),
-                Mappers.getMapper(WikiDocumentMapper.class),
-                new ObjectMapper());
+                jobProvider(),
+                none(),
+                provider(TenantContext.class, holder));
 
         var output = new ByteArrayOutputStream();
-        var failure = new java.util.concurrent.atomic.AtomicReference<Throwable>();
-        var unboundAfter = new java.util.concurrent.atomic.AtomicReference<Optional<UUID>>();
+        var failure = new AtomicReference<Throwable>();
+        var clientFailure = new AtomicReference<Throwable>();
+        var unboundAfter = new AtomicReference<Optional<UUID>>();
         holder.runIn(workspace, () -> {
             var download = requestScoped.download(user, id);
             Thread writer = new Thread(() -> {
@@ -550,6 +568,11 @@ class WikiUploadServiceImplTest {
                     failure.set(error);
                 }
                 unboundAfter.set(holder.currentWorkspaceId());
+                try {
+                    download.content().writeTo(disconnected());
+                } catch (Throwable error) {
+                    clientFailure.set(error);
+                }
             });
             writer.start();
             try {
@@ -560,34 +583,19 @@ class WikiUploadServiceImplTest {
         });
 
         assertThat(failure.get()).isNull();
+        assertThat(clientFailure.get()).isExactlyInstanceOf(IOException.class).hasMessage("Disconnected");
         assertThat(readAt.get()).contains(workspace);
-        assertThat(output.toByteArray()).isEqualTo(recording.files.get(stored.key()));
+        assertThat(output.toByteArray()).isEqualTo(recording.files.get(document.getFileKey()));
         assertThat(unboundAfter.get()).isEmpty();
         assertThat(holder.currentWorkspaceId()).isEmpty();
     }
 
     @Test
     void publishAnswers503WithMsg06WhenNoFileStorageIsConfigured_BUG_296() throws IOException {
-        var unconfigured = new WikiUploadServiceImpl(
-                documents,
-                folders,
-                access,
-                spaces,
-                new TextExtractor(new TextCleaner()),
-                classifier,
-                new StaticListableBeanFactory().getBeanProvider(FileStorage.class),
-                audit,
-                provider(TenantJobService.class, jobs),
-                new StaticListableBeanFactory().getBeanProvider(WebJobQueue.class),
-                transactions,
-                new StaticListableBeanFactory().getBeanProvider(TenantContext.class),
-                Mappers.getMapper(WikiDocumentMapper.class),
-                new ObjectMapper());
-        assertThatThrownBy(() -> unconfigured.publish(
-                        user,
-                        space,
-                        List.of(file("guide.pdf", "guide.pdf")),
-                        new ObjectMapper().writeValueAsString(metadata("Guide"))))
+        var unconfigured = service(new TextExtractor(new TextCleaner()), none(), jobProvider(), none(), none());
+        String metadata = new ObjectMapper().writeValueAsString(metadata("Guide"));
+        var files = List.<MultipartFile>of(file("guide.pdf", "guide.pdf"));
+        assertThatThrownBy(() -> unconfigured.publish(user, space, files, metadata))
                 .isInstanceOfSatisfying(WikiStorageUnavailableException.class, error -> assertThat(error.getCode())
                         .isEqualTo("MSG06"));
         verifyNoInteractions(audit, jobs);
@@ -595,21 +603,8 @@ class WikiUploadServiceImplTest {
 
     @Test
     void publishWithoutAWorkerStillReturnsThePendingDocuments_BUG_296() throws IOException {
-        var noWorker = new WikiUploadServiceImpl(
-                documents,
-                folders,
-                access,
-                spaces,
-                new TextExtractor(new TextCleaner()),
-                classifier,
-                provider(FileStorage.class, storage),
-                audit,
-                new StaticListableBeanFactory().getBeanProvider(TenantJobService.class),
-                new StaticListableBeanFactory().getBeanProvider(WebJobQueue.class),
-                transactions,
-                new StaticListableBeanFactory().getBeanProvider(TenantContext.class),
-                Mappers.getMapper(WikiDocumentMapper.class),
-                new ObjectMapper());
+        var noWorker = service(
+                new TextExtractor(new TextCleaner()), provider(FileStorage.class, storage), none(), none(), none());
         var result = noWorker.publish(
                 user,
                 space,
@@ -621,21 +616,12 @@ class WikiUploadServiceImplTest {
     @Test
     void publishQueuesTheIndexForTheWorkerProcessFromTheWebProcess_BUG_360() throws IOException {
         WebJobQueue webJobs = mock(WebJobQueue.class);
-        var web = new WikiUploadServiceImpl(
-                documents,
-                folders,
-                access,
-                spaces,
+        var web = service(
                 new TextExtractor(new TextCleaner()),
-                classifier,
                 provider(FileStorage.class, storage),
-                audit,
-                new StaticListableBeanFactory().getBeanProvider(TenantJobService.class),
+                none(),
                 provider(WebJobQueue.class, webJobs),
-                transactions,
-                new StaticListableBeanFactory().getBeanProvider(TenantContext.class),
-                Mappers.getMapper(WikiDocumentMapper.class),
-                new ObjectMapper());
+                none());
         web.publish(
                 user,
                 space,
@@ -646,37 +632,115 @@ class WikiUploadServiceImplTest {
         verify(webJobs).enqueue("wiki-index", captor.getValue().getId());
     }
 
-    private static <T> org.springframework.beans.factory.ObjectProvider<T> provider(Class<T> type, T bean) {
+    private WikiUploadServiceImpl service(
+            TextExtractor extractor,
+            ObjectProvider<FileStorage> files,
+            ObjectProvider<TenantJobService> worker,
+            ObjectProvider<WebJobQueue> web,
+            ObjectProvider<TenantContext> tenant) {
+        return new WikiUploadServiceImpl(
+                documents,
+                folders,
+                access,
+                spaces,
+                extractor,
+                classifier,
+                files,
+                audit,
+                worker,
+                web,
+                transactions,
+                tenant,
+                Mappers.getMapper(WikiDocumentMapper.class),
+                new ObjectMapper());
+    }
+
+    private ObjectProvider<TenantJobService> jobProvider() {
+        return provider(TenantJobService.class, jobs);
+    }
+
+    private static <T> ObjectProvider<T> none() {
+        @SuppressWarnings("unchecked")
+        ObjectProvider<T> empty = mock(ObjectProvider.class);
+        return empty;
+    }
+
+    private static <T> ObjectProvider<T> provider(Class<T> type, T bean) {
         var factory = new StaticListableBeanFactory();
         factory.addBean("bean", bean);
         return factory.getBeanProvider(type);
     }
 
-    private List<WikiDocumentRef> publish(
-            UUID userId, UUID spaceId, List<MultipartFile> files, WikiPublishMetadata metadata) {
+    /** A published upload the user may view, with its bytes in {@code target}. */
+    private WikiDocument stored(InMemoryFileStorage target, UUID id) throws IOException {
+        var file = target.store(file("guide.pdf", "guide.pdf").getInputStream());
+        var document = new WikiDocument(
+                1,
+                null,
+                "Guide",
+                Visibility.DEPARTMENT,
+                WikiDocumentType.OTHER,
+                "text",
+                file.key(),
+                "guide.pdf",
+                file.sizeBytes(),
+                "application/pdf",
+                1,
+                user,
+                Instant.now());
+        when(access.findAvailableDocuments(user, List.of(id))).thenReturn(Set.of(id));
+        when(documents.findById(id)).thenReturn(Optional.of(document));
+        return document;
+    }
+
+    private static OutputStream disconnected() {
+        return new OutputStream() {
+            @Override
+            public void write(int value) throws IOException {
+                throw new IOException("Disconnected");
+            }
+        };
+    }
+
+    private static DataIntegrityViolationException integrityFailure(String constraint) {
+        return new DataIntegrityViolationException(
+                "duplicate", new ConstraintViolationException("duplicate", new java.sql.SQLException(), constraint));
+    }
+
+    private static MultipartFile unreadable(String name) {
+        var broken = mock(MultipartFile.class);
+        lenient().when(broken.getOriginalFilename()).thenReturn(name);
         try {
-            return service.publish(
-                    userId, spaceId, files, metadata == null ? null : new ObjectMapper().writeValueAsString(metadata));
+            when(broken.getInputStream()).thenThrow(new IOException("Cannot read"));
+        } catch (IOException impossible) {
+            throw new AssertionError(impossible);
+        }
+        return broken;
+    }
+
+    private List<WikiDocumentRef> publish(List<MultipartFile> files, WikiPublishMetadata metadata) {
+        try {
+            return service.publish(user, space, files, new ObjectMapper().writeValueAsString(metadata));
         } catch (JsonProcessingException error) {
             throw new IllegalArgumentException(error);
         }
     }
 
-    private void invoke(boolean publish, List<MultipartFile> files, WikiPublishMetadata metadata) {
-        if (publish) publish(user, space, files, metadata);
+    private void invoke(boolean publish, List<MultipartFile> files) {
+        if (publish) publish(files, metadata("Guide"));
         else service.extract(user, space, files);
     }
 
-    private WikiPublishMetadata metadata(String title) {
+    private static WikiPublishMetadata metadata(String title) {
         return new WikiPublishMetadata(null, List.of(row(title)));
     }
 
-    private WikiPublishMetadata.Document row(String title) {
+    private static WikiPublishMetadata.Document row(String title) {
         return new WikiPublishMetadata.Document(title, Visibility.DEPARTMENT, TextNode.valueOf("GUIDE"));
     }
 
-    private MockMultipartFile file(String fixture, String name) throws IOException {
-        try (var input = getClass().getResourceAsStream("/wiki/" + fixture)) {
+    private static MockMultipartFile file(String fixture, String name) throws IOException {
+        try (var input = WikiUploadServiceImplTest.class.getResourceAsStream("/wiki/" + fixture)) {
             return new MockMultipartFile("files", name, "application/octet-stream", input.readAllBytes());
         }
     }
@@ -701,6 +765,7 @@ class WikiUploadServiceImplTest {
         boolean committed;
         boolean rolledBack;
         boolean failCommit;
+        boolean failAfterCommit;
 
         @Override
         protected Object doGetTransaction() {
@@ -719,6 +784,11 @@ class WikiUploadServiceImplTest {
         @Override
         protected void doRollback(DefaultTransactionStatus status) {
             rolledBack = true;
+        }
+
+        @Override
+        protected void doCleanupAfterCompletion(Object transaction) {
+            if (failAfterCommit) throw new IllegalStateException("Connection release failed");
         }
     }
 }

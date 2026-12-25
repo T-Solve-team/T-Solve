@@ -33,6 +33,7 @@ import vn.tsolve.common.security.WithTSolveUser;
 import vn.tsolve.wiki.dto.WikiDocumentDetail;
 import vn.tsolve.wiki.dto.WikiDocumentSummary;
 import vn.tsolve.wiki.entity.WikiDocument.IndexStatus;
+import vn.tsolve.wiki.entity.WikiDocumentSource;
 import vn.tsolve.wiki.entity.WikiDocumentType;
 import vn.tsolve.wiki.service.WikiBrowseService;
 import vn.tsolve.wiki.service.WikiSearchService;
@@ -73,7 +74,10 @@ class WikiDocumentControllerTest {
                         "Owner Name",
                         Instant.EPOCH,
                         IndexStatus.PENDING,
-                        null)));
+                        null,
+                        WikiDocumentSource.UPLOAD,
+                        null,
+                        false)));
         mvc.perform(get("/api/v1/wiki/documents/search").param("q", "guide"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].documentId").value(id.toString()))
@@ -127,11 +131,14 @@ class WikiDocumentControllerTest {
                         Instant.EPOCH,
                         "<script>plain text</script>",
                         "guide.pdf",
-                        42,
+                        42L,
                         true,
                         false,
                         IndexStatus.INDEXED,
-                        null));
+                        null,
+                        WikiDocumentSource.UPLOAD,
+                        null,
+                        false));
         mvc.perform(get("/api/v1/wiki/documents/{id}", id))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.documentId").value(id.toString()))

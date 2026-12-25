@@ -10,27 +10,31 @@ import vn.tsolve.platform.service.InvitationJobQueue;
 import vn.tsolve.platform.service.OperatorAuditTrail;
 
 /**
- * Fails start-up of the {@code ops} profile when a provisioning port (AC-013.15) or the Operator Audit port (AC-013.31)
- * has no bean. The Console profile check belongs to {@code platform-console}.
+ * Platform checks both provisioning ports for ops, seed and Console (AC-013.15). Only ops requires the Operator Audit
+ * port at startup (AC-013.31).
  */
 @Configuration(proxyBeanMethods = false)
-@Profile("ops")
+@Profile({"ops", "console", "seed"})
 public class ProvisioningPortsCheck {
 
     @Bean
     SmartInitializingSingleton verifyProvisioningPorts(
             ObjectProvider<FirstAdminCreator> firstAdminCreator,
-            ObjectProvider<InvitationJobQueue> invitationJobQueue,
-            ObjectProvider<OperatorAuditTrail> operatorAuditTrail) {
+            ObjectProvider<InvitationJobQueue> invitationJobQueue) {
         return () -> {
             if (firstAdminCreator.getIfAvailable() == null) {
-                throw new IllegalStateException(
-                        "The 'ops' profile requires a FirstAdminCreator bean to provision Workspaces");
+                throw new IllegalStateException("A FirstAdminCreator bean is required to provision Workspaces");
             }
             if (invitationJobQueue.getIfAvailable() == null) {
-                throw new IllegalStateException(
-                        "The 'ops' profile requires an InvitationJobQueue bean to provision Workspaces");
+                throw new IllegalStateException("An InvitationJobQueue bean is required to provision Workspaces");
             }
+        };
+    }
+
+    @Bean
+    @Profile("ops")
+    SmartInitializingSingleton verifyOpsAuditPort(ObjectProvider<OperatorAuditTrail> operatorAuditTrail) {
+        return () -> {
             if (operatorAuditTrail.getIfAvailable() == null) {
                 throw new IllegalStateException(
                         "The 'ops' profile requires an OperatorAuditTrail bean to record its commands");

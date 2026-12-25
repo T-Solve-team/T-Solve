@@ -12,6 +12,8 @@ import java.util.Map;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
 import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -216,7 +218,7 @@ class ProvisioningProfileTest {
             assertThat(context.getStartupFailure()).isNull();
             assertOnlyTheNoop(context);
         });
-        // the three values are in the environment, but the process is not `ops`: they are never read
+        // The Workspace web process never reads the three values, even when present.
         runner(allThree()).run(context -> {
             assertThat(context.getStartupFailure()).isNull();
             assertOnlyTheNoop(context);
@@ -227,10 +229,11 @@ class ProvisioningProfileTest {
         });
     }
 
-    @Test
-    @DisplayName("AC-001.61 the ops profile loads the provisioner and Google values and wires the Keycloak adapter")
-    void opsProfileWiresKeycloakAdapter_AC_001_61() {
-        runner(allThree(), "ops").run(context -> {
+    @ParameterizedTest
+    @ValueSource(strings = {"ops", "console", "seed"})
+    @DisplayName("AC-001.60 AC-001.61 AC-012.1 provisioning profiles wire Keycloak only with all three values")
+    void provisioningProfileWiresKeycloakAdapter_AC_001_60_AC_001_61(String profile) {
+        runner(allThree(), profile).run(context -> {
             assertThat(context.getStartupFailure()).isNull();
             assertThat(context.getBeansOfType(WorkspaceSignInProvisioner.class))
                     .hasSize(1)
@@ -247,7 +250,7 @@ class ProvisioningProfileTest {
             Map<String, String> env = allThree();
             env.remove(missing);
             try (KeycloakProvisioningFixture.CapturedLogs logs = new KeycloakProvisioningFixture.CapturedLogs()) {
-                runner(env, "ops").run(context -> {
+                runner(env, profile).run(context -> {
                     assertThat(context.getStartupFailure())
                             .as("start-up without " + missing)
                             .isNull();

@@ -28,7 +28,10 @@ import vn.tsolve.identity.TwoTenantDatabases;
 import vn.tsolve.identity.signin.port.TenantScope;
 import vn.tsolve.ticket.service.UpdateSolutionService;
 
-/** Update Solution: start, save, submit, abandon (AC-013.3 to AC-013.7, AC-013.10, AC-013.11, AC-013.17). */
+/**
+ * Update Solution: start, save, submit, abandon, and save and submit after Request Changes (AC-013.3 to AC-013.7,
+ * AC-013.10, AC-013.11, AC-013.17).
+ */
 @SpringBootTest(
         properties = {
             "TSOLVE_LOGIN_ORIGIN=http://login.localhost:8081",
@@ -417,6 +420,110 @@ class UpdateSolutionApiIT {
     }
 
     @Test
+    void savesAVersionInChangesRequestedAndKeepsItThere_AC_013_5() throws Exception {
+        UUID version = versionInChangesRequested(WRITER_ID);
+
+        call(put("/api/v1/tickets/{id}/draft", version)
+                        .contentType("application/json")
+                        .content("""
+                                {"title":"Fixed title","rootCause":"Expired token","resolutionSteps":"Renew it"}
+                                """))
+                .andExpect(status().isNoContent());
+
+        Map<String, Object> row = db.queryForMap("select * from ticket where ticket_id = ?", version);
+        assertThat(row)
+                .containsEntry("status", "CHANGES_REQUESTED")
+                .containsEntry("title", "Fixed title")
+                .containsEntry("root_cause", "Expired token")
+                .containsEntry("resolution_steps", "Renew it")
+                .containsEntry("change_request_comment", "Add the token step");
+        assertAudit("SAVE", version, old);
+    }
+
+    @Test
+    void refusesASaveInChangesRequestedThatEmptiesRootCauseOrResolutionSteps_AC_013_5() throws Exception {
+        UUID version = versionInChangesRequested(WRITER_ID);
+
+        call(put("/api/v1/tickets/{id}/draft", version)
+                        .contentType("application/json")
+                        .content("{\"title\":\"Fixed title\",\"rootCause\":\" \",\"resolutionSteps\":\"\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("rootCause"))
+                .andExpect(jsonPath("$.fieldErrors[0].code").value("MSG01"))
+                .andExpect(jsonPath("$.fieldErrors[1].field").value("resolutionSteps"));
+
+        Map<String, Object> row = db.queryForMap("select * from ticket where ticket_id = ?", version);
+        assertThat(row)
+                .containsEntry("status", "CHANGES_REQUESTED")
+                .containsEntry("title", "Login restored")
+                .containsEntry("root_cause", "Token");
+        assertThat(count(
+                        "select count(*) from audit_log_entry where target_id = ? and details->>'step' = 'SAVE'",
+                        version))
+                .isZero();
+    }
+
+    @Test
+    void submitsAVersionInChangesRequestedWithANewQueueEntryAndClearsTheComment_AC_013_6() throws Exception {
+        UUID version = versionInChangesRequested(WRITER_ID);
+
+        call(post("/api/v1/tickets/{id}/submit", version)).andExpect(status().isNoContent());
+
+        Map<String, Object> row = db.queryForMap("select * from ticket where ticket_id = ?", version);
+        assertThat(row).containsEntry("status", "PENDING_REVIEW").containsEntry("change_request_comment", null);
+        assertThat(row.get("review_queue_entered_at").toString()).doesNotStartWith("2026-01-01");
+        assertThat(row.get("review_due_date").toString()).isNotEqualTo("2026-01-02");
+        assertThat(statusOf(old)).isEqualTo("UNPUBLISHED");
+        assertAudit("SUBMIT", version, old);
+    }
+
+    @Test
+    @WithTSolveUser(id = UpdateSolutionApiIT.MANAGER, roles = Role.PROJECT_MANAGER)
+    void refusesSaveAndSubmitOfAVersionInChangesRequestedByAnyoneButItsWriter_AC_013_10() throws Exception {
+        UUID version = versionInChangesRequested(WRITER_ID);
+
+        call(put("/api/v1/tickets/{id}/draft", version)
+                        .contentType("application/json")
+                        .content("{\"title\":\"Manager edit\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("MSG08"));
+        call(post("/api/v1/tickets/{id}/submit", version))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("MSG08"));
+
+        assertThat(statusOf(version)).isEqualTo("CHANGES_REQUESTED");
+    }
+
+    @Test
+    void refusesSaveAndSubmitOfAnExpiredVersionOrASolutionFormTicketInChangesRequested_AC_013_11() throws Exception {
+        UUID expired = versionInChangesRequested(WRITER_ID);
+        db.update("update ticket set status = 'EXPIRED' where ticket_id = ?", expired);
+        UUID solutionForm = db.queryForObject("""
+                insert into ticket(source_ticket_id, project_id, source, status, title, writer_id, root_cause,
+                                   resolution_steps, change_request_comment)
+                values (?, ?, 'SOLUTION_FORM', 'CHANGES_REQUESTED', 'Form ticket', ?, 'Token', 'Refresh token',
+                        'Fix it in Jira')
+                returning ticket_id
+                """, UUID.class, "KAN-" + UUID.randomUUID(), project, WRITER_ID);
+
+        for (UUID id : List.of(expired, solutionForm)) {
+            call(put("/api/v1/tickets/{id}/draft", id)
+                            .contentType("application/json")
+                            .content("{\"title\":\"Late edit\"}"))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("MSG06"));
+            call(post("/api/v1/tickets/{id}/submit", id))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("MSG06"));
+        }
+
+        assertThat(statusOf(expired)).isEqualTo("EXPIRED");
+        assertThat(statusOf(solutionForm)).isEqualTo("CHANGES_REQUESTED");
+        assertThat(db.queryForObject("select title from ticket where ticket_id = ?", String.class, solutionForm))
+                .isEqualTo("Form ticket");
+    }
+
+    @Test
     void auditEntriesCarryNoSolutionText_AC_013_17() throws Exception {
         UUID draft = startDraft();
         call(put("/api/v1/tickets/{id}/draft", draft)
@@ -452,6 +559,18 @@ class UpdateSolutionApiIT {
                 from ticket where ticket_id = ?
                 returning ticket_id
                 """, UUID.class, writerId, old);
+    }
+
+    /** A new version the Project Manager sent back, with an old queue entry and due date to see them renewed. */
+    private UUID versionInChangesRequested(UUID writerId) {
+        UUID version = draftBy(writerId);
+        db.update("""
+                update ticket set status = 'CHANGES_REQUESTED', change_request_comment = 'Add the token step',
+                                  review_queue_entered_at = timestamptz '2026-01-01 00:00:00+00',
+                                  review_due_date = date '2026-01-02'
+                where ticket_id = ?
+                """, version);
+        return version;
     }
 
     private ResultActions call(MockHttpServletRequestBuilder request) {

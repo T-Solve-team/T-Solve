@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -53,7 +54,7 @@ class DraftBatchTest {
     void AC_009_1_draftsInInputOrderOnTheCallerThread() {
         Thread caller = Thread.currentThread();
         AtomicInteger calls = new AtomicInteger();
-        when(llm.chat(any(), any())).thenAnswer(invocation -> {
+        when(llm.chatInBatch(any(), any())).thenAnswer(invocation -> {
             int position = calls.getAndIncrement();
             List<ChatMessage> messages = invocation.getArgument(0);
             String summary = ISSUES.get(position).summary();
@@ -61,7 +62,7 @@ class DraftBatchTest {
             assertThat(messages.getLast().content()).contains("<summary>" + summary + "</summary>");
             return answer(summary);
         });
-        when(scanner.scan(any())).thenReturn(SCAN);
+        when(scanner.scanInBatch(any())).thenReturn(SCAN);
 
         List<BatchDraft> results = service.draftBatch(ISSUES, (position, done, total, draft) -> {
             assertThat(calls.get()).isEqualTo(done);
@@ -73,36 +74,11 @@ class DraftBatchTest {
     }
 
     @Test
-    void AC_009_2_returnsDraftedSectionsWithTheirScan() {
-        when(llm.chat(any(), any())).thenReturn(answer("Drafted symptoms"));
-        SolutionSections sections = drafted("Drafted symptoms").sections();
-        when(scanner.scan(sections)).thenReturn(SCAN);
-
-        assertThat(service.draftBatch(ISSUES.subList(0, 1), (position, done, total, draft) -> true))
-                .containsExactly(new BatchDraft(Status.DRAFTED, sections, SCAN));
-        verify(scanner).scan(sections);
-    }
-
-    @Test
-    void AC_009_3_dropsTheFallbackForRowTwoAndDraftsRowThree() {
-        when(llm.chat(any(), any())).thenReturn(answer("First"), "invalid JSON", answer("Third"));
-        when(scanner.scan(any())).thenReturn(SCAN);
-        BatchProgress progress = mock(BatchProgress.class);
-        when(progress.onIssueDone(anyInt(), anyInt(), anyInt(), any())).thenReturn(true);
-
-        assertThat(service.draftBatch(ISSUES, progress)).containsExactly(drafted("First"), FAILED, drafted("Third"));
-        verify(scanner, times(2)).scan(any());
-        verify(progress).onIssueDone(0, 1, 3, drafted("First"));
-        verify(progress).onIssueDone(1, 2, 3, FAILED);
-        verify(progress).onIssueDone(2, 3, 3, drafted("Third"));
-    }
-
-    @Test
-    void AC_009_4_reportsEachScannedResultBeforeStartingTheNextIssue() {
+    void AC_009_2_AC_009_4_AC_009_8_reportsEachScannedResultInOrderUsingOnlyBatchCalls() {
         BatchDraft first = drafted("First");
         BatchDraft second = drafted("Second");
-        when(llm.chat(any(), any())).thenReturn(answer("First"), answer("Second"));
-        when(scanner.scan(any())).thenReturn(SCAN);
+        when(llm.chatInBatch(any(), any())).thenReturn(answer("First"), answer("Second"));
+        when(scanner.scanInBatch(any())).thenReturn(SCAN);
         BatchProgress progress = mock(BatchProgress.class);
         when(progress.onIssueDone(0, 1, 2, first)).thenReturn(true);
         when(progress.onIssueDone(1, 2, 2, second)).thenReturn(true);
@@ -110,25 +86,41 @@ class DraftBatchTest {
         assertThat(service.draftBatch(ISSUES.subList(0, 2), progress)).containsExactly(first, second);
 
         var order = inOrder(llm, scanner, progress);
-        order.verify(llm).chat(any(), any());
-        order.verify(scanner).scan(first.sections());
+        order.verify(llm).chatInBatch(any(), any());
+        order.verify(scanner).scanInBatch(first.sections());
         order.verify(progress).onIssueDone(0, 1, 2, first);
-        order.verify(llm).chat(any(), any());
-        order.verify(scanner).scan(second.sections());
+        order.verify(llm).chatInBatch(any(), any());
+        order.verify(scanner).scanInBatch(second.sections());
         order.verify(progress).onIssueDone(1, 2, 2, second);
         order.verifyNoMoreInteractions();
+        verify(llm, never()).chat(any(), any());
+        verify(scanner, never()).scan(any());
+    }
+
+    @Test
+    void AC_009_3_dropsTheFallbackForRowTwoAndDraftsRowThree() {
+        when(llm.chatInBatch(any(), any())).thenReturn(answer("First"), "invalid JSON", answer("Third"));
+        when(scanner.scanInBatch(any())).thenReturn(SCAN);
+        BatchProgress progress = mock(BatchProgress.class);
+        when(progress.onIssueDone(anyInt(), anyInt(), anyInt(), any())).thenReturn(true);
+
+        assertThat(service.draftBatch(ISSUES, progress)).containsExactly(drafted("First"), FAILED, drafted("Third"));
+        verify(scanner, times(2)).scanInBatch(any());
+        verify(progress).onIssueDone(0, 1, 3, drafted("First"));
+        verify(progress).onIssueDone(1, 2, 3, FAILED);
+        verify(progress).onIssueDone(2, 3, 3, drafted("Third"));
     }
 
     @Test
     void AC_009_5_marksRemainingIssuesNotRunWhenProgressStopsAfterRowOne() {
-        when(llm.chat(any(), any())).thenReturn(answer("First"));
-        when(scanner.scan(any())).thenReturn(SCAN);
+        when(llm.chatInBatch(any(), any())).thenReturn(answer("First"));
+        when(scanner.scanInBatch(any())).thenReturn(SCAN);
         BatchProgress stop = mock(BatchProgress.class);
 
         assertThat(service.draftBatch(ISSUES, stop)).containsExactly(drafted("First"), NOT_RUN, NOT_RUN);
 
-        verify(llm).chat(any(), any());
-        verify(scanner).scan(any());
+        verify(llm).chatInBatch(any(), any());
+        verify(scanner).scanInBatch(any());
         verify(stop).onIssueDone(0, 1, 3, drafted("First"));
         verifyNoMoreInteractions(stop);
     }
@@ -151,26 +143,26 @@ class DraftBatchTest {
 
     @Test
     void AC_009_7_returnsFailedForEveryIssueWhenTheLlmThrows() {
-        when(llm.chat(any(), any())).thenThrow(new AiUnavailableException());
+        when(llm.chatInBatch(any(), any())).thenThrow(new AiUnavailableException());
 
         assertThat(service.draftBatch(ISSUES, (position, done, total, draft) -> true))
                 .containsExactly(FAILED, FAILED, FAILED);
-        verify(llm, times(3)).chat(any(), any());
+        verify(llm, times(3)).chatInBatch(any(), any());
         verifyNoInteractions(scanner);
     }
 
     @Test
     void AC_009_7_propagatesProgressExceptionsAndStopsTheBatch() {
-        when(llm.chat(any(), any())).thenReturn(answer("First"));
-        when(scanner.scan(any())).thenReturn(SCAN);
+        when(llm.chatInBatch(any(), any())).thenReturn(answer("First"));
+        when(scanner.scanInBatch(any())).thenReturn(SCAN);
         var failure = new IllegalStateException("Could not save result");
 
         assertThatThrownBy(() -> service.draftBatch(ISSUES, (position, done, total, draft) -> {
                     throw failure;
                 }))
                 .isSameAs(failure);
-        verify(llm).chat(any(), any());
-        verify(scanner).scan(any());
+        verify(llm).chatInBatch(any(), any());
+        verify(scanner).scanInBatch(any());
     }
 
     private static BatchDraft drafted(String symptoms) {

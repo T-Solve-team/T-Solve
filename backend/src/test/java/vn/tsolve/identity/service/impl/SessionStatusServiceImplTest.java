@@ -38,6 +38,8 @@ class SessionStatusServiceImplTest {
         when(store.sessionIdOf("cookie-value")).thenReturn("abc123");
         var request = new MockHttpServletRequest();
         assertThat(service.sessionIdOf(request)).isEmpty();
+        request.setCookies(new Cookie(SessionCookie.NAME, ""));
+        assertThat(service.sessionIdOf(request)).isEmpty();
         request.setCookies(new Cookie(SessionCookie.NAME, "cookie-value"));
         assertThat(service.sessionIdOf(request)).contains("abc123");
     }
@@ -47,10 +49,14 @@ class SessionStatusServiceImplTest {
         var current = session(workspace, account);
         when(store.findBySessionId("sid")).thenReturn(Optional.of(current));
         when(store.isWithinLimits(current, NOW)).thenReturn(true);
+        var operator =
+                new WebSession(WebSession.Kind.OPERATOR, null, null, "ops@example.test", "admin.test", null, NOW, NOW);
+        when(store.findBySessionId("ops")).thenReturn(Optional.of(operator));
 
         assertThat(service.isLive("sid", workspace, account)).isTrue();
         assertThat(service.isLive("sid", UUID.randomUUID(), account)).isFalse();
         assertThat(service.isLive("sid", workspace, UUID.randomUUID())).isFalse();
+        assertThat(service.isLive("ops", workspace, account)).isFalse();
     }
 
     @Test

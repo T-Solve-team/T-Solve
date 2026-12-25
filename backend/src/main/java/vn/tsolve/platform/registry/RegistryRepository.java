@@ -20,7 +20,7 @@ import vn.tsolve.platform.dto.WorkspaceSummary;
 public class RegistryRepository {
 
     private static final String SUMMARY_COLUMNS =
-            "workspace_id, site_name, company_name, status, google_domain, keycloak_organization_id, jira_site_url, jira_cloud_id";
+            "workspace_id, site_name, company_name, status, google_domain, keycloak_organization_id, jira_site_url, jira_cloud_id, version";
     private static final int SIZE_TIMEOUT_SECONDS = 10;
 
     private final JdbcClient jdbc;
@@ -225,6 +225,12 @@ public class RegistryRepository {
                 .list();
     }
 
+    public List<UUID> findAllIdsOldestFirst() {
+        return jdbc.sql("SELECT workspace_id FROM tenant_workspace ORDER BY created_at, workspace_id")
+                .query((rs, rowNum) -> rs.getObject("workspace_id", UUID.class))
+                .list();
+    }
+
     public Map<WorkspaceStatus, Long> countByStatus() {
         Map<WorkspaceStatus, Long> counts = new EnumMap<>(WorkspaceStatus.class);
         for (WorkspaceStatus status : WorkspaceStatus.values()) {
@@ -272,6 +278,7 @@ public class RegistryRepository {
                 rs.getString("google_domain"),
                 Optional.ofNullable(rs.getString("keycloak_organization_id")),
                 Optional.ofNullable(rs.getString("jira_site_url")),
-                Optional.ofNullable(rs.getString("jira_cloud_id")));
+                Optional.ofNullable(rs.getString("jira_cloud_id")),
+                rs.getInt("version"));
     }
 }

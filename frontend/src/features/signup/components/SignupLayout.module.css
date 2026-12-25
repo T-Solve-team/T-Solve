@@ -1,9 +1,123 @@
 .page {
-  min-height: 100vh;
-  padding: var(--ant-padding-xl) var(--ant-padding);
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  min-height: calc(100vh - 62px);
 }
 
-.card {
-  width: 520px;
-  max-width: 100%;
+.aside {
+  display: grid;
+  align-content: start;
+  gap: 24px;
+  padding: clamp(28px, 4vw, 56px) var(--bd-gutter);
+  background: var(--bd-plate);
+  border-right: 1.5px solid var(--bd-ink);
+}
+
+.asideHead {
+  font-size: clamp(40px, 4.6vw, 72px);
+  font-stretch: 68%;
+}
+
+.asideLead {
+  margin: 0;
+  color: var(--bd-ink-2);
+  font-size: 18px;
+  max-width: 34ch;
+}
+
+.steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1.5px solid var(--bd-ink);
+}
+
+.steps li {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--bd-rule);
+  color: var(--bd-ink-3);
+}
+
+.steps b {
+  font: 800 26px/1 var(--bd-head);
+  font-stretch: 70%;
+}
+
+.steps span {
+  font-weight: 600;
+}
+
+.steps em {
+  font: 600 11px/1 var(--bd-body);
+  font-style: normal;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  border: 1.5px solid currentColor;
+  padding: 4px 6px;
+  border-radius: 2px;
+}
+
+.steps li[data-state='now'] {
+  color: var(--bd-ink);
+}
+
+.steps li[data-state='now'] b,
+.steps li[data-state='now'] em {
+  color: var(--bd-blue-deep);
+}
+
+.steps li[data-state='done'] {
+  color: var(--bd-ink-2);
+}
+
+.steps li[data-state='done'] em {
+  color: var(--bd-ok);
+}
+
+.siteFigure {
+  max-width: 420px;
+}
+
+.sheet {
+  width: min(100%, 560px);
+  display: grid;
+  align-content: start;
+  gap: 20px;
+  padding: clamp(28px, 4vw, 56px) var(--bd-gutter);
+}
+
+.title {
+  font-size: clamp(34px, 3.4vw, 48px);
+  font-stretch: 70%;
+  padding-top: 22px;
+  border-top: 1.5px solid var(--bd-ink);
+}
+
+@media (max-width: 900px) {
+  .page {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+  }
+
+  .sheet {
+    order: -1;
+  }
+
+  .title {
+    border-top: 0;
+    padding-top: 0;
+  }
+
+  .aside {
+    border-right: 0;
+    border-top: 1.5px solid var(--bd-ink);
+  }
+
+  .siteFigure {
+    display: none;
+  }
 }

@@ -1,11 +1,11 @@
 import type { QueryClient } from '@tanstack/react-query';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { delay, http as mock, HttpResponse } from 'msw';
+import { http as mock, HttpResponse } from 'msw';
 import { server } from '@/mocks/server';
-import { approveTickets, getReviewQueue } from '@/shared/api';
+import { approveTickets, getReviewQueue, resetSiteState } from '@/shared/api';
 import { problem } from '@/shared/api/mocks';
-import { SESSION_QUERY_KEY, setDevUser } from '@/shared/auth';
+import { resetSession, SESSION_QUERY_KEY, setDevUser } from '@/shared/auth';
 import { msg } from '@/shared/messages';
 import { renderApp } from '@/test/render';
 
@@ -79,53 +79,42 @@ afterEach(() => {
 });
 
 describe('global error handling', () => {
-  it('shows a failed mutation as a toast with its MSG code (BUG-003)', async () => {
-    server.use(mock.post('*/api/v1/reviews/approve', () => problem(403)));
-    const { queryClient } = renderApp('/review-queue');
-    // The first findBy also loads the lazy page module: give it more time (guideline 10 §6).
-    await screen.findByRole('heading', { level: 1, name: 'Review Queue' }, { timeout: 5000 });
-
-    await queryClient
-      .getMutationCache()
-      .build(queryClient, {
-        mutationFn: () => approveTickets({ ticketIds: ['20000000-0000-4000-8000-000000000001'] }),
-      })
-      .execute(undefined)
-      .catch(() => undefined);
-
-    expect(await screen.findByText(msg('MSG08'))).toBeInTheDocument();
-  });
-
-  it('stays quiet for a mutation that shows its own error', async () => {
-    server.use(mock.post('*/api/v1/reviews/approve', () => problem(409, 'MSG49')));
-    const { queryClient } = renderApp('/review-queue');
-    await screen.findByRole('heading', { level: 1, name: 'Review Queue' });
-
-    await queryClient
-      .getMutationCache()
-      .build(queryClient, {
-        mutationFn: () => approveTickets({ ticketIds: ['20000000-0000-4000-8000-000000000001'] }),
-        meta: { handlesOwnErrors: true },
-      })
-      .execute(undefined)
-      .catch(() => undefined);
-
-    expect(screen.queryByText(msg('MSG49'))).not.toBeInTheDocument();
-  });
-
-  it('on 401 shows MSG07, then sends the user to Login with returnTo', async () => {
+  it('shows a failed mutation as a toast with its MSG code (BUG-003), stays quiet for handlesOwnErrors, and logs out to Login', async () => {
     const user = userEvent.setup();
-    const { queryClient, router } = renderApp('/review-queue');
-    await screen.findByRole('heading', { level: 1, name: 'Review Queue' });
+    server.use(mock.post('*/api/v1/reviews/approve', () => problem(403)));
+    const { queryClient, router } = await openReviewQueue();
+
+    await queryClient
+      .getMutationCache()
+      .build(queryClient, {
+        mutationFn: () => approveTickets({ ticketIds: ['20000000-0000-4000-8000-000000000001'] }),
+      })
+      .execute(undefined)
+      .catch(() => undefined);
+    expect(await screen.findByText(msg('MSG08'))).toBeInTheDocument();
+
+    server.use(mock.post('*/api/v1/reviews/approve', () => problem(409, 'MSG49')));
+    await quietMutation(queryClient);
+    expect(screen.queryByText(msg('MSG49'))).not.toBeInTheDocument();
+
+    // The old answer (204, no logoutUrl): the app goes to Login itself. With a logoutUrl the page is left instead.
+    server.use(mock.post('*/api/v1/auth/logout', () => new HttpResponse(null, { status: 204 })));
+    await user.click(await screen.findByRole('button', { name: /Đỗ Minh Quân/ }));
+    await user.click(await screen.findByText('Log out'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/login'));
+  });
+
+  it('on 401 shows MSG07 once even when another 401 arrives, then sends the user to Login with returnTo', async () => {
+    const user = userEvent.setup();
+    const { queryClient, router } = await openReviewQueue();
 
     // The session expires on the server: every request now answers 401.
     setDevUser(null);
     server.use(mock.get('*/api/v1/review-queue', () => problem(401)));
-    await queryClient
-      .fetchQuery({ queryKey: ['expired'], queryFn: () => getReviewQueue() })
-      .catch(() => undefined);
+    await Promise.all([request(queryClient, 'expired-1'), request(queryClient, 'expired-2', 1)]);
 
     const dialog = await screen.findByRole('dialog');
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
     expect(dialog).toHaveTextContent(msg('MSG07'));
     await user.click(within(dialog).getByRole('button', { name: 'OK' }));
 
@@ -135,21 +124,31 @@ describe('global error handling', () => {
     );
   });
 
-  it('shows MSG06 when the session cannot be loaded at all', async () => {
+  it.each(['first', 'second'])(
+    'shows MSG07 for a 401 while signed in during the %s test (BUG-009)',
+    async (key) => {
+      const { queryClient } = await openReviewQueue();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+      server.use(mock.get('*/api/v1/review-queue', () => problem(401)));
+      await request(queryClient, key);
+
+      // Leave MSG07 open so the next test depends on teardown releasing the dialog guard.
+      expect(await screen.findByRole('dialog')).toHaveTextContent(msg('MSG07'));
+    },
+  );
+
+  it('shows MSG06 when the session cannot be loaded at all and retries on Try again', async () => {
+    const user = userEvent.setup();
     server.use(mock.get('*/api/v1/me', () => problem(500)));
     renderApp('/review-queue');
     expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
-  });
+    const retryButton = screen.getByRole('button', { name: 'Try again' });
+    expect(retryButton).toBeInTheDocument();
 
-  it('logs out through the API and lands on Login', async () => {
-    // The old answer (204, no logoutUrl): the app goes to Login itself. With a logoutUrl the page is left instead.
-    server.use(mock.post('*/api/v1/auth/logout', () => new HttpResponse(null, { status: 204 })));
-    const user = userEvent.setup();
-    const { router } = renderApp('/review-queue');
-    await user.click(await screen.findByRole('button', { name: /Đỗ Minh Quân/ }));
-    await user.click(await screen.findByText('Log out'));
-    await waitFor(() => expect(router.state.location.pathname).toBe('/login'));
+    server.resetHandlers();
+    await user.click(retryButton);
+    expect(await screen.findByRole('heading', { level: 1, name: /^Review/ })).toBeInTheDocument();
   });
 });
 
@@ -170,7 +169,7 @@ describe('401 with MSG123 (a session of another Workspace site)', () => {
     await expectLoginWithMsg123(router);
   });
 
-  it('AC-012.5 on a 401 MSG123 from a query drops the session, cache and tsolve.session. entries and goes to Login with error=MSG123 without MSG07', async () => {
+  it('AC-012.5 on a 401 MSG123 from a query or mutation drops the session, cache and tsolve.session. entries and goes to Login with error=MSG123 without MSG07', async () => {
     const { queryClient, router } = await openReviewQueue();
     await quietMutation(queryClient);
     window.sessionStorage.setItem(SESSION_ENTRY, 'chat history');
@@ -182,13 +181,16 @@ describe('401 with MSG123 (a session of another Workspace site)', () => {
     await expectLoginWithMsg123(router);
     expectSignedOutAsAtLogout(queryClient);
     expect(dialogs.seen()).toBe(false);
-    dialogs.stop();
-  });
 
-  it('AC-012.5 the same for a mutation answering 401 MSG123', async () => {
-    const { queryClient, router } = await openReviewQueue();
+    // Reuse the mounted app for the mutation case.
+    server.resetHandlers();
+    resetSiteState();
+    await act(async () => {
+      await resetSession(queryClient);
+      await router.navigate('/review-queue');
+    });
+    await screen.findByRole('heading', { level: 1, name: /^Review/ });
     window.sessionStorage.setItem(SESSION_ENTRY, 'chat history');
-    const dialogs = watchDialogs();
 
     server.use(mock.post('*/api/v1/reviews/approve', () => problem(401, 'MSG123')));
     await queryClient
@@ -222,23 +224,28 @@ describe('401 with MSG123 (a session of another Workspace site)', () => {
   it('edge 25 a 401 MSG123 with other 401s at once takes the MSG123 path with no MSG07 dialog', async () => {
     const { queryClient, router } = await openReviewQueue();
     const dialogs = watchDialogs();
+    let releasePlain401: () => void = () => undefined;
+    const plain401Gate = new Promise<void>((resolve) => {
+      releasePlain401 = resolve;
+    });
 
-    // page=1 is a plain 401 that arrives 50 ms after the MSG123.
+    // page=1 is a plain 401 that finishes strictly after the MSG123.
     server.use(
       mock.get('*/api/v1/review-queue', async ({ request: sent }) => {
         if (new URL(sent.url).searchParams.get('page') === '1') {
-          await delay(50);
+          await plain401Gate;
           return problem(401);
         }
         return problem(401, 'MSG123');
       }),
     );
-    await Promise.all([request(queryClient, 'first'), request(queryClient, 'second', 1)]);
+    const plain401 = request(queryClient, 'second', 1);
+    await request(queryClient, 'first');
+    releasePlain401();
+    await plain401;
 
     await expectLoginWithMsg123(router);
-    await new Promise((resolve) => setTimeout(resolve, 100));
     expect(dialogs.seen()).toBe(false);
-    await expectLoginWithMsg123(router);
     dialogs.stop();
   });
 });

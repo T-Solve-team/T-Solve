@@ -11,7 +11,8 @@ public record WikiSpaceSettings(
         List<String> knowledgeManagers,
         OwnDepartment ownDepartment,
         List<DepartmentPermission> departments,
-        List<UserPermission> users) {
+        List<UserPermission> users,
+        WikiConfluenceLink confluence) {
     public record OwnDepartment(UUID departmentId, String name, boolean locked) {}
 
     public record DepartmentPermission(

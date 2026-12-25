@@ -339,12 +339,7 @@ describe('KnowledgeChatbotPage', () => {
       const [, ticket] = items;
       expect(ticket).toHaveTextContent(/^\[2\]\s*Solution from a ticket\s*Symptoms/);
       expect(ticket?.querySelector('a')).toBeNull();
-      for (const section of [
-        'Symptoms',
-        'Root cause',
-        'Resolution steps',
-        'Scope of applicability',
-      ]) {
+      for (const section of ['Symptoms', 'Root cause', 'Resolution steps', 'Scope']) {
         expect(within(thread()).getByText(section)).toBeInTheDocument();
       }
       expect(

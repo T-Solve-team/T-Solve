@@ -487,6 +487,62 @@ class WikiAccessIT {
                 .isTrue();
     }
 
+    @Test
+    void leavesPagesGoneFromConfluenceOrWithUnmappedAccessOutOfEveryAiSource_AC_009_9_AC_009_11() {
+        grant("USER_PERMISSION");
+        UUID kept = document(targetSpace, "Kept", "COMPANY_WIDE", "INDEXED");
+        UUID gone = document(targetSpace, "Gone", "COMPANY_WIDE", "INDEXED");
+        UUID unmapped = document(targetSpace, "Unmapped", "COMPANY_WIDE", "INDEXED");
+        for (UUID id : List.of(kept, gone, unmapped)) {
+            confluence(id);
+            chunk(id, 0, "Passage", 1, 0);
+        }
+        jdbc.update("UPDATE wiki_document SET not_at_source = true WHERE wiki_document_id = ?", gone);
+        jdbc.update("UPDATE wiki_document SET access_unmapped = true WHERE wiki_document_id = ?", unmapped);
+
+        assertThat(chatbot.nearest(user, vector(1, 0), 0.5, 10))
+                .extracting(WikiSources.WikiPassage::wikiDocumentId)
+                .containsExactly(kept);
+        assertThat(chatbot.nearestCompanyWide(vector(1, 0), 0.5, 10))
+                .extracting(WikiSources.WikiPassage::wikiDocumentId)
+                .containsExactly(kept);
+        assertThat(chatbot.nearest(user, vector(1, 0), 0.5, 10, Set.of("OTHER")))
+                .extracting(WikiSources.WikiPassage::wikiDocumentId)
+                .containsExactly(kept);
+        assertThat(triage.nearest(vector(1, 0), 0.5, 10))
+                .extracting(WikiSource::documentId)
+                .containsExactly(kept.toString());
+        assertThat(chatbot.unavailable(user, Set.of(kept, gone, unmapped))).containsExactlyInAnyOrder(gone, unmapped);
+        assertThat(documents.available(
+                        userId.toString(), List.of(kept.toString(), gone.toString(), unmapped.toString())))
+                .containsExactly(kept.toString());
+        assertThat(access.findViewableTitle(userId, kept)).contains("Kept");
+        assertThat(access.findViewableTitle(userId, gone)).isEmpty();
+        // A page gone from Confluence stays readable in the Wiki itself (AC-009.9).
+        assertThat(access.findAvailableDocuments(userId, List.of(gone))).containsExactly(gone);
+    }
+
+    @Test
+    void showsAPageWithUnmappedAccessOnlyToTheSpacesKnowledgeManagers_AC_009_11() {
+        grant("OWN_DEPARTMENT");
+        UUID unmapped = document(targetSpace, "Unmapped", "COMPANY_WIDE", "PENDING");
+        confluence(unmapped);
+        jdbc.update("UPDATE wiki_document SET access_unmapped = true WHERE wiki_document_id = ?", unmapped);
+        assertThat(access.findAvailableDocuments(userId, List.of(unmapped))).isEmpty();
+
+        grant("MANAGER");
+        assertThat(access.findAvailableDocuments(userId, List.of(unmapped))).containsExactly(unmapped);
+    }
+
+    private void confluence(UUID documentId) {
+        jdbc.update("""
+                UPDATE wiki_document SET source = 'CONFLUENCE', source_page_id = CAST(wiki_document_id AS text),
+                    source_url = 'https://acme.atlassian.net/wiki/pages/1', source_author = 'Page Author',
+                    owner_id = NULL, file_key = NULL, file_name = NULL, file_size = NULL, content_type = NULL
+                WHERE wiki_document_id = ?
+                """, documentId);
+    }
+
     private long department(String name) {
         return jdbc.queryForObject("INSERT INTO department(name) VALUES (?) RETURNING department_id", Long.class, name);
     }

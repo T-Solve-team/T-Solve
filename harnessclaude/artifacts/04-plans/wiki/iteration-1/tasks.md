@@ -1,7 +1,7 @@
 ---
 module: wiki
 date: 2026-11-13
-total_tasks: 22
+total_tasks: 29
 owner: Dev
 ---
 
@@ -346,3 +346,102 @@ it answers empty. Read only; logs no ids.
 **Tests:** AC-001.13, each test name suffixed with its AC id.
 **Estimated size:** small
 **Verification:** backend `mvn verify`; `sdd.ts trace wiki`.
+
+## Confluence source (STORY-009, KAN-509)
+
+Branch for Tasks 24 to 29: `feat/KAN-509-wiki-confluence-source` (user decision 17/12: reuse KAN-509). Design: master `design.md`, section "Confluence source". Each task is one commit after the user agrees; contract first (`frontend/openapi/tsolve-api.yaml`, `npm run generate:api`) for every API task.
+
+## Task 24: Confluence link schema
+
+**Story:** STORY-009
+**Feature:** wiki-confluence-schema
+**Branch:** `feat/KAN-509-wiki-confluence-source`
+**Dependencies:** none
+**Acceptance criteria:** AC-009.1 (encrypted token column), AC-009.7, AC-009.8 (one document per page id), AC-009.13 (link fields)
+**Description:** Changeset `0NN-wiki-confluence-source.sql` (next free number) with rollback: table `wiki_confluence_link` and the new `wiki_document` columns of the design's data model; existing rows `source = 'UPLOAD'`; partial unique index (`space_id`, `source_page_id`); check that upload rows keep owner and file columns. Entity `WikiConfluenceLink` + repository; `WikiDocument` gains the fields and a Confluence factory; `WikiDocumentSource` enum.
+**Files:**
+- Create: `backend/src/main/resources/db/changelog/changes/0NN-wiki-confluence-source.sql`, `backend/src/main/java/vn/tsolve/wiki/entity/WikiConfluenceLink.java`, `backend/src/main/java/vn/tsolve/wiki/repository/WikiConfluenceLinkRepository.java`
+- Modify: `db.changelog-master.xml`, `backend/src/main/java/vn/tsolve/wiki/entity/WikiDocument.java`
+- Test: `backend/src/test/java/vn/tsolve/wiki/WikiConfluenceSchemaIT.java`
+**Tests:** existing rows stay `UPLOAD` with flags false (edge C13); duplicate page id in a Space refused (AC-009.8).
+**Estimated size:** small
+**Verification:** backend `mvn verify`.
+
+## Task 25: Confluence client and storage-format text
+
+**Story:** STORY-009
+**Feature:** wiki-confluence-client
+**Branch:** `feat/KAN-509-wiki-confluence-source`
+**Dependencies:** none
+**Acceptance criteria:** AC-009.1, AC-009.3 (502 cases), AC-009.7 (text conversion), AC-009.10 (reading restrictions)
+**Description:** `ConfluenceClient` (concrete): Basic auth on `https://{site}/wiki/rest/api` with the site of `JiraServiceAccount.current()`, GET only, timeouts of the design; `readSpace(key)`, `pages(key)` following `_links.next` (cap 5,000, `shortcut:` comment), `readRestricted(pageId)`; maps no site, 401, 403, 404 space, IO/5xx to a `ConfluenceException` with the error codes of the design; never logs or embeds the token. `ConfluenceStorageText` (jsoup): headings, paragraphs and list items one per line, table rows as `<header>: <cell>` pairs (AC-007.4), macros reduced to their text, then `TextCleaner`. Add `org.jsoup:jsoup` to `backend/pom.xml`.
+**Files:**
+- Create: `backend/src/main/java/vn/tsolve/wiki/service/ConfluenceClient.java`, `backend/src/main/java/vn/tsolve/wiki/service/ConfluenceStorageText.java`, `backend/src/main/java/vn/tsolve/wiki/exception/ConfluenceException.java`
+- Modify: `backend/pom.xml`
+- Test: `ConfluenceClientTest.java` (WireMock: 200 with paging, 401, 403, timeout, token absent from logs), `ConfluenceStorageTextTest.java`
+**Tests:** AC-009.1, AC-009.3, AC-009.7, AC-009.10; edges C1, C7, C10.
+**Estimated size:** medium
+**Verification:** backend `mvn verify`.
+
+## Task 26: Link, unlink and replace the credential
+
+**Story:** STORY-009
+**Feature:** wiki-confluence-link-api
+**Branch:** `feat/KAN-509-wiki-confluence-source`
+**Dependencies:** Tasks 24, 25
+**Acceptance criteria:** AC-009.2, AC-009.3, AC-009.4, AC-009.13, AC-009.15, AC-009.16 (`LINK`, `UNLINK`, `CREDENTIAL`), AC-009.17, AC-009.22
+**Description:** Contract first: the three endpoints and `WikiConfluenceLink` in `tsolve-api.yaml`, `WikiSpaceSettings.confluence`. `WikiConfluenceController` + `WikiConfluenceService(Impl)`: validation (MSG01, MSG02), empty-Space and duplicate checks (409 MSG06), check the account with `readSpace` before storing (502 MSG50), encrypt with `TokenCipher`, audit `KNOWLEDGE_SOURCE_CHANGE`; unlink deletes the link and every document with its passages in one transaction (no files to delete); settings answer the link without the token. The first sync is reserved and enqueued after commit (handler arrives in Task 27; until then the reservation stays `QUEUED`).
+**Files:**
+- Create: `backend/src/main/java/vn/tsolve/wiki/controller/WikiConfluenceController.java`, `backend/src/main/java/vn/tsolve/wiki/service/WikiConfluenceService.java`, `backend/src/main/java/vn/tsolve/wiki/service/impl/WikiConfluenceServiceImpl.java`, DTOs `LinkWikiConfluenceRequest`, `ReplaceWikiConfluenceCredentialRequest`, `WikiConfluenceLink`
+- Modify: `frontend/openapi/tsolve-api.yaml`, `WikiSpaceSettings.java`, `WikiPermissionServiceImpl.java` (settings), `frontend/src/shared/api/generated/**` (generated)
+- Test: `WikiConfluenceLinkIT.java`, `WikiConfluenceServiceImplTest.java`
+**Tests:** AC-009.2, -.3, -.4, -.13, -.15, -.16, -.17, -.22; edges C1, C11.
+**Estimated size:** large
+**Verification:** backend `mvn verify`; `npm run generate:api` leaves no diff.
+
+## Task 27: Synchronisation job and Sync now
+
+**Story:** STORY-009
+**Feature:** wiki-confluence-sync
+**Branch:** `feat/KAN-509-wiki-confluence-source`
+**Dependencies:** Task 26
+**Acceptance criteria:** AC-009.5 to AC-009.11, AC-009.14, AC-009.15 (a running sync stores nothing), AC-009.16 (`SYNC`)
+**Description:** `WikiConfluenceSyncProperties` (`WIKI_CONFLUENCE_SYNC_INTERVAL`, `@Min(15)`, default 60). `WikiConfluenceSyncRegistration` (recurring, like `JiraSyncRegistration`) reserves every linked Space whose Space and Department are Active. `POST …/confluence-sync` reserves (202; 404 MSG04 when unlinked). `WikiConfluenceSyncJobHandler`: read phase, then the one-transaction write phase of the design (lock link row, create/update by page id when `source_modified_at` changed, `notAtSource`, `accessUnmapped` with passage delete, SUCCEEDED/FAILED + error code, WARN log of AC-009.14, audit only when counts > 0), then enqueue `WikiIndexJobHandler` after commit. Stale `RUNNING` taken over after 2 × interval.
+**Files:**
+- Create: `backend/src/main/java/vn/tsolve/wiki/service/impl/WikiConfluenceSyncJobHandler.java`, `WikiConfluenceSyncRegistration.java`, `WikiConfluenceSyncProperties.java`
+- Modify: `WikiConfluenceController.java`, `WikiConfluenceServiceImpl.java`, `WikiConfluenceLinkRepository.java`, `WikiChunkRepository.java`, `application.yml`, `frontend/openapi/tsolve-api.yaml`
+- Test: `WikiConfluenceSyncIT.java` (WireMock Confluence), `WikiConfluenceSyncJobHandlerTest.java`, `WikiConfluenceSyncPropertiesTest.java`
+**Tests:** AC-009.5 to AC-009.11, -.14, -.15, -.16; edges C2 to C9.
+**Estimated size:** large
+**Verification:** backend `mvn verify`.
+
+## Task 28: Read-only Space, AI exclusion and document fields
+
+**Story:** STORY-009, STORY-001, STORY-002
+**Feature:** wiki-confluence-read-only
+**Branch:** `feat/KAN-509-wiki-confluence-source`
+**Dependencies:** Task 24
+**Acceptance criteria:** AC-009.9 and AC-009.11 (ports and view rule), AC-009.12, AC-009.18
+**Description:** `WikiSpaceWriteGuard.requireWritable` (409 MSG06) called first in every write of STORY-003, -004, -005. `AccessSql`: `access_unmapped` documents only for the Space's Knowledge Managers; `WikiSourcesImpl`, `WikiSourceRetrievalImpl`, `WikiDocumentAccessImpl`, `WikiDocumentTitlesImpl` and search exclude `not_at_source` and `access_unmapped`. Contract first: `source`, `sourceUrl`, `notAtSource` on `WikiDocumentSummary` and `WikiDocumentDetail`, nullable `fileName`/`fileSize`; Confluence `owner` = source author, `canDelete` false; `/file` → 404 MSG110. Joins on `owner_id` (`WikiSearchRepository`) become LEFT JOIN with `source_author` as the owner name.
+**Files:**
+- Create: `backend/src/main/java/vn/tsolve/wiki/service/WikiSpaceWriteGuard.java`
+- Modify: `AccessRepository.java` (`AccessSql`), `WikiSearchRepository.java`, `WikiFolderServiceImpl.java`, `WikiUploadServiceImpl.java`, `WikiTrashServiceImpl.java`, `WikiSourcesImpl.java`, `WikiSourceRetrievalImpl.java`, `WikiDocumentAccessImpl.java`, `WikiDocumentTitlesImpl.java`, `WikiDocumentMapper.java`, DTOs, `WikiDocumentController.java`, `frontend/openapi/tsolve-api.yaml`
+- Test: `WikiConfluenceReadOnlyIT.java` (one case per write endpoint), `WikiConfluenceAccessIT.java`
+**Tests:** AC-009.9, -.11, -.12, -.18; edge C12.
+**Estimated size:** large
+**Verification:** backend `mvn verify`; `npm run generate:api` leaves no diff.
+
+## Task 29: Confluence on the Wiki screens
+
+**Story:** STORY-009
+**Feature:** wiki-confluence-ui
+**Branch:** `feat/KAN-509-wiki-confluence-source`
+**Dependencies:** Tasks 26, 27, 28
+**Acceptance criteria:** AC-009.19, AC-009.20 (AC-009.21 already met by KAN-499)
+**Description:** `ConfluenceLinkPanel` on 11.5 (`SpaceSettingsPage`): link form (space key, email, masked token, Atlassian "Manage API tokens" link, the note), linked state (key, email, linked at/by, last sync result), Sync now, Replace API token, Unlink with confirmation; server messages shown. On a linked Space, hide Upload, New folder and changing actions on 11.1 and 11.5. 11.1 preview and 11.2: "Confluence" tag, "Open in Confluence" (new tab, `rel="noopener noreferrer"`), text instead of the file, no Download, "No longer at the source" warning tag. MSW handlers updated.
+**Files:**
+- Create: `frontend/src/features/wiki/components/ConfluenceLinkPanel.tsx`, `ConfluenceLinkPanel.test.tsx`
+- Modify: `SpaceSettingsPage.tsx`, `WikiHomePage.tsx`, `WikiDocumentPage.tsx`, `WikiPreview.tsx`, `WikiFileView.tsx`, `frontend/src/features/wiki/mocks/handlers.ts`, their tests
+**Tests:** AC-009.19, AC-009.20, names `it('AC-009.20 ...')`.
+**Estimated size:** large
+**Verification:** in `frontend/`: `npm run format:check`, `lint`, `typecheck`, `test`, `build`.

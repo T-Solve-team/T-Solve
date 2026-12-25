@@ -55,34 +55,41 @@ class UnavailableDocumentsControllerTest {
     @MockBean
     private WikiSources wiki;
 
-    @Test
-    void listsWhatThePortReturns_AC_006_5() throws Exception {
-        TSolveUser user = new TSolveUser(UUID.randomUUID(), "asker@example.test", "Asker", Set.of());
-        when(wiki.unavailable(eq(user), any())).thenReturn(Set.of(C, A, NOT_GIVEN));
+    static Stream<Arguments> validRequests() {
+        List<String> fifty = fiftyIds();
+        String[] fiftyPlusDup =
+                Stream.concat(fifty.stream(), Stream.of(fifty.getFirst())).toArray(String[]::new);
+        List<UUID> fiftyUuids = fifty.stream().map(UUID::fromString).toList();
+        return Stream.of(
+                Arguments.of(
+                        new String[] {C.toString(), A.toString(), B.toString(), A.toString()},
+                        Set.of(C, A, NOT_GIVEN),
+                        List.of(C, A, B),
+                        List.of(C.toString(), A.toString())),
+                Arguments.of(fiftyPlusDup, Set.of(), fiftyUuids, List.of()));
+    }
 
-        mvc.perform(get(PATH)
-                        .param(PARAM, C.toString(), A.toString(), B.toString(), A.toString())
+    @ParameterizedTest
+    @MethodSource("validRequests")
+    @SuppressWarnings("unchecked")
+    void returnsUnavailableDistinctIdsInRequestOrder_AC_006_5_AC_006_6(
+            String[] paramValues, Set<UUID> portReturns, List<UUID> expectedAsked, List<String> expectedReturned)
+            throws Exception {
+        TSolveUser user = new TSolveUser(UUID.randomUUID(), "asker@example.test", "Asker", Set.of());
+        when(wiki.unavailable(eq(user), any())).thenReturn(portReturns);
+
+        var result = mvc.perform(get(PATH)
+                        .param(PARAM, paramValues)
                         .with(authentication(new UsernamePasswordAuthenticationToken(user, null, user.authorities()))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.wikiDocumentIds.length()").value(2))
-                .andExpect(jsonPath("$.wikiDocumentIds[0]").value(C.toString()))
-                .andExpect(jsonPath("$.wikiDocumentIds[1]").value(A.toString()));
+                .andExpect(jsonPath("$.wikiDocumentIds.length()").value(expectedReturned.size()));
+        for (int index = 0; index < expectedReturned.size(); index++) {
+            result.andExpect(jsonPath("$.wikiDocumentIds[" + index + "]").value(expectedReturned.get(index)));
+        }
 
         ArgumentCaptor<Set<UUID>> asked = ArgumentCaptor.forClass(Set.class);
         verify(wiki).unavailable(eq(user), asked.capture());
-        assertThat(asked.getValue()).containsExactly(C, A, B);
-    }
-
-    @Test
-    @WithTSolveUser
-    void acceptsFiftyIdsAfterDuplicates_AC_006_6() throws Exception {
-        String[] ids = Stream.concat(fiftyIds().stream(), Stream.of(fiftyIds().getFirst()))
-                .toArray(String[]::new);
-        when(wiki.unavailable(any(), any())).thenReturn(Set.of());
-
-        mvc.perform(get(PATH).param(PARAM, ids))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.wikiDocumentIds").isEmpty());
+        assertThat(asked.getValue()).containsExactlyElementsOf(expectedAsked);
     }
 
     @ParameterizedTest

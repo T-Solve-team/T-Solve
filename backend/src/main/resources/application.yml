@@ -62,6 +62,10 @@ logging:
     sun.net.www: INFO
 
 management:
+  health:
+    mail:
+      # Probes must not depend on or log in to the mail provider. The outbox retries failed emails.
+      enabled: false
   endpoints:
     web:
       exposure:
@@ -72,6 +76,8 @@ tsolve:
     jira-sync:
       interval-minutes: ${IDENTITY_JIRA_SYNC_INTERVAL_MINUTES:15}
   wiki:
+    confluence:
+      sync-interval-minutes: ${WIKI_CONFLUENCE_SYNC_INTERVAL:60}
     search:
       min-similarity: ${WIKI_SEARCH_MIN_SIMILARITY:0.55}
   workspace:
@@ -117,7 +123,7 @@ tsolve:
     # migrator connects as each Workspace's own user.
     owner-user: ${DB_MIGRATION_USER:}
     owner-password: ${DB_MIGRATION_PASSWORD:}
-    # What the ops runner creates Workspace databases from and names them with (non-secret defaults).
+    # What provisioning creates Workspace databases from and names them with (non-secret defaults).
     name-prefix: ${TENANT_DB_NAME_PREFIX:tsolve_local_ws_}
     template: ${TENANT_DB_TEMPLATE:tsolve_template}
   # File storage (STORY-007) on Garage through the S3 API. Empty endpoint = no storage beans (see StorageConfig).
@@ -170,6 +176,12 @@ tsolve:
       read-timeout: 10s
     # STORY-019: an Issue T-Solve closed and moved out of Done within this many calendar days is recorded as reopened.
     reopen-days: ${TRACKER_REOPEN_DAYS:7}
+    # STORY-023: assign a handed-over Issue with no assignee to the Resolver who solved the most similar tickets.
+    auto-assign:
+      enabled: ${TRACKER_AUTO_ASSIGN_ENABLED:false}
+      min-similarity: ${TRACKER_AUTO_ASSIGN_MIN_SIMILARITY:0.5}
+      min-score: ${TRACKER_AUTO_ASSIGN_MIN_SCORE:1.0}
+      load-penalty: ${TRACKER_AUTO_ASSIGN_LOAD_PENALTY:0.1}
   # Central sign-in (identity). All from the environment with no default: startup fails while one is missing.
   auth:
     login-origin: ${TSOLVE_LOGIN_ORIGIN}
@@ -194,14 +206,14 @@ tsolve:
     reopen-days: ${KNOWLEDGE_GAP_REOPEN_DAYS:14}
 
 ---
-# Keycloak provisioning of a Workspace's sign-in (AC-001.58, .60, .61). This document is active only in the `ops`
-# profile, so the keys do not exist in a Workspace web process, whatever its environment holds. Empty defaults (a
+# Keycloak provisioning of a Workspace's sign-in (AC-001.58, .60, .61). Only ops, Console and seed load these keys.
+# They do not exist in a Workspace web process, whatever its environment holds. Empty defaults (a
 # deviation from "no default", AC-001.60): with one of the three secrets empty the no-op bean is wired and one WARN
 # names the missing variable; with all three set, TSOLVE_LOGIN_ORIGIN and TSOLVE_SITE_ORIGIN_TEMPLATE are validated.
 spring:
   config:
     activate:
-      on-profile: ops
+      on-profile: "ops | console | seed"
 tsolve:
   keycloak-provisioning:
     base-url: ${TSOLVE_LOGIN_ORIGIN:}

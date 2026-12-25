@@ -31,6 +31,7 @@ import vn.tsolve.ticket.dto.ImportResultResponse;
 import vn.tsolve.ticket.dto.RemoveRowsRequest;
 import vn.tsolve.ticket.entity.ImportType;
 import vn.tsolve.ticket.entity.PreviewRowStatus;
+import vn.tsolve.ticket.service.AiFillService;
 import vn.tsolve.ticket.service.CsvImportService;
 import vn.tsolve.ticket.service.ImportConfirmService;
 import vn.tsolve.ticket.service.ImportPreviewService;
@@ -49,11 +50,17 @@ public class ImportController {
     private final CsvImportService csvImports;
     private final ImportPreviewService previews;
     private final ImportConfirmService confirms;
+    private final AiFillService aiFills;
 
-    public ImportController(CsvImportService csvImports, ImportPreviewService previews, ImportConfirmService confirms) {
+    public ImportController(
+            CsvImportService csvImports,
+            ImportPreviewService previews,
+            ImportConfirmService confirms,
+            AiFillService aiFills) {
         this.csvImports = csvImports;
         this.previews = previews;
         this.confirms = confirms;
+        this.aiFills = aiFills;
     }
 
     @GetMapping("/csv/template")
@@ -136,6 +143,25 @@ public class ImportController {
     public ResponseEntity<ImportPreviewResponse> fillImportPreviewSolution(
             @PathVariable long previewId, @Valid @RequestBody FillSolutionRequest request, Principal user) {
         return ResponseEntity.ok(previews.fillSolution(user.getName(), previewId, request));
+    }
+
+    @PostMapping("/previews/{previewId}/ai-fill")
+    @Operation(operationId = "startImportPreviewAiFill", summary = "Lets AI draft up to 100 missing Solutions.")
+    @ApiResponse(responseCode = "403")
+    @ApiResponse(responseCode = "404")
+    @ApiResponse(responseCode = "409")
+    public ResponseEntity<ImportPreviewResponse> startImportPreviewAiFill(
+            @PathVariable long previewId, Principal user) {
+        return ResponseEntity.accepted().body(aiFills.start(user.getName(), previewId));
+    }
+
+    @PostMapping("/previews/{previewId}/ai-fill/stop")
+    @Operation(operationId = "stopImportPreviewAiFill", summary = "Stops the running AI fill.")
+    @ApiResponse(responseCode = "403")
+    @ApiResponse(responseCode = "404")
+    @ApiResponse(responseCode = "409")
+    public ResponseEntity<ImportPreviewResponse> stopImportPreviewAiFill(@PathVariable long previewId, Principal user) {
+        return ResponseEntity.accepted().body(aiFills.stop(user.getName(), previewId));
     }
 
     @PostMapping("/previews/{previewId}/confirm")

@@ -33,7 +33,7 @@ public class WikiDocumentAccessImpl implements WikiDocumentAccess {
         if (parsed.isEmpty()) {
             return Set.of();
         }
-        Set<UUID> available = repository.findAvailableDocuments(userId.get(), parsed.values());
+        Set<UUID> available = repository.findAvailableSources(userId.get(), parsed.values());
         return parsed.keySet().stream()
                 .filter(id -> available.contains(parsed.get(id)))
                 .collect(Collectors.toUnmodifiableSet());

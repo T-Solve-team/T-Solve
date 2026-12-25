@@ -11,11 +11,15 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
@@ -25,6 +29,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import vn.tsolve.common.exception.BusinessRuleException;
 import vn.tsolve.common.exception.FieldMessageCodeException;
 import vn.tsolve.common.exception.GlobalExceptionHandler;
@@ -48,6 +53,20 @@ class WorkspaceControllerTest {
     @MockBean
     private WorkspaceService service;
 
+    private static MockHttpServletRequestBuilder setupRequest(String body) {
+        return post("/api/v1/workspace/setup")
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body);
+    }
+
+    private static MockHttpServletRequestBuilder updateRequest(String body) {
+        return put("/api/v1/workspace")
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body);
+    }
+
     @Test
     @WithTSolveUser(roles = Role.ADMIN)
     @DisplayName("AC-007.1 Admin can PUT Workspace information")
@@ -59,72 +78,12 @@ class WorkspaceControllerTest {
                         false,
                         null,
                         WorkingHoursDto.of(WorkingHoursSettings.DEFAULT)));
-        mvc.perform(put("/api/v1/workspace")
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"companyName\":\"Renamed\"}"))
+        mvc.perform(updateRequest("{\"companyName\":\"Renamed\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.companyName").value("Renamed"))
                 .andExpect(jsonPath("$.jiraSiteUrl").value("https://fake.atlassian.net"))
                 .andExpect(jsonPath("$.serviceAccountEmail").doesNotExist())
                 .andExpect(jsonPath("$.serviceAccountToken").doesNotExist());
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"", "null", "[]", "42", "{", "{} {}", "{} garbage"})
-    @WithTSolveUser(roles = Role.ADMIN)
-    @DisplayName("AC-007.3 malformed PUT bodies return safe MSG03 before calling service")
-    void rejectsMalformedUpdate(String body) throws Exception {
-        mvc.perform(put("/api/v1/workspace")
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(body))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("MSG03"));
-        verifyNoInteractions(service);
-    }
-
-    @Test
-    @WithTSolveUser(roles = Role.ADMIN)
-    @DisplayName("AC-007.5 failed update check renders MSG156 on serviceAccountToken")
-    void rendersUpdateFailure() throws Exception {
-        when(service.update(any()))
-                .thenThrow(new FieldMessageCodeException(
-                        HttpStatus.BAD_REQUEST, "MSG156", Map.of("tracker_name", "Jira"), "serviceAccountToken"));
-        mvc.perform(put("/api/v1/workspace")
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("MSG156"))
-                .andExpect(jsonPath("$.params.tracker_name").value("Jira"))
-                .andExpect(jsonPath("$.fieldErrors[0].field").value("serviceAccountToken"));
-    }
-
-    @Test
-    @WithTSolveUser(roles = Role.ADMIN)
-    @DisplayName("AC-007.9 PUT before setup renders 404 MSG60")
-    void rendersMissingUpdateWorkspace() throws Exception {
-        when(service.update(any())).thenThrow(new NotFoundException("MSG60", Map.of()));
-        mvc.perform(put("/api/v1/workspace")
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{}"))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").value("MSG60"));
-    }
-
-    @Test
-    @WithTSolveUser
-    @DisplayName("AC-007.10 non-Admin PUT returns 403 without calling service")
-    void rejectsNonAdminUpdate() throws Exception {
-        mvc.perform(put("/api/v1/workspace")
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{}"))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("MSG08"));
-        verifyNoInteractions(service);
     }
 
     @Test
@@ -138,70 +97,9 @@ class WorkspaceControllerTest {
                         false,
                         null,
                         WorkingHoursDto.of(WorkingHoursSettings.DEFAULT)));
-        mvc.perform(post("/api/v1/workspace/setup")
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{}"))
+        mvc.perform(setupRequest("{}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.companyName").value("Fake company"));
-    }
-
-    @Test
-    @WithTSolveUser(roles = Role.ADMIN)
-    @DisplayName("AC-005.2 renders field errors and their parameters as Problem Details")
-    void rendersFieldError() throws Exception {
-        when(service.setup(any()))
-                .thenThrow(new FieldMessageCodeException(
-                        HttpStatus.BAD_REQUEST, "MSG01", Map.of("field_name", "Company name"), "companyName"));
-        mvc.perform(post("/api/v1/workspace/setup")
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("MSG01"))
-                .andExpect(jsonPath("$.params.field_name").value("Company name"))
-                .andExpect(jsonPath("$.fieldErrors[0].field").value("companyName"))
-                .andExpect(jsonPath("$.fieldErrors[0].params.field_name").value("Company name"));
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"", "null", "[]", "42", "{", "{} {}", "{} garbage"})
-    @WithTSolveUser(roles = Role.ADMIN)
-    @DisplayName("AC-005.2 malformed requests return MSG03 without exposing input or calling service")
-    void rejectsMalformedBody(String body) throws Exception {
-        mvc.perform(post("/api/v1/workspace/setup")
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(body))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("MSG03"));
-        verifyNoInteractions(service);
-    }
-
-    @Test
-    @WithTSolveUser(roles = Role.ADMIN)
-    @DisplayName("AC-005.11 duplicate setup renders 409 WORKSPACE_ALREADY_SET_UP")
-    void rendersConflict() throws Exception {
-        when(service.setup(any())).thenThrow(new BusinessRuleException("WORKSPACE_ALREADY_SET_UP", Map.of()));
-        mvc.perform(post("/api/v1/workspace/setup")
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{}"))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("WORKSPACE_ALREADY_SET_UP"));
-    }
-
-    @Test
-    @WithTSolveUser
-    @DisplayName("AC-005.13 non-Admin cannot set up the Workspace")
-    void rejectsNonAdminSetup() throws Exception {
-        mvc.perform(post("/api/v1/workspace/setup")
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{}"))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("MSG08"));
-        verifyNoInteractions(service);
     }
 
     @Test
@@ -236,21 +134,117 @@ class WorkspaceControllerTest {
                 .isBetween(4, 5);
     }
 
-    @Test
+    static Stream<MockHttpServletRequestBuilder> malformedRequests() {
+        List<String> bodies = List.of("", "null", "[]", "42", "{", "{} {}", "{} garbage");
+        return Stream.concat(
+                bodies.stream().map(WorkspaceControllerTest::setupRequest),
+                bodies.stream().map(WorkspaceControllerTest::updateRequest));
+    }
+
+    @ParameterizedTest
+    @MethodSource("malformedRequests")
     @WithTSolveUser(roles = Role.ADMIN)
-    @DisplayName("AC-006.3 missing Workspace renders 404 MSG60")
-    void rendersMissingWorkspace() throws Exception {
-        when(service.get()).thenThrow(new NotFoundException("MSG60", Map.of()));
-        mvc.perform(get("/api/v1/workspace"))
+    @DisplayName("AC-005.2 AC-007.3 malformed setup and update bodies return safe MSG03 before calling service")
+    void rejectsMalformedBody(MockHttpServletRequestBuilder request) throws Exception {
+        mvc.perform(request)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MSG03"));
+        verifyNoInteractions(service);
+    }
+
+    static Stream<Arguments> fieldErrorRequests() {
+        return Stream.of(
+                Arguments.of(
+                        (Consumer<WorkspaceService>) svc -> when(svc.setup(any()))
+                                .thenThrow(new FieldMessageCodeException(
+                                        HttpStatus.BAD_REQUEST,
+                                        "MSG01",
+                                        Map.of("field_name", "Company name"),
+                                        "companyName")),
+                        setupRequest("{}"),
+                        "MSG01",
+                        "companyName",
+                        "field_name",
+                        "Company name"),
+                Arguments.of(
+                        (Consumer<WorkspaceService>) svc -> when(svc.update(any()))
+                                .thenThrow(new FieldMessageCodeException(
+                                        HttpStatus.BAD_REQUEST,
+                                        "MSG156",
+                                        Map.of("tracker_name", "Jira"),
+                                        "serviceAccountToken")),
+                        updateRequest("{}"),
+                        "MSG156",
+                        "serviceAccountToken",
+                        "tracker_name",
+                        "Jira"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("fieldErrorRequests")
+    @WithTSolveUser(roles = Role.ADMIN)
+    @DisplayName("AC-005.2 AC-007.5 renders field errors and their parameters as Problem Details")
+    void rendersFieldError(
+            Consumer<WorkspaceService> stub,
+            MockHttpServletRequestBuilder request,
+            String code,
+            String field,
+            String paramKey,
+            String paramValue)
+            throws Exception {
+        stub.accept(service);
+        mvc.perform(request)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(code))
+                .andExpect(jsonPath("$.params." + paramKey).value(paramValue))
+                .andExpect(jsonPath("$.fieldErrors[0].field").value(field))
+                .andExpect(jsonPath("$.fieldErrors[0].params." + paramKey).value(paramValue));
+    }
+
+    static Stream<Arguments> missingWorkspaceRequests() {
+        return Stream.of(
+                Arguments.of(
+                        (Consumer<WorkspaceService>)
+                                svc -> when(svc.get()).thenThrow(new NotFoundException("MSG60", Map.of())),
+                        get("/api/v1/workspace")),
+                Arguments.of(
+                        (Consumer<WorkspaceService>)
+                                svc -> when(svc.update(any())).thenThrow(new NotFoundException("MSG60", Map.of())),
+                        updateRequest("{}")));
+    }
+
+    @ParameterizedTest
+    @MethodSource("missingWorkspaceRequests")
+    @WithTSolveUser(roles = Role.ADMIN)
+    @DisplayName("AC-006.3 AC-007.9 missing Workspace on GET or PUT renders 404 MSG60")
+    void rendersMissingWorkspace(Consumer<WorkspaceService> stub, MockHttpServletRequestBuilder request)
+            throws Exception {
+        stub.accept(service);
+        mvc.perform(request)
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("MSG60"));
     }
 
     @Test
+    @WithTSolveUser(roles = Role.ADMIN)
+    @DisplayName("AC-005.11 duplicate setup renders 409 WORKSPACE_ALREADY_SET_UP")
+    void rendersConflict() throws Exception {
+        when(service.setup(any())).thenThrow(new BusinessRuleException("WORKSPACE_ALREADY_SET_UP", Map.of()));
+        mvc.perform(setupRequest("{}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("WORKSPACE_ALREADY_SET_UP"));
+    }
+
+    static Stream<MockHttpServletRequestBuilder> protectedRequests() {
+        return Stream.of(setupRequest("{}"), get("/api/v1/workspace"), updateRequest("{}"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("protectedRequests")
     @WithTSolveUser
-    @DisplayName("AC-006.4 non-Admin cannot read Workspace information")
-    void rejectsNonAdminRead() throws Exception {
-        mvc.perform(get("/api/v1/workspace"))
+    @DisplayName("AC-005.13 AC-006.4 AC-007.10 non-Admin cannot set up, read or update Workspace information")
+    void rejectsNonAdmin(MockHttpServletRequestBuilder request) throws Exception {
+        mvc.perform(request)
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("MSG08"));
         verifyNoInteractions(service);

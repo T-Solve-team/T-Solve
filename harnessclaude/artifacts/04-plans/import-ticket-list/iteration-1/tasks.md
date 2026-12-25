@@ -538,11 +538,11 @@ Run `npm run generate:api`; add MSW handlers in `mocks/`.
 
 **Story:** STORY-018
 **Feature:** ai-fill-schema
-**Description:** Changeset `080-ticket-import-ai-fill.sql` (preview: status, done, total, run id, updated at; row: status, `ai_drafted`,
+**Description:** Changeset `084-ticket-import-ai-fill.sql` (preview: status, done, total, run id, updated at; row: status, `ai_drafted`,
 `opened`, `ai_checked`, `ai_findings` jsonb). Entity methods of the design. The existing Solution save clears the AI marks (AC-018.12);
 `markOpened` only on an AI-drafted row (AC-018.13); deleting a preview deletes the marks and findings (AC-018.16).
 **Files:**
-- Create: `backend/src/main/resources/db/changelog/changes/080-ticket-import-ai-fill.sql`, `ticket/dto/AiFinding.java`
+- Create: `backend/src/main/resources/db/changelog/changes/084-ticket-import-ai-fill.sql`, `ticket/dto/AiFinding.java`
 - Modify: `db.changelog-master.xml`, `ticket/entity/ImportPreview.java`, `ticket/entity/ImportPreviewRow.java`
 - Test: `ImportPreviewRowTest` (AC-018.5 rule, AC-018.12, AC-018.13), `AiFillIT` (AC-018.16, changeset applies on existing rows)
 **Dependencies:** none
@@ -607,9 +607,59 @@ and the "AI could not check this text" line in the popup of an AI-drafted row, w
 
 **Story:** STORY-019
 **Feature:** ai-fill-unopened-warning
-**Description:** Confirm and Finish ask `MSG_NEW_5` with `aiDraftedNotOpenedCount` when it is above 0; refusal sends nothing (AC-019.7).
-`MSG_NEW_5` in the message catalog.
+**Description:** Confirm and Finish ask `MSG_NEW_IMPORT_1` with `aiDraftedNotOpenedCount` when it is above 0; refusal sends nothing (AC-019.7).
+`MSG_NEW_IMPORT_1` in the message catalog.
 **Files:**
 - Modify: `pages/ImportPreviewPage.tsx`, `pages/JiraImportPreviewPage.tsx` (ticket-repository), `frontend/src/shared/messages/catalog.ts`, their tests
 **Dependencies:** Task 38
+**Estimated size:** small
+
+## Change 2026-12-15 — evaluation follow-up (KAN-502)
+
+## Task 41: Tests for empty optional CSV sections
+
+**Story:** STORY-002
+**Feature:** csv-optional-sections-tests
+**Description:** Fix of the Task 33 review: no test checks that Confirm stores an empty `symptoms`, `workaround` or `scope` as null
+(AC-002.2). Tests only: the code is right.
+**Files:**
+- Test: `ImportConfirmServiceImplTest` (blank cells), `ImportConfirmIT` (a file with only the four required columns)
+**Dependencies:** Task 33
+**Estimated size:** small
+
+## Task 42: One AI fill per Workspace
+
+**Story:** STORY-018, STORY-019
+**Feature:** ai-fill-workspace-limit
+**Description:** AC-018.17, AC-018.18: design "Change 2026-12-15". `MSG_NEW_IMPORT_2` in the message catalog, shown through AC-019.4.
+**Files:**
+- Modify: `ticket/service/impl/AiFillServiceImpl.java`, `ticket/repository/ImportPreviewRepository.java`, `frontend/src/shared/messages/catalog.ts`,
+  `frontend/openapi/tsolve-api.yaml` (409 text, if it names the codes)
+- Test: `AiFillServiceImplTest`, `AiFillIT`, `catalog.test.ts`, `AiFillBar.test.tsx`
+**Dependencies:** Task 36, Task 37
+**Estimated size:** small
+
+## Task 43: MSG36 counts incomplete AI drafts
+
+**Story:** STORY-019
+**Feature:** ai-fill-replace-incomplete
+**Description:** AC-019.9: `useCountSolutions` also counts selected Needs Solution rows that are AI drafted with a stored section.
+Row numbers are collected in a `Set`, so a row that moves between two pages is counted once.
+**Files:**
+- Modify: `hooks/useImportPreview.ts`
+- Test: `components/AiFillBar.test.tsx` (incomplete draft, empty draft, more than 100 rows)
+**Dependencies:** Task 38
+**Estimated size:** small
+
+## Task 44: Count an AI fill until its job has ended
+
+**Story:** STORY-018
+**Feature:** ai-fill-limit-until-job-ends
+**Description:** AC-018.17, AC-018.18 as reworded on 2026-12-16: design "Change 2026-12-16".
+**Files:**
+- Create: `backend/src/main/resources/db/changelog/changes/089-ticket-ai-fill-job.sql`, `ticket/entity/AiFillJob.java`, `ticket/repository/AiFillJobRepository.java`
+- Modify: `db.changelog-master.xml`, `ticket/repository/ImportPreviewRepository.java`, `ticket/service/impl/AiFillServiceImpl.java`,
+  `ticket/service/impl/AiFillJobHandler.java`, `frontend/src/shared/messages/catalog.ts`, `frontend/openapi/tsolve-api.yaml`
+- Test: `AiFillServiceImplTest`, `AiFillJobHandlerTest`, `AiFillIT`, `catalog.test.ts`
+**Dependencies:** Task 42
 **Estimated size:** small

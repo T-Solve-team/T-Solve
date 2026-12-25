@@ -29,6 +29,7 @@
         <aws-sdk.version>2.57.12</aws-sdk.version>
         <pdfbox.version>3.0.4</pdfbox.version>
         <poi.version>5.4.1</poi.version>
+        <jsoup.version>1.24.1</jsoup.version>
     </properties>
 
     <dependencyManagement>
@@ -53,6 +54,12 @@
             <groupId>org.apache.poi</groupId>
             <artifactId>poi-ooxml</artifactId>
             <version>${poi.version}</version>
+        </dependency>
+        <!-- Confluence storage format (XHTML with ac:/ri: tags) to text, STORY-009 (user decision 17/12). -->
+        <dependency>
+            <groupId>org.jsoup</groupId>
+            <artifactId>jsoup</artifactId>
+            <version>${jsoup.version}</version>
         </dependency>
         <!-- Object storage (Garage) through the S3 API (W1); Apache 4 avoids Boot's Apache 5/Netty conflicts and Spring HTTP client switching. -->
         <dependency>

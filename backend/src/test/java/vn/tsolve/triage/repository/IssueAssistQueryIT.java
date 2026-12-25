@@ -165,6 +165,27 @@ class IssueAssistQueryIT {
         });
     }
 
+    @Test
+    void findsARestrictedTicketAmongTheSources_AC_009_12() {
+        UUID department = ticket("ASSTM-91", "DEPARTMENT");
+        UUID company = ticket("ASSTM-92", "COMPANY");
+        UUID restricted = ticket("ASSTM-93", "PROJECT");
+
+        assertThat(repository.hasProjectScopeTicket(Set.of(department, company)))
+                .isFalse();
+        assertThat(repository.hasProjectScopeTicket(Set.of(department, restricted)))
+                .isTrue();
+    }
+
+    private UUID ticket(String key, String solutionScope) {
+        return jdbc.queryForObject("""
+                INSERT INTO ticket (source_ticket_id, project_id, source, status, title, symptoms, root_cause,
+                    resolution_steps, scope, solution_scope)
+                VALUES (?, ?, 'CSV', 'PUBLISHED', 'VPN issue', 'Symptoms', 'Cause', 'Steps', 'Scope', ?)
+                RETURNING public_id
+                """, UUID.class, key, managed, solutionScope);
+    }
+
     private UUID project(long department, String key) {
         return jdbc.queryForObject(
                 "INSERT INTO project (department_id, jira_project_key) VALUES (?, ?) RETURNING public_id",

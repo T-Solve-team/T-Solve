@@ -1,6 +1,7 @@
 package vn.tsolve.tracker.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -46,5 +47,56 @@ class AssistIssuePropertyTest {
 
         assertThat(state.commented()).isEqualTo(commented);
         verify(jira).setIssueProperty(ACCOUNT, "ITSUP-1", AssistIssueProperty.PROPERTY_KEY, json.readTree(written));
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "                                        | false |",
+                "\"text\"                                 | false |",
+                "{}                                      | false |",
+                "{\"reminded\":\"2026-12-14T08:00:00Z\"} | true   | 2026-12-14T08:00:00Z",
+                "{\"reminded\":5}                        | true   |",
+                "{\"reminded\":\"  \"}                   | true   |",
+                "{\"reminded\":\"nonsense\"}             | true   |"
+            })
+    void readsRemindedAndIgnoresAnUnreadableTimestamp_AC_018_7(String stored, boolean reminded, Instant remindedAt)
+            throws Exception {
+        Optional<JsonNode> existing =
+                stored == null ? Optional.empty() : Optional.of(new ObjectMapper().readTree(stored));
+        given(jira.issueProperty(ACCOUNT, "ITSUP-1", AssistIssueProperty.PROPERTY_KEY))
+                .willReturn(existing);
+
+        AssistIssueProperty.State state = property.read(ACCOUNT, "ITSUP-1");
+
+        assertThat(state.reminded()).isEqualTo(reminded);
+        assertThat(state.remindedAt()).isEqualTo(Optional.ofNullable(remindedAt));
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "                                   | {\"reminded\":\"2026-12-14T09:00:00Z\"}",
+                "\"text\"                            | {\"reminded\":\"2026-12-14T09:00:00Z\"}",
+                "{\"commented\":\"2026-12-13T09:00:00Z\"} | {\"commented\":\"2026-12-13T09:00:00Z\",\"reminded\":\"2026-12-14T09:00:00Z\"}"
+            })
+    void writesRemindedKeepingOtherKeysAndRequiresTheInstant_AC_018_7(String stored, String written) throws Exception {
+        ObjectMapper json = new ObjectMapper();
+        Optional<JsonNode> existing = stored == null ? Optional.empty() : Optional.of(json.readTree(stored));
+
+        property.writeReminded(ACCOUNT, "ITSUP-1", existing, AT);
+
+        verify(jira).setIssueProperty(ACCOUNT, "ITSUP-1", AssistIssueProperty.PROPERTY_KEY, json.readTree(written));
+        property.writeReminded(ACCOUNT, "ITSUP-2", null, AT);
+        verify(jira)
+                .setIssueProperty(
+                        ACCOUNT,
+                        "ITSUP-2",
+                        AssistIssueProperty.PROPERTY_KEY,
+                        json.readTree("{\"reminded\":\"2026-12-14T09:00:00Z\"}"));
+        assertThatThrownBy(() -> AssistIssueProperty.mergeReminded(null, null))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 }

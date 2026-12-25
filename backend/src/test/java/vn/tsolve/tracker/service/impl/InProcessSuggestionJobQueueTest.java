@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -60,14 +61,22 @@ class InProcessSuggestionJobQueueTest {
     @Test
     void logsAFailedJobWithoutRetryingIt_AC_011_9(CapturedOutput output) {
         willThrow(new SuggestionJobFailedException("ITSUP-1", "IllegalStateException"))
+                .willThrow(new IllegalArgumentException("boom"))
                 .given(jobService)
                 .run(JOB_REF);
         InProcessSuggestionJobQueue queue = new InProcessSuggestionJobQueue(jobService, Runnable::run);
 
         assertThatCode(() -> queue.enqueue(REQUEST)).doesNotThrowAnyException();
+        assertThatCode(() -> queue.enqueue(REQUEST)).doesNotThrowAnyException();
+        // A queue with an injected executor owns no pool to shut down.
+        assertThatCode(queue::destroy).doesNotThrowAnyException();
 
-        verify(jobService).run(JOB_REF);
-        assertThat(output).contains("ITSUP-1").contains("IllegalStateException");
+        verify(jobService, times(2)).run(JOB_REF);
+        assertThat(output)
+                .contains("ITSUP-1")
+                .contains("IllegalStateException")
+                .contains("IllegalArgumentException")
+                .doesNotContain("boom");
     }
 
     @Test

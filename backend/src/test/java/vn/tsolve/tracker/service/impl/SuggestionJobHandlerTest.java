@@ -22,22 +22,18 @@ class SuggestionJobHandlerTest {
     private SuggestionJobService jobService;
 
     @Test
-    void runsTheSuggestionJobOfTheReferencedResult_AC_011_3() {
+    void runsTheSuggestionJobOfTheReferencedResultAndLetsAFailedJobFailSoTheWorkerRetriesIt_AC_011_3_AC_011_6() {
         SuggestionJobHandler handler = new SuggestionJobHandler(jobService);
 
         handler.execute(JOB_REF);
 
         assertThat(handler.handlerType()).isEqualTo(SuggestionJobHandler.TYPE);
         verify(jobService).run(JOB_REF);
-    }
 
-    @Test
-    void letsAFailedJobFailSoTheWorkerRetriesIt_AC_011_6() {
         willThrow(new SuggestionJobFailedException("ITSUP-1", "IllegalStateException"))
                 .given(jobService)
                 .run(JOB_REF);
 
-        assertThatThrownBy(() -> new SuggestionJobHandler(jobService).execute(JOB_REF))
-                .isInstanceOf(SuggestionJobFailedException.class);
+        assertThatThrownBy(() -> handler.execute(JOB_REF)).isInstanceOf(SuggestionJobFailedException.class);
     }
 }

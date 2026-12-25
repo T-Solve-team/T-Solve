@@ -177,6 +177,23 @@ class TicketVersionsDetailIT {
                 .andExpect(jsonPath("$.versions", hasSize(2)));
     }
 
+    @Test
+    @WithTSolveUser(id = DRAFT_AUTHOR, roles = Role.TICKET_RESOLVER)
+    void returnsTheProjectManagersNameAndCommentOnAVersionInChangesRequested_AC_013_18() throws Exception {
+        UUID v1 = insertVersion(1, "UNPUBLISHED", "SOLUTION_FORM", "Alice Writer", UUID.fromString(WRITER_V1), null);
+        UUID v2 = insertVersion(2, "CHANGES_REQUESTED", "UPDATE", "Bob Updater", UUID.fromString(DRAFT_AUTHOR), v1);
+        db.update("update ticket set change_request_comment = 'Add the token step' where ticket_id = ?", v2);
+        db.update("update app_user set full_name = 'Lan Manager' where id = ?", UUID.fromString(MANAGER));
+        db.update("""
+                insert into ticket_decision(ticket_id, reviewer_id, decision, feedback, decided_at)
+                values (?, ?, 'CHANGES_REQUESTED', 'Add the token step', now())
+                """, v2, UUID.fromString(MANAGER));
+
+        read(v2).andExpect(status().isOk())
+                .andExpect(jsonPath("$.lastReviewComment").value("Add the token step"))
+                .andExpect(jsonPath("$.lastReviewerName").value("Lan Manager"));
+    }
+
     private UUID insertVersion(
             int version, String status, String source, String writer, UUID writerId, UUID replacesTicketId) {
         return db.queryForObject(

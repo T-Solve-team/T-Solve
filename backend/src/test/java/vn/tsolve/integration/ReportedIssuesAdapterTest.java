@@ -10,6 +10,9 @@ import static org.mockito.Mockito.verify;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import vn.tsolve.tracker.repository.SuggestionResultRepository;
 import vn.tsolve.tracker.service.impl.IssueReportersImpl;
 
@@ -26,10 +29,11 @@ class ReportedIssuesAdapterTest {
         assertThat(adapter.issueKeysReportedBy(" An@Example.test ")).isEqualTo(Set.of("ITSUP-1", "ITSUP-4"));
     }
 
-    @Test
-    void returnsNothingForABlankEmailWithoutReading_AC_011_12() {
-        assertThat(adapter.issueKeysReportedBy(" ")).isEmpty();
-        assertThat(adapter.issueKeysReportedBy(null)).isEmpty();
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {" "})
+    void returnsNothingForABlankEmailWithoutReading_AC_011_12(String email) {
+        assertThat(adapter.issueKeysReportedBy(email)).isEmpty();
         verify(repository, never()).findIssueKeysByReporterEmail(anyString());
     }
 }

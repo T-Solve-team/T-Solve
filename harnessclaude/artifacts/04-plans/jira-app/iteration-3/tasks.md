@@ -2,7 +2,7 @@
 module: jira-app
 date: 2026-12-14
 iteration: 3
-total_tasks: 7
+total_tasks: 8
 owner: Dev
 ---
 
@@ -176,6 +176,39 @@ Done auto-open of `watchDone` for that issue.
 **Tests:** AC-016.1 linked and unlinked; AC-016.2 both answers, buttons disabled; AC-016.3 403 / 409 / 5xx; AC-016.4 no
 question; AC-016.5 no form after Solved.
 **Dependencies:** tracker Task 13 (PR #623)
+
+## Task 43: Finish respects the issue's security level (BUG-495, KAN-537)
+
+_Was Task 42 on the branch; renumbered when `main` took that number._
+
+**Story:** STORY-004, STORY-012
+**Feature:** finish-security-level
+**Description:** `JiraAppSolutionServiceImpl.submit` asks `IssueSecurityLevels` before it submits or resubmits: no level
+→ DEPARTMENT; a level, or no answer → PROJECT (design "Change 2026-12-16", E17–E19). Branch
+`fix/KAN-537-jira-app-solution-security-level`. This task closes BUG-495 in `docs/bug-log.md`.
+**Files:**
+- Modify: `jiraapp/service/impl/JiraAppSolutionServiceImpl.java`, `docs/bug-log.md`
+- Test: `test/jiraapp/service/impl/JiraAppSolutionServiceImplTest.java` (AC-004.16 level and no level, `_BUG_495`; AC-004.17 empty → PROJECT and still submitted; AC-004.18 no transaction active during the read; AC-012.8 resubmission; a non-member causes no Jira call), `test/jiraapp/service/impl/SolutionRewriteJobTest.java` (constructor)
+**Dependencies:** ticket-repository Task 42
+**Estimated size:** small
+
+---
+
+## Task 44: No Draft when T-Solve closed the issue itself (AC-005.13, KAN-567)
+
+**Story:** STORY-005
+**Feature:** no-draft-when-tsolve-closed
+**Description:** In `IssueUpdatedServiceImpl.receive`, on a move into Done, read tracker `IssueOutcomes` in the
+site's Workspace; outcome SOLVED_AUTOMATICALLY or CLOSED_NO_RESPONSE, or a DUPLICATE_LINKED timeline entry → record
+the Done state with no Draft owner (no Draft, no AI draft). A failed read keeps the Draft and logs a warning (design
+"Change 2026-12-24", E20–E23). Branch `fix/KAN-567-jira-app-no-draft-when-tsolve-closed`.
+**Files:**
+- Modify: `jiraapp/service/impl/IssueUpdatedServiceImpl.java`
+- Test: `test/jiraapp/service/impl/IssueUpdatedServiceImplTest.java` (`_AC_005_13`, the fewest tests with full
+  coverage: Solved automatically, Closed for no response and Duplicate linked → no Draft and no AI draft; a failed
+  read → Draft. No result → Draft stays covered by the AC-005.7 test, a move not into Done by the AC-005.9 tests),
+  `test/jiraapp/service/impl/IssueUpdatedServiceImplEventTest.java` (constructor)
+**Dependencies:** none (tracker `IssueOutcomes` is on `main`)
 **Estimated size:** small
 
 ---

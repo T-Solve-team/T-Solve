@@ -143,6 +143,43 @@ class WorkspaceCatalogIT {
     }
 
     @Test
+    @DisplayName("AC-004.17 all lookups and lists return the current status and version together")
+    void readsCurrentStatusAndVersion_AC_004_17() {
+        withCatalog((catalog, context) -> {
+            UUID id;
+            try (Connection connection = registryConnection()) {
+                id = insertWorkspace(connection, 1, "bluefin", "ACTIVE", "a.test", null, JIRA_SITE, CLOUD_ID);
+                try (PreparedStatement seed =
+                        connection.prepareStatement("UPDATE tenant_workspace SET version = 7 WHERE workspace_id = ?")) {
+                    seed.setObject(1, id);
+                    assertThat(seed.executeUpdate()).isEqualTo(1);
+                }
+            }
+
+            assertCurrentSummary(catalog, id, WorkspaceStatus.ACTIVE, 7);
+            setStatus(id, "SUSPENDED");
+            assertCurrentSummary(catalog, id, WorkspaceStatus.SUSPENDED, 8);
+            setStatus(id, "ACTIVE");
+            assertCurrentSummary(catalog, id, WorkspaceStatus.ACTIVE, 9);
+        });
+    }
+
+    private static void assertCurrentSummary(WorkspaceCatalog catalog, UUID id, WorkspaceStatus status, int version) {
+        WorkspaceSummary summary = catalog.findById(id).orElseThrow();
+        assertThat(summary.id()).isEqualTo(id);
+        assertThat(summary.status()).isEqualTo(status);
+        assertThat(summary.version()).isEqualTo(version);
+        assertThat(catalog.findBySiteName("BlueFin")).contains(summary);
+        assertThat(catalog.findByCloudId(CLOUD_ID)).contains(summary);
+        assertThat(catalog.findAll()).containsExactly(summary);
+        if (status == WorkspaceStatus.ACTIVE) {
+            assertThat(catalog.findActive()).containsExactly(summary);
+        } else {
+            assertThat(catalog.findActive()).isEmpty();
+        }
+    }
+
+    @Test
     @DisplayName("AC-004.18 no lookup returns connection data")
     void noLookupReturnsConnectionData_AC_004_18() {
         withCatalog((catalog, context) -> {
@@ -177,7 +214,8 @@ class WorkspaceCatalogIT {
                             "googleDomain",
                             "keycloakOrganizationId",
                             "jiraSiteUrl",
-                            "jiraCloudId");
+                            "jiraCloudId",
+                            "version");
         });
     }
 
@@ -266,6 +304,35 @@ class WorkspaceCatalogIT {
                 assertThat(tenant.currentWorkspaceId()).contains(a);
             });
             assertThat(tenant.currentWorkspaceId()).isEmpty();
+        });
+    }
+
+    @Test
+    @DisplayName("AC-004.31 findAllIdsOldestFirst lists Active and Suspended ids in order of creation, binding nothing")
+    void findAllIdsOldestFirstFollowsCreation_AC_004_31() {
+        withCatalog((catalog, context) -> {
+            assertThat(catalog.findAllIdsOldestFirst()).isEmpty();
+            UUID newest;
+            UUID oldest;
+            UUID middle;
+            try (Connection connection = registryConnection()) {
+                newest = insertWorkspace(connection, 1, "alpha", "ACTIVE", "a.test", null, null, null);
+                oldest = insertWorkspace(connection, 2, "zeta", "SUSPENDED", "z.test", null, null, null);
+                middle = insertWorkspace(connection, 3, "mid", "ACTIVE", "m.test", null, null, null);
+                int days = 0;
+                for (UUID id : List.of(newest, middle, oldest)) {
+                    try (PreparedStatement age = connection.prepareStatement(
+                            "UPDATE tenant_workspace SET created_at = now() - make_interval(days => ?) WHERE workspace_id = ?")) {
+                        age.setInt(1, days++);
+                        age.setObject(2, id);
+                        age.executeUpdate();
+                    }
+                }
+            }
+
+            assertThat(catalog.findAllIdsOldestFirst()).containsExactly(oldest, middle, newest);
+            assertThat(context.getBean(TenantContext.class).currentWorkspaceId())
+                    .isEmpty();
         });
     }
 
@@ -679,7 +746,7 @@ class WorkspaceCatalogIT {
     private static void setStatus(UUID workspaceId, String status) throws SQLException {
         try (Connection connection = registryConnection();
                 PreparedStatement statement = connection.prepareStatement(
-                        "UPDATE tenant_workspace SET status = ?, updated_at = now() WHERE workspace_id = ?")) {
+                        "UPDATE tenant_workspace SET status = ?, version = version + 1, updated_at = now() WHERE workspace_id = ?")) {
             statement.setString(1, status);
             statement.setObject(2, workspaceId);
             assertThat(statement.executeUpdate()).isEqualTo(1);

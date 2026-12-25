@@ -65,7 +65,7 @@ public class WikiSourcesImpl implements WikiSources {
             return Set.of();
         }
         Set<UUID> unavailable = new HashSet<>(wikiDocumentIds);
-        unavailable.removeAll(repository.findAvailableDocuments(user.id(), wikiDocumentIds));
+        unavailable.removeAll(repository.findAvailableSources(user.id(), wikiDocumentIds));
         return Set.copyOf(unavailable);
     }
 }

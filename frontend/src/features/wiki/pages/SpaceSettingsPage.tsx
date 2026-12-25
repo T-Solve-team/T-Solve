@@ -5,6 +5,7 @@ import { useParams, useSearchParams } from 'react-router';
 import { useGetWikiSpaceSettings, useListWikiSpaces } from '@/shared/api';
 import { msg } from '@/shared/messages';
 import { ConfirmDialog, ErrorState, LoadingState } from '@/shared/ui';
+import { ConfluenceLinkPanel } from '../components/ConfluenceLinkPanel';
 import { GrantAccessModal } from '../components/GrantAccessModal';
 import { PermissionTables } from '../components/PermissionTables';
 import { TrashTable } from '../components/TrashTable';
@@ -21,7 +22,8 @@ export function SpaceSettingsPage() {
   const [isGrantOpen, setGrantOpen] = useState(false);
   const [selected, setSelected] = useState<{ permissionId: string; name: string } | null>(null);
   const { revoke } = useWikiPermissionMutations(spaceId);
-  const tab = params.get('tab') === 'trash' ? 'trash' : 'permissions';
+  const requested = params.get('tab');
+  const tab = requested === 'trash' || requested === 'confluence' ? requested : 'permissions';
   if (spaces.isPending) return <LoadingState />;
   if (spaces.isError)
     return <ErrorState error={spaces.error} onRetry={() => void spaces.refetch()} />;
@@ -79,9 +81,29 @@ export function SpaceSettingsPage() {
               ) : null,
           },
           {
+            key: 'confluence',
+            label: 'Confluence',
+            children:
+              tab === 'confluence' ? (
+                <ConfluenceLinkPanel
+                  key={spaceId}
+                  spaceId={spaceId}
+                  spaceName={space.name}
+                  link={space.confluence}
+                />
+              ) : null,
+          },
+          {
             key: 'trash',
             label: 'Trash',
-            children: tab === 'trash' ? <TrashTable key={spaceId} spaceId={spaceId} /> : null,
+            children:
+              tab === 'trash' ? (
+                <TrashTable
+                  key={spaceId}
+                  spaceId={spaceId}
+                  isReadOnly={space.confluence !== null}
+                />
+              ) : null,
           },
         ]}
       />
@@ -92,6 +114,7 @@ export function SpaceSettingsPage() {
         <ConfirmDialog
           isOpen
           code="MSG106"
+          okText="Remove access"
           params={{ grantee: selected.name, space_name: space.name }}
           isDanger
           isConfirming={revoke.isPending}

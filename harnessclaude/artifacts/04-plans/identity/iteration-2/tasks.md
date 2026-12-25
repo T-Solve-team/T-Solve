@@ -25,7 +25,7 @@ to Task 62 is likewise a project-integration follow-up (design, "Follow-ups owne
 
 ---
 
-## Task 61: Assignable Accounts read for knowledge-gap — backend
+## Task 61: Assignable Accounts read for knowledge-gap — backend (KAN-552)
 
 **Story:** STORY-015
 **Feature:** assignable-accounts-read
@@ -64,7 +64,7 @@ Do not import `vn.tsolve.knowledgegap`, and do not write the adapter here.
 
 ---
 
-## Task 62: JiraSync.requestRun() — backend
+## Task 62: JiraSync.requestRun() — backend (KAN-552)
 
 **Story:** STORY-015, STORY-013
 **Feature:** jira-sync-request-run
@@ -102,7 +102,7 @@ change.
 
 ---
 
-## Task 63: Publish JiraSyncFinished after a succeeded run — backend
+## Task 63: Publish JiraSyncFinished after a succeeded run — backend (KAN-552)
 
 **Story:** STORY-015, STORY-013
 **Feature:** jira-sync-finished-event
@@ -139,7 +139,7 @@ that `ProjectSyncListener`, which now runs, does not reach Jira (Edge I2-18).
 
 ---
 
-## Task 64: Department names including Deleted Departments — backend
+## Task 64: Department names including Deleted Departments — backend (KAN-552)
 
 **Story:** STORY-015
 **Feature:** department-names-read
@@ -156,4 +156,77 @@ unchanged.
 - Test: `backend/src/test/java/vn/tsolve/identity/DepartmentNamesIT.java` (`returnsNamesOfActiveAndDeletedDepartments_AC_015_11`, `omitsUnknownIdsAndAnswersEmptyForEmptySet_AC_015_11`, `readsOnlyTheBoundWorkspace_AC_015_11`)
 **Dependencies:** the approved spec change adding AC-015.11. It unblocks knowledge-gap Task 22's Department names adapter.
 **Verification:** `cd backend && mvn verify`; `bun harnessclaude/hooks/sdd.ts trace identity STORY-015`.
+**Estimated size:** small
+
+---
+
+## Task 65: Jira account of an Account — backend (KAN-544)
+
+**Story:** STORY-001
+**Feature:** account-tracker-id-lookup
+**Acceptance criteria:** AC-001.83 (tracker OD4 option (a), user decision 09/12)
+**Description:** `JiraAccountLinkLookup.trackerAccountId(UUID accountId)` reads `jira_account_links` by `account_id`
+(unique since changeset 059). `integration.ResolverJiraAccountsAdapter` serves the tracker's `ResolverJiraAccounts`, so
+a hand-over assigns the default or recommended Resolver in Jira (tracker AC-021.1, AC-021.3, AC-023.3).
+**Files:**
+- Create: `backend/src/main/java/vn/tsolve/integration/ResolverJiraAccountsAdapter.java`
+- Modify: `backend/src/main/java/vn/tsolve/identity/service/JiraAccountLinkLookup.java`, `backend/src/main/java/vn/tsolve/identity/service/impl/JiraAccountLinkLookupImpl.java`, `backend/src/main/java/vn/tsolve/identity/jiralink/JiraAccountLinkRepository.java`
+- Test: `JiraAccountLinkLookupImplTest`, `JiraAccountLinkRepositoryIT`, `ResolverJiraAccountsAdapterTest`, `IssueAssistContextIT`
+**Dependencies:** none
+**Estimated size:** small
+
+---
+
+## Task 66: My Solutions leaves My Profile (KAN-335)
+
+**Story:** STORY-003
+**Feature:** my-solutions-link
+**Acceptance criteria:** AC-003.25, AC-003.7, AC-003.10, AC-003.14 (reworded)
+**Description:** The Solutions screen with the Mine filter replaces My Solutions (search Purpose 8; user decision and UX review
+23/12). Remove the hidden section, its hooks and mocks, `GET /me/solutions`, `GET /me/solutions/summary` and the
+`WrittenTicketLookup` port with its DTOs; add the link "My Solutions" to the Account card. Replaces Tasks 17–19c (My
+Solutions parts), 20 and 21; the features `my-solutions-*` in progress.json are history only.
+**Files:** `frontend/src/features/my-profile/**`, `frontend/openapi/tsolve-api.yaml`, `backend/src/main/java/vn/tsolve/{identity,common/session}/**` and their tests
+**Dependencies:** none
+**Estimated size:** small
+
+---
+
+## Task 67: Jira connection reader for the platform gauge — backend (KAN-614, PR 1)
+
+**Story:** STORY-013
+**Feature:** jira-connected-signal
+**Acceptance criteria:** AC-013.26, AC-013.27
+**Description:** `JiraConnectionReader` as in the design "Console signals — KAN-614". The gauge itself is platform
+Task 38.
+**Files:**
+- Create: `backend/src/main/java/vn/tsolve/identity/service/JiraConnectionReader.java`, `backend/src/main/java/vn/tsolve/identity/service/impl/JiraConnectionReaderImpl.java`
+- Test: `backend/src/test/java/vn/tsolve/identity/service/impl/JiraConnectionReaderImplTest.java`
+  - `connectedWhileATokenIsHeld_AC_013_26`
+  - `connectedAfterAUsersSyncHasSucceeded_AC_013_26`
+  - `notConnectedWithoutTokenOrSuccess_AC_013_26`
+  - `notConnectedWithOnlyFailedRuns_AC_013_26`
+  - `failedReadThrows_AC_013_27`
+  - `logsNoToken_AC_013_27`
+**Dependencies:** none
+**Visible result:** none on screen until platform Task 38.
+**Estimated size:** small
+
+## Task 68: Sign-in activity of one Workspace — backend (KAN-614, PR 3)
+
+**Story:** STORY-001
+**Feature:** sign-in-activity-port
+**Acceptance criteria:** AC-001.85, AC-001.86
+**Description:** `signInActivity` on `WorkspaceAccountReader`, as in the design "Console signals — KAN-614".
+**Files:**
+- Modify: `backend/src/main/java/vn/tsolve/identity/service/WorkspaceAccountReader.java`, `service/impl/WorkspaceAccountReaderImpl.java`, `account/AccountRepository.java` (or the repository that holds the sign-in queries)
+- Create: `backend/src/main/java/vn/tsolve/identity/dto/SignInActivity.java`
+- Test: `backend/src/test/java/vn/tsolve/identity/WorkspaceSignInActivityIT.java`
+  - `answersTheLatestSignInAndTheCountSince_AC_001_85`
+  - `countsAccountsOfEveryStatus_AC_001_85`
+  - `answersNothingAndZeroWithoutSignIns_AC_001_85`
+  - `readsOnlyTheAskedWorkspace_AC_001_85`
+  - `unreadableWorkspaceThrowsWithoutAccountData_AC_001_86`
+**Dependencies:** none. Platform Console Task 25 uses it.
+**Visible result:** none on screen until platform-console Task 25.
 **Estimated size:** small

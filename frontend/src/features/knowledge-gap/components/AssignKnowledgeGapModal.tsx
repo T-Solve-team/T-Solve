@@ -7,7 +7,7 @@ import {
   type KnowledgeGapDetail,
 } from '@/shared/api';
 import { applyApiErrors, rules } from '@/shared/forms';
-import { APP_TIME_ZONE } from '@/shared/lib';
+import { todayIn } from '@/shared/lib';
 import { msg, showMessage } from '@/shared/messages';
 import { ErrorState, FormField, FormModal } from '@/shared/ui';
 import {
@@ -31,27 +31,15 @@ type AssignKnowledgeGapModalProps = {
   gap: Pick<KnowledgeGapDetail, 'id' | 'assignee' | 'dueDate'>;
   isOpen: boolean;
   onClose: () => void;
+  /** The Workspace's time zone, which decides what "today" is; Vietnam when unknown. */
+  timeZone?: string;
 };
-
-function todayInWorkspaceZone(now = new Date()): string {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: APP_TIME_ZONE,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(now);
-  // formatToParts always returns the year, month and day parts asked for above.
-  const { year, month, day } = Object.fromEntries(
-    parts.map((part) => [part.type, part.value]),
-  ) as Record<'year' | 'month' | 'day', string>;
-  return `${year}-${month}-${day}`;
-}
 
 function assigneeLabel(assignee: KnowledgeGapAssignee): string {
   return assignee.fullName ? `${assignee.fullName} (${assignee.email})` : assignee.email;
 }
 
-const DUE_DATE_RULES: FormRule[] = [
+const dueDateRules = (today: string): FormRule[] => [
   {
     required: true,
     type: 'object',
@@ -60,7 +48,7 @@ const DUE_DATE_RULES: FormRule[] = [
   {
     validator: (_rule, value: Dayjs | null | undefined) => {
       // An empty Due date is the required rule's error, not this one's.
-      return value?.isBefore(dayjs(todayInWorkspaceZone()), 'day')
+      return value?.isBefore(dayjs(today), 'day')
         ? Promise.reject(new Error(msg('MSG_NEW_KG_1')))
         : Promise.resolve();
     },
@@ -71,7 +59,13 @@ const DUE_DATE_RULES: FormRule[] = [
  * Assign Knowledge gap dialog (knowledge-gap STORY-004, AC-010.5, AC-010.7).
  * Searches eligible Accounts and requires a due date no earlier than today.
  */
-export function AssignKnowledgeGapModal({ gap, isOpen, onClose }: AssignKnowledgeGapModalProps) {
+export function AssignKnowledgeGapModal({
+  gap,
+  isOpen,
+  onClose,
+  timeZone,
+}: AssignKnowledgeGapModalProps) {
+  const today = todayIn(timeZone);
   const [form] = Form.useForm<AssignFormValues>();
   const [search, setSearch] = useState('');
   const [q, setQ] = useState('');
@@ -176,12 +170,12 @@ export function AssignKnowledgeGapModal({ gap, isOpen, onClose }: AssignKnowledg
           name="dueDate"
           label="Due date"
           initialValue={initialDueDate}
-          rules={DUE_DATE_RULES}
+          rules={dueDateRules(today)}
         >
           <DatePicker
             format="DD/MM/YYYY"
             disabled={assign.isPending}
-            disabledDate={(date) => date.format('YYYY-MM-DD') < todayInWorkspaceZone()}
+            disabledDate={(date) => date.format('YYYY-MM-DD') < today}
           />
         </FormField>
       </Flex>

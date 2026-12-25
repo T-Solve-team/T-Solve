@@ -1,5 +1,5 @@
 /** 7.5 Expired Tickets — KAN-158. */
-import { Button, Checkbox, Flex, Select, Typography } from 'antd';
+import { Button, Flex, Select, Typography } from 'antd';
 import { useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import type { ExpiredTicketItem } from '@/shared/api';
@@ -7,6 +7,7 @@ import { useSession } from '@/shared/auth';
 import { TICKET_SOURCE_LABELS } from '@/shared/lib';
 import { paths, useListSearchParams } from '@/shared/routing';
 import { cells, DataTable, ErrorState, StatusTag, type DataTableColumn } from '@/shared/ui';
+import { SelectionStatus } from '../components/SelectionStatus';
 import { useExpiredTickets, useSendBackSelectedTickets } from '../hooks/useExpiredTickets';
 import { useExpiredTicketIds } from '../hooks/useExpiredTicketIds';
 import { MAX_REVIEW_SELECTION } from '../review-limits';
@@ -24,9 +25,10 @@ const columns: DataTableColumn<ExpiredTicketItem>[] = [
   {
     key: 'title',
     title: 'Title',
-    width: 280,
+    width: 230,
+    ellipsis: false,
     sortable: true,
-    render: (_, t) => cells.text(t.title),
+    render: (_, t) => t.title,
   },
   {
     key: 'project',
@@ -35,7 +37,7 @@ const columns: DataTableColumn<ExpiredTicketItem>[] = [
     sortable: true,
     render: (_, t) => cells.text(t.project.name),
   },
-  { key: 'source', title: 'Source', width: 140, render: (_, t) => TICKET_SOURCE_LABELS[t.source] },
+  { key: 'source', title: 'Source', width: 120, render: (_, t) => TICKET_SOURCE_LABELS[t.source] },
   {
     key: 'expiredAt',
     title: 'Expired on',
@@ -46,7 +48,7 @@ const columns: DataTableColumn<ExpiredTicketItem>[] = [
   {
     key: 'previousStatus',
     title: 'Previous status',
-    width: 180,
+    width: 160,
     render: (_, t) => <StatusTag status={t.previousStatus} />,
   },
 ];
@@ -80,11 +82,7 @@ function ExpiredTicketsContent({ departmentId }: { departmentId: string | undefi
     query.isError ||
     sendBack.isPending ||
     selecting;
-  async function selectAll(checked: boolean) {
-    if (!checked) {
-      setSelection([]);
-      return;
-    }
+  async function selectAll() {
     setSelecting(true);
     try {
       setSelection(await ids.loadAll());
@@ -128,14 +126,19 @@ function ExpiredTicketsContent({ departmentId }: { departmentId: string | undefi
               onChange={(value) => list.setFilter('departmentId', value === 'ALL' ? null : value)}
             />
           </Flex>
-          <Typography.Text role="status" aria-live="polite" type="secondary">
-            {selected.length} selected
-            {selected.length > MAX_REVIEW_SELECTION ? ` / ${MAX_REVIEW_SELECTION} maximum` : ''}
-          </Typography.Text>
+          <SelectionStatus
+            selectedCount={selected.length}
+            total={query.data?.page.totalElements ?? 0}
+            isDisabled={query.isFetching || sendBack.isPending || selecting}
+            onSelectAll={() => void selectAll()}
+            onClear={() => setSelection([])}
+          />
         </Flex>
-        <Button type="primary" loading={sendBack.isPending} disabled={disabled} onClick={submit}>
-          Send back to queue
-        </Button>
+        {selected.length > 0 && (
+          <Button type="primary" loading={sendBack.isPending} disabled={disabled} onClick={submit}>
+            Send back to queue
+          </Button>
+        )}
       </Flex>
       {ids.isError && <ErrorState error={ids.error} onRetry={() => void ids.refetch()} />}
       <div className={styles.card}>
@@ -157,34 +160,16 @@ function ExpiredTicketsContent({ departmentId }: { departmentId: string | undefi
             // Ant Design clears descending next; map that to ascending so BUG-095 cannot trap the default sort.
             list.setSort(sort ?? { field: 'expiredAt', order: 'asc' });
           }}
-          scrollX={1088}
+          scrollX={998}
           rowSelection={{
             selectedRowKeys: selected,
             preserveSelectedRowKeys: true,
             onChange: (keys) => setSelection(keys.map(String)),
+            getTitleCheckboxProps: () => ({ 'aria-label': 'Select this page' }),
             getCheckboxProps: (t) => ({
               'aria-label': `Select ${t.sourceTicketId}`,
               disabled: sendBack.isPending || selecting,
             }),
-            columnTitle: (
-              <Checkbox
-                aria-label="Select all"
-                checked={
-                  !!query.data?.page.totalElements &&
-                  selected.length === query.data.page.totalElements
-                }
-                indeterminate={
-                  selected.length > 0 && selected.length !== query.data?.page.totalElements
-                }
-                disabled={
-                  !query.data?.page.totalElements ||
-                  query.isFetching ||
-                  sendBack.isPending ||
-                  selecting
-                }
-                onChange={(event) => void selectAll(event.target.checked)}
-              />
-            ),
           }}
         />
       </div>

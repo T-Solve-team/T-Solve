@@ -5,6 +5,8 @@ import { PAGE_SIZE } from '@/shared/lib';
 import { cells, DataTable, type DataTableColumn } from '@/shared/ui';
 import { useImportPreviewRows } from '../hooks/useImportPreview';
 import { errorText, SECTIONS } from '../lib/import-row';
+import { AiFillTags } from './AiFillTags';
+import styles from './ImportPreviewTable.module.css';
 
 function columns(
   onPreview: (row: ImportPreviewRowSummary) => void,
@@ -13,21 +15,37 @@ function columns(
     {
       key: 'ticketId',
       title: 'Ticket ID',
-      width: 120,
+      width: 110,
       render: (_, row) => cells.text(row.ticketId),
     },
-    { key: 'title', title: 'Title', width: 220, render: (_, row) => cells.text(row.title) },
-    { key: 'author', title: 'Author', width: 160, render: (_, row) => cells.text(row.author) },
+    {
+      key: 'title',
+      title: 'Title',
+      width: 190,
+      ellipsis: false,
+      // The title opens the preview: the one way into a row (AC-009.4).
+      render: (_, row) => (
+        <Button
+          type="link"
+          className={styles.title}
+          aria-label={`Preview ${row.title ?? `row ${row.rowNo}`}`}
+          onClick={() => onPreview(row)}
+        >
+          {row.title || 'Preview'}
+        </Button>
+      ),
+    },
+    { key: 'author', title: 'Author', width: 110, render: (_, row) => cells.text(row.author) },
     {
       key: 'resolvedDate',
-      title: 'Resolved date',
-      width: 120,
+      title: 'Resolved',
+      width: 110,
       render: (_, row) => cells.text(row.resolvedDate), // as written in the file
     },
     {
       key: 'solution',
       title: 'Solution',
-      width: 360,
+      width: 240,
       ellipsis: false,
       render: (_, row) => (
         <Flex vertical>
@@ -43,14 +61,15 @@ function columns(
         </Flex>
       ),
     },
-    { key: 'status', title: 'Result', width: 100, render: (_, row) => cells.tag(row.status) },
     {
-      key: 'errors',
-      title: 'Error details',
-      width: 280,
+      key: 'status',
+      title: 'Result',
+      width: 190,
       ellipsis: false,
       render: (_, row) => (
-        <Flex vertical>
+        <Flex vertical align="start" gap="small">
+          {cells.tag(row.status)}
+          <AiFillTags row={row} />
           {row.errors.map((error, i) => (
             <Typography.Text key={i} type="danger">
               {errorText(error)}
@@ -59,21 +78,13 @@ function columns(
         </Flex>
       ),
     },
-    {
-      key: 'preview',
-      title: 'Preview', // SRS 5.2 field "Preview (button)"
-      width: 100,
-      render: (_, row) => (
-        <Button type="link" onClick={() => onPreview(row)}>
-          Preview
-        </Button>
-      ),
-    },
   ];
 }
 
 type ImportPreviewTableProps = {
   previewId: number;
+  /** The rows are read again while AI fill drafts them (AC-019.2). */
+  isAiFillRunning: boolean;
   /** Row numbers of the selected rows, on every page. */
   selectedRowNos: number[];
   onSelectionChange: (rows: ImportPreviewRowSummary[]) => void;
@@ -84,13 +95,14 @@ type ImportPreviewTableProps = {
 /** The rows of 5.2 Import Preview (AC-009.2), 20 per page; Removed rows cannot be selected. */
 export function ImportPreviewTable({
   previewId,
+  isAiFillRunning,
   selectedRowNos,
   onSelectionChange,
   onPreview,
 }: ImportPreviewTableProps) {
   // Local: the page is reached only from Upload and its address carries only the preview id (D11).
   const [page, setPage] = useState(1);
-  const rows = useImportPreviewRows(previewId, page);
+  const rows = useImportPreviewRows(previewId, page, isAiFillRunning);
   // Apply & publish takes a row out of the preview: a last page left empty steps back (BUG-352).
   const total = rows.data?.page.totalElements;
   const lastPage = Math.max(1, Math.ceil((total ?? 0) / PAGE_SIZE));
@@ -116,7 +128,7 @@ export function ImportPreviewTable({
           disabled: row.status === 'REMOVED',
         }),
       }}
-      scrollX={1508}
+      scrollX={998}
     />
   );
 }

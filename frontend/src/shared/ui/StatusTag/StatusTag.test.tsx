@@ -1,14 +1,12 @@
-import { render, screen } from '@testing-library/react';
+import { render } from '@testing-library/react';
 import { StatusTag } from './StatusTag';
 import { STATUS_TAGS, type StatusTagStatus } from './status-tags';
 
 describe('StatusTag', () => {
-  it('has exactly 24 statuses (the Figma kit, Draft and Needs update, the triage classes, Needs Solution, In trash and Wiki indexing), without the retired ones', () => {
-    expect(Object.keys(STATUS_TAGS)).toHaveLength(24);
-    expect(Object.values(STATUS_TAGS).map((s) => s.label)).not.toContain('Deferred');
-  });
-
-  it('AC-007.1 has the triage classes Simple and Complex next to the ticket statuses', () => {
+  it('AC-007.1 AC-007.2 AC-007.3 defines 34 statuses without retired ones, renders every status label including SIMPLE and COMPLEX, and rejects unknown values at type level', () => {
+    const entries = Object.entries(STATUS_TAGS);
+    expect(entries).toHaveLength(34);
+    expect(entries.map(([, s]) => s.label)).not.toContain('Deferred');
     expect(Object.keys(STATUS_TAGS)).toEqual(
       expect.arrayContaining([
         'DRAFT',
@@ -23,23 +21,17 @@ describe('StatusTag', () => {
         'COMPLEX',
       ]),
     );
-  });
 
-  it.each([
-    ['SIMPLE', 'Simple'],
-    ['COMPLEX', 'Complex'],
-  ] as const)('AC-007.2 shows %s as "%s"', (status, label) => {
-    render(<StatusTag status={status} />);
-    expect(screen.getByText(label)).toBeInTheDocument();
-  });
-
-  it('AC-007.3 rejects a value it does not know at type level', () => {
     expectTypeOf<'SENSITIVE'>().not.toMatchTypeOf<StatusTagStatus>();
     expectTypeOf<'SIMPLE'>().toMatchTypeOf<StatusTagStatus>();
-  });
 
-  it.each(Object.entries(STATUS_TAGS))('shows %s as "%o"', (status, { label }) => {
-    render(<StatusTag status={status as StatusTagStatus} />);
-    expect(screen.getByText(label)).toBeInTheDocument();
+    expect(STATUS_TAGS.SIMPLE.label).toBe('Simple');
+    expect(STATUS_TAGS.COMPLEX.label).toBe('Complex');
+    // One at a time, so a tag that shows the label of another status fails.
+    for (const [status, { label }] of entries) {
+      const { container, unmount } = render(<StatusTag status={status as StatusTagStatus} />);
+      expect(container.textContent, status).toBe(label);
+      unmount();
+    }
   });
 });

@@ -54,6 +54,11 @@ public class SignupRateLimiter {
         reserve(new Window("check", ip, Duration.ofMinutes(1), settings.signupEmailCheckMaxPerIpMinute()));
     }
 
+    /** The caller passes the token's hash, so the raw token never reaches Redis. */
+    public void siteCheck(String tokenHash) {
+        reserve(new Window("site", tokenHash, Duration.ofMinutes(1), settings.signupSiteCheckMaxPerTokenMinute()));
+    }
+
     record Window(String kind, String key, Duration duration, int limit) {}
 
     void reserve(Window... windows) {

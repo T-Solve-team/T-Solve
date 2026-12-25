@@ -4,15 +4,21 @@ import com.fasterxml.jackson.databind.JsonNode;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeFormatterBuilder;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -29,6 +35,8 @@ import vn.tsolve.tracker.dto.TrackerAssigneeChange;
 import vn.tsolve.tracker.dto.TrackerComment;
 import vn.tsolve.tracker.dto.TrackerCommentMeta;
 import vn.tsolve.tracker.dto.TrackerCreateField;
+import vn.tsolve.tracker.dto.TrackerIssueRecord;
+import vn.tsolve.tracker.dto.TrackerIssueRecordPage;
 import vn.tsolve.tracker.dto.TrackerIssueState;
 import vn.tsolve.tracker.dto.TrackerProjectPage;
 import vn.tsolve.tracker.dto.TrackerProjectRef;
@@ -60,6 +68,22 @@ public class JiraClient implements TicketTrackerClient {
             "/rest/api/3/issue/{issueKey}/changelog?startAt={startAt}&maxResults=" + COUNTDOWN_PAGE_SIZE;
     private static final String ISSUE_PROPERTY = "/rest/api/3/issue/{issueKey}/properties/{propertyKey}";
     private static final String ISSUE_TRANSITIONS = "/rest/api/3/issue/{issueKey}/transitions";
+    private static final String ISSUE_BULK_FETCH = "/rest/api/3/issue/bulkfetch";
+    private static final String SEARCH_JQL = "/rest/api/3/search/jql";
+    private static final int MAX_ASSIGNEE_KEYS = 20;
+    private static final int OPEN_ISSUE_PAGE_SIZE = 100;
+    private static final int MAX_OPEN_ISSUE_PAGES = 5;
+    private static final int HISTORY_PAGE_SIZE = 100;
+    private static final List<String> HISTORY_FIELDS =
+            List.of("created", "resolutiondate", "status", "statuscategorychangedate", "reporter");
+    // JQL has no zone in a time literal: it is read in the user's zone, at most 14 hours from UTC.
+    private static final Duration MAX_ZONE_OFFSET = Duration.ofHours(14);
+    private static final DateTimeFormatter JQL_TIME =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneOffset.UTC);
+    // Validate issue keys and allow only safe shapes in JQL string literals (AC-023.2).
+    private static final Pattern ISSUE_KEY = Pattern.compile("[A-Z][A-Z0-9_]*-[0-9]+");
+    private static final Pattern PROJECT_KEY = Pattern.compile("[A-Z][A-Z0-9_]*");
+    private static final Pattern ACCOUNT_ID = Pattern.compile("[A-Za-z0-9:_-]+");
     // Jira Cloud timestamps use +0000/+0700 without a colon as well as ISO offsets (+07:00, Z).
     private static final DateTimeFormatter JIRA_TIMESTAMP = new DateTimeFormatterBuilder()
             .append(DateTimeFormatter.ISO_LOCAL_DATE_TIME)
@@ -391,6 +415,131 @@ public class JiraClient implements TicketTrackerClient {
     }
 
     @Override
+    public Map<String, String> assignees(JiraAccount account, Collection<String> issueKeys) {
+        List<String> keys =
+                matching(issueKeys, ISSUE_KEY).stream().limit(MAX_ASSIGNEE_KEYS).toList();
+        if (keys.isEmpty()) {
+            return Map.of();
+        }
+        RestClient http = http(account);
+        Map<String, Object> body = Map.of("issueIdsOrKeys", keys, "fields", List.of("assignee"));
+        JsonNode response = call(() -> http.post()
+                .uri(ISSUE_BULK_FETCH)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(body)
+                .retrieve()
+                .body(JsonNode.class));
+        if (response == null) {
+            throw new JiraUnavailableException(0);
+        }
+        Map<String, String> assignees = new LinkedHashMap<>();
+        for (JsonNode issue : items(response, "issues")) {
+            String key = optionalText(issue.path("key"));
+            String accountId =
+                    optionalText(issue.path("fields").path("assignee").path("accountId"));
+            if (key != null && accountId != null) {
+                assignees.put(key, accountId);
+            }
+        }
+        return assignees;
+    }
+
+    @Override
+    public Map<String, Integer> openIssueCounts(JiraAccount account, String projectKey, Collection<String> accountIds) {
+        List<String> ids = matching(accountIds, ACCOUNT_ID);
+        if (ids.isEmpty()
+                || projectKey == null
+                || !PROJECT_KEY.matcher(projectKey).matches()) {
+            return Map.of();
+        }
+        String jql =
+                "project = \"" + projectKey + "\" AND assignee in (" + quotedList(ids) + ") AND statusCategory != Done";
+        RestClient http = http(account);
+        Map<String, Integer> counts = new HashMap<>();
+        String pageToken = null;
+        // ponytail: counts stop at 5 pages (500 issues); enough to rank Resolvers by load.
+        for (int pageIndex = 0; pageIndex < MAX_OPEN_ISSUE_PAGES; pageIndex++) {
+            JsonNode page = searchPage(http, jql, List.of("assignee"), OPEN_ISSUE_PAGE_SIZE, pageToken);
+            for (JsonNode issue : items(page, "issues")) {
+                String accountId =
+                        optionalText(issue.path("fields").path("assignee").path("accountId"));
+                if (accountId != null) {
+                    counts.merge(accountId, 1, Integer::sum);
+                }
+            }
+            pageToken = optionalText(page.path("nextPageToken"));
+            if (page.path("isLast").asBoolean(true) || pageToken == null) {
+                break;
+            }
+        }
+        return counts;
+    }
+
+    @Override
+    public TrackerIssueRecordPage issuesSince(JiraAccount account, String projectKey, Instant since, String pageToken) {
+        if (projectKey == null || !PROJECT_KEY.matcher(projectKey).matches()) {
+            throw new JiraRejectedException(400);
+        }
+        String from = JQL_TIME.format(since.minus(MAX_ZONE_OFFSET));
+        String jql = "project = \"" + projectKey + "\" AND (created >= \"" + from + "\" OR resolved >= \"" + from
+                + "\" OR statusCategoryChangedDate >= \"" + from + "\") ORDER BY created DESC, key DESC";
+        JsonNode page = searchPage(http(account), jql, HISTORY_FIELDS, HISTORY_PAGE_SIZE, pageToken);
+        List<TrackerIssueRecord> issues = new ArrayList<>();
+        for (JsonNode issue : items(page, "issues")) {
+            JsonNode fields = issue.path("fields");
+            issues.add(new TrackerIssueRecord(
+                    requiredString(issue, "key"),
+                    requiredTimestamp(fields, "created"),
+                    optionalTimestamp(fields, "resolutiondate"),
+                    requiredString(fields.path("status").path("statusCategory"), "key"),
+                    optionalTimestamp(fields, "statuscategorychangedate"),
+                    optionalText(fields.path("reporter").path("accountId"))));
+        }
+        String next = optionalText(page.path("nextPageToken"));
+        return new TrackerIssueRecordPage(
+                List.copyOf(issues), page.path("isLast").asBoolean(false) ? null : next);
+    }
+
+    private JsonNode searchPage(
+            RestClient http, String jql, List<String> fields, int maxResults, String nextPageToken) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("jql", jql);
+        body.put("fields", fields);
+        body.put("maxResults", maxResults);
+        if (nextPageToken != null) {
+            body.put("nextPageToken", nextPageToken);
+        }
+        JsonNode page = call(() -> http.post()
+                .uri(SEARCH_JQL)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(body)
+                .retrieve()
+                .body(JsonNode.class));
+        if (page == null) {
+            throw new JiraUnavailableException(0);
+        }
+        return page;
+    }
+
+    private static List<String> matching(Collection<String> values, Pattern pattern) {
+        if (values == null) {
+            return List.of();
+        }
+        Set<String> kept = new LinkedHashSet<>();
+        for (String value : values) {
+            if (value != null && pattern.matcher(value).matches()) {
+                kept.add(value);
+            }
+        }
+        return List.copyOf(kept);
+    }
+
+    private static String quotedList(List<String> values) {
+        return String.join(
+                ", ", values.stream().map(value -> "\"" + value + "\"").toList());
+    }
+
+    @Override
     public String selfAccountId(JiraAccount account) {
         return selfAccountId(http(account));
     }
@@ -636,6 +785,10 @@ public class JiraClient implements TicketTrackerClient {
         }
     }
 
+    private static Instant optionalTimestamp(JsonNode node, String field) {
+        return optionalText(node.path(field)) == null ? null : requiredTimestamp(node, field);
+    }
+
     private String selfAccountId(RestClient http) {
         JsonNode me = call(() -> http.get().uri("/rest/api/3/myself").retrieve().body(JsonNode.class));
         // Without the account id no comment can be recognised as ours, and "not found" would post a second one
@@ -668,7 +821,8 @@ public class JiraClient implements TicketTrackerClient {
     }
 
     private static String optionalText(JsonNode node) {
-        if (node == null || !node.isTextual()) {
+        // Every caller passes a path(..) result, which is a MissingNode rather than null.
+        if (!node.isTextual()) {
             return null;
         }
         String value = node.asText();

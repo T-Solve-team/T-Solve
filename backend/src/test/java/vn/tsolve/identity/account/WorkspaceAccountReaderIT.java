@@ -76,6 +76,64 @@ class WorkspaceAccountReaderIT {
         }
     }
 
+    @Test
+    void AC_009_1_noAdminSignedIn() {
+        // an Admin who never signed in, a non-Admin who did, and an Admin of the other Workspace who did
+        UUID admin = new UUID(551, 11);
+        insert(TwoTenantDatabases.tenantA(), admin, "admin@account-count.test", "ACTIVE");
+        grant(TwoTenantDatabases.tenantA(), admin, "ADMIN");
+        UUID member = new UUID(551, 12);
+        insertSignedIn(TwoTenantDatabases.tenantA(), member, "member@account-count.test", "ACTIVE");
+        grant(TwoTenantDatabases.tenantA(), member, "TICKET_RESOLVER");
+        UUID otherAdmin = new UUID(551, 13);
+        insertSignedIn(TwoTenantDatabases.tenantB(), otherAdmin, "other@account-count.test", "ACTIVE");
+        grant(TwoTenantDatabases.tenantB(), otherAdmin, "ADMIN");
+
+        assertThat(reader.hasAdminSignedIn(TwoTenantDatabases.ACME)).isFalse();
+        assertThat(reader.hasAdminSignedIn(TwoTenantDatabases.BETA)).isTrue();
+    }
+
+    @Test
+    void AC_009_3_adminSignedIn() {
+        UUID admin = new UUID(551, 21);
+        insertSignedIn(TwoTenantDatabases.tenantA(), admin, "signed@account-count.test", "ACTIVE");
+        grant(TwoTenantDatabases.tenantA(), admin, "ADMIN");
+        assertThat(reader.hasAdminSignedIn(TwoTenantDatabases.ACME)).isTrue();
+
+        // Q1-A: a deactivated Admin who signed in still counts
+        TwoTenantDatabases.tenantA().update("UPDATE app_user SET status = 'DEACTIVATED' WHERE id = ?", admin);
+        assertThat(reader.hasAdminSignedIn(TwoTenantDatabases.ACME)).isTrue();
+    }
+
+    @Test
+    void AC_009_2_accountEmailOfTheFirstAdmin() {
+        UUID admin = new UUID(551, 31);
+        insert(TwoTenantDatabases.tenantA(), admin, "first@account-count.test", "ACTIVE");
+
+        assertThat(reader.accountEmail(TwoTenantDatabases.ACME, admin)).isEqualTo("first@account-count.test");
+
+        UUID unknown = UUID.randomUUID();
+        Throwable thrown = catchThrowable(() -> reader.accountEmail(TwoTenantDatabases.ACME, unknown));
+
+        assertThat(thrown).isInstanceOf(RuntimeException.class);
+        for (Throwable current = thrown; current != null; current = current.getCause()) {
+            assertThat(current.toString()).doesNotContain("account-count.test", FULL_NAME);
+        }
+    }
+
+    private static void insertSignedIn(JdbcTemplate db, UUID id, String email, String status) {
+        db.update(
+                "INSERT INTO app_user(id,email,full_name,status,created_at,first_sign_in_at) VALUES (?,?,?,?,now(),now())",
+                id,
+                email,
+                FULL_NAME,
+                status);
+    }
+
+    private static void grant(JdbcTemplate db, UUID id, String role) {
+        db.update("INSERT INTO user_role(user_id, role, assigned_at) VALUES (?, ?, now())", id, role);
+    }
+
     private static long active(JdbcTemplate db) {
         return db.queryForObject("SELECT count(*) FROM app_user WHERE status = 'ACTIVE'", Long.class);
     }

@@ -18,6 +18,7 @@ import vn.tsolve.wiki.dto.WikiDocumentDetail;
 import vn.tsolve.wiki.dto.WikiFolder;
 import vn.tsolve.wiki.dto.WikiSpace;
 import vn.tsolve.wiki.entity.WikiDocument.IndexStatus;
+import vn.tsolve.wiki.entity.WikiDocumentSource;
 import vn.tsolve.wiki.entity.WikiDocumentType;
 import vn.tsolve.wiki.repository.WikiSearchRepository;
 import vn.tsolve.wiki.repository.WikiSearchRepository.SpaceAccess;
@@ -29,10 +30,13 @@ class WikiBrowseServiceImplTest {
     private final UUID space = UUID.randomUUID();
 
     @Test
-    void returnsSpaceProjections_AC_002_1() {
+    void returnsSpaceAndCompanyWideProjections_AC_002_1_AC_002_2() {
         var spaces = List.of(new WikiSpace(space, "Wiki", "Support", "KNOWLEDGE_MANAGER"));
+        var companyWide = List.of(Mockito.mock(vn.tsolve.wiki.dto.WikiDocumentSummary.class));
         when(repository.listSpaces(user)).thenReturn(spaces);
+        when(repository.listCompanyWide(user)).thenReturn(companyWide);
         assertThat(service.listSpaces(user)).isEqualTo(spaces);
+        assertThat(service.listCompanyWide(user)).isEqualTo(companyWide);
     }
 
     @Test
@@ -93,11 +97,14 @@ class WikiBrowseServiceImplTest {
                 Instant.EPOCH,
                 "Text",
                 "guide.pdf",
-                42,
+                42L,
                 false,
                 false,
                 IndexStatus.INDEXED,
-                null);
+                null,
+                WikiDocumentSource.UPLOAD,
+                null,
+                false);
         when(repository.findDocument(user, id)).thenReturn(Optional.of(detail));
         assertThat(service.getDocument(user, id)).isEqualTo(detail);
     }

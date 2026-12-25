@@ -10,6 +10,7 @@ import { FormulaList } from './FormulaList';
 import { IssueAssistSection } from './IssueAssistSection';
 import { SolutionStatusSection } from './OutcomesSection';
 import { RateFigure } from './RateFigure';
+import { shownFormulas } from './shown-formulas';
 import { TimeSavedSection } from './TimeSavedSection';
 
 type FigureGroup = 'issueAssist' | 'chatbot' | 'freshness' | 'knowledgeGaps' | 'outcomes';
@@ -46,8 +47,8 @@ export function DashboardFigures({
       )}
       <div className={styles.primaryGrid}>
         <IssueAssistSection issueAssist={issueAssist} />
-        <section aria-label="Time saved">
-          <TimeSavedSection issueAssist={issueAssist} latestRun={latestRun} runNote={runNote} />
+        <section aria-label="Resolution time">
+          <TimeSavedSection issueAssist={issueAssist} latestRun={latestRun} />
         </section>
       </div>
       <div className={styles.secondaryGrid}>
@@ -65,7 +66,6 @@ export function DashboardFigures({
                     label={dashboardFormulas.deflection.label}
                     rate={chatbot.deflection}
                   />
-                  <Typography.Text type="secondary">{runNote}</Typography.Text>
                   {chatbot.countedThrough && (
                     <Typography.Text type="secondary">
                       {dashboardMessages.countedThrough(
@@ -73,7 +73,6 @@ export function DashboardFigures({
                       )}
                     </Typography.Text>
                   )}
-                  {chatbot.deflection.value !== null && <FormulaList formulas={['deflection']} />}
                 </>
               )}
             </Flex>
@@ -93,6 +92,7 @@ export function DashboardFigures({
           </SectionCard>
         </section>
       </div>
+      <FormulaList formulas={shownFormulas(issueAssist, chatbot, Boolean(latestRun))} />
     </Flex>
   );
 }

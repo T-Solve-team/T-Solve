@@ -27,8 +27,14 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -303,17 +309,34 @@ class CountdownCloseTest {
         verifyNoInteractions(events, handover, notifier);
     }
 
-    @Test
-    void handsOverAndTellsProjectManagersWhenNoDoneTransitionExists_AC_018_8_row_94() {
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "NO_TRANSITION   | NO_DONE_TRANSITION | Closing for no response failed: the workflow has no transition to Done.",
+                "TRANSITION_403  | CLOSE_REFUSED_403  | Closing for no response failed: Jira refused the transition (HTTP 403).",
+                "READ_403        | CLOSE_REFUSED_403  | Closing for no response failed: Jira refused the transition (HTTP 403)."
+            })
+    void handsOverAndTellsProjectManagersWhenThereIsNoDoneTransitionOrJiraRefuses_AC_018_8_row_94(
+            String failure, String reason, String text) {
         SuggestionResult row = closeDueRow(0, BEST_TICKET_ID);
-        given(jira.doneTransition(JIRA_ACCOUNT, ISSUE_KEY)).willReturn(Optional.empty());
+        if ("NO_TRANSITION".equals(failure)) {
+            given(jira.doneTransition(JIRA_ACCOUNT, ISSUE_KEY)).willReturn(Optional.empty());
+        } else if ("TRANSITION_403".equals(failure)) {
+            given(jira.doneTransition(JIRA_ACCOUNT, ISSUE_KEY)).willReturn(Optional.of(TRANSITION_DONE_ID));
+            doThrow(new JiraRejectedException(403)).when(jira).transition(JIRA_ACCOUNT, ISSUE_KEY, TRANSITION_DONE_ID);
+        } else {
+            doThrow(new JiraRejectedException(403)).when(jira).doneTransition(JIRA_ACCOUNT, ISSUE_KEY);
+        }
         given(handover.handOver(ISSUE_KEY, IssueOutcome.HANDED_TO_PERSON, "CLOSE_FAILED"))
                 .willReturn(new HandoverResult(HandoverResult.Status.ASSIGNED_DEFAULT, RESOLVER_ID, null));
         given(ports.projectManagers(PROJECT_ID)).willReturn(Set.of(PM_ID));
 
         closeStep().run(row, OPEN_MEDIUM_ISSUE, JIRA_ACCOUNT, NOW);
 
-        verify(jira, never()).transition(any(), any(), any());
+        if (!"TRANSITION_403".equals(failure)) {
+            verify(jira, never()).transition(any(), any(), any());
+        }
         verify(suggestionResultRepository, never()).markClosedNoResponse(any(), any());
         verify(suggestionResultRepository, never()).stopRunningCountdown(any());
         verifyNoInteractions(events);
@@ -331,92 +354,16 @@ class CountdownCloseTest {
                                 null,
                                 null,
                                 null,
-                                "NO_DONE_TRANSITION",
+                                reason,
                                 null,
-                                "close-failed:NO_DONE_TRANSITION")));
+                                "close-failed:" + reason)));
         order.verify(handover).handOver(ISSUE_KEY, IssueOutcome.HANDED_TO_PERSON, "CLOSE_FAILED");
         order.verify(notifier)
                 .actionFailed(
                         new IssueNotice(ISSUE_KEY, ISSUE_SUMMARY, "ITSUP"),
                         Set.of(PM_ID),
-                        "Closing for no response failed: the workflow has no transition to Done.",
-                        "failed:" + SUGGESTION_ID + ":NO_DONE_TRANSITION:CLOSE_FAILED");
-    }
-
-    @Test
-    void handsOverAndTellsProjectManagersWhenTransitionReturns403_AC_018_8() {
-        SuggestionResult row = closeDueRow(0, BEST_TICKET_ID);
-        given(jira.doneTransition(JIRA_ACCOUNT, ISSUE_KEY)).willReturn(Optional.of(TRANSITION_DONE_ID));
-        doThrow(new JiraRejectedException(403)).when(jira).transition(JIRA_ACCOUNT, ISSUE_KEY, TRANSITION_DONE_ID);
-        given(handover.handOver(ISSUE_KEY, IssueOutcome.HANDED_TO_PERSON, "CLOSE_FAILED"))
-                .willReturn(new HandoverResult(HandoverResult.Status.KEPT_ASSIGNEE, RESOLVER_ID, null));
-        given(ports.projectManagers(PROJECT_ID)).willReturn(Set.of(PM_ID));
-
-        closeStep().run(row, OPEN_MEDIUM_ISSUE, JIRA_ACCOUNT, NOW);
-
-        verify(suggestionResultRepository, never()).markClosedNoResponse(any(), any());
-        verify(suggestionResultRepository, never()).stopRunningCountdown(any());
-        verifyNoInteractions(events);
-
-        InOrder order = inOrder(recorder, handover, notifier);
-        order.verify(recorder)
-                .record(
-                        ISSUE_KEY,
-                        null,
-                        null,
-                        List.of(new TimelineEvent(
-                                TimelineEventType.ACTION_FAILED,
-                                NOW,
-                                ActorType.SYSTEM,
-                                null,
-                                null,
-                                null,
-                                "CLOSE_REFUSED_403",
-                                null,
-                                "close-failed:CLOSE_REFUSED_403")));
-        order.verify(handover).handOver(ISSUE_KEY, IssueOutcome.HANDED_TO_PERSON, "CLOSE_FAILED");
-        order.verify(notifier)
-                .actionFailed(
-                        new IssueNotice(ISSUE_KEY, ISSUE_SUMMARY, "ITSUP"),
-                        Set.of(PM_ID),
-                        "Closing for no response failed: Jira refused the transition (HTTP 403).",
-                        "failed:" + SUGGESTION_ID + ":CLOSE_REFUSED_403:CLOSE_FAILED");
-    }
-
-    @Test
-    void handsOverAndTellsProjectManagersWhenDoneTransitionReadReturns403_AC_018_8() {
-        SuggestionResult row = closeDueRow(0, BEST_TICKET_ID);
-        doThrow(new JiraRejectedException(403)).when(jira).doneTransition(JIRA_ACCOUNT, ISSUE_KEY);
-        given(handover.handOver(ISSUE_KEY, IssueOutcome.HANDED_TO_PERSON, "CLOSE_FAILED"))
-                .willReturn(new HandoverResult(HandoverResult.Status.UNASSIGNED, null, "NO_DEFAULT_RESOLVER"));
-        given(ports.projectManagers(PROJECT_ID)).willReturn(Set.of(PM_ID));
-
-        closeStep().run(row, OPEN_MEDIUM_ISSUE, JIRA_ACCOUNT, NOW);
-
-        verify(jira, never()).transition(any(), any(), any());
-        verify(handover).handOver(ISSUE_KEY, IssueOutcome.HANDED_TO_PERSON, "CLOSE_FAILED");
-        verify(recorder)
-                .record(
-                        ISSUE_KEY,
-                        null,
-                        null,
-                        List.of(new TimelineEvent(
-                                TimelineEventType.ACTION_FAILED,
-                                NOW,
-                                ActorType.SYSTEM,
-                                null,
-                                null,
-                                null,
-                                "CLOSE_REFUSED_403",
-                                null,
-                                "close-failed:CLOSE_REFUSED_403")));
-        verify(notifier)
-                .actionFailed(
-                        new IssueNotice(ISSUE_KEY, ISSUE_SUMMARY, "ITSUP"),
-                        Set.of(PM_ID),
-                        "Closing for no response failed: Jira refused the transition (HTTP 403).",
-                        "failed:" + SUGGESTION_ID + ":CLOSE_REFUSED_403:CLOSE_FAILED");
-        verifyNoInteractions(events);
+                        text,
+                        "failed:" + SUGGESTION_ID + ":" + reason + ":CLOSE_FAILED");
     }
 
     @Test
@@ -796,6 +743,83 @@ class CountdownCloseTest {
         assertThat(CountdownCloseStep.class.isAnnotationPresent(Transactional.class))
                 .isFalse();
         assertThat(run.isAnnotationPresent(Transactional.class)).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1, 2, 3, 4, 5})
+    void rejectsAMissingArgumentWithoutTouchingJira_AC_018_2(int missing) {
+        SuggestionResult row = closeDueRow(0, BEST_TICKET_ID);
+        SuggestionResult noKey = closeDueRow(0, BEST_TICKET_ID);
+        SuggestionResult blankKey = closeDueRow(0, BEST_TICKET_ID);
+        lenient().when(noKey.getJiraIssueKey()).thenReturn(null);
+        lenient().when(blankKey.getJiraIssueKey()).thenReturn("  ");
+
+        assertThatThrownBy(() -> closeStep()
+                        .run(
+                                missing == 0 ? null : missing == 1 ? noKey : missing == 2 ? blankKey : row,
+                                missing == 3 ? null : OPEN_MEDIUM_ISSUE,
+                                missing == 4 ? null : JIRA_ACCOUNT,
+                                missing == 5 ? null : NOW))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        verifyNoInteractions(jira, handover, recorder, notifier, events, suggestionResultRepository);
+    }
+
+    static Stream<Arguments> doneTransitionReadFailures() {
+        return Stream.of(
+                Arguments.of(new JiraRejectedException(401), 0, null),
+                Arguments.of(new JiraUnavailableException(503), 0, null),
+                Arguments.of(new JiraUnavailableException(0), 2, "CLOSE_UNAVAILABLE"),
+                Arguments.of(new JiraRejectedException(0), 0, "CLOSE_REFUSED"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("doneTransitionReadFailures")
+    void retriesOrHandsOverWhenTheDoneTransitionCannotBeRead_AC_018_6_AC_018_8(
+            RuntimeException failure, int attempts, String handedOverReason) {
+        SuggestionResult row = closeDueRow(attempts, BEST_TICKET_ID);
+        doThrow(failure).when(jira).doneTransition(JIRA_ACCOUNT, ISSUE_KEY);
+
+        if (handedOverReason == null) {
+            assertThatThrownBy(() -> closeStep().run(row, OPEN_MEDIUM_ISSUE, JIRA_ACCOUNT, NOW))
+                    .isSameAs(failure);
+            verifyNoInteractions(handover, recorder, notifier, events, suggestionResultRepository);
+            return;
+        }
+        closeStep().run(row, OPEN_MEDIUM_ISSUE, JIRA_ACCOUNT, NOW);
+
+        verify(handover).handOver(ISSUE_KEY, IssueOutcome.HANDED_TO_PERSON, "CLOSE_FAILED");
+        verify(notifier)
+                .actionFailed(
+                        any(),
+                        any(),
+                        eq(IssueAssistReasons.text(handedOverReason)),
+                        eq("failed:" + SUGGESTION_ID + ":" + handedOverReason + ":CLOSE_FAILED"));
+        verify(jira, never()).transition(any(), any(), any());
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            nullValues = "NULL",
+            value = {
+                "NULL        | ITSUP | ITSUP-42 | ITSUP-42    | ITSUP | false",
+                "'  '        | NULL  | ITSUP-42 | ITSUP-42    | ITSUP | true",
+                "Printer jam | ' '   | ITSUP-42 | Printer jam | ITSUP | false",
+                "Printer jam | NULL  | NODASH   | Printer jam | NULL  | false"
+            })
+    void namesTheIssueByTitleAndProjectWhenTellingManagersTheCloseFailed_AC_018_8(
+            String summary, String projectKey, String issueKey, String title, String project, boolean nullAnswer) {
+        SuggestionResult row = closeDueRow(0, BEST_TICKET_ID);
+        lenient().when(row.getJiraIssueKey()).thenReturn(issueKey);
+        lenient().when(row.getIssueSummary()).thenReturn(summary);
+        TrackerIssueState state = new TrackerIssueState("indeterminate", "Medium", null, null, projectKey, "software");
+        Optional<String> noTransition = nullAnswer ? null : Optional.empty();
+        given(jira.doneTransition(JIRA_ACCOUNT, issueKey)).willReturn(noTransition);
+
+        closeStep().run(row, state, JIRA_ACCOUNT, NOW);
+
+        verify(notifier).actionFailed(eq(new IssueNotice(issueKey, title, project)), any(), any(), any());
     }
 
     private SuggestionResult closeDueRow(int attempts, UUID bestTicketId) {

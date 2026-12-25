@@ -14,9 +14,10 @@ type MessageDefinition = {
  *
  * type = how Report3 says it is shown: field (red text under the field or the upload area) · inline (in the
  * page, a table row, a preview row or a chat answer) · toast · confirm (confirm dialog) · tooltip.
- * Left out: the Jira App's messages (tracker panel, tracker comment); the Retired codes (Context "Retired");
+ * Left out: the Jira App's messages (tracker panel, tracker comment) except MSG64, which Ticket Detail shows too
+ * (ticket-repository AC-013.18); the Retired codes (Context "Retired");
  * the Platform Console codes MSG125-MSG133 and MSG135-MSG140 (their own module) except MSG125, MSG126, MSG128-MSG132
- * and MSG138-MSG140, which the Console and sign-up screens use (platform-console, KAN-555, KAN-536); MSG20 and MSG70 (decision D2: a Solution is
+ * MSG135 and MSG138-MSG140, which the Console and sign-up screens use (platform-console, KAN-555, KAN-536); MSG20 and MSG70 (decision D2: a Solution is
  * never empty); MSG58 and MSG79 (decision D3: the Hand Over popup with MSG_NEW_2 replaces them).
  * MSG_NEW_3 (import-ticket-list D14): MSG78, asked for by the CSV import, was given to another message in v3460.
  * Workspace v3460 (KAN-119 D2): MSG61 is active again; MSG153 and MSG156 are field messages.
@@ -171,6 +172,11 @@ export const MESSAGES = {
     text: 'Please enter a valid site address, e.g. https://company.atlassian.net.',
   },
   MSG62: { type: 'inline', text: 'Sign in to T-Solve to use the T-Solve panel.' },
+  // Jira App banner reused on the web: Ticket Detail of a new version in Changes requested (ticket-repository AC-013.18).
+  MSG64: {
+    type: 'inline',
+    text: 'Changes requested by {manager_name}: "{comment}". Update the solution and resubmit.',
+  },
   MSG65: { type: 'inline', text: 'Solution submitted – awaiting review.' },
   MSG66: {
     type: 'toast',
@@ -279,6 +285,7 @@ export const MESSAGES = {
   },
   MSG132: { type: 'toast', level: 'success', text: 'Workspace reactivated.' },
   MSG134: { type: 'field', text: 'The email must belong to {google_domain}.' },
+  MSG135: { type: 'inline', text: 'You do not have permission to access the Platform Console.' },
   MSG138: { type: 'field', text: 'This Google domain is already used by another Workspace.' },
   MSG139: { type: 'field', text: 'This site name is reserved. Choose another one.' },
   MSG140: {
@@ -322,6 +329,11 @@ export const MESSAGES = {
     level: 'success',
     text: '{count} Solution(s) confirmed still right and published again.',
   },
+  // platform-console AC-004.6 (KAN-601): System_Messages text; not yet in report3-messages.json.
+  MSG155: {
+    type: 'field',
+    text: 'This email cannot be added because it is already used in another T-Solve workspace.',
+  },
   // KAN-121 K121-D41: the Messages-file text; not yet in report3-messages.json.
   MSG157: {
     type: 'field',
@@ -351,6 +363,19 @@ export const MESSAGES = {
     type: 'inline',
     text: '{count} row(s) still need a Solution or have errors. Write their Solutions or remove them before you confirm.',
   },
+  /** Provisional key (fe-foundation AC-006.10) until System_Messages numbers it: leaving a form with unsaved text. */
+  MSG_NEW_LEAVE_1: { type: 'confirm', text: 'Leave this page? Your unsaved changes will be lost.' },
+  /** Provisional key (import-ticket-list STORY-019) until System_Messages numbers it: AI drafts nobody opened. */
+  MSG_NEW_IMPORT_1: {
+    type: 'confirm',
+    text: '{count} AI-drafted row(s) have not been opened. Publish them anyway?',
+  },
+  /** Provisional key (import-ticket-list STORY-018) until System_Messages numbers it: one AI fill per Workspace. */
+  MSG_NEW_IMPORT_2: {
+    type: 'toast',
+    level: 'error',
+    text: 'An AI fill is still running or stopping in this Workspace. Try again in a few minutes.',
+  },
   /** Provisional (chatbot STORY-016, KAN-242) until System_Messages numbers or words them. */
   MSG144: {
     type: 'inline',
@@ -379,6 +404,7 @@ export const MESSAGES = {
     type: 'inline',
     text: 'Choose a Published Solution or a Wiki page you can open.',
   },
+  MSG_NEW_SEARCH_1: { type: 'inline', text: 'No Solution matches "{query}".' },
   MSG_NEW_KG_4: { type: 'inline', text: 'No Knowledge gaps here.' },
   /** Provisional keys (workspace STORY-016, STORY-017, KAN-507) until System_Messages numbers them. */
   MSG_NEW_WS_1: { type: 'field', text: 'Choose a time on the hour or the half hour.' },
@@ -395,6 +421,11 @@ export const MESSAGES = {
   MSG_NEW_TRIAGE_2: {
     type: 'confirm',
     text: 'Dismiss the possible duplicate {candidate_key}?',
+  },
+  /** Provisional key (wiki STORY-009, AC-009.20) until System_Messages numbers it. */
+  MSG_NEW_WIKI_1: {
+    type: 'confirm',
+    text: 'Unlink {space_name} from Confluence? Every page of this Space is removed from T-Solve.',
   },
   /** Provisional keys (project-integration STORY-013..021, KAN-506) until System_Messages numbers them. */
   MSG_NEW_PI_1: {

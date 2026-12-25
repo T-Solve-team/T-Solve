@@ -39,6 +39,7 @@ public interface TicketReviewMapper {
             OffsetDateTime reviewDueDate,
             List<Evidence> evidence,
             String lastReviewComment,
+            String lastReviewerName,
             boolean canDecide,
             List<Report> reports,
             UUID replacedByTicketId,

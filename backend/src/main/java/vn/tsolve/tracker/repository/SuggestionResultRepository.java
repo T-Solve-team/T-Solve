@@ -57,6 +57,25 @@ public interface SuggestionResultRepository extends JpaRepository<SuggestionResu
             @Param("duplicateIssueKey") String duplicateIssueKey,
             @Param("duplicateSimilarity") BigDecimal duplicateSimilarity);
 
+    /**
+     * True when a Ticket source stored with the suggestion has Solution scope PROJECT (triage AC-005.15). Read at post
+     * time, so a suggestion stored before that filter existed never reaches a public comment (BUG-527). Unreadable
+     * sources count as none.
+     */
+    @Query(value = """
+            select exists (
+                select 1
+                  from suggestion_result r
+                  cross join lateral jsonb_array_elements(case when jsonb_typeof(r.sources_used) = 'array'
+                                                               then r.sources_used
+                                                               else cast('[]' as jsonb) end) s
+                  join ticket t on cast(t.public_id as text) = s ->> 'id'
+                 where r.suggestion_id = :id
+                   and s ->> 'type' = 'TICKET'
+                   and t.solution_scope = 'PROJECT')
+            """, nativeQuery = true)
+    boolean hasProjectScopeSource(@Param("id") UUID id);
+
     /** The sources and suggested solution only, with no classification fields (the shape before TP1). */
     default int fillSuggestion(String jiraIssueKey, String sourcesUsed, String suggestedSolution) {
         return fillSuggestion(jiraIssueKey, sourcesUsed, suggestedSolution, null, null, null, null, null, null, null);
@@ -79,12 +98,20 @@ public interface SuggestionResultRepository extends JpaRepository<SuggestionResu
     /**
      * Records the Reporter's answer ({@code YES} or {@code NO}, see {@code AnswerKind}) only while none is stored, so
      * a second link or tab never replaces it (AC-017.1, AC-017.2, AC-017.4). Returns 1 when recorded, 0 otherwise.
+     *
+     * <p>The same statement stops a running countdown: the hand-over or the close that follows may have to wait for
+     * Jira, and no reminder or close for no response may come in between (BUG-503).
      */
     @Transactional
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
             update SuggestionResult r
-               set r.reporterAnswer = :answer, r.answeredAt = :answeredAt
+               set r.reporterAnswer = :answer,
+                   r.answeredAt = :answeredAt,
+                   r.countdownState = case
+                       when r.countdownState in ('PENDING', 'REMINDER_DUE', 'CLOSE_DUE') then 'STOPPED'
+                       else r.countdownState end,
+                   r.countdownClaimedUntil = null
              where r.id = :id and r.reporterAnswer is null
             """)
     int recordAnswer(@Param("id") UUID id, @Param("answer") String answer, @Param("answeredAt") Instant answeredAt);
@@ -137,6 +164,44 @@ public interface SuggestionResultRepository extends JpaRepository<SuggestionResu
              where r.id = :id and r.countdownState in ('PENDING', 'REMINDER_DUE', 'CLOSE_DUE')
             """)
     int stopRunningCountdown(@Param("id") UUID id);
+
+    /**
+     * Holds the Possible duplicate decision for one caller while it calls Jira, so two people cannot decide it at the
+     * same moment (BUG-582). Zero rows when it is decided or held; a claim nobody released ends at {@code claimedUntil}.
+     */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            update SuggestionResult r
+               set r.duplicateClaimedUntil = :claimedUntil
+             where r.id = :id
+               and r.duplicateDecision is null
+               and (r.duplicateClaimedUntil is null or r.duplicateClaimedUntil < :now)
+            """)
+    int claimDuplicateDecision(
+            @Param("id") UUID id, @Param("now") Instant now, @Param("claimedUntil") Instant claimedUntil);
+
+    /**
+     * The same claim for a dismissal. It may be repeated to send a missing Automatic comment, so only a confirmed
+     * duplicate or another caller's claim refuses it; two overlapping dismissals never post two comments (AC-016.3).
+     */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            update SuggestionResult r
+               set r.duplicateClaimedUntil = :claimedUntil
+             where r.id = :id
+               and (r.duplicateDecision is null or r.duplicateDecision <> 'CONFIRMED')
+               and (r.duplicateClaimedUntil is null or r.duplicateClaimedUntil < :now)
+            """)
+    int claimDuplicateDismissal(
+            @Param("id") UUID id, @Param("now") Instant now, @Param("claimedUntil") Instant claimedUntil);
+
+    /** Ends the claim of a duplicate decision, whether the decision was stored or not. */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update SuggestionResult r set r.duplicateClaimedUntil = null where r.id = :id")
+    int releaseDuplicateClaim(@Param("id") UUID id);
 
     /** Records a confirmed Possible duplicate decision once (AC-020.1). */
     @Transactional
@@ -290,6 +355,7 @@ public interface SuggestionResultRepository extends JpaRepository<SuggestionResu
                set r.countdownClaimedUntil = :claimedUntil
              where r.id = :id
                and r.countdownState = :expectedState
+               and r.reporterAnswer is null
                and r.outcome = vn.tsolve.tracker.dto.IssueOutcome.WAITING_FOR_REPORTER
                and r.countdownDueAt <= :now
                and (r.countdownClaimedUntil is null or r.countdownClaimedUntil < :now)
@@ -299,6 +365,32 @@ public interface SuggestionResultRepository extends JpaRepository<SuggestionResu
             @Param("expectedState") String expectedState,
             @Param("now") Instant now,
             @Param("claimedUntil") Instant claimedUntil);
+
+    /**
+     * Issues still waiting for the Reporter whose Jira comments are due for a look, longest unread first. Independent of
+     * automatic closing (AC-018.4): a countdown whose step came due after closing was switched off is still here.
+     */
+    @Query("""
+            select r from SuggestionResult r
+             where r.countdownState in ('PENDING', 'REMINDER_DUE', 'CLOSE_DUE')
+               and r.outcome = vn.tsolve.tracker.dto.IssueOutcome.WAITING_FOR_REPORTER
+               and (r.countdownClaimedUntil is null or r.countdownClaimedUntil < :now)
+             order by r.countdownClaimedUntil asc nulls first, r.id asc
+            """)
+    List<SuggestionResult> findCommentChecks(@Param("now") Instant now, Pageable pageable);
+
+    /** Claims a row of {@link #findCommentChecks}; {@code nextLookAt} also spaces the looks at one Issue. */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            update SuggestionResult r
+               set r.countdownClaimedUntil = :nextLookAt
+             where r.id = :id
+               and r.countdownState in ('PENDING', 'REMINDER_DUE', 'CLOSE_DUE')
+               and r.outcome = vn.tsolve.tracker.dto.IssueOutcome.WAITING_FOR_REPORTER
+               and (r.countdownClaimedUntil is null or r.countdownClaimedUntil < :now)
+            """)
+    int claimCommentCheck(@Param("id") UUID id, @Param("now") Instant now, @Param("nextLookAt") Instant nextLookAt);
 
     /** Releases a row's claim without advancing its state or attempt count. */
     @Transactional
@@ -375,6 +467,7 @@ public interface SuggestionResultRepository extends JpaRepository<SuggestionResu
                    r.countdownClaimedUntil = null
              where r.id = :id
                and r.outcome = vn.tsolve.tracker.dto.IssueOutcome.WAITING_FOR_REPORTER
+               and r.reporterAnswer is null
             """)
     int markClosedNoResponse(@Param("id") UUID id, @Param("closedAt") Instant closedAt);
 }

@@ -5,16 +5,26 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.core.annotation.AnnotatedElementUtils;
+import org.springframework.transaction.annotation.Transactional;
 import vn.tsolve.common.security.JiraAppPrincipal;
 import vn.tsolve.common.security.TSolveUser;
 import vn.tsolve.jiraapp.dto.IssueAssistPart;
@@ -34,6 +44,7 @@ import vn.tsolve.ticket.dto.SolutionSections;
 import vn.tsolve.ticket.dto.SubmittedSolutionTicket;
 import vn.tsolve.ticket.entity.SolutionScope;
 import vn.tsolve.ticket.entity.TicketStatus;
+import vn.tsolve.ticket.service.IssueSecurityLevels;
 import vn.tsolve.ticket.service.SolutionDraftService;
 import vn.tsolve.ticket.service.SolutionFormTicketService;
 import vn.tsolve.tracker.service.IssueAnswerService;
@@ -55,65 +66,123 @@ class JiraAppSolutionServiceImplTest {
     private final SolutionDraftService drafts = mock(SolutionDraftService.class);
     private final SolutionFormAi ai = mock(SolutionFormAi.class);
     private final IssueAssistPanelReader issueAssist = mock(IssueAssistPanelReader.class);
+    private final IssueSecurityLevels securityLevels = mock(IssueSecurityLevels.class);
     private final IssueAnswerService answers = mock(IssueAnswerService.class);
     private final JiraAppSolutionServiceImpl service = new JiraAppSolutionServiceImpl(
-            access, tickets, drafts, ai, mock(RedisAskJobStore.class), issueAssist, answers);
+            access, tickets, drafts, ai, mock(RedisAskJobStore.class), issueAssist, securityLevels, answers);
 
-    @Test
-    void opensWithTheUsersDraftFirst_AC_005_2() {
+    static Stream<Arguments> openedForms() {
+        SolutionSections draft = new SolutionSections("Drops", "Old", "Update 5.3", "", "Laptops");
+        SolutionSections issueText = new SolutionSections("VPN drops\n\nAfter sleep", "", "", "", "");
+        return Stream.of(
+                Arguments.of(ISSUE_TEXT, Optional.of(draft), Optional.empty(), Origin.DRAFT, draft),
+                Arguments.of(ISSUE_TEXT, Optional.empty(), Optional.empty(), Origin.ISSUE, issueText),
+                Arguments.of(RESUBMIT, Optional.empty(), Optional.of(SECTIONS), Origin.TICKET, SECTIONS),
+                Arguments.of(RESUBMIT, Optional.of(draft), Optional.of(SECTIONS), Origin.DRAFT, draft));
+    }
+
+    @ParameterizedTest
+    @MethodSource("openedForms")
+    void opensWithTheDraftElseTheTicketOrIssueTextAndCallsNoAi_AC_002_1_AC_005_2_AC_012_2_AC_012_6(
+            SolutionFormRequest request,
+            Optional<SolutionSections> draft,
+            Optional<SolutionSections> resubmittable,
+            Origin origin,
+            SolutionSections sections) {
         givenContext(member());
-        given(drafts.find(USER.id(), PROJECT, ISSUE)).willReturn(Optional.of(SECTIONS));
+        given(drafts.find(USER.id(), PROJECT, ISSUE)).willReturn(draft);
+        given(tickets.findResubmittable(ISSUE, USER.id())).willReturn(resubmittable);
 
-        SolutionFormResponse form = service.openForm(CALLER, ISSUE, ISSUE_TEXT);
+        SolutionFormResponse form = service.openForm(CALLER, ISSUE, request);
 
-        assertThat(form).isEqualTo(new SolutionFormResponse(true, Origin.DRAFT, SECTIONS, null));
+        assertThat(form).isEqualTo(new SolutionFormResponse(true, origin, sections, null));
         verifyNoInteractions(ai);
     }
 
-    @Test
-    void opensWithTheIssueTextWithoutADraftAndCallsNoAi_AC_002_1() {
-        givenContext(member());
-        given(drafts.find(USER.id(), PROJECT, ISSUE)).willReturn(Optional.empty());
+    static Stream<Arguments> closedForms() {
+        return Stream.of(
+                Arguments.of(nonMember(), Optional.empty(), Optional.empty(), ISSUE_TEXT),
+                Arguments.of(member(), Optional.of(TicketStatus.PUBLISHED), Optional.empty(), ISSUE_TEXT),
+                Arguments.of(member(), Optional.empty(), Optional.empty(), RESUBMIT),
+                Arguments.of(nonMember(), Optional.empty(), Optional.of(SECTIONS), RESUBMIT));
+    }
 
-        SolutionFormResponse form = service.openForm(CALLER, ISSUE, ISSUE_TEXT);
+    @ParameterizedTest
+    @MethodSource("closedForms")
+    void doesNotOpenForANonMemberATicketedOrANotResubmittableIssue_AC_001_2_AC_001_5_AC_012_3(
+            JiraIssueContext context,
+            Optional<TicketStatus> status,
+            Optional<SolutionSections> resubmittable,
+            SolutionFormRequest request) {
+        givenContext(context);
+        given(tickets.findStatus(ISSUE)).willReturn(status);
+        given(tickets.findResubmittable(ISSUE, USER.id())).willReturn(resubmittable);
 
-        assertThat(form)
-                .isEqualTo(new SolutionFormResponse(
-                        true, Origin.ISSUE, new SolutionSections("VPN drops\n\nAfter sleep", "", "", "", ""), null));
+        assertThat(service.openForm(CALLER, ISSUE, request).mayOpen()).isFalse();
+
         verifyNoInteractions(ai);
+        verify(drafts, never()).find(any(), any(), any());
     }
 
-    @Test
-    void doesNotOpenForANonMemberOrAnIssueWithATicket_AC_001_2_AC_001_5() {
-        givenContext(new JiraIssueContext(Optional.of(USER), Optional.of(PROJECT), false));
-        assertThat(service.openForm(CALLER, ISSUE, ISSUE_TEXT).mayOpen()).isFalse();
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void refusesToSubmitOrResubmitForANonMember_AC_001_2_AC_012_3(boolean resubmit) {
+        givenContext(nonMember());
 
-        givenContext(member());
-        given(tickets.findStatus(ISSUE)).willReturn(Optional.of(TicketStatus.PUBLISHED));
-        assertThat(service.openForm(CALLER, ISSUE, ISSUE_TEXT).mayOpen()).isFalse();
-        verifyNoInteractions(ai);
-    }
-
-    @Test
-    void submitsAsTheLinkedMemberOfTheProject_AC_004_1() {
-        givenContext(member());
-        given(tickets.submit(any()))
-                .willReturn(new SubmittedSolutionTicket(TICKET, ISSUE, TicketStatus.PENDING_REVIEW));
-
-        SubmittedTicketResponse submitted =
-                service.submit(CALLER, ISSUE, new SubmitSolutionRequest("VPN drops", SECTIONS));
-
-        assertThat(submitted).isEqualTo(new SubmittedTicketResponse(TICKET, ISSUE, TicketStatus.PENDING_REVIEW));
-        verify(tickets).submit(new SolutionFormSubmission(PROJECT, ISSUE, "VPN drops", USER.id(), "Ngo Bao", SECTIONS));
-    }
-
-    @Test
-    void refusesToSubmitForANonMember_AC_001_2() {
-        givenContext(new JiraIssueContext(Optional.of(USER), Optional.of(PROJECT), false));
-
-        assertThatThrownBy(() -> service.submit(CALLER, ISSUE, new SubmitSolutionRequest("VPN", SECTIONS)))
+        assertThatThrownBy(() -> service.submit(CALLER, ISSUE, new SubmitSolutionRequest("VPN", SECTIONS, resubmit)))
                 .isInstanceOf(JiraIssueAccessDeniedException.class);
         verify(tickets, never()).submit(any());
+        verify(tickets, never()).resubmit(any());
+        verifyNoInteractions(securityLevels);
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+            nullValues = "UNREADABLE",
+            value = {
+                // what Jira says about a security level, resubmission, expected scope
+                "true, false, PROJECT",
+                "false, false, DEPARTMENT",
+                "UNREADABLE, false, PROJECT",
+                "true, true, PROJECT",
+                "false, true, DEPARTMENT",
+                "UNREADABLE, true, PROJECT"
+            })
+    void submitsWithTheScopeFromTheIssuesSecurityLevel_AC_004_1_AC_004_16_AC_004_17_AC_012_4_AC_012_8_BUG_495(
+            Boolean hasLevel, boolean resubmit, SolutionScope expected) {
+        givenContext(member());
+        given(securityLevels.hasSecurityLevel(ISSUE)).willReturn(Optional.ofNullable(hasLevel));
+        SubmittedSolutionTicket stored = new SubmittedSolutionTicket(TICKET, ISSUE, TicketStatus.PENDING_REVIEW);
+        given(tickets.submit(any())).willReturn(stored);
+        given(tickets.resubmit(any())).willReturn(stored);
+        SolutionFormSubmission submission =
+                new SolutionFormSubmission(PROJECT, ISSUE, "VPN drops", USER.id(), "Ngo Bao", SECTIONS, expected);
+
+        // Jira cannot block Finish: it is submitted in every case (AC-004.1, AC-012.4).
+        SubmittedTicketResponse submitted =
+                service.submit(CALLER, ISSUE, new SubmitSolutionRequest("VPN drops", SECTIONS, resubmit));
+
+        assertThat(submitted).isEqualTo(new SubmittedTicketResponse(TICKET, ISSUE, TicketStatus.PENDING_REVIEW));
+        var order = inOrder(securityLevels, tickets);
+        order.verify(securityLevels).hasSecurityLevel(ISSUE);
+        if (resubmit) {
+            order.verify(tickets).resubmit(submission);
+        } else {
+            order.verify(tickets).submit(submission);
+        }
+        verifyNoMoreInteractions(tickets);
+    }
+
+    // A transaction here would hold a database connection while Jira answers.
+    @Test
+    void readsJiraOutsideAnyTransaction_AC_004_18() throws NoSuchMethodException {
+        assertThat(AnnotatedElementUtils.hasAnnotation(JiraAppSolutionServiceImpl.class, Transactional.class))
+                .isFalse();
+        assertThat(AnnotatedElementUtils.hasAnnotation(
+                        JiraAppSolutionServiceImpl.class.getMethod(
+                                "submit", JiraAppPrincipal.class, String.class, SubmitSolutionRequest.class),
+                        Transactional.class))
+                .isFalse();
     }
 
     @Test
@@ -144,34 +213,74 @@ class JiraAppSolutionServiceImplTest {
         assertThat(panel.mayOpenForm()).isTrue();
     }
 
-    @Test
-    void showsOnlyMsg62ForAnUnlinkedAccount_AC_008_1() {
-        givenContext(new JiraIssueContext(Optional.empty(), Optional.of(PROJECT), false));
-
-        assertThat(service.panel(CALLER, ISSUE)).isEqualTo(IssuePanelResponse.notLinked());
+    static Stream<Arguments> panels() {
+        Optional<TicketStatus> returned = Optional.of(TicketStatus.CHANGES_REQUESTED);
+        Optional<SolutionSections> sections = Optional.of(SECTIONS);
+        return Stream.of(
+                Arguments.of(
+                        new JiraIssueContext(Optional.empty(), Optional.of(PROJECT), false),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        IssuePanelResponse.notLinked()),
+                Arguments.of(
+                        member(),
+                        Optional.empty(),
+                        sections,
+                        Optional.empty(),
+                        new IssuePanelResponse(true, null, true, true)),
+                Arguments.of(
+                        member(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        new IssuePanelResponse(true, null, false, true)),
+                Arguments.of(
+                        member(),
+                        Optional.of(TicketStatus.PENDING_REVIEW),
+                        Optional.empty(),
+                        Optional.empty(),
+                        new IssuePanelResponse(true, TicketStatus.PENDING_REVIEW, false, false)),
+                Arguments.of(
+                        member(),
+                        returned,
+                        Optional.empty(),
+                        sections,
+                        new IssuePanelResponse(true, TicketStatus.CHANGES_REQUESTED, false, false, true)),
+                Arguments.of(
+                        member(),
+                        returned,
+                        Optional.empty(),
+                        Optional.empty(),
+                        new IssuePanelResponse(true, TicketStatus.CHANGES_REQUESTED, false, false)),
+                Arguments.of(
+                        nonMember(),
+                        returned,
+                        Optional.empty(),
+                        sections,
+                        new IssuePanelResponse(true, TicketStatus.CHANGES_REQUESTED, false, false)));
     }
 
-    @Test
-    void showsTheDraftAndTheFormButtonWhileNoTicketExists_AC_001_4_AC_008_3() {
-        givenContext(member());
-        given(drafts.find(USER.id(), PROJECT, ISSUE)).willReturn(Optional.of(SECTIONS));
+    @ParameterizedTest
+    @MethodSource("panels")
+    void showsThePanelForTheAccountTicketAndDraft_AC_001_4_AC_008_1_AC_008_2_AC_008_3_AC_012_1_AC_012_3(
+            JiraIssueContext context,
+            Optional<TicketStatus> status,
+            Optional<SolutionSections> draft,
+            Optional<SolutionSections> resubmittable,
+            IssuePanelResponse expected) {
+        givenContext(context);
+        given(tickets.findStatus(ISSUE)).willReturn(status);
+        given(drafts.find(USER.id(), PROJECT, ISSUE)).willReturn(draft);
+        given(tickets.findResubmittable(ISSUE, USER.id())).willReturn(resubmittable);
 
-        assertThat(service.panel(CALLER, ISSUE)).isEqualTo(new IssuePanelResponse(true, null, true, true));
-    }
-
-    @Test
-    void showsTheTicketStatusAndNoFormButtonOnceSubmitted_AC_008_2() {
-        givenContext(member());
-        given(tickets.findStatus(ISSUE)).willReturn(Optional.of(TicketStatus.PENDING_REVIEW));
-
-        assertThat(service.panel(CALLER, ISSUE))
-                .isEqualTo(new IssuePanelResponse(true, TicketStatus.PENDING_REVIEW, false, false));
+        assertThat(service.panel(CALLER, ISSUE)).isEqualTo(expected);
     }
 
     @Test
     void showsTheScopeOfAPublishedTicketAndTheIssueAssistPartToAMember_AC_008_10_AC_015_1() {
         givenContext(member());
-        IssueAssistPart part = new IssueAssistPart(false, null, null, true, false);
+        IssueAssistPart part = new IssueAssistPart(false, null, null, true, false, null);
         given(tickets.findStatus(ISSUE)).willReturn(Optional.of(TicketStatus.PUBLISHED));
         given(tickets.findPublishedScope(ISSUE)).willReturn(Optional.of(SolutionScope.PROJECT));
         given(issueAssist.read(USER, ISSUE, CALLER.cloudId())).willReturn(part);
@@ -179,6 +288,18 @@ class JiraAppSolutionServiceImplTest {
         assertThat(service.panel(CALLER, ISSUE))
                 .isEqualTo(new IssuePanelResponse(
                         true, TicketStatus.PUBLISHED, false, false, false, SolutionScope.PROJECT, part, null));
+    }
+
+    @Test
+    void decidesADuplicateAsTheLinkedMemberOnly_AC_015_22_AC_015_24() {
+        givenContext(member());
+        service.decideDuplicate(CALLER, ISSUE, "CONFIRM");
+        verify(issueAssist).decideDuplicate(USER, ISSUE, "CONFIRM");
+
+        givenContext(new JiraIssueContext(Optional.of(USER), Optional.of(PROJECT), false));
+        assertThatThrownBy(() -> service.decideDuplicate(CALLER, ISSUE, "DISMISS"))
+                .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+        verify(issueAssist, org.mockito.Mockito.never()).decideDuplicate(USER, ISSUE, "DISMISS");
     }
 
     @Test
@@ -192,88 +313,12 @@ class JiraAppSolutionServiceImplTest {
         verify(ai).startRewrite(eq(SECTIONS), any());
     }
 
-    @Test
-    void opensTheResubmissionFormWithTheTicketsSolution_AC_012_2() {
-        givenContext(member());
-        given(drafts.find(USER.id(), PROJECT, ISSUE)).willReturn(Optional.empty());
-        given(tickets.findResubmittable(ISSUE, USER.id())).willReturn(Optional.of(SECTIONS));
-
-        SolutionFormResponse form = service.openForm(CALLER, ISSUE, RESUBMIT);
-
-        assertThat(form).isEqualTo(new SolutionFormResponse(true, Origin.TICKET, SECTIONS, null));
-        verifyNoInteractions(ai);
-    }
-
-    @Test
-    void opensTheResubmissionFormWithTheDraftFirst_AC_012_2_AC_012_6() {
-        givenContext(member());
-        SolutionSections draft = new SolutionSections("Drops", "Old", "Update 5.3", "", "Laptops");
-        given(tickets.findResubmittable(ISSUE, USER.id())).willReturn(Optional.of(SECTIONS));
-        given(drafts.find(USER.id(), PROJECT, ISSUE)).willReturn(Optional.of(draft));
-
-        assertThat(service.openForm(CALLER, ISSUE, RESUBMIT))
-                .isEqualTo(new SolutionFormResponse(true, Origin.DRAFT, draft, null));
-    }
-
-    @Test
-    void doesNotOpenTheResubmissionFormWhenTheTicketIsNotResubmittableOrForANonMember_AC_012_3() {
-        givenContext(member());
-        given(tickets.findResubmittable(ISSUE, USER.id())).willReturn(Optional.empty());
-        assertThat(service.openForm(CALLER, ISSUE, RESUBMIT).mayOpen()).isFalse();
-
-        givenContext(new JiraIssueContext(Optional.of(USER), Optional.of(PROJECT), false));
-        assertThat(service.openForm(CALLER, ISSUE, RESUBMIT).mayOpen()).isFalse();
-        verify(drafts, never()).find(any(), any(), any());
-    }
-
-    @Test
-    void resubmitsAsTheLinkedMemberOfTheProject_AC_012_4() {
-        givenContext(member());
-        given(tickets.resubmit(any()))
-                .willReturn(new SubmittedSolutionTicket(TICKET, ISSUE, TicketStatus.PENDING_REVIEW));
-
-        SubmittedTicketResponse submitted =
-                service.submit(CALLER, ISSUE, new SubmitSolutionRequest("VPN drops", SECTIONS, true));
-
-        assertThat(submitted).isEqualTo(new SubmittedTicketResponse(TICKET, ISSUE, TicketStatus.PENDING_REVIEW));
-        verify(tickets)
-                .resubmit(new SolutionFormSubmission(PROJECT, ISSUE, "VPN drops", USER.id(), "Ngo Bao", SECTIONS));
-        verify(tickets, never()).submit(any());
-    }
-
-    @Test
-    void refusesToResubmitForANonMember_AC_012_3() {
-        givenContext(new JiraIssueContext(Optional.of(USER), Optional.of(PROJECT), false));
-
-        assertThatThrownBy(() -> service.submit(CALLER, ISSUE, new SubmitSolutionRequest("VPN", SECTIONS, true)))
-                .isInstanceOf(JiraIssueAccessDeniedException.class);
-        verify(tickets, never()).resubmit(any());
-    }
-
-    @Test
-    void showsEditAndResubmitForTheWritersTicketInChangesRequested_AC_012_1() {
-        givenContext(member());
-        given(tickets.findStatus(ISSUE)).willReturn(Optional.of(TicketStatus.CHANGES_REQUESTED));
-        given(tickets.findResubmittable(ISSUE, USER.id())).willReturn(Optional.of(SECTIONS));
-
-        assertThat(service.panel(CALLER, ISSUE))
-                .isEqualTo(new IssuePanelResponse(true, TicketStatus.CHANGES_REQUESTED, false, false, true));
-    }
-
-    @Test
-    void showsNoResubmitButtonForAnotherWritersTicketOrANonMember_AC_012_3() {
-        givenContext(member());
-        given(tickets.findStatus(ISSUE)).willReturn(Optional.of(TicketStatus.CHANGES_REQUESTED));
-        given(tickets.findResubmittable(ISSUE, USER.id())).willReturn(Optional.empty());
-        assertThat(service.panel(CALLER, ISSUE).mayResubmit()).isFalse();
-
-        givenContext(new JiraIssueContext(Optional.of(USER), Optional.of(PROJECT), false));
-        given(tickets.findResubmittable(ISSUE, USER.id())).willReturn(Optional.of(SECTIONS));
-        assertThat(service.panel(CALLER, ISSUE).mayResubmit()).isFalse();
-    }
-
     private static JiraIssueContext member() {
         return new JiraIssueContext(Optional.of(USER), Optional.of(PROJECT), true);
+    }
+
+    private static JiraIssueContext nonMember() {
+        return new JiraIssueContext(Optional.of(USER), Optional.of(PROJECT), false);
     }
 
     private void givenContext(JiraIssueContext context) {

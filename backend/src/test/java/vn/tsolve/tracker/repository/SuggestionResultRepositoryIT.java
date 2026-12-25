@@ -12,6 +12,7 @@ import java.sql.Statement;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -20,6 +21,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 import liquibase.Contexts;
 import liquibase.LabelExpression;
 import liquibase.Liquibase;
@@ -118,6 +120,7 @@ class SuggestionResultRepositoryIT {
         jdbc.update("DELETE FROM tracker_countdown_pause");
         jdbc.update("DELETE FROM suggestion_result");
         jdbc.update("DELETE FROM app_user");
+        jdbc.update("DELETE FROM ticket");
         jdbc.update("UPDATE department SET default_project_id = NULL");
         jdbc.update("DELETE FROM project");
         jdbc.update("DELETE FROM department");
@@ -165,6 +168,49 @@ class SuggestionResultRepositoryIT {
         assertThat(row.get("first_type")).isEqualTo("TICKET");
         assertThat(row.get("suggested_solution")).isEqualTo("Update the VPN client to 5.2.");
         assertThat(row.get("reporter_answer")).isNull();
+    }
+
+    @Test
+    void findsAStoredTicketSourceRestrictedToItsProject_BUG_527_AC_005_15() {
+        UUID department = ticket("ITSUP-7", "DEPARTMENT");
+        UUID restricted = ticket("ITSUP-8", "PROJECT");
+        repository.fillSuggestion("ITSUP-1", sources(department, restricted), "Update the VPN client to 5.2.");
+
+        assertThat(repository.hasProjectScopeSource(saved.getId())).isTrue();
+    }
+
+    @Test
+    void findsNoRestrictedSourceAmongOpenTicketsWikiOrUnreadableSources_BUG_527() {
+        UUID department = ticket("ITSUP-7", "DEPARTMENT");
+        UUID restricted = ticket("ITSUP-8", "PROJECT");
+        repository.fillSuggestion(
+                "ITSUP-1",
+                "[{\"type\":\"TICKET\",\"id\":\"" + department + "\"},"
+                        + "{\"type\":\"WIKI\",\"id\":\"" + restricted + "\",\"title\":\"VPN\"},"
+                        + "{\"type\":\"TICKET\",\"id\":\"not-a-uuid\"}]",
+                "Update the VPN client to 5.2.");
+        UUID other = repository
+                .saveAndFlush(new SuggestionResult(projectId, "ITSUP-2", "VPN", "Fails.", Instant.now()))
+                .getId();
+        jdbc.update("UPDATE suggestion_result SET sources_used = '{}'::jsonb WHERE suggestion_id = ?", other);
+
+        assertThat(repository.hasProjectScopeSource(saved.getId())).isFalse();
+        assertThat(repository.hasProjectScopeSource(other)).isFalse();
+    }
+
+    private UUID ticket(String key, String solutionScope) {
+        return jdbc.queryForObject("""
+                INSERT INTO ticket (source_ticket_id, project_id, source, status, title, symptoms, root_cause,
+                    resolution_steps, scope, solution_scope)
+                VALUES (?, ?, 'CSV', 'PUBLISHED', 'VPN issue', 'Symptoms', 'Cause', 'Steps', 'Scope', ?)
+                RETURNING public_id
+                """, UUID.class, key, projectId, solutionScope);
+    }
+
+    private static String sources(UUID... ticketIds) {
+        return Arrays.stream(ticketIds)
+                .map(id -> "{\"type\":\"TICKET\",\"id\":\"" + id + "\",\"title\":\"VPN\",\"similarity\":0.9}")
+                .collect(Collectors.joining(",", "[", "]"));
     }
 
     @Test
@@ -898,6 +944,97 @@ class SuggestionResultRepositoryIT {
     }
 
     @Test
+    void oneCallerHoldsTheDuplicateDecisionUntilItIsReleasedDecidedOrExpired_BUG_582() throws Exception {
+        UUID id = saved.getId();
+        Instant now = Instant.parse("2026-12-14T02:00:00Z");
+        Instant until = now.plusSeconds(120);
+
+        CyclicBarrier together = new CyclicBarrier(2);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<Integer> first = pool.submit(() -> {
+                together.await(10, TimeUnit.SECONDS);
+                return repository.claimDuplicateDecision(id, now, until);
+            });
+            Future<Integer> second = pool.submit(() -> {
+                together.await(10, TimeUnit.SECONDS);
+                return repository.claimDuplicateDecision(id, now, until);
+            });
+            assertThat(first.get(15, TimeUnit.SECONDS) + second.get(15, TimeUnit.SECONDS))
+                    .isEqualTo(1);
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(repository.claimDuplicateDecision(id, until, until.plusSeconds(120)))
+                .isZero();
+
+        // A server that stopped in the middle does not block the issue for good.
+        Instant afterExpiry = until.plusSeconds(1);
+        assertThat(repository.claimDuplicateDecision(id, afterExpiry, afterExpiry.plusSeconds(120)))
+                .isEqualTo(1);
+
+        repository.releaseDuplicateClaim(id);
+        assertThat(repository.claimDuplicateDecision(id, afterExpiry, afterExpiry.plusSeconds(120)))
+                .isEqualTo(1);
+
+        assertThat(repository.claimDuplicateDismissal(id, afterExpiry, afterExpiry.plusSeconds(120)))
+                .isZero();
+
+        // A stored dismissal refuses a confirmation, but may be repeated by one caller at a time.
+        repository.markDuplicateDismissed(id);
+        repository.releaseDuplicateClaim(id);
+        assertThat(repository.claimDuplicateDecision(id, afterExpiry, afterExpiry.plusSeconds(120)))
+                .isZero();
+        assertThat(repository.claimDuplicateDismissal(id, afterExpiry, afterExpiry.plusSeconds(120)))
+                .isEqualTo(1);
+        assertThat(repository.claimDuplicateDismissal(id, afterExpiry, afterExpiry.plusSeconds(120)))
+                .isZero();
+
+        repository.markDuplicateConfirmed(id);
+        repository.releaseDuplicateClaim(id);
+        assertThat(repository.claimDuplicateDismissal(id, afterExpiry, afterExpiry.plusSeconds(120)))
+                .isZero();
+    }
+
+    @Test
+    void findsWaitingIssuesWhoseCommentsAreDueForALookLongestUnreadFirst_AC_018_4() {
+        Instant now = Instant.parse("2026-12-14T02:00:00Z");
+        PageRequest page = PageRequest.of(0, 50);
+        SuggestionResult running =
+                repository.saveAndFlush(new SuggestionResult(projectId, "ITSUP-2", "Wifi drops", "Needs reset.", now));
+        for (SuggestionResult row : List.of(saved, running)) {
+            repository.updateOutcome(row.getId(), IssueOutcome.WAITING_FOR_REPORTER);
+            repository.markCountdownPending(row.getId(), now);
+        }
+        Instant dueAt = now.plus(Duration.ofHours(8));
+        repository.startCountdown(running.getId(), dueAt);
+
+        assertThat(repository.claimCommentCheck(saved.getId(), now, now.plus(Duration.ofMinutes(25))))
+                .isEqualTo(1);
+        assertThat(repository.claimCommentCheck(saved.getId(), now, now.plus(Duration.ofMinutes(25))))
+                .isZero();
+        assertThat(repository.findCommentChecks(now, page))
+                .extracting(SuggestionResult::getId)
+                .containsExactly(running.getId());
+
+        // Never looked at comes before looked at long ago, also once its own step is due.
+        Instant later = now.plus(Duration.ofMinutes(30));
+        assertThat(repository.findCommentChecks(later, page))
+                .extracting(SuggestionResult::getId)
+                .containsExactly(running.getId(), saved.getId());
+        assertThat(repository.findCommentChecks(dueAt.plusSeconds(1), page))
+                .extracting(SuggestionResult::getId)
+                .containsExactly(running.getId(), saved.getId());
+
+        repository.updateOutcome(saved.getId(), IssueOutcome.HANDED_TO_PERSON);
+        assertThat(repository.findCommentChecks(dueAt, page))
+                .extracting(SuggestionResult::getId)
+                .containsExactly(running.getId());
+        assertThat(repository.claimCommentCheck(saved.getId(), dueAt, dueAt.plusSeconds(60)))
+                .isZero();
+    }
+
+    @Test
     void resumeShiftsOnlyOnceForTwoTicks_AC_018_6() throws Exception {
         // Paused Mon 09:00 -> resumed Mon 13:00 Asia/Ho_Chi_Minh (+07:00): 4 working hours.
         Instant pausedAt = Instant.parse("2026-12-14T02:00:00Z");
@@ -970,6 +1107,47 @@ class SuggestionResultRepositoryIT {
         assertThat(repository.findById(pendingRow.getId()))
                 .hasValueSatisfying(
                         result -> assertThat(result.getCountdownFrom()).isEqualTo(expectedFrom));
+    }
+
+    @Test
+    void anAnswerStopsTheCountdownWhileItsHandOverWaitsForJira_AC_017_2_BUG_503() {
+        Instant commentedAt = Instant.parse("2026-12-14T01:00:00Z");
+        Instant dueAt = Instant.parse("2026-12-14T02:00:00Z");
+        Instant now = Instant.parse("2026-12-14T02:05:00Z");
+        Instant claimUntil = now.plus(Duration.ofMinutes(12));
+        repository.updateOutcome(saved.getId(), IssueOutcome.WAITING_FOR_REPORTER);
+        repository.markCountdownPending(saved.getId(), commentedAt);
+        repository.startCountdown(saved.getId(), dueAt);
+        assertThat(repository.claimCountdown(saved.getId(), "REMINDER_DUE", now, claimUntil))
+                .isEqualTo(1);
+
+        assertThat(repository.recordAnswer(saved.getId(), "NO", now)).isEqualTo(1);
+
+        assertThat(repository.findById(saved.getId())).hasValueSatisfying(result -> {
+            assertThat(result.getOutcome()).isEqualTo(IssueOutcome.WAITING_FOR_REPORTER);
+            assertThat(result.getCountdownState()).isEqualTo("STOPPED");
+            assertThat(result.getCountdownClaimedUntil()).isNull();
+        });
+        assertThat(repository.findDueCountdowns(now, PageRequest.of(0, 50))).isEmpty();
+        // The step that had claimed the row before the answer can neither remind nor close.
+        assertThat(repository.markReminded(saved.getId(), now, "10001", claimUntil))
+                .isZero();
+        assertThat(repository.markClosedNoResponse(saved.getId(), now)).isZero();
+
+        // A row answered before this fix still has its countdown running: it is not claimed either.
+        jdbc.update(
+                "UPDATE suggestion_result SET countdown_state = 'CLOSE_DUE' WHERE suggestion_id = ?", saved.getId());
+        assertThat(repository.claimCountdown(saved.getId(), "CLOSE_DUE", now, claimUntil))
+                .isZero();
+    }
+
+    @Test
+    void anAnswerWithNoCountdownStartsNone_BUG_503() {
+        assertThat(repository.recordAnswer(saved.getId(), "YES", Instant.parse("2026-12-14T02:05:00Z")))
+                .isEqualTo(1);
+        assertThat(repository.findById(saved.getId()))
+                .hasValueSatisfying(
+                        result -> assertThat(result.getCountdownState()).isNull());
     }
 
     @Test

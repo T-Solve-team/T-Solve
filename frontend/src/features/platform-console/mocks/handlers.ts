@@ -5,6 +5,7 @@ import type {
   OperatorAuditEntryPage,
   SignupApproved,
   SignupApproveRequest,
+  SignupRejected,
   SignupRejectRequest,
   SignupReview,
   SignupReviewPage,
@@ -156,7 +157,9 @@ export const handlers: HttpHandler[] = [
       if (row.status !== 'PENDING_APPROVAL' || row.version !== version) return decided(row);
       // The site name of an existing Workspace: create fails and is undone (AC-004.5, AC-004.6).
       if (WORKSPACE_LOAD.some((workspace) => workspace.siteName === row.siteName)) {
-        return problem(502, undefined, { params: { step: 'create-catalog', taken: 'SITE_NAME' } });
+        return problem(502, undefined, {
+          params: { step: '0', taken: 'SITE_NAME', field: 'siteName', code: 'MSG125' },
+        });
       }
       Object.assign(row, {
         status: 'APPROVED',
@@ -187,7 +190,7 @@ export const handlers: HttpHandler[] = [
         actedAt: new Date().toISOString(),
         rejectReason: reason,
       });
-      return new HttpResponse(null, { status: 204 });
+      return HttpResponse.json<SignupRejected>({ emailQueued: true });
     },
   ),
   http.get('*/api/v1/console/audit', async ({ request }) => {

@@ -128,28 +128,30 @@ function NeedsUpdateContent({ departmentId }: { departmentId: string | undefined
             {selectedIds.length > MAX_REVIEW_SELECTION ? ` / ${MAX_REVIEW_SELECTION} maximum` : ''}
           </Typography.Text>
         </Flex>
-        <Flex gap="middle" wrap>
-          <Button
-            disabled={selectedTicketId === null || isBusy}
-            onClick={() => setOpenDialog('assign')}
-          >
-            Assign update
-          </Button>
-          <Button
-            disabled={!hasValidSelection || isBusy}
-            onClick={() => setOpenDialog('stillRight')}
-          >
-            Still right
-          </Button>
-          <Button
-            danger
-            loading={withdraw.isPending}
-            disabled={!hasValidSelection || isBusy}
-            onClick={() => setOpenDialog('withdraw')}
-          >
-            Withdraw
-          </Button>
-        </Flex>
+        {selectedIds.length > 0 && (
+          <Flex gap="middle" wrap>
+            <Button
+              disabled={selectedTicketId === null || isBusy}
+              onClick={() => setOpenDialog('assign')}
+            >
+              Assign update
+            </Button>
+            <Button
+              disabled={!hasValidSelection || isBusy}
+              onClick={() => setOpenDialog('stillRight')}
+            >
+              Still right
+            </Button>
+            <Button
+              danger
+              loading={withdraw.isPending}
+              disabled={!hasValidSelection || isBusy}
+              onClick={() => setOpenDialog('withdraw')}
+            >
+              Withdraw
+            </Button>
+          </Flex>
+        )}
       </Flex>
 
       <div className={styles.card}>
@@ -190,9 +192,7 @@ function NeedsUpdateContent({ departmentId }: { departmentId: string | undefined
         okText="Withdraw"
         isConfirming={withdraw.isPending}
         onConfirm={runWithdraw}
-        onCancel={() => {
-          if (!submitting.current) setOpenDialog(null);
-        }}
+        onCancel={() => setOpenDialog(null)}
       />
     </Flex>
   );

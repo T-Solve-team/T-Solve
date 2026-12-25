@@ -20,9 +20,11 @@ import { MOCK_DELAY_MS, problem } from '@/shared/api/mocks';
 import { APP_TIME_ZONE, PAGE_SIZE } from '@/shared/lib';
 import dayjs from 'dayjs';
 import {
+  AI_FILL_MAX_ROWS,
   CSV_TEMPLATE,
   CSV_TEMPLATE_WITHOUT_SOLUTION,
   IMPORT_HISTORY,
+  isAiFillEligible,
   previewResponse,
   rowPage,
   seedImport,
@@ -151,6 +153,38 @@ function isCurrent(previewId: string | readonly string[] | undefined): boolean {
  * the business errors: "missing-columns" → MSG29 and "empty" → MSG04 on upload; "inactive-project" → MSG40 and
  * "import-fails" → MSG33 on Confirm. Any other file gets the seed rows.
  */
+/** The mock AI drafts one Drafting row per read of the preview, so the screen sees the progress (AC-018.5). */
+function advanceAiFill(found: MockPreview): MockPreview {
+  if (found.aiFill?.status !== 'RUNNING') return found;
+  const next = found.rows.find((row) => row.aiFillStatus === 'DRAFTING');
+  if (!next) return { ...found, aiFill: { ...found.aiFill, status: 'DONE' } };
+  const done = found.aiFill.done + 1;
+  const advanced: MockPreview = {
+    ...found,
+    aiFill: { ...found.aiFill, done, status: done >= found.aiFill.total ? 'DONE' : 'RUNNING' },
+    rows: found.rows.map((row) =>
+      row === next
+        ? {
+            ...row,
+            aiFillStatus: null,
+            aiDrafted: true,
+            opened: false,
+            rootCause: 'The access point firmware dropped clients after 30 minutes.',
+            resolutionSteps: '1. Update the access point firmware.\n2. Restart the access point.',
+            status: 'VALID',
+            findings: [
+              { kind: 'INTERNAL_IP', section: 'RESOLUTION_STEPS', maskedExcerpt: '10.0.•••.•••' },
+            ],
+            findingCount: 1,
+            aiChecked: true,
+          }
+        : row,
+    ),
+  };
+  savePreview(advanced);
+  return advanced;
+}
+
 export const handlers: HttpHandler[] = [
   http.get('*/api/v1/imports/history', async ({ request }) => {
     await delay(MOCK_DELAY_MS);
@@ -353,7 +387,7 @@ export const handlers: HttpHandler[] = [
     await delay(MOCK_DELAY_MS);
     const found = findPreview(params.previewId);
     if (!found) return problem(404, 'MSG04');
-    return HttpResponse.json<ImportPreviewResponse>(previewResponse(found));
+    return HttpResponse.json<ImportPreviewResponse>(previewResponse(advanceAiFill(found)));
   }),
 
   http.get('*/api/v1/imports/previews/:previewId/rows', async ({ params, request }) => {
@@ -368,8 +402,15 @@ export const handlers: HttpHandler[] = [
 
   http.get('*/api/v1/imports/previews/:previewId/rows/:rowNo', async ({ params }) => {
     await delay(MOCK_DELAY_MS);
-    const row = findPreview(params.previewId)?.rows.find((r) => String(r.rowNo) === params.rowNo);
-    if (!row) return problem(404, 'MSG04');
+    const found = findPreview(params.previewId);
+    const row = found?.rows.find((r) => String(r.rowNo) === params.rowNo);
+    if (!found || !row) return problem(404, 'MSG04');
+    // Opening an AI-drafted row marks it opened (AC-018.13).
+    if (row.aiDrafted && !row.opened) {
+      const opened = { ...row, opened: true };
+      savePreview({ ...found, rows: found.rows.map((r) => (r === row ? opened : r)) });
+      return HttpResponse.json<ImportPreviewRowResponse>(opened);
+    }
     return HttpResponse.json<ImportPreviewRowResponse>(row);
   }),
 
@@ -416,6 +457,12 @@ export const handlers: HttpHandler[] = [
               workaround: trim(solution.workaround),
               scope: trim(solution.scope),
               status: 'VALID',
+              // A saved Solution is the Project Manager's: no AI mark is left (AC-018.12).
+              aiFillStatus: row.aiFillStatus === 'FAILED' ? null : row.aiFillStatus,
+              aiDrafted: false,
+              findings: [],
+              findingCount: 0,
+              aiChecked: null,
             }
           : row,
       ),
@@ -443,6 +490,47 @@ export const handlers: HttpHandler[] = [
       skipped: 0,
       message: { code: 'MSG32', params: { created: 1, skipped: 0 } },
     });
+  }),
+
+  // Like the backend (AC-018.1, AC-018.2): the first 100 eligible rows become Drafting.
+  http.post('*/api/v1/imports/previews/:previewId/ai-fill', async ({ params }) => {
+    await delay(MOCK_DELAY_MS);
+    const found = findPreview(params.previewId);
+    if (!found) return problem(404, 'MSG04');
+    const marked = found.rows.filter(isAiFillEligible).slice(0, AI_FILL_MAX_ROWS);
+    if (
+      found.importType !== 'WITHOUT_SOLUTION' ||
+      marked.length === 0 ||
+      found.aiFill?.status === 'RUNNING'
+    ) {
+      return problem(409, 'MSG06');
+    }
+    const next: MockPreview = {
+      ...found,
+      aiFill: { status: 'RUNNING', done: 0, total: marked.length },
+      rows: found.rows.map((row) =>
+        marked.includes(row) ? { ...row, aiFillStatus: 'DRAFTING' } : row,
+      ),
+    };
+    savePreview(next);
+    return HttpResponse.json<ImportPreviewResponse>(previewResponse(next), { status: 202 });
+  }),
+
+  // Like the backend (AC-018.8): the rows not drafted yet lose their Drafting mark.
+  http.post('*/api/v1/imports/previews/:previewId/ai-fill/stop', async ({ params }) => {
+    await delay(MOCK_DELAY_MS);
+    const found = findPreview(params.previewId);
+    if (!found) return problem(404, 'MSG04');
+    if (found.aiFill?.status !== 'RUNNING') return problem(409, 'MSG06');
+    const next: MockPreview = {
+      ...found,
+      aiFill: { ...found.aiFill, status: 'STOPPED' },
+      rows: found.rows.map((row) =>
+        row.aiFillStatus === 'DRAFTING' ? { ...row, aiFillStatus: null } : row,
+      ),
+    };
+    savePreview(next);
+    return HttpResponse.json<ImportPreviewResponse>(previewResponse(next), { status: 202 });
   }),
 
   // Save as draft of a Jira preview (AC-004.1, AC-004.7): no validation; a CSV preview has no Draft (404).

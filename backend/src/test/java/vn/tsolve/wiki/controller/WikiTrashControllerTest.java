@@ -2,6 +2,7 @@ package vn.tsolve.wiki.controller;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -18,6 +19,7 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -67,11 +69,14 @@ class WikiTrashControllerTest {
     private static final UUID USER = UUID.fromString("00000000-0000-0000-0000-000000000001");
     private static final UUID ID = UUID.randomUUID();
 
-    @Test
+    @ParameterizedTest
+    @CsvSource({"TRASH, 1, 0", "PERMANENT, 0, 1"})
     @WithTSolveUser(roles = Role.KNOWLEDGE_MANAGER)
-    void trashesPublishedDocument_AC_005_1() throws Exception {
-        mvc.perform(delete("/api/v1/wiki/documents/{id}", ID).with(csrf())).andExpect(status().isNoContent());
-        verify(trash).trash(USER, ID);
+    void trashesOrPermanentlyDeletesWithNoContent_AC_005_1_AC_005_8(String operation, int trashed, int deleted)
+            throws Exception {
+        mvc.perform(request(operation).with(csrf())).andExpect(status().isNoContent());
+        verify(trash, times(trashed)).trash(USER, ID);
+        verify(trash, times(deleted)).deletePermanently(USER, ID);
     }
 
     @Test
@@ -98,14 +103,6 @@ class WikiTrashControllerTest {
                 .andExpect(jsonPath("$.title").value("Guide (restored)"))
                 .andExpect(jsonPath("$.renamed").value(true));
         verify(trash).restore(USER, ID);
-    }
-
-    @Test
-    @WithTSolveUser(roles = Role.KNOWLEDGE_MANAGER)
-    void permanentlyDeletesWithNoContent_AC_005_8() throws Exception {
-        mvc.perform(delete("/api/v1/wiki/documents/{id}/permanent", ID).with(csrf()))
-                .andExpect(status().isNoContent());
-        verify(trash).deletePermanently(USER, ID);
     }
 
     @ParameterizedTest

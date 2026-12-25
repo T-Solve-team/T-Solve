@@ -190,9 +190,11 @@ public class TicketReviewReadServiceImpl implements TicketReviewReadService {
 
     @Override
     public List<UUID> eligibleIds(Map<UUID, ProjectAccess> projects, UUID departmentId) {
+        // The queue's own default order: Ticket Detail walks to the next waiting ticket by it (AC-006.7).
+        Comparator<QueueRow> order = compare(QueueRow::reviewDueDate, false);
         return queueRows(projects, departmentId).stream()
+                .sorted(order.thenComparing(QueueRow::ticketId))
                 .map(QueueRow::ticketId)
-                .sorted()
                 .toList();
     }
 
@@ -406,17 +408,27 @@ public class TicketReviewReadServiceImpl implements TicketReviewReadService {
                         version.getCreatedAt()))
                 .toList();
         UUID replacedByTicketId = findReplacedByTicketId(ticket, visibleChain);
+        String lastReviewComment = canReadReview
+                ? (ticket.getStatus() == TicketStatus.REJECTED
+                        ? ticket.getRejectionReason()
+                        : ticket.getChangeRequestComment())
+                : null;
+        // The name beside the comment (AC-013.18): the decision that gave it is the newest one of the same kind.
+        String lastReviewerName = lastReviewComment == null
+                ? null
+                : decisions
+                        .findNewestDeciderName(
+                                ticket.getId(),
+                                ticket.getStatus() == TicketStatus.REJECTED ? "REJECTED" : "CHANGES_REQUESTED")
+                        .orElse(null);
         return mapper.detail(
                 ticket,
                 new Project(placement.getProjectPublicId(), placement.getProjectKey()),
                 new Department(placement.getDepartmentId(), placement.getDepartmentName()),
                 dueAt(ticket.getReviewDueDate()),
                 attachments,
-                canReadReview
-                        ? (ticket.getStatus() == TicketStatus.REJECTED
-                                ? ticket.getRejectionReason()
-                                : ticket.getChangeRequestComment())
-                        : null,
+                lastReviewComment,
+                lastReviewerName,
                 // deciding stays with the active Projects the decision service checks (managedProjectIds); AC-008.2
                 // widens only reading
                 manager

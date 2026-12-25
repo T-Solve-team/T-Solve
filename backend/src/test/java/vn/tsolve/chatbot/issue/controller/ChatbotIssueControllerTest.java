@@ -1,5 +1,6 @@
 package vn.tsolve.chatbot.issue.controller;
 
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
@@ -17,9 +18,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -30,6 +29,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import vn.tsolve.chatbot.issue.dto.ChatbotIssueAccessResponse;
 import vn.tsolve.chatbot.issue.dto.ChatbotIssueCreateResult;
 import vn.tsolve.chatbot.issue.dto.ChatbotIssueDraftResponse;
@@ -55,6 +55,12 @@ class ChatbotIssueControllerTest {
     private static final String CREATE_PATH = "/api/v1/chatbot/answers/{answerId}/jira-issue";
     private static final String ACCESS_PATH = "/api/v1/chatbot/issue-access";
 
+    @Autowired
+    private MockMvc mvc;
+
+    @MockBean
+    private ChatbotIssueService issues;
+
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     @WithTSolveUser(roles = {})
@@ -67,54 +73,55 @@ class ChatbotIssueControllerTest {
         verify(issues).getIssueAccess(any());
     }
 
-    @Test
-    void requiresWebSessionForIssueAccess_AC_017_2() throws Exception {
-        mvc.perform(get(ACCESS_PATH))
+    static Stream<Arguments> protectedEndpoints() {
+        return Stream.of(
+                Arguments.of(get(ACCESS_PATH)),
+                Arguments.of(post(PATH, ANSWER_ID).with(csrf())),
+                Arguments.of(post(CREATE_PATH, ANSWER_ID)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"summary\":\"Help\",\"departmentId\":7}")));
+    }
+
+    @ParameterizedTest
+    @MethodSource("protectedEndpoints")
+    void requiresWebSessionForAllEndpoints_AC_010_8_AC_011_9_AC_017_2(MockHttpServletRequestBuilder request)
+            throws Exception {
+        mvc.perform(request)
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("MSG07"));
         verifyNoInteractions(issues);
     }
 
-    @Test
-    @WithTSolveUser
-    void rejectsMissingCreateFields_AC_011_5() throws Exception {
-        mvc.perform(post(CREATE_PATH, ANSWER_ID)
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(
-                        jsonPath("$.fieldErrors[?(@.field == 'summary')].code").value("MSG01"))
-                .andExpect(jsonPath("$.fieldErrors[?(@.field == 'departmentId')].code")
-                        .value("MSG01"));
-        verifyNoInteractions(issues);
+    static Stream<Arguments> invalidCreateBodies() {
+        return Stream.of(
+                Arguments.of("{}", Map.of("summary", "MSG01", "departmentId", "MSG01")),
+                Arguments.of("{\"summary\":null,\"departmentId\":7}", Map.of("summary", "MSG01")),
+                Arguments.of("{\"summary\":\"   \",\"departmentId\":7}", Map.of("summary", "MSG01")),
+                Arguments.of("{\"summary\":\"\",\"departmentId\":7}", Map.of("summary", "MSG01")),
+                Arguments.of(
+                        "{\"summary\":\"" + "s".repeat(256) + "\",\"departmentId\":7}", Map.of("summary", "MSG02")),
+                Arguments.of(
+                        "{\"summary\":\"Help\",\"description\":\"" + "d".repeat(10001) + "\",\"departmentId\":7}",
+                        Map.of("description", "MSG02")),
+                Arguments.of("{\"summary\":\"Help\",\"departmentId\":null}", Map.of("departmentId", "MSG01")));
     }
 
     @ParameterizedTest
     @MethodSource("invalidCreateBodies")
     @WithTSolveUser
-    void rejectsInvalidCreateFieldsBeforeService_AC_011_5(String body, String field, String code) throws Exception {
-        mvc.perform(post(CREATE_PATH, ANSWER_ID)
+    void rejectsInvalidCreateFieldsBeforeService_AC_011_5(String body, Map<String, String> expectedErrors)
+            throws Exception {
+        var result = mvc.perform(post(CREATE_PATH, ANSWER_ID)
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fieldErrors[?(@.field == '" + field + "')].code")
-                        .value(code));
+                .andExpect(status().isBadRequest());
+        for (var entry : expectedErrors.entrySet()) {
+            result.andExpect(jsonPath("$.fieldErrors[?(@.field == '" + entry.getKey() + "')].code")
+                    .value(entry.getValue()));
+        }
         verifyNoInteractions(issues);
-    }
-
-    private static Stream<Arguments> invalidCreateBodies() {
-        return Stream.of(
-                Arguments.of("{\"summary\":null,\"departmentId\":7}", "summary", "MSG01"),
-                Arguments.of("{\"summary\":\"   \",\"departmentId\":7}", "summary", "MSG01"),
-                Arguments.of("{\"summary\":\"\",\"departmentId\":7}", "summary", "MSG01"),
-                Arguments.of("{\"summary\":\"" + "s".repeat(256) + "\",\"departmentId\":7}", "summary", "MSG02"),
-                Arguments.of(
-                        "{\"summary\":\"Help\",\"description\":\"" + "d".repeat(10001) + "\",\"departmentId\":7}",
-                        "description",
-                        "MSG02"),
-                Arguments.of("{\"summary\":\"Help\",\"departmentId\":null}", "departmentId", "MSG01"));
     }
 
     @ParameterizedTest
@@ -125,6 +132,7 @@ class ChatbotIssueControllerTest {
                 .thenReturn(new ChatbotIssueCreateResult(
                         new ChatbotJiraIssueResponse("HELP-12", "https://workspace.atlassian.net/browse/HELP-12"),
                         created));
+
         mvc.perform(post(CREATE_PATH, ANSWER_ID)
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -137,114 +145,92 @@ class ChatbotIssueControllerTest {
         verify(issues).create(any(), eq(ANSWER_ID), eq(new ChatbotIssueRequest("Help", "Details", 9000000000L)));
     }
 
+    static Stream<Arguments> validCreateBodies() {
+        return Stream.of(
+                Arguments.of("{\"summary\":\"Help\",\"departmentId\":7}", new ChatbotIssueRequest("Help", null, 7L)),
+                Arguments.of(
+                        "{\"summary\":\"Help\",\"description\":null,\"departmentId\":7}",
+                        new ChatbotIssueRequest("Help", null, 7L)),
+                Arguments.of(
+                        "{\"summary\":\"Help\",\"description\":\"\",\"departmentId\":7}",
+                        new ChatbotIssueRequest("Help", "", 7L)),
+                Arguments.of(
+                        "{\"summary\":\"Help\",\"description\":\"  \",\"departmentId\":7}",
+                        new ChatbotIssueRequest("Help", "  ", 7L)),
+                Arguments.of(
+                        "{\"summary\":\"" + "s".repeat(255) + "\",\"description\":\"" + "d".repeat(10000)
+                                + "\",\"departmentId\":7}",
+                        new ChatbotIssueRequest("s".repeat(255), "d".repeat(10000), 7L)));
+    }
+
     @ParameterizedTest
-    @NullSource
-    @ValueSource(strings = {"null", "\"\"", "\"  \""})
+    @MethodSource("validCreateBodies")
     @WithTSolveUser
-    void acceptsEmptyNullOrMissingDescription_AC_011_5(String description) throws Exception {
+    void acceptsValidCreateBodies_AC_011_5(String body, ChatbotIssueRequest expected) throws Exception {
         when(issues.create(any(), any(), any()))
                 .thenReturn(new ChatbotIssueCreateResult(
                         new ChatbotJiraIssueResponse("HELP-12", "https://workspace.atlassian.net/browse/HELP-12"),
                         true));
+
         mvc.perform(post(CREATE_PATH, ANSWER_ID)
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"summary\":\"Help\",\"departmentId\":7"
-                                + (description == null ? "" : ",\"description\":" + description) + "}"))
+                        .content(body))
                 .andExpect(status().isCreated());
-        verify(issues).create(any(), eq(ANSWER_ID), any());
+        verify(issues).create(any(), eq(ANSWER_ID), eq(expected));
     }
 
-    @Test
-    @WithTSolveUser
-    void acceptsExactTextLengthLimits_AC_011_5() throws Exception {
-        when(issues.create(any(), any(), any()))
-                .thenReturn(new ChatbotIssueCreateResult(
-                        new ChatbotJiraIssueResponse("HELP-12", "https://workspace.atlassian.net/browse/HELP-12"),
-                        true));
-        mvc.perform(post(CREATE_PATH, ANSWER_ID)
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"summary\":\"" + "s".repeat(255) + "\",\"description\":\"" + "d".repeat(10000)
-                                + "\",\"departmentId\":7}"))
-                .andExpect(status().isCreated());
-        verify(issues)
-                .create(any(), eq(ANSWER_ID), eq(new ChatbotIssueRequest("s".repeat(255), "d".repeat(10000), 7L)));
+    static Stream<Arguments> createErrors() {
+        return Stream.of(
+                Arguments.of(
+                        ANSWER_ID,
+                        new MessageCodeException(HttpStatus.BAD_REQUEST, "MSG06", Map.of()) {},
+                        400,
+                        "MSG06"),
+                Arguments.of(ANSWER_ID, new BusinessRuleException("MSG146", Map.of()), 409, "MSG146"),
+                Arguments.of(
+                        ANSWER_ID,
+                        new MessageCodeException(HttpStatus.BAD_GATEWAY, "MSG148", Map.of()) {},
+                        502,
+                        "MSG148"),
+                Arguments.of(
+                        ANSWER_ID,
+                        new MessageCodeException(HttpStatus.BAD_GATEWAY, "MSG157", Map.of()) {},
+                        502,
+                        "MSG157"),
+                Arguments.of(
+                        ANSWER_ID,
+                        new MessageCodeException(HttpStatus.SERVICE_UNAVAILABLE, "MSG149", Map.of()) {},
+                        503,
+                        "MSG149"),
+                Arguments.of(ANSWER_ID, new NotFoundException("MSG04", Map.of()), 404, "MSG04"),
+                Arguments.of("not-a-uuid", new NotFoundException("MSG04", Map.of()), 404, "MSG04"));
     }
 
     @ParameterizedTest
-    @CsvSource({"400,MSG06", "502,MSG148", "502,MSG157", "503,MSG149"})
+    @MethodSource("createErrors")
     @WithTSolveUser
-    void mapsCreateDepartmentAndJiraRefusals_AC_011_5_AC_011_6_AC_011_7_AC_011_8(int status, String code)
-            throws Exception {
-        when(issues.create(any(), any(), any()))
-                .thenThrow(new MessageCodeException(HttpStatus.valueOf(status), code, Map.of()) {});
-        mvc.perform(post(CREATE_PATH, ANSWER_ID)
+    void mapsCreateErrors_AC_011_4_AC_011_5_AC_011_6_AC_011_7_AC_011_8_AC_011_9(
+            String id, RuntimeException failure, int status, String code) throws Exception {
+        when(issues.create(any(), eq(id), any())).thenThrow(failure);
+
+        mvc.perform(post(CREATE_PATH, id)
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"summary\":\"Help\",\"departmentId\":7}"))
                 .andExpect(status().is(status))
                 .andExpect(jsonPath("$.code").value(code))
                 .andExpect(jsonPath("$.fieldErrors").doesNotExist());
-    }
-
-    @Test
-    @WithTSolveUser
-    void mapsCreateWithoutJiraLink_AC_011_4() throws Exception {
-        when(issues.create(any(), any(), any())).thenThrow(new BusinessRuleException("MSG146", Map.of()));
-        mvc.perform(post(CREATE_PATH, ANSWER_ID)
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"summary\":\"Help\",\"departmentId\":7}"))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("MSG146"));
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {ANSWER_ID, "not-a-uuid"})
-    @WithTSolveUser
-    void mapsUnknownOrOtherUsersCreateAnswerAndNonUuid_AC_011_9(String id) throws Exception {
-        when(issues.create(any(), eq(id), any())).thenThrow(new NotFoundException("MSG04", Map.of()));
-        mvc.perform(post(CREATE_PATH, id)
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"summary\":\"Help\",\"departmentId\":7}"))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").value("MSG04"));
         verify(issues).create(any(), eq(id), any());
     }
 
     @Test
-    void requiresWebSessionToCreate_AC_011_9() throws Exception {
-        mvc.perform(post(CREATE_PATH, ANSWER_ID)
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"summary\":\"Help\",\"departmentId\":7}"))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value("MSG07"));
-        verifyNoInteractions(issues);
-    }
-
-    @Autowired
-    private MockMvc mvc;
-
-    @MockBean
-    private ChatbotIssueService issues;
-
-    @Test
-    @WithTSolveUser
-    void needsNoRequestBody_AC_010_8() throws Exception {
-        when(issues.draft(any(), eq(ANSWER_ID))).thenReturn(new ChatbotIssueDraftResponse("", "", null, List.of()));
-        mvc.perform(post(PATH, ANSWER_ID).with(csrf())).andExpect(status().isOk());
-        verify(issues).draft(any(), eq(ANSWER_ID));
-    }
-
-    @Test
     @WithTSolveUser(roles = {})
-    void returnsDraftForUserWithoutRoles_AC_010_1() throws Exception {
+    void returnsDraftWithoutRequestBodyForUserWithoutRoles_AC_010_1_AC_010_8() throws Exception {
         when(issues.draft(any(), eq(ANSWER_ID)))
                 .thenReturn(new ChatbotIssueDraftResponse(
                         "Help", "Details", 7L, List.of(new IssueDepartment(7L, "Support"))));
+
         mvc.perform(post(PATH, ANSWER_ID).with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.summary").value("Help"))
@@ -260,40 +246,33 @@ class ChatbotIssueControllerTest {
     @WithTSolveUser
     void returnsEmptyDraftWithExplicitNullDepartment_AC_010_6() throws Exception {
         when(issues.draft(any(), any())).thenReturn(new ChatbotIssueDraftResponse("", "", null, List.of()));
+
         mvc.perform(post(PATH, ANSWER_ID).with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.summary").value(""))
                 .andExpect(jsonPath("$.description").value(""))
-                .andExpect(jsonPath("$.departmentId").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.departmentId").value(nullValue()))
                 .andExpect(jsonPath("$.departments").isEmpty());
     }
 
-    @Test
-    @WithTSolveUser
-    void mapsMissingJiraLink_AC_010_7() throws Exception {
-        when(issues.draft(any(), any())).thenThrow(new BusinessRuleException("MSG146", Map.of()));
-        mvc.perform(post(PATH, ANSWER_ID).with(csrf()))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("MSG146"))
-                .andExpect(jsonPath("$.fieldErrors").doesNotExist());
+    static Stream<Arguments> draftErrors() {
+        return Stream.of(
+                Arguments.of(ANSWER_ID, new BusinessRuleException("MSG146", Map.of()), 409, "MSG146"),
+                Arguments.of(ANSWER_ID, new NotFoundException("MSG04", Map.of()), 404, "MSG04"),
+                Arguments.of("not-a-uuid", new NotFoundException("MSG04", Map.of()), 404, "MSG04"));
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {ANSWER_ID, "not-a-uuid"})
+    @MethodSource("draftErrors")
     @WithTSolveUser
-    void mapsUnknownAnswerIncludingNonUuid_AC_010_8(String id) throws Exception {
-        when(issues.draft(any(), eq(id))).thenThrow(new NotFoundException("MSG04", Map.of()));
-        mvc.perform(post(PATH, id).with(csrf()))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").value("MSG04"));
-        verify(issues).draft(any(), eq(id));
-    }
+    void mapsDraftErrors_AC_010_7_AC_010_8(String id, RuntimeException failure, int status, String code)
+            throws Exception {
+        when(issues.draft(any(), eq(id))).thenThrow(failure);
 
-    @Test
-    void requiresWebSession_AC_010_8() throws Exception {
-        mvc.perform(post(PATH, ANSWER_ID).with(csrf()))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value("MSG07"));
-        verifyNoInteractions(issues);
+        mvc.perform(post(PATH, id).with(csrf()))
+                .andExpect(status().is(status))
+                .andExpect(jsonPath("$.code").value(code))
+                .andExpect(jsonPath("$.fieldErrors").doesNotExist());
+        verify(issues).draft(any(), eq(id));
     }
 }

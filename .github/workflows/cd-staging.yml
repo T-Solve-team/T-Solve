@@ -1,7 +1,7 @@
 # CD to staging (KAN-14, STORY-010): after CI succeeds on a push to main, a GitHub-hosted job SSHes to the VPS with a
 # dedicated deploy key. The key's authorized_keys entry forces `/usr/local/sbin/tsolve-deploy`, which takes the commit SHA,
 # checks it is on origin/main, builds on the VPS and runs the smoke checks. No runner on the VPS, no registry,
-# no automatic rollback (redeploy an older SHA with "Run workflow"). Setup: infra/README.md, "Continuous deploy (CD)".
+# no automatic rollback (redeploy an older SHA or release tag with "Run workflow"). Setup: infra/README.md, "Continuous deploy (CD)".
 name: CD staging
 
 on:
@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       sha:
-        description: "Commit to deploy (40 hex characters). Empty: the latest commit on main."
+        description: "Commit (40 hex characters) or release tag (v1.2.3) to deploy; an older one rolls back. Empty: the latest commit on main."
         required: false
         default: ""
 
@@ -48,12 +48,18 @@ jobs:
             SHA="$INPUT_SHA"
             if [ -z "$SHA" ]; then
               SHA="$(gh api "repos/$REPO/commits/main" --jq .sha)"
+            elif [[ "$SHA" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              if ! SHA="$(gh api "repos/$REPO/commits/tags/$INPUT_SHA" --jq .sha)"; then
+                echo "::error::no release tag $INPUT_SHA in this repository"
+                exit 1
+              fi
+              echo "Tag $INPUT_SHA is commit $SHA"
             fi
           else
             SHA="$RUN_SHA"
           fi
           if ! [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "::error::not a 40-character lowercase hex commit SHA"
+            echo "::error::not a 40-character lowercase hex commit SHA or a release tag like v1.2.3"
             exit 1
           fi
           if [ "$EVENT_NAME" = "workflow_run" ]; then

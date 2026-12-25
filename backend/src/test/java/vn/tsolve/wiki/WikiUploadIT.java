@@ -124,6 +124,19 @@ class WikiUploadIT extends WikiReadTestSupport {
     }
 
     @Test
+    void refusesExtractAndPublishInALinkedSpace_AC_009_12_edge_C12() {
+        link();
+
+        assertReadOnly(() -> service.extract(user, spaceId, List.of(file("guide.pdf"))));
+        assertReadOnly(() -> publishBatch(
+                user,
+                spaceId,
+                List.of(file("guide.pdf")),
+                new WikiPublishMetadata(null, List.of(row("Guide", Visibility.DEPARTMENT)))));
+        assertEmpty();
+    }
+
+    @Test
     void publishesBatchWithFolderOriginalFilesAuditAndJobsAfterCommit_AC_004_6_AC_004_12_AC_004_13_AC_002_12_BUG_271()
             throws Exception {
         UUID folder = folder(space, null, "Guides", 1);

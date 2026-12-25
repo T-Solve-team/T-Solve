@@ -7,6 +7,7 @@
  * OpenAPI spec version: 0.1.0-stub
  */
 import type { ImportPreviewRowStatus } from './importPreviewRowStatus';
+import type { ImportRowAiFillStatus } from './importRowAiFillStatus';
 import type { RowError } from './rowError';
 
 /**
@@ -38,4 +39,11 @@ export interface ImportPreviewRowSummary {
   scope?: string | null;
   status: ImportPreviewRowStatus;
   errors: RowError[];
+  aiFillStatus?: ImportRowAiFillStatus;
+  /** The Solution was drafted by AI fill and not saved by the Project Manager since (AC-018.5, AC-018.12). */
+  aiDrafted?: boolean;
+  /** The row's popup was opened after AI drafted it (AC-018.13). */
+  opened?: boolean;
+  /** Number of possible sensitive data found in the AI draft. */
+  findingCount?: number;
 }

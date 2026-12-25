@@ -80,6 +80,16 @@ class SignupRateLimiterIT {
     }
 
     @Test
+    void siteCheckAllowsThirtyPerTokenPerMinute_AC_002_4() {
+        String token = SessionTestFixtures.sha256Hex(UUID.randomUUID().toString());
+        for (int i = 0; i < 30; i++) at(0).siteCheck(token);
+        limited(() -> at(1).siteCheck(token), 59);
+        at(1).siteCheck(token + "2");
+        at(60).siteCheck(token);
+        assertThat(redis.keys("signup:rl:site:" + token)).hasSize(1);
+    }
+
+    @Test
     void checksThirtyPerMinuteIndependentlyOfCode_AC_001_19() {
         for (int i = 0; i < 30; i++) at(0).emailCheck(ip);
         limited(() -> at(1).emailCheck(ip), 59);

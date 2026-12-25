@@ -770,3 +770,71 @@ CHECK with `SOLUTION_UPDATE`; it fails if a row holds `SOLUTION_VERSION_CHANGE` 
   assumed the Department check is re-read in Task 39.
 - Task 41 waits for the tracker's event; until then AC-014.3 has no producer and DA13 counts Resolver uses only, which
   is what it reads anyway.
+
+## Change 2026-12-16: the Solution Form ticket follows the issue's security level (BUG-495, STORY-011, D56, D57, KAN-537)
+
+Spec: AC-011.3 and AC-011.4 reworded, new AC-011.7 to AC-011.10; jira-app AC-004.16 to AC-004.18 and AC-012.8 use what
+is built here. The rules D56 and D57 are the spec's; V1–V5 below are how they are built (decided in planning).
+
+### Planning decisions
+
+| # | Question | Options | Chosen | Why | Tasks |
+|---|----------|---------|--------|-----|-------|
+| V1 | Where the security level of one issue is read | (a) a port `IssueSecurityLevels` in `ticket.service`, its REST client in `ticket.client` · (b) a client in `jiraapp` · (c) reuse `JiraIssueSource.pull` | (a) | Both jira-app's Finish and the correction need it, and jira-app already depends on `ticket`, not the reverse. A pull is by Project and date, with retries and comments: too slow for Finish | 42 |
+| V2 | What the port answers | (a) `Optional<Boolean>`: level, no level, empty = could not read · (b) the scope directly | (a) | The two callers treat "could not read" differently: Finish restricts (D56), the correction reports (D57) | 42, 43 |
+| V3 | How the scope reaches the ticket | (a) a `SolutionScope` component of `SolutionFormSubmission`, bound in the insert and the resubmit `UPDATE` · (b) a second `UPDATE` after the insert | (a) | One statement: the ticket is never visible with the wrong scope | 42 |
+| V4 | How the correction starts | (a) the worker enqueues one job per active Workspace at start while `TICKET_SCOPE_CORRECTION_ENABLED=true` (default off) · (b) at every start · (c) a Liquibase changeset | (a) | It calls Jira once per issue, so it must not run at every deploy; a changeset cannot call Jira. Setting the variable again repeats it for the issues that could not be read (AC-011.10) | 43 |
+| V5 | Where the unreadable issues are listed (AC-011.9) | (a) one log line per Workspace with the counts and the issue keys · (b) a table and a screen | (a) | A one-time run; the operator passes the list to the Project Managers | 43 |
+
+### Data model
+
+No changeset: `ticket.solution_scope` exists since 071. Search, retrieval, the Ticket list and Ticket Detail read the
+column on every request, so a corrected ticket is restricted at once and nothing is re-indexed.
+
+### Code
+
+- **Reader (V1, V2)** — `IssueSecurityLevels.hasSecurityLevel(String issueKey): Optional<Boolean>`, implemented by
+  `JiraRestIssueSecurityLevels`: `JiraServiceAccount.current()`, then
+  `GET {gateway}/{cloudId}/rest/api/3/issue/{key}?fields=security`, Bearer token. The issue key and the cloud id are
+  checked against their patterns before they enter the path. `fields.security` present and not null → true; `fields`
+  present without it → false, the same reading as the import. No account, a refusal (401, 403, 404, 429), 5xx, a timeout
+  or a body without `fields` → empty; it never throws. Connect timeout 2 s + read timeout 3 s = the 5 s of jira-app
+  AC-004.17; no retry. Logs: issue key and HTTP status or exception type only.
+- **Submission (V3, AC-011.3, AC-011.7)** — `SolutionFormSubmission` gains a required `SolutionScope solutionScope`,
+  which is DEPARTMENT or PROJECT (COMPANY is refused: only a reviewer sets it). `insertSolutionFormTicket` writes
+  `solution_scope`. `resubmitSolutionFormTicket` sets
+  `solution_scope = case when :solutionScope = 'PROJECT' then 'PROJECT' else t.solution_scope end`.
+- **AC-011.4** needs no code: `Ticket.widenScope` already refuses every PROJECT ticket, whatever the reason.
+- **New versions** need no code: `Ticket.newVersion` copies the scope (D48).
+- **Correction (V4, V5, AC-011.8 to AC-011.10)** — in the worker process only:
+  - `SolutionScopeCorrectionRegistration`: on `ApplicationReadyEvent`, when the variable is true, enqueues one
+    `SolutionScopeCorrectionRequest(workspaceId)` per active Workspace.
+  - `SolutionScopeCorrectionHandler`: skips an inactive Workspace, else runs `SolutionScopeCorrection.run()` in the
+    tenant and logs corrected, unchanged and unreadable counts with the unreadable keys.
+  - `SolutionScopeCorrection`: reads the distinct Ticket IDs with a SOLUTION_FORM or JIRA_IMPORT version whose scope is
+    not PROJECT, asks the reader one key at a time, and for a level runs
+    `update ticket set solution_scope = 'PROJECT' where source_ticket_id = :key and solution_scope <> 'PROJECT'`, each
+    in its own transaction. No Jira call runs inside a transaction.
+
+### Edge cases
+
+| # | Case | Handling | Tasks |
+|---|------|----------|-------|
+| W1 | The issue was moved to another Jira project | Jira answers the old key with the moved issue: its level counts | 42 |
+| W2 | The level is removed before a resubmission | The scope stays PROJECT (AC-011.7) | 42 |
+| W3 | The ticket was already widened to COMPANY | The correction sets PROJECT (AC-011.8) | 43 |
+| W4 | One Ticket ID with several versions, one of them a Draft or Unpublished | All of them become PROJECT, so a Re-publish does not leak the old one | 43 |
+| W5 | A CSV or manual ticket whose Ticket ID looks like an issue key | Not read and not changed (D57) | 43 |
+| W6 | The Workspace has no Jira service account | Every issue is unreadable: nothing changes, all keys are listed | 43 |
+| W7 | The job fails half-way and JobRunr retries it, or two workers start at once | Corrected tickets are no longer selected; the `UPDATE` is idempotent | 43 |
+| W8 | A reviewer approves a ticket "for the whole company" during the correction | The approval locks the row: the correction's `UPDATE` runs after it and wins, or the approval then reads PROJECT and does not widen it | 43 |
+
+### Risks
+
+- **A Jira failure at Finish restricts an ordinary Solution for good** (accepted in D56). The warning log of the reader
+  shows how often it happens.
+- **A level added after the ticket is stored is not seen** until a resubmission or another run of the correction; the
+  Jira import has the same limit.
+- **Ask T-Solve still answers from PROJECT tickets** (open point A1, chatbot AC-012.1): until that is decided, a
+  corrected ticket can still be shown there.
+- The correction reads issues one after another: about 200 ms each, so some minutes for a thousand tickets.

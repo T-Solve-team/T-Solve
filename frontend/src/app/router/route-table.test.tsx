@@ -5,12 +5,18 @@ import type { Role } from '@/shared/auth';
 import type { FeatureRoute } from '@/shared/routing';
 import { featureRoutes } from './feature-routes';
 
-type Row = readonly [number: string, title: string, path: string, roles: readonly Role[] | 'GUEST'];
+type Row = readonly [
+  number: string,
+  title: string,
+  path: string,
+  roles: readonly Role[] | 'GUEST' | 'PUBLIC',
+];
 
 /** The screen table of spec AC-005.1 and the User List tab route from identity AC-012.9. AC-004.5 hides 10.1. */
 const SCREENS: readonly Row[] = [
   ['1.1.1', 'Login', '/login', 'GUEST'],
   ['1.2.1', 'My Profile', '/profile', ['EMPLOYEE']],
+  ['', 'Help', '/help/:guide?', ['EMPLOYEE']],
   ['1.3.1', 'User List', '/users', ['ADMIN']],
   ['1.3.1', 'User List', '/users/jira-mapping', ['ADMIN']],
   ['1.3.2', 'User Detail', '/users/new', ['ADMIN']],
@@ -20,9 +26,9 @@ const SCREENS: readonly Row[] = [
   // project-integration STORY-013, STORY-001 (Admin sees the site table and Project Detail), Task 23/24.
   ['3.1', 'Jira Integration', '/jira-integration', ['ADMIN', 'PROJECT_MANAGER']],
   ['3.2', 'Project Detail', '/jira-integration/projects/:projectId', ['ADMIN', 'PROJECT_MANAGER']],
-  ['5.1', 'Import Tickets', '/import', ['PROJECT_MANAGER']],
+  ['5.1', 'Import', '/import', ['PROJECT_MANAGER']],
   ['5.2', 'Import Preview', '/import/preview', ['PROJECT_MANAGER']],
-  ['5.4', 'Import History', '/import/history', ['PROJECT_MANAGER']],
+  ['5.4', 'Import', '/import/history', ['PROJECT_MANAGER']],
   ['5.5', 'Ticket Detail', '/tickets/:ticketId', ['TICKET_RESOLVER', 'PROJECT_MANAGER']],
   ['-', 'Update Solution', '/tickets/:ticketId/edit', ['TICKET_RESOLVER', 'PROJECT_MANAGER']],
   ['6.1', 'Solutions', '/solutions', ['TICKET_RESOLVER', 'PROJECT_MANAGER']],
@@ -59,6 +65,7 @@ const SCREENS: readonly Row[] = [
   ['11.7', 'Space Settings', '/wiki/spaces/:spaceId/settings', ['KNOWLEDGE_MANAGER']],
   ['12.1', 'Knowledge Chatbot', '/chatbot', ['EMPLOYEE']],
   ['-', 'Notifications', '/notifications', ['EMPLOYEE']], // header bell, notification STORY-003
+  ['-', 'Answer', '/answer/:token', 'PUBLIC'], // tracker STORY-017, a public screen
 ];
 
 /** Popups of AC-005.2: no path, named in their feature's routes.ts. */
@@ -82,58 +89,48 @@ const routesSource = import.meta.glob<string>('/src/features/*/routes.ts', {
 
 const byPath = (path: string) => featureRoutes.find((route) => route.path === path);
 const sortedRoles = (roles: FeatureRoute['roles']) =>
-  roles === 'GUEST' ? roles : [...roles].sort();
+  typeof roles === 'string' ? roles : [...roles].sort();
 
 describe('route map', () => {
-  it('AC-005.1 and identity AC-012.9 register exactly the specified paths and titles', () => {
+  it('AC-005.1 AC-012.9 AC-002.5 AC-004.5 AC-005.4 registers the exact paths, titles and roles, hides /triage-history, and includes triage, wiki and chatbot routes', () => {
     expect(featureRoutes.map((route) => [route.title, route.path])).toEqual(
       expect.arrayContaining(SCREENS.map(([, title, path]) => [title, path])),
     );
     expect(featureRoutes).toHaveLength(SCREENS.length);
-  });
 
-  it.each(SCREENS)(
-    'AC-002.5 %s %s lists exactly the roles of the spec table',
-    (_n, title, path, roles) => {
+    for (const [number, title, path, roles] of SCREENS) {
       const route = byPath(path);
-      expect(route?.title).toBe(title);
-      expect(sortedRoles(route?.roles ?? [])).toEqual(sortedRoles(roles));
-    },
-  );
+      expect(route?.title, `${number} ${path}`).toBe(title);
+      expect(sortedRoles(route?.roles ?? []), `${number} ${path}`).toEqual(sortedRoles(roles));
+    }
 
-  it.each(POPUPS)(
-    'AC-005.2 names the popup %s / %s in routes.ts and gives it no path',
-    (feature, popup) => {
-      expect(routesSource[`/src/features/${feature}/routes.ts`]).toContain(popup);
-      const name = popup.replace(/^[\d.]+ /, '');
-      expect(featureRoutes.some((route) => route.title === name)).toBe(false);
-    },
-  );
-
-  it('AC-004.5 has no /triage-history route while Triage History is hidden (KAN-491)', () => {
     expect(byPath('/triage-history')).toBeUndefined();
+
+    // Every screen of the route map is built: each module removed its placeholder row (12.1: chatbot, KAN-71;
+    // 10.1: triage, KAN-149; 2.1: workspace, KAN-119; 11.1/11.2: wiki, KAN-170, BUG-255; 11.4/11.7: wiki, KAN-167/KAN-173, BUG-285).
+    // Their mocks are checked in src/mocks/handlers.test.ts (app/ may not import a feature's mocks).
+    for (const routes of [triageRoutes, wikiRoutes, chatbotRoutes]) {
+      for (const route of routes) expect(featureRoutes).toContain(route);
+    }
   });
 
-  it('AC-005.2 does not name 9.3 Audit Entry Detail in audit-log/routes.ts', () => {
+  it('AC-005.2 names exactly the 9 popups in routes.ts with no path and omits 9.3 Audit Entry Detail', () => {
+    for (const [feature, popup] of POPUPS) {
+      expect(routesSource[`/src/features/${feature}/routes.ts`], popup).toContain(popup);
+      const name = popup.replace(/^[\d.]+ /, '');
+      expect(
+        featureRoutes.some((route) => route.title === name),
+        popup,
+      ).toBe(false);
+    }
+
     expect(routesSource['/src/features/audit-log/routes.ts']).not.toContain('Audit Entry Detail');
-  });
 
-  it('AC-005.2 names exactly 9 popups in the routes.ts files', () => {
     const named = Object.values(routesSource).flatMap((source) =>
       (source.match(/^\/\/ Popups of this feature.*$/gm) ?? []).flatMap(
         (line) => line.match(/\d+(?:\.\d+)+ [A-Z][A-Za-z ]+?(?= \(popup\)|,|\.|$)/g) ?? [],
       ),
     );
     expect(named).toHaveLength(9);
-  });
-
-  // Every screen of the route map is built: each module removed its placeholder row (12.1: chatbot, KAN-71;
-  // 10.1: triage, KAN-149; 2.1: workspace, KAN-119; 11.1/11.2: wiki, KAN-170, BUG-255; 11.4/11.7: wiki, KAN-167/KAN-173, BUG-285).
-
-  // Their mocks are checked in src/mocks/handlers.test.ts (app/ may not import a feature's mocks).
-  it('AC-005.4 registers the triage, wiki and chatbot routes like every other feature', () => {
-    for (const routes of [triageRoutes, wikiRoutes, chatbotRoutes]) {
-      for (const route of routes) expect(featureRoutes).toContain(route);
-    }
   });
 });
