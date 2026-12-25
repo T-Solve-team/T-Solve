@@ -176,12 +176,12 @@ _Why:_ the SRS defines them as popups of a screen; a URL for each adds routes no
   full-page navigation to `GET /api/v1/auth/sign-in` **on the page's own origin** (never a fetch call, never a
   central sign-in URL built in the app, no state value: the server makes it and answers with a 302). A
   `returnTo` that is not a same-site path (one `/`, not `//`, no `\`, no control or whitespace character) is
-  left out. The backend runs OIDC and redirects back to `returnTo` on success. MSG09 goes through Keycloak
-  logout to `/login?state=MSG09`. Other failures go to `/login?error=MSGxx`.
+  left out. The backend runs OIDC and redirects back to `returnTo` on success. MSG09 and MSG10 go through
+  Keycloak logout to `/login?state=MSGxx`. Other failures go to `/login?error=MSGxx`.
 - **Login messages:** `useSignInMessage()` reads `?error=` (and `google_domain`) through `useSearchParams` and
   returns `{ code, params }` for MSG06, MSG09, MSG10, MSG122, MSG123 and MSG141 — MSG122 only with a valid
-  `google_domain` (lower-cased). If `error` is absent, only `state=MSG09` gives a message. Otherwise an
-  unrecognized value gives `null` (show nothing). Render it with `msg(code, params)`, never as HTML.
+  `google_domain` (lower-cased). If `error` is absent, only `state=MSG09` and `state=MSG10` give a message.
+  Otherwise an unrecognized value gives `null` (show nothing). Render it with `msg(code, params)`, never as HTML.
   _(Backend contract — decision log.)_
 - **Session expired** (any 401 after sign-in): the global handler shows the **MSG07** dialog, then goes to
   `/login`. Never redirect silently. A 401 with **MSG123** (the cookie is from another Workspace site) skips the

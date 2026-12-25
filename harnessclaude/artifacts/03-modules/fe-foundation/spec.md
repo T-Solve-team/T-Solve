@@ -10,6 +10,7 @@ owner: BA
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-25 | STORY-012 | **MSG10 also from `state` (KAN-433).** AC-012.3: Login shows MSG10 for `/login?state=MSG10`, as it does MSG09; Interface Contracts follow. No criterion added or removed | The backend now returns a Deactivated user through Keycloak's logout too (identity AC-001.84); system test on staging, 25/12 (Phạm Tùng Dương) |
 | 2026-12-24 | STORY-014 | AC-014.2: the open guide of another Role has a tab too | Independent review of #752: without it no tab could be reached with the keyboard |
 | 2026-12-24 | new STORY-014, STORY-005 | Help inside the app: the user guides by Role, opened from the user menu | Roadmap review of 24/12: the guides were only in the repository, where no customer can read them. User decision 24/12 |
 | 2026-12-24 | STORY-004 | AC-004.1: one menu item Import instead of Import Tickets and Import History | UI review of 24/12: one job, one menu item. User decision 24/12 |
@@ -328,8 +329,9 @@ owner: BA
     control or whitespace character; the backend checks it again).
   - AC-012.3: WHEN Login opens with `error` = MSG06, MSG09, MSG10, MSG122, MSG123 or MSG141, THE web app SHALL
     give the Login screen that code and its text to show inline, with `{google_domain}` of MSG122 filled from the
-    parameter `google_domain`. WHEN Login opens with no `error` and with `state` = MSG09 (the return from Keycloak's
-    logout, identity AC-001.84), it SHALL give MSG09 the same way; any other `state` value gives no message.
+    parameter `google_domain`. WHEN Login opens with no `error` and with `state` = MSG09 or MSG10 (the return from
+    Keycloak's logout, identity AC-001.84), it SHALL give that code the same way; any other `state` value gives no
+    message.
   - AC-012.4: IF `error` holds another value, or MSG122 has no valid `google_domain`, THEN THE web app SHALL give
     the Login screen no message (a valid domain name is two or more dot-separated labels,
     the last one two or more letters only, e.g. `company.com`).
@@ -439,8 +441,9 @@ owner: BA
   domain is `localhost`.
 - `identity` (KAN-197, Trần Trung Hiếu): serves `GET /api/v1/auth/sign-in`; the callback on `login.` sends the
   user back to `/login?error=<code>` on the Workspace site named by the state value (with `google_domain` for
-  MSG122), or to `returnTo` / `/` on success; a missing or invalid state value with no Workspace site is shown on
-  `login.` with MSG141; a session of another Workspace site answers 401 with code MSG123; a request with
+  MSG122; MSG09 and MSG10 come back as `/login?state=<code>`, identity AC-001.84), or to `returnTo` / `/` on
+  success; a missing or invalid state value with no Workspace site is shown on `login.` with MSG141;
+  a session of another Workspace site answers 401 with code MSG123; a request with
   `X-TSolve-Background: 1` does not extend the idle time.
 - `platform-console` (Đặng Tấn Bình): `features/platform-console` exports `platformConsoleRoutes` (its screens,
   guards and session); it replaces the placeholder of AC-013.3 with a quick change when it builds its first

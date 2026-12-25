@@ -102,8 +102,8 @@ current backend returns `{status, message}`). Also assumed: server-side paginati
 
 **FE-09 — Session.** Backend runs OIDC (Google) and sets an HttpOnly session cookie; `GET /api/v1/me`
 returns user, role (_several roles: FE-40_), Projects (with role in each) and Departments; 401 → MSG07 → Login; sign-in errors
-come back as `/login?error=MSGxx` except MSG09, which returns as `/login?state=MSG09` after Keycloak logout
-(KAN-433). _Options:_ tokens in the browser (localStorage). _Why:_ no token handling
+come back as `/login?error=MSGxx` except MSG09 and MSG10, which return as `/login?state=MSGxx` after Keycloak
+logout (KAN-433). _Options:_ tokens in the browser (localStorage). _Why:_ no token handling
 in JavaScript (XSS-safe); matches SRS API-05. **Needs backend agreement.** _Updated by FE-43:_ the sign-in
 starts at `GET /api/v1/auth/sign-in`, and a 401 with MSG123 goes to `/login?error=MSG123` without MSG07.
 
@@ -308,7 +308,7 @@ Workspace, site or domain header or parameter. "Sign in with Google" navigates t
 site); the web app never builds the central URL. `returnTo` must be a same-site path, otherwise it is left out
 (the backend checks it again). The Login screen shows MSG06, MSG09, MSG10, MSG122 (with a valid
 `google_domain`), MSG123 and MSG141 from `/login?error=…` and nothing for any other error value. When `error`
-is absent, only `state=MSG09` shows a message (KAN-433). MSG119 (unknown
+is absent, only `state=MSG09` and `state=MSG10` show a message (KAN-433). MSG119 (unknown
 site) and MSG120 (Workspace suspended) from any request replace every screen with one full page and drop the
 cache; a 401 with MSG123 ends the session as at logout and goes to Login without MSG07. Refetches of queries that
 already hold data carry `X-TSolve-Background: 1`, so the server does not count them as activity. Local

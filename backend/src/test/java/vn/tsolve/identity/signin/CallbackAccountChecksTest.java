@@ -268,8 +268,9 @@ class CallbackAccountChecksTest {
     @EnumSource(
             value = Status.class,
             names = {"NO_ACCOUNT", "SUB_CONFLICT", "DEACTIVATED"})
-    @DisplayName("AC-001.84 AC-001.12 AC-001.56 AC-001.14 only MSG09 ends the Workspace SSO session (BUG-248)")
-    void endsSsoOnlyForMsg09_AC_001_84_BUG_248(Status status, CapturedOutput output) throws Exception {
+    @DisplayName("AC-001.84 AC-001.12 AC-001.13 AC-001.56 AC-001.14 MSG09 and MSG10 end the Workspace SSO session"
+            + " (BUG-248, BUG-598)")
+    void endsSsoForARefusedAccount_AC_001_84_BUG_248_BUG_598(Status status, CapturedOutput output) throws Exception {
         stubbed = new Result(status, null);
         MockHttpServletRequest request = request("acme.localhost");
         request.setParameter("id_token_hint", "untrusted");
@@ -278,17 +279,14 @@ class CallbackAccountChecksTest {
 
         MockHttpServletResponse response = callback(request, validFor(ACME));
 
-        if (status == Status.DEACTIVATED) {
-            assertRefused(request, response, "/login?error=MSG10", output);
-        } else {
-            String logout = SignInTestFixtures.LOGIN_ORIGIN + "/realms/tsolve/protocol/openid-connect/logout"
-                    + "?client_id=tsolve-web&id_token_hint=" + SignInTestFixtures.ID_TOKEN_VALUE
-                    + "&post_logout_redirect_uri=http%3A%2F%2Facme.localhost%3A8080%2Flogin&state=MSG09";
-            assertRefused(request, response, logout, output);
-            assertThat(response.getHeader(HttpHeaders.CACHE_CONTROL)).isEqualTo("no-store");
-            assertThat(output.getAll())
-                    .doesNotContain(SignInTestFixtures.ID_TOKEN_VALUE, "/protocol/openid-connect/logout");
-        }
+        String logout = SignInTestFixtures.LOGIN_ORIGIN + "/realms/tsolve/protocol/openid-connect/logout"
+                + "?client_id=tsolve-web&id_token_hint=" + SignInTestFixtures.ID_TOKEN_VALUE
+                + "&post_logout_redirect_uri=http%3A%2F%2Facme.localhost%3A8080%2Flogin&state="
+                + (status == Status.DEACTIVATED ? "MSG10" : "MSG09");
+        assertRefused(request, response, logout, output);
+        assertThat(response.getHeader(HttpHeaders.CACHE_CONTROL)).isEqualTo("no-store");
+        assertThat(output.getAll())
+                .doesNotContain(SignInTestFixtures.ID_TOKEN_VALUE, "/protocol/openid-connect/logout");
         verify(accounts).signIn(SUB, EMAIL, NAME);
         assertThat(boundWhenCalled).as("Workspace bound in signIn").containsExactly(ACME.id());
         assertThat(scope.boundIds()).containsExactly(ACME.id());
