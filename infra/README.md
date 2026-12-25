@@ -534,10 +534,29 @@ GitHub queues deployments in one concurrency group. The VPS script refuses a sec
    `ls /usr/libexec/docker/cli-plugins /usr/local/lib/docker/cli-plugins ~deploy/.docker/cli-plugins`. Do not link
    plugins into `.docker` (the writable check follows the link to a root-owned file).
 
+### Jira App (Forge development)
+
+The job `jira-app` of `cd-staging.yml` runs when a push to `main` changes `jira-app/TSolve_JiraApp/`. It runs the lint and
+the tests, writes `https://api.tsolve.io.vn` into `manifest.yml` (in the job only), deploys the latest `main` to the Forge
+`development` environment and upgrades the app on `bdang798.atlassian.net`. New scopes are accepted there without a
+prompt, so check them in the pull request. It does not wait for the backend deploy, and never touches Forge `production`:
+deploy that by hand (`jira-app/TSolve_JiraApp/README.md`).
+
+Setup, once: the Forge app's owner creates an API token at <https://id.atlassian.com/manage-profile/security/api-tokens>,
+and a repository admin adds two secrets to the `staging` environment (each command asks for the value):
+
+```
+gh secret set FORGE_EMAIL --env staging --repo T-Solve-team/T-Solve
+gh secret set FORGE_API_TOKEN --env staging --repo T-Solve-team/T-Solve
+```
+
+To deploy without a push: Actions, "CD staging", "Run workflow", target `jira-app`. When the token expires, the step
+"Deploy to Forge development" fails: create a new one and set the secret again.
+
 ### Redeploy or roll back
 
-Actions, "CD staging", "Run workflow", and enter the `sha`: a commit, or a release tag such as `v1.0.0` (empty means the
-latest `main`). The commit must be on `main`.
+Actions, "CD staging", "Run workflow", target `staging`, and enter the `sha`: a commit, or a release tag such as
+`v1.0.0` (empty means the latest `main`). The commit must be on `main`.
 
 To roll back:
 
