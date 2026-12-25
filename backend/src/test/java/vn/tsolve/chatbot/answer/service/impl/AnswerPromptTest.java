@@ -151,4 +151,20 @@ class AnswerPromptTest {
                 .contains("<source n=\"1\">", "<question>new question</question>")
                 .doesNotContain("<source n=\"2\">", "<source n=\"8\">", "<source n=\"9\">", "old", "last answer");
     }
+
+    @Test
+    void tellsTheModelToUseOnlyWhatTheSourcesSay_AC_005_3_BUG_614_BUG_615_BUG_616() {
+        var messages = AnswerPrompt.messages("What if the steps did not help?", List.of(), List.of());
+
+        assertThat(messages.getFirst().content().replaceAll("\\s+", " "))
+                .contains(
+                        "First choose the sources about the thing and the problem in the question. "
+                                + "Ignore every other source, even one that shares a word with the question: "
+                                + "how to borrow a device is not how to repair it.",
+                        "Answer every part of the question. When the sources cover only some parts, say in words "
+                                + "which part they do not cover.",
+                        "Every step, tool, contact and number in the answer must be written in a source. Never add one "
+                                + "from your own knowledge, such as asking the reader to contact a team.",
+                        "When the question asks what to do if the steps did not help, use the Workaround of the sources.");
+    }
 }
