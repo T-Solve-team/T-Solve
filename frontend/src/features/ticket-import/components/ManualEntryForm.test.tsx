@@ -381,7 +381,7 @@ describe('ManualEntryForm', () => {
     );
   });
 
-  it('AC-006.11 AC-006.18 AC-006.19 reopens Evidence, removes a kept file and never sends new files twice', async () => {
+  it('AC-006.11 AC-006.18 AC-006.19 reopens Evidence, removes a kept file and never sends new files twice (BUG-648)', async () => {
     const bodies = captureMultipart('/api/v1/imports/manual/drafts');
     const { user, router } = await openManualTab();
     await chooseProject();
@@ -443,7 +443,8 @@ describe('ManualEntryForm', () => {
     const question = await screen.findByRole('dialog');
     expect(question).toHaveTextContent(msg('MSG_NEW_LEAVE_1'));
     fireEvent.click(within(question).getByRole('button', { name: 'Leave' }));
-    await waitFor(() => expect(router.state.location.pathname).toBe('/solutions'));
+    // The old form can still ask whether to leave until it unmounts.
+    expect(await screen.findByRole('heading', { level: 1, name: 'Solutions' })).toBeInTheDocument();
 
     await act(() => router.navigate('/import?tab=manual'));
     await openManualDraft();
