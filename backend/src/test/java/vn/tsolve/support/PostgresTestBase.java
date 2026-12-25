@@ -52,7 +52,9 @@ public final class PostgresTestBase {
     }
 
     public static Connection superuserConnection(String database) throws SQLException {
-        return DriverManager.getConnection(url(database), SUPERUSER, SUPERUSER_PASSWORD);
+        // The test server has no TLS, and requesting it gives a busy server only 5 s to respond (BUG-530).
+        return DriverManager.getConnection(
+                url(database) + "?sslmode=disable&loginTimeout=60", SUPERUSER, SUPERUSER_PASSWORD);
     }
 
     /** A new database with no changelog applied, owned by the Registry user. Returns its JDBC URL. */
