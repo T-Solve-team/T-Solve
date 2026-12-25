@@ -1,15 +1,17 @@
 /**
  * 2.2 Workspace Settings — company information (UC-11), Ticket trackers with the Tracker Detail popup (KAN-494),
- * New Department (UC-12) and the 2.3 Department Detail popup (UC-13).
+ * New Department (UC-12) and the 2.3 Department Detail popup (UC-13, UC-14), Show deleted and Restore (UC-15).
  */
-import { Button, Flex } from 'antd';
-import { useState } from 'react';
+import { keepPreviousData } from '@tanstack/react-query';
+import { Button, Flex, Switch, Typography } from 'antd';
+import { useId, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { useGetUserDepartments, useGetWorkspace, type DepartmentRef } from '@/shared/api';
+import { useGetWorkspace, useListDepartments, type DepartmentSummary } from '@/shared/api';
 import { paths } from '@/shared/routing';
 import { cells, DataTable, ErrorState, LoadingState, type DataTableColumn } from '@/shared/ui';
 import { DepartmentDetailModal } from '../components/DepartmentDetailModal';
 import { NewDepartmentModal } from '../components/NewDepartmentModal';
+import { RestoreDepartmentDialog } from '../components/RestoreDepartmentDialog';
 import { TicketTrackersSection } from '../components/TicketTrackersSection';
 import { TrackerDetailModal } from '../components/TrackerDetailModal';
 import { WorkspaceInfoForm } from '../components/WorkspaceInfoForm';
@@ -18,17 +20,17 @@ import { TRACKER_PARAM, trackersOf } from '../lib/trackers';
 /** The open Department Detail popup lives in the address (workspace AC-004.15). */
 const DEPARTMENT_PARAM = 'department';
 
-const COLUMNS: DataTableColumn<DepartmentRef>[] = [
-  {
-    key: 'name',
-    title: 'Name',
-    render: (_, d) => cells.link(paths.departmentDetail(d.departmentId), d.name),
-  },
-];
+const isDeleted = (d: DepartmentSummary) => d.status === 'DELETED';
 
 export function WorkspaceSettingsPage() {
   const workspace = useGetWorkspace();
-  const departments = useGetUserDepartments();
+  const switchId = useId();
+  const [showDeleted, setShowDeleted] = useState(false);
+  // The table stays while the other list loads after the switch is turned.
+  const departments = useListDepartments(showDeleted ? { includeDeleted: true } : undefined, {
+    query: { placeholderData: keepPreviousData },
+  });
+  const [toRestore, setToRestore] = useState<DepartmentSummary | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
   const departmentId = searchParams.get(DEPARTMENT_PARAM) || null;
@@ -36,6 +38,33 @@ export function WorkspaceSettingsPage() {
   const trackerId = searchParams.get(TRACKER_PARAM);
   const loaded = workspace.isError ? undefined : workspace.data;
   const openTracker = loaded && trackersOf(loaded).find((tracker) => tracker.id === trackerId);
+
+  const columns: DataTableColumn<DepartmentSummary>[] = [
+    {
+      key: 'name',
+      title: 'Name',
+      // 2.3 serves Active Departments only (K122-D12).
+      render: (_, d) =>
+        isDeleted(d)
+          ? cells.text(d.name)
+          : cells.link(paths.departmentDetail(d.departmentId), d.name),
+    },
+  ];
+  if (showDeleted) {
+    columns.push(
+      {
+        key: 'status',
+        title: 'Status',
+        render: (_, d) => (isDeleted(d) ? cells.tag('DELETED') : null),
+      },
+      {
+        key: 'actions',
+        title: 'Actions',
+        render: (_, d) =>
+          isDeleted(d) ? <Button onClick={() => setToRestore(d)}>Restore</Button> : null,
+      },
+    );
+  }
 
   function closeParam(name: string) {
     setSearchParams(
@@ -64,7 +93,13 @@ export function WorkspaceSettingsPage() {
               <TicketTrackersSection workspace={workspace.data} />
             </>
           )}
-          <Flex justify="flex-end">
+          <Flex justify="space-between" align="center">
+            <Flex gap="small" align="center">
+              <Switch id={switchId} checked={showDeleted} onChange={setShowDeleted} />
+              <Typography.Text>
+                <label htmlFor={switchId}>Show deleted</label>
+              </Typography.Text>
+            </Flex>
             <Button type="primary" onClick={() => setIsModalOpen(true)}>
               New Department
             </Button>
@@ -72,9 +107,9 @@ export function WorkspaceSettingsPage() {
           {departments.isPending ? (
             <LoadingState />
           ) : (
-            <DataTable<DepartmentRef>
+            <DataTable<DepartmentSummary>
               label="Departments"
-              columns={COLUMNS}
+              columns={columns}
               rows={departments.data}
               rowKey={(d) => d.departmentId}
               error={departments.isError ? departments.error : null}
@@ -83,6 +118,9 @@ export function WorkspaceSettingsPage() {
           )}
           <NewDepartmentModal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} />
         </Flex>
+      )}
+      {toRestore && (
+        <RestoreDepartmentDialog department={toRestore} onClose={() => setToRestore(null)} />
       )}
       {departmentId !== null && (
         <DepartmentDetailModal
