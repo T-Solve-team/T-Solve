@@ -237,6 +237,46 @@ class AutomaticCommentPosterImplTest {
         verifyNoInteractions(recorder);
     }
 
+    @Test
+    void postsNothingOnAnIssueAlreadyDoneAndRecordsNoSuggestion_AC_016_7_BUG_637() {
+        given(jira.issueState(ACCOUNT, KEY)).willReturn(doneState());
+
+        poster().post(SUGGESTION_ID);
+
+        verifyNothingPosted();
+        verify(recorder).record(KEY, IssueOutcome.NO_SUGGESTION, null, List.of());
+    }
+
+    @Test
+    void keepsTheOutcomeWhenADuplicateIsDismissedOnADoneIssue_AC_016_7_E131() {
+        given(jira.issueState(ACCOUNT, KEY)).willReturn(doneState());
+        given(row.getOutcome()).willReturn(IssueOutcome.HANDED_TO_PERSON);
+
+        poster().post(SUGGESTION_ID);
+
+        verifyNothingPosted();
+        verifyNoInteractions(recorder);
+    }
+
+    @Test
+    void stillAdoptsAnEarlierCommentOnADoneIssue_AC_016_7_E130() {
+        given(jira.issueState(ACCOUNT, KEY)).willReturn(doneState());
+        given(jira.findComment(ACCOUNT, KEY, Msg80.PREFIX)).willReturn(Optional.of("10042"));
+
+        poster().post(SUGGESTION_ID);
+
+        verify(jira, never()).addLinkedComment(any(), any(), any(), anyBoolean());
+        verify(repository).markCommented(eq(SUGGESTION_ID), eq("10042"), any());
+        verify(recorder).record(eq(KEY), eq(IssueOutcome.WAITING_FOR_REPORTER), eq(null), any());
+    }
+
+    private void verifyNothingPosted() {
+        verify(jira, never()).addLinkedComment(any(), any(), any(), anyBoolean());
+        verify(assistProperty, never()).writeCommented(any(), any(), any(), any());
+        verify(repository, never()).markCommented(any(), any(), any());
+        verifyNoInteractions(answerTokens);
+    }
+
     private AutomaticCommentPosterImpl poster() {
         return new AutomaticCommentPosterImpl(
                 repository,
@@ -247,6 +287,10 @@ class AutomaticCommentPosterImplTest {
                 links,
                 recorder,
                 new CountdownTransactions());
+    }
+
+    private static TrackerIssueState doneState() {
+        return new TrackerIssueState("done", "Medium", null, "acc-reporter", "ITSUP", "software");
     }
 
     private static TrackerIssueState state(String projectType) {
