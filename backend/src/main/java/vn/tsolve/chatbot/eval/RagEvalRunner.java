@@ -121,7 +121,7 @@ public class RagEvalRunner implements ApplicationRunner {
                     try {
                         var tickets = solutions.nearest(vector, 0, config.k());
                         var passages = wiki.nearest(user, vector, 0, config.k());
-                        results.add(retrieval.rank(tickets, passages, config.k()));
+                        results.add(retrieval.rankAll(tickets, passages, config.k()));
                     } catch (RuntimeException e) {
                         throw new Failure("line " + line.line() + ": source retrieval failed");
                     }
