@@ -715,8 +715,8 @@
     }
   },
   "platform": {
-    "specHash": "456a043aeba3e2fb721f146db2f3fd8ae32f3b397500b22c5d348f498eec8ceb",
-    "approvedAt": "2026-12-24T17:44:31.441Z",
+    "specHash": "90ae9df97c7f93bc5c6716254880e94760aa3c2a9a1eb9af12a08583ea115aa7",
+    "approvedAt": "2026-12-25T06:44:51.462Z",
     "by": "user",
     "acs": {
       "AC-001.15": "THE catalog database (the Platform / Tenant Registry of the HLA, named ) SHALL hold the table  with  (UUID, primary key),  (not null, unique),  ( or , not null),  (not null, unique),  (not null),  (not null, encrypted as AC-001.24 says),  (the tenant changelog version last applied to that database, not null),  (nullable),  (nullable, unique),  and  (, not null) (GBR-24, GBR-37).",
@@ -850,6 +850,8 @@
       "AC-010.12": "IF anyone connects from the internet to the port of PostgreSQL, Redis or Garage of the application VPS, THEN THE server SHALL refuse the connection (NFR 6).",
       "AC-010.13": "WHEN CD deploys a commit whose monitoring files (, ) differ from those last applied on the server, or no applied commit is recorded there, THE deploy script SHALL recreate the monitoring services with the files of that commit after the smoke test has passed, wait until they are up, and record that commit as applied (KAN-263).",
       "AC-010.14": "IF the monitoring services do not come up in AC-010.13, THEN THE deploy script SHALL keep the application deployed and recorded as deployed, record no applied monitoring commit, so that the next deploy tries again, and fail the CD run with the step  in its log (KAN-263).",
+      "AC-010.15": "WHEN a push to  changes , THE CD workflow SHALL run the Jira App's lint and tests, deploy the latest  to the Forge  environment with the staging  address as its backend, and upgrade the installation on the development Jira site, new scopes included (KAN-200).",
+      "AC-010.16": "IF the lint, a test, the Forge deploy or the upgrade fails, or the Forge credentials are missing, THEN THE CD workflow SHALL fail with the failing step in its log, and SHALL leave the backend deploy unaffected (KAN-200).",
       "AC-011.1": "THE AI VPS SHALL run Ollama as a service with  and the chat model chosen by the benchmark (KAN-140), with a health check (D41).",
       "AC-011.2": "THE Ollama of the AI VPS SHALL be reachable only from the application VPS, over a private, encrypted link (D41, GBR-12).",
       "AC-011.3": "IF anyone connects from the internet to the Ollama port of the AI VPS, THEN THE AI VPS SHALL refuse the connection.",
