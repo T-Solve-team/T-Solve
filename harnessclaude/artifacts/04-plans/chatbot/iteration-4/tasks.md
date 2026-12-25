@@ -210,3 +210,18 @@ identity/project service interface the Department lookup needs (an existing one 
 **Covers:** AC-018.1–AC-018.6
 **Dependencies:** none (`knowledge-gap` `ChatbotGapListener` is on main)
 **Estimated size:** small
+
+---
+
+## Task 35: Chatbot similarity threshold 0.65 (KAN-377)
+
+**Story:** STORY-005
+**Feature:** min-similarity-065
+**Jira:** KAN-377 · branch `feat/KAN-377-chatbot-tune-rag-retrieval`
+**Description:** AC-005.1 (2026-12-23), design "Retrieval threshold (change of 2026-12-23)".
+**Files:** `…/answer/service/impl/ChatbotAnswerServiceImpl.java`, `…/eval/RagEvalRunner.java`, `.env.example`,
+`infra/staging.env.example`
+**Test:** `ChatbotAnswerServiceImplTest` (the default of the setting), `RagEvalRunnerTest` (the default in the report).
+**Covers:** AC-005.1
+**Dependencies:** none
+**Estimated size:** small

@@ -3899,6 +3899,16 @@
 {"ts":"2026-12-23T14:43:24.504Z","type":"feature-status","module":"platform-console","feature":"signup-review-fixes","from":"pending","to":"in-progress"}
 {"ts":"2026-12-23T14:55:05.156Z","type":"feature-status","module":"platform-console","feature":"signup-review-fixes","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-23T14:55:05.757Z","type":"feature-status","module":"platform-console","feature":"signup-review-fixes","from":"evaluating","to":"passing"}
+{"ts":"2026-12-23T16:09:50.036Z","type":"spec-approved","module":"ai","specHash":"b5e343b8960cfe4abb84b3b29a747a421f2744045e93a0478881c02f6c534ba6"}
+{"ts":"2026-12-23T16:09:51.796Z","type":"spec-approved","module":"chatbot","specHash":"b6fd8f465ee55e6b7c51a037dd1a543a24babc76e9a7fe1d7e50018525d4af49"}
+{"ts":"2026-12-23T16:10:51.693Z","type":"module-status","module":"chatbot","from":"completed","to":"planned"}
+{"ts":"2026-12-23T16:10:51.717Z","type":"feature-status","module":"chatbot","feature":"min-similarity-065","from":null,"to":"pending"}
+{"ts":"2026-12-23T16:10:51.738Z","type":"feature-status","module":"ai","feature":"chat-think-false","from":null,"to":"pending"}
+{"ts":"2026-12-23T16:10:51.759Z","type":"module-status","module":"chatbot","from":"planned","to":"implementing"}
+{"ts":"2026-12-23T16:10:51.780Z","type":"feature-status","module":"chatbot","feature":"min-similarity-065","from":"pending","to":"in-progress"}
+{"ts":"2026-12-23T16:10:51.802Z","type":"feature-status","module":"ai","feature":"chat-think-false","from":"pending","to":"in-progress"}
+{"ts":"2026-12-23T20:20:47.681Z","type":"feature-status","module":"ai","feature":"chat-think-false","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-23T20:20:47.704Z","type":"feature-status","module":"chatbot","feature":"min-similarity-065","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-23T15:25:35.638Z","type":"spec-approved","module":"jira-app","specHash":"688f596c2cfef7a9dbd87ace73645050f3122ecec7125834c173f4e3c6e6b73e"}
 {"ts":"2026-12-23T15:32:55.970Z","type":"spec-approved","module":"identity","specHash":"d88e5bb8d01141b596023fdea268a4c92118592f19f3100ab2861f3061934ee8"}
 {"ts":"2026-12-23T15:32:56.030Z","type":"feature-status","module":"identity","feature":"account-tracker-id-lookup","from":null,"to":"pending"}
@@ -4203,6 +4213,7 @@
 {"ts":"2026-12-24T15:55:41.650Z","type":"spec-approved","module":"identity","specHash":"b1dc1a17ee9a723fab2c01396afa894c756d9086e7cb6426e4117df9ce08f4e2"}
 {"ts":"2026-12-24T15:55:41.796Z","type":"spec-approved","module":"platform","specHash":"ca59064324c0581ea34806e0abbab70cd03c661b044683487b041acfe9f2d777"}
 {"ts":"2026-12-24T16:48:20.228Z","type":"spec-approved","module":"platform","specHash":"bb40a72754d410d9177f972400e134831b57f4267ed41fd5821fc8b89cc68a8b"}
+{"ts":"2026-12-24T17:21:39.065Z","type":"spec-approved","module":"chatbot","specHash":"196b107e7df349544bb12c3271d9fbfbf260971d640c39607bd6a46b1c358888"}
 {"ts":"2026-12-24T17:23:16.894Z","type":"spec-approved","module":"platform","specHash":"a2e8a0915e0f324ce27c4a23886f8815fb869b5c708ec34b997287e2eb4c8d4b"}
 {"ts":"2026-12-24T17:23:25.051Z","type":"feature-status","module":"platform","feature":"staging-cd","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-24T17:23:25.463Z","type":"feature-status","module":"platform","feature":"staging-cd","from":"evaluating","to":"passing"}
