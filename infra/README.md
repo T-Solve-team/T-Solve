@@ -872,6 +872,18 @@ that sends email.
 The seed runs contributors in their declared order only for a newly created Workspace. A contributor receives its
 own `modules.<module>` section. Missing or null sections are skipped.
 
+Each demo Workspace gets two Departments with their Spaces, two Projects per Department with a Project Manager, Ticket
+Resolvers (one of them in both Departments), a Knowledge Manager and an Employee. To fill an empty local stack, start
+the data services and run one command from the repo root; a second run changes nothing:
+
+```bash
+TSOLVE_COMPOSE_FILE=docker-compose.yml TSOLVE_ENV_FILE=.env bash infra/seed/run-seed.sh
+```
+
+To sign in as a demo person, their address must be an account of the sign-in provider. Change the addresses and the Jira
+project keys in `demo-workspaces.json` to ones you have. Once the Workspace is connected to Jira, its people sync
+replaces the demo Roles and members with those of Jira.
+
 **Warning — `--reset` deletes every registered Workspace in the selected environment, including non-demo Workspaces,
 and every object in its bucket. This cannot be undone.** Use a dedicated bucket and keep other operators, deploys
 and traffic off the stack until the seed finishes. Check the Compose project, env file, database prefix and bucket first.

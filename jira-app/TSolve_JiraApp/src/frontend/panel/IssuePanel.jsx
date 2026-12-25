@@ -222,9 +222,9 @@ export function IssuePanel() {
           form={form}
           resubmit={form.resubmit === true}
           feedback={form.resubmit ? feedback : null}
-          onDone={(outcome) => {
+          onDone={(outcome, title) => {
             setForm(null);
-            showFlag(doneFlag(issueKey, outcome));
+            showFlag(doneFlag(issueKey, outcome, title));
             load();
           }}
         />

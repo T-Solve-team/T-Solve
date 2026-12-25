@@ -1,9 +1,11 @@
 package vn.tsolve.workspace.service;
 
+import java.util.List;
 import java.util.UUID;
 import vn.tsolve.identity.dto.DepartmentRefResponse;
 import vn.tsolve.workspace.dto.CreateDepartmentRequest;
 import vn.tsolve.workspace.dto.DepartmentDetailResponse;
+import vn.tsolve.workspace.dto.DepartmentSummaryResponse;
 import vn.tsolve.workspace.dto.UpdateDepartmentRequest;
 
 public interface DepartmentService {
@@ -19,6 +21,23 @@ public interface DepartmentService {
      * NotFoundException (MSG04).
      */
     DepartmentDetailResponse get(UUID departmentId);
+
+    /** The Active Departments, plus the Deleted ones when asked, sorted by name ignoring case. */
+    List<DepartmentSummaryResponse> list(boolean includeDeleted);
+
+    /**
+     * Deletes an Active Department in one transaction: status Deleted, Active Projects Removed, default Project
+     * cleared, Space Hidden, audit entry (GBR-17). Erases nothing. A missing or Deleted one throws NotFoundException
+     * (MSG04). In-process callers check the Admin role themselves.
+     */
+    void delete(UUID departmentId);
+
+    /**
+     * Restores a Deleted Department in one transaction: status Active, Space Active, audit entry. Its Projects stay as
+     * they are. A missing or Active one throws NotFoundException (MSG04). In-process callers check the Admin role
+     * themselves.
+     */
+    DepartmentRefResponse restore(UUID departmentId);
 
     /**
      * Renames an Active Department and its Space, sets its default Project and records the audit entry in one

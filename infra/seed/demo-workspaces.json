@@ -5,14 +5,187 @@
       "adminEmail": "admin@bluefin-demo.io.vn",
       "googleDomain": "bluefin-demo.io.vn",
       "companyName": "Bluefin demo",
-      "modules": {}
+      "modules": {
+        "workspace": {
+          "departments": [
+            "Customer Support",
+            "IT Operations"
+          ]
+        },
+        "identity": {
+          "accounts": [
+            {
+              "email": "mai.pham@bluefin-demo.io.vn",
+              "fullName": "Mai Pham",
+              "role": "PROJECT_MANAGER",
+              "department": "Customer Support"
+            },
+            {
+              "email": "khoa.le@bluefin-demo.io.vn",
+              "fullName": "Khoa Le",
+              "role": "PROJECT_MANAGER",
+              "department": "IT Operations"
+            },
+            {
+              "email": "lan.nguyen@bluefin-demo.io.vn",
+              "fullName": "Lan Nguyen",
+              "role": "TICKET_RESOLVER",
+              "department": "Customer Support"
+            },
+            {
+              "email": "huy.tran@bluefin-demo.io.vn",
+              "fullName": "Huy Tran",
+              "role": "TICKET_RESOLVER",
+              "department": "IT Operations"
+            },
+            {
+              "email": "thao.vo@bluefin-demo.io.vn",
+              "fullName": "Thao Vo",
+              "role": "TICKET_RESOLVER",
+              "department": "Customer Support"
+            },
+            {
+              "email": "an.dang@bluefin-demo.io.vn",
+              "fullName": "An Dang",
+              "role": "KNOWLEDGE_MANAGER",
+              "managesSpaceOf": "Customer Support"
+            },
+            {
+              "email": "binh.ho@bluefin-demo.io.vn",
+              "fullName": "Binh Ho",
+              "role": "EMPLOYEE"
+            }
+          ]
+        },
+        "project": {
+          "projects": [
+            {
+              "jiraProjectKey": "BFSUP",
+              "department": "Customer Support",
+              "projectManager": "mai.pham@bluefin-demo.io.vn",
+              "resolvers": [
+                "lan.nguyen@bluefin-demo.io.vn",
+                "thao.vo@bluefin-demo.io.vn"
+              ]
+            },
+            {
+              "jiraProjectKey": "BFCRM",
+              "department": "Customer Support",
+              "projectManager": "mai.pham@bluefin-demo.io.vn",
+              "resolvers": [
+                "lan.nguyen@bluefin-demo.io.vn"
+              ]
+            },
+            {
+              "jiraProjectKey": "BFOPS",
+              "department": "IT Operations",
+              "projectManager": "khoa.le@bluefin-demo.io.vn",
+              "resolvers": [
+                "huy.tran@bluefin-demo.io.vn",
+                "thao.vo@bluefin-demo.io.vn"
+              ]
+            },
+            {
+              "jiraProjectKey": "BFNET",
+              "department": "IT Operations",
+              "projectManager": "khoa.le@bluefin-demo.io.vn",
+              "resolvers": [
+                "huy.tran@bluefin-demo.io.vn"
+              ]
+            }
+          ]
+        }
+      }
     },
     {
       "siteName": "northwind-demo",
       "adminEmail": "admin@northwind-demo.io.vn",
       "googleDomain": "northwind-demo.io.vn",
       "companyName": "Northwind demo",
-      "modules": {}
+      "modules": {
+        "workspace": {
+          "departments": [
+            "Field Service",
+            "Logistics"
+          ]
+        },
+        "identity": {
+          "accounts": [
+            {
+              "email": "emma.clark@northwind-demo.io.vn",
+              "fullName": "Emma Clark",
+              "role": "PROJECT_MANAGER",
+              "department": "Field Service"
+            },
+            {
+              "email": "noah.reed@northwind-demo.io.vn",
+              "fullName": "Noah Reed",
+              "role": "PROJECT_MANAGER",
+              "department": "Logistics"
+            },
+            {
+              "email": "olivia.hall@northwind-demo.io.vn",
+              "fullName": "Olivia Hall",
+              "role": "TICKET_RESOLVER",
+              "department": "Field Service"
+            },
+            {
+              "email": "liam.scott@northwind-demo.io.vn",
+              "fullName": "Liam Scott",
+              "role": "TICKET_RESOLVER",
+              "department": "Logistics"
+            },
+            {
+              "email": "ava.young@northwind-demo.io.vn",
+              "fullName": "Ava Young",
+              "role": "KNOWLEDGE_MANAGER",
+              "managesSpaceOf": "Field Service"
+            },
+            {
+              "email": "ethan.king@northwind-demo.io.vn",
+              "fullName": "Ethan King",
+              "role": "EMPLOYEE"
+            }
+          ]
+        },
+        "project": {
+          "projects": [
+            {
+              "jiraProjectKey": "NWFLD",
+              "department": "Field Service",
+              "projectManager": "emma.clark@northwind-demo.io.vn",
+              "resolvers": [
+                "olivia.hall@northwind-demo.io.vn",
+                "liam.scott@northwind-demo.io.vn"
+              ]
+            },
+            {
+              "jiraProjectKey": "NWDEV",
+              "department": "Field Service",
+              "projectManager": "emma.clark@northwind-demo.io.vn",
+              "resolvers": [
+                "olivia.hall@northwind-demo.io.vn"
+              ]
+            },
+            {
+              "jiraProjectKey": "NWLOG",
+              "department": "Logistics",
+              "projectManager": "noah.reed@northwind-demo.io.vn",
+              "resolvers": [
+                "liam.scott@northwind-demo.io.vn"
+              ]
+            },
+            {
+              "jiraProjectKey": "NWWHS",
+              "department": "Logistics",
+              "projectManager": "noah.reed@northwind-demo.io.vn",
+              "resolvers": [
+                "liam.scott@northwind-demo.io.vn"
+              ]
+            }
+          ]
+        }
+      }
     }
   ]
 }

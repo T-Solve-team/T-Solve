@@ -9,8 +9,10 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import vn.tsolve.chatbot.answer.service.AskConversationLinks;
 import vn.tsolve.common.security.TSolveUser;
+import vn.tsolve.identity.service.ProjectRoles;
 import vn.tsolve.jiraapp.dto.AiReply;
 import vn.tsolve.jiraapp.dto.IssueAssistPart;
+import vn.tsolve.jiraapp.dto.JiraIssueContext.Member;
 import vn.tsolve.jiraapp.dto.PossibleDuplicate;
 import vn.tsolve.jiraapp.dto.SourceSolution;
 import vn.tsolve.ticket.service.SolutionFormTicketService;
@@ -28,16 +30,19 @@ class IssueAssistPanelReader {
     private final SolutionFormTicketService tickets;
     private final WorkspaceSiteOrigin origins;
     private final AskConversationLinks askLogs;
+    private final ProjectRoles roles;
 
     IssueAssistPanelReader(
             IssueAssistPanel issueAssist,
             SolutionFormTicketService tickets,
             WorkspaceSiteOrigin origins,
-            AskConversationLinks askLogs) {
+            AskConversationLinks askLogs,
+            ProjectRoles roles) {
         this.issueAssist = issueAssist;
         this.tickets = tickets;
         this.origins = origins;
         this.askLogs = askLogs;
+        this.roles = roles;
     }
 
     /** Null when AC-015.13 applies; a failed read never breaks the rest of the panel (AC-015.13). */
@@ -74,6 +79,31 @@ class IssueAssistPanelReader {
                     issueKey,
                     e.getClass().getSimpleName());
             return IssueAssistPart.failed();
+        }
+    }
+
+    /**
+     * The issue's suggested Solution for a Resolver of the Project who may open it (AC-004.14), else null; a failed read
+     * never keeps the Solution Form closed.
+     */
+    SourceSolution suggested(Member member, String issueKey, String cloudId) {
+        try {
+            if (!roles.isResolver(member.user().id(), member.projectId())) {
+                return null;
+            }
+            return issueAssist
+                    .detail(issueKey, member.user())
+                    .map(detail -> source(
+                            member.user(),
+                            detail.bestTicketId(),
+                            origins.of(cloudId).orElse(null)))
+                    .orElse(null);
+        } catch (RuntimeException e) {
+            log.warn(
+                    "Suggested Solution unavailable for {}: {}",
+                    issueKey,
+                    e.getClass().getSimpleName());
+            return null;
         }
     }
 

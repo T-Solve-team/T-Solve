@@ -230,9 +230,11 @@
         "working-hours-calculator": "passing",
         "working-hours-api": "passing",
         "working-hours-ports": "passing",
-        "working-hours-screen": "passing"
+        "working-hours-screen": "passing",
+        "delete-department": "evaluating",
+        "restore-department": "evaluating"
       },
-      "lastUpdated": "2026-12-24T15:43:16.513Z",
+      "lastUpdated": "2026-12-25T17:05:40.122Z",
       "branch": "feat/workspace",
       "repos": [
         "default"
@@ -578,9 +580,10 @@
         "ask-log-modal": "passing",
         "finish-security-level": "passing",
         "panel-reporter-answer": "passing",
-        "no-draft-when-tsolve-closed": "in-progress"
+        "no-draft-when-tsolve-closed": "in-progress",
+        "finish-checks": "evaluating"
       },
-      "lastUpdated": "2026-12-24T15:43:18.240Z",
+      "lastUpdated": "2026-12-25T07:37:37.738Z",
       "branch": "feat/KAN-337-jira-app-reject-reason",
       "repos": [
         "default"
@@ -648,7 +651,7 @@
         "forge-token": "pending",
         "jira-tenant-resolver": "in-progress",
         "ai-vps": "pending",
-        "demo-seed-contributors": "pending",
+        "demo-seed-contributors": "in-progress",
         "backup-restore": "in-progress",
         "monitoring": "evaluating",
         "load-test": "pending",
@@ -682,7 +685,7 @@
         "jira-connected-gauge": "passing",
         "company-creation-date": "pending"
       },
-      "lastUpdated": "2026-12-25T14:57:40.950Z",
+      "lastUpdated": "2026-12-25T16:29:01.063Z",
       "branch": "feat/platform",
       "repos": [
         "default"

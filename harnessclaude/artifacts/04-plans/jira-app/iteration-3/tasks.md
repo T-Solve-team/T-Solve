@@ -213,6 +213,24 @@ the Done state with no Draft owner (no Draft, no AI draft). A failed read keeps 
 
 ---
 
+## Task 45: The checks on Finish (AC-004.11 to AC-004.15, AC-004.19 to AC-004.21, BUG-629, KAN-558)
+
+**Story:** STORY-004
+**Feature:** finish-checks
+**Description:** Before Finish submits, a job looks for a very close Solution and for sensitive text; the form shows
+what it found, and a Resolver may record an existing Solution instead (design "Change 2026-12-25", E24–E27).
+Branch `feat/KAN-558-jira-app-finish-checks`.
+**Files:**
+- Create: `jiraapp/service/SolutionCheckService.java` and its impl, `jiraapp/controller/JiraAppSolutionCheckController.java`
+- Modify: `IssueAssistPanelReader`, `JiraAppSolutionServiceImpl.openForm`, `SolutionDraftService.delete`,
+  `form/SolutionFormModal.jsx`, `api/tsolveClient.js`, `tsolve-api.yaml`
+- Test: `SolutionCheckServiceImplTest`, `JiraAppSolutionControllerTest`, `IssueAssistPanelReaderTest`,
+  `SolutionFormModal.test.jsx`, `solutionChecks.test.js`
+**Dependencies:** none (the ports of `ai` and `ticket-repository` are on `main`)
+**Estimated size:** medium
+
+---
+
 ## Later parts of KAN-554 (not in this iteration)
 
 Part 2 (Possible duplicate: "Link as duplicate" / "Not a duplicate") keeps the feature `issue-assist-actions-backend`

@@ -17,8 +17,10 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import vn.tsolve.chatbot.answer.service.AskConversationLinks;
 import vn.tsolve.common.security.TSolveUser;
+import vn.tsolve.identity.service.ProjectRoles;
 import vn.tsolve.jiraapp.dto.AiReply;
 import vn.tsolve.jiraapp.dto.IssueAssistPart;
+import vn.tsolve.jiraapp.dto.JiraIssueContext.Member;
 import vn.tsolve.jiraapp.dto.PossibleDuplicate;
 import vn.tsolve.jiraapp.dto.SourceSolution;
 import vn.tsolve.ticket.dto.OpenableSolution;
@@ -35,6 +37,7 @@ class IssueAssistPanelReaderTest {
     private static final String ORIGIN = "https://acme.tsolve.io.vn";
     private static final Instant AT = Instant.parse("2026-12-14T02:12:00Z");
     private static final UUID BEST = UUID.fromString("00000000-0000-0000-0000-0000000000b1");
+    private static final UUID PROJECT = UUID.fromString("00000000-0000-0000-0000-0000000000c1");
     private static final BigDecimal CONFIDENCE = new BigDecimal("0.875");
     private static final TSolveUser USER = new TSolveUser(UUID.randomUUID(), "an@acme.test", "An", Set.of());
 
@@ -42,7 +45,9 @@ class IssueAssistPanelReaderTest {
     private final SolutionFormTicketService tickets = mock(SolutionFormTicketService.class);
     private final WorkspaceSiteOrigin origins = mock(WorkspaceSiteOrigin.class);
     private final AskConversationLinks askLogs = mock(AskConversationLinks.class);
-    private final IssueAssistPanelReader reader = new IssueAssistPanelReader(issueAssist, tickets, origins, askLogs);
+    private final ProjectRoles roles = mock(ProjectRoles.class);
+    private final IssueAssistPanelReader reader =
+            new IssueAssistPanelReader(issueAssist, tickets, origins, askLogs, roles);
 
     @BeforeEach
     void site() {
@@ -53,6 +58,28 @@ class IssueAssistPanelReaderTest {
     private void detail(Instant at, String commentId, BigDecimal confidence, UUID best, boolean asked) {
         when(issueAssist.detail(KEY, USER))
                 .thenReturn(Optional.of(new PanelDetail(at, commentId, confidence, best, asked, null, false)));
+    }
+
+    @Test
+    void suggestsTheOpenableSolutionToAResolverOnly_AC_004_14_BUG_629() {
+        Member member = new Member(USER, PROJECT);
+        detail(null, null, CONFIDENCE, BEST, false);
+        when(tickets.findOpenableSolution(USER.id(), BEST))
+                .thenReturn(Optional.of(new OpenableSolution(BEST, "Reset VPN profile", false)));
+
+        assertThat(reader.suggested(member, KEY, CLOUD)).isNull();
+
+        when(roles.isResolver(USER.id(), PROJECT)).thenReturn(true);
+        assertThat(reader.suggested(member, KEY, CLOUD))
+                .isEqualTo(new SourceSolution(BEST, "Reset VPN profile", ORIGIN + "/tickets/" + BEST, false));
+    }
+
+    @Test
+    void suggestsNothingWhenTheReadFails_AC_004_14() {
+        when(roles.isResolver(USER.id(), PROJECT)).thenReturn(true);
+        when(issueAssist.detail(KEY, USER)).thenThrow(new IllegalStateException("down"));
+
+        assertThat(reader.suggested(new Member(USER, PROJECT), KEY, CLOUD)).isNull();
     }
 
     static Stream<Optional<PanelDetail>> nothingToShow() {

@@ -108,10 +108,10 @@ export function BackgroundApp() {
       issueKey={issueKey}
       summary={open.summary}
       form={open.form}
-      onDone={(outcome) => {
+      onDone={(outcome, title) => {
         setOpen(null);
         // The background script itself is invisible, so MSG66 or "Saved as draft" is a Jira flag (AC-004.2, AC-005.1).
-        showFlag(doneFlag(issueKey, outcome));
+        showFlag(doneFlag(issueKey, outcome, title));
       }}
     />
   );

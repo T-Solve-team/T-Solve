@@ -32,11 +32,15 @@ import type {
   JiraAskerEligibility,
   JiraReviewFeedback,
   MessageRef,
+  SolutionCheckJob,
+  SolutionCheckJobResult,
+  SolutionCheckRequest,
   SolutionForm,
   SolutionFormRequest,
   SolutionRewriteJob,
   SolutionRewriteJobResult,
   SolutionSections,
+  SolutionUseRequest,
   SubmitSolutionRequest,
   SubmittedTicket,
   SuggestionAnswerRequest,
@@ -196,6 +200,18 @@ export const getOpenSolutionFormResponseMock = (
     },
     null,
   ]),
+  suggested: faker.helpers.arrayElement([
+    {
+      id: faker.string.uuid(),
+      title: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      ticketUrl: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        null,
+      ]),
+      needsUpdate: faker.datatype.boolean(),
+    },
+    null,
+  ]),
   ...overrideResponse,
 });
 
@@ -205,6 +221,63 @@ export const getSubmitSolutionResponseMock = (
   id: faker.string.uuid(),
   ticketId: faker.string.alpha({ length: { min: 10, max: 20 } }),
   status: faker.helpers.arrayElement(Object.values(TicketStatus)),
+  ...overrideResponse,
+});
+
+export const getCheckSolutionResponseMock = (
+  overrideResponse: Partial<Extract<SolutionCheckJob, object>> = {},
+): SolutionCheckJob => ({ jobId: faker.string.uuid(), ...overrideResponse });
+
+export const getGetSolutionCheckJobResponseMock = (
+  overrideResponse: Partial<Extract<SolutionCheckJobResult, object>> = {},
+): SolutionCheckJobResult => ({
+  status: faker.helpers.arrayElement(['PENDING', 'DONE', 'FAILED'] as const),
+  merge: faker.helpers.arrayElement([
+    {
+      ...{
+        id: faker.string.uuid(),
+        title: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        ticketUrl: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          null,
+        ]),
+        similarity: faker.number.int(),
+        canUse: faker.datatype.boolean(),
+      },
+    },
+    undefined,
+  ]),
+  findings: faker.helpers.arrayElement([
+    Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
+      kind: faker.helpers.arrayElement([
+        'PASSWORD',
+        'API_KEY_OR_TOKEN',
+        'PRIVATE_KEY',
+        'CONNECTION_STRING',
+        'EMAIL',
+        'PHONE_NUMBER',
+        'NATIONAL_ID',
+        'CARD_NUMBER',
+        'INTERNAL_IP',
+        'HOST_NAME',
+        'OTHER',
+      ] as const),
+      label: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        null,
+      ]),
+      section: faker.helpers.arrayElement([
+        'SYMPTOMS',
+        'ROOT_CAUSE',
+        'RESOLUTION_STEPS',
+        'WORKAROUND',
+        'SCOPE_OF_APPLICABILITY',
+      ] as const),
+      maskedExcerpt: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    })),
+    undefined,
+  ]),
+  aiChecked: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]),
   ...overrideResponse,
 });
 
@@ -611,6 +684,77 @@ export const getSaveSolutionDraftMockHandler = (
   );
 };
 
+export const getCheckSolutionMockHandler = (
+  overrideResponse?:
+    | SolutionCheckJob
+    | ((
+        info: Parameters<HttpResponseResolver<{ issueKey: string }, SolutionCheckRequest>>[0],
+      ) => Promise<SolutionCheckJob> | SolutionCheckJob),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post<{ issueKey: string }, SolutionCheckRequest>(
+    '*/api/v1/jira-app/issues/:issueKey/solution-checks',
+    async (
+      info: Parameters<HttpResponseResolver<{ issueKey: string }, SolutionCheckRequest>>[0],
+    ) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === 'function'
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getCheckSolutionResponseMock(),
+        { status: 202 },
+      );
+    },
+    options,
+  );
+};
+
+export const getGetSolutionCheckJobMockHandler = (
+  overrideResponse?:
+    | SolutionCheckJobResult
+    | ((
+        info: Parameters<HttpResponseResolver<{ jobId: string }>>[0],
+      ) => Promise<SolutionCheckJobResult> | SolutionCheckJobResult),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get<{ jobId: string }>(
+    '*/api/v1/jira-app/solution-checks/:jobId',
+    async (info: Parameters<HttpResponseResolver<{ jobId: string }>>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === 'function'
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetSolutionCheckJobResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getUseExistingSolutionMockHandler = (
+  overrideResponse?:
+    | void
+    | ((
+        info: Parameters<HttpResponseResolver<{ issueKey: string }, SolutionUseRequest>>[0],
+      ) => Promise<void> | void),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post<{ issueKey: string }, SolutionUseRequest>(
+    '*/api/v1/jira-app/issues/:issueKey/solution-use',
+    async (info: Parameters<HttpResponseResolver<{ issueKey: string }, SolutionUseRequest>>[0]) => {
+      if (typeof overrideResponse === 'function') {
+        await overrideResponse(info);
+      }
+
+      return new HttpResponse(null, { status: 204 });
+    },
+    options,
+  );
+};
+
 export const getRewriteSolutionMockHandler = (
   overrideResponse?:
     | SolutionRewriteJob
@@ -790,6 +934,9 @@ export const getJiraAppMock = () => [
   getOpenSolutionFormMockHandler(),
   getSubmitSolutionMockHandler(),
   getSaveSolutionDraftMockHandler(),
+  getCheckSolutionMockHandler(),
+  getGetSolutionCheckJobMockHandler(),
+  getUseExistingSolutionMockHandler(),
   getRewriteSolutionMockHandler(),
   getGetSolutionRewriteJobMockHandler(),
   getLinkAskConversationIssuesMockHandler(),

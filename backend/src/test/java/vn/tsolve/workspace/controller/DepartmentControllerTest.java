@@ -5,6 +5,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -20,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
@@ -42,6 +44,7 @@ import vn.tsolve.identity.dto.DepartmentRefResponse;
 import vn.tsolve.workspace.dto.CreateDepartmentRequest;
 import vn.tsolve.workspace.dto.DepartmentDetailResponse;
 import vn.tsolve.workspace.dto.DepartmentProjectOptionResponse;
+import vn.tsolve.workspace.dto.DepartmentSummaryResponse;
 import vn.tsolve.workspace.dto.UpdateDepartmentRequest;
 import vn.tsolve.workspace.service.DepartmentService;
 
@@ -88,7 +91,7 @@ class DepartmentControllerTest {
     }
 
     private static DepartmentDetailResponse detail(String name) {
-        return new DepartmentDetailResponse(ID, name, null, List.of());
+        return new DepartmentDetailResponse(ID, name, null, List.of(), 0);
     }
 
     @Test
@@ -207,11 +210,11 @@ class DepartmentControllerTest {
 
     @Test
     @WithTSolveUser(roles = Role.ADMIN)
-    void readsDefaultProjectAndProjects_AC_012_1() throws Exception {
+    void readsDefaultProjectProjectsAndCount_AC_012_1_AC_019_1() throws Exception {
         var ops = new DepartmentProjectOptionResponse(OPS, "OPS");
         when(service.get(ID))
                 .thenReturn(new DepartmentDetailResponse(
-                        ID, "IT", ops, List.of(ops, new DepartmentProjectOptionResponse(SUP, "SUP"))));
+                        ID, "IT", ops, List.of(ops, new DepartmentProjectOptionResponse(SUP, "SUP")), 3));
         mvc.perform(get(PATH))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.departmentId").value(ID.toString()))
@@ -219,7 +222,8 @@ class DepartmentControllerTest {
                 .andExpect(jsonPath("$.defaultProject.projectId").value(OPS.toString()))
                 .andExpect(jsonPath("$.defaultProject.jiraProjectKey").value("OPS"))
                 .andExpect(jsonPath("$.projects[1].projectId").value(SUP.toString()))
-                .andExpect(jsonPath("$.projects[1].jiraProjectKey").value("SUP"));
+                .andExpect(jsonPath("$.projects[1].jiraProjectKey").value("SUP"))
+                .andExpect(jsonPath("$.projectCount").value(3));
     }
 
     static Stream<Arguments> validUpdateRequests() {
@@ -323,5 +327,108 @@ class DepartmentControllerTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("MSG43"))
                 .andExpect(jsonPath("$.fieldErrors[0].field").value("name"));
+    }
+
+    @Test
+    @WithTSolveUser(roles = Role.ADMIN)
+    void deletesWithNoContent_AC_019_2() throws Exception {
+        mvc.perform(delete(PATH).with(csrf())).andExpect(status().isNoContent());
+        verify(service).delete(ID);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"abc", "12345678-1234-1234-1234-12345678901"})
+    @WithTSolveUser(roles = Role.ADMIN)
+    void answersNotFoundForMalformedDeleteId_AC_019_10(String id) throws Exception {
+        mvc.perform(delete("/api/v1/departments/" + id).with(csrf()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("MSG04"));
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    @WithTSolveUser
+    void rejectsNonAdminDelete_AC_019_13() throws Exception {
+        mvc.perform(delete(PATH).with(csrf()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("MSG08"));
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void rejectsAnonymousDelete_AC_019_14() throws Exception {
+        mvc.perform(delete(PATH).with(csrf()))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("MSG07"));
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    @WithTSolveUser(roles = Role.ADMIN)
+    void listsDepartmentsWithIncludeDeleted_AC_019_16() throws Exception {
+        when(service.list(true)).thenReturn(List.of(new DepartmentSummaryResponse(ID, "IT", "DELETED")));
+        when(service.list(false)).thenReturn(List.of());
+        mvc.perform(get("/api/v1/departments").param("includeDeleted", "true"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].departmentId").value(ID.toString()))
+                .andExpect(jsonPath("$[0].status").value("DELETED"));
+        mvc.perform(get("/api/v1/departments"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+        verify(service).list(false);
+    }
+
+    @Test
+    @WithTSolveUser
+    void rejectsNonAdminList_AC_019_17() throws Exception {
+        mvc.perform(get("/api/v1/departments"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("MSG08"));
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void rejectsAnonymousList_AC_019_17() throws Exception {
+        mvc.perform(get("/api/v1/departments"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("MSG07"));
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    @WithTSolveUser(roles = Role.ADMIN)
+    void restoresWithDepartment_AC_021_1() throws Exception {
+        when(service.restore(ID)).thenReturn(new DepartmentRefResponse(ID, "IT"));
+        mvc.perform(post(PATH + "/restore").with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.departmentId").value(ID.toString()))
+                .andExpect(jsonPath("$.name").value("IT"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"abc", "12345678-1234-1234-1234-12345678901"})
+    @WithTSolveUser(roles = Role.ADMIN)
+    void answersNotFoundForMalformedRestoreId_AC_021_6(String id) throws Exception {
+        mvc.perform(post("/api/v1/departments/" + id + "/restore").with(csrf()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("MSG04"));
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    @WithTSolveUser
+    void rejectsNonAdminRestore_AC_021_9() throws Exception {
+        mvc.perform(post(PATH + "/restore").with(csrf()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("MSG08"));
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void rejectsAnonymousRestore_AC_021_10() throws Exception {
+        mvc.perform(post(PATH + "/restore").with(csrf()))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("MSG07"));
+        verifyNoInteractions(service);
     }
 }

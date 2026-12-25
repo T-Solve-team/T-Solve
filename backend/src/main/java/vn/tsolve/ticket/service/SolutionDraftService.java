@@ -16,6 +16,9 @@ public interface SolutionDraftService {
     /** The creator's own Draft for the issue; another user's Draft is never returned (AC-005.3). */
     Optional<SolutionSections> find(UUID creatorId, UUID projectId, String issueKey);
 
+    /** Deletes the creator's Draft for the issue, if there is one (jira-app AC-004.14). */
+    void delete(UUID creatorId, UUID projectId, String issueKey);
+
     /** Whether the issue was last recorded in the Done status category; empty when never recorded (AC-005.9). */
     Optional<Boolean> findIssueDone(UUID projectId, String issueKey);
 

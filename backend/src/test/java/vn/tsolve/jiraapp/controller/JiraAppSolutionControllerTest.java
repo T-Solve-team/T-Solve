@@ -32,6 +32,8 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultMatcher;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import vn.tsolve.ai.dto.SensitiveKind;
+import vn.tsolve.ai.dto.SolutionSection;
 import vn.tsolve.ai.exception.AiRewriteUnavailableException;
 import vn.tsolve.chatbot.answer.dto.AskLogEntry;
 import vn.tsolve.common.security.JiraAppAuthentication;
@@ -41,6 +43,10 @@ import vn.tsolve.common.security.Roles;
 import vn.tsolve.common.security.SecurityConfig;
 import vn.tsolve.jiraapp.dto.IssuePanelResponse;
 import vn.tsolve.jiraapp.dto.JiraAppJobStatus;
+import vn.tsolve.jiraapp.dto.SensitiveText;
+import vn.tsolve.jiraapp.dto.SolutionCheckJob;
+import vn.tsolve.jiraapp.dto.SolutionCheckJobResult;
+import vn.tsolve.jiraapp.dto.SolutionCheckRequest;
 import vn.tsolve.jiraapp.dto.SolutionFormRequest;
 import vn.tsolve.jiraapp.dto.SolutionFormResponse;
 import vn.tsolve.jiraapp.dto.SolutionRewriteJob;
@@ -51,12 +57,18 @@ import vn.tsolve.jiraapp.exception.JiraIssueAccessDeniedException;
 import vn.tsolve.jiraapp.exception.SolutionRewriteJobNotFoundException;
 import vn.tsolve.jiraapp.service.JiraAppAskLogService;
 import vn.tsolve.jiraapp.service.JiraAppSolutionService;
+import vn.tsolve.jiraapp.service.SolutionCheckService;
 import vn.tsolve.ticket.dto.SolutionSections;
 import vn.tsolve.ticket.entity.TicketStatus;
 import vn.tsolve.ticket.exception.SolutionSectionRequiredException;
 import vn.tsolve.ticket.exception.TicketAlreadyExistsException;
 
-@WebMvcTest({JiraAppSolutionController.class, JiraAppPanelController.class, JiraAppAskLogController.class})
+@WebMvcTest({
+    JiraAppSolutionController.class,
+    JiraAppSolutionCheckController.class,
+    JiraAppPanelController.class,
+    JiraAppAskLogController.class
+})
 @Import({JiraAppSecurityConfig.class, SecurityConfig.class})
 class JiraAppSolutionControllerTest {
 
@@ -74,6 +86,9 @@ class JiraAppSolutionControllerTest {
 
     @MockBean
     private JiraAppAskLogService askLogs;
+
+    @MockBean
+    private SolutionCheckService checks;
 
     @MockBean
     private JwtDecoder fitJwtDecoder;
@@ -210,6 +225,49 @@ class JiraAppSolutionControllerTest {
                         .content(SECTIONS))
                 .andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.jobId").value(TICKET.toString()));
+    }
+
+    @Test
+    void startsTheChecksWithoutWaitingAndReadsTheirAnswer_AC_004_19_BUG_629() throws Exception {
+        var sections = new SolutionSections("Drops", "Old", "Update", "", "Laptops");
+        when(checks.start(CALLER, "ITSUP-12", new SolutionCheckRequest("VPN drops", sections)))
+                .thenReturn(new SolutionCheckJob(TICKET));
+        when(checks.result(CALLER, TICKET))
+                .thenReturn(new SolutionCheckJobResult(
+                        JiraAppJobStatus.DONE,
+                        null,
+                        List.of(new SensitiveText(SensitiveKind.EMAIL, null, SolutionSection.SYMPTOMS, "a***@x.test")),
+                        true));
+
+        mvc.perform(post("/api/v1/jira-app/issues/ITSUP-12/solution-checks")
+                        .with(authentication(fit()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"summary\":\"VPN drops\",\"sections\":" + SECTIONS + "}"))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.jobId").value(TICKET.toString()));
+        mvc.perform(get("/api/v1/jira-app/solution-checks/" + TICKET).with(authentication(fit())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("DONE"))
+                .andExpect(jsonPath("$.merge").doesNotExist())
+                .andExpect(jsonPath("$.findings[0].kind").value("EMAIL"))
+                .andExpect(jsonPath("$.aiChecked").value(true));
+    }
+
+    @Test
+    void recordsAnExistingSolutionAndNeedsItsId_AC_004_14() throws Exception {
+        String url = "/api/v1/jira-app/issues/ITSUP-12/solution-use";
+        mvc.perform(post(url)
+                        .with(authentication(fit()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"solutionId\":\"" + TICKET + "\"}"))
+                .andExpect(status().isNoContent());
+        verify(checks).useExisting(CALLER, "ITSUP-12", TICKET);
+
+        mvc.perform(post(url)
+                        .with(authentication(fit()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest());
     }
 
     static Stream<Arguments> rewriteFailures() {

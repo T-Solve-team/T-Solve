@@ -424,3 +424,23 @@ Branch: `feat/KAN-120-workspace-create-department` for Tasks 1 and 2 (KAN-120), 
 **Verify:** in `frontend/`: `npm run format:check`, `npm run lint`, `npm run typecheck`, `npm run test`, `npm run build`, and `npm run generate:api` leaves no diff in `src/shared/api/generated`.
 **Dependencies:** Task 17 (contract)
 **Estimated size:** medium
+
+## Task 20: Delete a Department (KAN-122)
+
+**Story:** STORY-019, STORY-020
+**Feature:** delete-department
+**Description:** Contract first (`listDepartments`, `deleteDepartment`, `projectCount`), then `DepartmentServiceImpl.delete` and `list`: lock the Active row, Department Deleted with no default Project, Active Projects Removed, Space Hidden, one audit entry, one transaction. 2.2 reads `listDepartments`; 2.3 gets Delete with the MSG45 popup. Decisions K122-D1 to D13, fitted to the 2.3 popup: after 204 both popups close.
+**Files:** `frontend/openapi/tsolve-api.yaml` and the generated client; `DepartmentController`, `DepartmentService(Impl)`, `DepartmentRepository`, `DepartmentDetailResponse`, `DepartmentSummaryResponse`; `DeleteDepartmentButton.tsx`, `DepartmentDetailModal.tsx`, `WorkspaceSettingsPage.tsx`, `useDepartmentMutations.ts`, `mocks/handlers.ts`
+**Tests:** `DepartmentServiceImplTest`, `DepartmentControllerTest`, `DepartmentDeletionIT` (AC-019.1 to AC-019.17), `DepartmentDeletion.test.tsx` (AC-020.1 to AC-020.8)
+**Dependencies:** none
+**Estimated size:** medium
+
+## Task 21: Restore a Department (KAN-123)
+
+**Story:** STORY-021, STORY-022
+**Feature:** restore-department
+**Description:** `restoreDepartment` in the contract, then `DepartmentServiceImpl.restore`: lock the Deleted row, Department and Space Active, one audit entry; the Projects stay as they are. 2.2 gets the "Show deleted" switch, the Deleted tag and Restore with the MSG51 popup.
+**Files:** as Task 20, plus `RestoreDepartmentDialog.tsx` and `status-tags.ts`
+**Tests:** `DepartmentServiceImplTest`, `DepartmentControllerTest`, `DepartmentRestoreIT` (AC-021.1 to AC-021.12), `DepartmentRestore.test.tsx` (AC-022.1 to AC-022.9)
+**Dependencies:** Task 20
+**Estimated size:** medium
