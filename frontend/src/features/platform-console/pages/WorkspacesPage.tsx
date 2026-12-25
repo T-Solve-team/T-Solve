@@ -10,7 +10,7 @@ import { WorkspaceActionDialog } from '../components/WorkspaceActionDialog';
 import { WorkspaceFilters } from '../components/WorkspaceFilters';
 import { WorkspaceTable } from '../components/WorkspaceTable';
 import { HEALTH_OPTIONS, pickValues, STATUS_OPTIONS } from '../hooks/workspace-load';
-import { useWorkspaceLoad } from '../hooks/useWorkspaceLoad';
+import { useConsoleOverview, useWorkspaceLoad } from '../hooks/useWorkspaceLoad';
 
 const FILTER_PARAMS = ['status', 'health', 'q'];
 
@@ -28,6 +28,8 @@ export function WorkspacesPage() {
     q: q || undefined,
     sort: sort ? sortToParam(sort) : undefined,
   });
+
+  const overview = useConsoleOverview(load.data?.refreshSeconds ?? 30);
 
   /** Sets one URL parameter: each value becomes one repeated parameter; no value (or "") removes it. */
   function update(name: string, values: readonly string[]) {
@@ -63,7 +65,13 @@ export function WorkspacesPage() {
               Updated at {formatDateTime(load.data.updatedAt)}
             </Typography.Text>
           )}
-          <Button onClick={() => void load.refetch()} loading={load.isFetching}>
+          <Button
+            onClick={() => {
+              void load.refetch();
+              void overview.refetch();
+            }}
+            loading={load.isFetching}
+          >
             Refresh
           </Button>
         </Flex>

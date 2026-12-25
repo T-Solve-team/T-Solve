@@ -3,6 +3,8 @@ package vn.tsolve.console;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.sql.Connection;
@@ -51,7 +53,7 @@ class ConsoleOverviewIT {
         withConsole(context -> {
             var service = context.getBean(ConsoleOverviewService.class);
 
-            assertThat(service.overview()).isEqualTo(new ConsoleOverview(0, 0, null, 0));
+            assertThat(service.overview()).isEqualTo(new ConsoleOverview(0, 0, null, 0, 0, null, null));
 
             insertWorkspace("alpha", "ACTIVE");
             insertWorkspace("bravo", "ACTIVE");
@@ -63,19 +65,73 @@ class ConsoleOverviewIT {
             insertSignup("hotel", "REJECTED");
             insertSignup("india", "REPLACED");
 
-            assertThat(service.overview()).isEqualTo(new ConsoleOverview(2, 1, null, 2));
+            assertThat(service.overview()).isEqualTo(new ConsoleOverview(2, 1, null, 2, 0, null, null));
         });
     }
 
+    @Test
+    void countsStuckAndFailedSignups_BUG_597_AC_006_1() {
+        // 20 minutes, so that a fixed 10 fails
+        withConsole(Map.of("SIGNUP_PROVISIONING_TIMEOUT_MINUTES", "20"), context -> {
+            insertSignup("stuck", "PROVISIONING", null, 25);
+            insertSignup("failed", "PENDING_APPROVAL", "3", 1);
+            insertSignup("lost", "PENDING_APPROVAL", "timeout", 25);
+            insertSignup("busy", "PROVISIONING", "3", 15);
+            insertSignup("fresh", "PENDING_APPROVAL");
+            insertSignup("rejected", "REJECTED", "3", 25);
+            insertSignup("approved", "APPROVED", "3", 25);
+            insertSignup("replaced", "REPLACED", "3", 25);
+
+            JsonNode overview = overviewJson(context);
+
+            assertThat(overview.has("signupsNeedAction"))
+                    .as("signupsNeedAction is present")
+                    .isTrue();
+            assertThat(overview.path("signupsNeedAction").asLong()).isEqualTo(3);
+            assertThat(overview.has("failing")).isTrue();
+            assertThat(overview.path("failing").isNull()).isTrue();
+        });
+    }
+
+    @Test
+    void aFailedSignupIsAlsoStillWaiting_AC_006_1() {
+        withConsole(context -> {
+            insertSignup("failed", "PENDING_APPROVAL", "3", 1);
+            insertSignup("stuck", "PROVISIONING", null, 25);
+            insertSignup("fresh", "PENDING_APPROVAL");
+
+            JsonNode overview = overviewJson(context);
+
+            assertThat(overview.path("pendingSignups").asLong()).isEqualTo(2);
+            assertThat(overview.has("signupsNeedAction"))
+                    .as("signupsNeedAction is present")
+                    .isTrue();
+            assertThat(overview.path("signupsNeedAction").asLong()).isEqualTo(2);
+        });
+    }
+
+    private static JsonNode overviewJson(AssertableApplicationContext context) {
+        return new ObjectMapper()
+                .findAndRegisterModules()
+                .valueToTree(context.getBean(ConsoleOverviewService.class).overview());
+    }
+
     private static void withConsole(Consumer<AssertableApplicationContext> body) {
-        runner().run(context -> {
+        withConsole(Map.of(), body);
+    }
+
+    /** Starts from an empty catalog: the tests share one database, whose tables exist once the context has started. */
+    private static void withConsole(Map<String, String> extra, Consumer<AssertableApplicationContext> body) {
+        runner(extra).run(context -> {
             assertThat(context).hasNotFailed();
+            insert("DELETE FROM workspace_signup");
+            insert("DELETE FROM tenant_workspace");
             body.accept(context);
         });
     }
 
-    private static ApplicationContextRunner runner() {
-        Map<String, Object> variables = Map.of(
+    private static ApplicationContextRunner runner(Map<String, String> extra) {
+        Map<String, Object> variables = new LinkedHashMap<>(Map.of(
                 "REGISTRY_DB_URL",
                 registryUrl,
                 "SIGNUP_TOKEN_SECRET",
@@ -87,7 +143,8 @@ class ConsoleOverviewIT {
                 "CATALOG_SECRET_KEY",
                 KEY,
                 "CONSOLE_PROMETHEUS_URL",
-                "http://127.0.0.1:1");
+                "http://127.0.0.1:1"));
+        variables.putAll(extra);
         return new ApplicationContextRunner()
                 .withInitializer(context -> {
                     var sources = context.getEnvironment().getPropertySources();
@@ -153,6 +210,17 @@ class ConsoleOverviewIT {
                 site,
                 site + ".example",
                 "admin@" + site + ".example");
+    }
+
+    /** A Sign-up that an Operator acted on: the failing step it still holds and how long ago. */
+    private static void insertSignup(String site, String status, String failureStep, int actedMinutesAgo) {
+        insertSignup(site, status);
+        insert(
+                "UPDATE workspace_signup SET failure_step=?, acted_by='operator@tsolve.io.vn', "
+                        + "acted_at=now() - (? || ' minutes')::interval WHERE site_name=?",
+                failureStep,
+                String.valueOf(actedMinutesAgo),
+                site);
     }
 
     private static void insert(String sql, String... values) {

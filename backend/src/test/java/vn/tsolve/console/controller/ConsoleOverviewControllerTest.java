@@ -48,19 +48,24 @@ class ConsoleOverviewControllerTest {
                 .andExpect(jsonPath("$.code").value("MSG08"));
         verifyNoInteractions(service);
 
-        when(service.overview()).thenReturn(new ConsoleOverview(3, 1, 2L, 4));
+        when(service.overview())
+                .thenReturn(new ConsoleOverview(3, 1, 2L, 4, 2, "https://g.test/d/tsolve-platform", null));
 
         mvc.perform(get(PATH).with(operator()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.active").value(3))
                 .andExpect(jsonPath("$.suspended").value(1))
                 .andExpect(jsonPath("$.failing").value(2))
-                .andExpect(jsonPath("$.pendingSignups").value(4));
+                .andExpect(jsonPath("$.pendingSignups").value(4))
+                .andExpect(jsonPath("$.signupsNeedAction").value(2))
+                .andExpect(jsonPath("$.platformStatusUrl").value("https://g.test/d/tsolve-platform"))
+                .andExpect(jsonPath("$.alertsUrl").hasJsonPath())
+                .andExpect(jsonPath("$.alertsUrl").value(nullValue()));
     }
 
     @Test
     void writesFailingAsNullNotOmitted_AC_006_2() throws Exception {
-        when(service.overview()).thenReturn(new ConsoleOverview(3, 1, null, 4));
+        when(service.overview()).thenReturn(new ConsoleOverview(3, 1, null, 4, 0, null, null));
 
         mvc.perform(get(PATH).with(operator()))
                 .andExpect(status().isOk())
@@ -68,7 +73,9 @@ class ConsoleOverviewControllerTest {
                 .andExpect(jsonPath("$.failing").value(nullValue()))
                 .andExpect(jsonPath("$.active").value(3))
                 .andExpect(jsonPath("$.suspended").value(1))
-                .andExpect(jsonPath("$.pendingSignups").value(4));
+                .andExpect(jsonPath("$.pendingSignups").value(4))
+                .andExpect(jsonPath("$.platformStatusUrl").hasJsonPath())
+                .andExpect(jsonPath("$.platformStatusUrl").value(nullValue()));
     }
 
     private static RequestPostProcessor operator() {

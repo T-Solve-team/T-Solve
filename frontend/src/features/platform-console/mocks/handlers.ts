@@ -44,6 +44,10 @@ export const handlers: HttpHandler[] = [
       failing: WORKSPACE_LOAD.filter((row) => row.flags.some((flag) => flag.kind === 'FAILING'))
         .length,
       pendingSignups: signups.filter((row) => row.status === 'PENDING_APPROVAL').length,
+      // Approve and reject clear the mark, so a marked row is always open.
+      signupsNeedAction: signups.filter((row) => row.needsAction !== null).length,
+      platformStatusUrl: 'https://grafana.tsolve.io.vn/d/tsolve-platform',
+      alertsUrl: 'https://grafana.tsolve.io.vn/alerting/list',
     });
   }),
   // Filter and search like the backend; a sort param orders by that field, nulls last (AC-007.5, AC-007.6).
@@ -123,7 +127,7 @@ export const handlers: HttpHandler[] = [
       return HttpResponse.json<InvitationResent>({ email: `admin@${row.googleDomain}` });
     },
   ),
-  // Sign-up review: OPEN oldest first, HISTORY newest first; approve and reject check status and version.
+  // Sign-up review: OPEN marked first then oldest, HISTORY newest first; approve and reject check status and version.
   http.get('*/api/v1/console/signups', async ({ request }) => {
     await delay(MOCK_DELAY_MS);
     const params = new URL(request.url).searchParams;
@@ -136,7 +140,12 @@ export const handlers: HttpHandler[] = [
           ? row.status === 'PENDING_APPROVAL' || row.status === 'PROVISIONING'
           : row.status === 'APPROVED' || row.status === 'REJECTED',
       )
-      .sort((a, b) => a.createdAt.localeCompare(b.createdAt) * (open ? 1 : -1));
+      .sort((a, b) =>
+        open
+          ? Number(a.needsAction === null) - Number(b.needsAction === null) ||
+            a.createdAt.localeCompare(b.createdAt)
+          : b.createdAt.localeCompare(a.createdAt),
+      );
     return HttpResponse.json<SignupReviewPage>({
       content: rows.slice(page * size, (page + 1) * size),
       page: {
@@ -158,12 +167,15 @@ export const handlers: HttpHandler[] = [
       // The site name of an existing Workspace: create fails and is undone (AC-004.5, AC-004.6).
       if (WORKSPACE_LOAD.some((workspace) => workspace.siteName === row.siteName)) {
         row.version += 2; // Claim for provisioning, then restore to PENDING_APPROVAL.
+        Object.assign(row, { needsAction: 'APPROVAL_FAILED', failureStep: '0' });
         return problem(502, undefined, {
           params: { step: '0', taken: 'SITE_NAME', field: 'siteName', code: 'MSG125' },
         });
       }
       Object.assign(row, {
         status: 'APPROVED',
+        needsAction: null,
+        failureStep: null,
         version: row.version + 1,
         actedBy: OPERATOR,
         actedAt: new Date().toISOString(),
@@ -186,6 +198,8 @@ export const handlers: HttpHandler[] = [
       if (row.status !== 'PENDING_APPROVAL' || row.version !== version) return decided(row);
       Object.assign(row, {
         status: 'REJECTED',
+        needsAction: null,
+        failureStep: null,
         version: row.version + 1,
         actedBy: OPERATOR,
         actedAt: new Date().toISOString(),
