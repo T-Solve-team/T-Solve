@@ -1,5 +1,6 @@
 /** 5.3 Import Ticket Preview — SRS III.5.3 */
 import { Descriptions, Flex, Typography } from 'antd';
+import { formatDate } from '@/shared/lib';
 import { DetailModal, ErrorState, LoadingState, StatusTag } from '@/shared/ui';
 import { useImportPreviewRow } from '../hooks/useImportPreview';
 import { errorText, SECTIONS } from '../lib/import-row';
@@ -52,7 +53,12 @@ function RowDetail({ previewId, rowNo }: { previewId: number; rowNo: number }) {
           { key: 'title', label: 'Title', children: data.title },
           { key: 'description', label: 'Description', children: data.description },
           { key: 'author', label: 'Author', children: data.author },
-          { key: 'resolvedDate', label: 'Resolved date', children: data.resolvedDate },
+          {
+            key: 'resolvedDate',
+            label: 'Resolved date',
+            // Only Jira rows have a source URL.
+            children: data.sourceUrl ? formatDate(data.resolvedDate) : data.resolvedDate,
+          },
           ...jiraSnapshotItems(data),
           ...SECTIONS.map(([label, field]) => ({
             key: field,

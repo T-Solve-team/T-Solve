@@ -55,6 +55,7 @@ export function ReviewTicketContent({
 }) {
   const sourceHref = sourceReference(ticket.sourceLink);
   const isUpdate = ticket.source === 'UPDATE' && ticket.version !== undefined;
+  const replaced = ticket.versions?.find((v) => v.ticketId === ticket.replacesTicketId);
   return (
     <Flex vertical gap="large" className={styles.content}>
       <Flex vertical gap="small">
@@ -63,7 +64,11 @@ export function ReviewTicketContent({
           <Typography.Text strong>{ticket.sourceTicketId}</Typography.Text>
           <StatusTag status={ticket.status} />
           {isUpdate && ticket.version !== undefined && (
-            <VersionTag version={ticket.version} replacesTicketId={ticket.replacesTicketId} />
+            <VersionTag
+              version={ticket.version}
+              replacesTicketId={ticket.replacesTicketId}
+              replacesVersion={replaced?.version}
+            />
           )}
           <Typography.Text type="secondary">{ticket.project.name}</Typography.Text>
           <Typography.Text type="secondary">

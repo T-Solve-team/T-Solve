@@ -43,4 +43,61 @@ class AutomaticCommentTextTest {
                 .extracting(CommentRun::href)
                 .containsExactly(SOLVED_URL, null, NOT_SOLVED_URL);
     }
+
+    @Test
+    void writesPlainTextWithoutMarkdownOrSourceLabels_AC_012_1_AC_012_2_BUG_638() {
+        String suggestion = """
+            **Giải pháp 2**
+            - **Triệu chứng:** VPN bị ngắt
+            ### Các bước
+            * **Bước 1:** Mở client (Giải pháp 2)
+            Theo Giải pháp 2, khởi động lại máy.
+            Solution 1: Restart the client.
+            **Giải pháp 1 - Khởi động lại VPN**
+            2. GIẢI PHÁP 3— Kết nối lại [theo giải pháp 3].
+            * `ping vpn` (see solution 1)
+            Try Solution 2 again [from Solution 2].
+            """;
+
+        List<List<CommentRun>> paragraphs = AutomaticCommentText.paragraphs(suggestion, SOLVED_URL, NOT_SOLVED_URL);
+
+        assertThat(paragraphs.subList(1, paragraphs.size() - 2))
+                .containsExactly(
+                        List.of(CommentRun.text("- Triệu chứng: VPN bị ngắt")),
+                        List.of(CommentRun.text("Các bước")),
+                        List.of(CommentRun.text("- Bước 1: Mở client")),
+                        List.of(CommentRun.text("Theo Giải pháp này, khởi động lại máy.")),
+                        List.of(CommentRun.text("Restart the client.")),
+                        List.of(CommentRun.text("Khởi động lại VPN")),
+                        List.of(CommentRun.text("2. Kết nối lại.")),
+                        List.of(CommentRun.text("- `ping vpn`")),
+                        List.of(CommentRun.text("Try this solution again.")));
+    }
+
+    @Test
+    void keepsTheSignsOfACommand_BUG_638() {
+        List<String> lines = List.of(
+                "src/**/target/**",
+                "**/*.log",
+                "**/node_modules/**",
+                "* * * * * /opt/run.sh",
+                "* 2 * * * /opt/run.sh",
+                "# systemctl restart nginx",
+                "`rm **/*.log`",
+                "`echo **x**`",
+                "`echo (Solution 2)`",
+                "python __init__.py",
+                "2**3**4",
+                "Resolution 2",
+                "Upgrade to Solution 2.1",
+                "Dùng giải pháp 2 lớp");
+        String suggestion = String.join("\n", lines) + "\n```sh\necho **x**\n```";
+
+        List<List<CommentRun>> paragraphs = AutomaticCommentText.paragraphs(suggestion, SOLVED_URL, NOT_SOLVED_URL);
+
+        assertThat(paragraphs.subList(1, paragraphs.size() - 3))
+                .extracting(paragraph -> paragraph.getFirst().text())
+                .containsExactlyElementsOf(lines);
+        assertThat(paragraphs.get(paragraphs.size() - 3)).containsExactly(CommentRun.text("echo **x**"));
+    }
 }

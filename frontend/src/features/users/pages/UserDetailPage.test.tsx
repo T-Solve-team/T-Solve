@@ -146,6 +146,19 @@ describe('UserDetailPage creation', () => {
     ).toBeInTheDocument();
   });
 
+  it('AC-005.6 finds a Space by its name when typing in the Spaces list (BUG-645)', async () => {
+    const user = userEvent.setup();
+    const { container } = renderApp('/users/new', { role: 'ADMIN' });
+    await screen.findByRole('textbox', { name: 'Email' }, { timeout: 5000 });
+    await user.click(screen.getByRole('checkbox', { name: 'Knowledge Manager' }));
+    await user.click(screen.getByRole('combobox', { name: 'Spaces' }));
+    await user.keyboard('handbook');
+    const handbook = await screen.findByRole('option', { name: 'Engineering Handbook' });
+    expect(screen.queryByRole('option', { name: 'IT Knowledge' })).not.toBeInTheDocument();
+    await user.click(handbook);
+    expect(within(container).getByText('Engineering Handbook')).toBeVisible();
+  });
+
   it('AC-005.7 retains input after a network failure and allows retry (BUG-022, BUG-073)', async () => {
     let fails = true;
     server.use(http.post('*/api/v1/users', () => (fails ? problem(500) : undefined)));

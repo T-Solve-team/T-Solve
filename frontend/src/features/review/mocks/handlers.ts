@@ -72,6 +72,8 @@ function pendingQueue(user: CurrentUser, url: URL): ReviewQueueItem[] {
       solutionScope: ticket.solutionScope ?? 'DEPARTMENT',
       version: ticket.version ?? 1,
       replacesTicketId: ticket.replacesTicketId ?? null,
+      replacesVersion:
+        reviewStore.tickets.find((t) => t.ticketId === ticket.replacesTicketId)?.version ?? null,
     }));
 }
 

@@ -1210,8 +1210,8 @@
     }
   },
   "tracker": {
-    "specHash": "78e1ee29ff755cc96493306bfed76e6caac9b9c104fdb3794cccc9c51cda056c",
-    "approvedAt": "2026-12-24T10:29:16.425Z",
+    "specHash": "608f72a270ca66a3f76778ace0b0711258fc7958c1329192b969170c32004a26",
+    "approvedAt": "2026-12-25T08:09:21.167Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a request to the Jira App API carries a FIT whose signature verifies against Atlassian's JWKS, whose issuer is , whose audience equals the configured app id, which is within its / window, and which has a , THE tracker SHALL pass the request to its handler with the cloudId and the principal (if any).",
@@ -1293,6 +1293,7 @@
       "AC-016.4": "WHERE the Jira project is a Jira Service Management project, THE tracker SHALL post the Automatic comment and the reminder as customer-visible comments (TR9).",
       "AC-016.5": "IF the issue property cannot be read or written, THEN THE suggestion job SHALL fail so that the job runner retries it, and post no comment.",
       "AC-016.6": "WHEN the Automatic comment is posted, THE tracker SHALL set the outcome WAITING_FOR_REPORTER and add the timeline event COMMENTED.",
+      "AC-016.7": "IF the Issue is in the Done status category in Jira when the tracker is about to post the Automatic comment (AC-012.1, AC-016.1, AC-020.2) or to hand a Complex Issue to a Resolver (AC-016.2), THEN THE tracker SHALL post no comment and hand the Issue to no one, keep the stored suggestion, and set the outcome NO_SUGGESTION when the Issue has no outcome yet. An Automatic comment that is already on the Issue is still recorded (AC-012.5, AC-016.3). IF Jira cannot be reached for this check, THEN THE suggestion job SHALL fail so that the job runner retries it.",
       "AC-017.1": "WHEN the Reporter confirms the answer of a valid SOLVED token, THE tracker SHALL record the answer SOLVED and its time in the suggestion result, invalidate the SOLVED and NOT_SOLVED tokens, set the outcome SOLVED_AUTOMATICALLY, transition the Issue to the Done status category, add the timeline events ANSWERED and CLOSED, and publish \"issue closed\".",
       "AC-017.2": "WHEN the Reporter confirms the answer of a valid NOT_SOLVED token, THE tracker SHALL record the answer NOT_SOLVED, stop the countdown, invalidate the SOLVED and NOT_SOLVED tokens, set the outcome HANDED_TO_PERSON and hand the Issue to a Resolver (STORY-021).",
       "AC-017.3": "WHEN a valid, unused token is opened, THE answer page SHALL show the Issue key, the summary, what the answer does and one button to confirm it, and THE tracker SHALL record nothing, so that a link opened by mistake or by a mail scanner changes nothing. WHEN the answer is confirmed, THE answer page SHALL show the answer just recorded; WHERE the answer is NOT_SOLVED, it SHALL then accept one optional one-line reason (at most 500 characters), which the tracker adds to the timeline and posts on the Issue as the Reporter's words quoted by the Jira App; WHERE the answer is SOLVED, it SHALL show a thank-you message with the line \"If the problem comes back, contact your support team to reopen the issue.\" and accept no text (user decision 14/12).",

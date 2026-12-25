@@ -6,6 +6,7 @@ import { getGetUserHandoverOptionsQueryKey } from '@/shared/api';
 import { problem } from '@/shared/api/mocks';
 import { msg } from '@/shared/messages';
 import { renderApp, renderWithProviders } from '@/test/render';
+import { store } from '../mocks/state';
 import { HandOverResponsibilitiesModal } from './HandOverResponsibilitiesModal';
 
 describe('Hand Over Responsibilities recipient refresh', () => {
@@ -130,4 +131,25 @@ describe('Hand Over Responsibilities recipient refresh', () => {
       }
     },
   );
+
+  it('AC-009.3 lists a recipient without a full name by the email once (BUG-647)', async () => {
+    const recipient = store.users.find(
+      (account) => account.id === '10000000-0000-4000-8000-000000000007',
+    );
+    if (recipient === undefined) throw new Error('Missing recipient fixture');
+    recipient.fullName = null;
+    const user = userEvent.setup();
+    renderWithProviders(
+      <HandOverResponsibilitiesModal
+        userId="10000000-0000-4000-8000-000000000003"
+        userName="Ngô Thị Mai"
+        isSubmitting={false}
+        onCancel={vi.fn()}
+        onSubmit={vi.fn()}
+      />,
+      { role: 'ADMIN' },
+    );
+    await user.click(await screen.findByRole('combobox', { name: 'IT Knowledge' }));
+    expect(await screen.findByRole('option', { name: recipient.email })).toBeInTheDocument();
+  });
 });

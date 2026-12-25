@@ -46,6 +46,8 @@ abstract class AbstractWorkspaceProvisioningIT {
     static final String KEY = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
     static final String TENANT_MASTER = "db/changelog/db.changelog-master.xml";
     static final String DB_PREFIX = "tsolve_test_ws_";
+    private static final String DATABASES_QUERY = "SELECT datname FROM pg_database WHERE datname LIKE ?";
+    private static final String ROLES_QUERY = "SELECT rolname FROM pg_roles WHERE rolname LIKE ?";
     private static final String CATALOG_CHANGELOG = "classpath:db/changelog/catalog/catalog-master.xml";
     private static final String BOOT_TENANT_MASTER = "classpath:" + TENANT_MASTER;
 
@@ -207,16 +209,23 @@ abstract class AbstractWorkspaceProvisioningIT {
     }
 
     static List<String> provisionedDatabases() {
-        return namesWithPrefix("SELECT datname FROM pg_database WHERE datname LIKE ?");
+        return namesWithPrefix(DATABASES_QUERY);
     }
 
     static List<String> provisionedRoles() {
-        return namesWithPrefix("SELECT rolname FROM pg_roles WHERE rolname LIKE ?");
+        return namesWithPrefix(ROLES_QUERY);
     }
 
     private static List<String> namesWithPrefix(String query) {
-        try (Connection conn = PostgresTestBase.superuserConnection("postgres");
-                PreparedStatement ps = conn.prepareStatement(query)) {
+        try (Connection conn = PostgresTestBase.superuserConnection("postgres")) {
+            return namesWithPrefix(conn, query);
+        } catch (SQLException ex) {
+            throw new IllegalStateException(ex);
+        }
+    }
+
+    private static List<String> namesWithPrefix(Connection conn, String query) {
+        try (PreparedStatement ps = conn.prepareStatement(query)) {
             ps.setString(1, DB_PREFIX + "%");
             try (ResultSet rs = ps.executeQuery()) {
                 List<String> names = new ArrayList<>();
@@ -232,12 +241,12 @@ abstract class AbstractWorkspaceProvisioningIT {
 
     private static void dropProvisionedDatabasesAndRoles() throws SQLException {
         try (Connection conn = PostgresTestBase.superuserConnection("postgres")) {
-            for (String db : provisionedDatabases()) {
+            for (String db : namesWithPrefix(conn, DATABASES_QUERY)) {
                 try (Statement st = conn.createStatement()) {
                     st.execute("DROP DATABASE IF EXISTS \"" + db + "\" WITH (FORCE)");
                 }
             }
-            for (String role : provisionedRoles()) {
+            for (String role : namesWithPrefix(conn, ROLES_QUERY)) {
                 try (Statement st = conn.createStatement()) {
                     st.execute("DROP ROLE IF EXISTS \"" + role + "\"");
                 }

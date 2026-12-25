@@ -86,7 +86,9 @@ export function PermissionTables({ settings, isBusy, onRemove }: PermissionTable
       <Button
         danger
         disabled={isBusy}
-        onClick={() => onRemove({ permissionId: row.permissionId, name: row.fullName })}
+        onClick={() =>
+          onRemove({ permissionId: row.permissionId, name: row.fullName || row.email })
+        }
       >
         Remove
       </Button>
