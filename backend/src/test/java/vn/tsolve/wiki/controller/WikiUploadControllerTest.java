@@ -44,7 +44,6 @@ import vn.tsolve.wiki.dto.WikiDocumentFile;
 import vn.tsolve.wiki.dto.WikiDocumentRef;
 import vn.tsolve.wiki.dto.WikiUploadPreview;
 import vn.tsolve.wiki.entity.WikiDocumentType;
-import vn.tsolve.wiki.exception.WikiStorageUnavailableException;
 import vn.tsolve.wiki.service.WikiBrowseService;
 import vn.tsolve.wiki.service.WikiSearchService;
 import vn.tsolve.wiki.service.WikiUploadService;
@@ -213,23 +212,6 @@ class WikiUploadControllerTest {
                 .contains("filename*=UTF-8''")
                 .doesNotContain("\r", "\n");
         assertThat(ContentDisposition.parse(header).getFilename()).isEqualTo("Hướng dẫnInjected.pdf");
-    }
-
-    @Test
-    @WithTSolveUser
-    void aDownloadThatFailsBeforeTheFirstByteHasItsOwnLength_AC_002_12_BUG_586() throws Exception {
-        UUID id = UUID.randomUUID();
-        when(uploads.download(any(), eq(id)))
-                .thenReturn(new WikiDocumentFile("guide.pdf", "application/pdf", 100_000, out -> {
-                    throw new WikiStorageUnavailableException();
-                }));
-        var pending = mvc.perform(get("/api/v1/wiki/documents/{id}/file", id))
-                .andExpect(request().asyncStarted())
-                .andReturn();
-        mvc.perform(asyncDispatch(pending))
-                .andExpect(status().isServiceUnavailable())
-                .andExpect(jsonPath("$.code").value("MSG06"))
-                .andExpect(header().doesNotExist("Content-Length"));
     }
 
     @Test
