@@ -1,13 +1,15 @@
 package vn.tsolve.identity.account.service.impl;
 
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.tsolve.common.security.TSolveUser;
 import vn.tsolve.identity.account.Account;
 import vn.tsolve.identity.account.AccountRepository;
+import vn.tsolve.identity.account.AccountRole;
+import vn.tsolve.identity.account.AccountRoleRepository;
 import vn.tsolve.identity.account.AccountStatus;
 import vn.tsolve.identity.account.service.AccountLookupService;
 
@@ -15,9 +17,11 @@ import vn.tsolve.identity.account.service.AccountLookupService;
 public class AccountLookupServiceImpl implements AccountLookupService {
 
     private final AccountRepository accounts;
+    private final AccountRoleRepository roles;
 
-    public AccountLookupServiceImpl(AccountRepository accounts) {
+    public AccountLookupServiceImpl(AccountRepository accounts, AccountRoleRepository roles) {
         this.accounts = accounts;
+        this.roles = roles;
     }
 
     @Override
@@ -29,7 +33,9 @@ public class AccountLookupServiceImpl implements AccountLookupService {
                         account.getId(),
                         account.getEmail(),
                         account.getFullName() == null ? "" : account.getFullName(),
-                        Set.of()));
+                        roles.findByUserId(account.getId()).stream()
+                                .map(AccountRole::role)
+                                .collect(Collectors.toSet())));
     }
 
     @Override
