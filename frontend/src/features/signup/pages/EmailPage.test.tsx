@@ -1,7 +1,9 @@
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { http } from 'msw';
+import { delay, http } from 'msw';
+import { onTestFinished } from 'vitest';
 import { server } from '@/mocks/server';
+import type { SignupCodeRequest } from '@/shared/api';
 import { problem } from '@/shared/api/mocks';
 import { msg } from '@/shared/messages';
 import { renderApp } from '@/test/render';
@@ -14,6 +16,22 @@ async function open(path = '/signup') {
   const view = renderApp(path, BASE);
   const email = await screen.findByRole('textbox', { name: 'Work email' }, { timeout: 5000 });
   return { user, email, ...view };
+}
+
+function recordCodeRequests() {
+  const emails: Promise<string>[] = [];
+  const onRequest = ({ request }: { request: Request }) => {
+    const path = new URL(request.url).pathname;
+    if (request.method === 'POST' && path === '/api/v1/signups/codes') {
+      const body = request.clone().json();
+      emails.push(body.then((data: SignupCodeRequest) => data.email));
+    }
+  };
+  server.events.on('request:start', onRequest);
+  onTestFinished(() => {
+    server.events.removeListener('request:start', onRequest);
+  });
+  return emails;
 }
 
 describe('EmailPage', () => {
@@ -38,7 +56,7 @@ describe('EmailPage', () => {
     expect(await screen.findByText(TEXTS.freeMail)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Send code' })).toBeDisabled();
 
-    // Submitting a free-mail address without blurring hits the server's FREE_MAIL refusal.
+    // Submitting without blurring also checks and refuses free-mail addresses.
     await user.clear(email);
     await user.paste('lan@yahoo.com');
     await waitFor(() => expect(screen.queryByText(TEXTS.freeMail)).not.toBeInTheDocument());
@@ -64,10 +82,53 @@ describe('EmailPage', () => {
     expect(await screen.findByText(TEXTS.codeSent('l***@globex.com'))).toBeInTheDocument();
   });
 
-  it('AC-001.3 AC-001.5 AC-001.19 lets a code be asked for without the check, and shows the server field error, MSG06 and the wait after too many codes', async () => {
+  it.each([{ how: 'a click' }, { how: 'Enter' }])(
+    'AC-001.14 shows the Google warning before any code is requested when the email is sent with $how (BUG-506)',
+    async ({ how }) => {
+      const emails = recordCodeRequests();
+      const { user, email, router } = await open();
+      await user.click(email);
+      await user.paste('lan@fpt.com');
+      if (how === 'Enter') await user.keyboard('{Enter}');
+      else await user.click(screen.getByRole('button', { name: 'Send code' }));
+      await waitFor(() => {
+        expect(emails).toHaveLength(0);
+        expect(screen.getByText(TEXTS.notGoogle)).toBeInTheDocument();
+      });
+
+      await user.click(screen.getByRole('button', { name: 'Continue anyway' }));
+      await user.click(email);
+      await user.click(screen.getByRole('button', { name: 'Send code' }));
+      await waitFor(() => expect(router.state.location.pathname).toBe('/signup/code'));
+      expect(await Promise.all(emails)).toEqual(['lan@fpt.com']);
+    },
+  );
+
+  it('AC-001.14 sends no code for an address edited while its check still runs (BUG-506)', async () => {
+    server.use(http.get('*/api/v1/signups/email-checks', () => delay('infinite'), { once: true }));
+    const emails = recordCodeRequests();
+    const { user, email, router } = await open();
+    await user.click(email);
+    await user.paste('lan@fpt.com');
+    await user.keyboard('{Enter}');
+    await screen.findByRole('button', { name: /loading/i });
+    await user.clear(email);
+    await user.paste('lan@globex.com');
+    await user.tab();
+    await user.click(await screen.findByRole('button', { name: 'Send code' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/signup/code'));
+    expect(await Promise.all(emails)).toEqual(['lan@globex.com']);
+  });
+
+  it('AC-001.3 AC-001.4 AC-001.5 AC-001.19 lets a code be asked for when the check fails, and shows the free-mail refusal, field error, MSG06 and the wait after too many codes', async () => {
     server.use(
       http.get('*/api/v1/signups/email-checks', () =>
         problem(429, undefined, { params: { retryAfterSeconds: 30 } }),
+      ),
+      http.post(
+        '*/api/v1/signups/codes',
+        () => problem(422, undefined, { params: { reason: 'FREE_MAIL' } }),
+        { once: true },
       ),
       http.post(
         '*/api/v1/signups/codes',
@@ -87,6 +148,8 @@ describe('EmailPage', () => {
     await user.tab(); // the check answers 429: no warning, the code can be asked for
     expect(screen.queryByText(TEXTS.notGoogle)).not.toBeInTheDocument();
     const send = screen.getByRole('button', { name: 'Send code' });
+    await user.click(send);
+    expect(await screen.findByText(TEXTS.freeMail)).toBeInTheDocument();
     await user.click(send);
     expect(await screen.findByText(msg('MSG03'))).toBeInTheDocument();
     await user.click(send);
