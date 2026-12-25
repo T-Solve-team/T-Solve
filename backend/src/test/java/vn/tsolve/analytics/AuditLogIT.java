@@ -7,6 +7,9 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
@@ -25,6 +28,9 @@ import vn.tsolve.common.audit.AuditAction;
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import({AuditLogServiceImpl.class, AuditEntryMapperImpl.class})
 class AuditLogIT {
+    private static final String RESTORE_DETAILS =
+            "{\"snapshotTime\":\"2026-12-20T02:00:00Z\",\"consentRef\":\"TICKET-42\"}";
+
     @ServiceConnection
     static final PostgreSQLContainer<?> DB = new PostgreSQLContainer<>(
             DockerImageName.parse("pgvector/pgvector:pg16").asCompatibleSubstituteFor("postgres"));
@@ -52,6 +58,31 @@ class AuditLogIT {
         assertThat(row.resourceType()).isEqualTo("TICKET");
         assertThat(row.resourceId()).isEqualTo(id);
         assertThat(row.summary()).isNull();
+    }
+
+    @Test
+    void showsSnapshotTimeAndConsentReferenceOfARestore_AC_003_9_BUG_560() {
+        assertThat(insertAndReadSummary("WORKSPACE_RESTORED", "WORKSPACE", RESTORE_DETAILS))
+                .isEqualTo("Snapshot: 2026-12-20T02:00:00Z. Consent reference: TICKET-42.");
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(
+            strings = {
+                "{\"snapshotTime\":\"2026-12-20T02:00:00Z\"}",
+                "{\"consentRef\":\"TICKET-42\"}",
+                "{\"snapshotTime\":\"2026-12-20T02:00:00Z\",\"consentRef\":\"   \"}",
+                "{\"snapshotTime\":\"   \",\"consentRef\":\"TICKET-42\"}"
+            })
+    void omitsSummaryForMissingOrBlankRestoreDetails_AC_003_9(String details) {
+        assertThat(insertAndReadSummary("WORKSPACE_RESTORED", "WORKSPACE", details))
+                .isNull();
+    }
+
+    @Test
+    void omitsSummaryForApprovalWithRestoreDetails_AC_003_9() {
+        assertThat(insertAndReadSummary("APPROVE", "TICKET", RESTORE_DETAILS)).isNull();
     }
 
     @Test
@@ -101,6 +132,17 @@ class AuditLogIT {
         assertThat(service.findEntries(null, null, null, null, 1, 1, List.of()))
                 .extracting(AuditEntryResponse::id)
                 .containsExactly(high);
+    }
+
+    private String insertAndReadSummary(String action, String targetType, String details) {
+        jdbc.update("""
+                insert into audit_log_entry (actor_email, action, target_type, target_id, details, created_at)
+                values ('admin@example.test', ?, ?, gen_random_uuid(), ?::jsonb, now())
+                """, action, targetType, details);
+        return service.findEntries(null, null, null, null, 0, 20, List.of())
+                .getContent()
+                .getFirst()
+                .summary();
     }
 
     private UUID insert(String actor, String action, String time) {
