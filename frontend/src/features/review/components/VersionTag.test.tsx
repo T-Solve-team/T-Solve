@@ -8,7 +8,7 @@ describe('VersionTag', () => {
   it('AC-016.6 shows the version label and a link to the replaced Ticket only when there is one', () => {
     const { rerender } = render(
       <MemoryRouter>
-        <VersionTag version={2} replacesTicketId={REPLACED_ID} />
+        <VersionTag version={2} replacesTicketId={REPLACED_ID} replacesVersion={1} />
       </MemoryRouter>,
     );
     expect(screen.getByText('v2')).toBeInTheDocument();
@@ -19,7 +19,7 @@ describe('VersionTag', () => {
 
     rerender(
       <MemoryRouter>
-        <VersionTag version={1} replacesTicketId={REPLACED_ID} />
+        <VersionTag version={1} replacesTicketId={REPLACED_ID} replacesVersion={null} />
       </MemoryRouter>,
     );
     expect(screen.getByRole('link', { name: 'Previous version' })).toBeInTheDocument();
@@ -31,5 +31,22 @@ describe('VersionTag', () => {
     );
     expect(screen.getByText('v2')).toBeInTheDocument();
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
+  });
+
+  it('AC-016.6 names the version that is really replaced after a rejected version (BUG-613)', () => {
+    const { rerender } = render(
+      <MemoryRouter>
+        <VersionTag version={3} replacesTicketId={REPLACED_ID} replacesVersion={1} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('link', { name: 'Replaces v1' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Replaces v2' })).not.toBeInTheDocument();
+
+    rerender(
+      <MemoryRouter>
+        <VersionTag version={3} replacesTicketId={REPLACED_ID} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('link', { name: 'Previous version' })).toBeInTheDocument();
   });
 });

@@ -72,6 +72,19 @@ describe('AuditPage', () => {
     expect(screen.getByRole('button', { name: 'Show all Sign-ups' })).toBeInTheDocument();
   });
 
+  it('AC-010.4 opens the audit of one Workspace from its row on the Workspaces page (BUG-505)', async () => {
+    const user = userEvent.setup();
+    const { router } = renderApp('/workspaces', CONSOLE);
+    const table = await screen.findByRole('table', { name: 'Workspaces' }, { timeout: 5000 });
+    const acme = within(table).getByRole('row', { name: /Acme Corp/ });
+    await user.click(within(acme).getByRole('link', { name: 'Audit' }));
+
+    await screen.findByText('Total 25 items');
+    expect(screen.getByText('One Workspace')).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/audit');
+    expect(query(router).get('workspaceId')).toBe(ACME_WORKSPACE);
+  });
+
   it('AC-010.4 AC-010.7 shows MSG39 on a reversed range, recovers from a list failure and filters by date range', async () => {
     const user = userEvent.setup();
     let calls = 0;
