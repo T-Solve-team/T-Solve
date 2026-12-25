@@ -135,6 +135,18 @@ describe('Login screen', () => {
     },
   );
 
+  it('AC-001.42 shows MSG09 after Keycloak logout (BUG-248)', async () => {
+    await openLogin(queryOf({ state: 'MSG09' }));
+
+    expectMessage(msg('MSG09'));
+  });
+
+  it('AC-001.42 shows MSG10 after Keycloak logout (BUG-598)', async () => {
+    await openLogin(queryOf({ state: 'MSG10' }));
+
+    expectMessage(msg('MSG10'));
+  });
+
   it('AC-001.42 shows MSG122 with google_domain filled in', async () => {
     await openLogin(queryOf({ error: 'MSG122', google_domain: 'company.example' }));
 

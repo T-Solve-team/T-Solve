@@ -8,9 +8,9 @@ import { APP_TIME_ZONE } from '@/shared/lib';
 import { MESSAGES, msg } from '@/shared/messages';
 import { paths } from '@/shared/routing';
 import { AppForm, FormField } from '@/shared/ui';
-import { useManagedProjectOptions } from '../hooks/useManagedProjects';
+import { onlyProjectId, useManagedProjectOptions } from '../hooks/useManagedProjects';
 
-type JiraPullValues = { projectId: string; resolvedFrom: Dayjs; resolvedTo: Dayjs };
+type JiraPullValues = { projectId: string; resolved: [Dayjs, Dayjs] };
 
 const DATE_FORMAT = 'DD/MM/YYYY';
 
@@ -18,22 +18,16 @@ function vietnamToday(): string {
   return dayjs().tz(APP_TIME_ZONE).format('YYYY-MM-DD');
 }
 
-/** MSG39: the start date after the end date, or either date in the future (AC-001.5). */
-const validRange: FormRule = ({ getFieldValue }) => ({
-  validator: () => {
-    const from = getFieldValue('resolvedFrom') as Dayjs | undefined;
-    const to = getFieldValue('resolvedTo') as Dayjs | undefined;
-    const today = vietnamToday();
-    const isInvalid =
-      (from && from.format('YYYY-MM-DD') > today) ||
-      (to && to.format('YYYY-MM-DD') > today) ||
-      (from && to && from.isAfter(to, 'day'));
-    return isInvalid ? Promise.reject(new Error(msg('MSG39'))) : Promise.resolve();
-  },
-});
+/** MSG39: a date in the future; the picker itself keeps the two dates in order (AC-001.5). */
+const notInFuture: FormRule = {
+  validator: (_, range: [Dayjs, Dayjs] | null | undefined) =>
+    range?.some((date) => date.format('YYYY-MM-DD') > vietnamToday())
+      ? Promise.reject(new Error(msg('MSG39')))
+      : Promise.resolve(),
+};
 
 /**
- * Jira tab of 5.1 Import Tickets — SRS III.5.1, UC-20 step 2: Project *, Resolved from *, Resolved to *, Pull from
+ * Jira tab of 5.1 Import Tickets — SRS III.5.1, UC-20 step 2: Project *, Resolved between *, Pull from
  * Jira. Success opens the Import Preview; MSG04, MSG50 and MSG08 are shown above the form (AC-001.4…AC-001.8).
  */
 export function JiraPullForm() {
@@ -54,8 +48,8 @@ export function JiraPullForm() {
       {
         data: {
           projectId: values.projectId,
-          resolvedFrom: values.resolvedFrom.format('YYYY-MM-DD'),
-          resolvedTo: values.resolvedTo.format('YYYY-MM-DD'),
+          resolvedFrom: values.resolved[0].format('YYYY-MM-DD'),
+          resolvedTo: values.resolved[1].format('YYYY-MM-DD'),
         },
       },
       {
@@ -68,7 +62,7 @@ export function JiraPullForm() {
           // The global MSG07 dialog is the one message for a 401 (guideline 06 §6).
           if (error.status === 401) return;
           if (MESSAGES[error.code].type === 'field') {
-            form.setFields([{ name: 'resolvedTo', errors: [msg(error.code, error.params)] }]);
+            form.setFields([{ name: 'resolved', errors: [msg(error.code, error.params)] }]);
           } else {
             setRejection(error);
           }
@@ -93,28 +87,24 @@ export function JiraPullForm() {
         <FormField<JiraPullValues>
           name="projectId"
           label="Project"
+          initialValue={onlyProjectId(projects)}
           rules={[rules.required('Project')]}
         >
           <Select options={projects} virtual={false} />
         </FormField>
         <FormField<JiraPullValues>
-          name="resolvedFrom"
-          label="Resolved from"
-          dependencies={['resolvedTo']}
-          rules={[{ required: true, message: msg('MSG01', { field_name: 'Resolved from' }) }]}
-        >
-          <DatePicker format={DATE_FORMAT} disabledDate={disabledDate} />
-        </FormField>
-        <FormField<JiraPullValues>
-          name="resolvedTo"
-          label="Resolved to"
-          dependencies={['resolvedFrom']}
+          name="resolved"
+          label="Resolved between"
           rules={[
-            { required: true, message: msg('MSG01', { field_name: 'Resolved to' }) },
-            validRange,
+            { required: true, message: msg('MSG01', { field_name: 'Resolved between' }) },
+            notInFuture,
           ]}
         >
-          <DatePicker format={DATE_FORMAT} disabledDate={disabledDate} />
+          <DatePicker.RangePicker
+            format={DATE_FORMAT}
+            placeholder={['From date', 'To date']}
+            disabledDate={disabledDate}
+          />
         </FormField>
         <Button type="primary" htmlType="submit" loading={pull.isPending}>
           Pull from Jira

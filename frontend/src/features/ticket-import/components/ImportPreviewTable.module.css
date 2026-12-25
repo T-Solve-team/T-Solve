@@ -1,0 +1,7 @@
+/* A long title wraps like text, not like a button. */
+.title {
+  height: auto;
+  padding: 0;
+  white-space: normal;
+  text-align: start;
+}

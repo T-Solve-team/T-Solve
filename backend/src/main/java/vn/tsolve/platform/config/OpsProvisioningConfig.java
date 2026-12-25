@@ -19,11 +19,11 @@ import vn.tsolve.platform.tenantdb.TenantDatabaseProvisioner;
 import vn.tsolve.platform.tenantdb.TenantMigrator;
 
 /**
- * The ops runner and Console share the database provisioner and service (AC-013.13).
+ * The ops runner, seed and Console share the database provisioner and service (AC-013.13).
  * Each uses its existing Registry beans and opens no second Registry pool.
  */
 @Configuration(proxyBeanMethods = false)
-@Profile("ops")
+@Profile({"ops", "seed"})
 public class OpsProvisioningConfig {
 
     @Bean

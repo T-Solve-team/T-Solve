@@ -9,7 +9,11 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import vn.tsolve.ticket.entity.ImportPreviewRow;
 import vn.tsolve.ticket.entity.ImportType;
 
@@ -86,9 +90,42 @@ class CsvRowValidatorTest {
         return s.repeat(times);
     }
 
-    @Test
-    void validRowHasNoErrors_AC_002_1() {
-        assertThat(errorsOf(valid("T-1"))).isEmpty();
+    static Stream<Arguments> rowsWithinTheRules() {
+        return Stream.of(
+                Arguments.of("optional description, author, date and workaround", valid("T-1")),
+                Arguments.of(
+                        "optional symptoms and scope",
+                        new ImportPreviewRow.Values(
+                                "T-1", "Login fails", null, null, null, " ", "Bad token", "Restart", null, null)),
+                Arguments.of(
+                        "exactly at the limits",
+                        new ImportPreviewRow.Values(
+                                repeat("x", 50),
+                                repeat("x", 200),
+                                repeat("x", 10_000),
+                                repeat("x", 100),
+                                null,
+                                "a",
+                                "b",
+                                "c",
+                                null,
+                                "d")),
+                // 200 emoji = 400 UTF-16 units but 200 characters
+                Arguments.of(
+                        "length counts characters",
+                        new ImportPreviewRow.Values(
+                                "T-1", repeat("😀", 200), null, "Nguyễn Văn Anh", null, "a", "b", "c", null, "d")),
+                // UTC is still on 2026-10-21, Vietnam is already on 2026-10-22
+                Arguments.of(
+                        "today in Vietnam is not in the future",
+                        new ImportPreviewRow.Values("T-1", "t", null, null, "2026-10-22", "a", "b", "c", null, "d")));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("rowsWithinTheRules")
+    void aRowWithinTheRulesHasNoErrors_AC_002_1_AC_002_2_AC_002_3_AC_002_7(
+            String rule, ImportPreviewRow.Values values) {
+        assertThat(errorsOf(values)).isEmpty();
     }
 
     @Test
@@ -113,19 +150,6 @@ class CsvRowValidatorTest {
     }
 
     @Test
-    void workaroundDescriptionAuthorAndDateAreOptional_AC_002_2() {
-        assertThat(errorsOf(valid("T-1"))).isEmpty();
-    }
-
-    @Test
-    void symptomsAndScopeAreOptional_AC_002_2() {
-        var v = new ImportPreviewRow.Values(
-                "T-1", "Login fails", null, null, null, " ", "Bad token", "Restart", null, null);
-
-        assertThat(errorsOf(v)).isEmpty();
-    }
-
-    @Test
     void fieldOverItsLimitIsMsg02_AC_002_3() {
         var v = new ImportPreviewRow.Values(
                 repeat("x", 51),
@@ -143,32 +167,6 @@ class CsvRowValidatorTest {
 
         assertThat(errors).extracting(RowError::field).containsExactly("ticket_id", "title", "description", "author");
         assertThat(errors.get(0).params()).isEqualTo(Map.of("field_name", "ticket_id", "max_length", 50));
-    }
-
-    @Test
-    void fieldExactlyAtItsLimitIsValid_AC_002_3() {
-        var v = new ImportPreviewRow.Values(
-                repeat("x", 50),
-                repeat("x", 200),
-                repeat("x", 10_000),
-                repeat("x", 100),
-                null,
-                "a",
-                "b",
-                "c",
-                null,
-                "d");
-
-        assertThat(errorsOf(v)).isEmpty();
-    }
-
-    @Test
-    void lengthCountsCharactersNotUtf16Units_AC_002_3() {
-        // 200 emoji = 400 UTF-16 units but 200 characters
-        var v = new ImportPreviewRow.Values(
-                "T-1", repeat("😀", 200), null, "Nguyễn Văn Anh", null, "a", "b", "c", null, "d");
-
-        assertThat(errorsOf(v)).isEmpty();
     }
 
     @Test
@@ -238,14 +236,6 @@ class CsvRowValidatorTest {
             var v = new ImportPreviewRow.Values("T-1", "t", null, null, date, "a", "b", "c", null, "d");
             assertThat(errorsOf(v)).as(date).containsExactly(new RowError("MSG39", "resolved_date", Map.of()));
         }
-    }
-
-    @Test
-    void todayInVietnamIsNotInTheFuture_AC_002_7() {
-        // UTC is still on 2026-10-21, Vietnam is already on 2026-10-22
-        var v = new ImportPreviewRow.Values("T-1", "t", null, null, "2026-10-22", "a", "b", "c", null, "d");
-
-        assertThat(errorsOf(v)).isEmpty();
     }
 
     @Test

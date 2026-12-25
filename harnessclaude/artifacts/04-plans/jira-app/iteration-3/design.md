@@ -157,3 +157,31 @@ from ticket-repository Task 42.
 | E17 | Jira down, slow, or the service account may not see the issue | Scope PROJECT, warning log with the key and the error type, MSG66 as usual | T42 |
 | E18 | The Jira App retries Finish after a 5xx (AC-004.4) | The level is read again; the ticket is still created once (MSG31) | T42 |
 | E19 | The request carries a scope or a security level | Ignored: `SubmitSolutionRequest` has no such field | T42 |
+
+## Change 2026-12-24: no Draft when T-Solve closed the issue itself (AC-005.13, KAN-567)
+
+Spec: AC-005.13 (approved). Reader: tracker `IssueOutcomes` (AC-021.6), already a dependency of jira-app.
+
+- **Where.** `IssueUpdatedServiceImpl.receive`, only on a move into Done, before the Draft owner is looked up. When the
+  issue was closed by T-Solve the Done state is recorded as today with no Draft owner, so no Draft is created, no AI
+  draft starts and no reminder follows; the tracker is still told (TR3).
+- **Rule.** Closed by T-Solve = `IssueOutcomes.of(key)` has the outcome `SOLVED_AUTOMATICALLY` or `CLOSED_NO_RESPONSE`,
+  else `IssueOutcomes.timeline(key)` has a `DUPLICATE_LINKED` entry. The timeline is read only when the outcome does
+  not decide it.
+- **Read failure (user, 24/12).** A failed read counts as "not closed by T-Solve": the Draft is created as before and a
+  warning names the issue key and the error type. Same reasoning as `wasDone`: a missing Draft costs the Resolver's
+  work, an extra one only a reminder. The webhook is never failed by this read.
+- **Race with the tracker's own close (user, 24/12).** The tracker moves the issue to Done in Jira before it stores the
+  outcome (`IssueAnswerServiceImpl.close`, `CountdownCloseStep`). It does so with the Jira App's own token
+  (`WorkspaceJiraServiceAccount`), and the `avi:jira:updated:issue` trigger has `filter.ignoreSelf: true`, so that
+  move sends no event to this endpoint. The check therefore covers a person's move into Done (the duplicate case) and
+  is a second guard otherwise. Chosen: read at the webhook only (option B). Rejected: removing the Draft on the
+  tracker's `IssueClosedEvent` (A) and a "closing" mark in the tracker before the transition (C), both for a race
+  `ignoreSelf` already prevents. To check in system test: answer Solved on an assigned issue → no Draft.
+
+| # | Case | Handling | Task |
+|---|------|----------|------|
+| E20 | Outcome SOLVED_AUTOMATICALLY or CLOSED_NO_RESPONSE, then a person moves the issue into Done | No Draft, Done state recorded | T44 |
+| E21 | Duplicate linked by T-Solve, then a person moves the issue into Done | No Draft, Done state recorded | T44 |
+| E22 | Closed by T-Solve, reopened (outcome REOPENED), then moved into Done again | Draft as AC-005.7 | T44 |
+| E23 | `IssueOutcomes` throws | Draft as AC-005.7, warning log, webhook answered | T44 |

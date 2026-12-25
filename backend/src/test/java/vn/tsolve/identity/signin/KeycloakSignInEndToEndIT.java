@@ -19,6 +19,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.keycloak.admin.client.resource.RealmResource;
 import org.keycloak.representations.idm.UserRepresentation;
 import org.springframework.boot.builder.SpringApplicationBuilder;
@@ -263,6 +264,37 @@ class KeycloakSignInEndToEndIT {
         assertThat(boundSub(email)).isEqualTo(keycloakUserId(email));
         assertThat(authRequestKeys()).as("auth-request keys left in Redis").isEmpty();
         assertThat(browser.seenCookieNames()).as("cookies ever set").doesNotContain("JSESSIONID");
+    }
+
+    @ParameterizedTest(name = "[{index}] {0}")
+    @ValueSource(strings = {"MSG09", "MSG10"})
+    @DisplayName("AC-001.84 a retry after MSG09 or MSG10 reaches the Google account chooser again (BUG-248, BUG-598)")
+    void retryAfterARefusalShowsChooser_AC_001_84_BUG_248_BUG_598(String code) {
+        TestBrowser browser = newBrowser();
+        String email = "alice@acme.test";
+        String originalSub = boundSub(email);
+        String changeAccount = "UPDATE app_user SET keycloak_sub = ?, status = ? WHERE email = ?";
+        if ("MSG10".equals(code)) {
+            db().update(changeAccount, originalSub, "DEACTIVATED", email);
+        } else {
+            db().update(changeAccount, UUID.randomUUID().toString(), "ACTIVE", email);
+        }
+        try {
+            TestBrowser.Reply refused = openCallback(browser, toCallback(browser, "acme", start(browser, "acme")));
+            assertExpiryCookie(refused);
+            assertThat(refused.setCookies(SessionCookie.NAME)).isEmpty();
+            TestBrowser.Reply logout = browser.get(refused.location());
+            assertThat(logout.location()).isEqualTo("http://acme.localhost:8080/login?state=" + code);
+        } finally {
+            db().update(changeAccount, originalSub, "ACTIVE", email);
+        }
+
+        TestBrowser.Reply retry = openCallback(browser, toCallback(browser, "acme", start(browser, "acme")));
+        assertSessionRedirect(retry, "/");
+        assertThat(browser.pagesShown())
+                .as("both attempts require a choice at Google")
+                .hasSize(2)
+                .allMatch(url -> url.startsWith("http://fake-google.localhost:8181/authorize"));
     }
 
     @Test

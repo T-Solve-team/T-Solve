@@ -27,6 +27,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
@@ -37,6 +39,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import vn.tsolve.common.event.JiraSyncFinished;
 import vn.tsolve.identity.dto.JiraMappingResponse;
 import vn.tsolve.identity.dto.JiraUserSnapshot;
+import vn.tsolve.identity.exception.JiraDirectoryUnavailableException;
 import vn.tsolve.identity.repository.JiraSyncRunRepository;
 import vn.tsolve.identity.service.JiraUserReconciler;
 import vn.tsolve.identity.service.JiraUserSnapshotReader;
@@ -178,6 +181,27 @@ class JiraSyncJobHandlerTest {
         InOrder order = inOrder(runs, events);
         order.verify(runs).succeed(RUN_ID, NOW, result);
         order.verify(events).publishEvent(new JiraSyncFinished(WORKSPACE, RUN_ID));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void recordsFailureWithOrWithoutJiraStatusAndPublishesNoEvent(boolean jiraUnavailable) {
+        when(scope.currentWorkspaceId()).thenReturn(WORKSPACE);
+        when(runs.withExecutionLock(eq(RUN_ID), any())).thenAnswer(invocation -> {
+            invocation.<Runnable>getArgument(1).run();
+            return true;
+        });
+        when(runs.claim(eq(RUN_ID), any(), eq(NOW))).thenReturn(true);
+        RuntimeException failure =
+                jiraUnavailable ? new JiraDirectoryUnavailableException(503) : new IllegalStateException("boom");
+        when(snapshots.readSnapshot()).thenThrow(failure);
+
+        JiraSyncJobHandler handler = handler();
+        assertThat(handler.handlerType()).isEqualTo(JiraSyncJobHandler.TYPE);
+        handler.execute(RUN_ID);
+
+        verify(runs).fail(eq(RUN_ID), any(), eq(NOW), eq(jiraUnavailable ? 503 : null));
+        verifyNoInteractions(reconciler, events);
     }
 
     private JiraSyncJobHandler handler() {

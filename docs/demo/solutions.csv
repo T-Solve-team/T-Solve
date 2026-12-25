@@ -1,0 +1,141 @@
+ticket_id,title,description,author,resolved_date,symptoms,root_cause,resolution_steps,workaround,scope
+DEMO-001,Mất kết nối VPN sau đúng 10 phút khi làm việc ở nhà,Nhân viên làm việc từ xa bị ngắt VPN đều đặn mỗi 10 phút.,Lê Minh Khoa,2026-07-03,"VPN kết nối được nhưng tự ngắt sau khoảng 10 phút, báo ""Session timed out"". Kết nối lại thì dùng tiếp được 10 phút nữa.","Router gia đình bật chế độ tiết kiệm điện, đóng phiên UDP không có dữ liệu. VPN không gửi gói giữ kết nối.","1. Mở FortiClient, vào Settings.
+2. Bật ""Keep connection alive"".
+3. Đổi giao thức từ UDP sang TCP.
+4. Ngắt rồi kết nối lại và để yên 15 phút để kiểm tra.",Mở sẵn một trang nội bộ tự làm mới để giữ phiên.,Laptop công ty dùng FortiClient 7.x
+DEMO-002,VPN báo sai mật khẩu ngay sau khi đổi mật khẩu Windows,Đổi mật khẩu xong thì không vào được VPN từ nhà.,Trần Thu Trang,2026-07-06,"VPN báo ""Invalid credentials"" dù đăng nhập máy tính bằng mật khẩu mới vẫn được.",Máy ở ngoài văn phòng chưa đồng bộ mật khẩu mới; FortiClient còn lưu mật khẩu cũ.,"1. Trong FortiClient, bỏ chọn ""Save password"".
+2. Xóa mật khẩu đang lưu và nhập mật khẩu mới.
+3. Khi vào được VPN, khóa màn hình (Windows + L) rồi mở lại để máy đồng bộ.",Dùng Outlook bản web trong lúc chờ.,Người dùng đổi mật khẩu khi không ở văn phòng
+DEMO-003,Outlook hỏi mật khẩu liên tục sau khi chuyển sang Microsoft 365,Cửa sổ đăng nhập Outlook hiện lại liên tục.,Phạm Gia Huy,2026-07-09,"Outlook hiện cửa sổ đăng nhập mỗi vài phút, nhập đúng vẫn hỏi lại. Bản web dùng bình thường.",Windows còn giữ thông tin đăng nhập của máy chủ thư cũ.,"1. Đóng Outlook.
+2. Mở Credential Manager, chọn Windows Credentials.
+3. Xóa mọi mục có chữ MicrosoftOffice và Outlook.
+4. Mở Outlook và đăng nhập lại một lần.",Dùng outlook.office.com.,Máy Windows đã chuyển hộp thư trong năm 2026
+DEMO-004,Không gửi được email có tệp đính kèm lớn hơn 25 MB,Email nằm trong Outbox khi đính kèm bản thiết kế.,Ngô Bảo Châu,2026-07-12,"Thư nằm mãi trong Outbox, sau đó nhận thông báo ""Message size exceeds limit"".",Hệ thống thư giới hạn 25 MB cho mỗi email.,"1. Tải tệp lên OneDrive.
+2. Nhấn Share, chọn người nhận và quyền xem.
+3. Dán liên kết vào email thay cho tệp.",Chia tệp thành nhiều phần nhỏ hơn 20 MB.,Tất cả hộp thư công ty
+DEMO-005,Email của khách hàng rơi vào thư rác,Phòng kinh doanh không thấy báo giá khách gửi lại.,Lê Minh Khoa,2026-07-15,Khách nói đã gửi nhưng hộp thư đến không có; thư nằm trong Junk Email.,Tên miền của khách thiếu bản ghi SPF nên bộ lọc cho điểm rủi ro cao.,"1. Mở Junk Email, chọn thư, nhấn ""Not junk"".
+2. Chọn ""Always trust email from this sender"".
+3. Nếu nhiều người cùng bị, gửi tên miền cho IT để thêm vào danh sách tin cậy.",Kiểm tra Junk Email mỗi sáng.,Hộp thư nhận email từ khách bên ngoài
+DEMO-006,Máy in tầng 5 in ra trang trắng,HP LaserJet M404 in ra giấy không có chữ.,Trần Thu Trang,2026-07-18,Lệnh in chạy bình thường nhưng giấy ra trắng hoàn toàn. Trang tự kiểm tra của máy in cũng trắng.,Hộp mực mới còn nguyên dải niêm phong màu cam.,"1. Mở nắp trước, rút hộp mực.
+2. Kéo dải niêm phong màu cam ra hết.
+3. Lắc nhẹ hộp mực 5 lần và lắp lại.
+4. In trang kiểm tra từ bảng điều khiển.",In sang máy tầng 4.,HP LaserJet M404 và M428
+DEMO-007,"Lệnh in kẹt trong hàng đợi, không xóa được",Không ai in được vì một lệnh đứng đầu hàng đợi.,Phạm Gia Huy,2026-07-21,"Một tài liệu ở trạng thái ""Deleting"" mãi, các lệnh sau không chạy.",Dịch vụ Print Spooler treo khi xử lý tệp PDF hỏng.,"1. Mở Services, dừng ""Print Spooler"".
+2. Xóa mọi tệp trong C:\Windows\System32\spool\PRINTERS.
+3. Chạy lại ""Print Spooler"".
+4. In lại, bỏ tệp PDF bị lỗi.",Mở PDF bằng trình duyệt rồi in từ đó.,Máy Windows 11
+DEMO-008,Máy in báo kẹt giấy nhưng không có giấy kẹt,"Máy in dừng, đèn đỏ sáng.",Ngô Bảo Châu,2026-07-24,"Màn hình máy in báo ""Paper jam"" ở khay 2, mở ra không thấy giấy.",Mẩu giấy nhỏ che cảm biến phía sau khay 2.,"1. Tắt máy in.
+2. Rút hẳn khay 2, dùng đèn soi khe phía sau.
+3. Gắp mẩu giấy ra, lau cảm biến bằng khăn khô.
+4. Lắp khay và bật lại.",Chọn khay 1 khi in.,Máy in HP có khay 2
+DEMO-009,Wi-Fi công ty kết nối được nhưng không vào mạng,Laptop hiện đã kết nối nhưng không mở được trang nào.,Lê Minh Khoa,2026-08-27,"Biểu tượng Wi-Fi có dấu chấm than, ""No internet, secured"". Điện thoại cùng chỗ vẫn dùng được.",Máy giữ địa chỉ IP tĩnh từ lần cài đặt cũ.,"1. Mở Settings, Network, Wi-Fi, chọn mạng công ty.
+2. Ở ""IP assignment"" chọn Automatic (DHCP).
+3. Ngắt và kết nối lại Wi-Fi.",Dùng cáp mạng tại bàn.,Laptop từng đặt IP tĩnh
+DEMO-010,Wi-Fi phòng họp chập chờn khi họp đông người,Cuộc gọi video đứng hình khi phòng có trên 15 người.,Trần Thu Trang,2026-08-05,"Teams báo ""Poor network"", tốc độ giảm mạnh khi phòng đông.","Bộ phát chỉ bật băng tần 2,4 GHz sau lần cập nhật phần mềm.","1. Vào trang quản lý UniFi, chọn bộ phát của phòng họp.
+2. Bật lại băng tần 5 GHz, đặt độ rộng kênh 40 MHz.
+3. Khởi động lại bộ phát và kiểm tra bằng một cuộc gọi thử.",Cắm cáp mạng cho máy trình chiếu.,Bộ phát UniFi U6 tầng 3 và tầng 7
+DEMO-011,Khách không nhận được mã đăng nhập Wi-Fi khách,Lễ tân không cấp được Wi-Fi cho khách.,Phạm Gia Huy,2026-08-08,Khách nhập số điện thoại nhưng tin nhắn mã không đến.,Tài khoản nhắn tin của cổng khách hết số dư.,"1. Vào trang quản lý cổng khách, mục Vouchers.
+2. Tạo mã dùng một ngày và in cho khách.
+3. Báo bộ phận mua hàng nạp thêm tin nhắn.",Dùng mã giấy in sẵn ở quầy lễ tân.,Mạng Wi-Fi khách
+DEMO-012,Laptop không nhận màn hình ngoài qua đế cắm,Cắm đế Dell WD19 nhưng màn hình ngoài đen.,Ngô Bảo Châu,2026-08-11,"Đế vẫn sạc và chuột vẫn chạy, màn hình ngoài báo ""No signal"".",Phần mềm của đế cũ hơn trình điều khiển màn hình mới của Windows.,"1. Tải Dell Dock Firmware Update.
+2. Cắm nguồn cho đế, chạy bản cập nhật và chờ 5 phút.
+3. Rút dây đế 10 giây rồi cắm lại.
+4. Nhấn Windows + P, chọn Extend.",Cắm màn hình thẳng vào cổng HDMI của laptop.,Laptop Dell dùng đế WD19
+DEMO-013,Laptop nóng và quạt kêu to dù không mở gì,Máy ồn và chậm cả ngày.,Lê Minh Khoa,2026-08-14,"Quạt chạy hết tốc độ, Task Manager cho thấy ""Search Indexer"" dùng trên 60% CPU.",Chỉ mục tìm kiếm của Windows bị hỏng và tạo lại liên tục.,"1. Mở Indexing Options, chọn Advanced.
+2. Nhấn Rebuild và để máy cắm nguồn khoảng 1 giờ.
+3. Khởi động lại và kiểm tra CPU.",Dừng dịch vụ Windows Search khi cần họp.,"Windows 11, máy dùng trên một năm"
+DEMO-014,Pin laptop chỉ sạc tới 80%,Người dùng tưởng pin hỏng.,Trần Thu Trang,2026-08-17,Pin dừng ở 80% dù cắm cả đêm.,"Chế độ bảo vệ pin của hãng đang bật, đây không phải lỗi.","1. Mở Lenovo Vantage, chọn Power.
+2. Tắt ""Conservation mode"" khi cần đi công tác.
+3. Bật lại khi dùng tại bàn để giữ tuổi thọ pin.",,Laptop Lenovo ThinkPad
+DEMO-015,Màn hình xanh khi cắm ổ cứng ngoài,Máy khởi động lại khi cắm ổ USB.,Phạm Gia Huy,2026-08-20,"Màn hình xanh với mã ""DRIVER_IRQL_NOT_LESS_OR_EQUAL"" vài giây sau khi cắm ổ.",Trình điều khiển USB 3.0 cũ xung đột với bản cập nhật Windows.,"1. Mở Device Manager, mục Universal Serial Bus controllers.
+2. Gỡ ""USB 3.0 eXtensible Host Controller"", chọn xóa trình điều khiển.
+3. Khởi động lại để Windows cài bản mới.
+4. Chạy Windows Update rồi thử lại ổ.",Cắm ổ vào cổng USB 2.0.,Máy bàn HP ProDesk
+DEMO-016,Tài khoản bị khóa sau nhiều lần nhập sai mật khẩu,Nhân viên không đăng nhập được máy tính.,Ngô Bảo Châu,2026-08-23,"Màn hình báo ""The referenced account is currently locked out"".",Nhập sai quá 5 lần; thường do điện thoại còn lưu mật khẩu cũ.,"1. Chờ 15 phút để tài khoản tự mở, hoặc nhờ IT mở ngay.
+2. Cập nhật mật khẩu mới cho email trên điện thoại.
+3. Đăng nhập lại máy tính.",,Tất cả tài khoản công ty
+DEMO-017,Đổi điện thoại mới nên không nhận được mã xác thực,Mất cách xác thực hai bước.,Lê Minh Khoa,2026-09-26,Đăng nhập đòi mã trong Authenticator nhưng điện thoại cũ đã bán.,Ứng dụng Authenticator gắn với điện thoại cũ và chưa sao lưu.,"1. Gọi IT để xác minh danh tính.
+2. IT vào Entra ID, chọn người dùng, ""Require re-register MFA"".
+3. Người dùng đăng nhập tại aka.ms/mfasetup và quét mã bằng điện thoại mới.
+4. Đăng ký thêm số điện thoại dự phòng.",IT cấp mã tạm dùng trong 1 giờ.,Người dùng xác thực hai bước
+DEMO-018,Nhân viên mới chưa có quyền vào thư mục phòng ban,Ngày đầu đi làm không mở được ổ S:.,Trần Thu Trang,2026-09-04,"Ổ S: báo ""Access is denied"" khi mở thư mục của phòng.",Tài khoản chưa được thêm vào nhóm bảo mật của phòng.,"1. Quản lý gửi tên nhân viên và phòng ban cho IT.
+2. IT thêm tài khoản vào nhóm SG-<phòng>-RW.
+3. Nhân viên đăng xuất và đăng nhập lại để nhận quyền.",Đồng nghiệp chia sẻ tệp qua OneDrive.,Nhân viên mới và người chuyển phòng
+DEMO-019,Xóa nhầm thư mục trên ổ dùng chung,Cần lấy lại thư mục hợp đồng vừa xóa.,Phạm Gia Huy,2026-09-07,"Thư mục biến mất trên ổ S:, không có trong Recycle Bin.",Tệp xóa trên ổ mạng không vào Recycle Bin của máy.,"1. Nhấn phải vào thư mục cha, chọn Properties, tab Previous Versions.
+2. Chọn bản gần nhất trước lúc xóa.
+3. Nhấn Open, chép thư mục cần lấy ra ngoài.
+4. Nếu không có bản nào, gửi IT đường dẫn và giờ xóa để khôi phục từ bản sao lưu.",,Ổ dùng chung S:
+DEMO-020,"OneDrive dừng đồng bộ, báo tên tệp không hợp lệ",Tệp không lên đám mây.,Ngô Bảo Châu,2026-09-10,"Biểu tượng OneDrive có dấu X đỏ, báo ""file name contains invalid characters"".",Tên tệp có ký tự như : * ? hoặc khoảng trắng ở cuối.,"1. Nhấn biểu tượng OneDrive, chọn ""View sync problems"".
+2. Đổi tên từng tệp, bỏ ký tự đặc biệt.
+3. Chờ dấu xanh hiện lại.",Tải tệp lên bằng bản web.,OneDrive trên Windows
+DEMO-021,Teams không bắt được micro trong cuộc họp,Người khác không nghe thấy mình.,Lê Minh Khoa,2026-09-13,Teams hiện micro đang bật nhưng không có vạch âm lượng; ghi âm bằng ứng dụng khác vẫn được.,Windows chặn quyền dùng micro của Teams sau khi cập nhật.,"1. Mở Settings, Privacy & security, Microphone.
+2. Bật quyền cho Microsoft Teams.
+3. Trong Teams, vào Settings, Devices, chọn đúng tai nghe.
+4. Nhấn ""Make a test call"".",Vào họp bằng trình duyệt.,Teams trên Windows 11
+DEMO-022,Teams chia sẻ màn hình chỉ thấy khung đen,Trình bày nhưng người xem thấy màu đen.,Trần Thu Trang,2026-09-16,"Người xem thấy khung đen, người chia sẻ thấy bình thường.",Tăng tốc phần cứng xung đột với card đồ họa rời.,"1. Trong Teams, vào Settings, General.
+2. Chọn ""Disable GPU hardware acceleration"".
+3. Thoát hẳn Teams từ khay hệ thống và mở lại.",Chia sẻ một cửa sổ thay cho cả màn hình.,Laptop có card đồ họa NVIDIA
+DEMO-023,Phần mềm kế toán báo không kết nối máy chủ vào cuối tháng,Phòng kế toán không mở được MISA khi chốt sổ.,Phạm Gia Huy,2026-09-19,"MISA báo ""Cannot connect to server"" vào các ngày cuối tháng, đầu tháng lại bình thường.",SQL Server dùng hết số kết nối vì nhiều người mở nhiều cửa sổ cùng lúc.,"1. Nhờ mọi người đóng các cửa sổ MISA không dùng.
+2. Trên máy chủ, tăng ""max worker threads"" của SQL Server lên 512.
+3. Khởi động lại dịch vụ SQL Server ngoài giờ làm.
+4. Kiểm tra với 20 người cùng mở.",Chia ca nhập liệu.,MISA SME bản máy chủ
+DEMO-024,Xuất hóa đơn điện tử lỗi chữ ký số,Không phát hành được hóa đơn.,Ngô Bảo Châu,2026-09-22,"Phần mềm báo ""Không tìm thấy chứng thư số"" dù đã cắm USB token.",Chưa chạy công cụ ký của nhà cung cấp sau khi khởi động lại máy.,"1. Cắm USB token và chờ đèn sáng ổn định.
+2. Chạy ""VNPT-CA Token Manager"" bằng quyền quản trị.
+3. Kiểm tra hạn chứng thư trong tab Certificate.
+4. Quay lại phần mềm và phát hành lại.",Phát hành từ máy kế toán trưởng.,Máy phát hành hóa đơn
+DEMO-025,Tệp Excel mở ra ở chế độ chỉ đọc,Không lưu được bảng lương dùng chung.,Lê Minh Khoa,2026-10-25,"Excel báo ""File is locked for editing by another user"" dù không ai mở.",Tệp khóa tạm ~$ còn lại sau khi Excel bị tắt đột ngột.,"1. Bảo mọi người đóng tệp.
+2. Mở thư mục, bật hiển thị tệp ẩn.
+3. Xóa tệp bắt đầu bằng ~$ có cùng tên.
+4. Mở lại tệp.",Lưu bản sao và gộp sau.,Tệp Excel trên ổ dùng chung
+DEMO-026,Excel tính sai tổng vì số bị lưu dạng chữ,Tổng cột bằng 0 sau khi dán dữ liệu.,Trần Thu Trang,2026-10-03,"Hàm SUM trả về 0, ô có tam giác xanh ở góc.",Dữ liệu dán từ phần mềm khác được lưu dạng văn bản.,"1. Chọn cột số.
+2. Vào Data, Text to Columns, nhấn Finish.
+3. Kiểm tra tổng lại.",Nhân cột với 1 ở cột phụ.,Tệp dán từ phần mềm bán hàng
+DEMO-027,Chấm công không ghi nhận lượt quét vân tay buổi sáng,Nhân viên bị tính vắng dù đã quét.,Phạm Gia Huy,2026-10-06,Máy chấm công báo thành công nhưng hệ thống nhân sự không có lượt vào.,Đồng hồ máy chấm công chậm 1 ngày sau khi mất điện.,"1. Vào menu máy chấm công, mục Date/Time, đặt lại giờ.
+2. Bật đồng bộ giờ tự động từ máy chủ.
+3. Trên hệ thống nhân sự, chọn ""Đồng bộ lại"" cho ngày bị thiếu.
+4. Gửi danh sách người bị ảnh hưởng cho phòng nhân sự.",Ghi sổ chấm công giấy.,Máy chấm công tầng 1
+DEMO-028,Đơn xin nghỉ phép không tới người duyệt,Đơn nằm ở trạng thái chờ gửi.,Ngô Bảo Châu,2026-10-09,"Đơn hiện ""Chờ gửi"" nhiều giờ, quản lý không nhận thông báo.",Hồ sơ nhân viên chưa có quản lý trực tiếp sau khi chuyển phòng.,"1. Phòng nhân sự mở hồ sơ nhân viên.
+2. Điền ""Quản lý trực tiếp"" và lưu.
+3. Nhân viên thu hồi đơn và gửi lại.",Xin phép qua email và bổ sung sau.,Nhân viên vừa chuyển phòng
+DEMO-029,Trang nội bộ báo chứng chỉ hết hạn,Trình duyệt chặn cổng thông tin nội bộ.,Lê Minh Khoa,2026-10-12,"Chrome báo ""NET::ERR_CERT_DATE_INVALID"" với mọi người.",Chứng chỉ TLS hết hạn vì tác vụ gia hạn tự động đã dừng.,"1. Trên máy chủ web chạy certbot renew.
+2. Nạp lại Nginx: systemctl reload nginx.
+3. Kiểm tra ngày hết hạn trên trình duyệt.
+4. Bật lại certbot.timer và thêm cảnh báo trước 14 ngày.",,Máy chủ web nội bộ
+DEMO-030,Trang nội bộ mở được ở văn phòng nhưng không mở được qua VPN,Người làm từ xa không vào được cổng nội bộ.,Trần Thu Trang,2026-10-15,"Trình duyệt báo ""DNS_PROBE_FINISHED_NXDOMAIN"" khi ở VPN.",VPN không cấp máy chủ DNS nội bộ cho nhóm người dùng mới.,"1. Trên tường lửa, mở cấu hình SSL-VPN portal của nhóm.
+2. Điền DNS 10.0.0.10 và 10.0.0.11.
+3. Người dùng ngắt và kết nối lại VPN.
+4. Chạy nslookup portal để kiểm tra.",Mở bằng địa chỉ IP.,Người dùng VPN nhóm mới
+DEMO-031,Máy tính không lên mạng sau khi chuyển chỗ ngồi,Cắm cáp ở bàn mới nhưng không có mạng.,Phạm Gia Huy,2026-10-18,"Đèn cổng mạng sáng cam, Windows báo ""Unidentified network"".",Cổng switch của bàn mới thuộc VLAN khác.,"1. Ghi mã ổ cắm trên tường, ví dụ 3F-27.
+2. IT tra cổng switch theo mã và đổi sang VLAN của phòng.
+3. Rút cáp 10 giây rồi cắm lại.",Dùng Wi-Fi.,Bàn làm việc vừa đổi chỗ
+DEMO-032,Phần mềm quét virus chặn tệp cài đặt nội bộ,Không cài được công cụ của công ty.,Ngô Bảo Châu,2026-10-21,"Tệp cài đặt biến mất ngay sau khi tải, có thông báo ""Threat quarantined"".",Tệp chưa được ký số nên bị xếp loại đáng ngờ.,"1. Gửi IT tên tệp và đường dẫn tải.
+2. IT kiểm tra mã băm của tệp với bản gốc.
+3. IT thêm mã băm vào danh sách cho phép.
+4. Tải và cài lại.",,Công cụ nội bộ tự phát triển
+DEMO-033,Nghi ngờ email lừa đảo giả danh giám đốc,Nhận email yêu cầu chuyển tiền gấp.,Lê Minh Khoa,2026-11-24,"Email mang tên giám đốc nhưng địa chỉ gửi lạ, thúc giục chuyển khoản và giữ bí mật.","Kẻ xấu giả tên hiển thị, không phải tài khoản công ty bị chiếm.","1. Không trả lời, không mở liên kết hay tệp.
+2. Nhấn ""Report phishing"" trong Outlook.
+3. Gọi điện xác nhận với giám đốc qua số trong danh bạ.
+4. Nếu đã nhập mật khẩu, đổi ngay và báo IT.",,Toàn bộ nhân viên
+DEMO-034,Lỡ nhấn liên kết lạ và đã nhập mật khẩu,Cần xử lý khẩn cấp.,Trần Thu Trang,2026-11-27,Người dùng nhập mật khẩu vào trang giống trang đăng nhập Microsoft.,Trang giả mạo thu thập mật khẩu.,"1. Đổi mật khẩu ngay từ một máy khác.
+2. IT chọn ""Revoke sessions"" cho tài khoản trong Entra ID.
+3. IT xem nhật ký đăng nhập 24 giờ qua.
+4. Kiểm tra quy tắc chuyển tiếp thư lạ trong Outlook và xóa.",Rút cáp mạng nếu máy có dấu hiệu lạ.,Tài khoản Microsoft 365
+DEMO-035,Jira không gửi email thông báo khi được giao việc,Bỏ lỡ việc vì không có email.,Phạm Gia Huy,2026-11-05,"Được giao issue nhưng không có email, thông báo trong Jira vẫn có.","Người dùng tắt nhóm thông báo ""You're assigned"" trong cài đặt cá nhân.","1. Trong Jira, mở ảnh đại diện, chọn Notification settings.
+2. Bật email cho ""You're assigned to the work item"".
+3. Nhờ đồng nghiệp giao thử một issue.",Xem chuông thông báo trong Jira.,Jira Cloud
+DEMO-036,Không thấy dự án trong Jira dù đồng nghiệp thấy,Nhân viên mới vào dự án không tìm ra dự án.,Ngô Bảo Châu,2026-11-08,"Tìm mã dự án không ra kết quả, mở liên kết issue báo không có quyền.",Tài khoản chưa có vai trò trong dự án.,"1. Quản trị dự án vào Project settings, People.
+2. Thêm người dùng với vai trò Member.
+3. Người dùng tải lại trang.",Nhờ đồng nghiệp gửi ảnh chụp issue.,Dự án Jira có giới hạn truy cập
+DEMO-037,Điện thoại bàn không gọi ra ngoài được,"Gọi nội bộ được, gọi số ngoài báo bận.",Lê Minh Khoa,2026-11-11,Bấm số ngoài nghe tín hiệu bận ngay; gọi máy lẻ vẫn bình thường.,Thiếu số 9 ở đầu sau khi tổng đài đổi quy tắc gọi ra.,"1. Bấm 9 trước số cần gọi, ví dụ 9 0901 234 567.
+2. Sửa các số đã lưu trong danh bạ máy.
+3. Nếu vẫn bận, báo IT số máy lẻ để kiểm tra quyền gọi ra.",Gọi bằng Teams.,Điện thoại bàn Yealink
+DEMO-038,Máy chiếu phòng họp không nhận tín hiệu không dây,Không trình chiếu được bằng ClickShare.,Trần Thu Trang,2026-11-14,"Nút ClickShare nháy đỏ, máy chiếu báo ""No source"".",Nút chưa được ghép lại sau khi thay bộ thu.,"1. Cắm nút vào cổng USB của bộ thu trong phòng.
+2. Chờ đèn chuyển trắng rồi rút ra.
+3. Cắm vào laptop và nhấn nút để trình chiếu.",Dùng cáp HDMI trong hộp bàn.,Phòng họp có Barco ClickShare
+DEMO-039,Ổ C đầy khiến máy chạy rất chậm,Windows báo hết dung lượng.,Phạm Gia Huy,2026-11-17,"Ổ C còn dưới 1 GB, ứng dụng treo khi lưu tệp.",Tệp tạm và bản cập nhật Windows cũ chiếm chỗ.,"1. Mở Settings, System, Storage, Temporary files.
+2. Chọn ""Previous Windows installation"" và ""Temporary files"", nhấn Remove files.
+3. Bật Storage Sense.
+4. Chuyển thư mục Downloads sang OneDrive.",Dọn Recycle Bin.,Laptop ổ 256 GB
+DEMO-040,Phần mềm bán hàng in hóa đơn bị lệch lề,Hóa đơn in tại cửa hàng mất cột bên phải.,Ngô Bảo Châu,2026-11-20,Cột thành tiền bị cắt khi in ra giấy K80.,Khổ giấy trong trình điều khiển đặt thành A4 sau khi cài lại máy in.,"1. Mở Printers & scanners, chọn máy in hóa đơn, Printing preferences.
+2. Đổi Paper size thành 80 x 297 mm.
+3. Đặt lề bằng 0 và in thử.",Gửi hóa đơn điện tử cho khách.,Máy in nhiệt K80 tại cửa hàng

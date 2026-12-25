@@ -36,6 +36,7 @@ import org.springframework.http.HttpStatus;
 import vn.tsolve.tracker.client.TicketTrackerClient;
 import vn.tsolve.tracker.dto.ActorType;
 import vn.tsolve.tracker.dto.AnswerKind;
+import vn.tsolve.tracker.dto.IssueAnswerPreview;
 import vn.tsolve.tracker.dto.IssueAnswerView;
 import vn.tsolve.tracker.dto.IssueNotice;
 import vn.tsolve.tracker.dto.IssueOutcome;
@@ -259,8 +260,22 @@ class IssueAnswerServiceImplTest {
     }
 
     @Test
+    void openingALinkRecordsNothingAndReadsNoJira_AC_017_3() {
+        IssueAnswerToken token = token(AnswerKind.SOLVED, null, null);
+
+        assertThat(service().preview(TOKEN))
+                .isEqualTo(new IssueAnswerPreview(KEY, "VPN drops", AnswerKind.SOLVED, true, false));
+
+        verify(tokens, never()).claim(eq(token), any());
+        verify(repository, never()).recordAnswer(any(), any(), any());
+        verifyNoInteractions(jira, recorder, handover, events, followUps);
+    }
+
+    @Test
     void anUnknownOrMalformedTokenIs404_AC_017_4_E114_E115() {
         given(tokens.find(TOKEN)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service().preview(TOKEN)).isInstanceOf(IssueAnswerException.class);
 
         assertThatThrownBy(() -> service().answer(TOKEN))
                 .isInstanceOf(IssueAnswerException.class)
@@ -287,6 +302,8 @@ class IssueAnswerServiceImplTest {
         IssueAnswerView view = service().answer(TOKEN);
 
         assertThat(view).isEqualTo(new IssueAnswerView(KEY, "VPN drops", AnswerKind.NOT_SOLVED, false, reasonAllowed));
+        assertThat(service().preview(TOKEN))
+                .isEqualTo(new IssueAnswerPreview(KEY, "VPN drops", AnswerKind.NOT_SOLVED, false, reasonAllowed));
         verifyNoInteractions(jira, recorder, handover);
         verify(tokens, never()).claim(any(), any());
     }
@@ -358,6 +375,20 @@ class IssueAnswerServiceImplTest {
         assertThat(view).isEqualTo(new IssueAnswerView(KEY, "VPN drops", AnswerKind.SOLVED, false, false));
         verify(repository, never()).recordAnswer(any(), anyString(), any());
         verifyNoInteractions(recorder, handover);
+    }
+
+    @Test
+    void anIssueACountdownStepClosedWhileTheAnswerCameInCountsAsSolved_BUG_503() {
+        token(AnswerKind.SOLVED, null, null);
+        answeredAfterClaim(AnswerKind.SOLVED);
+        given(jira.issueState(ACCOUNT, KEY)).willReturn(state("indeterminate"), state("done"));
+        given(jira.doneTransition(ACCOUNT, KEY)).willReturn(Optional.empty());
+
+        assertThat(service().answer(TOKEN).recorded()).isTrue();
+
+        verify(repository).markSolvedAutomatically(eq(SUGGESTION_ID), any());
+        verify(jira, never()).transition(any(), any(), any());
+        verifyNoInteractions(handover, notifier);
     }
 
     @Test

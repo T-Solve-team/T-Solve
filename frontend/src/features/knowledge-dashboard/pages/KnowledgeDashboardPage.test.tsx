@@ -1,12 +1,16 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { http } from 'msw';
+import { http, HttpResponse } from 'msw';
+import { createMemoryRouter, RouterProvider } from 'react-router';
 import { server } from '@/mocks/server';
+import { MOCK_USERS } from '@/mocks/session';
 import { problem } from '@/shared/api/mocks';
+import type { Role } from '@/shared/auth';
 import { msg } from '@/shared/messages';
 import { paths } from '@/shared/routing';
-import { renderApp } from '@/test/render';
+import { renderApp, renderWithProviders } from '@/test/render';
 import { presetRange } from '../hooks/useDashboardFilters';
+import { KnowledgeDashboardPage } from './KnowledgeDashboardPage';
 
 const IT = '00000000-0000-4000-8000-0000000000d1';
 const HR = '00000000-0000-4000-8000-0000000000d2';
@@ -23,26 +27,58 @@ function recordRequests() {
   return requests;
 }
 
+/** The page without the app shell, which every query by role would otherwise walk too. */
+function renderPage(search = '', role: Role = 'ADMIN') {
+  const router = createMemoryRouter([{ path: '*', element: <KnowledgeDashboardPage /> }], {
+    initialEntries: [`${paths.knowledgeDashboard}${search}`],
+  });
+  return { router, ...renderWithProviders(<RouterProvider router={router} />, { role }) };
+}
+
+// The CSS pointer-events check walks the whole dashboard on every click.
+const setupUser = () => userEvent.setup({ pointerEventsCheck: 0 });
+
 async function choose(label: string, option: string) {
-  const user = userEvent.setup();
+  const user = setupUser();
   await user.click(screen.getByRole('combobox', { name: label }));
   await user.click(await screen.findByRole('option', { name: option }));
+}
+
+async function enterDate(label: string, date: string) {
+  const user = setupUser();
+  await user.click(screen.getByRole('textbox', { name: label }));
+  await user.paste(date);
+  await user.keyboard('{Enter}');
+}
+
+async function clearDate(label: string) {
+  const picker = screen.getByRole('textbox', { name: label }).closest<HTMLElement>('.ant-picker');
+  if (!picker) throw new Error(`No date picker for "${label}"`);
+  await setupUser().click(within(picker).getByRole('button', { name: /clear|close/i }));
 }
 
 async function ready() {
   await screen.findByRole('heading', { name: 'Solution outcomes' }, { timeout: 5000 });
 }
 
+function expectScopeNote(note: string | null) {
+  for (const name of ['Knowledge gaps', 'Chatbot']) {
+    const section = within(screen.getByRole('region', { name }));
+    if (note) expect(section.getByText(note)).toBeVisible();
+    else expect(section.queryByText(/^Figures count the whole /)).not.toBeInTheDocument();
+  }
+}
+
 describe('KnowledgeDashboardPage', () => {
-  it('AC-005.1 shows the dashboard sections in variant C order from one request', async () => {
+  it('AC-005.1 AC-005.2 AC-005.9 shows the variant C sections from one request, then requests each preset once', async () => {
     const requests = recordRequests();
-    renderApp(paths.knowledgeDashboard, { role: 'ADMIN' });
+    const { router } = renderApp(paths.knowledgeDashboard, { role: 'ADMIN' });
     await ready();
     expect(
       screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent),
     ).toEqual([
       'What Issue Assist did',
-      'Time saved',
+      'Resolution time',
       'Chatbot',
       'Solutions',
       'Knowledge gaps',
@@ -51,34 +87,14 @@ describe('KnowledgeDashboardPage', () => {
       'Reuse & feedback',
     ]);
     expect(requests).toHaveLength(1);
-  });
-
-  it.each([
-    '',
-    '&from=2026-01-01',
-    '&from=2026-02-02&to=2026-02-01',
-    '&from=2099-01-01&to=2099-01-02',
-    '&from=2024-01-01&to=2025-01-01',
-    '&from=2026-02-30&to=2026-03-01',
-  ])('AC-005.3 blocks invalid custom dates %s without a request', async (dates) => {
-    let requests = 0;
-    server.use(
-      http.get('*/api/v1/dashboard', () => {
-        requests++;
-        return problem(500);
-      }),
-    );
-    renderApp(`${paths.knowledgeDashboard}?period=custom${dates}`, { role: 'ADMIN' });
-    expect(await screen.findByText(msg('MSG39'), {}, { timeout: 5000 })).toBeInTheDocument();
-    expect(requests).toBe(0);
-  });
-
-  it('AC-005.2 requests each preset once and records its dates in the URL', async () => {
-    const requests = recordRequests();
-    const { router } = renderApp(paths.knowledgeDashboard, { role: 'ADMIN' });
-    await ready();
     expect(requests[0]?.searchParams.get('from')).toBe(presetRange('30d').from);
     expect(screen.getByText('Last 30 days')).toBeInTheDocument();
+    // An Admin who is not a Project Manager gets the rated tickets as plain text.
+    expect(screen.getByText('Restore access to the shared drive')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('link', { name: 'Restore access to the shared drive' }),
+    ).not.toBeInTheDocument();
+
     for (const [period, label] of [
       ['7d', 'Last 7 days'],
       ['90d', 'Last 90 days'],
@@ -94,32 +110,78 @@ describe('KnowledgeDashboardPage', () => {
     expect(requests).toHaveLength(3);
   });
 
-  it('AC-005.3 sends a custom request only after both dates are entered', async () => {
-    const user = userEvent.setup();
+  it("AC-005.2 ignores dates left in the URL for a preset, which ends today in the Workspace's own time zone (BUG-575)", async () => {
+    // 24/12 in Vietnam, still 23/12 in Pago Pago (UTC-11).
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-24T03:00:00Z') });
+    onTestFinished(() => void vi.useRealTimers());
+    server.use(
+      http.get('*/api/v1/me', () =>
+        HttpResponse.json({ ...MOCK_USERS.admin, timeZone: 'Pacific/Pago_Pago' }),
+      ),
+    );
     const requests = recordRequests();
-    const { router } = renderApp(paths.knowledgeDashboard, { role: 'ADMIN' });
+    renderPage('?period=7d&from=2026-01-01&to=2026-01-07');
+    await ready();
+    expect(screen.getByText('Last 7 days')).toBeInTheDocument();
+    expect(requests[0]?.searchParams.get('from')).toBe('2026-12-17');
+    expect(requests[0]?.searchParams.get('to')).toBe('2026-12-23');
+  });
+
+  it('AC-005.3 sends a custom request only while both dates are entered', async () => {
+    const requests = recordRequests();
+    const { router } = renderPage();
+    const param = (name: string) => new URLSearchParams(router.state.location.search).get(name);
     await ready();
     await choose('Period', 'Custom range');
     expect(await screen.findByText(msg('MSG39'))).toBeInTheDocument();
-    const from = screen.getByRole('textbox', { name: 'From date' });
-    await user.click(from);
-    await user.paste('01/01/2026');
-    await user.keyboard('{Enter}');
+    await enterDate('From date', '01/01/2026');
     expect(requests).toHaveLength(1);
-    const to = screen.getByRole('textbox', { name: 'To date' });
-    await user.click(to);
-    await user.paste('07/01/2026');
-    await user.keyboard('{Enter}');
+    await enterDate('To date', '07/01/2026');
     await ready();
     expect(requests).toHaveLength(2);
-    expect(new URLSearchParams(router.state.location.search).get('from')).toBe('2026-01-01');
-    expect(new URLSearchParams(router.state.location.search).get('to')).toBe('2026-01-07');
+    expect(param('from')).toBe('2026-01-01');
+    expect(param('to')).toBe('2026-01-07');
     expect(screen.queryByText(msg('MSG39'))).not.toBeInTheDocument();
+
+    await clearDate('From date');
+    expect(screen.getByText(msg('MSG39'))).toBeInTheDocument();
+    expect(param('from')).toBeNull();
+    expect(param('to')).toBe('2026-01-07');
+    await clearDate('To date');
+    expect(param('to')).toBeNull();
+    expect(param('period')).toBe('custom');
+    expect(requests).toHaveLength(2);
+  });
+
+  it('AC-005.3 blocks invalid custom dates without a request', async () => {
+    const requests = recordRequests();
+    const { router, queryClient } = renderPage('?period=custom');
+    // The Admin's Department filter is enabled once the session is loaded and a request could start.
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Department' })).toBeEnabled());
+    for (const dates of [
+      '',
+      '&from=2026-01-01',
+      '&from=2026-02-02&to=2026-02-01',
+      '&from=2099-01-01&to=2099-01-02',
+      '&from=2024-01-01&to=2025-01-01',
+      '&from=2026-02-30&to=2026-03-01',
+    ]) {
+      await act(() => router.navigate(`${paths.knowledgeDashboard}?period=custom${dates}`));
+      expect(screen.getByRole('alert'), dates).toHaveTextContent(msg('MSG39'));
+      expect(queryClient.isFetching(), dates).toBe(0);
+    }
+    // Dates without a period mean a custom range.
+    await act(() => router.navigate(`${paths.knowledgeDashboard}?from=2026-01-01&to=2026-01-07`));
+    await ready();
+    expect(screen.getByText('Custom range')).toBeInTheDocument();
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.searchParams.get('from')).toBe('2026-01-01');
+    expect(requests[0]?.searchParams.get('to')).toBe('2026-01-07');
   });
 
   it('AC-005.4 offers Admin Department options and clears the Project atomically on Department change', async () => {
     const requests = recordRequests();
-    const { router } = renderApp(paths.knowledgeDashboard, { role: 'ADMIN' });
+    const { router } = renderPage();
     await ready();
     expect(screen.getByText('All Departments')).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Project' })).toBeDisabled();
@@ -134,18 +196,22 @@ describe('KnowledgeDashboardPage', () => {
     expect(requests.at(-1)?.searchParams.get('departmentId')).toBe(HR);
     expect(requests.at(-1)?.searchParams.has('projectId')).toBe(false);
     expect(new URLSearchParams(router.state.location.search).has('projectId')).toBe(false);
-    await userEvent.setup().click(screen.getByRole('combobox', { name: 'Project' }));
+    await setupUser().click(screen.getByRole('combobox', { name: 'Project' }));
     expect(await screen.findByRole('option', { name: 'HRHELP' })).toBeInTheDocument();
     expect(screen.queryByRole('option', { name: 'ITSUP' })).not.toBeInTheDocument();
   });
 
-  it('AC-005.4 fixes the Project Manager Department and offers every Project in it', async () => {
+  it('AC-005.4 AC-005.9 fixes the Project Manager Department, offers its Projects and links rated tickets', async () => {
     const requests = recordRequests();
-    renderApp(paths.knowledgeDashboard, { role: 'PROJECT_MANAGER' });
+    // Another Department in the URL does not widen the scope.
+    renderPage(`?departmentId=${HR}`, 'PROJECT_MANAGER');
     await ready();
     expect(screen.getByRole('combobox', { name: 'Department' })).toBeDisabled();
     expect(screen.getByText('IT')).toBeInTheDocument();
-    await userEvent.setup().click(screen.getByRole('combobox', { name: 'Project' }));
+    expect(
+      screen.getByRole('link', { name: 'Restore access to the shared drive' }),
+    ).toBeInTheDocument();
+    await setupUser().click(screen.getByRole('combobox', { name: 'Project' }));
     expect(await screen.findByRole('option', { name: 'ITSUP' })).toBeInTheDocument();
     expect(screen.getByRole('option', { name: 'ITNET' })).toBeInTheDocument();
     expect(screen.queryByRole('option', { name: 'HRHELP' })).not.toBeInTheDocument();
@@ -154,19 +220,19 @@ describe('KnowledgeDashboardPage', () => {
   });
 
   it('AC-005.5 restores filters after Back and remounting the saved URL', async () => {
-    const saved = `${paths.knowledgeDashboard}?period=custom&from=2026-01-01&to=2026-01-07&departmentId=${IT}&projectId=${ITSUP}`;
-    const view = renderApp(saved, { role: 'ADMIN' });
+    const search = `?period=custom&from=2026-01-01&to=2026-01-07&departmentId=${IT}&projectId=${ITSUP}`;
+    const view = renderPage(search);
     await ready();
     await choose('Department', 'HR');
     await ready();
     await act(() => view.router.navigate(-1));
     await ready();
-    expect(view.router.state.location.search).toBe(saved.slice(saved.indexOf('?')));
+    expect(view.router.state.location.search).toBe(search);
     expect(screen.getByRole('textbox', { name: 'From date' })).toHaveValue('01/01/2026');
     expect(screen.getByRole('textbox', { name: 'To date' })).toHaveValue('07/01/2026');
     expect(screen.getByTitle('ITSUP')).toBeInTheDocument();
     view.unmount();
-    renderApp(saved, { role: 'ADMIN' });
+    renderPage(search);
     await ready();
     expect(screen.getByText('Custom range')).toBeInTheDocument();
     expect(screen.getByText('IT')).toBeInTheDocument();
@@ -174,109 +240,50 @@ describe('KnowledgeDashboardPage', () => {
     expect(screen.getByRole('textbox', { name: 'To date' })).toHaveValue('07/01/2026');
   });
 
-  it('AC-005.7 shows LoadingState while the dashboard request is pending', async () => {
+  it('AC-005.7 shows LoadingState while pending, then MSG06, and retries the same filters only on request', async () => {
     let finish = () => {};
     const pending = new Promise<void>((resolve) => {
       finish = resolve;
     });
-    let started = false;
+    let failing = true;
+    const requests: string[] = [];
     server.use(
-      http.get('*/api/v1/dashboard', async () => {
-        started = true;
+      http.get('*/api/v1/dashboard', async ({ request }) => {
+        requests.push(request.url);
+        if (!failing) return undefined;
         await pending;
         return problem(500, 'MSG06');
       }),
     );
-    renderApp(paths.knowledgeDashboard, { role: 'ADMIN' });
+    const search = `?period=custom&from=2026-01-01&to=2026-01-07&departmentId=${IT}&projectId=${ITSUP}`;
+    const { router } = renderPage(search);
     try {
-      await waitFor(() => expect(started).toBe(true));
+      await waitFor(() => expect(requests).toHaveLength(1));
       expect(screen.getByText('Loading ...')).toBeInTheDocument();
     } finally {
       finish();
     }
     await screen.findByText(msg('MSG06'));
-  });
-
-  it('AC-005.7 retries MSG06 with the same filters and no automatic extra request', async () => {
-    let failing = true;
-    const requests: string[] = [];
-    server.use(
-      http.get('*/api/v1/dashboard', ({ request }) => {
-        requests.push(request.url);
-        return failing ? problem(500, 'MSG06') : undefined;
-      }),
-    );
-    const saved = `${paths.knowledgeDashboard}?period=custom&from=2026-01-01&to=2026-01-07&departmentId=${IT}&projectId=${ITSUP}`;
-    const { router } = renderApp(saved, { role: 'ADMIN' });
-    await screen.findByText(msg('MSG06'), {}, { timeout: 5000 });
     expect(requests).toHaveLength(1);
     failing = false;
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Try again' }));
+    await setupUser().click(screen.getByRole('button', { name: 'Try again' }));
     await ready();
     expect(requests).toHaveLength(2);
     expect(requests[0]).toBe(requests[1]);
-    expect(router.state.location.search).toBe(saved.slice(saved.indexOf('?')));
+    expect(router.state.location.search).toBe(search);
   });
 
-  it('AC-005.9 links rated tickets for a Project Manager and not for an Admin only', async () => {
-    const view = renderApp(paths.knowledgeDashboard, { role: 'PROJECT_MANAGER' });
-    expect(
-      await screen.findByRole(
-        'link',
-        { name: 'Restore access to the shared drive' },
-        { timeout: 5000 },
-      ),
-    ).toBeInTheDocument();
-    view.unmount();
-    renderApp(paths.knowledgeDashboard, { role: 'ADMIN' });
-    expect(
-      await screen.findByText('Restore access to the shared drive', {}, { timeout: 5000 }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole('link', { name: 'Restore access to the shared drive' }),
-    ).not.toBeInTheDocument();
-  });
-
-  it('AC-005.2 ignores dates left in the URL for a preset period', async () => {
-    const requests = recordRequests();
-    renderApp(`${paths.knowledgeDashboard}?period=7d&from=2026-01-01&to=2026-01-07`, {
-      role: 'ADMIN',
-    });
+  it('AC-005.11 says which scope Knowledge gaps and Chatbot count only when a Project is selected', async () => {
+    const { router } = renderPage(`?departmentId=${IT}`);
     await ready();
-    expect(screen.getByText('Last 7 days')).toBeInTheDocument();
-    expect(requests[0]?.searchParams.get('from')).toBe(presetRange('7d').from);
-    expect(requests[0]?.searchParams.get('to')).toBe(presetRange('7d').to);
-  });
-
-  it('AC-005.11 shows the Department scope in both sections when a Project is selected', async () => {
-    renderApp(`${paths.knowledgeDashboard}?departmentId=${IT}&projectId=${ITSUP}`, {
-      role: 'ADMIN',
-    });
+    expectScopeNote(null);
+    await act(() =>
+      router.navigate(`${paths.knowledgeDashboard}?departmentId=${IT}&projectId=${ITSUP}`),
+    );
     await ready();
-
-    for (const name of ['Knowledge gaps', 'Chatbot']) {
-      const section = within(screen.getByRole('region', { name }));
-      expect(section.getByText('Figures count the whole Department.')).toBeVisible();
-    }
-  });
-
-  it('AC-005.11 shows the Workspace scope in both sections when an Admin selects only a Project', async () => {
-    renderApp(`${paths.knowledgeDashboard}?projectId=${ITSUP}`, { role: 'ADMIN' });
+    expectScopeNote('Figures count the whole Department.');
+    await act(() => router.navigate(`${paths.knowledgeDashboard}?projectId=${ITSUP}`));
     await ready();
-
-    for (const name of ['Knowledge gaps', 'Chatbot']) {
-      const section = within(screen.getByRole('region', { name }));
-      expect(section.getByText('Figures count the whole Workspace.')).toBeVisible();
-    }
-  });
-
-  it('AC-005.11 omits the scope note in both sections when no Project is selected', async () => {
-    renderApp(`${paths.knowledgeDashboard}?departmentId=${IT}`, { role: 'ADMIN' });
-    await ready();
-
-    for (const name of ['Knowledge gaps', 'Chatbot']) {
-      const section = within(screen.getByRole('region', { name }));
-      expect(section.queryByText(/^Figures count the whole /)).not.toBeInTheDocument();
-    }
+    expectScopeNote('Figures count the whole Workspace.');
   });
 });

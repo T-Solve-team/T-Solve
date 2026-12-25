@@ -42,3 +42,5 @@ This file keeps only what Tasks 23 – 26 of `iteration-2/tasks.md` need (Tasks 
 
 Master rows 56 (a seed contributor fails), 65 – 67 (backup and restore), 68 (many users behind one address, Task 26) and
 45 (a full Redis, Task 25). The other rows are in iteration 1.
+
+KAN-614 (Tasks 38, 39): see the master design, "KAN-614".

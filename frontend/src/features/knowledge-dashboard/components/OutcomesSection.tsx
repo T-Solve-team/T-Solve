@@ -3,6 +3,7 @@ import dayjs from 'dayjs';
 import type { DashboardOutcomes } from '@/shared/api';
 import { EmptyState, SectionCard, StatCard } from '@/shared/ui';
 import { BarList } from './BarList';
+import { ColumnChart } from './ColumnChart';
 import styles from './DashboardFigures.module.css';
 import { Share } from './Share';
 
@@ -51,8 +52,9 @@ export function OutcomesSection({ outcomes }: OutcomesProps) {
           </Flex>
           <Share label="Approval rate" value={outcomes.approvalRate} />
           <Typography.Title level={3}>Per day</Typography.Title>
-          <BarList
+          <ColumnChart
             label="Outcomes per day"
+            unit="Day"
             series={SERIES}
             bars={outcomes.perDay.map((day) => ({
               key: day.date,

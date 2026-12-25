@@ -38,7 +38,7 @@ export function useSetUpWorkspace() {
   });
 }
 
-/** 2.2 Save: MSG05, then the Workspace query refreshes (AC-010.3). Field errors are the form's (guideline 09). */
+/** 2.2 Save: MSG05, then the Workspace query and the session refresh (AC-010.3). Field errors are the form's (guideline 09). */
 export function useUpdateWorkspaceInfo() {
   const client = useQueryClient();
   return useUpdateWorkspace({
@@ -46,7 +46,11 @@ export function useUpdateWorkspaceInfo() {
       meta: { handlesOwnErrors: true },
       onSuccess: async () => {
         showMessage('MSG05');
-        await client.invalidateQueries({ queryKey: getGetWorkspaceQueryKey() });
+        await Promise.all([
+          client.invalidateQueries({ queryKey: getGetWorkspaceQueryKey() }),
+          // The session carries the Workspace time zone (be-foundation AC-003.8).
+          client.invalidateQueries({ queryKey: SESSION_QUERY_KEY }),
+        ]);
       },
     },
   });

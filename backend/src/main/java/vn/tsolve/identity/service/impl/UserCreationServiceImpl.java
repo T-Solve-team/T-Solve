@@ -9,13 +9,10 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import vn.tsolve.common.audit.AuditAction;
 import vn.tsolve.common.audit.AuditService;
 import vn.tsolve.common.exception.FieldMessageCodeException;
@@ -150,46 +147,21 @@ public class UserCreationServiceImpl implements UserCreationService {
         if (!registry.claim(workspace, email)) {
             throw error("email", "MSG155", HttpStatus.CONFLICT, Map.of());
         }
-        AtomicBoolean released = new AtomicBoolean();
-        Runnable release = () -> {
-            if (released.compareAndSet(false, true)) {
-                registry.release(workspace, email);
-            }
-        };
-        try {
-            // Includes failures at commit and a later rollback by an enclosing transaction.
-            if (TransactionSynchronizationManager.isSynchronizationActive()) {
-                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                    @Override
-                    public void afterCompletion(int status) {
-                        if (status != STATUS_COMMITTED) {
-                            release.run();
-                        }
-                    }
-                });
-            }
-            UUID id = UUID.randomUUID();
-            if (!repository.insertAccount(id, email, department)) {
-                throw error("email", "MSG11", HttpStatus.CONFLICT, Map.of());
-            }
-            repository.insertRoles(id, List.copyOf(roles));
-            for (var space : spaces) {
-                repository.insertManager(space.id(), id);
-            }
-            Map<String, Object> details = new HashMap<>();
-            details.put("roles", List.copyOf(roles));
-            details.put("departmentId", departmentPublicId);
-            details.put("spaceIds", List.copyOf(spaceIds));
-            audit.record(AuditAction.ROLE_CHANGE, "USER", id, details);
-            return users.findById(id);
-        } catch (RuntimeException | Error failure) {
-            try {
-                release.run();
-            } catch (RuntimeException releaseFailure) {
-                failure.addSuppressed(releaseFailure);
-            }
-            throw failure;
+        // A failed save keeps the claim: the email stays reserved for this Workspace, so a second try succeeds.
+        UUID id = UUID.randomUUID();
+        if (!repository.insertAccount(id, email, department)) {
+            throw error("email", "MSG11", HttpStatus.CONFLICT, Map.of());
         }
+        repository.insertRoles(id, List.copyOf(roles));
+        for (var space : spaces) {
+            repository.insertManager(space.id(), id);
+        }
+        Map<String, Object> details = new HashMap<>();
+        details.put("roles", List.copyOf(roles));
+        details.put("departmentId", departmentPublicId);
+        details.put("spaceIds", List.copyOf(spaceIds));
+        audit.record(AuditAction.ROLE_CHANGE, "USER", id, details);
+        return users.findById(id);
     }
 
     private static UUID uuid(JsonNode value, String field, String label) {

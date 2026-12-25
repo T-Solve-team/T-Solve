@@ -12,7 +12,23 @@ import { HttpResponse, http } from 'msw';
 import type { HttpResponseResolver, RequestHandlerOptions } from 'msw';
 
 import { AnswerKind } from '../model';
-import type { IssueAnswerReason, IssueAnswerView, ReassignRequest } from '../model';
+import type {
+  IssueAnswerPreview,
+  IssueAnswerReason,
+  IssueAnswerView,
+  ReassignRequest,
+} from '../model';
+
+export const getGetIssueAnswerResponseMock = (
+  overrideResponse: Partial<Extract<IssueAnswerPreview, object>> = {},
+): IssueAnswerPreview => ({
+  issueKey: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  summary: faker.helpers.arrayElement([faker.string.alpha({ length: { min: 10, max: 20 } }), null]),
+  answer: faker.helpers.arrayElement([faker.helpers.arrayElement(Object.values(AnswerKind)), null]),
+  confirmable: faker.datatype.boolean(),
+  reasonAllowed: faker.datatype.boolean(),
+  ...overrideResponse,
+});
 
 export const getAnswerIssueResponseMock = (
   overrideResponse: Partial<Extract<IssueAnswerView, object>> = {},
@@ -24,6 +40,30 @@ export const getAnswerIssueResponseMock = (
   reasonAllowed: faker.datatype.boolean(),
   ...overrideResponse,
 });
+
+export const getGetIssueAnswerMockHandler = (
+  overrideResponse?:
+    | IssueAnswerPreview
+    | ((
+        info: Parameters<HttpResponseResolver<{ token: string }>>[0],
+      ) => Promise<IssueAnswerPreview> | IssueAnswerPreview),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get<{ token: string }>(
+    '*/api/v1/issue-answers/:token',
+    async (info: Parameters<HttpResponseResolver<{ token: string }>>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === 'function'
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetIssueAnswerResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
 
 export const getAnswerIssueMockHandler = (
   overrideResponse?:
@@ -91,6 +131,7 @@ export const getReassignIssueResolverMockHandler = (
   );
 };
 export const getIssueAssistMock = () => [
+  getGetIssueAnswerMockHandler(),
   getAnswerIssueMockHandler(),
   getAddIssueAnswerReasonMockHandler(),
   getReassignIssueResolverMockHandler(),

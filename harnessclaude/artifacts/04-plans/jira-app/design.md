@@ -252,3 +252,8 @@ daily reminder now requires. Details and decisions: `iteration-2/design.md`, "Ch
 At Finish and at a resubmission the server reads the issue's security level from Jira and hands the Solution scope to
 `ticket-repository` (AC-004.16 to AC-004.18, AC-012.8). Details: `iteration-3/design.md`, "Change 2026-12-16"; the
 Jira reader and the storage are in ticket-repository's master design, "Change 2026-12-16".
+
+## Change 2026-12-24: no Draft when T-Solve closed the issue itself (AC-005.13, KAN-567)
+On a move into Done the server reads the tracker's `IssueOutcomes` and creates no Draft when T-Solve solved or closed
+the issue itself or linked it as a duplicate; a failed read keeps today's Draft. Details: `iteration-3/design.md`,
+"Change 2026-12-24".

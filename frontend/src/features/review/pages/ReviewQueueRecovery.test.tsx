@@ -34,9 +34,22 @@ async function openQueue() {
   return { ...view, user: userEvent.setup() };
 }
 
+function deferred() {
+  let release: () => void = () => {};
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return { pending, release };
+}
+
+const okButton = async () =>
+  within(await screen.findByRole('dialog')).getByRole('button', {
+    name: /^(?:loading\s+)?Approve (?:ticket|\d+ tickets)$/,
+  });
+
 describe('Review Queue decision recovery', () => {
   beforeAll(async () => {
-    await import('./ReviewQueuePage');
+    await import('./ReviewPage');
   });
   afterEach(async () => {
     for (const client of clients) await waitFor(() => expect(client.isMutating()).toBe(0));
@@ -46,39 +59,14 @@ describe('Review Queue decision recovery', () => {
     clients.clear();
   });
 
-  function queueResponse(rows = [first, second]) {
+  function queueResponse(rows = [first, second], total = rows.length) {
     return HttpResponse.json({
       content: rows,
-      page: { size: 20, number: 0, totalElements: rows.length, totalPages: 1 },
+      page: { size: 20, number: 0, totalElements: total, totalPages: Math.ceil(total / 20) },
     });
   }
 
-  it('AC-005.1 sends selected UUIDs unchanged rather than numeric coercion (BUG-086)', async () => {
-    let submitted: unknown;
-    server.use(
-      http.get('*/api/v1/review-queue', () => queueResponse()),
-      http.get('*/api/v1/review-queue/ticket-ids', () =>
-        HttpResponse.json({ ticketIds: [ticketId(1), ticketId(2)] }),
-      ),
-      http.post('*/api/v1/reviews/approve', async ({ request }) => {
-        submitted = await request.json();
-        return HttpResponse.json({ count: 1 });
-      }),
-    );
-    const { user } = await openQueue();
-    await user.click(screen.getByRole('checkbox', { name: 'Select ITSUP-1031' }));
-    await user.click(screen.getByRole('button', { name: 'Approve' }));
-    await user.click(
-      within(await screen.findByRole('dialog')).getByRole('button', {
-        name: /^(?:loading\s+)?OK$/,
-      }),
-    );
-    await waitFor(() =>
-      expect(submitted).toEqual({ ticketIds: [ticketId(1)], useForWholeCompany: false }),
-    );
-  });
-
-  it('AC-001.6 / AC-005.4 refreshes a rejected batch and retries only eligible off-page-safe selection (BUG-082)', async () => {
+  it('AC-005.1 AC-001.6 AC-005.4 sends selected UUIDs unchanged rather than numeric coercion, refreshes a rejected batch and retries only the eligible selection (BUG-082, BUG-086)', async () => {
     let rows = [first, second];
     const submissions: unknown[] = [];
     server.use(
@@ -99,22 +87,15 @@ describe('Review Queue decision recovery', () => {
     const { user } = await openQueue();
     for (const name of ['Select ITSUP-1031', 'Select ITSUP-1102'])
       await user.click(screen.getByRole('checkbox', { name }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Approve' })).toBeEnabled());
     await user.click(screen.getByRole('button', { name: 'Approve' }));
-    await user.click(
-      within(await screen.findByRole('dialog')).getByRole('button', {
-        name: /^(?:loading\s+)?OK$/,
-      }),
-    );
+    await user.click(await okButton());
     await waitFor(() =>
       expect(screen.queryByRole('link', { name: first.sourceTicketId })).not.toBeInTheDocument(),
     );
     expect(await screen.findByText(/1 selected/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Approve' }));
-    await user.click(
-      within(await screen.findByRole('dialog')).getByRole('button', {
-        name: /^(?:loading\s+)?OK$/,
-      }),
-    );
+    await user.click(await okButton());
     await waitFor(() =>
       expect(submissions).toEqual([
         { ticketIds: [ticketId(1), ticketId(2)], useForWholeCompany: false },
@@ -123,16 +104,13 @@ describe('Review Queue decision recovery', () => {
     );
   });
 
-  it('AC-005.5 / AC-005.6 retains failed popup input and closes successful retry before slow refetches (BUG-083)', async () => {
+  it('AC-005.5 AC-005.6 retains failed popup input and closes successful retry before slow refetches (BUG-083)', async () => {
     let attempts = 0;
     let refresh = false;
-    let release: (() => void) | undefined;
-    const pending = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const slow = deferred();
     server.use(
       http.get('*/api/v1/review-queue', async () => {
-        if (refresh) await pending;
+        if (refresh) await slow.pending;
         return queueResponse();
       }),
       http.get('*/api/v1/review-queue/ticket-ids', () =>
@@ -150,8 +128,9 @@ describe('Review Queue decision recovery', () => {
       await user.click(screen.getByRole('checkbox', { name: 'Select ITSUP-1031' }));
       await user.click(screen.getByRole('button', { name: 'Reject' }));
       const dialog = await screen.findByRole('dialog');
-      await user.click(within(dialog).getByLabelText('Reason'));
-      await user.paste('The Solution needs a different approach.');
+      fireEvent.change(within(dialog).getByLabelText('Reason'), {
+        target: { value: 'The Solution needs a different approach.' },
+      });
       await user.click(within(dialog).getByRole('button', { name: 'Reject' }));
       expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
       expect(within(dialog).getByLabelText('Reason')).toHaveValue(
@@ -165,33 +144,31 @@ describe('Review Queue decision recovery', () => {
       expect(attempts).toBe(2);
     } finally {
       await act(async () => {
-        release?.();
-        await pending;
+        slow.release();
+        await slow.pending;
       });
     }
   });
 
   it('AC-001.3 ignores Select all from a previous filter and resets Back/Forward selection (BUG-082)', async () => {
-    let release: (() => void) | undefined;
-    const pending = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const slow = deferred();
     server.use(
       http.get('*/api/v1/review-queue', () => queueResponse()),
       http.get('*/api/v1/review-queue/ticket-ids', async ({ request }) => {
-        if (!new URL(request.url).searchParams.has('departmentId')) await pending;
+        if (!new URL(request.url).searchParams.has('departmentId')) await slow.pending;
         return HttpResponse.json({ ticketIds: [ticketId(1), ticketId(2)] });
       }),
     );
     const { user, router } = await openQueue();
     try {
-      await user.click(screen.getByRole('checkbox', { name: 'Select all' }));
+      await user.click(screen.getByRole('checkbox', { name: 'Select ITSUP-1031' }));
+      await user.click(screen.getByRole('button', { name: 'Select all 2' }));
       await user.click(screen.getByRole('combobox', { name: 'Department' }));
       await user.click(await screen.findByTitle('IT'));
       await waitFor(() => expect(router.state.location.search).toContain(departmentId));
       await act(async () => {
-        release?.();
-        await pending;
+        slow.release();
+        await slow.pending;
       });
       expect(screen.getByText('0 selected')).toBeInTheDocument();
       await user.click(screen.getByRole('checkbox', { name: 'Select ITSUP-1031' }));
@@ -201,33 +178,40 @@ describe('Review Queue decision recovery', () => {
       await act(() => router.navigate(1));
       expect(await screen.findByText('0 selected')).toBeInTheDocument();
     } finally {
-      release?.();
+      slow.release();
     }
   });
 
-  it('AC-005.2 keeps 501 selected ids and disables every decision with accessible limit guidance', async () => {
+  it('AC-001.3 AC-005.2 shows a failed ticket-id load with Try again, then keeps 501 selected ids and disables every decision with accessible limit guidance', async () => {
     server.use(
-      http.get('*/api/v1/review-queue', () => queueResponse([first])),
+      http.get('*/api/v1/review-queue', () => queueResponse([first], 501)),
+      http.get('*/api/v1/review-queue/ticket-ids', () => problem(500)),
+    );
+    const { user } = await openQueue();
+    await user.click(screen.getByRole('checkbox', { name: 'Select this page' }));
+    await user.click(screen.getByRole('button', { name: 'Select all 501' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(msg('MSG06'));
+    expect(screen.getByText('1 selected')).toBeInTheDocument();
+
+    server.use(
       http.get('*/api/v1/review-queue/ticket-ids', () =>
         HttpResponse.json({ ticketIds: Array.from({ length: 501 }, (_, n) => ticketId(n + 1)) }),
       ),
     );
-    const { user } = await openQueue();
-    await user.click(screen.getByRole('checkbox', { name: 'Select all' }));
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+    await user.click(screen.getByRole('button', { name: 'Select all 501' }));
     expect(await screen.findByRole('status')).toHaveTextContent('501 selected / 500 maximum');
     for (const name of ['Approve', 'Reject', 'Request Changes'])
       expect(screen.getByRole('button', { name })).toBeDisabled();
   });
 
   it('AC-001.6 retains a newly selected ticket while cached eligibility refreshes (BUG-082)', async () => {
-    let release: (() => void) | undefined;
-    const pending = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const slow = deferred();
     server.use(
       http.get('*/api/v1/review-queue', () => queueResponse()),
       http.get('*/api/v1/review-queue/ticket-ids', async () => {
-        await pending;
+        await slow.pending;
         return HttpResponse.json({ ticketIds: [ticketId(1), ticketId(2)] });
       }),
     );
@@ -239,117 +223,82 @@ describe('Review Queue decision recovery', () => {
       expect(screen.getByRole('checkbox', { name: 'Select ITSUP-1102' })).toBeChecked();
       expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled();
       await act(async () => {
-        release?.();
-        await pending;
+        slow.release();
+        await slow.pending;
       });
       await waitFor(() => expect(screen.getByRole('button', { name: 'Approve' })).toBeEnabled());
       expect(screen.getByText('1 selected')).toBeInTheDocument();
     } finally {
-      release?.();
+      slow.release();
     }
   });
 
-  it('AC-005.5 prevents duplicate pending decisions and keeps selection after failure', async () => {
-    let calls = 0;
-    let release: (() => void) | undefined;
-    const pending = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    server.use(
-      http.get('*/api/v1/review-queue', () => queueResponse()),
-      http.get('*/api/v1/review-queue/ticket-ids', () =>
-        HttpResponse.json({ ticketIds: [ticketId(1), ticketId(2)] }),
-      ),
-      http.post('*/api/v1/reviews/approve', async () => {
-        calls++;
-        await pending;
-        return problem(500);
-      }),
-    );
-    const { user } = await openQueue();
-    try {
-      await user.click(screen.getByRole('checkbox', { name: 'Select ITSUP-1031' }));
-      const button = screen.getByRole('button', { name: 'Approve' });
-      await waitFor(() => expect(button).toBeEnabled());
-      await user.click(button);
-      const okButton = within(await screen.findByRole('dialog')).getByRole('button', {
-        name: /^(?:loading\s+)?OK$/,
-      });
-      await user.dblClick(okButton);
-      await waitFor(() => expect(calls).toBe(1));
-      expect(button).toBeDisabled();
-      expect(screen.getByRole('checkbox', { name: 'Select ITSUP-1031' })).toBeDisabled();
-      await act(async () => {
-        release?.();
-        await pending;
-      });
-      expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
-      expect(screen.getByText('1 selected')).toBeInTheDocument();
-    } finally {
-      release?.();
-    }
-  });
-  it('AC-001.6 / AC-005.5 marks bulk confirmation busy until refreshed eligibility is accepted (BUG-100, BUG-113)', async () => {
+  it('AC-001.6 AC-005.5 marks bulk confirmation busy until refreshed eligibility is accepted, prevents duplicate pending decisions and keeps the selection after a failure (BUG-100, BUG-113)', async () => {
     let holdIds = false;
-    let release: (() => void) | undefined;
-    let started: (() => void) | undefined;
-    const pending = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const idsStarted = new Promise<void>((resolve) => {
-      started = resolve;
-    });
+    const idsHeld = deferred();
+    const idsStarted = deferred();
+    const decision = deferred();
     let submitted: unknown;
     let calls = 0;
     server.use(
       http.get('*/api/v1/review-queue', () => queueResponse()),
       http.get('*/api/v1/review-queue/ticket-ids', async () => {
         if (holdIds) {
-          started?.();
-          await pending;
+          idsStarted.release();
+          await idsHeld.pending;
         }
         return HttpResponse.json({ ticketIds: [ticketId(1), ticketId(2)] });
       }),
       http.post('*/api/v1/reviews/approve', async ({ request }) => {
         calls++;
         submitted = await request.json();
-        return HttpResponse.json({ count: 2 });
+        await decision.pending;
+        return problem(500);
       }),
     );
-    const { queryClient } = await openQueue();
+    const { queryClient, user } = await openQueue();
     try {
       fireEvent.click(screen.getByRole('checkbox', { name: 'Select ITSUP-1031' }));
       fireEvent.click(screen.getByRole('checkbox', { name: 'Select ITSUP-1102' }));
       const approve = screen.getByRole('button', { name: 'Approve' });
       await waitFor(() => expect(approve).toBeEnabled());
       fireEvent.click(approve);
-      const ok = within(await screen.findByRole('dialog')).getByRole('button', {
-        name: /^(?:loading\s+)?OK$/,
-      });
+      const ok = await okButton();
       await waitFor(() => expect(ok).not.toHaveClass('ant-btn-loading'));
       holdIds = true;
       let refresh: Promise<void> | undefined;
       await act(async () => {
         refresh = queryClient.refetchQueries({ queryKey: getGetReviewQueueTicketIdsQueryKey() });
-        await idsStarted;
+        await idsStarted.pending;
       });
       await waitFor(() => expect(ok).toHaveClass('ant-btn-loading'));
       fireEvent.click(ok);
       expect(calls).toBe(0);
       expect(screen.getByText('2 selected')).toBeInTheDocument();
       await act(async () => {
-        release?.();
+        idsHeld.release();
         await refresh;
       });
       await waitFor(() => expect(ok).not.toHaveClass('ant-btn-loading'));
-      fireEvent.click(ok);
+
+      await user.dblClick(ok);
       await waitFor(() => expect(calls).toBe(1));
       expect(submitted).toEqual({
         ticketIds: [ticketId(1), ticketId(2)],
         useForWholeCompany: false,
       });
+      expect(approve).toBeDisabled();
+      expect(screen.getByRole('checkbox', { name: 'Select ITSUP-1031' })).toBeDisabled();
+      await act(async () => {
+        decision.release();
+        await decision.pending;
+      });
+      expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
+      expect(screen.getByText('2 selected')).toBeInTheDocument();
+      expect(calls).toBe(1);
     } finally {
-      release?.();
+      idsHeld.release();
+      decision.release();
     }
   });
 });

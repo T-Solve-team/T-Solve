@@ -289,6 +289,35 @@ class ProjectActivationIT {
                         String.class,
                         id))
                 .containsExactly("DEACTIVATE", "ACTIVATE");
+        // Assist is off for this Project, so its history has not started (AC-022.9).
+        assertThat(firstEnabledAt(db, id)).isNull();
+    }
+
+    @Test
+    void startsTheAssistHistoryOnActivationAndKeepsItOnReactivation_AC_022_9() throws Exception {
+        JdbcTemplate db = TwoTenantDatabases.tenantA();
+        UUID id = db.queryForObject(
+                "INSERT INTO project(jira_project_key, status, assist_enabled) VALUES ('ACTOLD', 'REMOVED', TRUE)"
+                        + " RETURNING public_id",
+                UUID.class);
+        assertThat(firstEnabledAt(db, id)).isNull();
+
+        perform(TwoTenantDatabases.ACME, ADMIN_A, activate("ACTOLD")).andExpect(status().isOk());
+        var first = firstEnabledAt(db, id);
+        assertThat(first).isNotNull();
+
+        perform(
+                        TwoTenantDatabases.ACME,
+                        ADMIN_A,
+                        post("/api/v1/projects/" + id + "/deactivation").with(csrf()))
+                .andExpect(status().isOk());
+        perform(TwoTenantDatabases.ACME, ADMIN_A, activate("ACTCANON")).andExpect(status().isOk());
+        assertThat(firstEnabledAt(db, id)).isEqualTo(first);
+    }
+
+    private static java.sql.Timestamp firstEnabledAt(JdbcTemplate db, UUID projectId) {
+        return db.queryForObject(
+                "SELECT assist_first_enabled_at FROM project WHERE public_id = ?", java.sql.Timestamp.class, projectId);
     }
 
     @Test

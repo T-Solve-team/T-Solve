@@ -88,45 +88,33 @@ class WorkingHoursRuleTest {
                         + "|weekdays=MSG_NEW_WS_3",
                 // AC-016.6 a day twice.
                 "{\"start\": \"08:00\", \"end\": \"17:00\", \"weekdays\": [\"MONDAY\", \"MONDAY\"], \"timeZone\": \"UTC\"}"
-                        + "|weekdays=MSG_NEW_WS_3"
+                        + "|weekdays=MSG_NEW_WS_3",
+                // WH-E1, WH-E4: boundary values just outside the time pattern and the zone list.
+                "{\"start\": \"24:00\", \"end\": \"17:00\", \"weekdays\": [\"MONDAY\"], \"timeZone\": \"UTC\"}"
+                        + "|start=MSG_NEW_WS_1",
+                "{\"start\": \"8:00\", \"end\": \"17:00\", \"weekdays\": [\"MONDAY\"], \"timeZone\": \"UTC\"}"
+                        + "|start=MSG_NEW_WS_1",
+                "{\"start\": \"23:59\", \"end\": \"17:00\", \"weekdays\": [\"MONDAY\"], \"timeZone\": \"UTC\"}"
+                        + "|start=MSG_NEW_WS_1",
+                "{\"start\": \"08:00:00\", \"end\": \"17:00\", \"weekdays\": [\"MONDAY\"], \"timeZone\": \"UTC\"}"
+                        + "|start=MSG_NEW_WS_1",
+                "{\"start\": \"08:00\", \"end\": \"17:00\", \"weekdays\": [\"MONDAY\"], \"timeZone\": \"UTC+7\"}"
+                        + "|timeZone=MSG_NEW_WS_4"
             })
-    @DisplayName("AC-016.4 AC-016.5 AC-016.6 AC-016.7 every invalid field is reported with its code")
+    @DisplayName("AC-016.4 AC-016.5 AC-016.6 AC-016.7 every invalid field and boundary value is reported with its code")
     void refusesInvalidFields_AC_016_4(String workingHours, String codes) throws Exception {
         assertThat(errors(workingHours)).isEqualTo(expected(codes));
-    }
-
-    // --- Boundary values (WH-E1, WH-E4): no branch of their own, they guard the time pattern and the zone list ---
-
-    private static ObjectNode boundary(String start, String end, String timeZone) {
-        ObjectNode hours = new ObjectMapper()
-                .createObjectNode()
-                .put("start", start)
-                .put("end", end)
-                .put("timeZone", timeZone);
-        hours.putArray("weekdays").add("MONDAY");
-        return hours;
-    }
-
-    @ParameterizedTest(name = "{0} = {1}")
-    @CsvSource({
-        "start,24:00,MSG_NEW_WS_1",
-        "start,8:00,MSG_NEW_WS_1",
-        "start,23:59,MSG_NEW_WS_1",
-        "start,08:00:00,MSG_NEW_WS_1",
-        "timeZone,UTC+7,MSG_NEW_WS_4"
-    })
-    @DisplayName("AC-016.4 AC-016.7 values just outside the rules are refused (WH-E1, WH-E4)")
-    void refusesBoundary_AC_016_4(String field, String value, String code) throws Exception {
-        ObjectNode hours = boundary("08:00", "17:00", "UTC").put(field, value);
-        assertThat(errors(hours.toString())).containsExactly(new FieldError("workingHours." + field, code, Map.of()));
     }
 
     @ParameterizedTest(name = "{0}-{1} {2}")
     @CsvSource({"00:00,23:30,UTC", "08:00,17:00,Etc/GMT-7"})
     @DisplayName("AC-016.4 AC-016.7 values just inside the rules are accepted (WH-E1, WH-E4)")
     void acceptsBoundary_AC_016_7(String start, String end, String timeZone) {
+        ObjectNode hours =
+                json.createObjectNode().put("start", start).put("end", end).put("timeZone", timeZone);
+        hours.putArray("weekdays").add("MONDAY");
         ObjectNode request = json.createObjectNode();
-        request.set("workingHours", boundary(start, end, timeZone));
+        request.set("workingHours", hours);
         assertThat(WorkingHoursRule.read(request)).hasValueSatisfying(settings -> {
             assertThat(settings.start()).isEqualTo(LocalTime.parse(start));
             assertThat(settings.end()).isEqualTo(LocalTime.parse(end));

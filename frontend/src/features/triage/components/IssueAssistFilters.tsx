@@ -11,7 +11,6 @@ import styles from './IssueAssist.module.css';
 
 type Props = {
   filters: ReturnType<typeof readIssueAssistFilters>;
-  hasDateFilter: boolean;
   projects: ProjectMembership[];
   onChange: (change: Parameters<typeof updateIssueAssistFilters>[1]) => void;
 };
@@ -26,7 +25,7 @@ function options(labels: Record<string, string>, emptyLabel: string) {
 const outcomeOptions = options(OUTCOME_LABELS, 'All outcomes');
 const classificationOptions = options(CLASSIFICATION_LABELS, 'All classifications');
 
-export function IssueAssistFilters({ filters, hasDateFilter, projects, onChange }: Props) {
+export function IssueAssistFilters({ filters, projects, onChange }: Props) {
   const { apiParams, range } = filters;
   return (
     <div className={styles.filters}>
@@ -95,11 +94,9 @@ export function IssueAssistFilters({ filters, hasDateFilter, projects, onChange 
           <Typography.Text id="issue-assist-date-error" type="danger" role="alert">
             {msg('MSG39')}
           </Typography.Text>
-          {hasDateFilter && (
-            <Button size="small" onClick={() => onChange({ from: null, to: null })}>
-              Clear date range
-            </Button>
-          )}
+          <Button size="small" onClick={() => onChange({ from: null, to: null })}>
+            Clear date range
+          </Button>
         </div>
       )}
     </div>

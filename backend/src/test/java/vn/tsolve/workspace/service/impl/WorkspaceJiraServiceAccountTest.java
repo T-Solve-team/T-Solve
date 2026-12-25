@@ -13,9 +13,13 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -53,7 +57,7 @@ class WorkspaceJiraServiceAccountTest {
         when(scope.currentWorkspaceId()).thenReturn(WORKSPACE);
     }
 
-    private static JiraAppToken appToken(UUID unused, String cloudId, String token) {
+    private static JiraAppToken appToken(String cloudId, String token) {
         return new JiraAppToken(token, cloudId, AT, AT.plusSeconds(3600));
     }
 
@@ -66,24 +70,27 @@ class WorkspaceJiraServiceAccountTest {
     @DisplayName("AC-008.1 returns the Workspace's site with the cloud id and app token held by STORY-014")
     void returnsSiteAndAppToken() {
         row(WORKSPACE, SITE, CLOUD_ID);
-        when(tokens.current(WORKSPACE)).thenReturn(Optional.of(appToken(WORKSPACE, CLOUD_ID, TOKEN)));
+        when(tokens.current(WORKSPACE)).thenReturn(Optional.of(appToken(CLOUD_ID, TOKEN)));
 
         withAccount(account -> assertThat(account.current()).contains(new JiraAccount(SITE, CLOUD_ID, TOKEN)));
     }
 
-    @Test
-    @DisplayName("AC-008.1 returns empty before the Workspace is set up")
-    void returnsEmptyWithoutRow() {
-        when(repository.findById(WORKSPACE)).thenReturn(Optional.empty());
-
-        withAccount(account -> assertThat(account.current()).isEmpty());
+    static Stream<Arguments> unusableAccountCases() {
+        Optional<JiraAppToken> held = Optional.of(appToken(CLOUD_ID, TOKEN));
+        return Stream.of(
+                Arguments.of(Optional.empty(), Optional.empty()),
+                Arguments.of(Optional.of(new WorkspaceInfo(WORKSPACE, "Example", SITE, CLOUD_ID)), Optional.empty()),
+                Arguments.of(Optional.of(new WorkspaceInfo(WORKSPACE, "Example", SITE, null)), held),
+                Arguments.of(Optional.of(new WorkspaceInfo(WORKSPACE, "Example", null, CLOUD_ID)), held),
+                Arguments.of(Optional.of(new WorkspaceInfo(WORKSPACE, "Example", "   ", CLOUD_ID)), held));
     }
 
-    @Test
-    @DisplayName("AC-008.1 returns empty while no app token is held")
-    void returnsEmptyWithoutToken() {
-        row(WORKSPACE, SITE, CLOUD_ID);
-        when(tokens.current(WORKSPACE)).thenReturn(Optional.empty());
+    @ParameterizedTest
+    @MethodSource("unusableAccountCases")
+    @DisplayName("AC-008.1 AC-008.4 returns empty without a row, site, cloud id or token")
+    void returnsEmptyWhenUnusable(Optional<WorkspaceInfo> stored, Optional<JiraAppToken> token) {
+        when(repository.findById(WORKSPACE)).thenReturn(stored);
+        when(tokens.current(WORKSPACE)).thenReturn(token);
 
         withAccount(account -> assertThat(account.current()).isEmpty());
     }
@@ -93,7 +100,7 @@ class WorkspaceJiraServiceAccountTest {
     void refusesATokenOfAnotherSite() {
         row(WORKSPACE, SITE, CLOUD_ID);
         when(tokens.current(WORKSPACE))
-                .thenReturn(Optional.of(appToken(WORKSPACE, "2324a887-45db-1bf4-1e99-ef0ff456d421", TOKEN)));
+                .thenReturn(Optional.of(appToken("2324a887-45db-1bf4-1e99-ef0ff456d421", TOKEN)));
         Logger logger = (Logger) LoggerFactory.getLogger(WorkspaceJiraServiceAccount.class);
         ListAppender<ILoggingEvent> logs = new ListAppender<>();
         logs.start();
@@ -109,21 +116,12 @@ class WorkspaceJiraServiceAccountTest {
     }
 
     @Test
-    @DisplayName("AC-008.4 a row set up before KAN-344 (no cloud id) uses no token")
-    void refusesATokenForARowWithoutCloudId() {
-        row(WORKSPACE, SITE, null);
-        when(tokens.current(WORKSPACE)).thenReturn(Optional.of(appToken(WORKSPACE, CLOUD_ID, TOKEN)));
-
-        withAccount(account -> assertThat(account.current()).isEmpty());
-    }
-
-    @Test
     @DisplayName("AC-008.1 a worker job reads the Workspace bound by WorkerTenantService without touching TenantScope")
     void usesWorkerBinding() {
         WorkerTenantService worker = mock(WorkerTenantService.class);
         when(worker.currentWorkspaceId()).thenReturn(Optional.of(OTHER_WORKSPACE));
         row(OTHER_WORKSPACE, SITE, CLOUD_ID);
-        when(tokens.current(OTHER_WORKSPACE)).thenReturn(Optional.of(appToken(OTHER_WORKSPACE, CLOUD_ID, TOKEN)));
+        when(tokens.current(OTHER_WORKSPACE)).thenReturn(Optional.of(appToken(CLOUD_ID, TOKEN)));
 
         runner.withBean(WorkerTenantService.class, () -> worker).run(context -> assertThat(
                         context.getBean(JiraServiceAccount.class).current())
@@ -139,7 +137,7 @@ class WorkspaceJiraServiceAccountTest {
         WorkerTenantService worker = mock(WorkerTenantService.class);
         when(worker.currentWorkspaceId()).thenReturn(Optional.empty());
         row(WORKSPACE, SITE, CLOUD_ID);
-        when(tokens.current(WORKSPACE)).thenReturn(Optional.of(appToken(WORKSPACE, CLOUD_ID, TOKEN)));
+        when(tokens.current(WORKSPACE)).thenReturn(Optional.of(appToken(CLOUD_ID, TOKEN)));
 
         runner.withBean(WorkerTenantService.class, () -> worker).run(context -> assertThat(
                         context.getBean(JiraServiceAccount.class).current())

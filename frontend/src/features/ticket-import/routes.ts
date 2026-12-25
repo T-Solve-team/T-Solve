@@ -6,7 +6,7 @@ import { paths, type FeatureRoute } from '@/shared/routing';
 export const ticketImportRoutes: FeatureRoute[] = [
   {
     path: paths.importTickets,
-    title: 'Import Tickets', // 5.1
+    title: 'Import', // 5.1
     roles: ['PROJECT_MANAGER'],
     lazy: () => import('./pages/ImportTicketsPage'),
   },
@@ -18,7 +18,7 @@ export const ticketImportRoutes: FeatureRoute[] = [
   },
   {
     path: paths.importHistory,
-    title: 'Import History', // 5.4
+    title: 'Import', // 5.4
     roles: ['PROJECT_MANAGER'],
     lazy: () => import('./pages/ImportHistoryPage'),
   },

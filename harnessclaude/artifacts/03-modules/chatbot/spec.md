@@ -10,6 +10,7 @@ owner: BA
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-24 | STORY-001 | AC-001.11: the last section of a cited Solution is labelled "Scope", like on every other screen | UI review of 24/12. User decision 24/12 |
 | 2026-10-23 | STORY-001..STORY-004 | Initial spec from Report3 (UC-51–53, GBR-36), SRS §III.12.1 and Figma 12.1 | Plan the Knowledge Chatbot (KAN-69, KAN-48); the backend is mocked for now |
 | 2026-10-23 | STORY-001 | AC-001.13: a 401 signs the user out (MSG07) with no MSG06; a field error on another field than the question shows MSG06 | Review of KAN-71 (findings 1 and 3) |
 | 2026-10-23 | STORY-001 | AC-001.7: the box is emptied only if it still holds the sent question | Review of PR #51 (finding 1): a follow-up typed while waiting was erased |
@@ -43,6 +44,7 @@ owner: BA
 | 2026-12-07 | none (Required from other modules) | The `search` row no longer a Proposed shared change: search AC-010.2 and AC-010.3 now return Solutions in Needs update with their `status` (search Changelog 07/12). No criterion changed | `02-discovery/issue-assist-spec-conflicts.md` A2, fix F2. Asked by the user (Đặng Nhật Minh) 07/12 |
 | 2026-12-11 | STORY-005 | AC-005.3: the last line of the prompt, after the question, names the answer language: Vietnamese when the question has a Vietnamese letter, otherwise the language of the question | BUG-247 (KAN-432): with an English source, qwen2.5 answered a Vietnamese question in English or Spanish although the system message asked for the question's language. The user, 25/11: name the language in code (a question typed without marks keeps the general rule); the fix of PR #337 was closed unmerged on 05/12 and is redone |
 | 2026-12-11 | STORY-018 | AC-018.3 and the event: `departmentIds` holds the Department's `public_id` (UUID), not the internal numeric `department.id`. No other criterion changed | Audit 10/12 (`plans/reports/audit-261210-main-vs-spec-report.md` F-5): the event declares `List<UUID>` while `department.id` is numeric. User decision 11/12 (KAN-550): the Department `public_id` |
+| 2026-12-23 | STORY-005 | AC-005.1: the default of `CHATBOT_MIN_SIMILARITY` is 0.65 instead of 0.7; the Interface Contracts follow. AC-005.4 uses the same setting and keeps its wording | KAN-377, retrieval evaluation (600 tickets, 300 questions): at 0.70, 22% of the questions with a helpful ticket got `NO_SOURCE`; at 0.65, 9%, with about 1% answered from unhelpful sources. `SUGGESTION_MIN_SIMILARITY` (triage) stays 0.7, unlike the card: since 05/12 a Simple issue gets its suggestion as an automatic comment with no human review (user, 23/12) |
 
 ## Requirements
 
@@ -145,7 +147,7 @@ owner: BA
   - AC-001.10: WHEN a citation is a ticket Solution, THE web app SHALL show "[n] Solution from a ticket", and SHALL
     show no ticket ID, link, title, Project, writer, snapshot or Evidence.
   - AC-001.11: THE web app SHALL show the Solution of a ticket Solution citation open under its "[n] Solution from a
-    ticket" line — Symptoms, Root cause, Resolution steps, Workaround and Scope of applicability, each only when
+    ticket" line — Symptoms, Root cause, Resolution steps, Workaround and Scope, each only when
     it has one (KAN-474) — with no Show or Hide button (KAN-380).
   - AC-001.12: WHEN the answer arrives with `outcome` `NO_SOURCE`, THE web app SHALL show MSG109 as the answer, with
     `{tracker_name}` filled as "Jira", and no citations.
@@ -270,7 +272,7 @@ owner: BA
   - AC-005.1: WHEN STORY-009 classifies a valid `POST /api/v1/chatbot/answers` as a question, THE backend SHALL embed
     the retrieval text (AC-009.5) once with the `ai` module's
     `EmbeddingClient` and SHALL take the sources from search's `SolutionRetrieval.nearest` and from
-    `WikiSources.nearest`, both with `CHATBOT_MIN_SIMILARITY` (default 0.7).
+    `WikiSources.nearest`, both with `CHATBOT_MIN_SIMILARITY` (default 0.65).
   - AC-005.2: THE backend SHALL keep at most `CHATBOT_SOURCE_LIMIT` (default 5) sources of both kinds together, most
     similar first, and number them 1, 2, … in that order. It SHALL fetch up to 3 × `CHATBOT_SOURCE_LIMIT` ticket
     Solutions and SHALL skip a ticket whose Root cause and Resolution steps (lower case, spaces collapsed) equal those
@@ -940,7 +942,7 @@ Offline evaluation (STORY-015), profile `rag-eval`, environment `RAG_EVAL_FILE`,
 // gold file: JSON Lines, one question per line
 {"question": "VPN báo lỗi 809", "expected": [{"kind": "TICKET", "id": "<ticket public_id>"}], "groups": {"department": "IT", "source": "ticket"}}
 // report
-{"minSimilarity": 0.7, "sourceLimit": 5, "k": 10,
+{"minSimilarity": 0.65, "sourceLimit": 5, "k": 10,
  "overall": {"questions": 50, "recall": 0.72, "mrr": 0.61, "noSourceRate": 0.18},
  "groups": {"department=IT": {"questions": 20, "recall": 0.8, "mrr": 0.7, "noSourceRate": 0.1}},
  "lines": [{"line": 1, "rank": 2, "similarity": 0.7412, "topSimilarity": 0.7655}]}
@@ -981,7 +983,7 @@ public interface WikiSources {
 // vn.tsolve.chatbot.source.service.impl.NoWikiSources: no passage; every given id unavailable (fail closed)
 ```
 
-Backend settings (`.env.example`): `CHATBOT_MIN_SIMILARITY=0.7`, `CHATBOT_SOURCE_LIMIT=5`, `CHATBOT_ASK_TIMEOUT=60s`,
+Backend settings (`.env.example`): `CHATBOT_MIN_SIMILARITY=0.65`, `CHATBOT_SOURCE_LIMIT=5`, `CHATBOT_ASK_TIMEOUT=60s`,
 `CHATBOT_CONVERSATION_RETENTION=30d`, `CHATBOT_CONVERSATION_CLEANUP_CRON=0 0 2 * * *` (zone Asia/Ho_Chi_Minh).
 
 ### Required from other modules

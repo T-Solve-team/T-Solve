@@ -10,6 +10,11 @@ owner: BA
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-25 | STORY-004, STORY-016 | AC-004.30 and Interface Contracts: `WorkspaceSummary` carries the Workspace's creation time; Metrics table: new gauge `tsolve_jira_connected{workspace}`, published for identity AC-013.26 | KAN-614 (Platform Console setup stage and "Jira not connected"). Hiếu, 25/12 |
+| 2026-12-25 | STORY-010 | AC-010.2, AC-010.3, AC-010.5, AC-010.6 and Interface Contracts follow the deploy as it is built: an SSH key that runs only the deploy script, images built on the server, migrations at backend start, no seed step, staging on `tsolve.io.vn`. No criterion added or removed | The deploy differs since KAN-14 (user decision 13/11) and the spec was left unchanged then. The demo seed stays a step by hand, so that a deploy never touches demo data during a test. User decision 25/12 (KAN-263) |
+| 2026-12-24 | STORY-010 | New AC-010.13 and AC-010.14: CD also applies changed monitoring files (Prometheus, Loki, Alloy, Grafana), and turns the run red, with the app still deployed, when monitoring does not start | Operator dashboard review of 24/12: the alert "AI not answering" (AC-016.16) was merged but never reached staging, because CD skips the monitoring stack and does not say so. User decision 24/12 (KAN-263) |
+| 2026-12-24 | STORY-015 | AC-015.9: the pages follow the Solutions screen, which replaced Ticket List and Search. New AC-015.13 and AC-015.14: the main flow and the Chatbot answer, end to end | Roadmap review of 24/12: the suite had not run since the screens were merged, and nothing tested the product's main loop on a real database. User decision 24/12 |
+| 2026-12-24 | STORY-014, STORY-016 | AC-014.1: the nightly backup also dumps the Keycloak database and keeps one snapshot a week for four weeks. New AC-016.16: the alert "AI not answering" | Roadmap review of 24/12: losing the server lost every sign-in, a mistake noticed after a week could not be undone, and nobody was told when the AI failed. User decision 24/12 |
 | 2026-10-25 | STORY-001..STORY-012 | Initial spec from Report3 (GBR-03, GBR-12, GBR-14, GBR-19, GBR-24, GBR-37; MSG119–MSG124, MSG125–MSG139; D6, D9, D11, D12, D20, D29, D41, D42, D43; ADR-0001), Stories TS-001…TS-005, TS-010…TS-013, TS-022, the Jira descriptions of KAN-94…KAN-101, KAN-105, KAN-200 (subtasks KAN-6, KAN-8…KAN-14), KAN-203, Phan_cong v6 §1 and the planning decisions Q1–Q15 of 25/10 | Plan the `platform` module (KAN-196): the tenant layer of the pool model and the infrastructure every module runs on |
 | 2026-10-25 | STORY-001 | AC-001.8: a join table keeps a composite primary key of its two `<entity>_id` columns plus `workspace_id`, with no `id`; an append-only table has `created_at` and no `updated_at`. AC-001.11: the legacy list names "at most" its tables, a table leaves it once its module brings it to AC-001.8, and `audit_event` leaves now. AC-001.13 refers to the tables of AC-001.11. New AC-001.14: UUID ids are generated both by JPA and by the database. The "Owner of changeset 001" line now also covers `audit_events` | Decisions X2 and U3 of the review of the UUID-convention change requests (`be-foundation` converts `audit_event` to `audit_events`) |
 | 2026-10-25 | STORY-002, STORY-004, STORY-010, STORY-012 | New AC-002.19 (health and API-docs paths pass on any host) and AC-002.6 points to it; AC-004.3, AC-004.4: a missing or blank site name or Google domain → MSG01; AC-004.5: user info or a port → MSG136; AC-004.13: lookups return empty, only suspend / reactivate throw; AC-010.3, AC-010.5: the seed step in the deploy; AC-012.4 names what "the production configuration" is; two open questions at AC-010.6 and AC-012.5 | Builder check of the platform plan (KAN-196): contradictions with be-foundation AC-002.8, with the registry contract and with design decision P7 |
@@ -38,6 +43,8 @@ owner: BA
 | 2026-12-15 | STORY-013 | Interface Contracts: new port `AccountEmailLookup` (`emailOf(workspaceId, accountId)`), declared here and implemented by identity (identity AC-010.11), for the invitation job of AC-013.17. No criterion added or removed | KAN-256 Task 8b: the job carries only ids, so the handler needs the email; Hiếu, 15/12 (Q5 = B) |
 | 2026-12-17 | STORY-013 | AC-013.30: a run that does not reach the Workspace command because its input is incomplete (a usage error, or a `create` with no site name) records no entry. No criterion added or removed | KAN-522 Task 29: such a run has no command or site name to record; Hiếu, 17/12 (Q3 = A) |
 | 2026-12-19 | STORY-004 | AC-004.17 and Interface Contracts add the current catalog `version` to every `WorkspaceSummary`, read together with its status. | KAN-551 Task 6 uses the version shown with the status to reject stale suspend and reactivate requests (platform-console AC-008.6). |
+| 2026-12-23 | STORY-009 | AC-009.11 reworded: on `admin.`, `/api/*` goes to the Console process (the backend image with the `console` profile), not to the backend web process; a stack without a Console process (the local stack) still sends it to the backend web process | KAN-600: identity AC-001.61 keeps the provisioning credentials out of the Workspace web process, so the Console runs as its own service (Hiếu, 23/12) |
+| 2026-12-23 | STORY-004 | New AC-004.31: `WorkspaceCatalog` lists all Workspace ids, oldest first (new method `findAllIdsOldestFirst()` in Interface Contracts) | KAN-247 Task 14b (Hiếu, 23/12): identity's email backfill needs the creation order, which no catalog method gave |
 ## Requirements
 
 ### Functional
@@ -216,7 +223,8 @@ owner: BA
   - AC-004.27: THE catalog service SHALL read and write only catalog tables and SHALL never bind a Workspace itself (GBR-37).
   - AC-004.28: THE catalog service SHALL offer no REST endpoint to create, suspend, reactivate or delete a Workspace or to change its site name. The only such endpoint is the Platform Console's, in `platform-console`, on `admin.` for an allow-listed Platform Operator, and it calls the `WorkspaceProvisioning` service of STORY-013; no endpoint deletes a Workspace or changes its site name (GBR-38; decision Q5, 4/11).
   - AC-004.29: THE `WorkspaceCatalog` SHALL list the Workspaces that are Active at the moment of the call, without connection data (AC-004.18), and SHALL bind no Workspace; it SHALL return an empty list when none is Active (used by `worker`, AC-003.1 there).
-  - AC-004.30: THE `WorkspaceCatalog` SHALL count the Workspaces by status and list every Workspace, Active and Suspended, ordered by company name ignoring case, without connection data (AC-004.18) and without binding a Workspace (used by `platform-console`, brief 86 and 87).
+  - AC-004.30: THE `WorkspaceCatalog` SHALL count the Workspaces by status and list every Workspace, Active and Suspended, ordered by company name ignoring case, without connection data (AC-004.18) and without binding a Workspace, and every `WorkspaceSummary` it returns SHALL carry `createdAt`, the time the Workspace was created (used by `platform-console`, brief 86 and 87).
+  - AC-004.31: THE `WorkspaceCatalog` SHALL list the ids of all Workspaces, Active and Suspended, in order of creation, without connection data (AC-004.18) and without binding a Workspace (used by `identity`, AC-005.18 there).
 
 ### STORY-005: Verify the Forge Invocation Token (KAN-105)
 - Owner: Trần Trung Hiếu. Sprint S2.
@@ -299,7 +307,7 @@ owner: BA
   - AC-009.8: IF a request comes over plain HTTP, THEN THE Caddy SHALL redirect it to HTTPS. Every HTTPS answer SHALL carry `Strict-Transport-Security` (KAN-13).
   - AC-009.9: WHILE the backend restarts during a deployment, THE Caddy SHALL retry the backend for a configured window before answering 502 (KAN-13).
   - AC-009.10: WHERE the environment is staging, THE Caddy SHALL put the staging Workspace sites, the bare staging base domain, `admin.` and `login.` behind basic authentication or an IP allow-list, and SHALL leave `api.` open to Forge Remote, which is protected by the Forge token (decision Q11).
-  - AC-009.11: WHEN a request comes to `admin.`, THE Caddy SHALL send `/api/*` to the backend web process and every other path to the web app, which serves the Platform Console for that host (HLA, 3/11; this restores AC-009.3 under a new id).
+  - AC-009.11: WHEN a request comes to `admin.`, THE Caddy SHALL send `/api/*` to the Console process (the backend image with the `console` profile) and every other path to the web app, which serves the Platform Console for that host; a stack without a Console process (the local stack) sends `/api/*` to the backend web process (HLA, 3/11; this restores AC-009.3 under a new id).
   - AC-009.12: WHEN a request comes to the bare base domain, THE Caddy SHALL send `/api/*` to the backend web process with the original `Host` header and every other path to the web app, which serves the sign-up pages of `platform-console` for that host (ADR-0006; user decision 8A, 06/12).
 
 ### STORY-010: Staging VPS and CI/CD: a merge to main deploys staging (KAN-200)
@@ -308,23 +316,28 @@ owner: BA
   backend and everyone tests the same build.
 - Acceptance:
   - AC-010.1: WHEN a pull request into `main` is opened or updated, THE CI SHALL run the frontend job and the backend job (`mvn -B verify`, Testcontainers included). The required checks (frontend, backend, PR title, gitleaks) SHALL block the merge while one is red (KAN-6).
-  - AC-010.2: WHEN a commit lands on `main`, THE CD workflow SHALL build the backend and web app images and push them to GHCR tagged `sha-` plus the commit SHA and `staging` (KAN-8, KAN-9).
-  - AC-010.3: WHEN the images are pushed, THE CD workflow SHALL deploy staging through the self-hosted deploy runner, in this order (KAN-14):
-    1. pull the `staging` images;
-    2. apply the catalog changelog, then the tenant changelog to every Workspace database, as the owner user;
-    3. start the stack;
-    4. wait for every health check;
-    5. run the demo seed (STORY-012; staging only, design decision P7);
-    6. run the smoke test.
+  - AC-010.2: WHEN CD deploys a commit, THE deploy script SHALL build the backend and web app images on the server from that commit, without an image registry (KAN-8, KAN-14).
+  - AC-010.3: WHEN CI has passed for a commit pushed to `main`, THE CD workflow SHALL deploy that commit to staging with an SSH key that can run only the deploy script, in this order (KAN-14):
+    1. build the images (AC-010.2);
+    2. start the backend, which applies the catalog changelog and then the tenant changelog to every Workspace database (AC-008.4), the worker, the web app and the Console;
+    3. wait for their health checks;
+    4. run the smoke test.
+
+    A deploy never runs the demo seed (STORY-012): a person runs `infra/seed/run-seed.sh` on staging when it is needed.
   - AC-010.4: THE smoke test SHALL call `https://api.` plus the staging base domain plus `/actuator/health` and expect UP. It SHALL load one staging Workspace site's page (200) and call its `/api/v1/me` expecting 401 with `code` `MSG07`, which proves the resolver found the Workspace.
-  - AC-010.5: IF a build, a migration, a health check, the seed or the smoke test fails, THEN THE CD workflow SHALL fail with the failing step, and for a migration the failing Workspace, in its log.
-  - AC-010.6: THE staging environment SHALL use the hosts `*.staging.tsolve.io.vn`, `admin.staging.tsolve.io.vn`, `api.staging.tsolve.io.vn` and `login.staging.tsolve.io.vn`, with the base domain `staging.tsolve.io.vn` given by `TSOLVE_SITE_ORIGIN_TEMPLATE` = `https://{slug}.staging.tsolve.io.vn` (AC-002.2; decision Q11). The site name `staging` is reserved (D44 (25/10); AC-002.6, AC-013.3), so no production Workspace can own `staging.tsolve.io.vn`.
+  - AC-010.5: IF a build, a migration, a health check or the smoke test fails, THEN THE CD workflow SHALL fail with the failing step in its log.
+    For a migration, the backend's own log on the server names the failing Workspace. CD does not copy that log, because the logs of a public repository are public.
+  - AC-010.6: THE staging environment SHALL use the hosts `*.tsolve.io.vn`, `admin.tsolve.io.vn`, `api.tsolve.io.vn` and `login.tsolve.io.vn`, with the base domain `tsolve.io.vn` given by `TSOLVE_SITE_ORIGIN_TEMPLATE` = `https://{slug}.tsolve.io.vn` (AC-002.2).
+    Production does not exist yet. If it takes `tsolve.io.vn`, staging moves to `staging.tsolve.io.vn` first (decision Q11); the site name `staging` stays reserved for that (D44 (25/10); AC-002.6, AC-013.3).
   - AC-010.7: THE staging secrets SHALL live only in the server's `.env` (mode 600, owned by the deploy user) and in GitHub secrets, never in the repository.
   - AC-010.8: THE staging stack SHALL have a memory and CPU limit and a health check on every container, and restart `unless-stopped` (KAN-12).
   - AC-010.9: THE application VPS SHALL refuse password login over SSH and allow key login only. Only ports 22, 80 and 443 SHALL be open to the internet (KAN-10).
   - AC-010.10: THE staging databases SHALL be reachable only on the private network of the stack, and each Workspace's runtime user, the catalog user and the Jobs database user SHALL each reach only their own database (KAN-11, AC-001.26, AC-001.33).
   - AC-010.11: THE staging stack SHALL run Redis as AC-008.10 says and Garage as AC-008.11 says, each with a memory and CPU limit and a health check, and the web process SHALL not start healthy while Redis is unreachable (KAN-12).
   - AC-010.12: IF anyone connects from the internet to the port of PostgreSQL, Redis or Garage of the application VPS, THEN THE server SHALL refuse the connection (NFR 6).
+  - AC-010.13: WHEN CD deploys a commit whose monitoring files (`infra/compose.monitoring.yml`, `infra/monitoring/`) differ from those last applied on the server, or no applied commit is recorded there, THE deploy script SHALL recreate the monitoring services with the files of that commit after the smoke test has passed, wait until they are up, and record that commit as applied (KAN-263).
+    Their stored data (metrics, logs, Grafana) is kept, and a deploy that changes none of these files does not restart them.
+  - AC-010.14: IF the monitoring services do not come up in AC-010.13, THEN THE deploy script SHALL keep the application deployed and recorded as deployed, record no applied monitoring commit, so that the next deploy tries again, and fail the CD run with the step `monitoring` in its log (KAN-263).
 
 ### STORY-011: AI VPS for Ollama (KAN-203)
 - Owner: Trần Trung Hiếu. Sprint S1 (may land after 30/10).
@@ -413,7 +426,7 @@ owner: BA
   services watched, the edge limiting what one client can send, and a measured load test, so that a Workspace can be
   recovered, an outage is noticed, and the HLA's load target has evidence behind it (GBR-37; HLA 3/11 notes).
 - Acceptance:
-  - AC-014.1: WHEN the nightly backup runs on an environment, THE backup SHALL write one compressed dump of the catalog database, one of the Jobs database and one of each Workspace database as its own file (the list comes from the catalog), and a copy of each Workspace's object-key prefix in Garage, keep seven days of them, and send them with `restic` (encrypted and deduplicated) to a Cloudflare R2 bucket, so that no file leaves the server unencrypted (KAN-17; H-Q3, H-Q4; ADR-015).
+  - AC-014.1: WHEN the nightly backup runs on an environment, THE backup SHALL write one compressed dump of the catalog database, one of the Jobs database, one of the Keycloak database and one of each Workspace database as its own file (the list comes from the catalog), and a copy of each Workspace's object-key prefix in Garage, keep seven days and one a week for four weeks of them, and send them with `restic` (encrypted and deduplicated) to a Cloudflare R2 bucket, so that no file leaves the server unencrypted (KAN-17; H-Q3, H-Q4; ADR-015).
   - AC-014.2: IF a dump or a copy fails, THEN THE backup SHALL exit non-zero, name the database or prefix that failed and raise an alert (KAN-17, KAN-20).
   - AC-014.3: THE backup SHALL store `CATALOG_SECRET_KEY` separately from the dumps, never in the same place, and SHALL not back up Redis, whose content is sessions only.
   - AC-014.4: WHEN the restore procedure `infra/RESTORE.md` is followed for the last night's dump of one production Workspace, THE restore SHALL bring that Workspace database and its object prefix up on staging with new database names, users and passwords, with its catalog rows rewritten for staging, without touching any other Workspace, and the web app SHALL work on it. THE time taken SHALL be recorded in the document (KAN-18).
@@ -446,10 +459,12 @@ owner: BA
   - AC-015.6: WHEN a Project Manager of ACME sends `GET /api/v1/review-queue` while BETA's database holds a ticket waiting for review, THE queue SHALL list only ACME's tickets.
   - AC-015.7: IF a request to an endpoint of AC-015.2 – AC-015.6 carries no Workspace session, THEN THE backend SHALL answer 401 and SHALL write no row in either Workspace database.
   - AC-015.8: THE repository SHALL hold a Playwright suite under `e2e/` with its own `package.json`, run by `npm run e2e` against the local stack (Docker Compose `db`, `redis`, `keycloak`, `fake-google`; the backend in the `dev` profile; the web app dev server), and `e2e/README.md` SHALL give the commands that start that stack and the suite.
-  - AC-015.9: WHEN the suite signs in as `alice@acme.test` through Keycloak and the fake Google on the ACME site, THE suite SHALL reach the home page and open the Ticket List, Search, Chatbot and User List pages, and each page SHALL show its content and no error message.
+  - AC-015.9: WHEN the suite signs in as `alice@acme.test` through Keycloak and the fake Google on the ACME site, THE suite SHALL reach the home page and open the Solutions, Chatbot and User List pages, and each page SHALL show its content and no error message.
   - AC-015.10: IF the suite, signed in on the ACME site, sends a request with ACME's session cookie to the BETA site, THEN THE backend SHALL treat it as a request with no session (identity AC-001.20) and return no BETA data.
   - AC-015.11: IF the local stack is not running when `npm run e2e` starts, THEN THE suite SHALL stop before any test and name the service it could not reach.
   - AC-015.12: WHEN the suite has run, THE suite SHALL write an HTML report under `e2e/playwright-report/` (not committed) and THE result of the run of 14/11 SHALL be recorded in `artifacts/06-evaluation/platform/` with the date, the commit and the pass or fail of each test.
+  - AC-015.13: WHEN the suite runs, THE suite SHALL take a Solution in Needs update through the main flow in the browser: submit a new version, approve it from the Review Queue, find only the new version by search, rate it Helpful and see the rating on the Solutions screen.
+  - AC-015.14: WHERE the AI server is available (`E2E_AI`), THE suite SHALL ask the Chatbot about that Solution and see its answer; otherwise the test SHALL be skipped.
 
 ### STORY-016: Tenant metrics, the Grafana "Tenant load" dashboard and tenant alerts (brief 87–91; ADR-0006)
 - Owner: Trần Trung Hiếu. Issue Assist redesign (WP-11, KAN-510).
@@ -474,6 +489,7 @@ owner: BA
   - AC-016.13: IF an Active Workspace has more than `ALERT_JOBS_WAITING` jobs waiting (default 100) for at least `ALERT_JOBS_WAITING_MINUTES` (default 15), THEN THE monitoring SHALL raise the alert "Workspace jobs piling up" on the same channel, naming the site name and the number (brief 91; user decision 5A, 06/12).
   - AC-016.14: WHILE a Workspace is Suspended, THE monitoring SHALL raise no alert of AC-016.12 or AC-016.13 for it, and an alert of those criteria SHALL resolve by itself once its condition no longer holds.
   - AC-016.15: IF the backend web process, the worker, PostgreSQL or Keycloak cannot be reached by the monitoring's health check for 2 minutes, THEN THE monitoring SHALL raise an alert naming the service on the channel of KAN-20, in addition to the alerts of AC-014.7 and AC-014.8 (brief 91).
+  - AC-016.16: IF at least 3 AI calls failed in the last 10 minutes and more than half of all AI calls did, THEN THE monitoring SHALL raise the alert "AI not answering" on the channel of KAN-20, and the alert SHALL resolve by itself once that no longer holds.
 
 ### STORY-017: Restore one Workspace with its Admin's consent (brief 92)
 - Owner: Trần Trung Hiếu. Issue Assist redesign (WP-11, KAN-510).
@@ -558,12 +574,14 @@ public interface WorkspaceCatalog {                             // STORY-004
     List<WorkspaceSummary> findActive();                        // the Active Workspaces now; AC-004.29
     List<WorkspaceSummary> findAll();                           // Active and Suspended, by company name; AC-004.30
     Map<WorkspaceStatus, Long> countByStatus();                 // AC-004.30
+    List<UUID> findAllIdsOldestFirst();                         // Active and Suspended, by creation; AC-004.31
     WorkspaceSummary linkJiraSite(String siteUrl);              // bound Workspace; AC-004.19 – AC-004.24
     void claimEmail(String email);                              // bound Workspace; AC-004.25, AC-004.26
 }
 record WorkspaceSummary(UUID id, String siteName, String companyName, WorkspaceStatus status, String googleDomain,
                         Optional<String> keycloakOrganizationId,
-                        Optional<String> jiraSiteUrl, Optional<String> jiraCloudId, int version) {}   // AC-001.34, AC-001.35, AC-004.17
+                        Optional<String> jiraSiteUrl, Optional<String> jiraCloudId, int version,
+                        Instant createdAt) {}   // AC-001.34, AC-001.35, AC-004.17, AC-004.30
 enum WorkspaceStatus { ACTIVE, SUSPENDED }
 record WorkspaceSuspended(UUID workspaceId) {}                  // published after commit (AC-013.7)
 record WorkspaceReactivated(UUID workspaceId) {}
@@ -640,6 +658,7 @@ restores one Suspended Workspace (STORY-017; runbook `docs/runbooks/restore-work
 | `tsolve_ai_calls_total{workspace}` | counter | `ai` |
 | `tsolve_active_users_24h{workspace}` | gauge | `identity` |
 | `tsolve_jira_sync_last_run_timestamp_seconds{workspace, sync}`, `tsolve_jira_sync_last_success_timestamp_seconds{workspace, sync}`, `tsolve_jira_sync_last_run_failed{workspace, sync}` (0 or 1) | gauge | `identity` (`sync` = `users`), `project-integration` (`sync` = `projects`) |
+| `tsolve_jira_connected{workspace}` (0 or 1; no series when the Workspace cannot be read) | gauge | `identity` (AC-013.26); the collector of this module registers it |
 
 The Console's REST endpoints read these with instant queries; Grafana's "Tenant load" dashboard over time (AC-016.9).
 
@@ -694,8 +713,8 @@ tables only (AC-001.33).
 **Deployment:**
 - Hosts: the bare base domain (sign-up), `www.` (redirect), `<site name>.`, `admin.`, `login.` and `api.`, under the
   base domain.
-- Images on GHCR: `tsolve-backend` (also the worker, `worker` profile, and the ops script, `ops` profile) and
-  `tsolve-frontend`. Caddy runs as an image with the rate-limit module.
+- Images, built on the server (AC-010.2): the backend (also the worker, `worker` profile, and the ops script, `ops`
+  profile) and the web app. Caddy runs as an image with the rate-limit module.
 - Compose and Caddy files under `infra/`, plus `docker-compose.yml` for local use. Services: PostgreSQL 16 with
   pgvector, Redis (one container, persistence), Garage, backend, worker, web app, Caddy, and Ollama (local only).
   Docker Compose is the deployment of the MVP and the demo; the HLA's Kubernetes deployment is the target (H-Q1).
@@ -749,7 +768,7 @@ tables only (AC-001.33).
 - `jira-app` (Đặng Tấn Bình):
   - sends the Forge Invocation Token on every Forge Remote call to `api.`;
   - points the installed and uninstalled lifecycle events at `POST /api/v1/jira-app/lifecycle`;
-  - uses one remote base URL per Forge environment (staging: `api.staging.tsolve.io.vn`).
+  - uses one remote base URL per Forge environment (staging: `api.tsolve.io.vn`).
 - Every module with tables: follows AC-001.20 for each new table and, when built, takes its legacy tables off the
   allow-list (AC-001.21). It contributes its demo data through a `DemoSeedContributor`.
 - `ai` (Trần Hải Anh): reads `OLLAMA_BASE_URL`; the model names come from the benchmark (KAN-140); counts each call

@@ -2,7 +2,7 @@
 import { Flex } from 'antd';
 import { useSession } from '@/shared/auth';
 import { ErrorState, LoadingState } from '@/shared/ui';
-import { useKnowledgeDashboard } from '../api/useKnowledgeDashboard';
+import { useKnowledgeDashboard } from '../hooks/useKnowledgeDashboard';
 import { CoverageSection } from '../components/CoverageSection';
 import { DashboardFigures } from '../components/DashboardFigures';
 import { DashboardFilters } from '../components/DashboardFilters';

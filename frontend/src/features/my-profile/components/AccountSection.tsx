@@ -1,37 +1,36 @@
-import { Button, Card, Descriptions } from 'antd';
-import { useState } from 'react';
-import { useNavigate } from 'react-router';
-import { ROLE_LABELS, ROLES, useSignOut, type Session } from '@/shared/auth';
+import { Card, Descriptions } from 'antd';
+import { Link } from 'react-router';
+import { ROLE_LABELS, ROLES, type Session } from '@/shared/auth';
 import { paths } from '@/shared/routing';
+import { canSeeMySolutions } from '../lib/canSeeMySolutions';
 
 type AccountSectionProps = { session: Session };
 
-/** Account card of My Profile (SRS 1.2.1): who you are, your Roles and Departments, and Log out. */
+/**
+ * Account card of My Profile (SRS 1.2.1): who you are, your Roles and Departments, and for the people who
+ * write Solutions a link to their own ones on the Solutions screen (AC-003.25).
+ */
 export function AccountSection({ session }: AccountSectionProps) {
-  const signOut = useSignOut();
-  const navigate = useNavigate();
-  const [loggingOut, setLoggingOut] = useState(false);
-
-  async function handleLogOut() {
-    setLoggingOut(true);
-    await signOut();
-    await navigate(paths.login, { replace: true });
-  }
-
   const roles = ROLES.filter((role) => session.roles.includes(role))
     .map((role) => ROLE_LABELS[role])
     .join(', ');
+  // The Department a Project Manager runs is one of theirs: one row says it all.
+  const departments = [
+    ...new Set(
+      [
+        session.roles.includes('PROJECT_MANAGER') ? session.department : null,
+        ...session.departments,
+      ].flatMap((department) => (department ? [department.name] : [])),
+    ),
+  ];
   const items = [
     { key: 'roles', label: 'Roles', children: roles },
-    ...(session.roles.includes('PROJECT_MANAGER') && session.department
-      ? [{ key: 'department', label: 'Department', children: session.department.name }]
-      : []),
-    ...(session.departments.length
+    ...(departments.length
       ? [
           {
             key: 'departments',
-            label: 'Departments',
-            children: session.departments.map((department) => department.name).join(', '),
+            label: departments.length === 1 ? 'Department' : 'Departments',
+            children: departments.join(', '),
           },
         ]
       : []),
@@ -44,9 +43,9 @@ export function AccountSection({ session }: AccountSectionProps) {
       role="region"
       aria-label="Account"
       extra={
-        <Button loading={loggingOut} onClick={() => void handleLogOut()}>
-          Log out
-        </Button>
+        canSeeMySolutions(session.roles) && (
+          <Link to={`${paths.solutions}?mine=true`}>My Solutions</Link>
+        )
       }
     >
       <Descriptions

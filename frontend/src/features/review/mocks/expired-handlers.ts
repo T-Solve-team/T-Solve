@@ -73,13 +73,15 @@ function integer(value: string | null, fallback: number) {
   return value !== null && Number.isSafeInteger(n) && n >= 0 ? n : fallback;
 }
 
-/** GBR-10: send-back calendar date in Vietnam plus current Project range, not the old expiry. */
+/** D-R8: the send-back date in Vietnam plus the Project's range in working days (Monday to Friday). */
 function dueDate(now: Date, days: number) {
   const local = new Date(now.getTime() + 7 * 60 * 60 * 1000);
-  return new Date(
-    Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() + days) -
-      7 * 60 * 60 * 1000,
-  ).toISOString();
+  const due = new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()));
+  for (let left = days; left > 0;) {
+    due.setUTCDate(due.getUTCDate() + 1);
+    if (due.getUTCDay() % 6 !== 0) left -= 1;
+  }
+  return new Date(due.getTime() - 7 * 60 * 60 * 1000).toISOString();
 }
 export const expiredHandlers = [
   http.get('*/api/v1/expired-tickets', async ({ request }) => {

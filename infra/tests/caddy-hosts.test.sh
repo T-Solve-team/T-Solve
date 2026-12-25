@@ -2,10 +2,10 @@
 # KAN-519 Task 30 (platform AC-009): how the edge proxy (infra/caddy/Caddyfile) treats the bare base domain and www.
 # Test names below start with their AC id. Task 31 appends its checks to this script.
 #
-# Runs the real Caddyfile in a throwaway caddy:2.11.7-alpine container (the image compose.staging.yml uses; needs docker
-# and the package mirror, for `apk add bash curl`). Under the .localhost suffix Caddy uses its internal CA, so no
-# certificate request and no public DNS are needed. Two small stub servers stand in for `backend` and `web`; each
-# answers with who it is and what it received, and logs every request, so "nothing proxied" means the log did not grow.
+# Runs the real Caddyfile in a throwaway container of infra/caddy/Dockerfile (the image compose.staging.yml uses; needs
+# docker, the Go module proxy and the package mirror, for `apk add bash curl`). Under the .localhost suffix Caddy uses its
+# internal CA, so no certificate request and no public DNS are needed. Small stub servers stand in for `backend`, `web` and
+# `console`; each answers with who it is and what it received, and logs every request, so "nothing proxied" means the log did not grow.
 # Proves:
 #   AC-009.1   the config is valid, and the bare and www hosts answer over HTTPS with Strict-Transport-Security;
 #   AC-009.7   www redirects (308) to the same path and query on the bare domain, and proxies nothing;
@@ -17,11 +17,12 @@ set -Eeuo pipefail
 
 if [[ -z "${INSIDE_CONTAINER:-}" ]]; then
   HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  IMAGE="$(docker build -q "$HERE/../caddy")"
   # MSYS_NO_PATHCONV: Git Bash on Windows must not rewrite the container paths.
   MSYS_NO_PATHCONV=1 docker run --rm -e INSIDE_CONTAINER=1 \
-    --add-host backend:127.0.0.2 --add-host web:127.0.0.3 --add-host grafana:127.0.0.4 \
+    --add-host backend:127.0.0.2 --add-host web:127.0.0.3 --add-host grafana:127.0.0.4 --add-host console:127.0.0.5 \
     -v "$HERE/../caddy/Caddyfile:/etc/caddy/Caddyfile:ro" -v "$HERE/caddy-hosts.test.sh:/test.sh:ro" \
-    caddy:2.11.7-alpine sh -c 'apk add --no-cache bash curl >/dev/null && bash /test.sh'
+    "$IMAGE" sh -c 'apk add --no-cache bash curl >/dev/null && bash /test.sh'
   exit $?
 fi
 
@@ -75,6 +76,8 @@ fi
 # neither header is there; each request sends at most one of the two).
 start_stub backend 127.0.0.2 8080 '{header.X-Signup-Token}{header.X-Forge-Oauth-System}'
 start_stub web 127.0.0.3
+# KAN-600: the Console process (the backend image with the console profile).
+start_stub console 127.0.0.5
 # PR C: the grafana stub (Grafana listens on 3000) shows the Authorization header it received.
 start_stub grafana 127.0.0.4 3000 ' auth={header.Authorization}'
 caddy run --config /etc/caddy/Caddyfile --adapter caddyfile >/tmp/main.out 2>&1 &
@@ -174,9 +177,66 @@ else
   bad "AC-009.12 expected the web stub for /, /signup and /actuator/health; got:$DETAIL"
 fi
 
+# AC-009.11: /api/* on admin. reaches the console, every other path the web app.
+ADMIN="admin.$TSOLVE_DOMAIN"
+BACKEND_BEFORE="$(lines backend)"
+WEB_BEFORE="$(lines web)"
+CONSOLE_BEFORE="$(lines console)"
+OK=1
+DETAIL=""
+for call in "GET /api/v1/me" "POST /api/v1/console/signups/1/approve" "GET /api/v1/review-queue/events"; do
+  read -r method path <<<"$call"
+  https "$method" "https://$ADMIN$path" -H 'Forwarded: host=evil' -H 'X-Forwarded-Host: evil'
+  if [[ "$STATUS" != 200 || "$BODY" != "who=console host=$ADMIN uri=$path fwd= xfh=$ADMIN" ]]; then
+    OK=0
+    DETAIL+=" [$method $path -> $STATUS '$BODY']"
+  fi
+done
+for path in / /workspaces; do
+  https GET "https://$ADMIN$path"
+  if [[ "$STATUS" != 200 || "$BODY" != who=web\ * ]]; then
+    OK=0
+    DETAIL+=" [$path -> $STATUS '$BODY']"
+  fi
+done
+if [[ "$(lines backend)" != "$BACKEND_BEFORE" || "$(lines console)" != "$((CONSOLE_BEFORE + 3))" ||
+  "$(lines web)" != "$((WEB_BEFORE + 2))" ]]; then
+  OK=0
+  DETAIL+=" [log counts: backend $BACKEND_BEFORE -> $(lines backend), console $CONSOLE_BEFORE -> $(lines console), web $WEB_BEFORE -> $(lines web)]"
+fi
+if [[ "$OK" == 1 ]]; then
+  pass "AC-009.11 /api/* on admin. reaches the console, every other path the web app"
+else
+  bad "AC-009.11 /api/* on admin. reaches the console, every other path the web app; got:$DETAIL"
+fi
+
+# AC-009.2 AC-009.5 AC-009.12 AC-001.61: no other host reaches the console.
+BACKEND_BEFORE="$(lines backend)"
+CONSOLE_BEFORE="$(lines console)"
+OK=1
+DETAIL=""
+for url in "acme.$TSOLVE_DOMAIN/api/v1/me" "acme.$TSOLVE_DOMAIN/api/v1/review-queue/events" \
+  "$BARE/api/v1/me" "api.$TSOLVE_DOMAIN/api/v1/jira-app/ping"; do
+  https GET "https://$url"
+  if [[ "$STATUS" != 200 || "$BODY" != who=backend\ * ]]; then
+    OK=0
+    DETAIL+=" [$url -> $STATUS '$BODY']"
+  fi
+done
+if [[ "$(lines console)" != "$CONSOLE_BEFORE" || "$(lines backend)" != "$((BACKEND_BEFORE + 4))" ]]; then
+  OK=0
+  DETAIL+=" [log counts: backend $BACKEND_BEFORE -> $(lines backend), console $CONSOLE_BEFORE -> $(lines console)]"
+fi
+if [[ "$OK" == 1 ]]; then
+  pass "AC-009.2 AC-009.5 AC-009.12 AC-001.61 edge 5 no other host reaches the console"
+else
+  bad "AC-009.2 AC-009.5 AC-009.12 AC-001.61 edge 5 no other host reaches the console; got:$DETAIL"
+fi
+
 # AC-016.8: /actuator/prometheus answers 404 on every public host and reaches no stub.
 BACKEND_BEFORE="$(lines backend)"
 WEB_BEFORE="$(lines web)"
+CONSOLE_BEFORE="$(lines console)"
 OK=1
 DETAIL=""
 for host in "acme.$TSOLVE_DOMAIN" "admin.$TSOLVE_DOMAIN" "api.$TSOLVE_DOMAIN" "login.$TSOLVE_DOMAIN" "$BARE" "$WWW"; do
@@ -186,9 +246,10 @@ for host in "acme.$TSOLVE_DOMAIN" "admin.$TSOLVE_DOMAIN" "api.$TSOLVE_DOMAIN" "l
     DETAIL+=" [$host -> $STATUS]"
   fi
 done
-if [[ "$(lines backend)" != "$BACKEND_BEFORE" || "$(lines web)" != "$WEB_BEFORE" ]]; then
+if [[ "$(lines backend)" != "$BACKEND_BEFORE" || "$(lines web)" != "$WEB_BEFORE" ||
+  "$(lines console)" != "$CONSOLE_BEFORE" ]]; then
   OK=0
-  DETAIL+=" [log counts: backend $BACKEND_BEFORE -> $(lines backend), web $WEB_BEFORE -> $(lines web)]"
+  DETAIL+=" [log counts: backend $BACKEND_BEFORE -> $(lines backend), web $WEB_BEFORE -> $(lines web), console $CONSOLE_BEFORE -> $(lines console)]"
 fi
 if [[ "$OK" == 1 ]]; then
   pass "AC-016.8 /actuator/prometheus answers 404 on every public host and reaches no stub"
@@ -196,11 +257,12 @@ else
   bad "AC-016.8 expected 404 on every public host and no stub reached; got:$DETAIL"
 fi
 
-# AC-016.8 edge 121: no variant of /actuator/prometheus reaches the backend.
+# AC-016.8 edge 121: no variant of /actuator/prometheus reaches the backend or the console.
 BACKEND_BEFORE="$(lines backend)"
+CONSOLE_BEFORE="$(lines console)"
 OK=1
 DETAIL=""
-for host in "acme.$TSOLVE_DOMAIN" "$BARE"; do
+for host in "acme.$TSOLVE_DOMAIN" "admin.$TSOLVE_DOMAIN" "$BARE"; do
   for path in "/actuator/prometheus?x=1" "/ACTUATOR/Prometheus" "/actuator/%70rometheus"; do
     https GET "https://$host$path"
     if [[ "$STATUS" != 404 ]]; then
@@ -215,6 +277,10 @@ done
 if [[ "$(lines backend)" != "$BACKEND_BEFORE" ]]; then
   OK=0
   DETAIL+=" [backend log grew: $BACKEND_BEFORE -> $(lines backend)]"
+fi
+if [[ "$(lines console)" != "$CONSOLE_BEFORE" ]]; then
+  OK=0
+  DETAIL+=" [console log grew: $CONSOLE_BEFORE -> $(lines console)]"
 fi
 if [[ "$OK" == 1 ]]; then
   pass "AC-016.8 edge 121 no variant of /actuator/prometheus reaches the backend"

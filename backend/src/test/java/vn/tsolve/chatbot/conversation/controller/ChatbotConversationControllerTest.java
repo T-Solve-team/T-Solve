@@ -18,6 +18,9 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -25,7 +28,6 @@ import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -52,34 +54,28 @@ class ChatbotConversationControllerTest {
     @MockBean
     private ChatbotConversationService conversations;
 
-    @Test
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({
+        "defaults without assigned roles,'',0,20,25",
+        "size above 100 read as 100 and the client sort ignored,'?page=2&size=500&sort=title,asc',2,100,5"
+    })
     @WithTSolveUser(roles = {})
-    void listsOwnConversationsPagedWithDefaultsWithoutAssignedRoles_AC_013_5_AC_013_10() throws Exception {
+    void listsOwnConversationsPaged_AC_013_5_AC_013_10(String name, String query, int number, int size, int totalPages)
+            throws Exception {
         var summary = new ChatbotConversationSummaryResponse(
                 UUID.randomUUID(), "Title", Instant.parse("2026-11-18T00:00:00Z"));
-        when(conversations.list(any(), any())).thenReturn(new PageImpl<>(List.of(summary), PageRequest.of(0, 20), 41));
-        mvc.perform(get("/api/v1/chatbot/conversations"))
+        when(conversations.list(any(), any()))
+                .thenReturn(new PageImpl<>(List.of(summary), PageRequest.of(number, size), 500));
+        mvc.perform(get("/api/v1/chatbot/conversations" + query))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].title").value("Title"))
-                .andExpect(jsonPath("$.page.size").value(20))
-                .andExpect(jsonPath("$.page.number").value(0))
-                .andExpect(jsonPath("$.page.totalElements").value(41))
-                .andExpect(jsonPath("$.page.totalPages").value(3));
+                .andExpect(jsonPath("$.page.size").value(size))
+                .andExpect(jsonPath("$.page.number").value(number))
+                .andExpect(jsonPath("$.page.totalElements").value(500))
+                .andExpect(jsonPath("$.page.totalPages").value(totalPages));
         var page = ArgumentCaptor.forClass(Pageable.class);
         verify(conversations).list(any(), page.capture());
-        assertThat(page.getValue()).isEqualTo(PageRequest.of(0, 20));
-    }
-
-    @Test
-    @WithTSolveUser(roles = {})
-    void readsSizeAbove100As100AndIgnoresClientSort_AC_013_5() throws Exception {
-        when(conversations.list(any(), any())).thenReturn(Page.empty());
-        mvc.perform(get("/api/v1/chatbot/conversations?page=2&size=500&sort=title,asc"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content").isEmpty());
-        var page = ArgumentCaptor.forClass(Pageable.class);
-        verify(conversations).list(any(), page.capture());
-        assertThat(page.getValue()).isEqualTo(PageRequest.of(2, 100));
+        assertThat(page.getValue()).isEqualTo(PageRequest.of(number, size));
     }
 
     @Test
@@ -110,21 +106,18 @@ class ChatbotConversationControllerTest {
         verify(conversations).delete(any(), eq(id));
     }
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(strings = {"not-a-uuid", "00000000-0000-0000-0000-000000000009"})
     @WithTSolveUser
-    void mapsMalformedAndUnknownIdsTo404Msg04_AC_013_8() throws Exception {
-        for (String id : List.of("not-a-uuid", UUID.randomUUID().toString())) {
-            when(conversations.get(any(), eq(id))).thenThrow(new ChatbotConversationNotFoundException());
-            doThrow(new ChatbotConversationNotFoundException())
-                    .when(conversations)
-                    .delete(any(), eq(id));
-            mvc.perform(get("/api/v1/chatbot/conversations/{id}", id))
-                    .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.code").value("MSG04"));
-            mvc.perform(delete("/api/v1/chatbot/conversations/{id}", id).with(csrf()))
-                    .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.code").value("MSG04"));
-        }
+    void mapsMalformedAndUnknownIdsTo404Msg04_AC_013_8(String id) throws Exception {
+        when(conversations.get(any(), eq(id))).thenThrow(new ChatbotConversationNotFoundException());
+        doThrow(new ChatbotConversationNotFoundException()).when(conversations).delete(any(), eq(id));
+        mvc.perform(get("/api/v1/chatbot/conversations/{id}", id))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("MSG04"));
+        mvc.perform(delete("/api/v1/chatbot/conversations/{id}", id).with(csrf()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("MSG04"));
     }
 
     @Test

@@ -11,13 +11,17 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
@@ -32,7 +36,9 @@ import vn.tsolve.ticket.entity.TicketStatus;
 import vn.tsolve.ticket.exception.InvalidIssueKeyException;
 import vn.tsolve.ticket.exception.SolutionNotUsableException;
 import vn.tsolve.ticket.repository.SolutionUseRepository;
+import vn.tsolve.ticket.repository.SolutionUseRepository.IssueUse;
 import vn.tsolve.ticket.repository.TicketRepository;
+import vn.tsolve.ticket.service.SolutionUse;
 import vn.tsolve.ticket.service.TicketOpenAccess;
 import vn.tsolve.ticket.service.impl.SolutionUseServiceImpl;
 
@@ -156,6 +162,35 @@ class SolutionUseServiceTest {
     }
 
     @Test
+    void returnsResolverUsesMappedByIssueKey_AC_014_4() {
+        IssueUse row = new IssueUse() {
+            @Override
+            public String getIssueKey() {
+                return ISSUE_KEY;
+            }
+
+            @Override
+            public UUID getTicketPublicId() {
+                return PUBLIC_ID;
+            }
+
+            @Override
+            public UUID getAccountId() {
+                return ACCOUNT_ID;
+            }
+
+            @Override
+            public Instant getUsedAt() {
+                return NOW;
+            }
+        };
+        when(uses.findResolverUses(List.of(ISSUE_KEY))).thenReturn(List.of(row));
+
+        assertThat(service.forIssues(List.of(ISSUE_KEY)))
+                .isEqualTo(Map.of(ISSUE_KEY, new SolutionUse(PUBLIC_ID, ACCOUNT_ID, NOW)));
+    }
+
+    @Test
     void returnsTheTitleOfAnAccessiblePublishedSolution_AC_014_6() {
         foundTicket(TicketStatus.PUBLISHED);
         when(access.mayOpen(ACCOUNT_ID, ticket)).thenReturn(true);
@@ -202,18 +237,19 @@ class SolutionUseServiceTest {
         assertThat(output.getAll()).contains(ISSUE_KEY, PUBLIC_ID.toString());
     }
 
-    @ParameterizedTest
-    @NullSource
-    @ValueSource(strings = {"", "   ", "KEY-123456789012345678901234567890123456789012345678"})
-    void ignoresMissingBlankOrTooLongIssueKeyOnAutomaticUse_AC_014_3(String issueKey) {
-        service.recordAutomaticUse(issueKey, PUBLIC_ID);
-
-        verifyNoInteractions(tickets, access, uses);
+    static Stream<Arguments> unusableAutomaticUses() {
+        return Stream.of(
+                Arguments.of(null, PUBLIC_ID),
+                Arguments.of("", PUBLIC_ID),
+                Arguments.of("   ", PUBLIC_ID),
+                Arguments.of("KEY-123456789012345678901234567890123456789012345678", PUBLIC_ID),
+                Arguments.of(ISSUE_KEY, null));
     }
 
-    @Test
-    void ignoresNullBestTicketIdOnAutomaticUse_AC_014_3() {
-        service.recordAutomaticUse(ISSUE_KEY, null);
+    @ParameterizedTest
+    @MethodSource("unusableAutomaticUses")
+    void ignoresAnUnusableIssueKeyOrNoBestTicketOnAutomaticUse_AC_014_3(String issueKey, UUID ticketId) {
+        service.recordAutomaticUse(issueKey, ticketId);
 
         verifyNoInteractions(tickets, access, uses);
     }
