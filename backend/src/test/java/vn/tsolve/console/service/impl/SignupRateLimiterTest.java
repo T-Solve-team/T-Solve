@@ -26,7 +26,7 @@ import vn.tsolve.console.exception.SignupProblem;
 class SignupRateLimiterTest {
     private static final long NOW_MILLIS = 1_700_000_000_000L;
     private static final ConsoleProperties SETTINGS = new ConsoleProperties(
-            List.of(), 10, 5, 60, 5, 10, 30, 30, 30, 10, 0.05, 24, 300, 100, 30, null, null, null, null, null);
+            List.of(), 10, 5, 60, 5, 10, 30, 30, 30, 10, 0.05, 20, 24, 300, 100, 30, null, null, null, null, null);
 
     private final FakeRedis redis = new FakeRedis();
     private final SignupRateLimiter limiter =

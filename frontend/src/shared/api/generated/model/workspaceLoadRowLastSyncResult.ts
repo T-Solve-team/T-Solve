@@ -8,6 +8,7 @@
  */
 
 /**
+ * Null when Jira is not connected.
  * @nullable
  */
 export type WorkspaceLoadRowLastSyncResult =

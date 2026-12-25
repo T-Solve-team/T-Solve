@@ -31,9 +31,10 @@ public interface WorkspaceLoadService {
             Map.entry("adminSignedIn", WorkspaceLoadRow::adminSignedIn));
 
     /**
-     * The rows that match any chosen status, any chosen health (FAILING, HEAVY, NONE) and {@code q}; an empty list or
-     * a null {@code q} filters nothing. {@code sort} is {@code column[,asc|desc]}; null gives Failing first, then Heavy,
-     * then requests per minute descending (AC-007.5, AC-007.6).
+     * The rows that match any chosen status, any chosen health (FAILING, HEAVY, UNKNOWN, JIRA_NOT_CONNECTED, NONE) and
+     * {@code q}; an empty list or a null {@code q} filters nothing. {@code sort} is {@code column[,asc|desc]}; null gives
+     * Failing first, then Heavy, Unknown, Jira not connected and the rest, each by requests per minute descending
+     * (AC-007.5, AC-007.6).
      */
     WorkspaceLoadList list(List<String> status, List<String> health, String q, String sort);
 }

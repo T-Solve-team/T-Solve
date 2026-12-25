@@ -34,6 +34,7 @@ x-backend-env: &backend-env
   CHATBOT_MIN_SIMILARITY:
   CHATBOT_SOURCE_LIMIT:
   CONSOLE_FAILING_ERROR_RATE:
+  CONSOLE_FAILING_MIN_REQUESTS:
   CONSOLE_HEAVY_JOBS_WAITING:
   CONSOLE_HEAVY_RPM:
   # Prometheus of compose.monitoring.yml, on the same network; without that stack the Console shows no load figures.

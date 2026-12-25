@@ -94,7 +94,8 @@ const LOAD_BASE = {
   adminSignedIn: true,
 } as const;
 
-/** Workspaces of the load table, in the backend's default order: Failing, Heavy, then requests per minute. */
+/** Workspaces of the load table, in the backend's default order: Failing, Heavy, Unknown, Jira not connected, then
+ * the rest (AC-007.5). */
 export const WORKSPACE_LOAD: readonly WorkspaceLoadRow[] = [
   {
     ...LOAD_BASE,
@@ -139,6 +140,39 @@ export const WORKSPACE_LOAD: readonly WorkspaceLoadRow[] = [
           { code: 'REQUESTS_PER_MINUTE', value: 410, limit: 300 },
           { code: 'JOBS_WAITING', value: 150, limit: 100 },
         ],
+      },
+    ],
+  },
+  {
+    ...LOAD_BASE,
+    workspaceId: '3f6c2a10-0d6a-4b5e-9f1e-6b2a8c1d0a05',
+    companyName: 'Soylent',
+    siteName: 'soylent',
+    googleDomain: 'soylent.com',
+    status: 'ACTIVE',
+    version: 1,
+    requestsPerMinute: 80,
+    errorRate: 0,
+    jobsWaiting: null,
+    jobsFailed24h: null,
+    flags: [{ kind: 'UNKNOWN', reasons: [{ code: 'FIGURES_MISSING', value: 0, limit: 0 }] }],
+  },
+  {
+    ...LOAD_BASE,
+    workspaceId: '3f6c2a10-0d6a-4b5e-9f1e-6b2a8c1d0a06',
+    companyName: 'Wonka',
+    siteName: 'wonka',
+    googleDomain: 'wonka.com',
+    status: 'ACTIVE',
+    version: 1,
+    requestsPerMinute: 30,
+    errorRate: 0,
+    lastSyncAt: null,
+    lastSyncResult: null,
+    flags: [
+      {
+        kind: 'JIRA_NOT_CONNECTED',
+        reasons: [{ code: 'JIRA_NOT_CONNECTED', value: 0, limit: 0 }],
       },
     ],
   },

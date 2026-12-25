@@ -60,7 +60,7 @@ export const handlers: HttpHandler[] = [
         (health.length === 0 ||
           health.some((value) =>
             value === 'NONE'
-              ? row.flags.length === 0
+              ? row.status === 'ACTIVE' && row.flags.length === 0
               : row.flags.some((flag) => flag.kind === value),
           )) &&
         (row.companyName.toLowerCase().includes(q) || row.siteName.includes(q)),

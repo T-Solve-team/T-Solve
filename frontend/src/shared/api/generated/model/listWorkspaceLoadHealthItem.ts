@@ -13,5 +13,7 @@ export type ListWorkspaceLoadHealthItem =
 export const ListWorkspaceLoadHealthItem = {
   FAILING: 'FAILING',
   HEAVY: 'HEAVY',
+  UNKNOWN: 'UNKNOWN',
+  JIRA_NOT_CONNECTED: 'JIRA_NOT_CONNECTED',
   NONE: 'NONE',
 } as const;
