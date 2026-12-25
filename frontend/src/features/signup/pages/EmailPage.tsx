@@ -27,7 +27,7 @@ export function EmailPage() {
   // The email last checked (AC-001.4, AC-001.14) and the one whose Google warning was accepted.
   const [checked, setChecked] = useState('');
   const [accepted, setAccepted] = useState('');
-  const [checkingOnSubmit, setCheckingOnSubmit] = useState(false);
+  const [sending, setSending] = useState('');
   const [refusal, setRefusal] = useState<string | null>(null);
   const check = useCheckSignupEmail({ email: checked }, { query: { enabled: checked !== '' } });
   const request = useRequestSignupCode({ mutation: { meta: { handlesOwnErrors: true } } });
@@ -37,18 +37,22 @@ export function EmailPage() {
   const freeMail = answer?.freeMail === true;
   const warn = answer?.mxNotGoogle === true && accepted !== current;
 
-  function checkOnBlur() {
+  function fieldEmail() {
     // initialValues always set the field, so it holds a string.
-    const email = String(form.getFieldValue('email')).trim();
+    return String(form.getFieldValue('email')).trim();
+  }
+
+  function checkOnBlur() {
+    const email = fieldEmail();
     if (LOOKS_LIKE_EMAIL.test(email)) setChecked(email);
   }
 
   async function send({ email }: EmailValues) {
-    if (checkingOnSubmit || request.isPending) return;
     const address = email.trim();
+    if (sending === address || request.isPending) return;
     setRefusal(null);
     setChecked(address);
-    setCheckingOnSubmit(true);
+    setSending(address);
     try {
       const result = await queryClient.fetchQuery(
         getCheckSignupEmailQueryOptions({ email: address }),
@@ -58,8 +62,9 @@ export function EmailPage() {
       // API failures allow a code request (AC-001.19), but cancellation stops it.
       if (!isApiError(error)) return;
     } finally {
-      setCheckingOnSubmit(false);
+      setSending((pending) => (pending === address ? '' : pending));
     }
+    if (fieldEmail() !== address) return;
     request.mutate(
       { data: { email: address } },
       {
@@ -117,7 +122,7 @@ export function EmailPage() {
             type="primary"
             htmlType="submit"
             disabled={freeMail}
-            loading={checkingOnSubmit || request.isPending}
+            loading={(sending !== '' && sending === current) || request.isPending}
           >
             Send code
           </Button>

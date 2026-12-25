@@ -1,9 +1,9 @@
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { delay, http } from 'msw';
+import { http, HttpResponse } from 'msw';
 import { onTestFinished } from 'vitest';
 import { server } from '@/mocks/server';
-import type { SignupCodeRequest } from '@/shared/api';
+import type { SignupCodeRequest, SignupEmailCheck } from '@/shared/api';
 import { problem } from '@/shared/api/mocks';
 import { msg } from '@/shared/messages';
 import { renderApp } from '@/test/render';
@@ -104,21 +104,43 @@ describe('EmailPage', () => {
     },
   );
 
-  it('AC-001.14 sends no code for an address edited while its check still runs (BUG-506)', async () => {
-    server.use(http.get('*/api/v1/signups/email-checks', () => delay('infinite'), { once: true }));
-    const emails = recordCodeRequests();
-    const { user, email, router } = await open();
-    await user.click(email);
-    await user.paste('lan@fpt.com');
-    await user.keyboard('{Enter}');
-    await screen.findByRole('button', { name: /loading/i });
-    await user.clear(email);
-    await user.paste('lan@globex.com');
-    await user.tab();
-    await user.click(await screen.findByRole('button', { name: 'Send code' }));
-    await waitFor(() => expect(router.state.location.pathname).toBe('/signup/code'));
-    expect(await Promise.all(emails)).toEqual(['lan@globex.com']);
-  });
+  it.each([{ when: 'before' }, { when: 'after' }])(
+    'AC-001.14 sends the code only to the new address when submitted $when the first check answers (BUG-506)',
+    async ({ when }) => {
+      let received = false;
+      let release: () => void = () => undefined;
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      onTestFinished(() => release());
+      server.use(
+        http.get(
+          '*/api/v1/signups/email-checks',
+          async () => {
+            received = true;
+            await held;
+            return HttpResponse.json<SignupEmailCheck>({ freeMail: false, mxNotGoogle: false });
+          },
+          { once: true },
+        ),
+      );
+      const emails = recordCodeRequests();
+      const { user, email, router, queryClient } = await open();
+      await user.click(email);
+      await user.paste('lan@initech.com');
+      await user.keyboard('{Enter}');
+      await waitFor(() => expect(received).toBe(true));
+      await user.clear(email);
+      await user.paste('lan@globex.com');
+      if (when === 'after') {
+        release();
+        await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+      }
+      await user.click(screen.getByRole('button', { name: /Send code/ }));
+      await waitFor(() => expect(router.state.location.pathname).toBe('/signup/code'));
+      expect(await Promise.all(emails)).toEqual(['lan@globex.com']);
+    },
+  );
 
   it('AC-001.3 AC-001.4 AC-001.5 AC-001.19 lets a code be asked for when the check fails, and shows the free-mail refusal, field error, MSG06 and the wait after too many codes', async () => {
     server.use(
