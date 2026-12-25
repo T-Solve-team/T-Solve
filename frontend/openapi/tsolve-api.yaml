@@ -5846,8 +5846,8 @@ components:
           format: int64
           minimum: 0
           description: Database plus object storage.
-        lastSyncAt: { type: [string, 'null'], format: date-time, description: Last synchronisation with the Workspace's ticket tracker. }
-        lastSyncResult: { type: [string, 'null'], enum: [SUCCEEDED, FAILED, null] }
+        lastSyncAt: { type: [string, 'null'], format: date-time, description: Last synchronisation with the Workspace's ticket tracker. Null when Jira is not connected. }
+        lastSyncResult: { type: [string, 'null'], enum: [SUCCEEDED, FAILED, null], description: Null when Jira is not connected. }
         flags:
           type: array
           description: Empty for a Suspended Workspace (AC-007.3).
