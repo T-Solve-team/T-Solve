@@ -8,6 +8,7 @@ import java.text.Normalizer;
 import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
+import org.springframework.web.util.HtmlUtils;
 
 final class QuestionClassifier {
     private static final Set<String> GREETINGS = Set.of(
@@ -68,8 +69,10 @@ final class QuestionClassifier {
             JsonNode title = data.path("title");
             return new Classification(
                     category,
-                    query.textValue().trim(),
-                    title.isTextual() ? title.textValue().trim() : "");
+                    HtmlUtils.htmlUnescape(query.textValue()).trim(),
+                    title.isTextual()
+                            ? HtmlUtils.htmlUnescape(title.textValue()).trim()
+                            : "");
         } catch (JsonProcessingException | IllegalArgumentException failure) {
             // A malformed classifier reply must not prevent a search or expose the reply in a log.
             return FALLBACK;

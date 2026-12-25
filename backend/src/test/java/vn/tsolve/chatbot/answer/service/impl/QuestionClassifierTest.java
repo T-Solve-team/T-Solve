@@ -93,6 +93,16 @@ class QuestionClassifierTest {
     }
 
     @Test
+    void readsQueryAndTitleWithoutEntities_BUG_628() {
+        var result = classifier.parse("""
+                {"category":"QUESTION","query":"VPN &quot;Session timed out&quot;","title":"R&amp;D VPN"}
+                """);
+
+        assertThat(result.query()).isEqualTo("VPN \"Session timed out\"");
+        assertThat(result.title()).isEqualTo("R&D VPN");
+    }
+
+    @Test
     void readsTitle_AC_009_9() {
         var result = classifier.parse("{\"category\":\"QUESTION\",\"query\":\"VPN\",\"title\":\"  VPN error 809  \"}");
         assertThat(result.title()).isEqualTo("VPN error 809");

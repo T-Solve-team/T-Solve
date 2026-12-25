@@ -202,6 +202,25 @@ class ChatbotIssueServiceImplTest {
     }
 
     @Test
+    void decodesSummaryAndDescriptionBeforeTruncation_BUG_628() throws Exception {
+        String summary = "s".repeat(252);
+        String description = "d".repeat(9997);
+        when(llm.chat(any(), any()))
+                .thenReturn(mapper.writeValueAsString(Map.of(
+                        "summary",
+                        summary + "R&amp;D",
+                        "description",
+                        description + "&quot;x&quot;",
+                        "department",
+                        1)));
+
+        var response = draft();
+
+        assertThat(response.summary()).isEqualTo(summary + "R&D");
+        assertThat(response.description()).isEqualTo(description + "\"x\"");
+    }
+
+    @Test
     @SuppressWarnings("unchecked")
     void sendsOneSchemaConstrainedPromptWithoutWritingOrLogging_AC_010_3_AC_010_9(CapturedOutput output) {
         String privateDraft = "PRIVATE_DRAFT_241";
