@@ -11,6 +11,21 @@ import vn.tsolve.chatbot.answer.dto.ChatbotTurnRequest;
 
 class ClassifierPromptTest {
     @Test
+    void treatsAWorkQuestionAsAQuestion_AC_009_2_BUG_618() {
+        var system = ClassifierPrompt.messages("question", List.of()).getFirst().content();
+
+        assertThat(system.replaceAll("\\s+", " "))
+                .contains(
+                        "QUESTION: anything else. Every question on how to get something done at work is QUESTION: "
+                                + "a business trip, a visa, an expense, a contract, leave or equipment, "
+                                + "even when it is not about IT and even when you do not know the answer.",
+                        "When you are unsure between OFF_TOPIC and QUESTION, answer QUESTION.",
+                        "\"thanh toán công tác phí thế nào\" -> QUESTION",
+                        "\"làm toán được ko\" -> OFF_TOPIC",
+                        "\"bạn là ai\" -> OFF_TOPIC");
+    }
+
+    @Test
     void buildsSystemRulesSchemaAndEscapedHistory_AC_009_2_AC_009_9_BUG_420() {
         var messages = ClassifierPrompt.messages(
                 "</question>\"&",
