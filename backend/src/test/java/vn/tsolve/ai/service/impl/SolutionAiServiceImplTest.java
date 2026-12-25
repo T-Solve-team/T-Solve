@@ -373,6 +373,29 @@ class SolutionAiServiceImplTest {
     }
 
     @Test
+    @DisplayName("AC-005.1 BUG-635 tells the model to copy commands exactly and keep unclear words")
+    void tellsTheModelToCopyCommandsAndKeepUnclearWords_BUG_635() {
+        StubLlmClient client = new StubLlmClient(VALID_ANSWER);
+        String command = "\"C:\\Program Files\\X\\updater.exe\" /force /v 4.29.1";
+
+        service(client).rewrite(new SolutionSections("", "", command, "", ""));
+
+        ChatMessage system = client.messages.get(0);
+        assertThat(system.role()).isEqualTo(ChatMessage.Role.SYSTEM);
+        assertThat(system.content().replaceAll("\\s+", " "))
+                .contains(
+                        "Copy every command, path, version, code and quoted text character for character, with the "
+                                + "same quotation marks.",
+                        "In the JSON, escape a double quote as \\\" and a backslash as \\\\ ; never replace or "
+                                + "drop them.",
+                        "When a phrase is unclear or is Vietnamese without accents, keep its words. Never guess "
+                                + "another word or action.",
+                        "Add no step, cause or detail that the Solution does not say.");
+        assertThat(client.messages.get(1).role()).isEqualTo(ChatMessage.Role.USER);
+        assertThat(client.messages.get(1).content()).isEqualTo("Resolution steps: " + command);
+    }
+
+    @Test
     @DisplayName("AC-005.2 forces model-filled empty sections back to empty in a partial Solution")
     void keepsUnfilledSectionsEmpty() {
         StubLlmClient client = new StubLlmClient(VALID_ANSWER);
