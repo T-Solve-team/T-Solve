@@ -316,7 +316,7 @@ class WikiAccessIT {
         var passages = chatbot.nearest(user, vector(1, 0), 0.7, 10);
         assertThat(passages).extracting(WikiSources.WikiPassage::wikiDocumentId).containsExactly(best, next);
         assertThat(passages.getFirst().title()).isEqualTo("Best");
-        assertThat(passages.getFirst().text()).isEqualTo("Best passage");
+        assertThat(passages.getFirst().text()).isEqualTo("Weak passage\n\nBest passage");
         assertThat(passages.getFirst().similarity()).isEqualTo(1);
         assertThat(passages.get(1).similarity()).isCloseTo(0.8, within(0.00001));
         assertThat(chatbot.nearest(user, vector(1, 0), 0.7, 1)).hasSize(1).containsExactly(passages.getFirst());
@@ -325,6 +325,41 @@ class WikiAccessIT {
         assertThat(triage.nearest(vector(1, 0), 0.7, 10))
                 .extracting(WikiSource::documentId)
                 .containsExactly(next.toString());
+    }
+
+    @Test
+    void givesTheChatbotTheNearestPassagesOfAPageInDocumentOrder_AC_001_5_BUG_614_BUG_615() {
+        UUID page = document(targetSpace, "Guide", "COMPANY_WIDE", "INDEXED");
+        chunk(page, 0, "Introduction", 0.6f, 0.8f);
+        chunk(page, 1, "Unrelated", 0.55f, 0.84f);
+        chunk(page, 2, "Best passage", 1, 0);
+        chunk(page, 3, "Details", 0.8f, 0.6f);
+
+        var expected = new WikiSources.WikiPassage(page, "Guide", "Introduction\n\nBest passage\n\nDetails", 1);
+        assertThat(chatbot.nearest(user, vector(1, 0), 0.5, 10)).containsExactly(expected);
+        assertThat(chatbot.nearestCompanyWide(vector(1, 0), 0.5, 10)).containsExactly(expected);
+        assertThat(triage.nearest(vector(1, 0), 0.5, 10))
+                .containsExactly(new WikiSource(page.toString(), "Guide", "Best passage", 1));
+    }
+
+    @Test
+    void limitsCombinedTextButAlwaysKeepsTheWholeBestPassage_AC_001_5_BUG_614_BUG_615() {
+        UUID page = document(targetSpace, "Guide", "COMPANY_WIDE", "INDEXED");
+        String best = "a".repeat(1500);
+        chunk(page, 0, "b".repeat(1501), 0.8f, 0.6f);
+        chunk(page, 1, best, 1, 0);
+        chunk(page, 2, "Short", 0.6f, 0.8f);
+        UUID longPage = document(targetSpace, "Long", "COMPANY_WIDE", "INDEXED");
+        String longBest = "c".repeat(3001);
+        chunk(longPage, 0, longBest, 0.8f, 0.6f);
+        UUID exact = document(targetSpace, "Exact", "COMPANY_WIDE", "INDEXED");
+        String extra = "d".repeat(1500);
+        chunk(exact, 0, best, 0.6f, 0.8f);
+        chunk(exact, 1, extra, 0, 1);
+
+        assertThat(chatbot.nearest(user, vector(1, 0), 0.5, 10))
+                .extracting(WikiSources.WikiPassage::text)
+                .containsExactly(best, longBest, best + "\n\n" + extra);
     }
 
     @Test
@@ -366,7 +401,7 @@ class WikiAccessIT {
                         .findFirst()
                         .orElseThrow()
                         .text())
-                .isEqualTo("First passage");
+                .isEqualTo("First passage\n\nSecond passage");
     }
 
     @Test

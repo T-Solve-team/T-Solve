@@ -445,3 +445,18 @@ Branch for Tasks 24 to 29: `feat/KAN-509-wiki-confluence-source` (user decision 
 **Tests:** AC-009.19, AC-009.20, names `it('AC-009.20 ...')`.
 **Estimated size:** large
 **Verification:** in `frontend/`: `npm run format:check`, `lint`, `typecheck`, `test`, `build`.
+
+## Task 30: Give the Chatbot up to three passages of a document (BUG-614, BUG-615, KAN-623)
+
+**Story:** STORY-001
+**Feature:** wiki-chatbot-more-passages
+**Branch:** `fix/KAN-623-wiki-chatbot-more-passages`
+**Dependencies:** none
+**Acceptance criteria:** AC-001.5, AC-001.12 (2026-12-25); AC-001.7 does not change
+**Description:** The existing queries still choose, check, rank and limit the documents. `AccessRepository.nearestPassages` then reads, for those documents, up to three nearest passages with at most 3,000 characters together (the best passage always). `WikiSourcesImpl` joins them in document order into one `WikiPassage`, so a document is still cited once. `WikiSourceRetrievalImpl` keeps the best passage only.
+**Files:**
+- Modify: `backend/src/main/java/vn/tsolve/wiki/repository/AccessRepository.java`, `backend/src/main/java/vn/tsolve/wiki/service/impl/WikiSourcesImpl.java`
+- Test: `WikiAccessIT.java` (`givesTheChatbotTheNearestPassagesOfAPageInDocumentOrder_AC_001_5_BUG_614_BUG_615` and the character limit), `WikiPortsTest.java`
+**Tests:** AC-001.5, AC-001.12.
+**Estimated size:** small
+**Verification:** backend `mvn verify`.

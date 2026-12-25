@@ -101,6 +101,29 @@ public interface AccessRepository extends Repository<WikiDocument, UUID> {
             @Param("limit") int limit,
             @Param("types") Collection<String> types);
 
+    @Query(value = """
+            SELECT wiki_document_id AS "documentId", text
+            FROM (
+                SELECT wiki_document_id, position, text,
+                    row_number() OVER nearest AS passage_number,
+                    sum(length(text)) OVER nearest AS total_chars
+                FROM wiki_chunk
+                WHERE wiki_document_id IN (:ids)
+                WINDOW nearest AS (
+                    PARTITION BY wiki_document_id
+                    ORDER BY embedding <=> CAST(:vector AS vector), position
+                    ROWS UNBOUNDED PRECEDING
+                )
+            ) ranked
+            WHERE passage_number = 1 OR (passage_number <= :maxPassages AND total_chars <= :maxChars)
+            ORDER BY wiki_document_id, position
+            """, nativeQuery = true)
+    List<PassageText> nearestPassages(
+            @Param("ids") Collection<UUID> ids,
+            @Param("vector") String vector,
+            @Param("maxPassages") int maxPassages,
+            @Param("maxChars") int maxChars);
+
     @Query(
             value = "SELECT s.public_id AS \"spaceId\", s.name FROM space s WHERE " + AccessSql.MANAGES_SPACE
                     + " ORDER BY s.name, s.public_id",
@@ -113,12 +136,14 @@ public interface AccessRepository extends Repository<WikiDocument, UUID> {
             nativeQuery = true)
     List<SpaceRow> findViewableSpaces(@Param("userId") UUID userId);
 
-    interface PassageRow {
+    interface PassageText {
         UUID getDocumentId();
 
-        String getTitle();
-
         String getText();
+    }
+
+    interface PassageRow extends PassageText {
+        String getTitle();
 
         double getSimilarity();
     }
