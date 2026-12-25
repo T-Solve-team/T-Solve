@@ -12,6 +12,13 @@ describe('audit filters', () => {
     ]);
   });
 
+  it('AC-002.17 labels a new version of a Solution and an assigned update, and accepts both as action filters (BUG-617)', () => {
+    expect(isAuditAction('SOLUTION_VERSION_CHANGE')).toBe(true);
+    expect(isAuditAction('UPDATE_ASSIGNED')).toBe(true);
+    expect(ACTION_LABELS.SOLUTION_VERSION_CHANGE).toBe('Solution version change');
+    expect(ACTION_LABELS.UPDATE_ASSIGNED).toBe('Update assigned');
+  });
+
   it('AC-001.14 AC-001.15 AC-001.16 leaves absent dates open, includes both whole Vietnam days and rejects an invalid pair by Vietnam today', () => {
     expect(dateRange(null, null)).toEqual({ valid: true });
     expect(dateRange('2026-10-01', '2026-10-01', '2026-10-31')).toEqual({

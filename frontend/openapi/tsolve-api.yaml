@@ -5590,6 +5590,8 @@ components:
           PROJECT_MEMBER_CHANGE,
           FOLDER_CHANGE,
           KNOWLEDGE_SOURCE_CHANGE,
+          SOLUTION_VERSION_CHANGE,
+          UPDATE_ASSIGNED,
           WORKSPACE_RESTORED,
         ]
     AuditEntry:
