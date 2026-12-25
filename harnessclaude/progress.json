@@ -648,7 +648,7 @@
         "forge-token": "pending",
         "jira-tenant-resolver": "in-progress",
         "ai-vps": "pending",
-        "demo-seed-contributors": "pending",
+        "demo-seed-contributors": "in-progress",
         "backup-restore": "in-progress",
         "monitoring": "evaluating",
         "load-test": "pending",
@@ -682,7 +682,7 @@
         "jira-connected-gauge": "passing",
         "company-creation-date": "pending"
       },
-      "lastUpdated": "2026-12-25T14:57:40.950Z",
+      "lastUpdated": "2026-12-25T16:29:01.063Z",
       "branch": "feat/platform",
       "repos": [
         "default"
