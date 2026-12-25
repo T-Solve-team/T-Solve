@@ -333,6 +333,25 @@ describe('SpaceSettingsPage permissions', () => {
     expect(remove.mock.calls.map(([id]) => id)).toEqual([departmentId, departmentId, userId]);
   });
 
+  it('AC-006.13 asks MSG106 with the email of a user without a full name (BUG-646)', async () => {
+    server.use(
+      http.get('*/api/v1/wiki/spaces/:spaceId/settings', () =>
+        HttpResponse.json({ ...settings, users: [{ ...lan, fullName: null }] }),
+      ),
+    );
+    const user = userEvent.setup();
+    renderApp(paths.spaceSettings(SPACE), { role: 'KNOWLEDGE_MANAGER' });
+    const row = await screen.findByRole(
+      'row',
+      { name: /lan\.tran@company\.example/ },
+      { timeout: 5000 },
+    );
+    await user.click(within(row).getByRole('button', { name: 'Remove' }));
+    expect(await screen.findByRole('dialog')).toHaveTextContent(
+      msg('MSG106', { grantee: lan.email, space_name: 'IT Space' }),
+    );
+  });
+
   it('AC-006.12 AC-006.13 grants and revokes through stateful mocks and offers the revoked Department again (BUG-284)', async () => {
     server.resetHandlers();
     const { user, dialog } = await openGrant();

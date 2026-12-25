@@ -34,9 +34,10 @@ export function useQueueTicketIds(
   });
   const { refetch } = query;
   // Reuse the page poll instead of a second unconditional full-id polling interval.
+  // A pre-refresh request returns ids for the older version, so load them again (BUG-491).
   useEffect(() => {
-    if (enabled && queueVersion) void refetch();
-  }, [enabled, queueVersion, refetch]);
+    if (enabled && queueVersion && accepted?.version !== queueVersion) void refetch();
+  }, [enabled, queueVersion, accepted?.version, refetch]);
   const loadAll = useCallback(async () => {
     const result = await queryClient.fetchQuery({
       queryKey: getGetReviewQueueTicketIdsQueryKey(params),
