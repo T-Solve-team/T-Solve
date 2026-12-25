@@ -178,6 +178,17 @@ class AnswerPromptTest {
     }
 
     @Test
+    void asksForAShortAnswerThatKeepsEveryStep_AC_005_3_BUG_606() {
+        var messages = AnswerPrompt.messages("How do I fix the VPN?", List.of(), List.of());
+
+        assertThat(messages.getFirst().content().replaceAll("\\s+", " "))
+                .contains("Keep the answer short: no introduction, no closing sentence, and do not repeat the "
+                        + "question. Write one short sentence for each step. Leave out background that the question "
+                        + "did not ask for. Short never means incomplete: keep every step the reader needs, and "
+                        + "still say which part of the question the sources do not cover.");
+    }
+
+    @Test
     void answersOnlyTheNewQuestion_AC_007_2_BUG_620() {
         var messages = AnswerPrompt.messages(
                 "How do I send a large attachment?",

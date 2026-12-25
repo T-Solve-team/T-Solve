@@ -54,6 +54,7 @@ export function WikiUploadTable({ rows, isBusy, onChange, onRemove }: WikiUpload
       key: 'title',
       title: 'Title',
       width: 250,
+      ellipsis: false,
       render: (_, row) => {
         const localError = !row.title.trim()
           ? msg('MSG01', { field_name: 'Title' })
@@ -87,6 +88,7 @@ export function WikiUploadTable({ rows, isBusy, onChange, onRemove }: WikiUpload
       key: 'documentType',
       title: 'Type',
       width: 180,
+      ellipsis: false,
       render: (_, row) => {
         const errors = row.fieldErrors?.documentType ?? [];
         return (
@@ -119,6 +121,7 @@ export function WikiUploadTable({ rows, isBusy, onChange, onRemove }: WikiUpload
       key: 'result',
       title: 'Result',
       width: 200,
+      ellipsis: false,
       render: (_, row) =>
         row.result === 'READY' ? 'Ready' : msg('MSG90', { file_name: row.fileName }),
     },

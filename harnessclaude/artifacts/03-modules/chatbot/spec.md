@@ -46,6 +46,7 @@ owner: BA
 | 2026-12-11 | STORY-018 | AC-018.3 and the event: `departmentIds` holds the Department's `public_id` (UUID), not the internal numeric `department.id`. No other criterion changed | Audit 10/12 (`plans/reports/audit-261210-main-vs-spec-report.md` F-5): the event declares `List<UUID>` while `department.id` is numeric. User decision 11/12 (KAN-550): the Department `public_id` |
 | 2026-12-23 | STORY-005 | AC-005.1: the default of `CHATBOT_MIN_SIMILARITY` is 0.65 instead of 0.7; the Interface Contracts follow. AC-005.4 uses the same setting and keeps its wording | KAN-377, retrieval evaluation (600 tickets, 300 questions): at 0.70, 22% of the questions with a helpful ticket got `NO_SOURCE`; at 0.65, 9%, with about 1% answered from unhelpful sources. `SUGGESTION_MIN_SIMILARITY` (triage) stays 0.7, unlike the card: since 05/12 a Simple issue gets its suggestion as an automatic comment with no human review (user, 23/12) |
 | 2026-12-25 | STORY-005 | AC-005.3: the last line of the prompt names English when the question has an English function word and no Vietnamese letter; any other question keeps the general line | BUG-605 (KAN-619): with a Vietnamese source, qwen2.5:14b answered an English question in Vietnamese although the line said "the language of the question". Naming the language in code fixed the opposite direction (BUG-247) |
+| 2026-12-25 | STORY-005, STORY-015 | AC-005.2: a source more than 0.10 below the most similar one is dropped. AC-015.1, AC-015.4: the offline report ranks without this margin, as before | BUG-614 (KAN-629): with the threshold at 0.5 on staging (BUG-387), a question about borrowing a projector got the borrowing process and the repair steps of another projector problem; the prompt rule against unrelated sources (KAN-624) was not enough. User decision 25/12: a fixed margin of 0.10, an estimate not measured on real data, with no new setting; `CHATBOT_MIN_SIMILARITY` and the searches do not change |
 
 ## Requirements
 
@@ -277,7 +278,9 @@ owner: BA
   - AC-005.2: THE backend SHALL keep at most `CHATBOT_SOURCE_LIMIT` (default 5) sources of both kinds together, most
     similar first, and number them 1, 2, … in that order. It SHALL fetch up to 3 × `CHATBOT_SOURCE_LIMIT` ticket
     Solutions and SHALL skip a ticket whose Root cause and Resolution steps (lower case, spaces collapsed) equal those
-    of a ticket already kept, so the same Solution is cited once and the free places go to other sources.
+    of a ticket already kept, so the same Solution is cited once and the free places go to other sources. IF the
+    similarity of a source is more than 0.10 below that of the most similar source of both kinds, THEN THE backend
+    SHALL drop it; a source exactly 0.10 below is kept.
   - AC-005.3: WHEN at least one source is kept, THE backend SHALL call the `ai` module's `LlmClient.chat` once (once more only as in
     AC-005.5) with a
     system message (answer only from the numbered sources; write one answer to the question that merges what the
@@ -573,8 +576,9 @@ owner: BA
   - AC-015.1: WHEN the backend starts with the Spring profile `rag-eval`, THE backend SHALL read the gold file at
     `RAG_EVAL_FILE`, retrieve each line's question in the Workspace `RAG_EVAL_WORKSPACE_ID` for the user
     `RAG_EVAL_USER_ID` as for a first web question (AC-005.1, AC-005.2: the question embedded as asked, the sources
-    of `SolutionRetrieval.nearest` and `WikiSources.nearest` merged most similar first) with minimum similarity 0
-    and at most `RAG_EVAL_K` (default 10) results, write the report to `RAG_EVAL_REPORT` and exit with code 0.
+    of `SolutionRetrieval.nearest` and `WikiSources.nearest` merged most similar first, without the 0.10
+    margin of AC-005.2) with minimum similarity 0 and at most `RAG_EVAL_K` (default 10) results, write the report to
+    `RAG_EVAL_REPORT` and exit with code 0.
   - AC-015.2: THE runner SHALL read each non-blank line of the gold file as a JSON object with a non-blank
     `question` of at most 1,000 characters, a non-empty `expected` list of `{ "kind": "TICKET" | "WIKI", "id":
     <UUID> }` and an optional `groups` object of string values; a result matches an expected source when its kind
@@ -585,9 +589,9 @@ owner: BA
     (null when none is within `k`) and the similarity of its first result (null when there is none).
   - AC-015.4: THE runner SHALL compute for the whole set and for each group value: `questions` (the line count),
     `recall` (the share of lines with a matching result among the first `sourceLimit` results whose similarity is
-    at least `minSimilarity`, what the Chatbot would keep), `mrr` (the mean of 1/`rank`, 0 for a line without one)
-    and `noSourceRate` (the share of lines whose first result is missing or below `minSimilarity`), each rounded to
-    4 decimals.
+    at least `minSimilarity`, what the Chatbot would keep before the 0.10 margin of AC-005.2), `mrr` (the
+    mean of 1/`rank`, 0 for a line without one) and `noSourceRate` (the share of lines whose first result is missing
+    or below `minSimilarity`), each rounded to 4 decimals.
   - AC-015.5: IF the run cannot start, THEN THE runner SHALL make no AI call, write no report, log the reason (the
     line number for an invalid line, never its text) and exit with a non-zero code; the run cannot start when the
     gold file is missing, unreadable or empty, when a line is invalid, when the Workspace is unknown, or when the
