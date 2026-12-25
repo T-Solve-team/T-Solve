@@ -4,6 +4,7 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -13,6 +14,7 @@ import java.util.regex.Pattern;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.text.PDFTextStripper;
+import org.apache.pdfbox.text.TextPosition;
 import org.apache.poi.xwpf.extractor.XWPFWordExtractor;
 import org.apache.poi.xwpf.usermodel.XWPFDocument;
 import org.apache.poi.xwpf.usermodel.XWPFParagraph;
@@ -80,9 +82,9 @@ public class TextExtractor {
 
     private String pdfText(PDDocument document) throws IOException {
         int pageCount = document.getNumberOfPages();
-        if (pageCount < 3) return new PDFTextStripper().getText(document);
+        if (pageCount < 3) return new LineOrderStripper().getText(document);
 
-        var stripper = new PDFTextStripper() {
+        var stripper = new LineOrderStripper() {
             @Override
             protected void writeString(String text) throws IOException {
                 // A glyph's Unicode mapping can contain a form feed, which would look like a page break.
@@ -139,6 +141,32 @@ public class TextExtractor {
                     found++;
                 }
             }
+        }
+    }
+
+    // Glyphs of a second font are drawn after the line; sort each consecutive baseline run by x.
+    private static class LineOrderStripper extends PDFTextStripper {
+        @Override
+        protected void writePage() throws IOException {
+            for (List<TextPosition> glyphs : charactersByArticle) {
+                int from = 0;
+                while (from < glyphs.size()) {
+                    TextPosition first = glyphs.get(from);
+                    int to = from + 1;
+                    while (to < glyphs.size() && sameBaseline(first, glyphs.get(to))) {
+                        to++;
+                    }
+                    if (to - from > 1) {
+                        glyphs.subList(from, to).sort(Comparator.comparingDouble(TextPosition::getXDirAdj));
+                    }
+                    from = to;
+                }
+            }
+            super.writePage();
+        }
+
+        private static boolean sameBaseline(TextPosition first, TextPosition glyph) {
+            return glyph.getDir() == first.getDir() && Math.abs(glyph.getYDirAdj() - first.getYDirAdj()) < 1f;
         }
     }
 }
