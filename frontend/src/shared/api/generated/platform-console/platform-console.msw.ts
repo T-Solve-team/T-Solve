@@ -176,7 +176,12 @@ export const getListWorkspaceLoadResponseMock = (
     ]),
     flags: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
       () => ({
-        kind: faker.helpers.arrayElement(['FAILING', 'HEAVY'] as const),
+        kind: faker.helpers.arrayElement([
+          'FAILING',
+          'HEAVY',
+          'UNKNOWN',
+          'JIRA_NOT_CONNECTED',
+        ] as const),
         reasons: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
           () => ({
             code: faker.helpers.arrayElement([
@@ -186,6 +191,9 @@ export const getListWorkspaceLoadResponseMock = (
               'SYNC_STALE',
               'REQUESTS_PER_MINUTE',
               'JOBS_WAITING',
+              'LOAD_UNAVAILABLE',
+              'FIGURES_MISSING',
+              'JIRA_NOT_CONNECTED',
             ] as const),
             value: faker.number.float({ fractionDigits: 2 }),
             limit: faker.number.float({ fractionDigits: 2 }),

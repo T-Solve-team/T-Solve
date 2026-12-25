@@ -703,7 +703,7 @@ export const getListWorkspaceLoadUrl = (params?: ListWorkspaceLoadParams) => {
 };
 
 /**
- * Served on admin. to an Operator session only (AC-011.1). Not paged: every Workspace matching the status, health and search filters together. Flags and their reasons are computed by the backend from the configured thresholds (AC-007.3, AC-007.4). Without sort the rows come Failing first, then Heavy, then requests per minute descending (AC-007.5). When Prometheus cannot be reached or a query fails, loadAvailable is false and every load field is null; the catalog columns, status and users are still given (AC-007.8).
+ * Served on admin. to an Operator session only (AC-011.1). Not paged: every Workspace matching the status, health and search filters together. Flags and their reasons are computed by the backend from the configured thresholds (AC-007.3, AC-007.4). Without sort the rows come Failing first, then Heavy, then Unknown, then Jira not connected, then the rest, each by requests per minute descending (AC-007.5). When Prometheus cannot be reached or a query fails, loadAvailable is false and every load field is null; the catalog columns, status and users are still given (AC-007.8).
  * @summary Every Workspace with its load and health (STORY-007).
  */
 export const listWorkspaceLoad = async (

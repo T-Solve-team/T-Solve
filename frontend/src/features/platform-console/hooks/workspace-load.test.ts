@@ -1,4 +1,4 @@
-import { figure, percent, reasonText, storage } from './workspace-load';
+import { figure, HEALTH_OPTIONS, percent, pickValues, reasonText, storage } from './workspace-load';
 
 describe('Workspace load figures', () => {
   it('AC-007.1 formats shares, storage and missing figures', () => {
@@ -26,6 +26,25 @@ describe('Workspace load figures', () => {
       'Last tracker sync 30 hours ago (limit 24 hours)',
       '410 requests per minute (limit 300)',
       '150 jobs waiting (limit 100)',
+    ]);
+  });
+
+  it('AC-007.4 says why figures are missing', () => {
+    expect(
+      ['LOAD_UNAVAILABLE', 'FIGURES_MISSING', 'JIRA_NOT_CONNECTED'].map((code) =>
+        reasonText({ code, value: 0, limit: 0 } as Parameters<typeof reasonText>[0]),
+      ),
+    ).toEqual([
+      'Load figures are unavailable',
+      'Some figures of this company are missing',
+      'This company has not connected Jira',
+    ]);
+  });
+
+  it('AC-007.6 accepts the new health values and drops unknown ones', () => {
+    expect(pickValues(['JIRA_NOT_CONNECTED', 'BROKEN', 'UNKNOWN'], HEALTH_OPTIONS)).toEqual([
+      'UNKNOWN',
+      'JIRA_NOT_CONNECTED',
     ]);
   });
 });

@@ -9,7 +9,7 @@
 import type { WorkspaceFlagReasonCode } from './workspaceFlagReasonCode';
 
 /**
- * Why a flag is set, with the value and the configured limit (AC-007.4). ERROR_RATE and the limit are shares 0 to 1; SYNC_STALE value and limit are hours; JOB_FAILED value is the failed job count; a limit that does not apply (JOB_FAILED, SYNC_FAILED) and the value of SYNC_FAILED are 0.
+ * Why a flag is set, with the value and the configured limit (AC-007.4). ERROR_RATE and the limit are shares 0 to 1; SYNC_STALE value and limit are hours; JOB_FAILED value is the failed job count; a limit that does not apply (JOB_FAILED, SYNC_FAILED) and the value of SYNC_FAILED are 0. LOAD_UNAVAILABLE and FIGURES_MISSING (flag UNKNOWN) and JIRA_NOT_CONNECTED have value and limit 0.
  */
 export interface WorkspaceFlagReason {
   code: WorkspaceFlagReasonCode;
