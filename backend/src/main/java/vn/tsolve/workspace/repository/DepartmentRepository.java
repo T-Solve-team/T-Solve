@@ -12,6 +12,7 @@ import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 import vn.tsolve.common.exception.BusinessRuleException;
+import vn.tsolve.workspace.dto.DepartmentSummaryResponse;
 
 @Repository
 public class DepartmentRepository {
@@ -28,10 +29,10 @@ public class DepartmentRepository {
         return jdbc
                 .query(
                         """
-                INSERT INTO department (name) VALUES (:name)
-                ON CONFLICT DO NOTHING
-                RETURNING department_id, public_id
-                """,
+                        INSERT INTO department (name) VALUES (:name)
+                        ON CONFLICT DO NOTHING
+                        RETURNING department_id, public_id
+                        """,
                         Map.of("name", name),
                         (rs, row) -> new Created(rs.getLong("department_id"), rs.getObject("public_id", UUID.class)))
                 .stream()
@@ -40,9 +41,9 @@ public class DepartmentRepository {
 
     public UUID insertSpace(long departmentId, String name) {
         return jdbc.queryForObject("""
-                INSERT INTO space (department_id, name) VALUES (:departmentId, :name)
-                RETURNING public_id
-                """, Map.of("departmentId", departmentId, "name", name), UUID.class);
+            INSERT INTO space (department_id, name) VALUES (:departmentId, :name)
+            RETURNING public_id
+            """, Map.of("departmentId", departmentId, "name", name), UUID.class);
     }
 
     /** The default Project reads as none unless it is Active (AC-012.3). */
@@ -51,16 +52,16 @@ public class DepartmentRepository {
     public record ProjectOption(long rowId, UUID projectId, String jiraProjectKey) {}
 
     private static final String CURRENT = """
-            SELECT d.department_id, d.name, p.public_id, p.jira_project_key
-            FROM department d
-            LEFT JOIN project p ON p.project_id = d.default_project_id AND p.status = 'ACTIVE'
-            WHERE d.public_id = :id AND d.status = 'ACTIVE'
-            """;
+        SELECT d.department_id, d.name, p.public_id, p.jira_project_key
+        FROM department d
+        LEFT JOIN project p ON p.project_id = d.default_project_id AND p.status = 'ACTIVE'
+        WHERE d.public_id = :id AND d.status = 'ACTIVE'
+        """;
 
     private static final String PROJECT = """
-            SELECT project_id, public_id, jira_project_key FROM project
-            WHERE public_id = :projectId AND department_id = :departmentId AND status = 'ACTIVE'
-            """;
+        SELECT project_id, public_id, jira_project_key FROM project
+        WHERE public_id = :projectId AND department_id = :departmentId AND status = 'ACTIVE'
+        """;
 
     public Optional<Current> findActive(UUID publicId) {
         return current(CURRENT, publicId);
@@ -91,9 +92,9 @@ public class DepartmentRepository {
     /** The Department's Active Projects ordered by key (AC-012.1). */
     public List<ProjectOption> activeProjects(long departmentId) {
         return jdbc.query("""
-                SELECT project_id, public_id, jira_project_key FROM project
-                WHERE department_id = :departmentId AND status = 'ACTIVE' ORDER BY jira_project_key
-                """, Map.of("departmentId", departmentId), (rs, row) -> projectOption(rs));
+            SELECT project_id, public_id, jira_project_key FROM project
+            WHERE department_id = :departmentId AND status = 'ACTIVE' ORDER BY jira_project_key
+            """, Map.of("departmentId", departmentId), (rs, row) -> projectOption(rs));
     }
 
     public Optional<ProjectOption> findActiveProject(long departmentId, UUID projectId) {
@@ -117,6 +118,69 @@ public class DepartmentRepository {
 
     private static ProjectOption projectOption(ResultSet rs) throws SQLException {
         return new ProjectOption(rs.getLong(1), rs.getObject(2, UUID.class), rs.getString(3));
+    }
+
+    public int countProjects(long departmentId) {
+        return jdbc.queryForObject(
+                "SELECT count(*) FROM project WHERE department_id = :id", Map.of("id", departmentId), Integer.class);
+    }
+
+    public List<DepartmentSummaryResponse> list(boolean includeDeleted) {
+        return jdbc.query(
+                """
+                SELECT public_id, name, status FROM department
+                WHERE status = 'ACTIVE' OR (:includeDeleted AND status = 'DELETED')
+                ORDER BY lower(name), department_id
+                """,
+                Map.of("includeDeleted", includeDeleted),
+                (rs, row) ->
+                        new DepartmentSummaryResponse(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3)));
+    }
+
+    /** Deleted keeps the name reserved; the default Project is cleared (AC-019.2, AC-019.4). */
+    public void markDeleted(long id) {
+        jdbc.update(
+                "UPDATE department SET status = 'DELETED', default_project_id = NULL WHERE department_id = :id",
+                Map.of("id", id));
+    }
+
+    public record Deleted(long id, String name) {}
+
+    // FOR UPDATE: the second of two restores waits here, then no longer matches (AC-021.7).
+    public Optional<Deleted> lockDeleted(UUID publicId) {
+        return jdbc
+                .query(
+                        "SELECT department_id, name FROM department WHERE public_id = :id AND status = 'DELETED'"
+                                + " FOR UPDATE",
+                        Map.of("id", publicId),
+                        (rs, row) -> new Deleted(rs.getLong(1), rs.getString(2)))
+                .stream()
+                .findFirst();
+    }
+
+    /** Restore touches neither the Projects nor the default Project (AC-021.3). */
+    public void markActive(long id) {
+        jdbc.update("UPDATE department SET status = 'ACTIVE' WHERE department_id = :id", Map.of("id", id));
+    }
+
+    /** Active Projects become Removed; the others stay as they are (AC-019.3). */
+    public List<UUID> removeActiveProjects(long departmentId) {
+        return jdbc.query("""
+            UPDATE project SET status = 'REMOVED' WHERE department_id = :id AND status = 'ACTIVE'
+            RETURNING public_id
+            """, Map.of("id", departmentId), (rs, row) -> rs.getObject(1, UUID.class));
+    }
+
+    // 0 rows is broken data and rolls the change back (AC-019.12, AC-021.8).
+    public UUID setSpaceStatus(long departmentId, String status) {
+        return jdbc
+                .query(
+                        "UPDATE space SET status = :status WHERE department_id = :id RETURNING public_id",
+                        Map.of("id", departmentId, "status", status),
+                        (rs, row) -> rs.getObject(1, UUID.class))
+                .stream()
+                .findFirst()
+                .orElseThrow(() -> new IllegalStateException("Department " + departmentId + " has no Space"));
     }
 
     /** {@code projectRowId} null clears the default Project. */

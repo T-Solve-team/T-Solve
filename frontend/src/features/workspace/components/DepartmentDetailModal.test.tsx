@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { delay, http, HttpResponse } from 'msw';
 import { server } from '@/mocks/server';
 import {
-  getGetUserDepartmentsQueryKey,
+  getListDepartmentsQueryKey,
   getGetUsersQueryKey,
   type DepartmentDetail,
   type DepartmentProjectOption,
@@ -31,7 +31,13 @@ const HELP =
 const itDetail = (
   name = 'IT',
   defaultProject: DepartmentProjectOption | null = null,
-): DepartmentDetail => ({ departmentId: IT_ID, name, defaultProject, projects: [OPS, SUP] });
+): DepartmentDetail => ({
+  departmentId: IT_ID,
+  name,
+  defaultProject,
+  projects: [OPS, SUP],
+  projectCount: 2,
+});
 
 const popup = () => screen.findByRole('dialog', { name: 'Department Detail' }, { timeout: 5000 });
 /** Queries inside the open popup: the Departments table on 2.2 also shows the Department names. */
@@ -243,9 +249,11 @@ describe('DepartmentDetailModal', () => {
     );
     const user = userEvent.setup();
     const { queryClient, router } = openIt();
-    const departmentsKey = getGetUserDepartmentsQueryKey();
+    const departmentsKey = getListDepartmentsQueryKey();
     const usersKey = getGetUsersQueryKey({ q: 'cached' });
-    queryClient.setQueryData(departmentsKey, [{ departmentId: IT_ID, name: 'IT' }]);
+    queryClient.setQueryData(departmentsKey, [
+      { departmentId: IT_ID, name: 'IT', status: 'ACTIVE' },
+    ]);
     queryClient.setQueryData(usersKey, { content: [] });
     try {
       await startEdit(user);

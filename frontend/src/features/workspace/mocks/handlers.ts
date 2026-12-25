@@ -3,6 +3,7 @@ import type {
   DepartmentDetail,
   DepartmentProjectOption,
   DepartmentRef,
+  DepartmentSummary,
   WorkingHours,
   WorkspaceInfo,
 } from '@/shared/api';
@@ -64,7 +65,7 @@ function validate(input: Record<string, unknown>, isSetup: boolean) {
   return undefined;
 }
 
-type MockDepartment = DepartmentRef & {
+type MockDepartment = DepartmentSummary & {
   defaultProjectId: string | null;
   projects: DepartmentProjectOption[];
 };
@@ -75,6 +76,7 @@ const seed = (): MockDepartment[] => [
   {
     departmentId: '00000000-0000-4000-8000-0000000000d1',
     name: 'IT',
+    status: 'ACTIVE',
     defaultProjectId: null,
     projects: [
       { projectId: '00000000-0000-4000-8000-0000000000e1', jiraProjectKey: 'OPS' },
@@ -84,6 +86,7 @@ const seed = (): MockDepartment[] => [
   {
     departmentId: '00000000-0000-4000-8000-0000000000d2',
     name: 'HR',
+    status: 'ACTIVE',
     defaultProjectId: null,
     projects: [],
   },
@@ -100,7 +103,11 @@ const detail = ({
   name,
   defaultProject: projects.find((p) => p.projectId === defaultProjectId) ?? null,
   projects,
+  projectCount: projects.length,
 });
+
+const activeOne = (id: unknown) =>
+  departments.find((d) => d.departmentId === id && d.status === 'ACTIVE');
 
 function departmentNameError(code: MsgCode, params?: MsgParams, status = 400) {
   return problem(status, code, { params, fieldErrors: [{ field: 'name', code, params }] });
@@ -121,8 +128,7 @@ function checkName(name: unknown, ownId?: string) {
   return null;
 }
 
-// The users mock serves GET /api/v1/users/departments from a static list, so Departments
-// created or renamed here do not show in the 2.2 table in browser mock mode (spec Interim limits 4 and 6).
+// The 2.2 table reads GET /api/v1/departments here; the Add User form still reads the users mock's static list.
 export const handlers: HttpHandler[] = [
   http.post('*/api/v1/workspace/setup', async ({ request }) => {
     await delay(MOCK_DELAY_MS);
@@ -171,6 +177,24 @@ export const handlers: HttpHandler[] = [
     };
     return HttpResponse.json<WorkspaceInfo>(workspace);
   }),
+  http.get('*/api/v1/departments', async ({ request }) => {
+    await delay(MOCK_DELAY_MS);
+    const includeDeleted = new URL(request.url).searchParams.get('includeDeleted') === 'true';
+    const rows = departments
+      .filter((d) => includeDeleted || d.status === 'ACTIVE')
+      .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()))
+      .map(({ departmentId, name, status }) => ({ departmentId, name, status }));
+    return HttpResponse.json<DepartmentSummary[]>(rows);
+  }),
+  http.post('*/api/v1/departments/:departmentId/restore', async ({ params }) => {
+    await delay(MOCK_DELAY_MS);
+    const found = departments.find(
+      (d) => d.departmentId === params.departmentId && d.status === 'DELETED',
+    );
+    if (!found) return problem(404, 'MSG04');
+    found.status = 'ACTIVE';
+    return HttpResponse.json<DepartmentRef>({ departmentId: found.departmentId, name: found.name });
+  }),
   http.post('*/api/v1/departments', async ({ request }) => {
     await delay(MOCK_DELAY_MS);
     const name = nameOf(await request.json().catch(() => null));
@@ -180,17 +204,17 @@ export const handlers: HttpHandler[] = [
       departmentId: crypto.randomUUID(),
       name: String(name).trim(),
     };
-    departments.push({ ...department, defaultProjectId: null, projects: [] });
+    departments.push({ ...department, status: 'ACTIVE', defaultProjectId: null, projects: [] });
     return HttpResponse.json<DepartmentRef>(department, { status: 201 });
   }),
   http.get('*/api/v1/departments/:departmentId', async ({ params }) => {
     await delay(MOCK_DELAY_MS);
-    const found = departments.find((d) => d.departmentId === params.departmentId);
+    const found = activeOne(params.departmentId);
     return found ? HttpResponse.json<DepartmentDetail>(detail(found)) : problem(404, 'MSG04');
   }),
   http.put('*/api/v1/departments/:departmentId', async ({ params, request }) => {
     await delay(MOCK_DELAY_MS);
-    const found = departments.find((d) => d.departmentId === params.departmentId);
+    const found = activeOne(params.departmentId);
     if (!found) return problem(404, 'MSG04');
     const input: unknown = await request.json().catch(() => null);
     const name = nameOf(input);
@@ -203,6 +227,14 @@ export const handlers: HttpHandler[] = [
     found.name = String(name).trim();
     found.defaultProjectId = typeof projectId === 'string' ? projectId : null;
     return HttpResponse.json<DepartmentDetail>(detail(found));
+  }),
+  http.delete('*/api/v1/departments/:departmentId', async ({ params }) => {
+    await delay(MOCK_DELAY_MS);
+    const found = activeOne(params.departmentId);
+    if (!found) return problem(404, 'MSG04');
+    found.status = 'DELETED';
+    found.defaultProjectId = null;
+    return new HttpResponse(null, { status: 204 });
   }),
 ];
 
