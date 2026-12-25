@@ -253,6 +253,33 @@ describe('SpaceSettingsPage permissions', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
+  it('AC-006.12 lists a user without a full name by the email only (BUG-610)', async () => {
+    server.use(
+      http.get('*/api/v1/wiki/spaces/:spaceId/permission-candidates', () =>
+        HttpResponse.json({
+          ...candidates,
+          users: [
+            {
+              userId: '00000000-0000-4000-8000-000000000003',
+              fullName: null,
+              email: 'new.user@company.example',
+              homeDepartment: null,
+            },
+            ...candidates.users,
+          ],
+        }),
+      ),
+    );
+    const { user, dialog } = await openGrant();
+    await user.click(await within(dialog).findByRole('combobox', { name: 'Users' }));
+    expect(
+      await screen.findByRole('option', { name: 'new.user@company.example' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('option', { name: 'Tran Thi Lan (lan.tran@company.example) · HR' }),
+    ).toBeInTheDocument();
+  });
+
   it('AC-006.13 confirms Remove with MSG106, cancels safely, keeps the row after a failure, then refreshes with MSG05', async () => {
     let current: WikiSpaceSettings = settings;
     const remove = vi.fn<(id: string) => void>();
