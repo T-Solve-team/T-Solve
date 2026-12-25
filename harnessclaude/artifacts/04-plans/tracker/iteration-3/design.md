@@ -316,6 +316,9 @@ Rows continue the master numbering (last: 107).
 | 126 | STORY-017 | Environment | Signed-in Workspace user opens the link | Low | PUBLIC route: page shows without redirect | Task 46 |
 | 127 | STORY-019 | Error cascades | Token expiry fails while an Issue moves into Done | Medium | Logged; "issue closed" is still published | Task 50 |
 | 128 | STORY-019 | Input extremes | `GET /issue-assist?outcome=CLOSED_IN_JIRA` | Medium | 400 MSG06, as for any unknown outcome | Task 50 |
+| 129 | STORY-016 | Timing | The suggestion job runs after the Issue was closed (AI outage, retry) | High | No comment, no hand-over, outcome NO_SUGGESTION (BUG-637) | Task 51 |
+| 130 | STORY-016 | Timing | The comment was posted but not recorded, and the Issue is Done at the retry | Medium | The comment is adopted as before: id, property and WAITING_FOR_REPORTER | Task 51 |
+| 131 | STORY-020 | Timing | A Possible duplicate is dismissed on an Issue that is Done | Low | No comment; the stored outcome stays | Task 51 |
 
 Risks: the PUBLIC route waits for fe-foundation; reporter emails stay null until the manifest scope ships and the
 Jira App is upgraded on each site; until triage's Task 7, every suggestion is SIMPLE as today.

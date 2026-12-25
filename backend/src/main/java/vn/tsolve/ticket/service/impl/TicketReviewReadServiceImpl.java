@@ -180,7 +180,8 @@ public class TicketReviewReadServiceImpl implements TicketReviewReadService {
                         dueAt(row.reviewDueDate()),
                         row.solutionScope().name(),
                         row.version(),
-                        row.replacesTicketId()))
+                        row.replacesTicketId(),
+                        row.replacesVersion()))
                 .sorted(order)
                 .skip(page.getOffset())
                 .limit(page.getPageSize())

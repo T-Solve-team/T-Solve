@@ -45,6 +45,9 @@ class IssueAssistRoutingTest {
     @Mock
     private IssueAssistRecorder recorder;
 
+    @Mock
+    private IssueStatusChangesImpl statusChanges;
+
     @ParameterizedTest
     @NullSource
     @ValueSource(strings = {"SIMPLE"})
@@ -65,7 +68,7 @@ class IssueAssistRoutingTest {
         routing().route(SUGGESTION_ID);
 
         verify(recorder).record(KEY, IssueOutcome.NO_SUGGESTION, null, List.of());
-        verifyNoInteractions(handover);
+        verifyNoInteractions(handover, statusChanges);
         verify(ports, never()).postAutomaticComment(any(), any());
     }
 
@@ -85,6 +88,27 @@ class IssueAssistRoutingTest {
         verify(handover).handOver(KEY, outcome, cause);
         verifyNoInteractions(recorder);
         verify(ports, never()).postAutomaticComment(any(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"BELOW_THRESHOLD", "RESTRICTED_SOURCE", "POSSIBLE_DUPLICATE", "ASKED_BEFORE"})
+    void handsAComplexIssueAlreadyDoneToNoOne_AC_016_7_BUG_637(String reason) {
+        stored(row("COMPLEX", reason, true, false));
+        given(statusChanges.isDoneInJira(KEY)).willReturn(true);
+
+        routing().route(SUGGESTION_ID);
+
+        verify(recorder).record(KEY, IssueOutcome.NO_SUGGESTION, null, List.of());
+        verifyNoInteractions(handover, ports);
+    }
+
+    @Test
+    void failsTheJobWhenTheStatusCannotBeRead_AC_016_7() {
+        stored(row("COMPLEX", "BELOW_THRESHOLD", true, false));
+        given(statusChanges.isDoneInJira(KEY)).willThrow(new JiraUnavailableException(503));
+
+        assertThatThrownBy(() -> routing().route(SUGGESTION_ID)).isInstanceOf(JiraUnavailableException.class);
+        verifyNoInteractions(handover, recorder);
     }
 
     @Test
@@ -165,6 +189,6 @@ class IssueAssistRoutingTest {
     }
 
     private IssueAssistRouting routing() {
-        return new IssueAssistRouting(repository, ports, handover, recorder);
+        return new IssueAssistRouting(repository, ports, handover, recorder, statusChanges);
     }
 }

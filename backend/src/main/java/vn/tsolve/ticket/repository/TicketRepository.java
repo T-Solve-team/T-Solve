@@ -353,8 +353,9 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID> {
     @Query("""
             select new vn.tsolve.ticket.dto.TicketReviewView$QueueRow(
                 t.id, t.ticketId, t.projectId, t.source, t.title, t.writer, t.reviewQueueEnteredAt, t.reviewDueDate,
-                t.solutionScope, t.version, t.replacesTicketId)
+                t.solutionScope, t.version, t.replacesTicketId, r.version)
             from Ticket t
+            left join Ticket r on r.id = t.replacesTicketId
             where t.projectId in :projects and t.status = PENDING_REVIEW
                 and t.source in (vn.tsolve.ticket.entity.TicketSource.SOLUTION_FORM,
                                  vn.tsolve.ticket.entity.TicketSource.UPDATE)

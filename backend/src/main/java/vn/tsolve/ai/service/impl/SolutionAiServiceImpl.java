@@ -78,6 +78,12 @@ public class SolutionAiServiceImpl implements SolutionAiService {
             Write in the language of the Solution, Vietnamese or English. Return only a JSON object with
             symptoms, rootCause, resolutionSteps, workaround, and scopeOfApplicability. Use plain text in
             each field. Leave every section not supplied empty.
+            Copy every command, path, version, code and quoted text character for character, with the same
+            quotation marks.
+            In the JSON, escape a double quote as \\" and a backslash as \\\\ ; never replace or drop them.
+            When a phrase is unclear or is Vietnamese without accents, keep its words. Never guess another word
+            or action.
+            Add no step, cause or detail that the Solution does not say.
             """;
     private static final Map<String, Object> JSON_SCHEMA = Map.of(
             "type",
