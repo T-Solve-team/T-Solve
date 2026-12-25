@@ -27,6 +27,7 @@ class ConsolePropertiesTest {
                 30,
                 10,
                 0.05,
+                20,
                 24,
                 300,
                 100,
@@ -82,7 +83,7 @@ class ConsolePropertiesTest {
         assertThat(properties.grafanaDashboardFor(" ")).isEmpty();
         assertThat(properties.grafanaDashboardFor(null)).isEmpty();
         var unset = new ConsoleProperties(
-                null, 10, 5, 60, 5, 10, 30, 30, 30, 10, 0.05, 24, 300, 100, 30, null, null, null, null, null);
+                null, 10, 5, 60, 5, 10, 30, 30, 30, 10, 0.05, 20, 24, 300, 100, 30, null, null, null, null, null);
         assertThat(unset.signupFreeEmailDomains()).isEmpty();
     }
 
@@ -99,6 +100,7 @@ class ConsolePropertiesTest {
                 30,
                 10,
                 0.05,
+                20,
                 24,
                 300,
                 100,

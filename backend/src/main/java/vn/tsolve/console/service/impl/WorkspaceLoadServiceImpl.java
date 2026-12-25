@@ -80,6 +80,7 @@ public class WorkspaceLoadServiceImpl implements WorkspaceLoadService {
                 .map(workspace -> row(
                         workspace,
                         figures.map(all -> all.get(workspace.siteName())).orElse(Figures.NONE),
+                        figures.isPresent(),
                         now))
                 .filter(row -> health.isEmpty() || matches(row, health))
                 .sorted(order(sort))
@@ -87,7 +88,7 @@ public class WorkspaceLoadServiceImpl implements WorkspaceLoadService {
         return new WorkspaceLoadList(figures.isPresent(), now, properties.refreshSeconds(), rows);
     }
 
-    private WorkspaceLoadRow row(WorkspaceSummary workspace, Figures figures, Instant now) {
+    private WorkspaceLoadRow row(WorkspaceSummary workspace, Figures figures, boolean loadAvailable, Instant now) {
         return new WorkspaceLoadRow(
                 workspace.id(),
                 workspace.companyName(),
@@ -105,7 +106,7 @@ public class WorkspaceLoadServiceImpl implements WorkspaceLoadService {
                 figures.storageBytes(),
                 figures.lastSyncAt(),
                 figures.lastSyncResult(),
-                workspace.status() == WorkspaceStatus.SUSPENDED ? List.of() : flags(figures, now),
+                workspace.status() == WorkspaceStatus.SUSPENDED ? List.of() : flags(figures, loadAvailable, now),
                 properties.grafanaDashboardFor(workspace.siteName()).orElse(null),
                 adminSignedIn(workspace.id(), now));
     }
@@ -148,9 +149,13 @@ public class WorkspaceLoadServiceImpl implements WorkspaceLoadService {
         }
     }
 
-    private List<WorkspaceFlag> flags(Figures figures, Instant now) {
+    private List<WorkspaceFlag> flags(Figures figures, boolean loadAvailable, Instant now) {
         List<Reason> failing = new ArrayList<>();
-        if (figures.errorRate() != null && figures.errorRate() > properties.failingErrorRate()) {
+        // The minimum traffic is counted over the 5 minutes of the error rate (AC-007.3).
+        if (figures.errorRate() != null
+                && figures.errorRate() > properties.failingErrorRate()
+                && figures.requestsPerMinute() != null
+                && Math.round(figures.requestsPerMinute() * 5) >= properties.failingMinRequests()) {
             failing.add(new Reason(Code.ERROR_RATE, figures.errorRate(), properties.failingErrorRate()));
         }
         if (figures.jobsFailed24h() != null && figures.jobsFailed24h() > 0) {
@@ -179,12 +184,28 @@ public class WorkspaceLoadServiceImpl implements WorkspaceLoadService {
         if (!heavy.isEmpty()) {
             flags.add(new WorkspaceFlag(Kind.HEAVY, heavy));
         }
+        // "No problem" must not hide a figure that is missing (AC-007.8, AC-007.11).
+        if (flags.isEmpty() && !loadAvailable) {
+            flags.add(flag(Kind.UNKNOWN, Code.LOAD_UNAVAILABLE));
+        } else if (flags.isEmpty()
+                && (figures.jobsFailed24h() == null
+                        || figures.jobsWaiting() == null
+                        || figures.jiraConnected() == null)) {
+            flags.add(flag(Kind.UNKNOWN, Code.FIGURES_MISSING));
+        }
+        if (Boolean.FALSE.equals(figures.jiraConnected())) {
+            flags.add(flag(Kind.JIRA_NOT_CONNECTED, Code.JIRA_NOT_CONNECTED));
+        }
         return flags;
+    }
+
+    private static WorkspaceFlag flag(Kind kind, Code code) {
+        return new WorkspaceFlag(kind, List.of(new Reason(code, 0, 0)));
     }
 
     private static boolean matches(WorkspaceLoadRow row, List<String> health) {
         if (row.flags().isEmpty()) {
-            return health.contains("NONE");
+            return row.status() == WorkspaceStatus.ACTIVE && health.contains("NONE");
         }
         return row.flags().stream().anyMatch(flag -> health.contains(flag.kind().name()));
     }
@@ -207,6 +228,9 @@ public class WorkspaceLoadServiceImpl implements WorkspaceLoadService {
     }
 
     private static int rank(WorkspaceLoadRow row) {
-        return row.flags().isEmpty() ? 2 : row.flags().get(0).kind() == Kind.FAILING ? 0 : 1;
+        // Kind is declared, and the flags are added, in the order of AC-007.5.
+        return row.flags().isEmpty()
+                ? Kind.values().length
+                : row.flags().get(0).kind().ordinal();
     }
 }

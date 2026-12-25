@@ -17,7 +17,7 @@ class ConsoleRestClientsTest {
             nullValues = "NULL")
     void boundsEachPrometheusQueryTo5Seconds_E10(String url, String expectedBaseUrl) {
         var properties = new ConsoleProperties(
-                List.of(), 10, 5, 60, 5, 10, 30, 30, 30, 10, 0.05, 24, 300, 100, 30, null, url, null, null, null);
+                List.of(), 10, 5, 60, 5, 10, 30, 30, 30, 10, 0.05, 20, 24, 300, 100, 30, null, url, null, null, null);
         var clients = new ConsoleRestClients();
 
         RestClient.Builder builder = clients.prometheusRestClientBuilder(properties);
