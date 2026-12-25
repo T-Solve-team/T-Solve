@@ -110,6 +110,22 @@ public class DepartmentServiceImpl implements DepartmentService {
                         removed));
     }
 
+    @Override
+    @Transactional
+    public DepartmentRefResponse restore(UUID departmentId) {
+        scope.currentWorkspaceId(); // AC-021.11: throws before any write
+        DepartmentRepository.Deleted deleted =
+                repository.lockDeleted(departmentId).orElseThrow(DepartmentServiceImpl::notFound);
+        repository.markActive(deleted.id());
+        UUID spaceId = repository.setSpaceStatus(deleted.id(), "ACTIVE");
+        audit.record(
+                AuditAction.DEPARTMENT_CHANGE,
+                "DEPARTMENT",
+                departmentId,
+                Map.of("operation", "RESTORE", "name", deleted.name(), "spaceId", spaceId));
+        return new DepartmentRefResponse(departmentId, deleted.name());
+    }
+
     // No @Transactional: the Jira check runs between a read-only pre-read and the write transaction (NF 2).
     @Override
     public DepartmentDetailResponse update(UUID departmentId, UpdateDepartmentRequest request) {

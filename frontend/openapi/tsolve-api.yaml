@@ -23,7 +23,7 @@ tags:
   - name: identity
     description: Workspace Jira mappings for user synchronisation and Project discovery.
   - name: departments
-    description: Create, read, rename and delete a Department and its Space (SRS UC-12 to UC-14).
+    description: Create, read, rename, delete and restore a Department and its Space (SRS UC-12 to UC-15).
   - name: session
     description: Who is signed in.
   - name: review
@@ -1484,6 +1484,25 @@ paths:
       responses:
         '204':
           description: Department deleted. Nothing is erased.
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+  /api/v1/departments/{departmentId}/restore:
+    post:
+      tags: [departments]
+      operationId: restoreDepartment
+      summary: Restore a Deleted Department and show its Space again; its Projects stay Removed
+      parameters:
+        - { name: departmentId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Department restored.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DepartmentRef' }
         '401':
           $ref: '#/components/responses/Problem'
         '403':

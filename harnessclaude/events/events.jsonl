@@ -4291,3 +4291,5 @@
 {"ts":"2026-12-25T16:44:20.618Z","type":"spec-approved","module":"workspace","specHash":"5cb6c0e30c6776b73dba782268703e36587a356c15b17d130bca74ea305b705e"}
 {"ts":"2026-12-25T16:44:34.288Z","type":"feature-status","module":"workspace","feature":"delete-department","from":"pending","to":"in-progress"}
 {"ts":"2026-12-25T16:50:49.161Z","type":"feature-status","module":"workspace","feature":"delete-department","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-25T16:51:27.745Z","type":"feature-status","module":"workspace","feature":"restore-department","from":"pending","to":"in-progress"}
+{"ts":"2026-12-25T17:05:40.129Z","type":"feature-status","module":"workspace","feature":"restore-department","from":"in-progress","to":"evaluating"}

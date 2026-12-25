@@ -144,6 +144,25 @@ public class DepartmentRepository {
                 Map.of("id", id));
     }
 
+    public record Deleted(long id, String name) {}
+
+    // FOR UPDATE: the second of two restores waits here, then no longer matches (AC-021.7).
+    public Optional<Deleted> lockDeleted(UUID publicId) {
+        return jdbc
+                .query(
+                        "SELECT department_id, name FROM department WHERE public_id = :id AND status = 'DELETED'"
+                                + " FOR UPDATE",
+                        Map.of("id", publicId),
+                        (rs, row) -> new Deleted(rs.getLong(1), rs.getString(2)))
+                .stream()
+                .findFirst();
+    }
+
+    /** Restore touches neither the Projects nor the default Project (AC-021.3). */
+    public void markActive(long id) {
+        jdbc.update("UPDATE department SET status = 'ACTIVE' WHERE department_id = :id", Map.of("id", id));
+    }
+
     /** Active Projects become Removed; the others stay as they are (AC-019.3). */
     public List<UUID> removeActiveProjects(long departmentId) {
         return jdbc.query("""
@@ -152,7 +171,7 @@ public class DepartmentRepository {
             """, Map.of("id", departmentId), (rs, row) -> rs.getObject(1, UUID.class));
     }
 
-    // 0 rows is broken data and rolls the change back (AC-019.12).
+    // 0 rows is broken data and rolls the change back (AC-019.12, AC-021.8).
     public UUID setSpaceStatus(long departmentId, String status) {
         return jdbc
                 .query(

@@ -3,6 +3,7 @@ import {
   getGetDepartmentQueryKey,
   useCreateDepartment,
   useDeleteDepartment,
+  useRestoreDepartment,
   useUpdateDepartment,
 } from '@/shared/api';
 import { showMessage } from '@/shared/messages';
@@ -46,6 +47,19 @@ export function useRemoveDepartment() {
         const [deleted] = getGetDepartmentQueryKey(departmentId);
         void client.invalidateQueries({ queryKey: [deleted], refetchType: 'none' });
         void client.invalidateQueries({ predicate: (query) => query.queryKey[0] !== deleted });
+      },
+    },
+  });
+}
+
+/** UC-15: errors go to the app's handler, which shows the message of the code (AC-022.8). */
+export function useRestoreDepartmentAction() {
+  const client = useQueryClient();
+  return useRestoreDepartment({
+    mutation: {
+      onSuccess: () => {
+        showMessage('MSG52');
+        void client.invalidateQueries();
       },
     },
   });
