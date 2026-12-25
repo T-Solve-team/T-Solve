@@ -4233,3 +4233,9 @@
 {"ts":"2026-12-24T17:44:31.443Z","type":"spec-approved","module":"platform","specHash":"456a043aeba3e2fb721f146db2f3fd8ae32f3b397500b22c5d348f498eec8ceb"}
 {"ts":"2026-12-25T00:05:31.027Z","type":"spec-approved","module":"identity","specHash":"f2deee0ff23d8a31cad68ff3d0bd2ebc30bb23f15fd6bdc02c3337bb7c1ea91d"}
 {"ts":"2026-12-25T00:05:31.076Z","type":"spec-approved","module":"fe-foundation","specHash":"495b2cb85b15566dd09aba8223c45219ef6b7fba6892bd051ef296a495541507"}
+{"ts":"2026-12-25T04:26:46.449Z","type":"spec-approved","module":"dashboard-audit","specHash":"9d9191c123f98e82f9123e9cc128e5428fc5a81ea0c7d8938fcfb697f9dfc39d"}
+{"ts":"2026-12-25T04:27:10.719Z","type":"feature-status","module":"dashboard-audit","feature":"restore-summary","from":null,"to":"pending"}
+{"ts":"2026-12-25T04:27:11.331Z","type":"module-status","module":"dashboard-audit","from":"completed","to":"planned"}
+{"ts":"2026-12-25T04:27:12.208Z","type":"module-status","module":"dashboard-audit","from":"planned","to":"implementing"}
+{"ts":"2026-12-25T04:27:13.713Z","type":"feature-status","module":"dashboard-audit","feature":"restore-summary","from":"pending","to":"in-progress"}
+{"ts":"2026-12-25T04:31:18.036Z","type":"feature-status","module":"dashboard-audit","feature":"restore-summary","from":"in-progress","to":"evaluating"}
