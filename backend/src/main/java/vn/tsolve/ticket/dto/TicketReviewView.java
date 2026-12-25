@@ -32,7 +32,8 @@ public final class TicketReviewView {
             LocalDate reviewDueDate,
             SolutionScope solutionScope,
             int version,
-            UUID replacesTicketId) {}
+            UUID replacesTicketId,
+            Integer replacesVersion) {}
 
     public record QueueItem(
             UUID ticketId,
@@ -45,7 +46,8 @@ public final class TicketReviewView {
             OffsetDateTime reviewDueDate,
             String solutionScope,
             int version,
-            UUID replacesTicketId) {}
+            UUID replacesTicketId,
+            Integer replacesVersion) {}
 
     public record ExpiredRow(
             UUID ticketId,

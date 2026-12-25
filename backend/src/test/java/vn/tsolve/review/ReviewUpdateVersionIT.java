@@ -250,6 +250,31 @@ class ReviewUpdateVersionIT {
     }
 
     @Test
+    void namesTheVersionReallyReplacedAfterARejectedVersion_AC_016_6_BUG_613() throws Exception {
+        JdbcTemplate db = TwoTenantDatabases.tenantA();
+        String key = "UPD-" + Math.abs(UUID.randomUUID().hashCode() % 90000 + 1000);
+        UUID v1 = insertTicket(db, key, 1, "SOLUTION_FORM", "NEEDS_UPDATE", null, "2026-11-12");
+        UUID v2 = insertTicket(db, key, 2, "UPDATE", "REJECTED", v1, "2026-11-14");
+        UUID v3 = insertTicket(db, key, 3, "UPDATE", "PENDING_REVIEW", v1, "2026-11-16");
+        try {
+            inAcme(get("/api/v1/review-queue").param("departmentId", DEPARTMENT.toString()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.content[?(@.ticketId=='" + v3 + "')].replacesVersion")
+                            .value(contains(1)))
+                    .andExpect(jsonPath("$.content[?(@.ticketId=='" + v3 + "')].replacesTicketId")
+                            .value(contains(v1.toString())));
+
+            inAcme(get("/api/v1/tickets/{ticketId}", v3))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.replacesTicketId").value(v1.toString()))
+                    .andExpect(jsonPath("$.versions[?(@.ticketId=='" + v1 + "')].version")
+                            .value(contains(1)));
+        } finally {
+            clean(db, v3, v2, v1);
+        }
+    }
+
+    @Test
     void updateVersionWorksInJob02ExpiredSendBackHistoryAndNotifications_AC_016_1_E6() throws Exception {
         JdbcTemplate db = TwoTenantDatabases.tenantA();
         String key = "UPD-" + Math.abs(UUID.randomUUID().hashCode() % 90000 + 1000);
