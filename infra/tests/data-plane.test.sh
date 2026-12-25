@@ -496,15 +496,15 @@ check_compose_secrets() {
       val="${val%% #*}"
       val="${val#"${val%%[![:space:]]*}"}"
       val="${val%"${val##*[![:space:]]}"}"
-      if [[ "$val" == '""' || "$val" == "''" ]]; then
+      if [[ "$val" == '""' || "$val" == "''" || "$val" == null ]]; then
         continue
       fi
       val="${val%\"}"
       val="${val#\"}"
       val="${val%\'}"
       val="${val#\'}"
-      if [[ ! "$val" =~ ^\$\{[A-Za-z0-9_]+(:\?[^}]*)?\}$ ]]; then
-        note "$label: credential line not \${VAR}, \${VAR:?...}, or \"\": $line"
+      if [[ ! "$val" =~ ^\$\{[A-Za-z0-9_]+(:\?[^}]*|:?-)?\}$ ]]; then
+        note "$label: credential line not \${VAR}, \${VAR:?...}, \${VAR:-}, \${VAR-}, \"\", '', or unquoted null: $line"
         return 1
       fi
     fi
@@ -600,6 +600,23 @@ check_t11() {
   else
     bad "T11 AC-008.6 the compose files hold no credential and the env examples no value"
   fi
+}
+
+check_t11_rule() {
+  local ok=1 val
+  for val in '${X_PASSWORD}' '${X_PASSWORD:?set it}' '${X_PASSWORD:-}' '${X_PASSWORD-}' '""' null; do
+    if ! check_compose_secrets "BUG-513" "X_PASSWORD: $val"; then
+      ok=0
+      note "unexpectedly refused X_PASSWORD: $val"
+    fi
+  done
+  for val in example '"example"' '"null"' '${X_PASSWORD:-example}' '${X_PASSWORD-example}' '${X_PASSWORD}example' '${X_PASSWORD:-}example'; do
+    if check_compose_secrets "BUG-513" "X_PASSWORD: $val" >/dev/null; then
+      ok=0
+      note "unexpectedly accepted X_PASSWORD: $val"
+    fi
+  done
+  report $ok "T11 BUG-513 AC-008.6 the credential check accepts an empty default and a bare name, and refuses a written value"
 }
 
 # ---- PR 2 static checks: files and `docker compose config` only ------------------------------------------------------
@@ -1428,6 +1445,10 @@ result() {
 }
 
 if [[ "$MODE" == static ]]; then
+  check_t7
+  check_t10
+  check_t11
+  check_t11_rule
   check_t14
   check_t20
   check_t21
@@ -1448,6 +1469,7 @@ command -v node >/dev/null || { echo "harness: node is needed"; exit 2; }
 check_t7
 check_t10
 check_t11
+check_t11_rule
 check_t14
 check_t20
 check_t21

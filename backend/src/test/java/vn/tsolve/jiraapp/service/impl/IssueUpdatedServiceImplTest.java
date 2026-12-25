@@ -12,6 +12,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
 import java.util.List;
@@ -126,6 +127,45 @@ class IssueUpdatedServiceImplTest {
         service.receive(SITE, event("done", "jira-assignee"));
 
         assertThat(recorded()).isEqualTo(new IssueStatusChange(PROJECT, ISSUE, true, ASSIGNEE.id(), ISSUE_TEXT));
+    }
+
+    @Test
+    void putsTheDescriptionReadFromJiraInTheDraftAndTheAiDraft_AC_005_7_BUG_624_BUG_404() throws Exception {
+        given(jiraAccounts.current()).willReturn(Optional.of(APP));
+        given(statuses.descriptionOf(APP, ISSUE)).willReturn(Optional.of(description()));
+        given(drafts.recordIssueStatus(any())).willReturn(true);
+
+        service.receive(SITE, event("done", "jira-assignee", null));
+
+        assertThat(recorded().draftSections()).isEqualTo(ISSUE_TEXT);
+        verify(formAi).startDraft(eq("VPN drops"), eq("Reconnect fails."), any(), any());
+    }
+
+    @Test
+    void keepsTheDraftWithTheSummaryWhenTheDescriptionCannotBeRead_BUG_624() {
+        given(jiraAccounts.current()).willReturn(Optional.empty()).willReturn(Optional.of(APP));
+        given(statuses.descriptionOf(APP, ISSUE))
+                .willReturn(Optional.empty())
+                .willThrow(new IllegalStateException("unavailable"));
+
+        for (int move = 0; move < 3; move++) {
+            service.receive(SITE, event("done", "jira-assignee", null));
+        }
+
+        SolutionSections summary = new SolutionSections("VPN drops", "", "", "", "");
+        verify(drafts, org.mockito.Mockito.times(3))
+                .recordIssueStatus(new IssueStatusChange(PROJECT, ISSUE, true, ASSIGNEE.id(), summary));
+        verify(statuses, org.mockito.Mockito.times(2)).descriptionOf(APP, ISSUE);
+    }
+
+    @Test
+    void skipsTheJiraReadWhenTheEventHasADescriptionOrTheMoveOffersNoDraft_BUG_624() throws Exception {
+        service.receive(SITE, event("done", "jira-assignee"));
+
+        given(drafts.findIssueDone(PROJECT, ISSUE)).willReturn(Optional.of(true));
+        service.receive(SITE, event("done", "jira-assignee", null));
+
+        verifyNoInteractions(jiraAccounts, statuses);
     }
 
     @Test
@@ -410,9 +450,16 @@ class IssueUpdatedServiceImplTest {
     }
 
     private static IssueUpdatedPayload event(String category, String assignee) throws Exception {
-        var description = new ObjectMapper()
+        return event(category, assignee, description());
+    }
+
+    private static JsonNode description() throws Exception {
+        return new ObjectMapper()
                 .readTree("{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\","
                         + "\"content\":[{\"type\":\"text\",\"text\":\"Reconnect fails.\"}]}]}");
+    }
+
+    private static IssueUpdatedPayload event(String category, String assignee, JsonNode description) {
         Fields fields = new Fields(
                 "VPN drops",
                 description,
