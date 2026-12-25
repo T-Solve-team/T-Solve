@@ -39,6 +39,15 @@ class CitationsTest {
                 .isEqualTo("third");
     }
 
+    @Test
+    void showsTheCharactersOfTheSource_BUG_628() {
+        var citations = Citations.of("Enable &quot;Keep connection alive&quot; for &lt;R&amp;D&gt; [1].", kept);
+
+        assertThat(citations.text()).isEqualTo("Enable \"Keep connection alive\" for <R&D> [1].");
+        assertThat(citations.citations()).extracting(ChatbotCitation::number).containsExactly(1);
+        assertThat(Citations.of("&amp;quot;", kept).text()).isEqualTo("&quot;");
+    }
+
     @ParameterizedTest
     @CsvSource(
             delimiter = '|',

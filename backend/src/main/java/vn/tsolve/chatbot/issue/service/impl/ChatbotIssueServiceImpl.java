@@ -21,6 +21,7 @@ import org.springframework.boot.convert.DurationStyle;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.util.HtmlUtils;
 import vn.tsolve.ai.client.LlmClient;
 import vn.tsolve.ai.exception.AiUnavailableException;
 import vn.tsolve.chatbot.answer.dto.ChatbotAnswerResponse.Outcome;
@@ -159,8 +160,8 @@ public class ChatbotIssueServiceImpl implements ChatbotIssueService {
                             ? offered.get(number.intValue() - 1).departmentId()
                             : null;
             return new ChatbotIssueDraftResponse(
-                    cut(root.path("summary").textValue(), 255),
-                    cut(root.path("description").textValue(), 10000),
+                    cut(HtmlUtils.htmlUnescape(root.path("summary").textValue()), 255),
+                    cut(HtmlUtils.htmlUnescape(root.path("description").textValue()), 10000),
                     departmentId,
                     departments);
         } catch (AiUnavailableException | JsonProcessingException failure) {
