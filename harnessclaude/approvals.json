@@ -2497,8 +2497,8 @@
     }
   },
   "platform-console": {
-    "specHash": "650579778eeaa5d119e0e346291e89fdd51e0c71c69f4ecb881031b3d54f7f46",
-    "approvedAt": "2026-12-24T17:44:17.662Z",
+    "specHash": "6ff96adcaac11d693adc590e8d2499dbd0d14c227d5b6a560481f0886152bf38",
+    "approvedAt": "2026-12-25T17:04:05.123Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a visitor sends  with a valid email whose domain is not a free-mail domain, THE backend SHALL store a new 6-digit code for that email (hash only), expire every earlier code of that email, queue one email whose subject starts with the code and whose body holds the code and a one-use \"Verify\" link, and answer 202 with an attempt id and the masked email (first letter, , ).",
@@ -2546,7 +2546,7 @@
       "AC-004.9": "WHERE a Sign-up carries , THE Console SHALL show \"This company's email does not seem to run on Google Workspace; its people may not be able to sign in.\" next to Approve, and its Reject dialog SHALL open with the reason prefilled \"T-Solve can only sign people in with Google Workspace for now, and your company's email does not run on Google. We will contact you when other sign-in options are available.\" (C15).",
       "AC-004.10": "IF  succeeds after its Sign-up was decided again, THEN THE backend SHALL change nothing in the Sign-up, log an ERROR with the Sign-up id and the Workspace id, and answer that approve request 409 as AC-004.4 says; this excludes a Sign-up that the timeout check (AC-004.7) has already approved with that same Workspace, where THE backend SHALL answer 200 as AC-004.3 says.",
       "AC-004.11": "WHILE a Sign-up has been in PROVISIONING longer than , THE Console SHALL mark it \"Creation stuck since \", the time being when it was approved; its Approve and Reject buttons stay disabled (AC-004.8) and it is cleared as AC-004.7 says.",
-      "AC-004.12": "WHILE a Sign-up is PENDING_APPROVAL and its last approval failed (AC-004.5, AC-004.7), THE Console SHALL mark it \"Last approval failed ()\" with the failing step.",
+      "AC-004.12": "WHILE a Sign-up is PENDING_APPROVAL and its last approval failed (AC-004.5, AC-004.7), THE Console SHALL mark it \"Last approval failed ()\" with the failing step, except that for the step \"0\" (a refused field, or a technical failure in the checks before creation) the mark SHALL read \"Last approval failed (checks before creation)\"; the backend and the contract keep returning \"0\".",
       "AC-005.1": "WHEN an Operator sends  + id +  with a reason of 1–500 characters and the version they saw, THE backend SHALL move the Sign-up from PENDING_APPROVAL to REJECTED with the reason, Operator and time, release its hold, record  with the reason in the Operator Audit, and queue the email of AC-003.3.",
       "AC-005.2": "IF the reason is blank or longer than 500 characters, THEN THE backend SHALL answer 400 on field  ( or \"The reason must be at most 500 characters.\") and change nothing.",
       "AC-005.3": "IF the Sign-up is not PENDING_APPROVAL or the version differs, THEN THE backend SHALL answer as AC-004.4 says.",

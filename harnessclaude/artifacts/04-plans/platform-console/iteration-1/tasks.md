@@ -431,6 +431,8 @@ progress" (the Grafana panel is KAN-615) in `docs/bug-log.md`.
 **Acceptance criteria:** AC-004.1, AC-004.11, AC-004.12, AC-006.1, AC-011.10, AC-011.11
 **Description:** Compute the marks from `acted_at`, `failure_step` and `SIGNUP_PROVISIONING_TIMEOUT_MINUTES`, order the
 open list, count them, and give the two Grafana addresses in the overview. Set BUG-597 to Fixed in `docs/bug-log.md`.
+On the screen, the mark of the failing step "0" reads "Last approval failed (checks before creation)" (AC-004.12);
+the backend and contract keep returning "0".
 **Files:**
 - Modify: `console/dto/SignupReview.java`, `console/dto/ConsoleOverview.java`, `console/repository/WorkspaceSignupRepository.java`, `console/service/impl/SignupReviewServiceImpl.java`, `console/service/impl/ConsoleOverviewServiceImpl.java`, `console/config/ConsoleProperties.java`, `docs/bug-log.md`
 - Test: `console/SignupReviewIT.java` (existing or new), `console/ConsoleOverviewIT.java` (existing or new), `console/config/ConsolePropertiesTest.java`
@@ -442,6 +444,9 @@ open list, count them, and give the two Grafana addresses in the overview. Set B
   - `aFailedSignupIsAlsoStillWaiting_AC_006_1`
   - `givesPlatformStatusAndAlertsOnTheGrafanaHost_AC_011_10`
   - `givesNoAddressWithoutAUsableGrafanaUrl_AC_011_11_E27`
+- Modify (frontend): `features/platform-console/pages/SignupsPage.tsx`
+- Test (frontend): `features/platform-console/pages/SignupsPage.test.tsx`
+  - "AC-004.12 names step 0 as the checks before creation"
 **Dependencies:** Task 21
 **Visible result:** a stuck Sign-up on the local stack is counted and marked.
 **Estimated size:** medium
