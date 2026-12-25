@@ -293,3 +293,19 @@ the period counts one REJECTED on the review day and no APPROVED on its creation
 **Covers:** AC-004.8
 **Dependencies:** none
 **Estimated size:** small
+
+## Task 16: Show the snapshot time and consent reference of a restore (BUG-560, KAN-622)
+
+**Story:** STORY-003
+**Feature:** restore-summary
+**Jira:** KAN-622 · branch `fix/KAN-622-dashboard-audit-restore-summary`
+**Description:** AC-003.9 (2026-12-25). `AuditLogEntry` maps `details`; `AuditEntryMapper` builds `summary` for a
+`WORKSPACE_RESTORED` entry and keeps `null` for any other action. The Audit Log screen already shows `summary`, so the
+contract and the frontend do not change.
+**Files:** `backend/src/main/java/vn/tsolve/analytics/entity/AuditLogEntry.java`,
+`backend/src/main/java/vn/tsolve/analytics/mapper/AuditEntryMapper.java`
+**Test:** `backend/src/test/java/vn/tsolve/analytics/AuditLogIT.java`
+(`showsSnapshotTimeAndConsentReferenceOfARestore_AC_003_9_BUG_560`, and the cases with a missing value).
+**Covers:** AC-003.1, AC-003.9
+**Dependencies:** none
+**Estimated size:** small

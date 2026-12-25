@@ -281,8 +281,8 @@
     }
   },
   "chatbot": {
-    "specHash": "196b107e7df349544bb12c3271d9fbfbf260971d640c39607bd6a46b1c358888",
-    "approvedAt": "2026-12-24T17:21:39.056Z",
+    "specHash": "8d01f0ceeab021c9429f08d8b93798d0b17ec0bfc966f35d8337e596bdb761c7",
+    "approvedAt": "2026-12-25T04:26:41.027Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a signed-in user opens , THE web app SHALL show 12.1 Knowledge Chatbot with the",
@@ -1090,8 +1090,8 @@
     }
   },
   "dashboard-audit": {
-    "specHash": "4aea7632b4078aecdde3388a796b6204e1841cf8099259417fa060d0c3785105",
-    "approvedAt": "2026-12-24T14:50:12.829Z",
+    "specHash": "9d9191c123f98e82f9123e9cc128e5428fc5a81ea0c7d8938fcfb697f9dfc39d",
+    "approvedAt": "2026-12-25T04:26:46.441Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN an Admin opens , THE frontend SHALL show screen 9.2 with the columns , , ,  and .",
@@ -1136,6 +1136,7 @@
       "AC-003.6": "IF the date pair is invalid, THEN THE backend SHALL answer 400 with ; invalid means only one",
       "AC-003.7": "IF another query parameter is malformed, THEN THE backend SHALL answer 400 with ; malformed",
       "AC-003.8": "IF the signed-in user is not an Admin, THEN THE backend SHALL answer 403 with  (no user: 401",
+      "AC-003.9": "WHEN the action of an entry is , THE backend SHALL return as  the text",
       "AC-004.1": "WHEN a Project Manager or an Admin sends , THE backend SHALL answer",
       "AC-004.2": "WHEN  and  are both absent, THE backend SHALL use the last 30 days in the Workspace's time",
       "AC-004.3": "IF the date pair is invalid, THEN THE backend SHALL answer 400 with MSG39; invalid means only one date",
