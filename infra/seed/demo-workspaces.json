@@ -1,0 +1,18 @@
+{
+  "workspaces": [
+    {
+      "siteName": "bluefin-demo",
+      "adminEmail": "admin@bluefin-demo.io.vn",
+      "googleDomain": "bluefin-demo.io.vn",
+      "companyName": "Bluefin demo",
+      "modules": {}
+    },
+    {
+      "siteName": "northwind-demo",
+      "adminEmail": "admin@northwind-demo.io.vn",
+      "googleDomain": "northwind-demo.io.vn",
+      "companyName": "Northwind demo",
+      "modules": {}
+    }
+  ]
+}

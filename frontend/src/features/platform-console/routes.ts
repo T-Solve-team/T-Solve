@@ -1,8 +1,8 @@
-import type { RouteObject } from 'react-router';
+import { replace, type RouteObject } from 'react-router';
 
 /**
  * Routes of the Platform Console host (`admin.<domain>`), owned by the "platform-console" feature. A plain
- * react-router tree inside the Console layout: Overview, Workspaces, Sign-ups and Operator Audit.
+ * react-router tree inside the Console layout: Workspaces, Sign-ups and Operator Audit.
  */
 export const platformConsoleRoutes: RouteObject[] = [
   {
@@ -19,14 +19,8 @@ export const platformConsoleRoutes: RouteObject[] = [
       return { Component: ConsoleLayout };
     },
     children: [
-      {
-        index: true,
-        handle: { title: 'Overview' },
-        lazy: async () => {
-          const { OverviewPage } = await import('./pages/OverviewPage');
-          return { Component: OverviewPage };
-        },
-      },
+      // Workspaces is the home: its page starts with the counts of the platform (AC-006.1).
+      { index: true, loader: () => replace('/workspaces') },
       {
         path: 'workspaces',
         handle: { title: 'Workspaces' },

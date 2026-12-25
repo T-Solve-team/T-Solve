@@ -30,6 +30,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -56,6 +57,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -229,6 +231,16 @@ class ChatbotAnswerServiceImplTest {
                         projectDetails))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Invalid chatbot settings");
+    }
+
+    @Test
+    void minSimilarityDefaultsTo065_AC_005_1() {
+        assertThat(Arrays.stream(ChatbotAnswerServiceImpl.class.getDeclaredConstructors())
+                        .flatMap(constructor -> Arrays.stream(constructor.getParameters()))
+                        .map(parameter -> parameter.getAnnotation(Value.class))
+                        .filter(Objects::nonNull)
+                        .map(Value::value))
+                .contains("${CHATBOT_MIN_SIMILARITY:0.65}");
     }
 
     @Test

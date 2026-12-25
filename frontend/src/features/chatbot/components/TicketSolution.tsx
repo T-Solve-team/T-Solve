@@ -12,7 +12,7 @@ export function TicketSolution({ solution }: TicketSolutionProps) {
     ['Root cause', solution.rootCause],
     ['Resolution steps', solution.resolutionSteps],
     ['Workaround', solution.workaround],
-    ['Scope of applicability', solution.scopeOfApplicability],
+    ['Scope', solution.scopeOfApplicability],
   ];
   return (
     <>

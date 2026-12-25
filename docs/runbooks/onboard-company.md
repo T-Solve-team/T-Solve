@@ -98,6 +98,25 @@ The provisioning runs only in the `ops` process (profile `ops`); a Workspace web
 If the Admin gets MSG122 (wrong domain), check the `hostedDomain` of the identity provider and the Organization's
 domain. If MSG09, the Account's email is not the Google account's email.
 
+### The company's first hour
+
+Do these with the company's Admin; each step says how to know that it worked. The buttons are described in the Admin
+guide (in the app: the user's name, **Help**, **Admin**).
+
+1. **Workspace Setup.** The Admin's first sign-in opens it. Enter the company name and the Jira site address and save.
+   The Admin then sees **User List**.
+2. **Install the T-Solve Jira App.** A Jira administrator of the company opens the installation link of the app (Atlassian
+   developer console, the T-Solve app, **Distribution**) and installs it on that site. In **Workspace Settings**, under
+   **Ticket trackers**, open the tracker: **Jira App** then reads Connected, and **Jira Integration** lists the projects of
+   the site. T-Solve calls Jira as this app, so there is no account or token to enter; without it no issue gets a suggestion.
+3. **People.** In **User List**, map the Jira roles or groups, then synchronise. Check that at least one Project Manager and
+   one Ticket Resolver are listed.
+4. **First Project.** Give one Jira project a Department and turn Issue Assist on in its **Project Detail**.
+5. **First knowledge.** The Project Manager imports solved tickets (**Import**), or loads the demo data of `docs/demo`.
+6. **First issue.** Create an issue in that Jira project that matches one of the imported Solutions. Within about a minute
+   the T-Solve comment appears under it. If it does not, open the issue in **Issue Assist**: the timeline names the step
+   that failed.
+
 ## Rebind a person's sign-in (a re-created Keycloak user)
 
 A person whose Keycloak user was deleted and re-created gets a new `sub`; sign-in answers MSG09. After an identity

@@ -12,6 +12,9 @@ owner: BA
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-25 | STORY-007, STORY-011 | **KAN-614, spec review.** AC-007.1: the setup stage "Jira connected" and the hover text of AC-007.4 also name Jira. New AC-007.15 (sign-in activity cannot be read). AC-011.4 reworded: it limits what the Console shows, and allows the reads STORY-008 and STORY-009 need | Spec review of 25/12: AC-007.1 and AC-011.4 contradicted AC-007.13, AC-008.3 and AC-009.2; no criterion covered a failed sign-in read |
+| 2026-12-25 | STORY-004, STORY-006, STORY-007, STORY-011 | **KAN-614.** Honest health: AC-007.1 and AC-007.3–AC-007.6 and AC-007.8 reworded, new AC-007.11 and AC-007.12 (Health "Unknown" and "Jira not connected", minimum traffic `CONSOLE_FAILING_MIN_REQUESTS`). Sign-ups that need action: AC-004.1 reworded, new AC-004.11 and AC-004.12, AC-006.1 reworded, new AC-006.3, AC-007.7 and AC-007.9 reworded, new AC-011.10 and AC-011.11. Company setup: AC-007.1 and AC-007.2 reworded, new AC-007.13 and AC-007.14, AC-011.4 reworded | Operator dashboard review of 24/12: "No problem" without figures (BUG-594), "Failing" for companies without Jira (BUG-595), stuck Sign-ups not visible (BUG-597). Hiếu's answers Q1–Q5 = A and the 8 defaults of KAN-614, 25/12 |
+| 2026-12-24 | STORY-006 | AC-006.1: the counts stand on top of the Workspaces screen, which is the Console home; the Overview page goes | UI review of 24/12: a page with four numbers that all led to another page. User decision 24/12 |
 | 2026-12-06 | STORY-001..STORY-011 | Initial spec v2 (WP-12, KAN-511): company sign-up on `tsolve.io.vn/signup` with an emailed 6-digit code, Operator approval through `WorkspaceProvisioning`, overview counts, Workspace load table read from Prometheus with a Grafana link, suspend / reactivate with a reason and a customer email, resending the first-Admin invitation, Operator Audit, Console access. Decisions C1–C12 | Issue Assist redesign, brief `02-discovery/issue-assist-redesign.md` stories 83–89 and 93, handoff WP-12, ADR-0006; user decisions 06/12 recorded in `grilling-decisions.md` (Q1–Q26) |
 | 2026-12-21 | STORY-009 | API row `POST /workspaces/<id>/invitation` lists 404, 409 `MSG140` or `MSG06`, 502 `MSG06` (no criterion changed) | Merged backend and contract answer these; Đặng Tấn Bình approved the 404 and 502 additions on 2026-12-21; Task 7 review informational finding 2 |
 
@@ -144,7 +147,7 @@ security rules.
 - As a Platform Operator, I want to approve a Sign-up in one click and have it create the Workspace by itself, so
   that onboarding needs no manual steps.
 - Acceptance:
-  - AC-004.1: WHEN an Operator opens Sign-ups, THE Console SHALL list the Sign-ups in PENDING_APPROVAL and PROVISIONING, oldest first, each with the company name, site name, Google domain, email, time, status, the label "MX is not Google" when flagged, and the label "Being approved by `<Operator>`" while PROVISIONING; a tab SHALL list REJECTED and APPROVED ones, newest first.
+  - AC-004.1: WHEN an Operator opens Sign-ups, THE Console SHALL list the Sign-ups in PENDING_APPROVAL and PROVISIONING, those that need action (AC-004.11, AC-004.12) first and then oldest first, each with the company name, site name, Google domain, email, time, status, its mark of AC-004.11 or AC-004.12 when it has one, the label "MX is not Google" when flagged, and the label "Being approved by `<Operator>`" while PROVISIONING; a tab SHALL list REJECTED and APPROVED ones, newest first.
   - AC-004.2: WHEN an Operator sends `POST /api/v1/console/signups/` + id + `/approve` with the version they saw, THE backend SHALL in one short transaction move the Sign-up from PENDING_APPROVAL to PROVISIONING with that Operator and time (only if status and version still match), then call `WorkspaceProvisioning.create(siteName, email, googleDomain, companyName)` outside that transaction.
   - AC-004.3: WHEN `create` returns, THE backend SHALL move the Sign-up to APPROVED with the Workspace id, record `SIGNUP_APPROVED` in the Operator Audit, and answer 200 with the Workspace site address; THE Console SHALL show "Workspace created. Its site is `<address>`." (`MSG128`).
   - AC-004.4: IF the Sign-up's status or version no longer matches when the Operator approves or rejects, THEN THE backend SHALL change nothing and answer 409 with the current status, the Operator who acted and the time, and THE Console SHALL show the text of that status and reload the row (C9): for APPROVED, REJECTED or PROVISIONING, "This sign-up was already `<approved / rejected / being approved>` by `<Operator>` at `<time>`."; for REPLACED, "This Sign-up was replaced by a newer one."; for PENDING_APPROVAL, "This Sign-up is pending again. Review it once more.".
@@ -154,6 +157,8 @@ security rules.
   - AC-004.8: WHILE a Sign-up is PROVISIONING, THE Console SHALL disable its Approve and Reject buttons.
   - AC-004.9: WHERE a Sign-up carries `mxNotGoogle`, THE Console SHALL show "This company's email does not seem to run on Google Workspace; its people may not be able to sign in." next to Approve, and its Reject dialog SHALL open with the reason prefilled "T-Solve can only sign people in with Google Workspace for now, and your company's email does not run on Google. We will contact you when other sign-in options are available." (C15).
   - AC-004.10: IF `create` succeeds after its Sign-up was decided again, THEN THE backend SHALL change nothing in the Sign-up, log an ERROR with the Sign-up id and the Workspace id, and answer that approve request 409 as AC-004.4 says; this excludes a Sign-up that the timeout check (AC-004.7) has already approved with that same Workspace, where THE backend SHALL answer 200 as AC-004.3 says.
+  - AC-004.11: WHILE a Sign-up has been in PROVISIONING longer than `SIGNUP_PROVISIONING_TIMEOUT_MINUTES`, THE Console SHALL mark it "Creation stuck since `<time>`", the time being when it was approved; its Approve and Reject buttons stay disabled (AC-004.8) and it is cleared as AC-004.7 says.
+  - AC-004.12: WHILE a Sign-up is PENDING_APPROVAL and its last approval failed (AC-004.5, AC-004.7), THE Console SHALL mark it "Last approval failed (`<step>`)" with the failing step.
 
 ### STORY-005: Reject a Sign-up (brief 85)
 - As a Platform Operator, I want to reject a Sign-up with a reason, so that the company knows what to fix.
@@ -166,23 +171,29 @@ security rules.
 - As a Platform Operator, I want counts of Workspaces by status and of Sign-ups waiting, so that I see the platform
   at a glance.
 - Acceptance:
-  - AC-006.1: WHEN an Operator opens the Console home, THE Console SHALL show the number of Active Workspaces, of Suspended Workspaces, of Workspaces flagged "Failing" and of Sign-ups in PENDING_APPROVAL, each opening its filtered list when clicked.
+  - AC-006.1: WHEN an Operator opens the Console home, THE Console SHALL open Workspaces and show on top of its table the number of Active Workspaces, of Suspended Workspaces, of Workspaces flagged "Failing", of Sign-ups in PENDING_APPROVAL ("Sign-ups waiting") and of Sign-ups marked by AC-004.11 or AC-004.12 ("Sign-ups need action"; one marked by AC-004.12 is counted in both), each opening its filtered list when clicked, the last one the open Sign-ups with the marked ones first.
   - AC-006.2: IF Prometheus cannot be reached, THEN THE "Failing" count SHALL show "—" and THE Workspace and Sign-up counts, which come from the catalog, SHALL still show.
+  - AC-006.3: IF a refresh of the counts fails, THEN THE Console SHALL keep showing the last numbers it read.
 
 ### STORY-007: Workspace load table (brief 87, 89)
 - As a Platform Operator, I want a table of every Workspace's load and health, problem Workspaces first, so that I
   see which Workspace is heavy or failing.
 - Acceptance:
-  - AC-007.1: WHEN an Operator opens Workspaces, THE Console SHALL list every Workspace with company name, site name and Google domain together, status, users (Active Accounts), requests per minute (mean of the last 5 minutes), error rate (share of 5xx responses in the last 5 minutes), users active in 24 hours, jobs waiting now, jobs failed in 24 hours, AI calls since 00:00 Asia/Ho_Chi_Minh, storage (database plus object storage) and the time and result of the last synchronisation with its ticket tracker (T-Solve works with several ticket trackers, so the Console names none).
-  - AC-007.2: THE load columns SHALL be read from Prometheus with the queries of the metrics `platform` publishes per Workspace, the source Grafana uses (brief story 90); THE users column SHALL come from the Workspace through the port of "Required from other modules".
-  - AC-007.3: THE Console SHALL flag a Workspace "Failing" when its error rate is above `CONSOLE_FAILING_ERROR_RATE` (default 0.05), or a job failed in the last 24 hours, or its last synchronisation failed, or its last synchronisation is older than `CONSOLE_STALE_SYNC_HOURS` (default 24); and "Heavy" when its requests per minute are above `CONSOLE_HEAVY_RPM` (default 300) or its jobs waiting are above `CONSOLE_HEAVY_JOBS_WAITING` (default 100); a Suspended Workspace SHALL get no flag.
-  - AC-007.4: WHEN the pointer rests on a flag, THE Console SHALL show each reason with its value and threshold (for example "Error rate 8.2 % (limit 5 %)").
-  - AC-007.5: THE table SHALL sort by default with "Failing" first, then "Heavy", then requests per minute descending, and SHALL sort by any column the Operator clicks.
-  - AC-007.6: THE table SHALL offer filters that combine: Status (Active, Suspended) and Health (Failing, Heavy, No problem), each taking several values, and a search on company name or site name; a Workspace SHALL be listed when it matches any chosen value of each group with a choice and the search; THE chosen filters SHALL be kept in the page address, and "Clear filters" SHALL remove them all at once.
-  - AC-007.7: WHILE the browser tab is visible, THE Console SHALL refresh the table every `CONSOLE_REFRESH_SECONDS` (default 30) and show "Updated at `<time>`"; WHILE it is hidden, THE Console SHALL not refresh; a Refresh button SHALL refresh at once.
-  - AC-007.8: IF Prometheus cannot be reached or a query fails, THEN THE table SHALL still show the catalog columns, status and users, show "—" in each load column, show the banner "Load figures are unavailable. Try again later.", and keep Suspend and Reactivate usable.
-  - AC-007.9: THE row of each Workspace SHALL link to its Grafana "Tenant load" dashboard, `GRAFANA_TENANT_DASHBOARD_URL` with `{siteName}` replaced by the Workspace's site name (no encoding needed: a site name is an RFC 1123 label), opened in a new tab (platform WP-11).
+  - AC-007.1: WHEN an Operator opens Workspaces, THE Console SHALL list every Workspace with company name, site name and Google domain together, status, users (Active Accounts), setup stage (AC-007.13), last sign-in of the company, number of users who signed in during the last 7 days, requests per minute (mean of the last 5 minutes), error rate (share of 5xx responses in the last 5 minutes), users active in 24 hours, jobs waiting now, jobs failed in 24 hours, AI calls since 00:00 Asia/Ho_Chi_Minh as successful and failed calls (for example "120, 3 failed"), storage (database plus object storage) and the time and result of the last synchronisation with its ticket tracker; it SHALL name no ticket tracker except in the label "Jira not connected" (AC-007.12), the setup stage "Jira connected" (AC-007.13) and the hover text "This company has not connected Jira" (AC-007.4), and SHALL show "—" under "Last tracker sync" for a company that is not connected.
+  - AC-007.2: THE load columns (requests per minute, error rate, users active in 24 hours, jobs, AI calls, storage, last synchronisation) and the Jira connection signal (identity AC-013.26) SHALL be read from Prometheus with the queries of the metrics `platform` publishes per Workspace, the source Grafana uses (brief story 90); THE users column, the last sign-in, the 7-day number (identity AC-001.85), whether an Admin has signed in and the Workspace's creation time SHALL come from the ports of "Required from other modules".
+  - AC-007.3: THE Console SHALL flag a Workspace "Failing" when its error rate is above `CONSOLE_FAILING_ERROR_RATE` (default 0.05) with at least `CONSOLE_FAILING_MIN_REQUESTS` (default 20) requests in the last 5 minutes, or a job failed in the last 24 hours, or its last synchronisation failed, or its last synchronisation is older than `CONSOLE_STALE_SYNC_HOURS` (default 24), the two synchronisation reasons not applying to a Workspace that is not connected (AC-007.12); and "Heavy" when its requests per minute are above `CONSOLE_HEAVY_RPM` (default 300) or its jobs waiting are above `CONSOLE_HEAVY_JOBS_WAITING` (default 100); a Suspended Workspace SHALL get no flag and show "—" under Health.
+  - AC-007.4: WHEN the pointer rests on a flag, "Unknown" or "Jira not connected", THE Console SHALL show each reason, with its value and threshold where it has them (for example "Error rate 8.2 % (limit 5 %)").
+  - AC-007.5: THE table SHALL sort by default with "Failing" first, then "Heavy", then "Unknown", then "Jira not connected", then the rest, each by requests per minute descending, and SHALL sort by any column the Operator clicks.
+  - AC-007.6: THE table SHALL offer filters that combine: Status (Active, Suspended) and Health (Failing, Heavy, Unknown, Jira not connected, No problem), each taking several values, and a search on company name or site name; a Workspace SHALL be listed when it matches any chosen value of each group with a choice and the search; "No problem" SHALL list only Active Workspaces with no flag, not "Unknown" and not "Jira not connected"; THE chosen filters SHALL be kept in the page address, and "Clear filters" SHALL remove them all at once.
+  - AC-007.7: WHILE the browser tab is visible, THE Console SHALL refresh the table and the counts of AC-006.1 every `CONSOLE_REFRESH_SECONDS` (default 30) and show "Updated at `<time>`"; WHILE it is hidden, THE Console SHALL not refresh; a Refresh button SHALL refresh both at once.
+  - AC-007.8: IF Prometheus cannot be reached or a query fails, THEN THE table SHALL still show the catalog columns, status and users, show "—" in each load column, read "Unknown" (never "No problem") under Health for each Active Workspace, show the banner "Load figures are unavailable. Try again later.", and keep Suspend and Reactivate usable.
+  - AC-007.9: THE row of each Workspace SHALL link, next to Health, to its Grafana "Tenant load" dashboard, `GRAFANA_TENANT_DASHBOARD_URL` with `{siteName}` replaced by the Workspace's site name (no encoding needed: a site name is an RFC 1123 label), opened in a new tab (platform WP-11).
   - AC-007.10: IF `GRAFANA_TENANT_DASHBOARD_URL` is not set or holds no `{siteName}`, THEN THE Console SHALL show no Grafana link and THE backend SHALL log one WARN at start-up naming the variable, and the Console SHALL work as before (platform WP-11).
+  - AC-007.11: IF an Active Workspace has no "Failing" or "Heavy" flag and its failed jobs, waiting jobs or Jira connection signal is missing, THEN THE Console SHALL show "Unknown" under its Health; no traffic and no first synchronisation yet SHALL not by themselves make it "Unknown".
+  - AC-007.12: WHEN the Jira connection signal of an Active Workspace says it is not connected (identity AC-013.26), THE Console SHALL show "Jira not connected" under its Health, which by itself SHALL not be "Failing" nor be counted in the "Failing" count; a Workspace with another problem, such as a failed job, shows both.
+  - AC-007.13: THE setup stage of a Workspace SHALL be the latest step done in the order "Approved", "Admin signed in", "Jira connected" (identity AC-013.26), "First sync worked" (the people synchronisation), followed by the whole days since the Workspace was created; WHEN the last step is done, it SHALL read "Set up" without days; the column SHALL be sortable and has no filter.
+  - AC-007.14: IF a step of the setup stage cannot be read, THEN THE Console SHALL show "Unknown" as the stage.
+  - AC-007.15: IF the sign-in activity of a Workspace cannot be read (identity AC-001.86), THEN THE Console SHALL show "—" under last sign-in and the 7-day number and still list the row.
 
 ### STORY-008: Suspend and reactivate a Workspace (brief 88)
 - As a Platform Operator, I want to suspend and reactivate a Workspace with a reason, and the company to be told, so
@@ -223,12 +234,14 @@ security rules.
   - AC-011.1: THE endpoints `/api/v1/console/**` SHALL be served only on `admin.` and only to an Operator session (identity AC-001.29); every other caller SHALL get 401 or 403 `MSG08`, and an Operator session whose email left the allow-list SHALL get identity AC-001.33.
   - AC-011.2: THE endpoints `/api/v1/signups/**` SHALL be served only on the base domain, without a session, and SHALL bind no Workspace.
   - AC-011.3: WHEN a browser opens `https://tsolve.io.vn/`, THE web app SHALL show the landing page of STORY-012.
-  - AC-011.4: THE Console SHALL offer no action that deletes a Workspace, changes its site name, edits an Admin, or reads data inside a Workspace beyond the counts of STORY-007 (GBR-37, GBR-38).
+  - AC-011.4: THE Console SHALL offer no action that deletes a Workspace, changes its site name or edits an Admin, and SHALL show of the data inside a Workspace only the figures of STORY-007, with no name or email of its users except the invitation address of AC-009.2 (GBR-37, GBR-38); the backend SHALL read inside a Workspace only what those figures, STORY-008 and STORY-009 need.
   - AC-011.5: EVERY state-changing Console request SHALL carry the CSRF token of the Operator session; IF it is missing, THEN THE backend SHALL answer 403 and change nothing.
   - AC-011.6: IF a browser opens a path of the base domain other than `/`, `/signup` and its steps, THEN THE web app SHALL show the 404 page and no Workspace or Console screen.
   - AC-011.7: THE Console SHALL have a sign-in page at `/login` with one "Sign in with Google" button, which starts the sign-in of identity AC-001.28 with the kept `returnTo`; WHERE the address has `error=MSG135` or `error=MSG06` (identity AC-001.30, AC-001.31), it SHALL show that message, and nothing for any other code.
   - AC-011.8: WHEN any Console request answers 401, THE web app SHALL open `/login` with the current page as `returnTo`, and with `error=MSG135` when that is the answer's code (identity AC-001.33).
   - AC-011.9: THE Console menu SHALL offer "Sign out", which ends the Operator session (identity AC-002.1) and loads the sign-out address of the answer, or opens `/login` when there is none.
+  - AC-011.10: THE Console menu SHALL offer "Platform status" (the Grafana path `/d/tsolve-platform`) and "Alerts" (`/alerting/list`), on the Grafana of `GRAFANA_TENANT_DASHBOARD_URL`, each opened in a new tab.
+  - AC-011.11: IF `GRAFANA_TENANT_DASHBOARD_URL` gives no usable address (AC-007.10), THEN THE Console menu SHALL show neither link.
 
 ### STORY-012: Landing page on the base domain (KAN-589)
 As the lead of an IT support team, I want a page that shows what T-Solve does before I sign up, so that I can decide to create a Workspace for my company.
@@ -276,11 +289,11 @@ As the lead of an IT support team, I want a page that shows what T-Solve does be
 
 | Endpoint | Answer |
 |----------|--------|
-| `GET /overview` | counts (STORY-006) |
-| `GET /workspaces` | rows with load, flags, reasons, `loadAvailable` (STORY-007) |
+| `GET /overview` | counts (STORY-006), with `signupsNeedAction` and the Grafana addresses `platformStatusUrl` and `alertsUrl`, null without a usable Grafana address (AC-006.1, AC-011.10, AC-011.11) |
+| `GET /workspaces` | rows with load, flags, reasons, `loadAvailable` (STORY-007); a flag kind is `FAILING`, `HEAVY`, `UNKNOWN` or `JIRA_NOT_CONNECTED`, and the `health` filter takes these and `NONE`; each row also carries the setup stage and creation time, the last sign-in, the 7-day number, and successful and failed AI calls (AC-007.1, AC-007.13) |
 | `POST /workspaces/<id>/suspend` · `/reactivate` `{reasonCode, note, shareReason, version}` | 200 · 400 · 409 · 502 (STORY-008) |
 | `POST /workspaces/<id>/invitation` | 200 · 404 · 409 `MSG140` or `MSG06` · 502 `MSG06` (STORY-009) — 404 unknown Workspace id; 409 `MSG140` an Admin has signed in; 409 `MSG06` no first Admin recorded; 502 `MSG06` the invitation could not be queued or the identity read failed (no audit entry, nothing sent) |
-| `GET /signups?status=` | Sign-ups (AC-004.1) |
+| `GET /signups?status=` | Sign-ups, each open one with its mark and failed step (AC-004.1, AC-004.11, AC-004.12) |
 | `POST /signups/<id>/approve` `{version}` · `/reject` `{reason, version}` | 200 · 400 · 404 · 409 · 502 (STORY-004, STORY-005) — 400 also on approve without a version; 404 `MSG04` unknown Sign-up id (both routes); 409 `params.status` is `PENDING_APPROVAL`, `PROVISIONING`, `APPROVED`, `REJECTED` or `REPLACED`, and `params.operator` is "Unknown operator" when no Operator is recorded (AC-004.4); 502 (approve) `params.step` is `0` to `6` or `unknown` (`timeout` appears only in the Operator Audit), and a field refusal also names the field and its message (AC-004.6) |
 | `GET /audit` | entries (STORY-010) |
 
@@ -292,7 +305,7 @@ tries, created, expires, consumed, replaced), `operator_audit_entry` (append-onl
 **Configuration:** `SIGNUP_FREE_EMAIL_DOMAINS`, `SIGNUP_CODE_TTL_MINUTES` (10), `SIGNUP_CODE_MAX_ATTEMPTS` (5),
 `SIGNUP_CODE_RESEND_SECONDS` (60), `SIGNUP_CODE_MAX_PER_EMAIL_HOUR` (5), `SIGNUP_CODE_MAX_PER_IP_HOUR` (10), `SIGNUP_EMAIL_CHECK_MAX_PER_IP_MINUTE` (30),
 `SIGNUP_VERIFIED_MINUTES` (30), `SIGNUP_SITE_CHECK_MAX_PER_TOKEN_MINUTE` (30), `SIGNUP_PROVISIONING_TIMEOUT_MINUTES` (10),
-`CONSOLE_FAILING_ERROR_RATE` (0.05), `CONSOLE_STALE_SYNC_HOURS` (24), `CONSOLE_HEAVY_RPM` (300),
+`CONSOLE_FAILING_ERROR_RATE` (0.05), `CONSOLE_FAILING_MIN_REQUESTS` (20), `CONSOLE_STALE_SYNC_HOURS` (24), `CONSOLE_HEAVY_RPM` (300),
 `CONSOLE_HEAVY_JOBS_WAITING` (100), `CONSOLE_REFRESH_SECONDS` (30), `GRAFANA_TENANT_DASHBOARD_URL`
 (`https://grafana.<base>/d/tenant-load?var-workspace={siteName}`; renamed from `CONSOLE_GRAFANA_TENANT_URL`, platform WP-11),
 `CONSOLE_PROMETHEUS_URL`; web app: `VITE_BASE_DOMAIN` (default `tsolve.io.vn`; `tsolve.localhost` in development), the host whose pages are the sign-up (AC-011.3, AC-011.6).
@@ -317,8 +330,12 @@ texts are quoted in the criteria. No longer used by the Console: `MSG133`, `MSG1
   - a new Workspace site reachable at once after `create` (wildcard certificate or on-demand TLS; a wildcard also keeps
     site names out of Certificate Transparency logs);
   - `WorkspaceCatalog` able to count Workspaces by status and list them with company name.
+  - `WorkspaceSummary.createdAt`, the Workspace's creation time (platform AC-004.30, AC-007.13);
+  - the metric `tsolve_jira_connected{workspace}` in the platform's metric table (identity AC-013.26).
 - `identity` (Phạm Tùng Dương): add `/api/v1/console/**` to the Console list of AC-001.29; a port giving the number
-  of Active Accounts of a Workspace and its Active Admins' emails (AC-007.1, AC-008.3).
+  of Active Accounts of a Workspace and its Active Admins' emails (AC-007.1, AC-008.3); through `WorkspaceAccountReader`,
+  the latest sign-in time and the number of Accounts signed in since a given moment (identity AC-001.85, AC-001.86),
+  and the Jira connection signal (identity AC-013.26, AC-013.27).
 - `worker` (Phạm Tùng Dương): `EmailOutbox.queuePlatform` stores a platform email with no Workspace bound (AC-003.1;
   worker AC-004.13, 08/12).
 - `fe-foundation`: the route tree of the base domain (`features/signup`); the page shown to users of a Suspended

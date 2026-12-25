@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { renderApp } from '@/test/render';
 import { msg } from '@/shared/messages';
 import { ReviewHistoryDecision, getGetReviewHistoryQueryKey } from '@/shared/api';
@@ -15,6 +16,15 @@ function countRequests() {
   };
   server.events.on('request:start', onRequest);
   return { counter, stop: () => server.events.removeListener('request:start', onRequest) };
+}
+
+const TITLE = 'Outlook keeps asking for password after M365 migration';
+
+async function enterRange(from: string, to: string) {
+  const user = userEvent.setup();
+  await user.click(screen.getByPlaceholderText('From date'));
+  await user.type(screen.getByPlaceholderText('From date'), `${from}{Enter}`);
+  await user.type(screen.getByPlaceholderText('To date'), `${to}{Enter}`);
 }
 
 describe('Review History', () => {
@@ -100,7 +110,7 @@ describe('Review History', () => {
     expect(
       await screen.findByText('<script>reason</script>', {}, { timeout: 5000 }),
     ).toBeInTheDocument();
-    expect(screen.getAllByRole('link', { name: 'ITSUP-1031' })).toHaveLength(8);
+    expect(screen.getAllByRole('link', { name: TITLE })).toHaveLength(8);
     for (const label of [
       'Approve',
       'Reject',
@@ -116,9 +126,9 @@ describe('Review History', () => {
     expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
     const rows = within(screen.getByRole('table'))
       .getAllByRole('row')
-      .filter((row) => within(row).queryByRole('link', { name: 'ITSUP-1031' }));
+      .filter((row) => within(row).queryByRole('link', { name: TITLE }));
     expect(rows).toHaveLength(8);
-    for (const row of rows) expect(within(row).getAllByRole('cell')[6]).toBeEmptyDOMElement();
+    for (const row of rows) expect(within(row).getAllByRole('cell')[5]).toBeEmptyDOMElement();
   });
 
   it('AC-008.2 sends Department/decision/page/sort filters to the server, goes back to all Departments and decisions and restores URL state with Back (BUG-111)', async () => {
@@ -195,29 +205,24 @@ describe('Review History', () => {
       const view = renderApp('/review-history?dateFrom=2026-11-01&page=3');
       expect(await screen.findByText(msg('MSG39'), {}, { timeout: 5000 })).toBeInTheDocument();
       expect(counter.reads).toBe(0);
-      fireEvent.change(screen.getByLabelText('To date'), { target: { value: '2026-11-02' } });
+      await enterRange('01/11/2026', '02/11/2026');
       await screen.findByText(msg('MSG04'));
+      expect(view.router.state.location.search).toContain('dateFrom=2026-11-01');
       expect(view.router.state.location.search).not.toContain('page=');
       expect(view.router.state.location.search).toContain('dateTo=2026-11-02');
       await act(async () => {
         await view.router.navigate(-1);
       });
       expect(await screen.findByText(msg('MSG39'))).toBeInTheDocument();
-      expect(screen.getByLabelText('From date')).toHaveValue('2026-11-01');
 
       fireEvent.click(screen.getByRole('button', { name: 'Clear date range' }));
       expect(await screen.findByText(msg('MSG04'))).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Clear date range' })).not.toBeInTheDocument();
       expect(view.router.state.location.search).toBe('?tab=history');
 
-      fireEvent.change(screen.getByLabelText('From date'), { target: { value: '2026-11-03' } });
-      fireEvent.change(screen.getByLabelText('To date'), { target: { value: '2026-11-04' } });
-      await screen.findByText(msg('MSG04'));
-      fireEvent.change(screen.getByLabelText('From date'), { target: { value: '' } });
-      expect(await screen.findByText(msg('MSG39'))).toBeInTheDocument();
-      fireEvent.change(screen.getByLabelText('To date'), { target: { value: '' } });
-      expect(await screen.findByText(msg('MSG04'))).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Clear date range' })).not.toBeInTheDocument();
+      await enterRange('03/11/2026', '04/11/2026');
+      await waitFor(() => expect(view.router.state.location.search).toContain('dateTo=2026-11-04'));
+      expect(screen.getByPlaceholderText('From date')).toHaveValue('03/11/2026');
 
       const readsBefore = counter.reads;
       for (const search of ['?decision=BOGUS', '?departmentId=abc']) {
@@ -253,6 +258,6 @@ describe('Review History', () => {
     await act(async () => {
       await view.router.navigate('/review-history');
     });
-    expect(await screen.findByRole('link', { name: 'ITSUP-1031' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: TITLE })).toBeInTheDocument();
   });
 });

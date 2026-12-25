@@ -232,7 +232,7 @@ class SessionCreationIT extends AbstractSessionIT {
 
     @ParameterizedTest
     @ValueSource(strings = {"MSG122", "MSG120", "MSG09", "MSG10", "MSG06"})
-    @DisplayName("edge 46 no failed check creates a session; the Location keeps its error code")
+    @DisplayName("edge 46 no failed check creates a session")
     void noFailedCheckCreatesASession_edge46(String code) throws Exception {
         TwoTenantDatabases.tenantA()
                 .update("INSERT INTO app_user (email, full_name, status, created_at)"
@@ -253,14 +253,20 @@ class SessionCreationIT extends AbstractSessionIT {
         MockHttpServletResponse response = callback(host, claims, null, null);
 
         assertThat(response.getStatus()).isEqualTo(302);
-        assertThat(response.getHeader(HttpHeaders.LOCATION)).startsWith("/login?error=" + code);
+        if ("MSG09".equals(code) || "MSG10".equals(code)) { // AC-001.84, BUG-598
+            URI logout = locationOf(response, host);
+            assertThat(logout.getPath()).isEqualTo("/realms/tsolve/protocol/openid-connect/logout");
+            assertThat(TestBrowser.param(logout.toString(), "state")).isEqualTo(code);
+        } else {
+            assertThat(response.getHeader(HttpHeaders.LOCATION)).startsWith("/login?error=" + code);
+        }
         assertThat(sessionKeys()).isEmpty();
         assertThat(SignInTestFixtures.setCookie(response, SESSION_COOKIE)).isEmpty();
     }
 
     @Test
-    @DisplayName("edge 47 the ID token never leaves the server: it is only in the Redis hash")
-    void theIdTokenNeverLeavesTheServer_edge47(CapturedOutput output) throws Exception {
+    @DisplayName("edge 47 a successful callback keeps the ID token only in the Redis hash")
+    void successfulCallbackKeepsTheIdTokenInRedis_edge47(CapturedOutput output) throws Exception {
         MockHttpServletResponse response = signIn(RETURN_TO);
 
         String cookie = cookieValue(response, SESSION_COOKIE);

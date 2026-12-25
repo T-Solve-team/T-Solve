@@ -10,6 +10,8 @@ owner: BA
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-24 | STORY-010 | New AC-010.11 and AC-010.12: a topic leads to its answer (Write Solution, Upload document, or how to write it in Jira) | UI review of 24/12: the screen said what is missing but not how to add it. User decision 24/12 |
+| 2026-12-24 | STORY-010 | AC-010.2: the two signal columns become one, "Signals (30 days)" with "9 (14 total)"; an open topic shows "Open" as text, and only Closed, Reopened and Overdue are tags | UI review of 24/12: the table was wider than a 1366 px screen and every row carried a tag. User decision 24/12 |
 | 2026-12-06 | STORY-001..STORY-010 | Initial spec (WP-13, KAN-512): gap signals from the Chatbot and from Issues without a suggestion, grouping into topics per Department, the Knowledge gap list and detail, assign, close by a link, reopen, rename, hand-over on a Project Manager change, the open count for the Dashboard, and the Knowledge gap screen. Decisions KG1–KG12 | Brief `02-discovery/issue-assist-redesign.md` stories 56–60, 68, 77 and "New modules"; handoff WP-13; chatbot STORY-018 (`ChatbotKnowledgeGapEvent`, WP-05 branch); identity STORY-016 (`ProjectHandedOver`); dashboard-audit AC-006.15 (`KnowledgeGapTopics`, WP-06 branch); notification catalogue N2. User decisions 06/12 (KG1–KG12) |
 | 2026-12-08 | STORY-005 | `GapLinks` split into `GapSolutionLinks` (ticket-repository AC-014.6) and `GapWikiLinks` (wiki AC-001.13), one implementer each; AC-005.1 names them. "Proposed shared changes" for triage, identity, ticket-repository and wiki removed: triage STORY-011, identity AC-015.8 and those two criteria now provide them | Cross-check of the Issue Assist specs (`02-discovery/issue-assist-spec-conflicts.md` B4, B8, B9). User, 08/12: fix them all |
 | 2026-12-24 | STORY-010 | AC-010.4: a Solution link is plain text for a user who cannot open Ticket Detail | It led a Knowledge Manager to "no permission". System audit, under the user's delegation of 23/12 |
@@ -249,8 +251,9 @@ owner: BA
   - AC-010.2: WHEN `/knowledge-gaps` opens, THE web app SHALL list the topics of AC-003.1 in the server's order
     with title, Department (or "No Department"), status with a "Reopened" mark, signals of the last 30 days, total
     signals, last signal time, assignee and due date, an overdue due date shown as overdue.
-    Labels (agreed 11/12): the Department filter's empty choice "All Departments"; columns "Last 30 days",
-    "Total signals" and "Last signal"; the overdue mark "Overdue".
+    Labels: the Department filter's empty choice "All Departments"; the columns "Signals (30 days)", which shows
+    "<last 30 days> (<total> total)", and "Last signal"; the overdue mark "Overdue". The table SHALL fit a 1366 px wide
+    screen without sideways scroll.
   - AC-010.3: WHEN the user changes the status filter (Open, Closed, All), "Assigned to me" or the Department filter, THE web app SHALL reload the list from page 0 with those filters and keep them in the URL.
   - AC-010.4: WHEN the user opens a topic, THE web app SHALL show its detail (AC-003.5): the examples with their
     kind and time, an Issue example's key as a link to its Issue Assist detail, and the link or previous link as a
@@ -269,6 +272,12 @@ owner: BA
   - AC-010.9: THE web app SHALL show every title and example as text, never as HTML.
   - AC-010.10: THE MSW mock SHALL serve the endpoints of Interface Contracts with seeded topics of two Departments,
     one "No Department" topic, a closed and a reopened topic, and the errors of STORY-003 to STORY-007.
+  - AC-010.11: WHERE the user is a Project Manager, THE detail of an open topic SHALL offer "Write Solution", which opens
+    Manual entry with the topic's title and its first example as Title and Description; WHEN that entry is published,
+    THE web app SHALL offer "Close the Knowledge gap", which opens the topic with the Close dialog.
+  - AC-010.12: WHERE the user is a Knowledge Manager, THE detail of an open topic SHALL offer "Upload document", which
+    opens Upload Documents; WHERE the user is only a Ticket Resolver, it SHALL say that the Solution is written on a
+    Jira issue in the T-Solve panel, with a link to an example issue when there is one.
 
 ## Out of Scope
 - Search queries without results as a signal (brief, Out of Scope); a Not helpful rating, a Complex reason other

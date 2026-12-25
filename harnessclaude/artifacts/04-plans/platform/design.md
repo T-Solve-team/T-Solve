@@ -581,15 +581,12 @@ another's; no such use exists yet (see Out of Scope of the spec).
   after a reboot. On the AI VPS, ufw allows UDP 51820 only from the application VPS's public address and TCP 11434 only
   from `10.66.0.1` on `wg0`; Ollama listens on `10.66.0.2:11434` only. `OLLAMA_BASE_URL` = `http://10.66.0.2:11434`
   (decision Q13).
-- Images: `tsolve-backend` (also worker, migrate, seed and ops, by profile), `tsolve-frontend`, `tsolve-caddy`, built in
-  CI and pushed to GHCR under the repository owner (`ghcr.io/<owner>/…`, tags `sha-<commit>` and `staging`) (decision
-  P9).
-- Deploy (as built for KAN-14, user decision 13/11: an SSH forced-command deploy key instead of the runner below, build
-  on the VPS instead of GHCR, no migrate or seed step; see Key Decisions "KAN-14 CD deviation"): the `cd-staging`
-  workflow runs on a self-hosted runner on the application VPS (label `tsolve-deploy`,
-  non-root `deploy` user, systemd service with CPU and memory limits): pull → migrate (profile `migrate`: Registry
-  changelog, then the tenant changelog for every Workspace, stopping and naming the first failing Workspace) → up →
-  health → seed → smoke test.
+- Images: the backend (also worker, console, seed and ops, by profile), the web app and Caddy, built on the VPS from the
+  deployed commit; no registry (Key Decisions "KAN-14 CD deviation").
+- Deploy (KAN-14; AC-010.2 – AC-010.6): the `cd-staging` workflow runs on a GitHub-hosted runner after CI passes on `main`
+  and calls the VPS with an SSH key whose forced command is `infra/scripts/deploy.sh`: build → up (the backend applies the
+  Registry changelog, then the tenant changelog for every Workspace, and stops at the first failing Workspace, named in
+  its log) → health → smoke test → changed monitoring files (AC-010.13). The demo seed is run by hand.
 - Edge limits (STORY-014; AC-014.9 – AC-014.11): Caddy `request_body { max_size {$EDGE_MAX_BODY_BYTES} }` (413),
   `servers { timeouts { read_body, read_header, write, idle } }` from `EDGE_TIMEOUT_SECONDS`, and a rate-limit zone per
   client IP and one per Workspace site host (429 with `Retry-After`), values from `EDGE_*`. An infra check fails if
@@ -620,13 +617,13 @@ another's; no such use exists yet (see Out of Scope of the spec).
 | H-Q4 Object storage | Garage (S3-compatible; ADR-014); one per environment; object names `<workspaceId>/<uuid>`; signed URLs; no local files | Local volume; a cloud bucket; the store first named on 4/11 (its community images stopped) | Hiếu, 4/11 and the user, 4/11 (Q1); any API replica can serve any file |
 | H-Q5 Provisioning | One `WorkspaceProvisioning` service; the script and the Console both call it; the first Admin is invited | Script with its own SQL | Hiếu, 4/11 |
 | H-Q6 Row guard | One-row `tenant_identity`; policy `tenant_guard` on every tenant table comparing it with the transaction's `app.tenant_id`; no `BYPASSRLS`; guard test enforces it | Boundary only | Hiếu, 4/11 |
-| KAN-14 CD deviation | The `cd-staging` workflow SSHes from a GitHub-hosted job to the VPS with a dedicated deploy key whose forced command is `/usr/local/sbin/tsolve-deploy` (root-owned, installed by hand); images are built on the VPS, not pushed to GHCR; CD runs no migrate or seed step and no automatic rollback | Self-hosted runner and GHCR (DevOps design §5.5, P9) | User, 13/11 (KAN-14). STORY-010 AC-010.2 – AC-010.6 are knowingly not met yet; the spec is unchanged by the user's choice |
+| KAN-14 CD deviation | The `cd-staging` workflow SSHes from a GitHub-hosted job to the VPS with a dedicated deploy key whose forced command is `/usr/local/sbin/tsolve-deploy` (root-owned, installed by hand); images are built on the VPS, not pushed to GHCR; CD runs no migrate or seed step and no automatic rollback | Self-hosted runner and GHCR (DevOps design §5.5, P9) | User, 13/11 (KAN-14). The spec follows this since 25/12 (AC-010.2, AC-010.3, AC-010.5, AC-010.6; KAN-263) |
 | P1 Shared changeset 001 | `be-foundation` (Trần Hải Anh) owns the master and decides who edits changeset 001; the legacy `workspace` table leaves the tenant changelog, its company data stays with `workspace`; platform's changesets are added after it | platform rewrites 001 | Ownership stays with `be-foundation` (user, 25/10) |
 | P2 Shared files | `backend/pom.xml`, `backend/src/main/resources/application*.yml`, `backend/.dockerignore` stay in platform `paths`; `be-foundation` stays the owner | quick change per edit | The gate needs them open (user, 25/10) |
 | P3 JWT library | `spring-security-oauth2-jose` (Nimbus `NimbusJwtDecoder.withJwkSource`), version from the Spring Boot BOM — approved by the user, 25/10 | full resource-server starter; jjwt | Key-set cache with one refetch on an unknown key id (AC-005.4) |
 | P5 `runIn` transactions | Bind only; transactions stay with the services' `@Transactional` (changed for Task 6, Hiếu, Q1 = A) | Always a new transaction (`REQUIRES_NEW`); join the caller's | A new transaction would hold a pool connection through AI calls and whole requests. AC-002.23 still holds: the pool is chosen when `doBegin` takes the connection, an unbound transaction throws, a switch is refused |
-| P7 Seed | The seed runner creates Workspaces through provisioning; CD runs it on staging after each deploy; contributors come with S3 | create the staging Workspace by hand | AC-010.4 needs a staging Workspace; D42 allows the seed on staging |
-| P9 Caddy image | Built in CI from `infra/caddy/Dockerfile` (xcaddy with the Cloudflare DNS module and the rate-limit module), pushed to GHCR as `tsolve-caddy` | build on the VPS | Same path as the other images; pinned and reproducible |
+| P7 Seed | The seed runner creates Workspaces through provisioning; a person runs it on staging when needed, never CD (user, 25/12); contributors come with S3 | create the staging Workspace by hand | AC-010.4 needs a staging Workspace; D42 allows the seed on staging |
+| P9 Caddy image | Built in CI from `infra/caddy/Dockerfile` (xcaddy with the Cloudflare DNS module and the rate-limit module), pushed to GHCR as `tsolve-caddy` (replaced: built on the VPS, see "KAN-14 CD deviation") | build on the VPS | Same path as the other images; pinned and reproducible |
 | P11 Ollama | Native systemd service, `OLLAMA_HOST=10.66.0.2:11434`, `After=`/`Requires=wg-quick@wg0` | Docker container | No Docker networking to reconcile with ufw and `wg0` |
 | Q12 / Q13 | Cloudflare DNS-01 wildcards `*.tsolve.io.vn` (+ apex) and `*.staging.tsolve.io.vn`; WireGuard `wg0` for Ollama | on-demand TLS; Tailscale | User, 25/10 |
 | R1 Registry access | `JdbcClient` on a `registryDataSource` bean with its own transaction manager; the primary `DataSource` is the routing one where routing is on. `identity`'s repositories for its Registry tables use `registryDataSource` | A second JPA persistence unit | A few small tables, no entities; two JPA units multiply Boot configuration |
@@ -664,7 +661,7 @@ another's; no such use exists yet (see Out of Scope of the spec).
 | Forge claims | `cloudId` from `context.cloudId`, the account from `principal`; the builder confirms the claim paths against Atlassian's Forge Remote documentation before the token task | — | Paths are an implementation detail (Decided in planning) |
 | Lifecycle events | Installed and uninstalled events change nothing and answer 204; the installed event from an unlinked `cloudId` is logged (AC-006.15, AC-006.16); the type is read from the body | binding the `cloudId` at install (removed) | The `cloudId` is linked only by the Admin at UC-10 (AC-004.19) |
 | Events | `WorkspaceSuspended` / `WorkspaceReactivated` records in `platform/dto`, published from an after-commit `TransactionSynchronization` | `@TransactionalEventListener` on the consumer side | Guarantees "after the commit" for every listener |
-| GHCR namespace | `ghcr.io/${{ github.repository_owner }}` lower-cased | hard-coded owner | `GITHUB_TOKEN` can push only to the repository owner's namespace |
+| GHCR namespace | `ghcr.io/${{ github.repository_owner }}` lower-cased (not used: no registry, see "KAN-14 CD deviation") | hard-coded owner | `GITHUB_TOKEN` can push only to the repository owner's namespace |
 | Staging basic auth | Caddy `basic_auth` with a bcrypt hash from the edge `.env` on staging Workspace sites, `admin.`, `login.`; not on `api.` | IP allow-list | Team members work from changing addresses; Forge Remote must reach `api.` (AC-009.10) |
 | Reserved `staging` (D44) | `staging` joins `admin`, `login`, `api`, `www`: refused at provisioning; resolver 404 `MSG151` without a lookup. `grafana` is reserved too (AC-013.3), because Grafana is served on `grafana.<base>` (DevOps design) | own staging domain | User, 25/10 |
 | Seed data format | JSON | YAML | No new dependency |
@@ -1252,3 +1249,13 @@ docs/runbooks/restore-workspace.md, grafana-operators.md
 `GRAFANA_TENANT_DASHBOARD_URL`, `GRAFANA_OIDC_CLIENT_ID`, `GRAFANA_OIDC_CLIENT_SECRET`, `PLATFORM_OPERATOR_EMAILS` (also
 read by `identity`), `TENANT_METRICS_INTERVAL_MINUTES`, `ALERT_STALE_SYNC_HOURS`, `ALERT_JOBS_WAITING`,
 `ALERT_JOBS_WAITING_MINUTES`. Removed by Task 33: `GRAFANA_BASIC_AUTH_HASH`.
+
+## KAN-614: Jira connection gauge and Workspace creation time (2026-12-25)
+
+- **Gauge:** `WorkspaceGaugeCollector` publishes `tsolve.jira.connected` (`tsolve_jira_connected{workspace}`, 0 or 1)
+  from identity's `JiraConnectionReader` (identity AC-013.26), with the other gauges. The reader is an optional bean,
+  like the other identity readers; a failed read drops only that series (identity AC-013.27). Label `workspace` only
+  (AC-016.7). Not in the `console` or `worker` process.
+- **Creation time (AC-004.30):** `WorkspaceSummary` gains `Instant createdAt`, read from `tenant_workspace.created_at`
+  by `RegistryRepository`. The record keeps a constructor without it, so the many tests that build one stay as they are.
+  No changeset.

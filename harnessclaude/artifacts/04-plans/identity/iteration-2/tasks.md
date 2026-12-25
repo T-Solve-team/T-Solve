@@ -189,3 +189,44 @@ Solutions parts), 20 and 21; the features `my-solutions-*` in progress.json are 
 **Files:** `frontend/src/features/my-profile/**`, `frontend/openapi/tsolve-api.yaml`, `backend/src/main/java/vn/tsolve/{identity,common/session}/**` and their tests
 **Dependencies:** none
 **Estimated size:** small
+
+---
+
+## Task 67: Jira connection reader for the platform gauge — backend (KAN-614, PR 1)
+
+**Story:** STORY-013
+**Feature:** jira-connected-signal
+**Acceptance criteria:** AC-013.26, AC-013.27
+**Description:** `JiraConnectionReader` as in the design "Console signals — KAN-614". The gauge itself is platform
+Task 38.
+**Files:**
+- Create: `backend/src/main/java/vn/tsolve/identity/service/JiraConnectionReader.java`, `backend/src/main/java/vn/tsolve/identity/service/impl/JiraConnectionReaderImpl.java`
+- Test: `backend/src/test/java/vn/tsolve/identity/service/impl/JiraConnectionReaderImplTest.java`
+  - `connectedWhileATokenIsHeld_AC_013_26`
+  - `connectedAfterAUsersSyncHasSucceeded_AC_013_26`
+  - `notConnectedWithoutTokenOrSuccess_AC_013_26`
+  - `notConnectedWithOnlyFailedRuns_AC_013_26`
+  - `failedReadThrows_AC_013_27`
+  - `logsNoToken_AC_013_27`
+**Dependencies:** none
+**Visible result:** none on screen until platform Task 38.
+**Estimated size:** small
+
+## Task 68: Sign-in activity of one Workspace — backend (KAN-614, PR 3)
+
+**Story:** STORY-001
+**Feature:** sign-in-activity-port
+**Acceptance criteria:** AC-001.85, AC-001.86
+**Description:** `signInActivity` on `WorkspaceAccountReader`, as in the design "Console signals — KAN-614".
+**Files:**
+- Modify: `backend/src/main/java/vn/tsolve/identity/service/WorkspaceAccountReader.java`, `service/impl/WorkspaceAccountReaderImpl.java`, `account/AccountRepository.java` (or the repository that holds the sign-in queries)
+- Create: `backend/src/main/java/vn/tsolve/identity/dto/SignInActivity.java`
+- Test: `backend/src/test/java/vn/tsolve/identity/WorkspaceSignInActivityIT.java`
+  - `answersTheLatestSignInAndTheCountSince_AC_001_85`
+  - `countsAccountsOfEveryStatus_AC_001_85`
+  - `answersNothingAndZeroWithoutSignIns_AC_001_85`
+  - `readsOnlyTheAskedWorkspace_AC_001_85`
+  - `unreadableWorkspaceThrowsWithoutAccountData_AC_001_86`
+**Dependencies:** none. Platform Console Task 25 uses it.
+**Visible result:** none on screen until platform-console Task 25.
+**Estimated size:** small

@@ -10,7 +10,12 @@ owner: BA
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-25 | STORY-012 | **MSG10 also from `state` (KAN-433).** AC-012.3: Login shows MSG10 for `/login?state=MSG10`, as it does MSG09; Interface Contracts follow. No criterion added or removed | The backend now returns a Deactivated user through Keycloak's logout too (identity AC-001.84); system test on staging, 25/12 (Phạm Tùng Dương) |
+| 2026-12-24 | STORY-014 | AC-014.2: the open guide of another Role has a tab too | Independent review of #752: without it no tab could be reached with the keyboard |
+| 2026-12-24 | new STORY-014, STORY-005 | Help inside the app: the user guides by Role, opened from the user menu | Roadmap review of 24/12: the guides were only in the repository, where no customer can read them. User decision 24/12 |
+| 2026-12-24 | STORY-004 | AC-004.1: one menu item Import instead of Import Tickets and Import History | UI review of 24/12: one job, one menu item. User decision 24/12 |
 | 2026-12-24 | STORY-011 | AC-011.3 to AC-011.5 name the codes the backend sends (MSG151 unknown, MSG150 suspended); the page keeps the texts of MSG119 and MSG120 | BUG-567: the backend never sends MSG119 or MSG120, so the site page never appeared. System audit, under the user's delegation of 23/12 |
+| 2026-12-22 | STORY-012 | **MSG09 also from `state` (KAN-433).** AC-012.3: Login shows MSG09 for `/login?state=MSG09`. No criterion added or removed | Keycloak returns the refused user through its logout, which passes back only `state` (identity AC-001.84); Hải Anh, 22/12 |
 | 2026-12-16 | STORY-006 | **MSG128 in the catalog (platform-console KAN-536).** AC-006.1 also keeps MSG128, the toast after an Operator approves a Sign-up. No criterion added or removed | User, 2026-12-16 (KAN-536); fe-foundation owner Hiếu to be told |
 | 2026-12-17 | STORY-002, STORY-005 | **Public answer page (tracker KAN-566).** New AC-002.6: a public screen opens signed in or out, outside the AppShell, with no redirect. AC-005.1 adds the tracker's answer page `/answer/:token` (public), outside the 34 SRS screens. | The Reporter opens the Solved / Not solved link of the Automatic comment from Jira, signed in to T-Solve or not (tracker STORY-017, design "Web answer page") |
 | 2026-12-17 | STORY-004, STORY-005 | **Jira Integration for Admins again (project-integration WP-07, KAN-574).** AC-004.1: the Admin menu gets Jira Integration after Workspace Settings. AC-005.1: 3.1 Jira Integration and 3.2 Project Detail allow Admin and Project Manager. This follows the project-integration redesign of 2026-12-06 (AC-001.1, AC-013.7, AC-017.4: an Admin activates and deactivates the Jira site projects on `/jira-integration` and opens any Project Detail), which came after the 2026-12-01 change below; the backend already allows it | Cross-spec conflict found while building project-integration Tasks 23–24; user approval pending |
@@ -125,8 +130,8 @@ owner: BA
   - AC-004.1: THE menu of one role SHALL be, in this order —
     Employee: Knowledge Chatbot, Wiki ·
     Ticket Resolver: Search, Ticket List ·
-    Project Manager: Review Queue, Expired Tickets, Review History, Search, Ticket List, Import Tickets, Import
-    History, Triage History, Knowledge Dashboard, Jira Integration ·
+    Project Manager: Review Queue, Expired Tickets, Review History, Search, Ticket List, Import,
+    Triage History, Knowledge Dashboard, Jira Integration ·
     Knowledge Manager: Wiki, Knowledge Chatbot ·
     Admin: User List, Workspace Settings, Jira Integration, Knowledge Dashboard, Audit Log.
   - AC-004.2: WHEN a user has several roles, THE menu SHALL list the menu of each role in the order Admin, Project
@@ -157,15 +162,16 @@ owner: BA
     |---|-------|------|-------|
     | 1.1.1 | Login | `/login` | signed out only |
     | 1.2.1 | My Profile | `/profile` | Employee |
+    | — | Help | `/help`, `/help/:guide` | Employee |
     | 1.3.1 | User List | `/users` | Admin |
     | 1.3.2 | User Detail | `/users/new`, `/users/:userId` | Admin |
     | 2.1 | Workspace Setup | `/workspace-setup` | Admin |
     | 2.2 | Workspace Settings | `/workspace-settings` | Admin |
     | 3.1 | Jira Integration | `/jira-integration` | Admin, Project Manager |
     | 3.2 | Project Detail | `/jira-integration/projects/:projectId` | Admin, Project Manager |
-    | 5.1 | Import Tickets | `/import` | Project Manager |
+    | 5.1 | Import | `/import` | Project Manager |
     | 5.2 | Import Preview | `/import/preview` | Project Manager |
-    | 5.4 | Import History | `/import/history` | Project Manager |
+    | 5.4 | Import | `/import/history` | Project Manager |
     | 5.5 | Ticket Detail | `/tickets/:ticketId` | Ticket Resolver, Project Manager |
     | 6.1 | Search | `/search` | Ticket Resolver, Project Manager |
     | 6.2 | Ticket List | `/tickets` | Ticket Resolver, Project Manager |
@@ -323,7 +329,9 @@ owner: BA
     control or whitespace character; the backend checks it again).
   - AC-012.3: WHEN Login opens with `error` = MSG06, MSG09, MSG10, MSG122, MSG123 or MSG141, THE web app SHALL
     give the Login screen that code and its text to show inline, with `{google_domain}` of MSG122 filled from the
-    parameter `google_domain`.
+    parameter `google_domain`. WHEN Login opens with no `error` and with `state` = MSG09 or MSG10 (the return from
+    Keycloak's logout, identity AC-001.84), it SHALL give that code the same way; any other `state` value gives no
+    message.
   - AC-012.4: IF `error` holds another value, or MSG122 has no valid `google_domain`, THEN THE web app SHALL give
     the Login screen no message (a valid domain name is two or more dot-separated labels,
     the last one two or more letters only, e.g. `company.com`).
@@ -352,6 +360,14 @@ owner: BA
     "Platform Console" at `/` on the Platform Console host.
   - AC-013.4: IF a path on the Platform Console host matches no Platform Console route, THEN THE web app SHALL show
     the 404 page.
+
+### STORY-014: Help inside the app
+- As any signed-in user, I want the guide for my roles inside T-Solve, so that I can look something up without asking a colleague.
+- Acceptance:
+  - AC-014.1: THE user menu SHALL have the item Help, for every Role, which opens `/help` on the guide of the user's strongest Role (Admin, Project Manager, Knowledge Manager, Ticket Resolver, Employee).
+  - AC-014.2: THE Help screen SHALL offer one tab for each guide of the user's Roles, one for Getting started and one for the open guide when a link led to the guide of another Role, and keep the open guide in the address (`/help/<guide>`).
+  - AC-014.3: WHEN the user follows a link inside a guide, THE web app SHALL open that guide at that section; every link SHALL lead to a section that exists; IF the address names no guide, THEN THE Help screen SHALL show MSG04.
+  - AC-014.4: THE web app SHALL show the guides as headings, lists, tables, bold text and links, and any HTML in them as text.
 
 ## Out of Scope
 - The Review Queue's behaviour (gap report B: the Project filter, decisions, popups) and Ticket Detail's content —
@@ -425,8 +441,9 @@ owner: BA
   domain is `localhost`.
 - `identity` (KAN-197, Trần Trung Hiếu): serves `GET /api/v1/auth/sign-in`; the callback on `login.` sends the
   user back to `/login?error=<code>` on the Workspace site named by the state value (with `google_domain` for
-  MSG122), or to `returnTo` / `/` on success; a missing or invalid state value with no Workspace site is shown on
-  `login.` with MSG141; a session of another Workspace site answers 401 with code MSG123; a request with
+  MSG122; MSG09 and MSG10 come back as `/login?state=<code>`, identity AC-001.84), or to `returnTo` / `/` on
+  success; a missing or invalid state value with no Workspace site is shown on `login.` with MSG141;
+  a session of another Workspace site answers 401 with code MSG123; a request with
   `X-TSolve-Background: 1` does not extend the idle time.
 - `platform-console` (Đặng Tấn Bình): `features/platform-console` exports `platformConsoleRoutes` (its screens,
   guards and session); it replaces the placeholder of AC-013.3 with a quick change when it builds its first

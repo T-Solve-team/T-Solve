@@ -1,6 +1,6 @@
 # Knowledge Manager guide
 
-See [all roles and their screens](README.md#what-each-role-can-open) and the [Employee guide](employee.md) for shared tasks.
+See [all roles and their screens](getting-started.md#what-each-role-can-open) and the [Employee guide](employee.md) for shared tasks.
 In **Wiki**, select a Space marked **Knowledge Manager** to manage it.
 
 - [Organize folders](#create-rename-or-move-a-folder) or [delete an empty folder](#delete-an-empty-folder).
@@ -183,7 +183,7 @@ Synchronisation adds new pages and updates changed pages. You can [open a page a
 
 **If something goes wrong**
 
-- **Failed** beside **Last synchronisation** shows an error code. For `UNAUTHORIZED`, replace the token.
+- **Failed** beside **Last synchronisation** shows an error code. For “UNAUTHORIZED”, replace the token.
 - “No longer at the source” marks a stored page that synchronisation could no longer find.
 - “Import from Confluence failed: UNAUTHORIZED.” Check the credentials before trying again.
 

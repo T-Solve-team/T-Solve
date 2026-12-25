@@ -60,6 +60,10 @@
   width: 132px;
 }
 
+.more {
+  color: var(--ant-color-text-secondary);
+}
+
 .mine {
   gap: var(--ant-margin-xs);
   padding-inline: var(--ant-padding-sm);

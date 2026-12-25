@@ -16,6 +16,7 @@ type Row = readonly [
 const SCREENS: readonly Row[] = [
   ['1.1.1', 'Login', '/login', 'GUEST'],
   ['1.2.1', 'My Profile', '/profile', ['EMPLOYEE']],
+  ['', 'Help', '/help/:guide?', ['EMPLOYEE']],
   ['1.3.1', 'User List', '/users', ['ADMIN']],
   ['1.3.1', 'User List', '/users/jira-mapping', ['ADMIN']],
   ['1.3.2', 'User Detail', '/users/new', ['ADMIN']],
@@ -25,9 +26,9 @@ const SCREENS: readonly Row[] = [
   // project-integration STORY-013, STORY-001 (Admin sees the site table and Project Detail), Task 23/24.
   ['3.1', 'Jira Integration', '/jira-integration', ['ADMIN', 'PROJECT_MANAGER']],
   ['3.2', 'Project Detail', '/jira-integration/projects/:projectId', ['ADMIN', 'PROJECT_MANAGER']],
-  ['5.1', 'Import Tickets', '/import', ['PROJECT_MANAGER']],
+  ['5.1', 'Import', '/import', ['PROJECT_MANAGER']],
   ['5.2', 'Import Preview', '/import/preview', ['PROJECT_MANAGER']],
-  ['5.4', 'Import History', '/import/history', ['PROJECT_MANAGER']],
+  ['5.4', 'Import', '/import/history', ['PROJECT_MANAGER']],
   ['5.5', 'Ticket Detail', '/tickets/:ticketId', ['TICKET_RESOLVER', 'PROJECT_MANAGER']],
   ['-', 'Update Solution', '/tickets/:ticketId/edit', ['TICKET_RESOLVER', 'PROJECT_MANAGER']],
   ['6.1', 'Solutions', '/solutions', ['TICKET_RESOLVER', 'PROJECT_MANAGER']],

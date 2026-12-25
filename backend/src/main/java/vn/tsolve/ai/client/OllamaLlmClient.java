@@ -40,6 +40,7 @@ public class OllamaLlmClient implements LlmClient {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("model", model);
         body.put("stream", false);
+        body.put("think", false);
         body.put(
                 "messages",
                 messages.stream()

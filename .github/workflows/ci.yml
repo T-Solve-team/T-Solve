@@ -272,7 +272,7 @@ jobs:
       - name: Check Prometheus config and rules (promtool)
         run: |
           docker run --rm --entrypoint promtool -v "$PWD/infra/monitoring:/m:ro" prom/prometheus:v3.5.0 check config /m/prometheus.yml
-          docker run --rm --entrypoint promtool -v "$PWD/infra/monitoring:/m:ro" prom/prometheus:v3.5.0 test rules /m/rules/infra-test.yml
+          docker run --rm --entrypoint promtool -v "$PWD/infra/monitoring:/m:ro" prom/prometheus:v3.5.0 test rules /m/rules/infra-test.yml /m/rules/services-test.yml
           docker run --rm --entrypoint promtool -v "$PWD/infra/monitoring:/m:ro" prom/prometheus:v3.5.0 test rules /m/rules/tenant-test.yml
 
       - name: Monitoring config checks
@@ -284,6 +284,9 @@ jobs:
       - name: Workspace restore checks
         run: bash infra/tests/restore-workspace.test.sh
 
+      - name: Demo seed reset checks
+        run: bash infra/tests/seed-reset.test.sh
+
       - name: Grafana dashboard checks
         run: bash infra/tests/grafana-dashboard.test.sh
 
@@ -293,5 +296,18 @@ jobs:
       - name: Deploy script checks (KAN-14, KAN-15)
         run: bash infra/tests/deploy-docker-config.test.sh
 
+      - name: Edge routing and limits (Caddy)
+        run: |
+          docker build -q infra/caddy
+          bash infra/tests/edge-limits.test.sh & limits=$!
+          bash infra/tests/caddy-hosts.test.sh & hosts=$!
+          status=0
+          wait "$limits" || status=1
+          wait "$hosts" || status=1
+          exit "$status"
+
       - name: Data plane compose and file checks
         run: bash infra/tests/data-plane.test.sh --static
+
+      - name: Env names of each backend container
+        run: bash infra/tests/service-env.test.sh

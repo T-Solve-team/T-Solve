@@ -10,8 +10,7 @@ describe('MENUS', () => {
       'Review',
       'Solutions',
       'Knowledge gaps',
-      'Import Tickets',
-      'Import History',
+      'Import',
       'Issue Assist',
       'Knowledge Dashboard',
       'Jira Integration',
@@ -37,8 +36,7 @@ describe('menuFor', () => {
       'Review',
       'Solutions',
       'Knowledge gaps',
-      'Import Tickets',
-      'Import History',
+      'Import',
       'Issue Assist',
       'Knowledge Dashboard',
       'Jira Integration',
@@ -92,7 +90,7 @@ describe('selectedMenuPath', () => {
   it('AC-004.3 AC-004.4 AC-010.1 AC-019.2 highlights the longest matching list, legacy review paths, knowledge gaps, and nothing outside the menu', () => {
     const pm = MENUS.PROJECT_MANAGER;
     expect(selectedMenuPath(pm, '/jira-integration/projects/42')).toBe('/jira-integration');
-    expect(selectedMenuPath(pm, '/import/history')).toBe('/import/history');
+    expect(selectedMenuPath(pm, '/import/history')).toBe('/import');
     expect(selectedMenuPath(pm, '/import/preview')).toBe('/import');
     expect(selectedMenuPath(pm, '/profile')).toBeNull();
     expect(selectedMenuPath(pm, '/review')).toBe('/review');
