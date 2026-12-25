@@ -1,7 +1,8 @@
-/* A long title wraps like text, not like a button. */
+/* "anywhere" lets the inline-flex button shrink and wrap titles without spaces (BUG-599). */
 .title {
   height: auto;
   padding: 0;
   white-space: normal;
+  overflow-wrap: anywhere;
   text-align: start;
 }

@@ -103,6 +103,16 @@ describe('ImportHistoryPage', () => {
     expect(within(table).getAllByText('—').length).toBeGreaterThanOrEqual(2);
   });
 
+  it('AC-007.4 AC-007.9 shows a failed Jira import without the raw placeholder (BUG-601)', async () => {
+    serveHistory(history([{ ...JIRA, status: 'FAILED', publishedCount: 0, errorCode: 'MSG50' }]));
+    renderApp('/import/history');
+    const table = await screen.findByRole('table', { name: 'Import History' });
+    const jira = within(table).getByText('Jira import').closest('tr');
+    if (!jira) throw new Error('Missing history row');
+    expect(within(jira).getByText('Import from Jira failed.')).toBeInTheDocument();
+    expect(jira).not.toHaveTextContent('{');
+  });
+
   it('AC-007.9 AC-007.10 shows MSG04 for an empty page, sends Project and source selections with dates and resets paging', async () => {
     const user = userEvent.setup();
     const requests = serveHistory(EMPTY);
