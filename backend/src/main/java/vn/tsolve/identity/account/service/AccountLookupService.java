@@ -7,7 +7,7 @@ import vn.tsolve.common.security.TSolveUser;
 /** Reads an Account of the current Workspace for other modules, which may not use the identity repository. */
 public interface AccountLookupService {
 
-    /** The Account as a user (Employee only, until identity serves roles), or empty when unknown or deactivated. */
+    /** The Account as a user with its stored roles, or empty when unknown or deactivated. */
     Optional<TSolveUser> findActive(UUID accountId);
 
     /** The stored full name of any Account, deactivated ones included (a former Project Manager's MSG64). */
