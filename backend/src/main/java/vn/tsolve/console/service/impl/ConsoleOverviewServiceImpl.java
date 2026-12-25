@@ -1,12 +1,15 @@
 package vn.tsolve.console.service.impl;
 
+import java.time.Clock;
 import java.util.List;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.stereotype.Service;
 import vn.tsolve.console.config.ConsoleCatalog;
+import vn.tsolve.console.config.ConsoleProperties;
 import vn.tsolve.console.dto.ConsoleOverview;
 import vn.tsolve.console.dto.WorkspaceLoadList;
 import vn.tsolve.console.repository.WorkspaceSignupRepository;
@@ -25,11 +28,20 @@ public class ConsoleOverviewServiceImpl implements ConsoleOverviewService {
     private final WorkspaceLoadService load;
     private final WorkspaceSignupRepository signups;
 
+    private final ConsoleProperties settings;
+    private final Clock clock;
+
     public ConsoleOverviewServiceImpl(
-            WorkspaceCatalog catalog, WorkspaceLoadService load, WorkspaceSignupRepository signups) {
+            WorkspaceCatalog catalog,
+            WorkspaceLoadService load,
+            WorkspaceSignupRepository signups,
+            ConsoleProperties settings,
+            ObjectProvider<Clock> clocks) {
         this.catalog = catalog;
         this.load = load;
         this.signups = signups;
+        this.settings = settings;
+        this.clock = clocks.getIfAvailable(Clock::systemUTC);
     }
 
     @Override
@@ -39,7 +51,10 @@ public class ConsoleOverviewServiceImpl implements ConsoleOverviewService {
                 counts.get(WorkspaceStatus.ACTIVE),
                 counts.get(WorkspaceStatus.SUSPENDED),
                 failing(),
-                signups.countByStatus("PENDING_APPROVAL"));
+                signups.countByStatus("PENDING_APPROVAL"),
+                signups.countNeedingAction(settings.stuckBefore(clock.instant())),
+                settings.grafanaPage("/d/tsolve-platform").orElse(null),
+                settings.grafanaPage("/alerting/list").orElse(null));
     }
 
     /** Null when the load cannot be read, so that the catalog counts still show (AC-006.2). */

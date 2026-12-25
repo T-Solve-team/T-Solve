@@ -719,13 +719,13 @@
         "signup-review-fixes": "passing",
         "honest-health-screen": "passing",
         "honest-health-api": "passing",
-        "signups-need-action-screen": "pending",
-        "signups-need-action-api": "pending",
-        "console-refresh-links": "pending",
+        "signups-need-action-screen": "passing",
+        "signups-need-action-api": "passing",
+        "console-refresh-links": "passing",
         "company-setup-screen": "pending",
         "company-setup-api": "pending"
       },
-      "lastUpdated": "2026-12-25T14:57:38.839Z",
+      "lastUpdated": "2026-12-25T21:10:13.641Z",
       "branch": "feat/platform-console",
       "repos": [
         "default"

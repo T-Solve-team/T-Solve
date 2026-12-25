@@ -22,6 +22,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import vn.tsolve.common.exception.FieldMessageCodeException;
 import vn.tsolve.common.exception.NotFoundException;
 import vn.tsolve.console.config.ConsoleCatalog;
+import vn.tsolve.console.config.ConsoleProperties;
 import vn.tsolve.console.dto.OperatorAuditRecord;
 import vn.tsolve.console.dto.SignupApproved;
 import vn.tsolve.console.dto.SignupRejected;
@@ -55,6 +56,7 @@ public class SignupReviewServiceImpl implements SignupReviewService {
     private final SignupEmails emails;
     private final Clock clock;
     private final TransactionTemplate transactions;
+    private final ConsoleProperties settings;
 
     public SignupReviewServiceImpl(
             WorkspaceSignupRepository signups,
@@ -65,7 +67,9 @@ public class SignupReviewServiceImpl implements SignupReviewService {
             @Lazy EmailOutboxService outbox,
             @Value("${TSOLVE_SITE_ORIGIN_TEMPLATE:}") String origin,
             ObjectProvider<Clock> clocks,
-            BeanFactory beans) {
+            BeanFactory beans,
+            ConsoleProperties settings) {
+        this.settings = settings;
         this.signups = signups;
         this.catalog = catalog;
         this.workspaces = workspaces;
@@ -83,7 +87,7 @@ public class SignupReviewServiceImpl implements SignupReviewService {
         if (!"OPEN".equals(view) && !"HISTORY".equals(view)) throw badField("view");
         if (page < 0) throw badField("page");
         if (size < 1 || size > 50) throw badField("size");
-        return signups.list("HISTORY".equals(view), PageRequest.of(page, size));
+        return signups.list("HISTORY".equals(view), settings.stuckBefore(clock.instant()), PageRequest.of(page, size));
     }
 
     private static FieldMessageCodeException badField(String field) {
