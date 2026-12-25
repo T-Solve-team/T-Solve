@@ -85,6 +85,17 @@ class ConsoleWorkspaceControllerTest {
         }
     }
 
+    @Test
+    void acceptsTheNewHealthValues_AC_007_6() throws Exception {
+        List<String> health = List.of("UNKNOWN", "JIRA_NOT_CONNECTED");
+        when(service.list(List.of(), health, null, null))
+                .thenReturn(new WorkspaceLoadList(true, Instant.parse("2026-12-17T03:30:00Z"), 30, List.of()));
+
+        mvc.perform(get(PATH + "?health=UNKNOWN&health=JIRA_NOT_CONNECTED").with(operator()))
+                .andExpect(status().isOk());
+        verify(service).list(List.of(), health, null, null);
+    }
+
     static List<String> badQueries() {
         return List.of(
                 "status=DELETED",
