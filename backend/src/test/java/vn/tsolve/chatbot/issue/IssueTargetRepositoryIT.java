@@ -43,6 +43,7 @@ import vn.tsolve.chatbot.issue.service.impl.ChatbotIssueServiceImpl;
 import vn.tsolve.common.exception.NotFoundException;
 import vn.tsolve.common.security.TSolveUser;
 import vn.tsolve.identity.TwoTenantDatabases;
+import vn.tsolve.tracker.service.IssueCreatedService;
 import vn.tsolve.tracker.service.JiraServiceAccount;
 
 class IssueTargetRepositoryIT {
@@ -140,7 +141,8 @@ class IssueTargetRepositoryIT {
                 Runnable::run,
                 "60s",
                 mock(JiraServiceAccount.class),
-                mock(JiraIssueCreator.class));
+                mock(JiraIssueCreator.class),
+                mock(IssueCreatedService.class));
         var before = snapshot();
         assertThatThrownBy(() -> service.draft(other, id.toString()))
                 .isInstanceOf(NotFoundException.class)
@@ -175,6 +177,7 @@ class IssueTargetRepositoryIT {
                 .withBean(LlmClient.class, () -> llm)
                 .withBean(JiraServiceAccount.class, () -> mock(JiraServiceAccount.class))
                 .withBean(JiraIssueCreator.class, () -> mock(JiraIssueCreator.class))
+                .withBean(IssueCreatedService.class, () -> mock(IssueCreatedService.class))
                 .withBean(ObjectMapper.class, ObjectMapper::new)
                 .withBean("applicationTaskExecutor", Executor.class, () -> stalled)
                 .run(context -> {

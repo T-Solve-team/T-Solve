@@ -120,7 +120,7 @@ public class IssueUpdatedServiceImpl implements IssueUpdatedService {
                 && !wasDone(
                         workspace.get(), before.get().recorded(), change.get().from());
         boolean offersDraft = movedIntoDone && !closedByTSolve(workspace.get(), issueKey);
-        String description = AdfText.issueText(event.description());
+        String description = offersDraft ? draftDescription(workspace.get(), issueKey, event) : "";
         Optional<UUID> created = tenantScope.runIn(workspace.get(), () -> {
             Optional<UUID> owner = offersDraft ? owner(caller, event, project, issueKey) : Optional.empty();
             SolutionSections sections = owner.isPresent() ? IssueText.sections(event.summary(), description) : null;
@@ -136,6 +136,27 @@ public class IssueUpdatedServiceImpl implements IssueUpdatedService {
         tellTracker(workspace.get(), issueKey, movedIntoDone, movedOutOfDone);
         created.ifPresent(
                 owner -> startAiDraft(workspace.get(), project, issueKey, owner, event.summary(), description));
+    }
+
+    // BUG-624: Forge's issue-updated event has no description, so read it from Jira before writing the Draft.
+    private String draftDescription(UUID workspace, String issueKey, IssueUpdatedPayload event) {
+        try {
+            String description = AdfText.issueText(event.description());
+            if (!description.isBlank()) {
+                return description;
+            }
+            return tenantScope
+                    .runIn(workspace, jiraAccounts::current)
+                    .flatMap(account -> statuses.descriptionOf(account, issueKey))
+                    .map(AdfText::issueText)
+                    .orElse("");
+        } catch (RuntimeException e) {
+            log.warn(
+                    "Issue description not read for {}: {}",
+                    issueKey,
+                    e.getClass().getSimpleName());
+            return "";
+        }
     }
 
     // Tracker TR3 and AC-019.2: one call after the status is recorded; it never fails the webhook.
