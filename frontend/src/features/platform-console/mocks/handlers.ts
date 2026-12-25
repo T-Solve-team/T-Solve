@@ -46,8 +46,8 @@ export const handlers: HttpHandler[] = [
       pendingSignups: signups.filter((row) => row.status === 'PENDING_APPROVAL').length,
       // Approve and reject clear the mark, so a marked row is always open.
       signupsNeedAction: signups.filter((row) => row.needsAction !== null).length,
-      platformStatusUrl: null,
-      alertsUrl: null,
+      platformStatusUrl: 'https://grafana.tsolve.io.vn/d/tsolve-platform',
+      alertsUrl: 'https://grafana.tsolve.io.vn/alerting/list',
     });
   }),
   // Filter and search like the backend; a sort param orders by that field, nulls last (AC-007.5, AC-007.6).
