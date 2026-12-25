@@ -31,6 +31,7 @@ status: draft
 | 2026-12-13 | STORY-008 | AC-008.2, Requirement 10 and DA11 reworded: the numerator ÷ denominator stays beside each number; the formula texts move into one collapsible list under each card | Evaluation of Task 14 (KAN-549), `06-evaluation/dashboard-audit/task-14-dashboard-formulas-ui-review.md` issue 2; user decision 13/12 (Trần Hải Anh): keep screen variant C, chosen 11/12, and reword the spec |
 | 2026-12-16 | STORY-004 | AC-004.8 reworded: the review decisions counted are those on tickets of source Solution Form or Update, and the tickets counted as approved by `created_at` are those of source Jira import, CSV or Manual, so a new version (source Update) is no longer an approved import on the day it is created | BUG-460 (independent review of ticket-review Task 25, KAN-547): ticket-review AC-016.1 reviews an Update ticket like a Solution Form ticket, but the old text predates STORY-016 and the dashboard counted its decisions nowhere. User decision 16/12 (Phạm Tùng Dương); module owner Trần Hải Anh to be told |
 | 2026-12-24 | STORY-008 | The figure "Hours saved" is shown as "Waiting time avoided", its formula says that it is not hours of work, and the card "Time saved" is "Resolution time". The value and the API field `hoursSaved` are unchanged | Independent system review: the figure multiplies solved Issues by the time they would have stayed open, so "saved" promised effort it does not measure. User decision 24/12 |
+| 2026-12-25 | STORY-003 | New AC-003.9: `summary` of a `WORKSPACE_RESTORED` entry holds the snapshot time and the consent reference; AC-003.1 and Out of Scope follow | BUG-560 (KAN-622): `docs/runbooks/restore-workspace.md` section 4 says that the Admin sees both in the Audit Log screen, but the backend returned `null` |
 
 ## Decisions (Issue Assist redesign, 06/12/2026)
 
@@ -154,7 +155,7 @@ status: draft
   - AC-003.1: WHEN an Admin requests `GET /api/v1/audit-events`, THE backend SHALL return the entries of the
     current Workspace's database as an `AuditEntryPage` of the contract, each with `id`, `createdAt`, `actor`
     (the actor email), `action`, `resourceType` (the target type), `resourceId` (the target id) and `summary`
-    (`null`).
+    (`null`, except as AC-003.9 says).
   - AC-003.2: WHEN no `sort` is given, THE backend SHALL order entries by `createdAt` descending with `id` ascending
     as tie-breaker, 20 per page by default.
   - AC-003.3: WHEN an `actor` filter is given, THE backend SHALL match its trimmed text as a case-insensitive
@@ -170,6 +171,9 @@ status: draft
     `size` out of range (`page` ≥ 0, `size` 1–100).
   - AC-003.8: IF the signed-in user is not an Admin, THEN THE backend SHALL answer 403 with `MSG08` (no user: 401
     `MSG07`).
+  - AC-003.9: WHEN the action of an entry is `WORKSPACE_RESTORED`, THE backend SHALL return as `summary` the text
+    "Snapshot: <snapshotTime>. Consent reference: <consentRef>." with both values as stored in its `details`
+    (platform AC-017.4); IF either value is missing or blank, THEN `summary` SHALL be `null`.
 
 ### STORY-004: Serve the knowledge dashboard figures (KAN-150)
 - As a Project Manager or an Admin, I want the knowledge figures of my Department or of the whole Workspace for a
@@ -317,7 +321,8 @@ status: draft
 - Frontend changes: the screen of STORY-001 already calls the contract; it reads the backend once mocks are off.
 - Auditing user/role, permission, Department, publish/unpublish, delete and Jira configuration changes: no backend
   writes them yet; each adds its `AuditService.record` call when it is built.
-- `summary` text: no SRS message defines it, so the backend returns `null`.
+- `summary` text of any action but `WORKSPACE_RESTORED` (AC-003.9): no SRS message defines it, so the backend
+  returns `null`.
 - Production tenant isolation beyond "one database per Workspace" (ADR-0002): the read uses the request's database.
 - Dashboard (STORY-004, STORY-005): the number of ticket views (no view is recorded yet; needs a counter on the
   Ticket Detail, user 09/11), triage classes and routing (`suggestion_result` has neither), opening a filtered

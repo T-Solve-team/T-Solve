@@ -588,8 +588,8 @@
       }
     },
     "dashboard-audit": {
-      "status": "completed",
-      "currentPhase": "evaluate",
+      "status": "implementing",
+      "currentPhase": "implement",
       "features": {
         "audit-log": "passing",
         "audit-log-api": "passing",
@@ -605,9 +605,10 @@
         "issue-assist-figures": "passing",
         "dashboard-read-model": "passing",
         "dashboard-formulas-ui": "passing",
-        "outcomes-update-source": "passing"
+        "outcomes-update-source": "passing",
+        "restore-summary": "evaluating"
       },
-      "lastUpdated": "2026-12-16T11:35:14.941Z",
+      "lastUpdated": "2026-12-25T04:31:18.033Z",
       "branch": "feat/dashboard-audit",
       "repos": [
         "default"
