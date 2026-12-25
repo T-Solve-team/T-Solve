@@ -61,6 +61,27 @@ class SolutionAiServiceImplTest {
                 .contains("symptoms", "rootCause", "resolutionSteps", "workaround", "scopeOfApplicability");
     }
 
+    @Test
+    @DisplayName("AC-004.1 BUG-630 asks for only what the issue states in each draft section")
+    void saysWhatEachSectionNeeds_BUG_630() {
+        StubLlmClient client = new StubLlmClient(VALID_ANSWER);
+
+        service(client).draft(new IssueContent("Missing email", "No confirmation email", List.of("AMS xin tiếp nhận")));
+
+        ChatMessage system = client.messages.get(0);
+        assertThat(system.role()).isEqualTo(ChatMessage.Role.SYSTEM);
+        assertThat(system.content().replaceAll("\\s+", " "))
+                .contains(
+                        "Empty fields are normal. Never fill one with general advice, a guess, a plan, or a sentence "
+                                + "that says that something is not known.",
+                        "rootCause: only a cause that the text states.",
+                        "resolutionSteps: only actions that the text says were done, or that a comment tells the "
+                                + "reporter to do, to fix the problem. A message that the issue was received or will "
+                                + "be checked is not a step.",
+                        "workaround: only a temporary way around the problem that the text gives. Never repeat the "
+                                + "resolution steps, and never use something that the reporter already tried without success.");
+    }
+
     @ParameterizedTest
     @MethodSource("emptySectionDraftAnswers")
     @DisplayName("AC-004.1 / AC-004.2 keeps the AI draft when the LLM leaves any or all sections blank (KAN-474)")
