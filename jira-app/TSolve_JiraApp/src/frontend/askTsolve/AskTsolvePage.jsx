@@ -58,7 +58,8 @@ export function AskTsolvePage() {
   const projectId = context?.extension?.project?.id;
   const [access, setAccess] = useState('checking');
   const [conversation, dispatch] = useReducer(conversationReducer, initialConversation);
-  const [draft, setDraft] = useState('');
+  // A ref, not state: Jira can still call the previous render's Send while the last edit crosses the bridge (BUG-644).
+  const draft = useRef('');
   const [boxVersion, setBoxVersion] = useState(0);
   const [fieldError, setFieldError] = useState(null);
   const pendingQuestion = useRef(null);
@@ -85,12 +86,12 @@ export function AskTsolvePage() {
     if (!canSend(conversation)) {
       return;
     }
-    const invalid = validateQuestion(draft);
+    const question = draft.current;
+    const invalid = validateQuestion(question);
     setFieldError(invalid);
     if (invalid) {
       return;
     }
-    const question = draft;
     const earlier = history(conversation);
     pendingQuestion.current?.abort();
     const controller = new AbortController();
@@ -102,7 +103,7 @@ export function AskTsolvePage() {
         return;
       }
       dispatch({ type: 'answer', answer });
-      setDraft('');
+      draft.current = '';
       setBoxVersion((version) => version + 1);
     } catch (failure) {
       if (controller.signal.aborted || failure?.name === 'AbortError') {
@@ -123,6 +124,12 @@ export function AskTsolvePage() {
         pendingQuestion.current = null;
       }
     }
+  };
+
+  const edit = (value) => {
+    if (typeof value !== 'string' || value === draft.current) return;
+    draft.current = value;
+    setFieldError(null);
   };
 
   // AC-010.15: the rating is a side effect; a failure changes nothing on the page and shows no message.
@@ -227,7 +234,9 @@ export function AskTsolvePage() {
               <Inline space="space.100" alignBlock="end">
                 <Box xcss={growStyle}>
                   {/* Uncontrolled: a value sent back through the Forge bridge arrives late and undoes what a
-                      Vietnamese input method rewrites (BUG-332). A new key empties it after an answer. */}
+                      Vietnamese input method rewrites (BUG-332). A new key empties it after an answer.
+                      The box loses focus before Send gets its click, so onBlur hands over the text even if the
+                      change event is late (BUG-644). */}
                   <TextArea
                     key={`question-${boxVersion}`}
                     id="tsolve-question"
@@ -235,10 +244,8 @@ export function AskTsolvePage() {
                     placeholder={PLACEHOLDER}
                     minimumRows={1}
                     resize="smart"
-                    onChange={(event) => {
-                      setDraft(event.target.value);
-                      setFieldError(null);
-                    }}
+                    onChange={(event) => edit(event.target.value)}
+                    onBlur={(event) => edit(event.target.value)}
                     isDisabled={conversation.status === 'asking'}
                     isInvalid={fieldError != null}
                   />

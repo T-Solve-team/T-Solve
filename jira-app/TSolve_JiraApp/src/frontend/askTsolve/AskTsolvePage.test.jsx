@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import * as UIKit from '@forge/react';
 import { useProductContext } from '@forge/react';
 import { invokeRemote } from '@forge/bridge';
 import { CreateIssueModal } from '@forge/jira-bridge';
@@ -110,6 +111,33 @@ describe('AskTsolvePage', () => {
     render(<AskTsolvePage />);
 
     expect(await screen.findByRole('textbox')).toBeInTheDocument();
+  });
+
+  it('AC-010.3 sends the last edit when Jira still calls the Send of the render before it (BUG-644)', async () => {
+    askQuestion.mockResolvedValue(ANSWERED);
+    const buttons = jest.spyOn(UIKit, 'Button');
+    await renderLinked();
+    const staleSend = buttons.mock.calls.filter(([props]) => props.children === 'Send').at(-1)[0].onClick;
+    buttons.mockRestore();
+
+    type('VPN drops every hour');
+    await act(async () => {
+      await staleSend();
+    });
+
+    expect(askQuestion.mock.calls[0][0]).toBe('VPN drops every hour');
+  });
+
+  it('AC-010.3 sends the value on blur if the change has not arrived (BUG-644)', async () => {
+    askQuestion.mockResolvedValue(ANSWERED);
+    await renderLinked();
+    box().value = 'VPN drops every hour';
+    await act(async () => {
+      fireEvent.blur(box());
+      send();
+    });
+
+    expect(askQuestion.mock.calls[0][0]).toBe('VPN drops every hour');
   });
 
   it.each([
