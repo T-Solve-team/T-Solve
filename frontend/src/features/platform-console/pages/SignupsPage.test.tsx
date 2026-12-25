@@ -78,7 +78,7 @@ describe('SignupsPage', () => {
   it('AC-004.12 names the failed step', async () => {
     await open();
     const massive = rowOf('Massive Dynamic');
-    expect(massive.getByText('Last approval failed (migrate)')).toBeInTheDocument();
+    expect(massive.getByText('Last approval failed (3)')).toBeInTheDocument();
     expect(massive.getByText('Pending approval')).toBeInTheDocument();
     expect(massive.getByRole('button', { name: 'Approve' })).toBeEnabled();
     expect(massive.getByRole('button', { name: 'Reject' })).toBeEnabled();

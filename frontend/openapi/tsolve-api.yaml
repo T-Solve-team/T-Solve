@@ -5894,7 +5894,9 @@ components:
             PENDING_APPROVAL after a failed approval (AC-004.12). Null otherwise.
         failureStep:
           type: [string, 'null']
-          description: The step the last approval failed at (AC-004.12).
+          description: >
+            The step the last approval failed at (AC-004.12): a step number ("0" is the checks before creation),
+            "timeout" or "unknown".
     SignupApproveRequest:
       type: object
       required: [version]

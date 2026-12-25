@@ -270,7 +270,7 @@ export function seedSignups(): SignupReview[] {
     }),
     signup(SIGNUP_IDS.failed, 'Massive Dynamic', 'massivedynamic', '2026-12-14T07:00:00Z', {
       needsAction: 'APPROVAL_FAILED',
-      failureStep: 'migrate',
+      failureStep: '3',
     }),
   ];
 }

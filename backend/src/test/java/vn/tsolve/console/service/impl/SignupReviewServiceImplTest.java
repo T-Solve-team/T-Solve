@@ -127,7 +127,7 @@ class SignupReviewServiceImplTest {
     @ParameterizedTest
     @CsvSource({"OPEN, false, 20", "HISTORY, true, 20", "OPEN, false, 50"})
     void listsSignupsByView_AC_004_1(String view, boolean history, int size) {
-        Instant stuckBefore = NOW.minusSeconds(600);
+        Instant stuckBefore = NOW.minusSeconds(1800); // not the default 10 minutes, so a fixed timeout fails
         when(settings.stuckBefore(NOW)).thenReturn(stuckBefore);
         when(signups.list(history, stuckBefore, PageRequest.of(1, size))).thenReturn(Page.empty());
 

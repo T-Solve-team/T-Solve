@@ -39,7 +39,7 @@ export interface SignupReview {
    */
   needsAction: SignupReviewNeedsAction;
   /**
-   * The step the last approval failed at (AC-004.12).
+   * The step the last approval failed at (AC-004.12): a step number ("0" is the checks before creation), "timeout" or "unknown".
    * @nullable
    */
   failureStep: string | null;
