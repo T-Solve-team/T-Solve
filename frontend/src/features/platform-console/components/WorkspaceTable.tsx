@@ -2,7 +2,7 @@ import { Button, Flex, Typography } from 'antd';
 import type { WorkspaceLoadRow } from '@/shared/api';
 import type { TableSort } from '@/shared/lib';
 import { cells, DataTable, type DataTableColumn } from '@/shared/ui';
-import { figure, percent, storage } from '../hooks/workspace-load';
+import { figure, percent, perMinute, storage } from '../hooks/workspace-load';
 import { HealthFlags } from './HealthFlag';
 import { ResendInvitationButton } from './ResendInvitationButton';
 import styles from './WorkspaceTable.module.css';
@@ -85,7 +85,7 @@ const LOAD_COLUMNS: DataTableColumn<WorkspaceLoadRow>[] = [
     render: (_, row) => STATUS[row.status],
   },
   figureColumn('users', 'Users', 90),
-  figureColumn('requestsPerMinute', 'Requests / min', 130),
+  figureColumn('requestsPerMinute', 'Requests / min', 130, perMinute),
   figureColumn('errorRate', 'Error rate', 110, percent),
   figureColumn('activeUsers24h', 'Active users 24 h', 165),
   figureColumn('jobsWaiting', 'Jobs waiting', 120),
