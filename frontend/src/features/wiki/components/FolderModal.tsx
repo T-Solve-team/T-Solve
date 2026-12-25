@@ -11,14 +11,18 @@ type FolderModalProps = {
   spaceId: string;
   folders: WikiFolder[];
   folderId?: string;
+  parentId?: string;
   onClose: () => void;
 };
 
-export function FolderModal({ spaceId, folders, folderId, onClose }: FolderModalProps) {
+export function FolderModal({ spaceId, folders, folderId, parentId, onClose }: FolderModalProps) {
   const [form] = Form.useForm<UpdateWikiFolderRequest>();
   const { create, update } = useWikiFolderMutations(spaceId);
   const submitting = useRef(false);
   const folder = folders.find((item) => item.folderId === folderId);
+  const initialParentId = folderId
+    ? folder?.parentId
+    : folders.find((item) => item.folderId === parentId && item.level < 3)?.folderId;
   const mutation = folderId ? update : create;
   const error = mutation.error;
   const excluded = new Set<string>();
@@ -85,7 +89,7 @@ export function FolderModal({ spaceId, folders, folderId, onClose }: FolderModal
       <FormField<UpdateWikiFolderRequest>
         name="parentId"
         label="Parent folder"
-        initialValue={folder?.parentId ?? ''}
+        initialValue={initialParentId ?? ''}
       >
         <TreeSelect
           onChange={() => mutation.reset()}
