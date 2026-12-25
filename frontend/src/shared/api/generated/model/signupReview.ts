@@ -6,6 +6,7 @@
  *
  * OpenAPI spec version: 0.1.0-stub
  */
+import type { SignupReviewNeedsAction } from './signupReviewNeedsAction';
 import type { SignupReviewStatus } from './signupReviewStatus';
 
 /**
@@ -32,4 +33,14 @@ export interface SignupReview {
   actedAt: string | null;
   /** @nullable */
   rejectReason: string | null;
+  /**
+   * CREATION_STUCK: PROVISIONING longer than the timeout, since actedAt (AC-004.11). APPROVAL_FAILED: PENDING_APPROVAL after a failed approval (AC-004.12). Null otherwise.
+   * @nullable
+   */
+  needsAction: SignupReviewNeedsAction;
+  /**
+   * The step the last approval failed at (AC-004.12).
+   * @nullable
+   */
+  failureStep: string | null;
 }

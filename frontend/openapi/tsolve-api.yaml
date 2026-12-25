@@ -1090,8 +1090,9 @@ paths:
       operationId: listSignups
       summary: Sign-ups to review, or the decided ones (AC-004.1).
       description: >
-        Served on admin. to an Operator session only (AC-011.1). OPEN lists PENDING_APPROVAL and PROVISIONING oldest
-        first; HISTORY lists APPROVED and REJECTED newest first. 20 per page.
+        Served on admin. to an Operator session only (AC-011.1). OPEN lists PENDING_APPROVAL and PROVISIONING, those
+        that need action first (AC-004.11, AC-004.12) and then oldest first; HISTORY lists APPROVED and REJECTED newest
+        first. 20 per page.
       parameters:
         - name: view
           in: query
@@ -5697,7 +5698,7 @@ components:
       type: object
       description: One Sign-up as the Operator reviews it (AC-004.1).
       required:
-        [signupId, companyName, siteName, googleDomain, email, createdAt, status, version, mxNotGoogle, actedBy, actedAt, rejectReason]
+        [signupId, companyName, siteName, googleDomain, email, createdAt, status, version, mxNotGoogle, actedBy, actedAt, rejectReason, needsAction, failureStep]
       properties:
         signupId: { type: string, format: uuid }
         companyName: { type: string }
@@ -5713,6 +5714,15 @@ components:
           description: The Operator approving (PROVISIONING) or who decided (APPROVED, REJECTED).
         actedAt: { type: [string, 'null'], format: date-time }
         rejectReason: { type: [string, 'null'] }
+        needsAction:
+          type: [string, 'null']
+          enum: [CREATION_STUCK, APPROVAL_FAILED, null]
+          description: >
+            CREATION_STUCK: PROVISIONING longer than the timeout, since actedAt (AC-004.11). APPROVAL_FAILED:
+            PENDING_APPROVAL after a failed approval (AC-004.12). Null otherwise.
+        failureStep:
+          type: [string, 'null']
+          description: The step the last approval failed at (AC-004.12).
     SignupApproveRequest:
       type: object
       required: [version]
@@ -5768,7 +5778,7 @@ components:
         email: { type: string, format: email, description: The first Admin the invitation was sent to. }
     ConsoleOverview:
       type: object
-      required: [active, suspended, failing, pendingSignups]
+      required: [active, suspended, failing, pendingSignups, signupsNeedAction, platformStatusUrl, alertsUrl]
       properties:
         active: { type: integer, minimum: 0 }
         suspended: { type: integer, minimum: 0 }
@@ -5777,6 +5787,17 @@ components:
           minimum: 0
           description: Workspaces flagged Failing; null when Prometheus cannot be reached (AC-006.2).
         pendingSignups: { type: integer, minimum: 0, description: Sign-ups in PENDING_APPROVAL. }
+        signupsNeedAction:
+          type: integer
+          minimum: 0
+          description: >
+            Sign-ups marked by needsAction (AC-006.1). One marked APPROVAL_FAILED is also counted in pendingSignups.
+        platformStatusUrl:
+          type: [string, 'null']
+          description: Grafana platform status; null without a usable Grafana address (AC-011.10, AC-011.11).
+        alertsUrl:
+          type: [string, 'null']
+          description: Grafana alerts; null without a usable Grafana address (AC-011.10, AC-011.11).
     WorkspaceLoadList:
       type: object
       required: [loadAvailable, updatedAt, refreshSeconds, rows]

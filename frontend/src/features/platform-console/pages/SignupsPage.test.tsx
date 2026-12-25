@@ -53,14 +53,71 @@ async function open(path = '/signups') {
 }
 
 describe('SignupsPage', () => {
-  it('AC-004.1 AC-004.8 AC-004.9 lists the open Sign-ups oldest first with their labels, and locks one being approved', async () => {
+  it('AC-004.1 lists the marked Sign-ups first', async () => {
     await open();
     expect(rows().map((row) => within(row).getAllByRole('cell')[0]?.textContent)).toEqual([
+      'Massive Dynamic massivedynamic · massivedynamic.com',
+      'Stark Industries stark · stark.com',
       'Hooli hooli · hooli.com',
       'Initech initech · initech.com',
       'Pied Piper piedpiper · piedpiper.com',
       'Acme Again acme · acme.com',
     ]);
+  });
+
+  it('AC-004.11 marks a stuck creation with its time and keeps the buttons disabled', async () => {
+    await open();
+    const stark = rowOf('Stark Industries');
+    expect(stark.getByText('Creation stuck since 14/12/2026 16:30')).toBeInTheDocument();
+    expect(stark.getByText('Being approved by minh.operator@tsolve.io.vn')).toBeInTheDocument();
+    expect(stark.getByRole('button', { name: 'Approve' })).toBeDisabled();
+    expect(stark.getByRole('button', { name: 'Reject' })).toBeDisabled();
+    expect(rowOf('Pied Piper').queryByText(/Creation stuck since/)).not.toBeInTheDocument();
+  });
+
+  it('AC-004.12 names the failed step', async () => {
+    await open();
+    const massive = rowOf('Massive Dynamic');
+    expect(massive.getByText('Last approval failed (migrate)')).toBeInTheDocument();
+    expect(massive.getByText('Pending approval')).toBeInTheDocument();
+    expect(massive.getByRole('button', { name: 'Approve' })).toBeEnabled();
+    expect(massive.getByRole('button', { name: 'Reject' })).toBeEnabled();
+    expect(rowOf('Hooli').queryByText(/Last approval failed/)).not.toBeInTheDocument();
+  });
+
+  it('edge 1 AC-004.12 follows needsAction, not a left-over failureStep', async () => {
+    const [hooli, initech] = seedSignups();
+    if (!hooli || !initech) throw new Error('Missing seed sign-ups');
+    const content: SignupReviewPage['content'] = [
+      {
+        ...hooli,
+        status: 'PROVISIONING',
+        actedBy: CONFLICT.operator,
+        actedAt: CONFLICT.at,
+        needsAction: null,
+        failureStep: 'timeout',
+      },
+      { ...initech, mxNotGoogle: true, needsAction: 'APPROVAL_FAILED', failureStep: 'timeout' },
+    ];
+    server.use(
+      http.get('*/api/v1/console/signups', () =>
+        HttpResponse.json<SignupReviewPage>({
+          content,
+          page: { number: 0, size: 20, totalElements: 2, totalPages: 1 },
+        }),
+      ),
+    );
+    await open();
+    const failed = rowOf('Initech');
+    expect(failed.getByText('Last approval failed (timeout)')).toBeInTheDocument();
+    expect(failed.getByText('MX is not Google')).toBeInTheDocument();
+    expect(
+      rowOf('Hooli').queryByText(/Creation stuck since|Last approval failed/),
+    ).not.toBeInTheDocument();
+  });
+
+  it('AC-004.1 AC-004.8 AC-004.9 lists the open Sign-ups with their labels, and locks one being approved', async () => {
+    await open();
     expect(rowOf('Initech').getByText('MX is not Google')).toBeInTheDocument();
     expect(rowOf('Initech').getByText(REVIEW_TEXTS.notGoogle)).toBeInTheDocument();
     const pied = rowOf('Pied Piper');

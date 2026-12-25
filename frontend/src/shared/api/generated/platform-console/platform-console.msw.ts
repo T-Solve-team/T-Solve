@@ -56,6 +56,14 @@ export const getListSignupsResponseMock = (
         faker.string.alpha({ length: { min: 10, max: 20 } }),
         null,
       ]),
+      needsAction: faker.helpers.arrayElement([
+        faker.helpers.arrayElement(['CREATION_STUCK', 'APPROVAL_FAILED'] as const),
+        null,
+      ]),
+      failureStep: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        null,
+      ]),
     }),
   ),
   page: {
@@ -136,6 +144,15 @@ export const getGetConsoleOverviewResponseMock = (
   suspended: faker.number.int({ min: 0 }),
   failing: faker.helpers.arrayElement([faker.number.int({ min: 0 }), null]),
   pendingSignups: faker.number.int({ min: 0 }),
+  signupsNeedAction: faker.number.int({ min: 0 }),
+  platformStatusUrl: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    null,
+  ]),
+  alertsUrl: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    null,
+  ]),
   ...overrideResponse,
 });
 

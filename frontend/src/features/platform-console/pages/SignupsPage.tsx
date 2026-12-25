@@ -149,6 +149,16 @@ export function SignupsPage() {
             ? `Being approved by ${String(row.actedBy)}`
             : 'Pending approval'}
         </Typography.Text>
+        {row.needsAction === 'CREATION_STUCK' && (
+          <Typography.Text type="danger">
+            {REVIEW_TEXTS.creationStuck(formatDateTime(row.actedAt))}
+          </Typography.Text>
+        )}
+        {row.needsAction === 'APPROVAL_FAILED' && (
+          <Typography.Text type="danger">
+            {REVIEW_TEXTS.approvalFailed(String(row.failureStep))}
+          </Typography.Text>
+        )}
         {row.mxNotGoogle && <Typography.Text type="warning">MX is not Google</Typography.Text>}
       </Flex>
     ),

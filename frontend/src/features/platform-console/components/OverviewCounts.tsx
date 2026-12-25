@@ -26,6 +26,9 @@ export function OverviewCounts() {
       <Link to="/signups">
         <StatCard label="Sign-ups waiting" value={overview.data.pendingSignups} />
       </Link>
+      <Link to="/signups">
+        <StatCard label="Sign-ups need action" value={overview.data.signupsNeedAction} />
+      </Link>
     </Flex>
   );
 }
