@@ -167,4 +167,33 @@ class AnswerPromptTest {
                                 + "from your own knowledge, such as asking the reader to contact a team.",
                         "When the question asks what to do if the steps did not help, use the Workaround of the sources.");
     }
+
+    @Test
+    void citesTheSourceOfEachStep_AC_005_3_BUG_619() {
+        var messages = AnswerPrompt.messages("Why does the printer print blank pages?", List.of(), List.of());
+
+        assertThat(messages.getFirst().content().replaceAll("\\s+", " "))
+                .contains("Put [n] right after each step or sentence, with the number of the source that states it, "
+                        + "and never the number of another source.");
+    }
+
+    @Test
+    void answersOnlyTheNewQuestion_AC_007_2_BUG_620() {
+        var messages = AnswerPrompt.messages(
+                "How do I send a large attachment?",
+                List.of(
+                        new ChatbotTurnRequest("How do I fix the VPN?", "Reset your password [1]."),
+                        new ChatbotTurnRequest("How do I get a parking pass?", "")),
+                List.of());
+
+        assertThat(messages.get(2))
+                .isEqualTo(new ChatMessage(Role.ASSISTANT, "<turn-answer>Reset your password [1].</turn-answer>"));
+        assertThat(messages.get(4))
+                .isEqualTo(new ChatMessage(
+                        Role.ASSISTANT,
+                        "<turn-answer>(This question got no answer. Do not answer it now.)</turn-answer>"));
+        assertThat(messages.getFirst().content().replaceAll("\\s+", " "))
+                .contains("Use them only to understand words such as \"it\" in the new question. "
+                        + "Answer only the question inside <question>, never the question of an earlier turn.");
+    }
 }
