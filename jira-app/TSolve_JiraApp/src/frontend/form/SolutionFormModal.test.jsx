@@ -231,9 +231,13 @@ describe('SolutionFormModal', () => {
     click(LABELS.rewrite);
     await screen.findByText(LABELS.rewriteTitle);
 
-    const rows = screen.getAllByText('Rewritten').map((label) => label.closest('[data-template-columns]'));
-    expect(rows).toHaveLength(5);
-    rows.forEach((row) => expect(row).toHaveAttribute('data-template-columns', '1fr 1fr'));
+    const columns = (label) => screen.getAllByText(label).map((text) => text.closest('[style]'));
+    const current = columns(LABELS.current);
+    const rewritten = columns(LABELS.rewritten);
+    expect(current).toHaveLength(5);
+    expect(rewritten).toHaveLength(5);
+    [...current, ...rewritten].forEach((column) => expect(column).toHaveStyle({ width: '50%', overflowX: 'auto' }));
+    current.forEach((column, section) => expect(column.nextElementSibling).toBe(rewritten[section]));
   });
 
   it('AC-007.1 AC-007.2 shows the rewrite next to the Solution and Accept replaces it (BUG-345)', async () => {
