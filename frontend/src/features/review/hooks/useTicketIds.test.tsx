@@ -1,17 +1,32 @@
 import { act, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { afterEach, vi } from 'vitest';
 import { renderWithProviders } from '@/test/render';
 import { useExpiredTicketIds } from './useExpiredTicketIds';
 import { useQueueTicketIds } from './useQueueTicketIds';
 
-function QueueProbe() {
-  const ids = useQueueTicketIds(undefined, true, 0);
-  return <p>{ids.isFresh ? 'fresh' : 'not fresh'}</p>;
+function ProbeResult({ isFresh, onRefresh }: { isFresh: boolean; onRefresh: () => void }) {
+  return (
+    <>
+      <p>{isFresh ? 'fresh' : 'not fresh'}</p>
+      <button type="button" onClick={onRefresh}>
+        refresh
+      </button>
+    </>
+  );
 }
 
-function ExpiredProbe() {
-  const ids = useExpiredTicketIds(undefined, true, 0);
-  return <p>{ids.isFresh ? 'fresh' : 'not fresh'}</p>;
+function QueueProbe({ initialVersion = 0 }: { initialVersion?: number }) {
+  const [version, setVersion] = useState(initialVersion);
+  const ids = useQueueTicketIds(undefined, true, version);
+  return <ProbeResult isFresh={ids.isFresh} onRefresh={() => setVersion(version + 1)} />;
+}
+
+function ExpiredProbe({ initialVersion = 0 }: { initialVersion?: number }) {
+  const [version, setVersion] = useState(initialVersion);
+  const ids = useExpiredTicketIds(undefined, true, version);
+  return <ProbeResult isFresh={ids.isFresh} onRefresh={() => setVersion(version + 1)} />;
 }
 
 describe('ticket id eligibility hooks', () => {
@@ -50,6 +65,39 @@ describe('ticket id eligibility hooks', () => {
       expect(screen.getByText('not fresh')).toBeInTheDocument();
       unmount();
       fetchSpy.mockRestore();
+    }
+  });
+
+  it('AC-001.6 AC-007.5 accept the ids again after the list was refreshed while the first request still ran (BUG-491)', async () => {
+    for (const Probe of [QueueProbe, ExpiredProbe]) {
+      const user = userEvent.setup();
+      const answers: ((response: Response) => void)[] = [];
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(
+        () =>
+          new Promise<Response>((resolve) => {
+            answers.push(resolve);
+          }),
+      );
+      const { unmount } = renderWithProviders(<Probe initialVersion={1} />);
+      try {
+        await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
+        await user.click(screen.getByRole('button', { name: 'refresh' }));
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+        await act(async () => {
+          answers[0]?.(Response.json({ ticketIds: [] }));
+          await Promise.resolve();
+        });
+        await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(2));
+        await act(async () => {
+          answers[1]?.(Response.json({ ticketIds: [] }));
+          await Promise.resolve();
+        });
+        expect(await screen.findByText('fresh')).toBeInTheDocument();
+      } finally {
+        unmount();
+        fetchSpy.mockRestore();
+      }
     }
   });
 });

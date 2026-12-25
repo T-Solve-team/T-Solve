@@ -1,1 +1,2 @@
 org.springframework.context.ApplicationContextInitializer=vn.tsolve.support.SharedDatabaseOwnerInitializer
+org.springframework.boot.context.config.ConfigDataLocationResolver=vn.tsolve.support.IgnoreDotEnvResolver

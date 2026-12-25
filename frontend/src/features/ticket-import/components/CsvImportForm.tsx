@@ -31,9 +31,13 @@ const IMPORT_TYPES: { value: ImportType; label: string }[] = [
 export function CsvImportForm() {
   const [form] = Form.useForm<UploadCsvImportBody>();
   const importType = Form.useWatch('importType', form);
+  const file = Form.useWatch('file', form);
   const navigate = useNavigate();
-  // An inline code returned by the upload (MSG29, MSG04, MSG08), shown above the form.
-  const [rejection, setRejection] = useState<ApiError | null>(null);
+  // Show the upload error only while the rejected file is still selected (BUG-600).
+  const [rejection, setRejection] = useState<{
+    error: ApiError;
+    file: UploadCsvImportBody['file'];
+  } | null>(null);
   const projects = useManagedProjectOptions();
 
   // Errors: the global toast.
@@ -65,7 +69,7 @@ export function CsvImportForm() {
           if (MESSAGES[error.code].type === 'field') {
             form.setFields([{ name: 'file', errors: [msg(error.code, error.params)] }]);
           } else {
-            setRejection(error);
+            setRejection({ error, file: values.file });
           }
         },
       },
@@ -74,7 +78,9 @@ export function CsvImportForm() {
 
   return (
     <Flex vertical gap="middle">
-      {rejection && <Alert type="error" showIcon title={msg(rejection.code, rejection.params)} />}
+      {rejection && rejection.file === file && (
+        <Alert type="error" showIcon title={msg(rejection.error.code, rejection.error.params)} />
+      )}
       <AppForm<UploadCsvImportBody> form={form} onFinish={handleFinish}>
         <FormField<UploadCsvImportBody>
           name="projectId"

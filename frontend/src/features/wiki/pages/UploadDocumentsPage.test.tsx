@@ -59,6 +59,22 @@ async function addReadyFile(previews = [preview]) {
 }
 
 describe('UploadDocumentsPage', () => {
+  it('AC-004.18 lets the Folder list grow beyond the field within the viewport (BUG-640)', async () => {
+    const { user } = await openUpload('');
+    const folder = screen.getByRole('combobox', { name: 'Folder' });
+    const field = folder.closest('.ant-select');
+    if (!field) throw new Error('Missing Folder field');
+    // The trigger skips both width and minWidth when jsdom reports a zero-width field.
+    vi.spyOn(field, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 100, 32));
+
+    await user.click(folder);
+    const tree = await screen.findByRole('tree');
+    const popup = tree.closest<HTMLElement>('.ant-select-dropdown');
+    await waitFor(() => expect(popup?.style.minWidth).toBe('100px'));
+    expect(popup?.style.width).toBe('');
+    expect(popup?.style.maxWidth).toBe('calc(100vw - 32px)');
+  });
+
   it('AC-004.18 retries a failed Space list and a failed folder list, shows MSG08 for a missing Space and MSG04 for an unknown folder, and offers Top level', async () => {
     server.use(http.get('*/api/v1/wiki/spaces', () => problem(500, 'MSG06')));
     const { router } = renderApp(paths.wikiUpload, { role: 'KNOWLEDGE_MANAGER' });

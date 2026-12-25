@@ -28,14 +28,7 @@ public class JobRunrRuntime implements SmartLifecycle, AutoCloseable {
             initializedStorage.setJobMapper(new JobMapper(json));
             storage = initializedStorage;
             scheduler = new JobRequestScheduler(storage);
-            server = processJobs
-                    ? new BackgroundJobServer(
-                            storage,
-                            json,
-                            activator,
-                            BackgroundJobServerConfiguration.usingStandardBackgroundJobServerConfiguration()
-                                    .andWorkerCount(properties.workerCount()))
-                    : null;
+            server = processJobs ? new BackgroundJobServer(storage, json, activator, serverConfig(properties)) : null;
         } catch (RuntimeException | Error failure) {
             try {
                 if (initializedStorage != null) {
@@ -59,6 +52,17 @@ public class JobRunrRuntime implements SmartLifecycle, AutoCloseable {
         config.setMinimumIdle(0);
         config.setConnectionTimeout(properties.connectionTimeout().toMillis());
         return config;
+    }
+
+    /**
+     * Poll every 5 s to reduce the wait for queued AI suggestions and retries (BUG-632).
+     * Twelve intervals preserve JobRunr's default 60 s server timeout.
+     */
+    static BackgroundJobServerConfiguration serverConfig(WorkerProperties properties) {
+        return BackgroundJobServerConfiguration.usingStandardBackgroundJobServerConfiguration()
+                .andWorkerCount(properties.workerCount())
+                .andPollIntervalInSeconds(5)
+                .andServerTimeoutPollIntervalMultiplicand(12);
     }
 
     public JobRequestScheduler scheduler() {

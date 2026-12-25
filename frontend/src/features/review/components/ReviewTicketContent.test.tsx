@@ -26,8 +26,24 @@ describe('ReviewTicketContent', () => {
         <ReviewTicketContent
           ticket={ticket({
             source: 'UPDATE',
-            version: 2,
+            version: 3,
             replacesTicketId: ticketUuid(101),
+            versions: [
+              {
+                ticketId: ticketUuid(101),
+                version: 1,
+                status: 'NEEDS_UPDATE',
+                writer: null,
+                createdAt: '2026-11-12T00:00:00Z',
+              },
+              {
+                ticketId: ticketUuid(102),
+                version: 2,
+                status: 'REJECTED',
+                writer: null,
+                createdAt: '2026-11-14T00:00:00Z',
+              },
+            ],
             sourceLink: 'https://jira.example.com/browse/ITSUP-1031',
             department: null,
             resolvedDate: null,
@@ -56,9 +72,9 @@ describe('ReviewTicketContent', () => {
         />
       </MemoryRouter>,
     );
-    expect(screen.getByText('v2')).toBeInTheDocument();
+    expect(screen.getByText('v3')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Replaces v1' })).toBeInTheDocument();
-    expect(screen.getByText('Version 2')).toBeInTheDocument();
+    expect(screen.getByText('Version 3')).toBeInTheDocument();
     expect(screen.getByText('Whole company')).toBeInTheDocument();
     expect(
       screen.getByRole('link', { name: 'https://jira.example.com/browse/ITSUP-1031' }),
@@ -97,7 +113,7 @@ describe('ReviewTicketContent', () => {
         />
       </MemoryRouter>,
     );
-    expect(screen.queryByText('v2')).not.toBeInTheDocument();
+    expect(screen.queryByText('v3')).not.toBeInTheDocument();
     expect(screen.queryByText(/^Version /)).not.toBeInTheDocument();
     expect(screen.getByText('ftp://files.example.com/a').closest('a')).toBeNull();
     expect(screen.getByText('custom PROJECT')).toBeInTheDocument();

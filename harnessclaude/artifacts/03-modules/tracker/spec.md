@@ -19,6 +19,7 @@ the request belongs to; **discovery** = finding that database from the request (
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-25 | STORY-016 | New AC-016.7: an Issue that is already Done in Jira gets no Automatic comment and is handed to no one; the outcome is NO_SUGGESTION | BUG-637: a suggestion delayed by an AI outage was posted on an Issue closed minutes before, and no rule covered an Issue closed before its first comment (TR5 covers only the countdown). User decision 25/12 (Trần Hải Anh) |
 | 2026-12-24 | STORY-018 | AC-018.3 and AC-018.4: a Reporter's own Jira comment hands the Issue to a Resolver also when automatic closing is off, within about 30 minutes | Independent system review: with automatic closing off (the default) nobody was told that the Reporter had replied; it contradicted story 8 of the brief. User decision 24/12 |
 | 2026-12-24 | STORY-017 | TR3, AC-017.1 to AC-017.4: opening an answer link records nothing; the Reporter confirms with one button. New `GET /api/v1/issue-answers/{token}`. An unknown link says that it is not valid | Independent system review: one opening, also by a mail scanner, closed the Issue with no way back. User decision 24/12, replaces the one of 14/12 |
 | 2026-12-23 | STORY-022 | AC-022.1: issues whose status category changed since then are read too, newest created first. AC-022.2: past 50 pages the oldest issues are left out, with a warning | dashboard-audit AC-007.4 needs the status category change for a Done issue without a resolution date and for a reopened one; the 50 page limit did not say which issues are lost. Independent review of PR #690, under the user's delegation of 23/12 |
@@ -237,6 +238,7 @@ the request belongs to; **discovery** = finding that database from the request (
   - AC-016.4: WHERE the Jira project is a Jira Service Management project, THE tracker SHALL post the Automatic comment and the reminder as customer-visible comments (TR9).
   - AC-016.5: IF the issue property cannot be read or written, THEN THE suggestion job SHALL fail so that the job runner retries it, and post no comment.
   - AC-016.6: WHEN the Automatic comment is posted, THE tracker SHALL set the outcome WAITING_FOR_REPORTER and add the timeline event COMMENTED.
+  - AC-016.7: IF the Issue is in the Done status category in Jira when the tracker is about to post the Automatic comment (AC-012.1, AC-016.1, AC-020.2) or to hand a Complex Issue to a Resolver (AC-016.2), THEN THE tracker SHALL post no comment and hand the Issue to no one, keep the stored suggestion, and set the outcome NO_SUGGESTION when the Issue has no outcome yet. An Automatic comment that is already on the Issue is still recorded (AC-012.5, AC-016.3). IF Jira cannot be reached for this check, THEN THE suggestion job SHALL fail so that the job runner retries it.
 
 ### STORY-017: Answer on the answer page
 - As a Reporter, I want to answer Solved or Not solved with one click and without signing in, so that T-Solve knows the result.
