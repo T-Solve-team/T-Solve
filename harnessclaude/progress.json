@@ -230,9 +230,11 @@
         "working-hours-calculator": "passing",
         "working-hours-api": "passing",
         "working-hours-ports": "passing",
-        "working-hours-screen": "passing"
+        "working-hours-screen": "passing",
+        "delete-department": "evaluating",
+        "restore-department": "evaluating"
       },
-      "lastUpdated": "2026-12-24T15:43:16.513Z",
+      "lastUpdated": "2026-12-25T17:05:40.122Z",
       "branch": "feat/workspace",
       "repos": [
         "default"

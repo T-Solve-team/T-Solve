@@ -7,8 +7,15 @@ import {
 } from '@/shared/api';
 import { applyApiErrors, rules } from '@/shared/forms';
 import { showMessage } from '@/shared/messages';
-import { AppForm, DetailModal, ErrorState, FormField, LoadingState } from '@/shared/ui';
-import { useSaveDepartment } from '../hooks/useDepartmentMutations';
+import {
+  AppForm,
+  ConfirmDialog,
+  DetailModal,
+  ErrorState,
+  FormField,
+  LoadingState,
+} from '@/shared/ui';
+import { useRemoveDepartment, useSaveDepartment } from '../hooks/useDepartmentMutations';
 
 /** "None" is `''` inside the form only; the request sends null (K121, decided in planning). */
 type DepartmentFormValues = Pick<UpdateDepartmentRequest, 'name'> & { defaultProjectId: string };
@@ -17,13 +24,16 @@ type DepartmentDetailModalProps = { departmentId: string; onClose: () => void };
 
 /**
  * 2.3 Department Detail (popup on 2.2) — UC-13, workspace STORY-004 and STORY-013 (KAN-493). It opens with the name
- * and the default Project, Close and Edit; Edit turns it into the form with Cancel and Save.
+ * and the default Project, Close, Delete and Edit; Edit turns it into the form with Cancel and Save. Delete asks
+ * first (UC-14, STORY-020).
  */
 export function DepartmentDetailModal({ departmentId, onClose }: DepartmentDetailModalProps) {
   const department = useGetDepartment(departmentId);
   const [form] = Form.useForm<DepartmentFormValues>();
   const [isEditing, setIsEditing] = useState(false);
+  const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const save = useSaveDepartment();
+  const remove = useRemoveDepartment();
   const isSubmitting = useRef(false);
   // After Save or Cancel, Edit gets the focus as soon as it is in the page (AC-004.9, AC-004.12).
   const shouldFocusEdit = useRef(false);
@@ -41,9 +51,17 @@ export function DepartmentDetailModal({ departmentId, onClose }: DepartmentDetai
     setIsEditing(false);
   }
 
-  // AC-004.13: no way of closing the popup works while a save runs.
+  // AC-004.13, AC-020.8: no way of closing the popup works while a save or a delete runs.
   function handleClose() {
-    if (!isSubmitting.current) onClose();
+    if (!isSubmitting.current && !remove.isPending) onClose();
+  }
+
+  function handleDelete() {
+    if (remove.isPending) return;
+    remove.mutate(
+      { departmentId },
+      { onSuccess: onClose, onError: () => setIsConfirmingDelete(false) },
+    );
   }
 
   function handleSubmit(values: DepartmentFormValues) {
@@ -149,6 +167,11 @@ export function DepartmentDetailModal({ departmentId, onClose }: DepartmentDetai
         Close
       </Button>,
       loaded && (
+        <Button key="delete" danger onClick={() => setIsConfirmingDelete(true)}>
+          Delete
+        </Button>
+      ),
+      loaded && (
         <Button key="edit" type="primary" ref={editButtonRef} onClick={startEdit}>
           Edit
         </Button>
@@ -156,8 +179,24 @@ export function DepartmentDetailModal({ departmentId, onClose }: DepartmentDetai
     ];
 
   return (
-    <DetailModal isOpen title="Department Detail" onClose={handleClose} footer={footer}>
-      {body}
-    </DetailModal>
+    <>
+      <DetailModal isOpen title="Department Detail" onClose={handleClose} footer={footer}>
+        {body}
+      </DetailModal>
+      {loaded && isConfirmingDelete && (
+        <ConfirmDialog
+          isOpen
+          code="MSG45"
+          params={{ department_name: loaded.name, count: loaded.projectCount }}
+          isDanger
+          okText="Delete"
+          isConfirming={remove.isPending}
+          onConfirm={handleDelete}
+          onCancel={() => {
+            if (!remove.isPending) setIsConfirmingDelete(false);
+          }}
+        />
+      )}
+    </>
   );
 }

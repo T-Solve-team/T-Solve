@@ -23,7 +23,7 @@ tags:
   - name: identity
     description: Workspace Jira mappings for user synchronisation and Project discovery.
   - name: departments
-    description: Create, read and rename a Department and its Space (SRS UC-12, UC-13).
+    description: Create, read, rename, delete and restore a Department and its Space (SRS UC-12 to UC-15).
   - name: session
     description: Who is signed in.
   - name: review
@@ -1388,6 +1388,24 @@ paths:
             application/problem+json:
               schema: { $ref: '#/components/schemas/ProblemDetail' }
   /api/v1/departments:
+    get:
+      tags: [departments]
+      operationId: listDepartments
+      summary: List the Departments, Active only unless includeDeleted is true
+      parameters:
+        - { name: includeDeleted, in: query, required: false, schema: { type: boolean, default: false } }
+      responses:
+        '200':
+          description: The Departments, sorted by name ignoring letter case.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/DepartmentSummary' }
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
     post:
       tags: [departments]
       operationId: createDepartment
@@ -1456,6 +1474,40 @@ paths:
         '404':
           $ref: '#/components/responses/Problem'
         '409':
+          $ref: '#/components/responses/Problem'
+    delete:
+      tags: [departments]
+      operationId: deleteDepartment
+      summary: Delete an Active Department, remove its Projects and hide its Space (GBR-17)
+      parameters:
+        - { name: departmentId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204':
+          description: Department deleted. Nothing is erased.
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+  /api/v1/departments/{departmentId}/restore:
+    post:
+      tags: [departments]
+      operationId: restoreDepartment
+      summary: Restore a Deleted Department and show its Space again; its Projects stay Removed
+      parameters:
+        - { name: departmentId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Department restored.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DepartmentRef' }
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
           $ref: '#/components/responses/Problem'
   /api/v1/projects/{projectId}:
     get:
@@ -6174,9 +6226,16 @@ components:
       properties:
         projectId: { type: string, format: uuid }
         jiraProjectKey: { type: string }
+    DepartmentSummary:
+      type: object
+      required: [departmentId, name, status]
+      properties:
+        departmentId: { type: string, format: uuid }
+        name: { type: string }
+        status: { type: string, enum: [ACTIVE, DELETED] }
     DepartmentDetail:
       type: object
-      required: [departmentId, name, defaultProject, projects]
+      required: [departmentId, name, defaultProject, projects, projectCount]
       properties:
         departmentId: { type: string, format: uuid }
         name: { type: string }
@@ -6187,6 +6246,11 @@ components:
         projects:
           type: array
           items: { $ref: '#/components/schemas/DepartmentProjectOption' }
+        projectCount:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Projects of the Department in any status, the count of MSG45 (AC-019.1).
     ProjectState:
       type: string
       description: Computed state of a stored Project; never stored (AC-015.5).

@@ -13,4 +13,9 @@ export interface DepartmentDetail {
   name: string;
   defaultProject: DepartmentProjectOption | null;
   projects: DepartmentProjectOption[];
+  /**
+   * Projects of the Department in any status, the count of MSG45 (AC-019.1).
+   * @minimum 0
+   */
+  projectCount: number;
 }

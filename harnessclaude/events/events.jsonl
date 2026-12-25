@@ -4293,3 +4293,8 @@
 {"ts":"2026-12-25T07:37:37.396Z","type":"feature-status","module":"jira-app","feature":"finish-checks","from":"pending","to":"in-progress"}
 {"ts":"2026-12-25T07:37:37.740Z","type":"feature-status","module":"jira-app","feature":"finish-checks","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-25T11:56:36.360Z","type":"spec-approved","module":"jira-app","specHash":"f2e78cd9e26d863b5c07812a0e3c5bda88b4ee278c23950304275579d7c974cc"}
+{"ts":"2026-12-25T16:44:20.618Z","type":"spec-approved","module":"workspace","specHash":"5cb6c0e30c6776b73dba782268703e36587a356c15b17d130bca74ea305b705e"}
+{"ts":"2026-12-25T16:44:34.288Z","type":"feature-status","module":"workspace","feature":"delete-department","from":"pending","to":"in-progress"}
+{"ts":"2026-12-25T16:50:49.161Z","type":"feature-status","module":"workspace","feature":"delete-department","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-25T16:51:27.745Z","type":"feature-status","module":"workspace","feature":"restore-department","from":"pending","to":"in-progress"}
+{"ts":"2026-12-25T17:05:40.129Z","type":"feature-status","module":"workspace","feature":"restore-department","from":"in-progress","to":"evaluating"}
