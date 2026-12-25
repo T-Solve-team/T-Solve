@@ -19,6 +19,8 @@ public interface ChatSessionRepository extends JpaRepository<ChatSession, UUID> 
 
     Page<ChatSession> findByUserIdOrderByStartedAtDescIdDesc(UUID userId, Pageable page);
 
+    long countByUserId(UUID userId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT s FROM ChatSession s WHERE s.id = :id AND s.userId = :userId")
     Optional<ChatSession> findForUpdateByIdAndUserId(@Param("id") UUID id, @Param("userId") UUID userId);
