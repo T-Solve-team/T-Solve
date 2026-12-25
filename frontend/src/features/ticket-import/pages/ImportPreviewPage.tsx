@@ -203,6 +203,7 @@ function ImportPreview({ previewId }: { previewId: number }) {
           </Flex>
           <ImportPreviewTable
             previewId={previewId}
+            isJira={isJira}
             isAiFillRunning={aiFill?.status === 'RUNNING'}
             selectedRowNos={selectedRowNos}
             onSelectionChange={(rows) =>

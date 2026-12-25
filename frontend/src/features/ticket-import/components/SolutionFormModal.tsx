@@ -7,6 +7,7 @@ import {
   type ImportPreviewRowResponse,
 } from '@/shared/api';
 import { applyApiErrors, rules } from '@/shared/forms';
+import { formatDate } from '@/shared/lib';
 import { showMessage } from '@/shared/messages';
 import { ConfirmDialog, ErrorState, FormField, FormModal, LoadingState } from '@/shared/ui';
 import {
@@ -218,7 +219,12 @@ function RowFields({ previewId, rowNo }: { previewId: number; rowNo: number }) {
           { key: 'title', label: 'Title', children: data.title },
           { key: 'description', label: 'Description', children: data.description },
           { key: 'author', label: 'Author', children: data.author },
-          { key: 'resolvedDate', label: 'Resolved date', children: data.resolvedDate },
+          {
+            key: 'resolvedDate',
+            label: 'Resolved date',
+            // Only Jira rows have a source URL.
+            children: data.sourceUrl ? formatDate(data.resolvedDate) : data.resolvedDate,
+          },
           ...jiraSnapshotItems(data),
         ]}
       />

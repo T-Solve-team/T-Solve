@@ -87,7 +87,7 @@ async function solveAll() {
 
 async function openRow(user: ReturnType<typeof userEvent.setup>, rowNo: number) {
   await user.click(within(rowOf(rowNo)).getByRole('button', { name: /^Preview / }));
-  const dialog = await screen.findByRole('dialog', { name: 'Import Ticket Preview' });
+  const dialog = await activeDialog('Import Ticket Preview');
   await within(dialog).findByText(`ITSUP-100${rowNo}`);
   return dialog;
 }
@@ -122,11 +122,30 @@ describe('Import Preview of a Jira pull', () => {
         'ITSUP-1001',
         'Wi-Fi drops in meeting room 1',
         'Phạm Quốc Bảo',
-        '2026-10-15',
+        '15/10/2026',
         'Needs Solution',
       ]) {
         expect(row).toHaveTextContent(text);
       }
+    });
+
+    it('AC-002.1 shows the resolved date as dd/MM/yyyy in the table and in both popups (BUG-631)', async () => {
+      function expectResolvedDate(container: HTMLElement) {
+        expect(container).toHaveTextContent('15/10/2026');
+        expect(container).not.toHaveTextContent('2026-10-15');
+      }
+
+      await removeImportPreviewRows(1, { rowNumbers: [2] });
+      const { user } = await openPreview();
+      expectResolvedDate(rowOf(1));
+
+      const editable = await openRow(user, 1);
+      expectResolvedDate(editable);
+      await user.click(within(editable).getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(editable).toHaveClass('ant-zoom-leave'));
+
+      const readOnly = await openRow(user, 2);
+      expectResolvedDate(readOnly);
     });
 
     it('AC-001.3 shows MSG35 without a count placeholder (BUG-396)', async () => {

@@ -1,7 +1,7 @@
 import { Button, Flex, Typography } from 'antd';
 import { useState } from 'react';
 import type { ImportPreviewRowSummary } from '@/shared/api';
-import { PAGE_SIZE } from '@/shared/lib';
+import { formatDate, PAGE_SIZE } from '@/shared/lib';
 import { cells, DataTable, type DataTableColumn } from '@/shared/ui';
 import { useImportPreviewRows } from '../hooks/useImportPreview';
 import { errorText, SECTIONS } from '../lib/import-row';
@@ -9,6 +9,7 @@ import { AiFillTags } from './AiFillTags';
 import styles from './ImportPreviewTable.module.css';
 
 function columns(
+  isJira: boolean,
   onPreview: (row: ImportPreviewRowSummary) => void,
 ): DataTableColumn<ImportPreviewRowSummary>[] {
   return [
@@ -40,7 +41,8 @@ function columns(
       key: 'resolvedDate',
       title: 'Resolved',
       width: 110,
-      render: (_, row) => cells.text(row.resolvedDate), // as written in the file
+      // Show a CSV value as written in the file.
+      render: (_, row) => cells.text(isJira ? formatDate(row.resolvedDate) : row.resolvedDate),
     },
     {
       key: 'solution',
@@ -83,6 +85,8 @@ function columns(
 
 type ImportPreviewTableProps = {
   previewId: number;
+  /** A Jira import has no file, so its dates are shown as dd/MM/yyyy. */
+  isJira: boolean;
   /** The rows are read again while AI fill drafts them (AC-019.2). */
   isAiFillRunning: boolean;
   /** Row numbers of the selected rows, on every page. */
@@ -95,6 +99,7 @@ type ImportPreviewTableProps = {
 /** The rows of 5.2 Import Preview (AC-009.2), 20 per page; Removed rows cannot be selected. */
 export function ImportPreviewTable({
   previewId,
+  isJira,
   isAiFillRunning,
   selectedRowNos,
   onSelectionChange,
@@ -111,7 +116,7 @@ export function ImportPreviewTable({
   return (
     <DataTable<ImportPreviewRowSummary>
       label="Import rows"
-      columns={columns(onPreview)}
+      columns={columns(isJira, onPreview)}
       rows={rows.data?.content}
       rowKey={(row) => row.rowNo}
       loading={rows.isPending}
