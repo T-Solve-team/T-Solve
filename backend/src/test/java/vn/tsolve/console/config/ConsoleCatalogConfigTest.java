@@ -68,6 +68,7 @@ class ConsoleCatalogConfigTest {
                 30,
                 10,
                 0.05,
+                20,
                 24,
                 300,
                 100,

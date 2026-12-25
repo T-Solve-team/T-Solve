@@ -19,6 +19,71 @@ function query(router: { state: { location: { search: string } } }) {
   return new URLSearchParams(router.state.location.search);
 }
 
+type Row = WorkspaceLoadList['rows'][number];
+
+/** A company of a test's own, built from the Initech mock row. */
+function company(companyName: string, overrides: Partial<Row>): Row {
+  const base = WORKSPACE_LOAD.find((row) => row.siteName === 'initech') as Row;
+  const siteName = companyName.toLowerCase();
+  return {
+    ...base,
+    workspaceId: `test-${siteName}`,
+    companyName,
+    siteName,
+    googleDomain: `${siteName}.com`,
+    ...overrides,
+  };
+}
+
+function flag(
+  kind: 'FAILING' | 'UNKNOWN' | 'JIRA_NOT_CONNECTED',
+  code: 'JOB_FAILED' | 'LOAD_UNAVAILABLE' | 'FIGURES_MISSING' | 'JIRA_NOT_CONNECTED',
+  value = 0,
+): Row['flags'][number] {
+  return { kind, reasons: [{ code, value, limit: 0 }] };
+}
+
+function serve(loadAvailable: boolean, list: Row[]) {
+  server.use(
+    http.get('*/api/v1/console/workspaces', () =>
+      HttpResponse.json<WorkspaceLoadList>({
+        loadAvailable,
+        updatedAt: '2026-12-15T09:30:00Z',
+        refreshSeconds: 30,
+        rows: list,
+      }),
+    ),
+  );
+}
+
+async function rowOf(companyName: string) {
+  const name = await screen.findByText(companyName, {}, { timeout: 5000 });
+  return name.closest('tr') as HTMLElement;
+}
+
+/** The cell of a row under the column with this title. */
+function cellOf(row: HTMLElement, column: string) {
+  const index = within(screen.getByRole('table', { name: 'Workspaces' }))
+    .getAllByRole('columnheader')
+    .findIndex((header) => header.textContent === column);
+  return within(row).getAllByRole('cell')[index] as HTMLElement;
+}
+
+function companies() {
+  return rows().map((row) => within(row).getAllByRole('cell')[0]?.textContent?.split(' ')[0]);
+}
+
+/** The `health` values of every table request, in order; call `stop` when done. */
+function watchHealthRequests() {
+  const sent: string[][] = [];
+  const onRequest = ({ request }: { request: Request }) => {
+    const url = new URL(request.url);
+    if (url.pathname === '/api/v1/console/workspaces') sent.push(url.searchParams.getAll('health'));
+  };
+  server.events.on('request:start', onRequest);
+  return { sent, stop: () => server.events.removeListener('request:start', onRequest) };
+}
+
 describe('WorkspacesPage', () => {
   beforeAll(async () => {
     await import('./WorkspacesPage');
@@ -37,6 +102,8 @@ describe('WorkspacesPage', () => {
       expect(rows().map((row) => row.textContent)).toEqual([
         expect.stringContaining('Acme Corp acme · acme.comFailingActive40120'),
         expect.stringContaining('Globex globex · globex.comHeavyActive40410'),
+        expect.stringContaining('Soylent'),
+        expect.stringContaining('Wonka'),
         expect.stringContaining('Initech'),
         expect.stringContaining('Umbrella'),
       ]);
@@ -47,8 +114,8 @@ describe('WorkspacesPage', () => {
       expect(acme.getByText('· 14/12/2026 16:00')).toBeInTheDocument();
       expect(acme.getByRole('link', { name: 'Open' })).toHaveAttribute('target', '_blank');
       expect(within(rows()[1] as HTMLElement).getByText('Succeeded')).toBeInTheDocument();
-      expect(rows()[2]).toHaveTextContent('No problem');
-      expect(rows()[2]).toHaveTextContent('—');
+      expect(rows()[4]).toHaveTextContent('No problem');
+      expect(rows()[4]).toHaveTextContent('—');
       expect(screen.getByText('Updated at 15/12/2026 16:30')).toBeInTheDocument();
 
       await user.hover(within(table).getByText('Heavy'));
@@ -60,7 +127,7 @@ describe('WorkspacesPage', () => {
 
       await user.click(screen.getByRole('button', { name: 'Status' }));
       await user.click(await screen.findByRole('checkbox', { name: 'Active' }));
-      await waitFor(() => expect(rows()).toHaveLength(3));
+      await waitFor(() => expect(rows()).toHaveLength(5));
       expect(screen.getByRole('button', { name: 'Status' })).toHaveTextContent('Active');
       await user.click(screen.getByRole('button', { name: 'Health' }));
       await user.click(await screen.findByRole('checkbox', { name: 'Failing' }));
@@ -70,14 +137,14 @@ describe('WorkspacesPage', () => {
       await user.type(screen.getByRole('searchbox', { name: 'Search' }), 'init{Enter}');
       await waitFor(() => expect(rows()).toHaveLength(1));
       await user.click(screen.getByRole('button', { name: 'Clear filters' }));
-      await waitFor(() => expect(rows()).toHaveLength(4));
+      await waitFor(() => expect(rows()).toHaveLength(6));
       expect(router.state.location.search).toBe('');
 
       await user.click(screen.getByRole('columnheader', { name: /Requests \/ min/ }));
       await waitFor(() => expect(query(router).get('sort')).toBe('requestsPerMinute,asc'));
       await waitFor(() => {
         expect(rows()[0]).toHaveTextContent('Umbrella');
-        expect(rows()[3]).toHaveTextContent('Globex');
+        expect(rows()[5]).toHaveTextContent('Globex');
       });
 
       const header = screen.getByRole('columnheader', { name: /Last tracker sync/ });
@@ -85,7 +152,8 @@ describe('WorkspacesPage', () => {
       await waitFor(() => expect(query(router).get('sort')).toBe('lastSyncAt,asc'));
       await user.click(header);
       await waitFor(() => expect(query(router).get('sort')).toBe('lastSyncAt,desc'));
-      await waitFor(() => expect(rows()[3]).toHaveTextContent('Initech'));
+      // Initech and Wonka have no date: they sort last, in either order.
+      await waitFor(() => expect(companies().slice(4).sort()).toEqual(['Initech', 'Wonka']));
       await user.click(header);
       await waitFor(() => expect(query(router).has('sort')).toBe(false));
 
@@ -165,7 +233,7 @@ describe('WorkspacesPage', () => {
           refreshSeconds: 30,
           rows: [
             {
-              ...(WORKSPACE_LOAD[2] as WorkspaceLoadList['rows'][number]),
+              ...(WORKSPACE_LOAD.find((row) => row.siteName === 'initech') as Row),
               requestsPerMinute: null,
               errorRate: null,
               activeUsers24h: null,
@@ -173,6 +241,7 @@ describe('WorkspacesPage', () => {
               jobsFailed24h: null,
               aiCallsToday: null,
               storageBytes: null,
+              flags: [flag('UNKNOWN', 'LOAD_UNAVAILABLE')],
             },
           ],
         });
@@ -186,5 +255,161 @@ describe('WorkspacesPage', () => {
     ).toBeInTheDocument();
     expect(within(rows()[0] as HTMLElement).getAllByText('—')).toHaveLength(8);
     expect(rows()[0]).toHaveTextContent('Initech initech · initech.com');
+  });
+
+  it('AC-007.4 explains Unknown and Jira not connected on hover', async () => {
+    const user = userEvent.setup();
+    serve(true, [
+      company('Soylent', { flags: [flag('UNKNOWN', 'FIGURES_MISSING')] }),
+      company('Wonka', { flags: [flag('JIRA_NOT_CONNECTED', 'JIRA_NOT_CONNECTED')] }),
+    ]);
+    renderApp('/workspaces', CONSOLE);
+
+    const unknown = cellOf(await rowOf('Soylent'), 'Health');
+    expect(unknown).toHaveTextContent('Unknown');
+    await user.hover(within(unknown).getByText('Unknown'));
+    expect(await screen.findByText('Some figures of this company are missing')).toBeInTheDocument();
+
+    const notConnected = cellOf(await rowOf('Wonka'), 'Health');
+    expect(notConnected).toHaveTextContent('Jira not connected');
+    await user.hover(within(notConnected).getByText('Jira not connected'));
+    expect(await screen.findByText('This company has not connected Jira')).toBeInTheDocument();
+  });
+
+  it('AC-007.11 reads Unknown for one company with a missing figure and leaves the others as they are', async () => {
+    serve(true, [
+      company('Soylent', { jobsWaiting: null, flags: [flag('UNKNOWN', 'FIGURES_MISSING')] }),
+      company('Hooli', { flags: [] }),
+    ]);
+    renderApp('/workspaces', CONSOLE);
+
+    const missing = await rowOf('Soylent');
+    expect(cellOf(missing, 'Health')).toHaveTextContent('Unknown');
+    expect(cellOf(missing, 'Jobs waiting')).toHaveTextContent('—');
+    expect(cellOf(missing, 'Requests / min')).toHaveTextContent('60');
+    expect(cellOf(missing, 'Jobs failed 24 h')).toHaveTextContent('0');
+    expect(cellOf(await rowOf('Hooli'), 'Health')).toHaveTextContent('No problem');
+    expect(
+      screen.queryByText('Load figures are unavailable. Try again later.'),
+    ).not.toBeInTheDocument();
+  });
+
+  it('AC-007.3 shows a dash under Health for a suspended Workspace', async () => {
+    serve(true, [
+      company('Umbrella', { status: 'SUSPENDED', flags: [] }),
+      company('Hooli', { status: 'ACTIVE', flags: [] }),
+    ]);
+    renderApp('/workspaces', CONSOLE);
+
+    expect(cellOf(await rowOf('Umbrella'), 'Health').textContent).toBe('—');
+    expect(cellOf(await rowOf('Hooli'), 'Health').textContent).toBe('No problem');
+  });
+
+  it('AC-007.6 filters by Unknown and Jira not connected', async () => {
+    const user = userEvent.setup();
+    const requests = watchHealthRequests();
+    try {
+      renderApp('/workspaces', CONSOLE);
+      await screen.findByRole('table', { name: 'Workspaces' }, { timeout: 5000 });
+      await user.click(screen.getByRole('button', { name: 'Health' }));
+      await screen.findByRole('checkbox', { name: 'Failing' });
+      expect(
+        screen.getAllByRole('checkbox').map((box) => box.closest('label')?.textContent),
+      ).toEqual(['Failing', 'Heavy', 'Unknown', 'Jira not connected', 'No problem']);
+
+      await user.click(screen.getByRole('checkbox', { name: 'Unknown' }));
+      await waitFor(() => expect(companies()).toEqual(['Soylent']));
+      await user.click(screen.getByRole('checkbox', { name: 'Jira not connected' }));
+      await waitFor(() => expect(companies()).toEqual(['Soylent', 'Wonka']));
+      expect(requests.sent.at(-1)).toEqual(['UNKNOWN', 'JIRA_NOT_CONNECTED']);
+    } finally {
+      requests.stop();
+    }
+  });
+
+  it('AC-007.6 leaves Suspended, Unknown and Jira not connected out of No problem', async () => {
+    const user = userEvent.setup();
+    const { router } = renderApp('/workspaces', CONSOLE);
+    await screen.findByRole('table', { name: 'Workspaces' }, { timeout: 5000 });
+    await user.click(screen.getByRole('button', { name: 'Health' }));
+    await user.click(await screen.findByRole('checkbox', { name: 'No problem' }));
+    await waitFor(() => expect(query(router).getAll('health')).toEqual(['NONE']));
+    await waitFor(() => expect(companies()).toEqual(['Initech']));
+  });
+
+  it('AC-007.6 keeps the new health values in the address', async () => {
+    const user = userEvent.setup();
+    const requests = watchHealthRequests();
+    try {
+      const { router } = renderApp('/workspaces?health=UNKNOWN&health=JIRA_NOT_CONNECTED', CONSOLE);
+      await screen.findByRole('table', { name: 'Workspaces' }, { timeout: 5000 });
+      expect(screen.getByRole('button', { name: 'Health' })).toHaveTextContent(
+        'Unknown, Jira not connected',
+      );
+      expect(requests.sent.at(-1)).toEqual(['UNKNOWN', 'JIRA_NOT_CONNECTED']);
+      expect(rows()).toHaveLength(2);
+
+      await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+      await waitFor(() => expect(rows()).toHaveLength(6));
+      expect(router.state.location.search).toBe('');
+    } finally {
+      requests.stop();
+    }
+  });
+
+  it('AC-007.8 reads Unknown when the load figures are unavailable', async () => {
+    const user = userEvent.setup();
+    const noFigures: Partial<Row> = {
+      requestsPerMinute: null,
+      errorRate: null,
+      activeUsers24h: null,
+      jobsWaiting: null,
+      jobsFailed24h: null,
+      aiCallsToday: null,
+      storageBytes: null,
+      lastSyncAt: null,
+      lastSyncResult: null,
+    };
+    serve(false, [
+      company('Hooli', { ...noFigures, flags: [flag('UNKNOWN', 'LOAD_UNAVAILABLE')] }),
+      company('Umbrella', { ...noFigures, status: 'SUSPENDED', flags: [] }),
+    ]);
+    renderApp('/workspaces', CONSOLE);
+
+    const active = await rowOf('Hooli');
+    expect(cellOf(active, 'Health')).toHaveTextContent('Unknown');
+    const suspended = await rowOf('Umbrella');
+    expect(cellOf(suspended, 'Health').textContent).toBe('—');
+    expect(
+      within(screen.getByRole('table', { name: 'Workspaces' })).queryByText('No problem'),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText('Load figures are unavailable. Try again later.')).toBeInTheDocument();
+    expect(within(active).getByRole('button', { name: 'Suspend' })).toBeEnabled();
+    expect(within(suspended).getByRole('button', { name: 'Reactivate' })).toBeEnabled();
+
+    await user.hover(within(cellOf(active, 'Health')).getByText('Unknown'));
+    expect(await screen.findByText('Load figures are unavailable')).toBeInTheDocument();
+  });
+
+  it('AC-007.12 shows Failing and Jira not connected together', async () => {
+    const user = userEvent.setup();
+    serve(true, [
+      company('Hooli', {
+        jobsFailed24h: 2,
+        lastSyncAt: null,
+        lastSyncResult: null,
+        flags: [flag('FAILING', 'JOB_FAILED', 2), flag('JIRA_NOT_CONNECTED', 'JIRA_NOT_CONNECTED')],
+      }),
+    ]);
+    renderApp('/workspaces', CONSOLE);
+
+    const row = await rowOf('Hooli');
+    const health = cellOf(row, 'Health');
+    expect(health).toHaveTextContent(/Failing.*Jira not connected/);
+    expect(cellOf(row, 'Last tracker sync')).toHaveTextContent('—');
+    await user.hover(within(health).getByText('Failing'));
+    expect(await screen.findByText('2 job(s) failed in 24 hours')).toBeInTheDocument();
+    await user.hover(within(health).getByText('Jira not connected'));
+    expect(await screen.findByText('This company has not connected Jira')).toBeInTheDocument();
   });
 });

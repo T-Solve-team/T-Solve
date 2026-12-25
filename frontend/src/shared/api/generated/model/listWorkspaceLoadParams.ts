@@ -12,7 +12,7 @@ import type { ListWorkspaceLoadStatusItem } from './listWorkspaceLoadStatusItem'
 export type ListWorkspaceLoadParams = {
   /** Any of these statuses (AC-007.6); none = every status. */
   status?: ListWorkspaceLoadStatusItem[];
-  /** Any of these: FAILING or HEAVY (has that flag), NONE (no flag) (AC-007.6); none = every Workspace. Combined with status and q by AND. */
+  /** Any of these: FAILING, HEAVY, UNKNOWN or JIRA_NOT_CONNECTED (has that flag), NONE (Active with no flag) (AC-007.6); none = every Workspace. Combined with status and q by AND. */
   health?: ListWorkspaceLoadHealthItem[];
   /**
    * Part of the company name or the site name, case ignored (AC-007.6).

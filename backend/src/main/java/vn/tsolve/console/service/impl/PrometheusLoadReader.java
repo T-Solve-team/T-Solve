@@ -70,9 +70,10 @@ public class PrometheusLoadReader {
             Long aiCallsToday,
             Long storageBytes,
             Instant lastSyncAt,
-            SyncResult lastSyncResult) {
+            SyncResult lastSyncResult,
+            Boolean jiraConnected) {
 
-        static final Figures NONE = new Figures(null, null, null, null, null, null, null, null, null);
+        static final Figures NONE = new Figures(null, null, null, null, null, null, null, null, null, null);
     }
 
     private record Sample(String workspace, String sync, double value) {}
@@ -119,6 +120,7 @@ public class PrometheusLoadReader {
                 + " + max by (workspace) (tsolve_workspace_object_storage_bytes)");
         List<Sample> successes = query(SYNC_SUCCESS);
         List<Sample> failures = query(SYNC_FAILURE);
+        Map<String, Double> connected = byWorkspace("max by (workspace) (tsolve_jira_connected)");
 
         Map<String, Instant> lastSync = new HashMap<>();
         Map<String, Double> lastSuccess = new HashMap<>();
@@ -138,22 +140,26 @@ public class PrometheusLoadReader {
 
         Map<String, Figures> figures = new HashMap<>();
         for (Map<String, ?> column :
-                List.of(requests, errorRates, activeUsers, waiting, failed, aiCalls, storage, lastSync)) {
+                List.of(requests, errorRates, activeUsers, waiting, failed, aiCalls, storage, lastSync, connected)) {
             for (String site : column.keySet()) {
-                figures.computeIfAbsent(
-                        site,
-                        key -> new Figures(
-                                requests.get(key),
-                                errorRates.get(key),
-                                count(activeUsers.get(key)),
-                                count(waiting.get(key)),
-                                count(failed.get(key)),
-                                count(aiCalls.get(key)),
-                                count(storage.get(key)),
-                                lastSync.get(key),
-                                !lastSync.containsKey(key)
-                                        ? null
-                                        : syncFailed.containsKey(key) ? SyncResult.FAILED : SyncResult.SUCCEEDED));
+                figures.computeIfAbsent(site, key -> {
+                    Boolean jira = connected.containsKey(key) ? connected.get(key) > 0 : null;
+                    // A company that is not connected shows no synchronisation and cannot fail one (AC-007.12).
+                    Instant syncedAt = Boolean.FALSE.equals(jira) ? null : lastSync.get(key);
+                    return new Figures(
+                            requests.get(key),
+                            errorRates.get(key),
+                            count(activeUsers.get(key)),
+                            count(waiting.get(key)),
+                            count(failed.get(key)),
+                            count(aiCalls.get(key)),
+                            count(storage.get(key)),
+                            syncedAt,
+                            syncedAt == null
+                                    ? null
+                                    : syncFailed.containsKey(key) ? SyncResult.FAILED : SyncResult.SUCCEEDED,
+                            jira);
+                });
             }
         }
         return figures;

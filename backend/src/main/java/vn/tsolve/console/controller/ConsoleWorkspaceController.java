@@ -39,7 +39,7 @@ import vn.tsolve.platform.dto.WorkspaceStatus;
 public class ConsoleWorkspaceController {
 
     private static final Set<String> STATUSES = Set.of("ACTIVE", "SUSPENDED");
-    private static final Set<String> HEALTHS = Set.of("FAILING", "HEAVY", "NONE");
+    private static final Set<String> HEALTHS = Set.of("FAILING", "HEAVY", "UNKNOWN", "JIRA_NOT_CONNECTED", "NONE");
     private static final Set<String> DIRECTIONS = Set.of("asc", "desc");
     private static final int MAX_SEARCH_LENGTH = 100;
 

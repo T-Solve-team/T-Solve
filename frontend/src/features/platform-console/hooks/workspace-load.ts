@@ -12,6 +12,8 @@ export const STATUS_OPTIONS = [
 export const HEALTH_OPTIONS = [
   { value: 'FAILING', label: 'Failing' },
   { value: 'HEAVY', label: 'Heavy' },
+  { value: 'UNKNOWN', label: 'Unknown' },
+  { value: 'JIRA_NOT_CONNECTED', label: 'Jira not connected' },
   { value: 'NONE', label: 'No problem' },
 ] as const;
 
@@ -61,5 +63,11 @@ export function reasonText({ code, value: v, limit: l }: WorkspaceFlagReason): s
       return `${v} requests per minute (limit ${l})`;
     case 'JOBS_WAITING':
       return `${v} jobs waiting (limit ${l})`;
+    case 'LOAD_UNAVAILABLE':
+      return 'Load figures are unavailable';
+    case 'FIGURES_MISSING':
+      return 'Some figures of this company are missing';
+    case 'JIRA_NOT_CONNECTED':
+      return 'This company has not connected Jira';
   }
 }

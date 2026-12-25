@@ -72,8 +72,10 @@ const LOAD_COLUMNS: DataTableColumn<WorkspaceLoadRow>[] = [
   {
     key: 'flags',
     title: 'Health',
-    width: 140,
-    render: (_, row) => <HealthFlags flags={row.flags} />,
+    width: 180,
+    // A suspended company is not running, so it has no health to state (AC-007.3).
+    render: (_, row) =>
+      row.status === 'SUSPENDED' ? figure(null) : <HealthFlags flags={row.flags} />,
   },
   {
     key: 'status',
@@ -161,7 +163,7 @@ export function WorkspaceTable({
       loading={loading}
       sort={sort}
       onSortChange={onSortChange}
-      scrollX={2210}
+      scrollX={2250}
     />
   );
 }

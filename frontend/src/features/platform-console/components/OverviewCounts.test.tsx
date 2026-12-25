@@ -19,7 +19,7 @@ describe('OverviewCounts', () => {
     await screen.findByRole('heading', { level: 1, name: 'Workspaces' }, { timeout: 5000 });
     expect(router.state.location.pathname).toBe('/workspaces');
     await screen.findByText('Active Workspaces', {}, { timeout: 5000 });
-    expect(screen.getByRole('link', { name: /Active Workspaces\s*3/ })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Active Workspaces\s*5/ })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Suspended Workspaces\s*1/ })).toHaveAttribute(
       'href',
       '/workspaces?status=SUSPENDED',

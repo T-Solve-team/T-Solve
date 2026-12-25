@@ -32,6 +32,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.LockSupport;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -42,6 +43,11 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
+import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.ClientHttpRequest;
@@ -130,6 +136,8 @@ class WorkspaceLoadServiceImplTest {
         second.usersSuccess = NOW.minus(Duration.ofMinutes(10));
         second.projectsSuccess = NOW.minus(Duration.ofHours(3));
         second.projectsFailure = NOW.minus(Duration.ofHours(2));
+        first.connected = 1;
+        second.connected = 1;
 
         JsonNode list = list(service());
 
@@ -177,7 +185,8 @@ class WorkspaceLoadServiceImplTest {
                         "tsolve_workspace_database_bytes",
                         "tsolve_workspace_object_storage_bytes",
                         "tsolve_jira_sync_last_success_timestamp_seconds",
-                        "tsolve_jira_sync_last_failure_timestamp_seconds")
+                        "tsolve_jira_sync_last_failure_timestamp_seconds",
+                        "tsolve_jira_connected")
                 .doesNotContain("bluefin", "kestrel", "Bluefin", "Kestrel");
         assertThat(prometheus.queries).allSatisfy(query -> assertThat(query)
                 .containsPattern("by\\s*\\(\\s*(workspace(\\s*,\\s*sync)?|sync\\s*,\\s*workspace)\\s*\\)"));
@@ -223,6 +232,12 @@ class WorkspaceLoadServiceImplTest {
         atLimit.jobsWaiting = 7L;
         atLimit.jobsFailed = 0L;
         atLimit.usersSuccess = NOW.minus(Duration.ofHours(12));
+        for (String site : List.of("errors", "jobs", "syncfail", "stale", "rpm", "waiting", "both", "atlimit")) {
+            prometheus.load(site).connected = 1;
+        }
+        // enough traffic for the error rate to count (AC-007.3)
+        prometheus.load("errors").requestsPerMinute = 10.0;
+        both.requestsPerMinute = 10.0;
 
         JsonNode list = list(service());
 
@@ -254,7 +269,7 @@ class WorkspaceLoadServiceImplTest {
         assertThat(row.get("requestsPerMinute").asDouble()).isCloseTo(500.0, within(0.001));
         assertThat(row.get("flags")).isEmpty();
         assertThat(sites(json(service.list(List.of(), List.of("NONE"), null, null))))
-                .containsExactly("kestrel");
+                .isEmpty();
     }
 
     @Test
@@ -295,6 +310,7 @@ class WorkspaceLoadServiceImplTest {
         workspace("Gamma Heavy", "gamma", WorkspaceStatus.ACTIVE);
         workspace("Northwind", "nw-hanoi", WorkspaceStatus.SUSPENDED);
         prometheus.load("acme").jobsFailed = 1L;
+        complete("beta");
         prometheus.load("gamma").requestsPerMinute = 400.0;
         WorkspaceLoadServiceImpl service = service();
 
@@ -348,7 +364,7 @@ class WorkspaceLoadServiceImplTest {
         assertThat(LOAD_FIELDS)
                 .allSatisfy(
                         field -> assertThat(row.get(field).isNull()).as(field).isTrue());
-        assertThat(row.get("flags")).isEmpty();
+        assertOneFlag(list, "bluefin", "UNKNOWN", "LOAD_UNAVAILABLE", 0, 0);
         assertThat(list.toString()).doesNotContain("SECRET-PROM-DETAIL");
         if (outage == Outage.NO_URL || outage == Outage.NULL_URL) {
             assertThat(prometheus.queries).isEmpty();
@@ -392,7 +408,7 @@ class WorkspaceLoadServiceImplTest {
                 .build()
                 .expect(ExpectedCount.manyTimes(), request -> {})
                 .andRespond(request -> {
-                    // each query is well within the limit; the nine together are not
+                    // each query is well within the limit; the ten together are not
                     LockSupport.parkNanos(Duration.ofMillis(100).toNanos());
                     return prometheus.createResponse(request);
                 });
@@ -439,6 +455,8 @@ class WorkspaceLoadServiceImplTest {
         idle.requestsPerMinute = 0.0;
         idle.errorRate = "NaN";
         prometheus.load("inf").errorRate = "+Inf";
+        complete("idle");
+        complete("inf");
         prometheus.load("ghost").jobsFailed = 4L;
         prometheus.load("none").requestsPerMinute = 999.0;
 
@@ -458,7 +476,320 @@ class WorkspaceLoadServiceImplTest {
         assertThat(LOAD_FIELDS)
                 .allSatisfy(
                         field -> assertThat(fresh.get(field).isNull()).as(field).isTrue());
-        assertThat(fresh.get("flags")).isEmpty();
+        assertOneFlag(list, "fresh", "UNKNOWN", "FIGURES_MISSING", 0, 0);
+    }
+
+    // --- honest health (task 20)
+
+    @Test
+    void unavailableLoadReadsUnknownNotNoProblem_BUG_594_AC_007_8() {
+        workspace("Bluefin Co", "bluefin", WorkspaceStatus.ACTIVE);
+        workspace("Kestrel Ltd", "kestrel", WorkspaceStatus.SUSPENDED);
+        prometheus.outage = Outage.HTTP_503;
+        WorkspaceLoadServiceImpl service = service();
+
+        JsonNode list = list(service);
+
+        assertOneFlag(list, "bluefin", "UNKNOWN", "LOAD_UNAVAILABLE", 0, 0);
+        assertThat(row(list, "kestrel").get("flags")).isEmpty();
+        assertThat(filtered(service, List.of(), List.of("NONE"), null)).isEmpty();
+        assertThat(filtered(service, List.of(), List.of("UNKNOWN"), null)).containsExactly("bluefin");
+    }
+
+    @Test
+    void missingJobsOrSignalReadsUnknown_AC_007_11() {
+        List<String> sites = List.of("nofailed", "nowaiting", "nosignal", "noseries");
+        sites.forEach(site -> workspace(site + " company", site, WorkspaceStatus.ACTIVE));
+        complete("nofailed").jobsFailed = null;
+        complete("nowaiting").jobsWaiting = null;
+        complete("nosignal").connected = null;
+
+        JsonNode list = list(service());
+
+        assertThat(list.get("loadAvailable").asBoolean()).isTrue();
+        sites.forEach(site -> assertOneFlag(list, site, "UNKNOWN", "FIGURES_MISSING", 0, 0));
+    }
+
+    @Test
+    void knownProblemIsShownInsteadOfUnknown_AC_007_11() {
+        for (String site : List.of("failed", "heavy", "syncfail", "gapwaiting", "gapjobs", "gapsignal")) {
+            workspace(site + " company", site, WorkspaceStatus.ACTIVE);
+        }
+        Load failed = complete("failed");
+        failed.jobsFailed = 2L;
+        failed.jobsWaiting = null;
+        Load heavy = complete("heavy");
+        heavy.requestsPerMinute = 400.0;
+        heavy.jobsFailed = null;
+        heavy.jobsWaiting = null;
+        Load syncFail = complete("syncfail");
+        syncFail.usersSuccess = NOW.minus(Duration.ofMinutes(10));
+        syncFail.projectsFailure = NOW.minus(Duration.ofHours(1));
+        syncFail.connected = null;
+        complete("gapwaiting").jobsWaiting = null;
+        Load gapJobs = complete("gapjobs");
+        gapJobs.jobsFailed = null;
+        gapJobs.jobsWaiting = null;
+        complete("gapsignal").connected = null;
+
+        JsonNode list = list(service());
+
+        assertOneFlag(list, "failed", "FAILING", "JOB_FAILED", 2, 0);
+        assertOneFlag(list, "heavy", "HEAVY", "REQUESTS_PER_MINUTE", 400, 300);
+        assertOneFlag(list, "syncfail", "FAILING", "SYNC_FAILED", 0, 0);
+        for (String site : List.of("gapwaiting", "gapjobs", "gapsignal")) {
+            assertOneFlag(list, site, "UNKNOWN", "FIGURES_MISSING", 0, 0);
+        }
+    }
+
+    @Test
+    void noTrafficAndNoFirstSyncAreNotUnknown_AC_007_11() {
+        workspace("Quiet Co", "quiet", WorkspaceStatus.ACTIVE);
+        workspace("Unsignalled Co", "unsignalled", WorkspaceStatus.ACTIVE);
+        complete("quiet").errorRate = "NaN";
+        Load unsignalled = complete("unsignalled");
+        unsignalled.errorRate = "NaN";
+        unsignalled.connected = null;
+        WorkspaceLoadServiceImpl service = service();
+
+        JsonNode list = list(service);
+
+        assertThat(row(list, "quiet").get("flags")).isEmpty();
+        assertThat(filtered(service, List.of(), List.of("NONE"), null)).containsExactly("quiet");
+        assertOneFlag(list, "unsignalled", "UNKNOWN", "FIGURES_MISSING", 0, 0);
+    }
+
+    @Test
+    void notConnectedIsNotFailingAndHidesTheSync_BUG_595_AC_007_12() {
+        for (String site : List.of("failedsync", "stalesync", "linked")) {
+            workspace(site + " company", site, WorkspaceStatus.ACTIVE);
+        }
+        for (String site : List.of("failedsync", "linked")) {
+            Load load = complete(site);
+            load.usersSuccess = NOW.minus(Duration.ofMinutes(10));
+            load.projectsFailure = NOW.minus(Duration.ofHours(1));
+        }
+        complete("stalesync").usersSuccess = NOW.minus(Duration.ofHours(30));
+        prometheus.load("failedsync").connected = 0;
+        prometheus.load("stalesync").connected = 0;
+        WorkspaceLoadServiceImpl service = service();
+
+        JsonNode list = list(service);
+
+        for (String site : List.of("failedsync", "stalesync")) {
+            assertOneFlag(list, site, "JIRA_NOT_CONNECTED", "JIRA_NOT_CONNECTED", 0, 0);
+            assertThat(row(list, site).get("lastSyncAt").isNull()).as(site).isTrue();
+            assertThat(row(list, site).get("lastSyncResult").isNull()).as(site).isTrue();
+        }
+        assertThat(filtered(service, List.of(), List.of("FAILING"), null)).containsExactly("linked");
+        assertOneFlag(list, "linked", "FAILING", "SYNC_FAILED", 0, 0);
+        assertThat(row(list, "linked").get("lastSyncAt").isNull()).isFalse();
+        assertThat(row(list, "linked").get("lastSyncResult").asText()).isEqualTo("FAILED");
+    }
+
+    @Test
+    void notConnectedWithFailedJobIsBoth_AC_007_12() {
+        workspace("Failing Co", "failing", WorkspaceStatus.ACTIVE);
+        workspace("Heavy Co", "heavy", WorkspaceStatus.ACTIVE);
+        Load failing = complete("failing");
+        failing.connected = 0;
+        failing.jobsFailed = 2L;
+        failing.usersSuccess = NOW.minus(Duration.ofMinutes(10));
+        failing.projectsFailure = NOW.minus(Duration.ofHours(1));
+        Load heavy = complete("heavy");
+        heavy.connected = 0;
+        heavy.requestsPerMinute = 400.0;
+
+        JsonNode list = list(service());
+
+        assertThat(kinds(list, "failing")).containsExactly("FAILING", "JIRA_NOT_CONNECTED");
+        JsonNode reasons = row(list, "failing").get("flags").get(0).get("reasons");
+        assertThat(reasons).extracting(reason -> reason.get("code").asText()).containsExactly("JOB_FAILED");
+        assertThat(reasons.get(0).get("value").asDouble()).isCloseTo(2, within(0.001));
+        assertThat(kinds(list, "heavy")).containsExactly("HEAVY", "JIRA_NOT_CONNECTED");
+    }
+
+    @Test
+    void errorRateCountsFromTwentyRequests_AC_007_3() {
+        for (String site : List.of("nineteen", "twenty", "rounded", "atlimit")) {
+            workspace(site + " company", site, WorkspaceStatus.ACTIVE);
+        }
+        errorLoad("nineteen", 3.8, "0.1");
+        errorLoad("twenty", 4.0, "0.1");
+        errorLoad("rounded", 3.92, "0.1");
+        errorLoad("atlimit", 4.0, "0.05");
+
+        JsonNode list = list(service());
+
+        assertThat(row(list, "nineteen").get("flags")).isEmpty();
+        assertThat(row(list, "nineteen").get("errorRate").asDouble()).isCloseTo(0.1, within(0.00001));
+        assertOneFlag(list, "twenty", "FAILING", "ERROR_RATE", 0.1, 0.05);
+        assertOneFlag(list, "rounded", "FAILING", "ERROR_RATE", 0.1, 0.05);
+        assertThat(row(list, "atlimit").get("flags")).isEmpty();
+    }
+
+    @Test
+    void suspendedGetsNoFlagAndIsNotNoProblem_AC_007_6() {
+        List<String> sites = List.of("troubled", "silent", "unlinked");
+        sites.forEach(site -> workspace(site + " company", site, WorkspaceStatus.SUSPENDED));
+        Load troubled = complete("troubled");
+        troubled.errorRate = "0.5";
+        troubled.jobsFailed = 3L;
+        troubled.jobsWaiting = 500L;
+        troubled.requestsPerMinute = 500.0;
+        Load unlinked = complete("unlinked");
+        unlinked.connected = 0;
+        unlinked.usersSuccess = NOW.minus(Duration.ofMinutes(10));
+        unlinked.projectsFailure = NOW.minus(Duration.ofHours(1));
+        WorkspaceLoadServiceImpl service = service();
+
+        JsonNode list = list(service);
+
+        assertThat(sites(list)).containsExactlyInAnyOrder("troubled", "silent", "unlinked");
+        sites.forEach(site -> assertThat(row(list, site).get("flags")).as(site).isEmpty());
+        for (String health : List.of("NONE", "UNKNOWN", "JIRA_NOT_CONNECTED", "FAILING")) {
+            assertThat(filtered(service, List.of(), List.of(health), null))
+                    .as(health)
+                    .isEmpty();
+            assertThat(filtered(service, List.of("SUSPENDED"), List.of(health), null))
+                    .as(health)
+                    .isEmpty();
+        }
+        assertThat(row(list, "unlinked").get("lastSyncAt").isNull()).isTrue();
+        assertThat(row(list, "unlinked").get("lastSyncResult").isNull()).isTrue();
+    }
+
+    @Test
+    void filtersByTheNewHealthValues_AC_007_6() {
+        for (String site : List.of("failing", "heavy", "unknown", "unlinked", "both-bad", "fine")) {
+            workspace(site + " company", site, WorkspaceStatus.ACTIVE);
+        }
+        workspace("paused company", "paused", WorkspaceStatus.SUSPENDED);
+        complete("failing").jobsFailed = 1L;
+        complete("heavy").requestsPerMinute = 400.0;
+        complete("unlinked").connected = 0;
+        Load bothBad = complete("both-bad");
+        bothBad.jobsFailed = 1L;
+        bothBad.connected = 0;
+        complete("fine");
+        complete("paused").connected = 0;
+        WorkspaceLoadServiceImpl service = service();
+
+        assertThat(filtered(service, List.of(), List.of("UNKNOWN"), null)).containsExactly("unknown");
+        assertThat(filtered(service, List.of(), List.of("JIRA_NOT_CONNECTED"), null))
+                .containsExactlyInAnyOrder("unlinked", "both-bad");
+        assertThat(filtered(service, List.of(), List.of("UNKNOWN", "NONE"), null))
+                .containsExactlyInAnyOrder("unknown", "fine");
+        assertThat(filtered(service, List.of(), List.of("FAILING", "JIRA_NOT_CONNECTED"), null))
+                .containsExactlyInAnyOrder("failing", "both-bad", "unlinked");
+        assertThat(filtered(service, List.of("ACTIVE"), List.of("JIRA_NOT_CONNECTED"), "unlinked"))
+                .containsExactly("unlinked");
+    }
+
+    @Test
+    void ordersFailingHeavyUnknownNotConnectedThenRest_AC_007_5() {
+        List<String> active = List.of(
+                "failing-1",
+                "failing-2",
+                "failing-nc",
+                "heavy-1",
+                "heavy-2",
+                "unknown-1",
+                "unknown-2",
+                "unlinked-1",
+                "unlinked-2",
+                "rest-1",
+                "rest-2");
+        active.forEach(site -> workspace(site + " company", site, WorkspaceStatus.ACTIVE));
+        workspace("paused company", "paused", WorkspaceStatus.SUSPENDED);
+        orderLoad("failing-1", 10).jobsFailed = 1L;
+        orderLoad("failing-2", 20).jobsFailed = 1L;
+        Load failingUnlinked = orderLoad("failing-nc", 15);
+        failingUnlinked.jobsFailed = 1L;
+        failingUnlinked.connected = 0;
+        orderLoad("heavy-1", 30).jobsWaiting = 200L;
+        orderLoad("heavy-2", 40).jobsWaiting = 200L;
+        orderLoad("unknown-1", 50).jobsWaiting = null;
+        orderLoad("unknown-2", 60).jobsWaiting = null;
+        orderLoad("unlinked-1", 70).connected = 0;
+        orderLoad("unlinked-2", 80).connected = 0;
+        orderLoad("rest-1", 90);
+        orderLoad("rest-2", 100);
+        orderLoad("paused", 95).jobsFailed = 1L;
+
+        assertThat(sites(list(service())))
+                .containsExactly(
+                        "failing-2",
+                        "failing-nc",
+                        "failing-1",
+                        "heavy-2",
+                        "heavy-1",
+                        "unknown-2",
+                        "unknown-1",
+                        "unlinked-2",
+                        "unlinked-1",
+                        "rest-2",
+                        "paused",
+                        "rest-1");
+    }
+
+    @Test
+    void readsTheConnectionSignalPerWorkspace_AC_007_2() {
+        for (String site : List.of("signal-zero", "signal-one", "signal-none")) {
+            workspace(site + " company", site, WorkspaceStatus.ACTIVE);
+        }
+        complete("signal-zero").connected = 0;
+        complete("signal-one");
+        complete("signal-none").connected = null;
+
+        JsonNode list = list(service());
+
+        assertThat(prometheus.queries)
+                .filteredOn(query -> query.contains("tsolve_jira_connected"))
+                .singleElement()
+                .satisfies(query -> assertThat(query)
+                        .containsPattern("by\\s*\\(\\s*workspace\\s*\\)")
+                        .doesNotContain("signal-zero", "signal-one", "signal-none"));
+        assertOneFlag(list, "signal-zero", "JIRA_NOT_CONNECTED", "JIRA_NOT_CONNECTED", 0, 0);
+        assertThat(row(list, "signal-one").get("flags")).isEmpty();
+        assertOneFlag(list, "signal-none", "UNKNOWN", "FIGURES_MISSING", 0, 0);
+    }
+
+    @Test
+    void minimumTrafficIsReadFromItsSetting_AC_007_3() {
+        workspace("Under Co", "under", WorkspaceStatus.ACTIVE);
+        workspace("Reached Co", "reached", WorkspaceStatus.ACTIVE);
+
+        properties = boundFromApplicationYml();
+        errorLoad("under", 3.8, "0.1");
+        errorLoad("reached", 4.0, "0.1");
+        JsonNode byDefault = list(service());
+
+        assertThat(row(byDefault, "under").get("flags")).isEmpty();
+        assertOneFlag(byDefault, "reached", "FAILING", "ERROR_RATE", 0.1, 0.05);
+
+        properties = boundFromApplicationYml("CONSOLE_FAILING_MIN_REQUESTS=50");
+        errorLoad("under", 9.8, "0.1");
+        errorLoad("reached", 10.0, "0.1");
+        JsonNode set = list(service());
+
+        assertThat(row(set, "under").get("flags")).isEmpty();
+        assertOneFlag(set, "reached", "FAILING", "ERROR_RATE", 0.1, 0.05);
+    }
+
+    @Test
+    void notConnectedWithMissingJobsIsBoth_edge_4() {
+        workspace("Gap Co", "gap", WorkspaceStatus.ACTIVE);
+        Load load = complete("gap");
+        load.connected = 0;
+        load.jobsFailed = null;
+        WorkspaceLoadServiceImpl service = service();
+
+        assertThat(kinds(list(service), "gap")).containsExactly("UNKNOWN", "JIRA_NOT_CONNECTED");
+        assertThat(filtered(service, List.of(), List.of("UNKNOWN"), null)).containsExactly("gap");
+        assertThat(filtered(service, List.of(), List.of("JIRA_NOT_CONNECTED"), null))
+                .containsExactly("gap");
+        assertThat(filtered(service, List.of(), List.of("NONE"), null)).isEmpty();
     }
 
     @Test
@@ -514,27 +845,61 @@ class WorkspaceLoadServiceImplTest {
 
     private static ConsoleProperties properties(
             double errorRate, int staleHours, int heavyRpm, int heavyWaiting, int refresh, String prometheusUrl) {
-        return new ConsoleProperties(
-                List.of(),
-                10,
-                5,
-                60,
-                5,
-                10,
-                30,
-                30,
-                30,
-                10,
-                errorRate,
-                staleHours,
-                heavyRpm,
-                heavyWaiting,
-                refresh,
-                GRAFANA,
-                prometheusUrl,
-                null,
-                null,
-                null);
+        // bound by name, so a new setting does not change this call
+        Map<String, Object> values = new LinkedHashMap<>();
+        values.put("console.failing-error-rate", errorRate);
+        values.put("console.failing-min-requests", 20);
+        values.put("console.stale-sync-hours", staleHours);
+        values.put("console.heavy-rpm", heavyRpm);
+        values.put("console.heavy-jobs-waiting", heavyWaiting);
+        values.put("console.refresh-seconds", refresh);
+        values.put("console.grafana-tenant-dashboard-url", GRAFANA);
+        if (prometheusUrl != null) {
+            values.put("console.prometheus-url", prometheusUrl);
+        }
+        return new Binder(new MapConfigurationPropertySource(values))
+                .bind("console", ConsoleProperties.class)
+                .get();
+    }
+
+    @EnableConfigurationProperties(ConsoleProperties.class)
+    static class BoundSettings {}
+
+    /** The settings as the application reads them: application.yml with these variables. */
+    private static ConsoleProperties boundFromApplicationYml(String... variables) {
+        AtomicReference<ConsoleProperties> bound = new AtomicReference<>();
+        new ApplicationContextRunner()
+                .withInitializer(new ConfigDataApplicationContextInitializer())
+                .withUserConfiguration(BoundSettings.class)
+                .withPropertyValues("CONSOLE_PROMETHEUS_URL=" + PROMETHEUS)
+                .withPropertyValues(variables)
+                .run(context -> bound.set(context.getBean(ConsoleProperties.class)));
+        return bound.get();
+    }
+
+    /** A company with no problem and no missing figure: no failed or waiting job, Jira connected. */
+    private Load complete(String site) {
+        Load load = prometheus.load(site);
+        load.jobsFailed = 0L;
+        load.jobsWaiting = 0L;
+        load.connected = 1;
+        return load;
+    }
+
+    private Load orderLoad(String site, double rpm) {
+        Load load = complete(site);
+        load.requestsPerMinute = rpm;
+        return load;
+    }
+
+    private void errorLoad(String site, double rpm, String errorRate) {
+        orderLoad(site, rpm).errorRate = errorRate;
+    }
+
+    private static List<String> kinds(JsonNode list, String site) {
+        List<String> kinds = new ArrayList<>();
+        row(list, site).get("flags").forEach(flag -> kinds.add(flag.get("kind").asText()));
+        return kinds;
     }
 
     private WorkspaceSummary workspace(String company, String site, WorkspaceStatus status) {
@@ -557,6 +922,7 @@ class WorkspaceLoadServiceImplTest {
         load.jobsWaiting = waiting;
         load.jobsFailed = failed;
         load.storageBytes = storage;
+        load.connected = 1;
     }
 
     // --- reading the result by the field names of the contract
@@ -642,7 +1008,8 @@ class WorkspaceLoadServiceImplTest {
         AI_CALLS,
         STORAGE,
         SYNC_SUCCESS,
-        SYNC_FAILURE;
+        SYNC_FAILURE,
+        JIRA_CONNECTED;
 
         static Column of(String query) {
             if (query.contains("http_server_requests_seconds_count")) {
@@ -670,6 +1037,9 @@ class WorkspaceLoadServiceImplTest {
             if (query.contains("tsolve_jira_sync_last_failure_timestamp_seconds")) {
                 return SYNC_FAILURE;
             }
+            if (query.contains("tsolve_jira_connected")) {
+                return JIRA_CONNECTED;
+            }
             throw new AssertionError("unknown query " + query);
         }
     }
@@ -685,6 +1055,7 @@ class WorkspaceLoadServiceImplTest {
         Instant usersSuccess;
         Instant projectsSuccess;
         Instant projectsFailure;
+        Integer connected;
     }
 
     private static final class FakePrometheus implements ResponseCreator {
@@ -770,6 +1141,7 @@ class WorkspaceLoadServiceImplTest {
                     case STORAGE -> add(series, site, load.storageBytes);
                     case SYNC_SUCCESS -> addSync(series, site, bySync, load.usersSuccess, load.projectsSuccess);
                     case SYNC_FAILURE -> addSync(series, site, bySync, null, load.projectsFailure);
+                    case JIRA_CONNECTED -> add(series, site, load.connected);
                 }
             });
             return "{\"status\":\"success\",\"data\":{\"resultType\":\"vector\",\"result\":[" + String.join(",", series)

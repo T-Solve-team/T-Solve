@@ -35,7 +35,7 @@ class ProvisioningTimeoutJobTest {
         var clocks = (ObjectProvider<Clock>) mock(ObjectProvider.class);
         when(clocks.getIfAvailable(any())).thenReturn(Clock.fixed(NOW, ZoneOffset.UTC));
         var settings = new ConsoleProperties(
-                List.of(), 10, 5, 60, 5, 10, 30, 30, 30, 10, 0.05, 24, 300, 100, 30, null, null, null, null, null);
+                List.of(), 10, 5, 60, 5, 10, 30, 30, 30, 10, 0.05, 20, 24, 300, 100, 30, null, null, null, null, null);
         var first = claim("alpha");
         var second = claim("beta");
         var third = claim("gamma");

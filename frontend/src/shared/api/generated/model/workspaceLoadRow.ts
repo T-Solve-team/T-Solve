@@ -68,11 +68,14 @@ export interface WorkspaceLoadRow {
    */
   storageBytes: number | null;
   /**
-   * Last synchronisation with the Workspace's ticket tracker.
+   * Last synchronisation with the Workspace's ticket tracker. Null when Jira is not connected.
    * @nullable
    */
   lastSyncAt: string | null;
-  /** @nullable */
+  /**
+   * Null when Jira is not connected.
+   * @nullable
+   */
   lastSyncResult: WorkspaceLoadRowLastSyncResult;
   /** Empty for a Suspended Workspace (AC-007.3). */
   flags: WorkspaceFlag[];

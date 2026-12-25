@@ -22,6 +22,7 @@ public record ConsoleProperties(
         @DefaultValue("30") int signupSiteCheckMaxPerTokenMinute,
         @DefaultValue("10") int signupProvisioningTimeoutMinutes,
         @DefaultValue("0.05") double failingErrorRate,
+        @DefaultValue("20") int failingMinRequests,
         @DefaultValue("24") int staleSyncHours,
         @DefaultValue("300") int heavyRpm,
         @DefaultValue("100") int heavyJobsWaiting,

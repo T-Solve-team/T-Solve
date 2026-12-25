@@ -12,4 +12,6 @@ export type WorkspaceFlagKind = (typeof WorkspaceFlagKind)[keyof typeof Workspac
 export const WorkspaceFlagKind = {
   FAILING: 'FAILING',
   HEAVY: 'HEAVY',
+  UNKNOWN: 'UNKNOWN',
+  JIRA_NOT_CONNECTED: 'JIRA_NOT_CONNECTED',
 } as const;

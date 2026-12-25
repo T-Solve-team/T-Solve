@@ -23,6 +23,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import vn.tsolve.identity.dto.JiraSyncOutcomes;
 import vn.tsolve.identity.service.AccountActivityReader;
+import vn.tsolve.identity.service.JiraConnectionReader;
 import vn.tsolve.identity.service.JiraSyncOutcomeReader;
 import vn.tsolve.platform.registry.RegistryRepository;
 import vn.tsolve.platform.registry.RegistryRepository.WorkspaceDatabase;
@@ -35,7 +36,7 @@ import vn.tsolve.project.service.ProjectSyncOutcomeReader;
  * AC-016.7): at start-up and then every {@code TENANT_METRICS_INTERVAL_MINUTES}, in the web process only. Labels are
  * the site name (and the status on {@code info}); one failing reading drops only that gauge until the next good one.
  * The two Jira sync gauges carry {@code sync="users"} (identity) and {@code sync="projects"} (project-integration,
- * AC-015.9 to AC-015.11).
+ * AC-015.9 to AC-015.11). {@code tsolve.jira.connected} is 1 or 0 per Workspace (AC-016.7).
  */
 @Component
 @Profile("!worker & !console")
@@ -51,6 +52,7 @@ public class WorkspaceGaugeCollector {
     private static final String ACTIVE_USERS = "tsolve.active.users.24h";
     private static final String SYNC_SUCCESS = "tsolve.jira.sync.last.success.timestamp.seconds";
     private static final String SYNC_FAILURE = "tsolve.jira.sync.last.failure.timestamp.seconds";
+    private static final String CONNECTED = "tsolve.jira.connected";
     private static final String USERS_SYNC = "users";
     private static final String PROJECTS_SYNC = "projects";
     private static final int LIST_PAGE_SIZE = 1000;
@@ -69,6 +71,8 @@ public class WorkspaceGaugeCollector {
     private final ProjectSyncOutcomeReader projectOutcomes;
     private final MultiGauge syncSuccess;
     private final MultiGauge syncFailure;
+    private final JiraConnectionReader connections;
+    private final MultiGauge connected;
     private final MultiGauge info;
     private final MultiGauge databaseBytes;
     private final MultiGauge objectBytes;
@@ -91,7 +95,8 @@ public class WorkspaceGaugeCollector {
             MetricsIntervalProperties interval,
             ObjectProvider<AccountActivityReader> activity,
             ObjectProvider<JiraSyncOutcomeReader> outcomes,
-            ObjectProvider<ProjectSyncOutcomeReader> projectOutcomes) {
+            ObjectProvider<ProjectSyncOutcomeReader> projectOutcomes,
+            ObjectProvider<JiraConnectionReader> connections) {
         this(
                 registry,
                 storage,
@@ -101,6 +106,7 @@ public class WorkspaceGaugeCollector {
                 activity.getIfAvailable(),
                 outcomes.getIfAvailable(),
                 projectOutcomes.getIfAvailable(),
+                connections.getIfAvailable(),
                 CALL_TIMEOUT);
     }
 
@@ -110,7 +116,7 @@ public class WorkspaceGaugeCollector {
             JobCountReader jobs,
             MeterRegistry meters,
             MetricsIntervalProperties interval) {
-        this(registry, storage, jobs, meters, interval, null, null, null, CALL_TIMEOUT);
+        this(registry, storage, jobs, meters, interval, null, null, null, null, CALL_TIMEOUT);
     }
 
     WorkspaceGaugeCollector(
@@ -120,7 +126,7 @@ public class WorkspaceGaugeCollector {
             MeterRegistry meters,
             MetricsIntervalProperties interval,
             Duration callTimeout) {
-        this(registry, storage, jobs, meters, interval, null, null, null, callTimeout);
+        this(registry, storage, jobs, meters, interval, null, null, null, null, callTimeout);
     }
 
     /** The identity readers may be null: their gauges are then not published. */
@@ -132,7 +138,7 @@ public class WorkspaceGaugeCollector {
             MetricsIntervalProperties interval,
             AccountActivityReader activity,
             JiraSyncOutcomeReader outcomes) {
-        this(registry, storage, jobs, meters, interval, activity, outcomes, null, CALL_TIMEOUT);
+        this(registry, storage, jobs, meters, interval, activity, outcomes, null, null, CALL_TIMEOUT);
     }
 
     /** Any reader may be null: its gauges are then not published. */
@@ -145,7 +151,7 @@ public class WorkspaceGaugeCollector {
             AccountActivityReader activity,
             JiraSyncOutcomeReader outcomes,
             ProjectSyncOutcomeReader projectOutcomes) {
-        this(registry, storage, jobs, meters, interval, activity, outcomes, projectOutcomes, CALL_TIMEOUT);
+        this(registry, storage, jobs, meters, interval, activity, outcomes, projectOutcomes, null, CALL_TIMEOUT);
     }
 
     private WorkspaceGaugeCollector(
@@ -157,6 +163,7 @@ public class WorkspaceGaugeCollector {
             AccountActivityReader activity,
             JiraSyncOutcomeReader outcomes,
             ProjectSyncOutcomeReader projectOutcomes,
+            JiraConnectionReader connections,
             Duration callTimeout) {
         this.registry = registry;
         this.storage = storage;
@@ -165,6 +172,9 @@ public class WorkspaceGaugeCollector {
         this.outcomes = outcomes;
         this.projectOutcomes = projectOutcomes;
         this.callTimeout = callTimeout;
+        this.connections = connections;
+        this.connected =
+                connections == null ? null : MultiGauge.builder(CONNECTED).register(meters);
         boolean anySync = outcomes != null || projectOutcomes != null;
         this.syncSuccess = anySync ? MultiGauge.builder(SYNC_SUCCESS).register(meters) : null;
         this.syncFailure = anySync ? MultiGauge.builder(SYNC_FAILURE).register(meters) : null;
@@ -213,6 +223,7 @@ public class WorkspaceGaugeCollector {
         List<Row<?>> activeRows = new ArrayList<>();
         List<Row<?>> successRows = new ArrayList<>();
         List<Row<?>> failureRows = new ArrayList<>();
+        List<Row<?>> connectedRows = new ArrayList<>();
         for (WorkspaceDatabase workspace : registry.findAllConnections()) {
             String site = workspace.siteName();
             Tags tags = Tags.of("workspace", site);
@@ -234,6 +245,14 @@ public class WorkspaceGaugeCollector {
                         ACTIVE_USERS,
                         () -> activity.activeAccountsInLast24Hours(workspace.workspaceId()));
             }
+            if (connections != null) {
+                read(
+                        connectedRows,
+                        tags,
+                        site,
+                        CONNECTED,
+                        () -> connections.isConnected(workspace.workspaceId()) ? 1 : 0);
+            }
             if (outcomes != null) {
                 readSync(successRows, failureRows, tags, USERS_SYNC, workspace, () -> {
                     JiraSyncOutcomes latest = outcomes.latestOutcomes(workspace.workspaceId());
@@ -254,6 +273,9 @@ public class WorkspaceGaugeCollector {
         jobsFailed.register(failedRows, true);
         if (activeUsers != null) {
             activeUsers.register(activeRows, true);
+        }
+        if (connected != null) {
+            connected.register(connectedRows, true);
         }
         if (syncSuccess != null) {
             syncSuccess.register(successRows, true);

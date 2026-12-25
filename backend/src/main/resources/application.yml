@@ -107,6 +107,7 @@ tsolve:
     signup-site-check-max-per-token-minute: ${SIGNUP_SITE_CHECK_MAX_PER_TOKEN_MINUTE:30}
     signup-provisioning-timeout-minutes: ${SIGNUP_PROVISIONING_TIMEOUT_MINUTES:10}
     failing-error-rate: ${CONSOLE_FAILING_ERROR_RATE:0.05}
+    failing-min-requests: ${CONSOLE_FAILING_MIN_REQUESTS:20}
     stale-sync-hours: ${CONSOLE_STALE_SYNC_HOURS:24}
     heavy-rpm: ${CONSOLE_HEAVY_RPM:300}
     heavy-jobs-waiting: ${CONSOLE_HEAVY_JOBS_WAITING:100}
