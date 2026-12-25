@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -61,13 +62,15 @@ class WikiPortsTest {
                 .thenReturn(routedHit ? List.of(companyRouted) : List.of());
         lenient().when(repository.nearestVisible(USER_ID, text, 0.7, 2)).thenReturn(List.of(userAny));
         lenient().when(repository.nearestCompanyWide(text, 0.7, 2)).thenReturn(List.of(companyAny));
+        var details = passage(document, title, "Details", 0.8);
+        when(repository.nearestPassages(List.of(document), text, 3, 3000)).thenReturn(List.of(userRouted, details));
         var sources = new WikiSourcesImpl(repository);
 
         var found = companyWide
                 ? sources.nearestCompanyWide(vector, 0.7, 2, types)
                 : sources.nearest(USER, vector, 0.7, 2, types);
 
-        assertThat(found).containsExactly(new WikiPassage(document, title, "Passage", 0.9));
+        assertThat(found).containsExactly(new WikiPassage(document, title, "Passage\n\nDetails", 0.9));
         verify(repository, times(visibleSearches)).nearestVisible(any(), any(), anyDouble(), anyInt());
         verify(repository, times(companyWideSearches)).nearestCompanyWide(any(), anyDouble(), anyInt());
     }
@@ -81,6 +84,8 @@ class WikiPortsTest {
         var rows = List.of(passage(first, "First", "Best passage", 1), passage(second, "Second", "Next passage", 0.8));
         when(repository.nearestVisible(USER_ID, Arrays.toString(vector), 0.7, 2))
                 .thenReturn(rows);
+        when(repository.nearestPassages(List.of(first, second), Arrays.toString(vector), 3, 3000))
+                .thenReturn(List.of(rows.get(1), rows.getFirst()));
 
         assertThat(new WikiSourcesImpl(repository).nearest(USER, vector, 0.7, 2))
                 .containsExactly(
@@ -90,12 +95,21 @@ class WikiPortsTest {
     }
 
     @Test
+    void skipsPassageLookupWhenNoDocumentRanks_AC_001_5() {
+        assertThat(new WikiSourcesImpl(repository).nearest(USER, new float[1024], 0.7, 2))
+                .isEmpty();
+        verify(repository, never()).nearestPassages(anyCollection(), any(), anyInt(), anyInt());
+    }
+
+    @Test
     void givesTheChatbotOnlyCompanyWidePassagesForAJiraQuestion_AC_001_12() {
         float[] vector = new float[1024];
         vector[0] = 1;
         UUID document = UUID.randomUUID();
         var row = passage(document, "Runbook", "Restart the service", 0.85);
         when(repository.nearestCompanyWide(Arrays.toString(vector), 0.7, 3)).thenReturn(List.of(row));
+        when(repository.nearestPassages(List.of(document), Arrays.toString(vector), 3, 3000))
+                .thenReturn(List.of(row));
 
         assertThat(new WikiSourcesImpl(repository).nearestCompanyWide(vector, 0.7, 3))
                 .containsExactly(new WikiPassage(document, "Runbook", "Restart the service", 0.85));
