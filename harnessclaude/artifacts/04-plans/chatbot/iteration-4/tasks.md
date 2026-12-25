@@ -241,3 +241,19 @@ Wiki search has no type filter, so a weak passage of a guessed type cannot hide 
 **Covers:** AC-005.2, AC-009.2
 **Dependencies:** none
 **Estimated size:** small
+
+---
+
+## Task 37: Drop sources far below the best one (BUG-614, KAN-629)
+
+**Story:** STORY-005, STORY-015
+**Feature:** source-similarity-margin
+**Jira:** KAN-629 · branch `fix/KAN-629-chatbot-source-margin`
+**Description:** AC-005.2 (2026-12-25), design "Similarity margin (change of 2026-12-25)". The report of
+`RagEvalRunner` stays as it is (AC-015.1, AC-015.4).
+**Files:** `…/answer/service/ChatbotRetrieval.java`, `…/eval/RagEvalRunner.java`
+**Test:** `ChatbotRetrievalTest` (`…_AC_005_2_BUG_614`: far below dropped, exactly 0.10 below kept, only weak sources
+kept), `RagEvalRunnerTest` (a source far below the best keeps its rank and similarity, AC-015.1).
+**Covers:** AC-005.2, AC-015.1, AC-015.4
+**Dependencies:** none
+**Estimated size:** small
