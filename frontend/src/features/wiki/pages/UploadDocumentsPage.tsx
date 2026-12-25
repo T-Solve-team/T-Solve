@@ -162,6 +162,8 @@ export function UploadDocumentsPage() {
               id="wiki-folder"
               value={folderId ?? ''}
               disabled={isBusy}
+              popupMatchSelectWidth={false}
+              styles={{ popup: { root: { maxWidth: 'calc(100vw - 32px)' } } }}
               treeDefaultExpandAll
               virtual={false}
               treeData={[{ value: '', title: 'Top level', children: children(null) }]}

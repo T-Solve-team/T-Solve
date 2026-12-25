@@ -1,6 +1,7 @@
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { invokeRemote } from '@forge/bridge';
+import * as UIKit from '@forge/react';
 import { rewriteSolution, saveSolutionDraft, TsolveError } from '../api/tsolveClient';
 import { message } from '../messages';
 import { doneFlag, LABELS, SolutionFormModal } from './SolutionFormModal';
@@ -476,5 +477,85 @@ describe('SolutionFormModal with a Vietnamese input method', () => {
 
     expect(screen.getByRole('alert')).toHaveTextContent('The Root cause field is required.');
     expect(field('Symptoms')).toHaveValue('Mất kết nối mỗi giờ');
+  });
+});
+
+describe('SolutionFormModal with the last edit still crossing the Forge bridge', () => {
+  const buttons = [LABELS.close, 'Close dialog', LABELS.finish, LABELS.rewrite];
+  const edited = { ...FULL, resolutionSteps: 'Update to 5.3 and reconnect' };
+  const rewritten = { ...FULL, resolutionSteps: 'Install version 5.2 of the VPN client.' };
+
+  beforeEach(() => {
+    saveSolutionDraft.mockResolvedValue(undefined);
+    rewriteSolution.mockResolvedValue(rewritten);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  async function expectLastEdit(button) {
+    if (button === LABELS.rewrite) {
+      await screen.findByText(LABELS.rewriteTitle);
+      expect(rewriteSolution).toHaveBeenCalledWith(edited, { signal: expect.any(AbortSignal) });
+    } else if (button === LABELS.finish) {
+      await waitFor(() => expect(onDone).toHaveBeenCalledWith('submitted'));
+      expect(submit).toHaveBeenCalledWith('ITSUP-12', { summary: 'VPN drops', sections: edited });
+    } else {
+      await waitFor(() => expect(onDone).toHaveBeenCalledWith('closed'));
+      expect(saveSolutionDraft).toHaveBeenCalledWith('ITSUP-12', edited);
+    }
+  }
+
+  it.each(buttons)(
+    'BUG-626 BUG-633 %s uses the last edit when Jira still calls the handler of the render before it',
+    async (button) => {
+      const buttonSpy = jest.spyOn(UIKit, 'Button');
+      const modalSpy = jest.spyOn(UIKit, 'Modal');
+      open();
+      const handler = button === 'Close dialog'
+        ? modalSpy.mock.calls.at(-1)[0].onClose
+        : buttonSpy.mock.calls.filter(([props]) => props.children === button).at(-1)[0].onClick;
+
+      fireEvent.change(field('Resolution steps'), { target: { value: edited.resolutionSteps } });
+      await act(async () => {
+        await handler();
+      });
+
+      await expectLastEdit(button);
+    },
+  );
+
+  it.each(buttons)('BUG-626 BUG-633 %s uses the value on blur if the change has not arrived', async (button) => {
+    open();
+    const steps = field('Resolution steps');
+    steps.value = edited.resolutionSteps;
+    act(() => {
+      fireEvent.blur(steps);
+      click(button);
+    });
+
+    await expectLastEdit(button);
+  });
+
+  it('BUG-626 BUG-633 keeps MSG01 when Root cause loses focus without an edit', () => {
+    open({ sections: { ...FULL, rootCause: '' } });
+    click(LABELS.finish);
+    expect(screen.getByRole('alert')).toHaveTextContent('The Root cause field is required.');
+
+    fireEvent.blur(field('Root cause'));
+
+    expect(screen.getByRole('alert')).toHaveTextContent('The Root cause field is required.');
+  });
+
+  it('BUG-626 BUG-633 Close saves the accepted rewrite', async () => {
+    open();
+    click(LABELS.rewrite);
+    await screen.findByText(LABELS.rewriteTitle);
+    click(LABELS.accept);
+    click(LABELS.close);
+
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith('closed'));
+    expect(saveSolutionDraft).toHaveBeenCalledWith('ITSUP-12', rewritten);
   });
 });

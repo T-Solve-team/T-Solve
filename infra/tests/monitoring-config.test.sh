@@ -422,7 +422,7 @@ if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
 # Only the proxy mounts the socket, read-only; the apps have no Loki or OTLP appender.
 proxy_forbidden_flags() {
   local env_lines="$1" group
-  for group in POST IMAGES EXEC VOLUMES SERVICES SWARM SECRETS CONFIGS NODES TASKS BUILD COMMIT PLUGINS SYSTEM AUTH DISTRIBUTION SESSION INFO GRPC ALLOW_RESTARTS ALLOW_START ALLOW_STOP; do
+  for group in POST IMAGES EXEC VOLUMES SERVICES SWARM SECRETS CONFIGS NODES TASKS BUILD COMMIT PLUGINS SYSTEM AUTH DISTRIBUTION SESSION INFO GRPC ALLOW_RESTARTS ALLOW_START ALLOW_STOP ALLOW_PAUSE ALLOW_UNPAUSE; do
     if grep -qE "^$group=(1|true)$" <<<"$env_lines"; then
       echo "$group"
     fi
@@ -662,9 +662,9 @@ else
 fi
 
 # --------------------------------------------------------------------------------------------------------------------
-NAME="edge 143 review3 N6 the proxy flag check rejects GRPC and ALLOW_RESTARTS/ALLOW_START/ALLOW_STOP"
+NAME="edge 143 review3 N6 the proxy flag check rejects GRPC and ALLOW_RESTARTS/ALLOW_START/ALLOW_STOP/ALLOW_PAUSE/ALLOW_UNPAUSE"
 DETAIL=""
-for flag in GRPC ALLOW_RESTARTS ALLOW_START ALLOW_STOP; do
+for flag in GRPC ALLOW_RESTARTS ALLOW_START ALLOW_STOP ALLOW_PAUSE ALLOW_UNPAUSE; do
   for val in 1 true; do
     GOT="$(proxy_forbidden_flags $'CONTAINERS=1\n'"$flag=$val")"
     [[ "$GOT" == "$flag" ]] || DETAIL+=" [self-check $flag=$val: expected '$flag', got '${GOT:-none}']"
@@ -673,6 +673,76 @@ done
 if [[ -n "${ENV_LINES:-}" ]] && grep -qE '^CONTAINERS=(1|true)$' <<<"$ENV_LINES"; then
   CURRENT_FORBIDDEN="$(proxy_forbidden_flags "$ENV_LINES")"
   [[ -z "$CURRENT_FORBIDDEN" ]] || DETAIL+=" [current proxy env allows: ${CURRENT_FORBIDDEN//$'\n'/ }]"
+fi
+if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
+
+# --------------------------------------------------------------------------------------------------------------------
+# Run the real proxy because a new image can change which requests it allows.
+NAME='BUG-484 the socket proxy runs a supported HAProxy within its memory limit and allows only what it allowed before'
+DETAIL=""
+proxy_status() {
+  docker exec "$PROXY_ID" sh -c '
+    # HAProxy 3.4 can abort the request if the client closes its sending side.
+    {
+      printf "%s %s HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Length: 0\r\n\r\n" "$1" "$2"
+      sleep 1
+    } | timeout 5 busybox nc 127.0.0.1 2375
+  ' sh "$1" "$2" | awk 'NR == 1 {print $2}'
+}
+if [[ -z "${ENV_LINES:-}" ]]; then
+  DETAIL+=" [no socket proxy environment found]"
+else
+  PROXY_IMAGE="$(yq_of "$COMPOSE" ".services.\"$PROXY\".image")"
+  PROXY_MEMORY="$(yq_of "$COMPOSE" ".services.\"$PROXY\".mem_limit")"
+  PROXY_ENV=()
+  while IFS= read -r line; do
+    PROXY_ENV+=(-e "$line")
+  done <<<"$ENV_LINES"
+  if ! PROXY_RUN="$(docker run -d --network none --memory "$PROXY_MEMORY" "${PROXY_ENV[@]}" \
+    -v /var/run/docker.sock:/var/run/docker.sock:ro "$PROXY_IMAGE" 2>&1)"; then
+    DETAIL+=" [docker run failed: $PROXY_RUN]"
+  else
+    PROXY_ID="$(tail -n 1 <<<"$PROXY_RUN" | tr -d '\r')"
+    trap 'docker rm -f "$PROXY_ID" >/dev/null' EXIT
+    DEADLINE=$((SECONDS + 15))
+    until [[ "$(proxy_status GET /_ping 2>/dev/null)" == 200 ]]; do
+      if (( SECONDS >= DEADLINE )); then
+        DETAIL+=" [GET /_ping did not return 200: $(docker logs --tail 5 "$PROXY_ID" 2>&1)]"
+        break
+      fi
+      sleep 1
+    done
+    if [[ -z "$DETAIL" ]]; then
+      while read -r expected method path; do
+        GOT="$(proxy_status "$method" "$path")"
+        [[ "$GOT" == "$expected" ]] || DETAIL+=" [$method $path: expected $expected, got ${GOT:-no response}]"
+      done <<'EOF'
+200 GET /version
+200 GET /containers/json
+200 GET /networks
+403 GET /images/json
+403 GET /volumes
+403 GET /info
+403 GET /secrets
+403 GET /exec/x/json
+403 GET /system/df
+403 POST /containers/x/stop
+403 POST /containers/x/pause
+403 POST /containers/x/unpause
+403 POST /containers/create
+403 DELETE /containers/x
+EOF
+    fi
+    HAPROXY="$(docker exec "$PROXY_ID" haproxy -v 2>&1)"
+    if [[ ! "$HAPROXY" =~ ^HAProxy\ version\ ([0-9]+)\.([0-9]+)\. ]] ||
+      (( BASH_REMATCH[1] < 3 || (BASH_REMATCH[1] == 3 && BASH_REMATCH[2] < 2) )); then
+      DETAIL+=" [expected HAProxy 3.2 or later, got '$HAPROXY']"
+    fi
+    STATE="$(docker inspect --format '{{.State.Running}} {{.State.OOMKilled}}' "$PROXY_ID" | tr -d '\r')"
+    [[ "$STATE" == "true false" ]] || DETAIL+=" [expected running=true OOMKilled=false, got '$STATE']"
+    docker rm -f "$PROXY_ID" >/dev/null || DETAIL+=" [could not remove $PROXY_ID]"
+    trap - EXIT
+  fi
 fi
 if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
 
