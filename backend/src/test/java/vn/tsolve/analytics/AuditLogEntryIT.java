@@ -107,6 +107,21 @@ class AuditLogEntryIT {
     }
 
     @Test
+    void storesASubmittedSolutionOfTheGivenActorWithoutASession_AC_002_18_AC_002_19() {
+        SecurityContextHolder.clearContext();
+        UUID writer = UUID.randomUUID();
+
+        new TransactionTemplate(manager)
+                .executeWithoutResult(s -> audit.recordFor(
+                        writer, "bao@example.test", AuditAction.SOLUTION_SUBMITTED, "TICKET", target, Map.of()));
+
+        assertThat(jdbc.queryForMap("select * from audit_log_entry where target_id = ?", target))
+                .containsEntry("actor_id", writer)
+                .containsEntry("actor_email", "bao@example.test")
+                .containsEntry("action", "SOLUTION_SUBMITTED");
+    }
+
+    @Test
     void refusesWithoutTransaction_AC_002_2() {
         assertThatThrownBy(() -> audit.record(AuditAction.DELETE, "TICKET", target))
                 .isInstanceOf(IllegalStateException.class);
@@ -157,7 +172,8 @@ class AuditLogEntryIT {
         assertThat(jdbc.queryForObject("select to_regclass('audit_event') is null", Boolean.class))
                 .isTrue();
         assertThat(jdbc.queryForList(
-                        "select column_name from information_schema.columns where table_schema='public' and table_name='audit_log_entry'",
+                        "select column_name from information_schema.columns where table_schema='public' and"
+                                + " table_name='audit_log_entry'",
                         String.class))
                 .containsExactlyInAnyOrder(
                         "audit_log_entry_id",
@@ -169,7 +185,8 @@ class AuditLogEntryIT {
                         "details",
                         "created_at");
         assertThat(jdbc.queryForObject(
-                        "select count(*) from pg_indexes where tablename='audit_log_entry' and indexdef like '%(created_at)%'",
+                        "select count(*) from pg_indexes where tablename='audit_log_entry' and indexdef like"
+                                + " '%(created_at)%'",
                         Integer.class))
                 .isEqualTo(1);
     }

@@ -317,6 +317,17 @@ class PlatformWorkspaceEmailRegistryIT {
                 throw new IllegalStateException("test audit failure");
             }
         }
+
+        @Override
+        public void recordFor(
+                UUID actorId,
+                String actorEmail,
+                AuditAction action,
+                String targetType,
+                UUID targetId,
+                Map<String, Object> details) {
+            record(action, targetType, targetId, details);
+        }
     }
 
     static class FailingSyncAudit implements JiraSyncAuditLog {

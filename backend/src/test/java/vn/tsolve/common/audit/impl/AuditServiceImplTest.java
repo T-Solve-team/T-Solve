@@ -65,6 +65,41 @@ class AuditServiceImplTest {
     }
 
     @Test
+    void recordsTheGivenActorWithoutASession_AC_002_19() {
+        SecurityContextHolder.clearContext();
+
+        service.recordFor(
+                USER.id(),
+                USER.email(),
+                AuditAction.SOLUTION_SUBMITTED,
+                "TICKET",
+                TARGET_ID,
+                Map.of("issueKey", "ITSUP-12"));
+
+        verify(jdbc)
+                .update(
+                        anyString(),
+                        eq(USER.id()),
+                        eq(USER.email()),
+                        eq("SOLUTION_SUBMITTED"),
+                        eq("TICKET"),
+                        eq(TARGET_ID),
+                        eq("{\"issueKey\":\"ITSUP-12\"}"),
+                        any(Timestamp.class));
+    }
+
+    @Test
+    void refusesTheGivenActorOutsideATransaction_AC_002_19_AC_002_2() {
+        TransactionSynchronizationManager.setActualTransactionActive(false);
+
+        assertThatThrownBy(() -> service.recordFor(
+                        USER.id(), USER.email(), AuditAction.SOLUTION_SUBMITTED, "TICKET", TARGET_ID, Map.of()))
+                .isInstanceOf(IllegalStateException.class);
+
+        verifyNoInteractions(jdbc);
+    }
+
+    @Test
     void rejectsUnserializableDetails() {
         assertThatThrownBy(() -> service.record(AuditAction.APPROVE, "TICKET", TARGET_ID, Map.of("bad", new Object())))
                 .isInstanceOf(IllegalArgumentException.class)

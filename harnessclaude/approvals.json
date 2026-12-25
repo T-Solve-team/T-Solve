@@ -1092,8 +1092,8 @@
     }
   },
   "dashboard-audit": {
-    "specHash": "9d9191c123f98e82f9123e9cc128e5428fc5a81ea0c7d8938fcfb697f9dfc39d",
-    "approvedAt": "2026-12-25T04:26:46.441Z",
+    "specHash": "422a9bb7fbe3204b8ac939594ac6ea985384052e822c2a32a62b4798f95ca4af",
+    "approvedAt": "2026-12-25T18:42:21.593Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN an Admin opens , THE frontend SHALL show screen 9.2 with the columns , , ,  and .",
@@ -1130,6 +1130,8 @@
       "AC-002.15": "THE backend SHALL offer the  bean in the  profile, so that the start-up check of",
       "AC-002.16": "THE  values SHALL include , in the database constraint of",
       "AC-002.17": "THE  values SHALL include  (label \"Solution version change\";",
+      "AC-002.18": "THE  values SHALL include  (label \"Solution submitted\"; jira-app",
+      "AC-002.19": "WHEN a module calls  with an actor inside its transaction, THE backend SHALL",
       "AC-003.1": "WHEN an Admin requests , THE backend SHALL return the entries of the",
       "AC-003.2": "WHEN no  is given, THE backend SHALL order entries by  descending with  ascending",
       "AC-003.3": "WHEN an  filter is given, THE backend SHALL match its trimmed text as a case-insensitive",
@@ -1843,8 +1845,8 @@
     }
   },
   "jira-app": {
-    "specHash": "f2e78cd9e26d863b5c07812a0e3c5bda88b4ee278c23950304275579d7c974cc",
-    "approvedAt": "2026-12-25T11:56:36.352Z",
+    "specHash": "41e1a8e04e15f531d406d2624e7e400f7635a4aed561fe3f4d6475253a86f9a5",
+    "approvedAt": "2026-12-25T18:42:21.327Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN the issue being viewed changes to a status of the Done status category, THE Jira App SHALL ask the server whether the form may open and open the form when it may.",
@@ -1871,6 +1873,8 @@
       "AC-004.19": "WHEN the user clicks Finish with a valid Solution, THE Jira App SHALL start one check job with  and poll it as AC-007.1 polls a rewrite, and THE server SHALL run  (at most 15 seconds) and  (at most 70 seconds) of AC-004.11 and AC-004.12 in that job, only for a member of the issue's Project, under the job rules of AC-007.6 and AC-007.7.",
       "AC-004.20": "IF a call of AC-004.19 fails or is refused, the job is , or the job is not  75 seconds after the click, THEN THE Jira App SHALL submit as if both checks had returned nothing (AC-004.13).",
       "AC-004.21": "WHILE the form resubmits a ticket in Changes requested, THE Jira App SHALL offer no \"Solved with an existing Solution\"; IF the issue already has a ticket, THEN THE server SHALL record no use and SHALL answer 409 MSG31.",
+      "AC-004.22": "WHEN the server creates a Solution Form ticket (AC-004.1) or puts one back to Pending review (AC-012.4), THE server SHALL record, in the same transaction, one audit entry with action  (dashboard-audit AC-002.18), the writer as actor, target type , the ticket's id, and the issue key and whether it is a resubmission in .",
+      "AC-004.23": "IF a submission or a resubmission is refused or fails, THEN THE server SHALL record no  entry.",
       "AC-005.1": "WHEN the user closes the form (its Close button or the dialog's close control), THE server SHALL store the five sections as the user's only Solution Form Draft for the issue, without validation and without creating a ticket, and THE Jira App SHALL close the form and show the flag \"Saved as draft\" (a Jira App label, not an SRS message — user, 2026-11-14).",
       "AC-005.2": "WHEN the form opens and the user has a Draft for the issue, THE Jira App SHALL fill the sections from the Draft instead of the issue text.",
       "AC-005.3": "THE server SHALL show a Draft only to its creator.",
