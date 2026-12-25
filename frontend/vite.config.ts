@@ -67,7 +67,7 @@ export default defineConfig({
       ],
     },
     // Tests never depend on a developer's .env.local: mock mode is off unless a test switches it on (vi.stubEnv).
-    env: { VITE_API_MOCKING: 'false' },
+    env: { VITE_API_MOCKING: 'false', VITE_BASE_DOMAIN: 'tsolve.io.vn' },
     // Page tests render antd tables in jsdom and take 2–5 s each; 5 s (the default) fails on a busy laptop. Under
     // full-suite load the longest flows took over 15 s (BUG-310, BUG-375 – BUG-380), so 30 s, with the 5 s waits of
     // src/test/setup.ts.
