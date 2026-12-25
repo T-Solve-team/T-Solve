@@ -10,6 +10,7 @@ owner: BA
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-25 | STORY-010 | New AC-010.15 and AC-010.16: CD also deploys the Jira App to the Forge `development` environment when `jira-app/` changes on `main`, and never to Forge `production` | Merged Jira App fixes stayed off the development site until someone ran `forge deploy` by hand. User decision 25/12 (KAN-200) |
 | 2026-12-25 | STORY-004, STORY-016 | AC-004.30 and Interface Contracts: `WorkspaceSummary` carries the Workspace's creation time; Metrics table: new gauge `tsolve_jira_connected{workspace}`, published for identity AC-013.26 | KAN-614 (Platform Console setup stage and "Jira not connected"). Hiếu, 25/12 |
 | 2026-12-25 | STORY-010 | AC-010.2, AC-010.3, AC-010.5, AC-010.6 and Interface Contracts follow the deploy as it is built: an SSH key that runs only the deploy script, images built on the server, migrations at backend start, no seed step, staging on `tsolve.io.vn`. No criterion added or removed | The deploy differs since KAN-14 (user decision 13/11) and the spec was left unchanged then. The demo seed stays a step by hand, so that a deploy never touches demo data during a test. User decision 25/12 (KAN-263) |
 | 2026-12-24 | STORY-010 | New AC-010.13 and AC-010.14: CD also applies changed monitoring files (Prometheus, Loki, Alloy, Grafana), and turns the run red, with the app still deployed, when monitoring does not start | Operator dashboard review of 24/12: the alert "AI not answering" (AC-016.16) was merged but never reached staging, because CD skips the monitoring stack and does not say so. User decision 24/12 (KAN-263) |
@@ -338,6 +339,9 @@ owner: BA
   - AC-010.13: WHEN CD deploys a commit whose monitoring files (`infra/compose.monitoring.yml`, `infra/monitoring/`) differ from those last applied on the server, or no applied commit is recorded there, THE deploy script SHALL recreate the monitoring services with the files of that commit after the smoke test has passed, wait until they are up, and record that commit as applied (KAN-263).
     Their stored data (metrics, logs, Grafana) is kept, and a deploy that changes none of these files does not restart them.
   - AC-010.14: IF the monitoring services do not come up in AC-010.13, THEN THE deploy script SHALL keep the application deployed and recorded as deployed, record no applied monitoring commit, so that the next deploy tries again, and fail the CD run with the step `monitoring` in its log (KAN-263).
+  - AC-010.15: WHEN a push to `main` changes `jira-app/TSolve_JiraApp/`, THE CD workflow SHALL run the Jira App's lint and tests, deploy the latest `main` to the Forge `development` environment with the staging `api.` address as its backend, and upgrade the installation on the development Jira site, new scopes included (KAN-200).
+    It does not wait for the backend deploy of AC-010.3, and it never deploys to the Forge `production` environment: a person does that.
+  - AC-010.16: IF the lint, a test, the Forge deploy or the upgrade fails, or the Forge credentials are missing, THEN THE CD workflow SHALL fail with the failing step in its log, and SHALL leave the backend deploy unaffected (KAN-200).
 
 ### STORY-011: AI VPS for Ollama (KAN-203)
 - Owner: Trần Trung Hiếu. Sprint S1 (may land after 30/10).
