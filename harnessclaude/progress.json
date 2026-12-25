@@ -467,8 +467,8 @@
       }
     },
     "chatbot": {
-      "status": "completed",
-      "currentPhase": "evaluate",
+      "status": "implementing",
+      "currentPhase": "implement",
       "features": {
         "ask-answer": "passing",
         "citations": "passing",
@@ -508,9 +508,10 @@
         "needs-update-citations": "passing",
         "issue-access-api": "passing",
         "create-issue-ui": "passing",
-        "knowledge-gap-signal": "passing"
+        "knowledge-gap-signal": "passing",
+        "min-similarity-065": "evaluating"
       },
-      "lastUpdated": "2026-12-17T17:39:32.138Z",
+      "lastUpdated": "2026-12-23T20:20:47.704Z",
       "branch": "feat/chatbot",
       "repos": [
         "default"
@@ -761,9 +762,10 @@
         "batch-ai-fill": "passing",
         "ai-calls-counter": "passing",
         "batch-permit-wait": "passing",
-        "batch-slot-limit": "passing"
+        "batch-slot-limit": "passing",
+        "chat-think-false": "evaluating"
       },
-      "lastUpdated": "2026-12-22T04:42:00.165Z",
+      "lastUpdated": "2026-12-23T20:20:47.680Z",
       "branch": "feat/ai",
       "repos": [
         "default"
