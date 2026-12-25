@@ -60,9 +60,10 @@ async function clickFolderAction(
   );
 }
 
-async function openFolder(action = 'New folder', name = 'Guides') {
+async function openFolder(action = 'New folder', name = 'Guides', folderId?: string) {
   const user = userEvent.setup();
-  const view = renderApp(`${paths.wikiHome}?space=${SPACE}`, { role: 'KNOWLEDGE_MANAGER' });
+  const query = folderId ? `&folder=${folderId}` : '';
+  const view = renderApp(`${paths.wikiHome}?space=${SPACE}${query}`, { role: 'KNOWLEDGE_MANAGER' });
   const tree = await screen.findByRole('tree', { name: 'Folders' }, { timeout: 5000 });
   if (action === 'New folder') {
     await user.click(screen.getByRole('button', { name: action }));
@@ -144,6 +145,34 @@ describe('FolderModal', () => {
     expect(choices.getByText('Guides')).toBeInTheDocument();
     expect(choices.getByText('Network')).toBeInTheDocument();
     expect(choices.queryByText('VPN')).not.toBeInTheDocument();
+  });
+
+  it('AC-003.13 starts a new folder in the open folder and sends it as the parent, and in Top level when no folder or a level 3 folder is open (BUG-602)', async () => {
+    let body: unknown;
+    server.use(
+      getCreateWikiFolderMockHandler(async ({ request }) => {
+        body = await request.json();
+        return { folderId: OTHER, parentId: CHILD, name: 'Routers', level: 3 };
+      }),
+    );
+    const { user, dialog, name, unmount } = await openFolder('New folder', undefined, CHILD);
+    expect(
+      within(dialog).getByRole('combobox', { name: 'Parent folder' }).closest('.ant-select'),
+    ).toHaveTextContent('Network');
+    await user.click(name);
+    await user.paste('Routers');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await closed();
+    expect(body).toEqual({ name: 'Routers', parentId: CHILD });
+    unmount();
+
+    for (const folderId of [LEAF, undefined]) {
+      const view = await openFolder('New folder', undefined, folderId);
+      expect(
+        within(view.dialog).getByRole('combobox', { name: 'Parent folder' }).closest('.ant-select'),
+      ).toHaveTextContent('Top level');
+      view.unmount();
+    }
   });
 
   it('AC-003.13 Rename and Move prefill the folder and exclude its entire sub-tree', async () => {
