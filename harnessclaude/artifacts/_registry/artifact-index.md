@@ -441,3 +441,6 @@ Master registry of all artifacts in this workspace.
 | — | session-log | platform-console | in-progress | artifacts/05-implementation/platform-console/task-18-signup-review-fixes.md |
 | — | review | platform-console | pass | artifacts/06-evaluation/platform-console/task-18-signup-review-fixes-review.md |
 | — | test-report | platform-console | pass | artifacts/06-evaluation/platform-console/task-18-signup-review-fixes-test-report.md |
+| — | review | platform-console | pass | artifacts/06-evaluation/platform-console/task-20-honest-health-api-review.md |
+| — | test-report | platform-console | pass | artifacts/06-evaluation/platform-console/task-20-honest-health-api-test-report.md |
+| — | session-log | platform-console | passing | artifacts/05-implementation/platform-console/task-20-honest-health-api.md |
