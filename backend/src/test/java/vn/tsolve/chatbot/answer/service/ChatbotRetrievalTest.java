@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import vn.tsolve.chatbot.answer.service.impl.ChatbotSource;
 import vn.tsolve.chatbot.source.service.WikiSources.WikiPassage;
 import vn.tsolve.search.retrieval.dto.RetrievedSolution;
+import vn.tsolve.search.retrieval.dto.RetrievedTicketSolution;
 
 class ChatbotRetrievalTest {
     private final ChatbotRetrieval retrieval = new ChatbotRetrieval();
@@ -29,6 +30,36 @@ class ChatbotRetrievalTest {
         assertThat(kept)
                 .extracting(ChatbotSource::id)
                 .containsExactly(needsUpdate.ticketId(), wiki.wikiDocumentId(), published.ticketId());
+    }
+
+    @Test
+    void keepsTheMarginEdgeAndDropsSourcesFurtherBelowTheBest_AC_005_2_BUG_614() {
+        var best = new WikiPassage(UUID.randomUUID(), "Projector guide", "How to borrow a projector.", 0.8);
+        var edge = ticket("Borrow a projector", "Booking required", "Book a slot.", 0.7);
+        var far = ticket("Projector is dark", "Lamp failed", "Replace the lamp.", 0.62);
+
+        var kept = retrieval.rank(List.of(edge, far), List.of(best), 5);
+
+        assertThat(kept).extracting(ChatbotSource::id).containsExactly(best.wikiDocumentId(), edge.ticketId());
+
+        var projectTicket = new RetrievedTicketSolution(
+                UUID.randomUUID(), "Dark screen", "Lamp failed", "Replace lamp.", null, null, "DEPARTMENT", 0.95);
+        assertThat(retrieval.rankProject(List.of(projectTicket), List.of(best), 5))
+                .extracting(ChatbotSource::id)
+                .containsExactly(projectTicket.ticketId());
+    }
+
+    @Test
+    void keepsWeakSourcesWithinTheMargin_AC_005_2_BUG_614() {
+        var best = ticket("Sync fails", "Token expired", "Renew the token.", 0.55);
+        var wiki = new WikiPassage(UUID.randomUUID(), "Sync guide", "Check the connection.", 0.52);
+        var other = ticket("Sync stalls", "Job stopped", "Restart the job.", 0.5);
+
+        var kept = retrieval.rank(List.of(best, other), List.of(wiki), 5);
+
+        assertThat(kept)
+                .extracting(ChatbotSource::id)
+                .containsExactly(best.ticketId(), wiki.wikiDocumentId(), other.ticketId());
     }
 
     @Test
