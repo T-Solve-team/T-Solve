@@ -149,8 +149,8 @@ from ticket-repository Task 42.
   scope would then depend on the client (D56).
 - **Contract and Forge.** No change: the request and the response keep their shape, and the panel already shows
   `Scope: This Project only.` once the ticket is Published (AC-008.10).
-- **Time.** At most 5 s more at Finish (2 s connect + 3 s read), within the 20 s of Non-Functional 2. When AC-004.11 and
-  AC-004.12 are built, their AI calls must fit in what is left.
+- **Time.** At most 5 s more at Finish (2 s connect + 3 s read), within the 20 s of Non-Functional 2. The checks of
+  AC-004.11 and AC-004.12 run before the submission, in their own job (change 2026-12-25).
 
 | # | Case | Handling | Task |
 |---|------|----------|------|
@@ -185,3 +185,26 @@ Spec: AC-005.13 (approved). Reader: tracker `IssueOutcomes` (AC-021.6), already 
 | E21 | Duplicate linked by T-Solve, then a person moves the issue into Done | No Draft, Done state recorded | T44 |
 | E22 | Closed by T-Solve, reopened (outcome REOPENED), then moved into Done again | Draft as AC-005.7 | T44 |
 | E23 | `IssueOutcomes` throws | Draft as AC-005.7, warning log, webhook answered | T44 |
+
+## Change 2026-12-25: the checks on Finish (BUG-629, KAN-558)
+
+Spec: AC-004.11 to AC-004.15, AC-004.19 to AC-004.21.
+
+- **Where.** `SolutionCheckService` and `JiraAppSolutionCheckController`; the Forge form calls `checkSolution`, then
+  submits, or shows what was found (steps "checks" and "existing" of `SolutionFormModal`).
+- **Job, not one call.** A scan may wait 60 s for the AI and a Forge call ends after 20 s, so the checks reuse the job
+  store and polling of the rewrite. Rejected: running them inside the submission (a timeout would hide a created
+  ticket) and a 15 s limit (a slow AI would let a password through without a warning).
+- **Two tasks per job** on their own pool (`JIRA_APP_CHECK_THREADS`, 8): each has its own limit, and one failing keeps
+  the other's answer. The similarity search runs in the issue's Workspace scope, outside a transaction.
+- **`merge.canUse`** (contract): a Project Manager may write a Solution but is no Resolver member, so only a Resolver
+  gets "Solved with this Solution"; `solution-use` checks it again.
+- **Order in `solution-use`.** The use is recorded before the Draft is deleted, so a refusal changes nothing
+  (AC-004.15); the record replaces itself, so a retry is harmless.
+
+| # | Case | Handling |
+|---|------|----------|
+| E24 | AI down | Pattern findings still shown, with "AI could not check this text" |
+| E25 | Pool full, Redis down, job lost, 75 s passed | Finish submits (AC-004.20) |
+| E26 | Close during the checks | The checks stop, the Draft is kept, nothing is submitted |
+| E27 | The Solution was withdrawn after the form opened | 409 MSG06, the form stays open |

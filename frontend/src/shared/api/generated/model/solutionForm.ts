@@ -9,6 +9,7 @@
 import type { MessageRef } from './messageRef';
 import type { SolutionFormOrigin } from './solutionFormOrigin';
 import type { SolutionSections } from './solutionSections';
+import type { SourceSolution } from './sourceSolution';
 
 export interface SolutionForm {
   mayOpen: boolean;
@@ -18,4 +19,6 @@ export interface SolutionForm {
   sections: SolutionSections | null;
   /** A message to show above the sections; null today (MSG67 went with the AI draft, KAN-371). */
   message: MessageRef | null;
+  /** The issue's suggested Solution, offered as "Solved with an existing Solution" (AC-004.14); null when there is none, when the viewer is not a Resolver of the Project or may not open it, and on a resubmission. */
+  suggested: SourceSolution | null;
 }

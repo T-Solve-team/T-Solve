@@ -33,6 +33,7 @@ import vn.tsolve.jiraapp.dto.JiraIssueContext;
 import vn.tsolve.jiraapp.dto.SolutionFormRequest;
 import vn.tsolve.jiraapp.dto.SolutionFormResponse;
 import vn.tsolve.jiraapp.dto.SolutionFormResponse.Origin;
+import vn.tsolve.jiraapp.dto.SourceSolution;
 import vn.tsolve.jiraapp.dto.SubmitSolutionRequest;
 import vn.tsolve.jiraapp.dto.SubmittedTicketResponse;
 import vn.tsolve.jiraapp.exception.JiraAskerNotLinkedException;
@@ -97,6 +98,17 @@ class JiraAppSolutionServiceImplTest {
 
         assertThat(form).isEqualTo(new SolutionFormResponse(true, origin, sections, null));
         verifyNoInteractions(ai);
+    }
+
+    @Test
+    void offersTheSuggestedSolutionButNotOnAResubmission_AC_004_14_AC_004_21() {
+        SourceSolution suggested = new SourceSolution(UUID.randomUUID(), "Reset VPN profile", null, false);
+        givenContext(member());
+        given(issueAssist.suggested(any(), eq(ISSUE), any())).willReturn(suggested);
+        given(tickets.findResubmittable(ISSUE, USER.id())).willReturn(Optional.of(SECTIONS));
+
+        assertThat(service.openForm(CALLER, ISSUE, ISSUE_TEXT).suggested()).isEqualTo(suggested);
+        assertThat(service.openForm(CALLER, ISSUE, RESUBMIT).suggested()).isNull();
     }
 
     static Stream<Arguments> closedForms() {

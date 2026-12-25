@@ -86,11 +86,14 @@ public class JiraAppSolutionServiceImpl implements JiraAppSolutionService {
             }
             Member member = context.requireMember();
             Optional<SolutionSections> draft = drafts.find(member.user().id(), member.projectId(), issueKey);
-            if (draft.isPresent()) {
-                return new SolutionFormResponse(true, Origin.DRAFT, draft.get(), null);
-            }
+            SolutionSections sections =
+                    draft.orElseGet(() -> IssueText.sections(request.summary(), request.description()));
             return new SolutionFormResponse(
-                    true, Origin.ISSUE, IssueText.sections(request.summary(), request.description()), null);
+                    true,
+                    draft.isPresent() ? Origin.DRAFT : Origin.ISSUE,
+                    sections,
+                    null,
+                    issueAssist.suggested(member, issueKey, caller.cloudId()));
         });
     }
 

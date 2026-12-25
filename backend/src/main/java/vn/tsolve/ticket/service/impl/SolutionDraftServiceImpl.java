@@ -52,6 +52,12 @@ public class SolutionDraftServiceImpl implements SolutionDraftService {
     }
 
     @Override
+    @Transactional
+    public void delete(UUID creatorId, UUID projectId, String issueKey) {
+        drafts.deleteDraft(creatorId, projectId, issueKey);
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public Optional<Boolean> findIssueDone(UUID projectId, String issueKey) {
         return doneStates.findByProjectIdAndIssueKey(projectId, issueKey).map(JiraIssueDoneState::isDone);

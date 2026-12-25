@@ -37,11 +37,15 @@ import type {
   JiraReviewFeedback,
   ProblemDetail,
   ProblemResponse,
+  SolutionCheckJob,
+  SolutionCheckJobResult,
+  SolutionCheckRequest,
   SolutionForm,
   SolutionFormRequest,
   SolutionRewriteJob,
   SolutionRewriteJobResult,
   SolutionSections,
+  SolutionUseRequest,
   SubmitSolutionRequest,
   SubmittedTicket,
   SuggestionAnswerRequest,
@@ -1303,6 +1307,363 @@ export const useSaveSolutionDraft = <
   TContext
 > => {
   return useMutation(getSaveSolutionDraftMutationOptions(options), queryClient);
+};
+export const getCheckSolutionUrl = (issueKey: string) => {
+  return `/api/v1/jira-app/issues/${issueKey}/solution-checks`;
+};
+
+/**
+ * Starts a background job without waiting for AI; poll getSolutionCheckJob (AC-004.19).
+ * @summary Look for a very close Solution and for sensitive text before Finish submits (AC-004.11, AC-004.12).
+ */
+export const checkSolution = async (
+  issueKey: string,
+  solutionCheckRequest: SolutionCheckRequest,
+  options?: Parameters<typeof http>[1],
+): Promise<SolutionCheckJob> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit['headers']>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return http<SolutionCheckJob>(getCheckSolutionUrl(issueKey), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(solutionCheckRequest),
+  });
+};
+
+export const getCheckSolutionMutationKey = () => ['checkSolution'] as const;
+
+export const getCheckSolutionMutationOptions = <
+  TError = ErrorType<ProblemResponse | ProblemDetail>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof checkSolution>>,
+    TError,
+    CheckSolutionMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof http>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof checkSolution>>,
+  TError,
+  CheckSolutionMutationVariables,
+  TContext
+> => {
+  const mutationKey = getCheckSolutionMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof checkSolution>>,
+    CheckSolutionMutationVariables
+  > = (props) => {
+    const { issueKey, data } = props ?? {};
+
+    return checkSolution(issueKey, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CheckSolutionMutationResult = NonNullable<Awaited<ReturnType<typeof checkSolution>>>;
+export type CheckSolutionMutationBody = SolutionCheckRequest;
+export type CheckSolutionMutationError = ErrorType<ProblemResponse | ProblemDetail>;
+export type CheckSolutionMutationVariables = { issueKey: string; data: SolutionCheckRequest };
+
+/**
+ * @summary Look for a very close Solution and for sensitive text before Finish submits (AC-004.11, AC-004.12).
+ */
+export const useCheckSolution = <
+  TError = ErrorType<ProblemResponse | ProblemDetail>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof checkSolution>>,
+      TError,
+      CheckSolutionMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof checkSolution>>,
+  TError,
+  CheckSolutionMutationVariables,
+  TContext
+> => {
+  return useMutation(getCheckSolutionMutationOptions(options), queryClient);
+};
+export const getGetSolutionCheckJobUrl = (jobId: string) => {
+  return `/api/v1/jira-app/solution-checks/${jobId}`;
+};
+
+/**
+ * @summary Read a check job belonging to the FIT's Jira account and site.
+ */
+export const getSolutionCheckJob = async (
+  jobId: string,
+  options?: Parameters<typeof http>[1],
+): Promise<SolutionCheckJobResult> => {
+  return http<SolutionCheckJobResult>(getGetSolutionCheckJobUrl(jobId), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getGetSolutionCheckJobQueryKey = (jobId: string) => {
+  return [`/api/v1/jira-app/solution-checks/${jobId}`] as const;
+};
+
+export const getGetSolutionCheckJobQueryOptions = <
+  TData = Awaited<ReturnType<typeof getSolutionCheckJob>>,
+  TError = ErrorType<ProblemResponse | ProblemDetail>,
+>(
+  jobId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getSolutionCheckJob>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetSolutionCheckJobQueryKey(jobId);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getSolutionCheckJob>>> = ({ signal }) =>
+    getSolutionCheckJob(jobId, { signal, ...requestOptions });
+
+  const customOptions = withBackgroundMarking({
+    queryKey,
+    queryFn,
+    enabled: jobId !== null && jobId !== undefined,
+    ...queryOptions,
+  });
+
+  return customOptions as UseQueryOptions<
+    Awaited<ReturnType<typeof getSolutionCheckJob>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetSolutionCheckJobQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getSolutionCheckJob>>
+>;
+export type GetSolutionCheckJobQueryError = ErrorType<ProblemResponse | ProblemDetail>;
+
+export function useGetSolutionCheckJob<
+  TData = Awaited<ReturnType<typeof getSolutionCheckJob>>,
+  TError = ErrorType<ProblemResponse | ProblemDetail>,
+>(
+  jobId: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getSolutionCheckJob>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSolutionCheckJob>>,
+          TError,
+          Awaited<ReturnType<typeof getSolutionCheckJob>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetSolutionCheckJob<
+  TData = Awaited<ReturnType<typeof getSolutionCheckJob>>,
+  TError = ErrorType<ProblemResponse | ProblemDetail>,
+>(
+  jobId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getSolutionCheckJob>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSolutionCheckJob>>,
+          TError,
+          Awaited<ReturnType<typeof getSolutionCheckJob>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetSolutionCheckJob<
+  TData = Awaited<ReturnType<typeof getSolutionCheckJob>>,
+  TError = ErrorType<ProblemResponse | ProblemDetail>,
+>(
+  jobId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getSolutionCheckJob>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Read a check job belonging to the FIT's Jira account and site.
+ */
+
+export function useGetSolutionCheckJob<
+  TData = Awaited<ReturnType<typeof getSolutionCheckJob>>,
+  TError = ErrorType<ProblemResponse | ProblemDetail>,
+>(
+  jobId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getSolutionCheckJob>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetSolutionCheckJobQueryOptions(jobId, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getUseExistingSolutionUrl = (issueKey: string) => {
+  return `/api/v1/jira-app/issues/${issueKey}/solution-use`;
+};
+
+/**
+ * @summary Record that an existing Solution solved the issue; deletes the viewer's Draft, creates no ticket (AC-004.14).
+ */
+export const useExistingSolution = async (
+  issueKey: string,
+  solutionUseRequest: SolutionUseRequest,
+  options?: Parameters<typeof http>[1],
+): Promise<void> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit['headers']>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return http<void>(getUseExistingSolutionUrl(issueKey), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(solutionUseRequest),
+  });
+};
+
+export const getUseExistingSolutionMutationKey = () => ['useExistingSolution'] as const;
+
+export const getUseExistingSolutionMutationOptions = <
+  TError = ErrorType<ProblemResponse | ProblemDetail>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof useExistingSolution>>,
+    TError,
+    UseExistingSolutionMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof http>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof useExistingSolution>>,
+  TError,
+  UseExistingSolutionMutationVariables,
+  TContext
+> => {
+  const mutationKey = getUseExistingSolutionMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof useExistingSolution>>,
+    UseExistingSolutionMutationVariables
+  > = (props) => {
+    const { issueKey, data } = props ?? {};
+
+    return useExistingSolution(issueKey, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UseExistingSolutionMutationResult = NonNullable<
+  Awaited<ReturnType<typeof useExistingSolution>>
+>;
+export type UseExistingSolutionMutationBody = SolutionUseRequest;
+export type UseExistingSolutionMutationError = ErrorType<ProblemResponse | ProblemDetail>;
+export type UseExistingSolutionMutationVariables = { issueKey: string; data: SolutionUseRequest };
+
+/**
+ * @summary Record that an existing Solution solved the issue; deletes the viewer's Draft, creates no ticket (AC-004.14).
+ */
+export const useUseExistingSolution = <
+  TError = ErrorType<ProblemResponse | ProblemDetail>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof useExistingSolution>>,
+      TError,
+      UseExistingSolutionMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof useExistingSolution>>,
+  TError,
+  UseExistingSolutionMutationVariables,
+  TContext
+> => {
+  return useMutation(getUseExistingSolutionMutationOptions(options), queryClient);
 };
 export const getRewriteSolutionUrl = () => {
   return `/api/v1/jira-app/solution-rewrites`;

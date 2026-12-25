@@ -580,9 +580,10 @@
         "ask-log-modal": "passing",
         "finish-security-level": "passing",
         "panel-reporter-answer": "passing",
-        "no-draft-when-tsolve-closed": "in-progress"
+        "no-draft-when-tsolve-closed": "in-progress",
+        "finish-checks": "evaluating"
       },
-      "lastUpdated": "2026-12-24T15:43:18.240Z",
+      "lastUpdated": "2026-12-25T07:37:37.738Z",
       "branch": "feat/KAN-337-jira-app-reject-reason",
       "repos": [
         "default"

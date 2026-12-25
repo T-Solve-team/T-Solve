@@ -131,7 +131,7 @@ export async function askQuestion(
  * Start a job and return only its DONE result. Payload validation belongs to the caller. POST refusals are left
  * to the caller too; poll failures always use failCode, so eligibility errors cannot change a page mid-poll.
  */
-async function pollJob(path, body, { signal, sleep = wait, now = Date.now, failCode = 'MSG06' } = {}) {
+async function pollJob(path, body, { signal, sleep = wait, now = Date.now, failCode = 'MSG06', jobsPath = path } = {}) {
   // Count from the POST, including its duration and all waits/calls. Each operation is bounded by the time left,
   // so a GET started near the deadline cannot extend the job by another 20 seconds.
   const deadline = now() + ASK_DEADLINE_MS;
@@ -161,7 +161,7 @@ async function pollJob(path, body, { signal, sleep = wait, now = Date.now, failC
       await within(() => sleep(Math.min(ASK_POLL_MS, remaining()), signal), remaining(), signal);
       // remaining() is checked after the wait and before invoking Forge: no GET at or after the deadline.
       const poll = await call(
-        { path: `${path}/${encodeURIComponent(jobId)}`, method: 'GET' },
+        { path: `${jobsPath}/${encodeURIComponent(jobId)}`, method: 'GET' },
         { signal, timeoutMs: remaining() },
       );
       remaining();
@@ -270,6 +270,38 @@ export async function rewriteSolution(sections, { signal, sleep, now } = {}) {
     if (failure?.name === 'AbortError') throw failure;
     throw new TsolveError('MSG68', { status: failure?.status });
   }
+}
+
+/**
+ * The checks before Finish submits: `{merge, findings, aiChecked}` (AC-004.11, AC-004.12). A failed or slow check never
+ * blocks Finish, so it answers as if nothing was found (AC-004.13, AC-004.20); only an abort is thrown.
+ */
+export async function checkSolution(issueKey, { summary, sections }, { signal, sleep, now } = {}) {
+  try {
+    const job = await pollJob(
+      `${JIRA_APP}/issues/${encodeURIComponent(issueKey)}/solution-checks`,
+      { summary, sections },
+      { signal, sleep, now, jobsPath: `${JIRA_APP}/solution-checks` },
+    );
+    return {
+      merge: job.merge ?? null,
+      findings: Array.isArray(job.findings) ? job.findings : [],
+      aiChecked: job.aiChecked !== false,
+    };
+  } catch (failure) {
+    if (failure?.name === 'AbortError') throw failure;
+    return { merge: null, findings: [], aiChecked: true };
+  }
+}
+
+/** Records that an existing Solution solved the issue; the server deletes the viewer's Draft (AC-004.14). */
+export async function useExistingSolution(issueKey, solutionId) {
+  await call({
+    path: `${JIRA_APP}/issues/${encodeURIComponent(issueKey)}/solution-use`,
+    method: 'POST',
+    headers: JSON_HEADERS,
+    body: { solutionId },
+  });
 }
 
 /** What the Issue Panel shows `{linked, ticketStatus, hasDraft, mayOpenForm}` (STORY-001, STORY-008). */
