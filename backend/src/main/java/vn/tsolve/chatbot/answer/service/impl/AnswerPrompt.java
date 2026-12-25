@@ -14,9 +14,22 @@ final class AnswerPrompt {
             "[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
+    // ponytail: In unmarked Vietnamese, we skip shared words (the/can/in/that) but quoted English errors still match.
+    private static final Pattern ENGLISH_FUNCTION_WORD = Pattern.compile(
+            "\\b(?:how|what|why|when|where|which|who|is|are|was|were|does|did|should|could|would|will|cannot"
+                    + "|have|has|for|with|from|and|of|you|your|we|this|there|please)\\b",
+            Pattern.CASE_INSENSITIVE);
+
     private static final String SYSTEM = """
             You answer questions of employees of one company. Answer only from the numbered sources below.
-            Write one answer to the question that merges what the sources say: the steps to take, in order.
+            First choose the sources about the thing and the problem in the question. Ignore every other source,
+            even one that shares a word with the question: how to borrow a device is not how to repair it.
+            Write one answer to the question that merges what those sources say: the steps to take, in order.
+            Answer every part of the question. When the sources cover only some parts, say in words which part
+            they do not cover.
+            Every step, tool, contact and number in the answer must be written in a source. Never add one from
+            your own knowledge, such as asking the reader to contact a team.
+            When the question asks what to do if the steps did not help, use the Workaround of the sources.
             Never go through the sources one by one, and never describe a source or a ticket.
             Cite every source you use as [n], one number per pair of brackets: write [1][2], never [1,2] or [n=1].
             If the sources do not answer the question, reply exactly NO_ANSWER and nothing else.
@@ -57,10 +70,13 @@ final class AnswerPrompt {
         boolean hasVietnameseLetter = VIETNAMESE_LETTER
                 .matcher(Normalizer.normalize(question, Normalizer.Form.NFC))
                 .find();
-        data.append(
-                hasVietnameseLetter
-                        ? "Write the answer in Vietnamese."
-                        : "Write the answer in the language of the question.");
+        if (hasVietnameseLetter) {
+            data.append("Write the answer in Vietnamese.");
+        } else if (ENGLISH_FUNCTION_WORD.matcher(question).find()) {
+            data.append("Write the answer in English, even when the sources are in another language.");
+        } else {
+            data.append("Write the answer in the language of the question.");
+        }
         messages.add(new ChatMessage(Role.USER, data.toString()));
         return List.copyOf(messages);
     }

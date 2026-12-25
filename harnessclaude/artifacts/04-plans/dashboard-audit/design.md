@@ -191,10 +191,11 @@ AuditLogController GET /api/v1/audit-events → AuditLogServiceImpl → AuditLog
   shared `DataSource`. It checks `TransactionSynchronizationManager.isActualTransactionActive()` and
   `TSolveUser.current()` first and throws `IllegalStateException` without storing anything. `details` is
   serialised with the Spring `ObjectMapper` and inserted as `?::jsonb`. Time is `Instant.now()` (UTC).
-- **Reader in `analytics`**: `entity/AuditLogEntry` (`@Immutable`, read only, `details` not mapped),
+- **Reader in `analytics`**: `entity/AuditLogEntry` (`@Immutable`, read only, `details` mapped as a map since 2026-12-25),
   `repository/AuditLogEntryRepository` (`JpaRepository` + `JpaSpecificationExecutor`, so optional filters need no
   null-typed JPQL parameters), `service/AuditLogService` + `impl/AuditLogServiceImpl` (`@Transactional(readOnly)`,
-  filter parsing), `dto/AuditEntryResponse`, `mapper/AuditEntryMapper` (`summary` → `null` constant),
+  filter parsing), `dto/AuditEntryResponse`, `mapper/AuditEntryMapper` (`summary` → `null`, except
+  AC-003.9: the text of a `WORKSPACE_RESTORED` entry, built from `details`),
   `exception/InvalidAuditFilterException` (extends `MessageCodeException`, 400 with MSG39 or MSG06),
   `controller/AuditLogController` (`@PreAuthorize` ADMIN, returns `PagedModel`).
 - **Filter parsing** mirrors `TicketReviewReadServiceImpl.historyRange` (strict `uuuu-MM-dd`, Vietnam-time
