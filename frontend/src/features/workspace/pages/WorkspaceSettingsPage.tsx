@@ -1,11 +1,11 @@
 /**
  * 2.2 Workspace Settings — company information (UC-11), Ticket trackers with the Tracker Detail popup (KAN-494),
- * New Department (UC-12) and the 2.3 Department Detail popup (UC-13).
+ * New Department (UC-12) and the 2.3 Department Detail popup (UC-13, UC-14).
  */
 import { Button, Flex } from 'antd';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { useGetUserDepartments, useGetWorkspace, type DepartmentRef } from '@/shared/api';
+import { useGetWorkspace, useListDepartments, type DepartmentSummary } from '@/shared/api';
 import { paths } from '@/shared/routing';
 import { cells, DataTable, ErrorState, LoadingState, type DataTableColumn } from '@/shared/ui';
 import { DepartmentDetailModal } from '../components/DepartmentDetailModal';
@@ -18,7 +18,7 @@ import { TRACKER_PARAM, trackersOf } from '../lib/trackers';
 /** The open Department Detail popup lives in the address (workspace AC-004.15). */
 const DEPARTMENT_PARAM = 'department';
 
-const COLUMNS: DataTableColumn<DepartmentRef>[] = [
+const COLUMNS: DataTableColumn<DepartmentSummary>[] = [
   {
     key: 'name',
     title: 'Name',
@@ -28,7 +28,7 @@ const COLUMNS: DataTableColumn<DepartmentRef>[] = [
 
 export function WorkspaceSettingsPage() {
   const workspace = useGetWorkspace();
-  const departments = useGetUserDepartments();
+  const departments = useListDepartments();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
   const departmentId = searchParams.get(DEPARTMENT_PARAM) || null;
@@ -72,7 +72,7 @@ export function WorkspaceSettingsPage() {
           {departments.isPending ? (
             <LoadingState />
           ) : (
-            <DataTable<DepartmentRef>
+            <DataTable<DepartmentSummary>
               label="Departments"
               columns={COLUMNS}
               rows={departments.data}

@@ -12,6 +12,7 @@ Covers UC-12 Create Department (Jira KAN-120, STORY-001..STORY-002), UC-13 Updat
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-25 | STORY-019 to STORY-022, STORY-002 | Add UC-14 Delete and UC-15 Restore Department: delete API (AC-019.1 to AC-019.17), Delete on 2.3 (AC-020.1 to AC-020.8), restore API (AC-021.1 to AC-021.12), "Show deleted" and Restore on 2.2 (AC-022.1 to AC-022.9). The 2.2 table reads the new `listDepartments` (AC-002.1, AC-002.4, AC-002.9 reworded). Requirement 21 added; UC-14 and UC-15 leave Out of Scope; interim limits 4 and 6 removed | KAN-122, KAN-123; decisions K122-D1 to D13 of 14/11, fitted to the 2.3 popup (KAN-493) and to activating a Removed Project (project-integration AC-014.2) |
 | 2026-12-06 | STORY-005, STORY-006, STORY-007, STORY-009, STORY-010, new STORY-016, new STORY-017, new STORY-018 | **Issue Assist redesign, WP-08 (KAN-507): Working hours and the Suspended state.** New STORY-016 (Working hours in Setup and in the Workspace update: one window from a start to an end time on 30-minute steps, the working weekdays and an IANA time zone; default 08:00–17:00, Monday–Friday, Asia/Ho_Chi_Minh; AC-016.1 to AC-016.13), STORY-017 (the fields on 2.1 Setup and in "Company information" on 2.2, AC-017.1 to AC-017.8) and STORY-018 (the ports `WorkingHours` and `WorkspaceSuspension` that `tracker` declared, TR4 and TR5; AC-018.1 to AC-018.12). AC-005.1, AC-005.12, AC-006.2, AC-007.1, AC-007.8, AC-009.2, AC-010.1 and AC-010.3 reworded to carry `workingHours`; requirements 18 to 20 added; a new changeset adds the four columns with the default to every `workspace` row | Brief `issue-assist-redesign.md` story 70 and "Working hours"; tracker TR4, TR5 and its "Required from other modules". User decisions 06/12: in Setup (prefilled with the default), one window for every chosen weekday on 30-minute steps (no per-day hours, no overnight window), any IANA time zone, on 2.2 in the "Company information" form with one Save, the port gives the value and the working-time arithmetic (`plus`, `between`), `workspace` wraps the platform catalog's status as `isSuspended()` |
 | 2026-12-01 | STORY-010, STORY-015 | **Ticket trackers section on 2.2 (KAN-494).** AC-010.1 no longer shows the Jira site address and the Jira App line in company information; AC-010.10 moves that status to the new STORY-015 (AC-015.1 to AC-015.6): a "Ticket trackers" table with one row for the Workspace's Jira site, and a read-only Tracker Detail popup kept as `?tracker=jira`. Frontend only, from the existing `GET /api/v1/workspace`; the API and the backend do not change | User, 2026-12-01: Jira only, existing data only (no Projects count, no Connected by), detail as a popup (KAN-494) |
 | 2026-12-01 | STORY-004, STORY-013 | **2.3 Department Detail becomes a popup on 2.2 (KAN-493).** Reworded AC-004.1, AC-004.2, AC-004.4, AC-004.5, AC-004.9, AC-004.12, AC-004.13 and AC-004.14; added AC-004.15 (the open popup lives in the address as `/workspace-settings?department=<departmentId>`) and AC-004.16 (no page route `/workspace-settings/departments/:departmentId`). STORY-013 means the popup where it says 2.3. Frontend only: the API, the backend and every other criterion stay | User, 2026-12-01: the popup is kept in the URL; it opens in view mode, then Edit (KAN-493) |
@@ -74,6 +75,9 @@ Covers UC-12 Create Department (Jira KAN-120, STORY-001..STORY-002), UC-13 Updat
    A change of the Working hours applies to every calculation made after it is saved.
 20. `workspace` tells other modules whether the bound Workspace is Suspended (port `WorkspaceSuspension`), read from
    the platform catalog, so that a job pauses its countdown while the Workspace is Suspended (tracker TR5).
+21. An Admin deletes a Department on 2.3 (UC-14, GBR-17). Its Active Projects become Removed, its Space Hidden and its
+   default Project is cleared; nothing is erased. An Admin restores it on 2.2 (UC-15): the Department and its Space are
+   Active again, its Projects stay Removed until an Admin activates them on Jira Integration.
 
 ### Non-Functional
 1. The name rules hold in the database: two requests sent at the same moment cannot create two Departments with one name.
@@ -93,9 +97,9 @@ These are known limits of the code this story builds on. They are not defects of
 1. The endpoint needs a Workspace bound to the request. Until KAN-275 (identity Tasks 26a and 26b) lands, only the `identity-mock` profile binds one, as for the User List. A request with no bound Workspace is answered with MSG06 (AC-001.15).
 2. A real Keycloak sign-in cannot reach this screen until KAN-275 lands.
 3. The web app does not send the CSRF header yet, so a browser POST to the real backend gets 403. That is a separate quick change to `frontend/src/shared/api/http.ts` for every write (decision D17). This story is verified with MSW and backend tests.
-4. In browser mock mode a new Department shows MSG05 but does not appear in the table or the Add User form, because the `users` mock answers `GET /api/v1/users/departments` from a static list. AC-002.9 is proven by a page test that overrides that GET.
+4. Removed on 2026-12-25: the 2.2 table reads `GET /api/v1/departments`, which the `workspace` mock serves (KAN-122).
 5. The shipped app has one datasource until the tenant layer (KAN-98, KAN-99) lands. AC-001.14 and AC-003.20 are proven with the test router in `TwoTenantDatabases`.
-6. In browser mock mode a renamed Department keeps its old name in the 2.2 table, for the reason of item 4. The `workspace` mock serves 2.3 for the two Departments the `users` mock lists, by copying their ids and names, not importing them (decision D18). AC-004.9 is proven by a page test.
+6. Removed on 2026-12-25: the 2.2 table reads `GET /api/v1/departments`, which the `workspace` mock serves (KAN-122).
 
 ## User Stories
 
@@ -122,15 +126,15 @@ These are known limits of the code this story builds on. They are not defects of
 ### STORY-002: New Department on Workspace Settings
 - As an Admin, I want a New Department button and a list on Workspace Settings so that I can create a Department and see the result.
 - Acceptance:
-  - AC-002.1: WHEN an Admin opens 2.2 Workspace Settings, THE web app SHALL show a "New Department" button and a table labelled "Departments" with one column, Name, listing the Active Departments from `GET /api/v1/users/departments`.
+  - AC-002.1: WHEN an Admin opens 2.2 Workspace Settings, THE web app SHALL show a "New Department" button and a table labelled "Departments" with one column, Name, listing the Active Departments from `GET /api/v1/departments`.
   - AC-002.2: WHILE the Departments are loading, THE web app SHALL show the loading state in place of the table.
   - AC-002.3: IF the Departments cannot be loaded, THEN THE web app SHALL show the error state with a retry action in place of the table and keep the "New Department" button.
-  - AC-002.4: WHERE the Workspace has no Active Department, THE web app SHALL show MSG04 in the table.
+  - AC-002.4: WHERE the table has no Department to list, THE web app SHALL show MSG04 in it.
   - AC-002.5: WHEN the Admin clicks "New Department", THE web app SHALL open a popup titled "New Department" with an empty required field "Department name" and the buttons Save and Cancel.
   - AC-002.6: IF the field is empty or only whitespace when the Admin clicks Save, THEN THE web app SHALL show "The Department name field is required." (MSG01) below the field, send no request and keep the popup open.
   - AC-002.7: IF the field is not only whitespace and holds more than 50 characters when the Admin clicks Save, THEN THE web app SHALL show "Department name must not exceed 50 characters." (MSG02) below the field, send no request, keep the popup open and keep every character typed.
   - AC-002.8: WHEN the Admin clicks Save with an allowed name, THE web app SHALL send the name with leading and trailing whitespace removed and SHALL send one request however many times Save is clicked while it runs.
-  - AC-002.9: WHEN the server answers 201, THE web app SHALL close the popup, show "Changes saved successfully." (MSG05) and refresh the Departments query that the table and the Add User form share, so the new Department appears in the table.
+  - AC-002.9: WHEN the server answers 201, THE web app SHALL close the popup, show "Changes saved successfully." (MSG05) and refresh the Departments queries of the table and of the Add User form, so the new Department appears in the table.
   - AC-002.10: IF the server answers 409 with MSG43 on field `name`, THEN THE web app SHALL show "A Department with this name already exists." below the field and keep the popup open with the typed name.
   - AC-002.11: IF the server answers any other error, THEN THE web app SHALL show the message of the returned code and keep the popup open with the typed name.
   - AC-002.12: WHEN the Admin clicks Cancel or the close icon while no save is running, THE web app SHALL close the popup, send no request and show an empty field the next time the popup opens.
@@ -439,12 +443,74 @@ These are known limits of the code this story builds on. They are not defects of
   - AC-018.11: IF the platform catalog cannot be read, THEN `isSuspended()` SHALL answer true and log an error naming only the Workspace id, so that a countdown pauses rather than closes an Issue while the state is unknown.
   - AC-018.12: THE `WorkingHours` and `WorkspaceSuspension` implementations SHALL call no outside service and write nothing.
 
+### STORY-019: Delete a Department with its Projects and Space
+- As an Admin, I want to delete a Department that is no longer used so that its Projects, tickets and Space are hidden without losing any data (UC-14, GBR-17).
+- Acceptance:
+  - AC-019.1: WHEN an Admin sends `GET /api/v1/departments/{departmentId}` for an Active Department, THE system SHALL also answer `projectCount`, the number of its Projects in any status.
+  - AC-019.2: WHEN an Admin sends `DELETE /api/v1/departments/{departmentId}` for an Active Department, THE system SHALL set the Department's status to `DELETED`, keep its name, and answer 204.
+  - AC-019.3: WHEN a Department is deleted, THE system SHALL set each of its `ACTIVE` Projects to `REMOVED` in the same transaction and leave its other Projects unchanged; every Project SHALL keep its members, settings and Solutions.
+  - AC-019.4: WHEN a Department is deleted, THE system SHALL clear its default Project in the same transaction.
+  - AC-019.5: WHEN a Department is deleted, THE system SHALL set its Space's status to `HIDDEN` in the same transaction and keep the Space's name and Knowledge Managers.
+  - AC-019.6: WHEN a Department is deleted, THE system SHALL write one audit entry in the same transaction with the signed-in Admin's id and email as actor, action `DEPARTMENT_CHANGE`, target type `DEPARTMENT`, target id the `departmentId`, and details holding `operation` = `DELETE`, `name`, `spaceId` and `removedProjectIds`, the ids of the Projects set to `REMOVED`.
+  - AC-019.7: WHEN a Department is deleted, THE system SHALL erase no Department, Project, ticket, Space or user row and SHALL keep the Department of every user (the next Jira synchronisation decides it again, identity AC-013.7).
+  - AC-019.8: WHILE a Department is Deleted, THE system SHALL leave it out of `GET /api/v1/users/departments` and of `GET /api/v1/departments` without `includeDeleted`, and leave its Space out of the Space options of Add User.
+  - AC-019.9: WHILE a Department is Deleted, THE system SHALL answer 409 with code MSG43 to a create or rename with its name.
+  - AC-019.10: IF the `departmentId` of a delete request names no Department, names a Deleted Department, or is not a UUID, THEN THE system SHALL answer 404 with code MSG04 and write no Department, Project, Space or audit change.
+  - AC-019.11: IF two requests delete the same Department at the same moment, THEN THE system SHALL apply one, answer it with 204, answer the other with 404 MSG04, and write one audit entry.
+  - AC-019.12: IF the Department has no Space, or writing a Project, the Space or the audit entry fails, THEN THE system SHALL keep the Department, its Projects and its Space as they were, write no audit entry, and answer 500 with code MSG06.
+  - AC-019.13: IF a signed-in user without the Admin role sends a delete request, THEN THE system SHALL answer 403 with code MSG08 and change nothing.
+  - AC-019.14: IF a delete request has no signed-in user, THEN THE system SHALL answer 401 with code MSG07 and change nothing.
+  - AC-019.15: IF no Workspace is bound to a delete request, THEN THE system SHALL answer 500 with code MSG06 and change nothing.
+  - AC-019.16: WHEN an Admin sends `GET /api/v1/departments`, THE system SHALL answer 200 with the Active Departments as `{departmentId, name, status}` sorted by name ignoring letter case, and with `includeDeleted=true` SHALL also list the Deleted Departments with status `DELETED`.
+  - AC-019.17: IF a signed-in user without the Admin role sends `GET /api/v1/departments`, THEN THE system SHALL answer 403 with code MSG08, and IF it has no signed-in user, THEN 401 with code MSG07.
+
+### STORY-020: Delete on 2.3 Department Detail
+- As an Admin, I want a Delete button on the Department Detail so that I can delete a Department after confirming.
+- Acceptance:
+  - AC-020.1: WHEN the 2.3 Department Detail popup shows an Active Department, THE web app SHALL show a "Delete" button next to "Edit".
+  - AC-020.2: WHEN the Admin clicks "Delete", THE web app SHALL open the Delete Department popup with MSG45 filled with the Department name and its `projectCount`, and the buttons Delete and Cancel.
+  - AC-020.3: WHEN the Admin clicks Cancel in the popup while no delete is running, THE web app SHALL close it and send no request.
+  - AC-020.4: WHEN the Admin clicks Delete in the popup, THE web app SHALL send `DELETE /api/v1/departments/{departmentId}` once however many times it is clicked while it runs.
+  - AC-020.5: WHEN the server answers 204, THE web app SHALL show "Department deleted." (MSG46), close both popups, so that the address is `/workspace-settings`, and refresh every cached query.
+  - AC-020.6: IF the server answers an error, THEN THE web app SHALL close the Delete Department popup, keep 2.3 open and show the message of the returned code.
+  - AC-020.7: WHILE the rename form is open, THE web app SHALL hide the "Delete" button.
+  - AC-020.8: WHILE a delete is running, THE web app SHALL ignore Cancel and every way of closing either popup.
+
+### STORY-021: Restore a Deleted Department
+- As an Admin, I want to restore a deleted Department so that the team can use T-Solve again with its previous data (UC-15).
+- Acceptance:
+  - AC-021.1: WHEN an Admin sends `POST /api/v1/departments/{departmentId}/restore` for a Deleted Department, THE system SHALL set its status to `ACTIVE` and answer 200 with its `departmentId` and `name`.
+  - AC-021.2: WHEN a Department is restored, THE system SHALL set its Space's status to `ACTIVE` in the same transaction.
+  - AC-021.3: WHEN a Department is restored, THE system SHALL leave its Projects in their current status and leave its default Project empty; an Admin activates a Project again on Jira Integration (project-integration AC-014.2).
+  - AC-021.4: WHEN a Department is restored, THE system SHALL write one audit entry in the same transaction with the signed-in Admin's id and email as actor, action `DEPARTMENT_CHANGE`, target type `DEPARTMENT`, target id the `departmentId`, and details holding `operation` = `RESTORE`, `name` and `spaceId`.
+  - AC-021.5: WHEN a Department is restored, THE system SHALL list it again in `GET /api/v1/users/departments` and `GET /api/v1/departments`, answer it in `GET /api/v1/departments/{departmentId}`, and list its Space again in the Space options of Add User.
+  - AC-021.6: IF the `departmentId` of a restore request names no Department, names an Active Department, or is not a UUID, THEN THE system SHALL answer 404 with code MSG04 and change nothing.
+  - AC-021.7: IF two requests restore the same Department at the same moment, THEN THE system SHALL apply one, answer it with 200, answer the other with 404 MSG04, and write one audit entry.
+  - AC-021.8: IF the Department has no Space, or writing the Space or the audit entry fails, THEN THE system SHALL keep the Department Deleted and its Space Hidden, write no audit entry, and answer 500 with code MSG06.
+  - AC-021.9: IF a signed-in user without the Admin role sends a restore request, THEN THE system SHALL answer 403 with code MSG08 and change nothing.
+  - AC-021.10: IF a restore request has no signed-in user, THEN THE system SHALL answer 401 with code MSG07 and change nothing.
+  - AC-021.11: IF no Workspace is bound to a restore request, THEN THE system SHALL answer 500 with code MSG06 and change nothing.
+  - AC-021.12: WHEN a Department is deleted and then restored, THE system SHALL keep its earlier audit entries unchanged.
+
+### STORY-022: Show deleted and Restore on 2.2 Workspace Settings
+- As an Admin, I want to see deleted Departments on Workspace Settings and restore one so that I can bring a team back.
+- Acceptance:
+  - AC-022.1: WHEN an Admin opens 2.2 Workspace Settings, THE web app SHALL show a switch "Show deleted", turned off.
+  - AC-022.2: WHEN the Admin turns "Show deleted" on, THE web app SHALL list the Active and Deleted Departments from `GET /api/v1/departments?includeDeleted=true`, and WHEN it is turned off, only the Active ones.
+  - AC-022.3: WHILE "Show deleted" is on, THE web app SHALL show a "Deleted" tag and a "Restore" button on each Deleted row, show its name as plain text, and show no Restore button on Active rows.
+  - AC-022.4: WHEN the Admin clicks "Restore", THE web app SHALL open a popup with MSG51 filled with the Department name, and the buttons Restore and Cancel.
+  - AC-022.5: WHEN the Admin clicks Cancel in the popup while no restore is running, THE web app SHALL close it and send no request.
+  - AC-022.6: WHEN the Admin clicks Restore in the popup, THE web app SHALL send `POST /api/v1/departments/{departmentId}/restore` once however many times it is clicked while it runs.
+  - AC-022.7: WHEN the server answers 200, THE web app SHALL close the popup, show "Department restored." (MSG52) and refresh every cached query, so the row shows as Active.
+  - AC-022.8: IF the server answers an error, THEN THE web app SHALL close the popup and show the message of the returned code.
+  - AC-022.9: WHILE a restore is running, THE web app SHALL ignore Cancel and every way of closing the popup.
+
 ## Out of Scope
-- UC-14 and UC-15: Delete and Restore Department. Each comes through Change Mode when its Jira story starts (KAN-122, KAN-123).
+- Migrating the data of a deleted Department to another one (UC-66). No story owns it.
 - The reader of the default Project: the Knowledge Chatbot issue form (UC-58, KAN-241 and KAN-242). It must offer only Departments whose default Project is Active (AC-012.3).
-- The writes that clear a default Project when its Project is Removed (GBR-21, the remove-Project story of `project-integration`) or its Department is Deleted (GBR-17, KAN-122). Neither removal exists yet; until those stories set `default_project_id` to NULL, a default Project that is not Active reads as none (AC-012.3).
-- The Managers tab and the Delete button of screen 2.3 (no story owns the tab; Delete is KAN-122).
-- The Departments table columns Project Managers, Projects, Members and Tickets, the "Show deleted" switch and the Restore button. No story owns them yet.
+- Clearing the default Project when its Project alone is Removed (GBR-21, `project-integration`). A default Project that is not Active reads as none (AC-012.3).
+- The Managers tab of screen 2.3 (no story owns it).
+- The Departments table columns Project Managers, Projects, Members and Tickets. No story owns them yet.
 - A Knowledge Manager, permission row, folder or document for the new Space. The Admin assigns a Knowledge Manager in UC-05, UC-07 and UC-09; GBR-30's own-Department View is derived, not stored.
 - The CSRF header in the web app (Interim limits, item 3).
 - Per-request Workspace binding and real sign-in (KAN-275, Interim limits, items 1 and 2).
@@ -543,6 +609,15 @@ Added errors of `updateDepartment`, all with `fieldErrors[0].field` `defaultProj
 | 400 | MSG157 | `{project_name: <jiraProjectKey>}` | No issue type Task, or another field required (AC-012.9) |
 
 MSG156 `The service account could not connect to {tracker_name} or lacks the required permissions.` MSG157 `{project_name} cannot receive Chatbot issues: it has no issue type Task or requires other fields. Choose another Project.`
+
+Delete and restore (KAN-122, KAN-123):
+
+- `DepartmentDetail` gains `projectCount` (integer, 0 or more, required): the Projects of the Department in any status (AC-019.1).
+- `GET /api/v1/departments`, operationId `listDepartments`, role Admin. Query `includeDeleted` (boolean, default false). Response 200, array of `DepartmentSummary` `{departmentId, name, status}` with `status` enum `ACTIVE`, `DELETED`. Errors 401 MSG07, 403 MSG08, 500 MSG06.
+- `DELETE /api/v1/departments/{departmentId}`, operationId `deleteDepartment`, role Admin. Response 204, no body. Errors 401 MSG07, 403 MSG08, 404 MSG04 (unknown, already Deleted, or not a UUID), 500 MSG06.
+- `POST /api/v1/departments/{departmentId}/restore`, operationId `restoreDepartment`, role Admin, no body. Response 200 `DepartmentRef`. Errors 401 MSG07, 403 MSG08, 404 MSG04 (unknown, Active, or not a UUID), 500 MSG06.
+- `DepartmentService` gains `list(boolean includeDeleted)`, `delete(UUID departmentId)` and `restore(UUID departmentId)`.
+- No new changeset: the statuses `DELETED`, `REMOVED` and `HIDDEN` exist.
 
 Workspace information (KAN-119):
 

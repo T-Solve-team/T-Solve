@@ -21,6 +21,7 @@ import vn.tsolve.tracker.service.TrackerProjectService;
 import vn.tsolve.workspace.dto.CreateDepartmentRequest;
 import vn.tsolve.workspace.dto.DepartmentDetailResponse;
 import vn.tsolve.workspace.dto.DepartmentProjectOptionResponse;
+import vn.tsolve.workspace.dto.DepartmentSummaryResponse;
 import vn.tsolve.workspace.dto.UpdateDepartmentRequest;
 import vn.tsolve.workspace.repository.DepartmentRepository;
 import vn.tsolve.workspace.repository.DepartmentRepository.Current;
@@ -77,6 +78,36 @@ public class DepartmentServiceImpl implements DepartmentService {
                 ? null
                 : new DepartmentProjectOptionResponse(current.defaultProjectId(), current.defaultProjectKey());
         return detail(departmentId, current.name(), defaultProject, current.id());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<DepartmentSummaryResponse> list(boolean includeDeleted) {
+        scope.currentWorkspaceId();
+        return repository.list(includeDeleted);
+    }
+
+    @Override
+    @Transactional
+    public void delete(UUID departmentId) {
+        scope.currentWorkspaceId(); // AC-019.15: throws before any write
+        Current current = repository.lockActive(departmentId).orElseThrow(DepartmentServiceImpl::notFound);
+        repository.markDeleted(current.id());
+        List<UUID> removed = repository.removeActiveProjects(current.id());
+        UUID spaceId = repository.setSpaceStatus(current.id(), "HIDDEN");
+        audit.record(
+                AuditAction.DEPARTMENT_CHANGE,
+                "DEPARTMENT",
+                departmentId,
+                Map.of(
+                        "operation",
+                        "DELETE",
+                        "name",
+                        current.name(),
+                        "spaceId",
+                        spaceId,
+                        "removedProjectIds",
+                        removed));
     }
 
     // No @Transactional: the Jira check runs between a read-only pre-read and the write transaction (NF 2).
@@ -148,7 +179,8 @@ public class DepartmentServiceImpl implements DepartmentService {
         List<DepartmentProjectOptionResponse> projects = repository.activeProjects(rowId).stream()
                 .map(DepartmentServiceImpl::option)
                 .toList();
-        return new DepartmentDetailResponse(departmentId, name, defaultProject, projects);
+        return new DepartmentDetailResponse(
+                departmentId, name, defaultProject, projects, repository.countProjects(rowId));
     }
 
     private static DepartmentProjectOptionResponse option(ProjectOption project) {

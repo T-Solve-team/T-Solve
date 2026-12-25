@@ -15,8 +15,16 @@ import type {
   CreateDepartmentRequest,
   DepartmentDetail,
   DepartmentRef,
+  DepartmentSummary,
   UpdateDepartmentRequest,
 } from '../model';
+
+export const getListDepartmentsResponseMock = (): DepartmentSummary[] =>
+  Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
+    departmentId: faker.string.uuid(),
+    name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    status: faker.helpers.arrayElement(['ACTIVE', 'DELETED'] as const),
+  }));
 
 export const getCreateDepartmentResponseMock = (
   overrideResponse: Partial<Extract<DepartmentRef, object>> = {},
@@ -44,6 +52,7 @@ export const getGetDepartmentResponseMock = (
       jiraProjectKey: faker.string.alpha({ length: { min: 10, max: 20 } }),
     }),
   ),
+  projectCount: faker.number.int({ min: 0 }),
   ...overrideResponse,
 });
 
@@ -65,8 +74,33 @@ export const getUpdateDepartmentResponseMock = (
       jiraProjectKey: faker.string.alpha({ length: { min: 10, max: 20 } }),
     }),
   ),
+  projectCount: faker.number.int({ min: 0 }),
   ...overrideResponse,
 });
+
+export const getListDepartmentsMockHandler = (
+  overrideResponse?:
+    | DepartmentSummary[]
+    | ((
+        info: Parameters<HttpResponseResolver>[0],
+      ) => Promise<DepartmentSummary[]> | DepartmentSummary[]),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    '*/api/v1/departments',
+    async (info: Parameters<HttpResponseResolver>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === 'function'
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getListDepartmentsResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
 
 export const getCreateDepartmentMockHandler = (
   overrideResponse?:
@@ -143,8 +177,31 @@ export const getUpdateDepartmentMockHandler = (
     options,
   );
 };
+
+export const getDeleteDepartmentMockHandler = (
+  overrideResponse?:
+    | void
+    | ((
+        info: Parameters<HttpResponseResolver<{ departmentId: string }>>[0],
+      ) => Promise<void> | void),
+  options?: RequestHandlerOptions,
+) => {
+  return http.delete<{ departmentId: string }>(
+    '*/api/v1/departments/:departmentId',
+    async (info: Parameters<HttpResponseResolver<{ departmentId: string }>>[0]) => {
+      if (typeof overrideResponse === 'function') {
+        await overrideResponse(info);
+      }
+
+      return new HttpResponse(null, { status: 204 });
+    },
+    options,
+  );
+};
 export const getDepartmentsMock = () => [
+  getListDepartmentsMockHandler(),
   getCreateDepartmentMockHandler(),
   getGetDepartmentMockHandler(),
   getUpdateDepartmentMockHandler(),
+  getDeleteDepartmentMockHandler(),
 ];
