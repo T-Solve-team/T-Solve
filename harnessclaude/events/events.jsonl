@@ -4239,3 +4239,7 @@
 {"ts":"2026-12-25T04:27:12.208Z","type":"module-status","module":"dashboard-audit","from":"planned","to":"implementing"}
 {"ts":"2026-12-25T04:27:13.713Z","type":"feature-status","module":"dashboard-audit","feature":"restore-summary","from":"pending","to":"in-progress"}
 {"ts":"2026-12-25T04:31:18.036Z","type":"feature-status","module":"dashboard-audit","feature":"restore-summary","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-25T04:26:41.035Z","type":"spec-approved","module":"chatbot","specHash":"8d01f0ceeab021c9429f08d8b93798d0b17ec0bfc966f35d8337e596bdb761c7"}
+{"ts":"2026-12-25T04:24:44.747Z","type":"feature-status","module":"chatbot","feature":"search-every-wiki-type","from":null,"to":"pending"}
+{"ts":"2026-12-25T04:24:45.016Z","type":"feature-status","module":"chatbot","feature":"search-every-wiki-type","from":"pending","to":"in-progress"}
+{"ts":"2026-12-25T04:31:17.709Z","type":"feature-status","module":"chatbot","feature":"search-every-wiki-type","from":"in-progress","to":"evaluating"}

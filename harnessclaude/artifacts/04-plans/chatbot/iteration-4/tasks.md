@@ -225,3 +225,19 @@ identity/project service interface the Department lookup needs (an existing one 
 **Covers:** AC-005.1
 **Dependencies:** none
 **Estimated size:** small
+
+---
+
+## Task 36: Search every Wiki document type (BUG-607, KAN-621)
+
+**Story:** STORY-005, STORY-009
+**Feature:** search-every-wiki-type
+**Jira:** KAN-621 · branch `fix/KAN-621-chatbot-search-every-wiki-type`
+**Description:** fix AC-005.2 and AC-009.2; no criterion changes. The classifier no longer returns `wikiTypes`, and the
+Wiki search has no type filter, so a weak passage of a guessed type cannot hide a more similar one of another type.
+**Files:** `…/answer/service/impl/ClassifierPrompt.java`, `QuestionClassifier.java`, `ChatbotAnswerServiceImpl.java`
+**Test:** `ChatbotAnswerServiceImplTest` (`searchesEveryWikiType_AC_005_2_BUG_607`), `ClassifierPromptTest`,
+`QuestionClassifierTest`.
+**Covers:** AC-005.2, AC-009.2
+**Dependencies:** none
+**Estimated size:** small
