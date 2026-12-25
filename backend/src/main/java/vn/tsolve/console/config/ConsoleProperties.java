@@ -1,6 +1,8 @@
 package vn.tsolve.console.config;
 
+import java.net.URI;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -43,6 +45,28 @@ public record ConsoleProperties(
     @Override
     public String toString() {
         return "ConsoleProperties[redacted]";
+    }
+
+    /** A Sign-up approved before this and still in creation is stuck (AC-004.11). */
+    public Instant stuckBefore(Instant now) {
+        return now.minus(Duration.ofMinutes(signupProvisioningTimeoutMinutes));
+    }
+
+    /** The page at {@code path} on the dashboard URL's Grafana; empty without a usable address (AC-011.11). */
+    public Optional<String> grafanaPage(String path) {
+        if (!hasGrafanaLink()) {
+            return Optional.empty();
+        }
+        try {
+            // "{" is illegal in a URI, so the placeholder goes first.
+            URI dashboard = URI.create(grafanaTenantDashboardUrl.strip().replace(SITE_NAME_TOKEN, "site"));
+            if (dashboard.getScheme() == null || dashboard.getHost() == null) {
+                return Optional.empty();
+            }
+            return Optional.of(dashboard.getScheme() + "://" + dashboard.getRawAuthority() + path);
+        } catch (IllegalArgumentException e) {
+            return Optional.empty();
+        }
     }
 
     /** False when the variable is unset or holds no {@code {siteName}}: the Console then shows no link (AC-007.10). */

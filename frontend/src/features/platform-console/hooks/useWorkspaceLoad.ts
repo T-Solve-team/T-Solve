@@ -5,9 +5,14 @@ import {
   type ListWorkspaceLoadParams,
 } from '@/shared/api';
 
-/** Counts of the Console home (STORY-006). */
-export function useConsoleOverview() {
-  return useGetConsoleOverview();
+/**
+ * Counts of the Console home (STORY-006) and the Grafana menu addresses. The Workspaces page passes the table's
+ * `refreshSeconds`, so both refresh together and pause together (AC-007.7).
+ */
+export function useConsoleOverview(refreshSeconds?: number) {
+  return useGetConsoleOverview({
+    query: { refetchInterval: refreshSeconds ? refreshSeconds * 1000 : false },
+  });
 }
 
 /**

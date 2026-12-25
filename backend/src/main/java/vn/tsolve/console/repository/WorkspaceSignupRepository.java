@@ -22,18 +22,35 @@ public class WorkspaceSignupRepository {
         this.jdbc = jdbc;
     }
 
-    public Page<SignupReview> list(boolean history, Pageable page) {
+    /**
+     * The mark of a Sign-up that needs action (AC-004.11, AC-004.12), null otherwise; the list, its order and the count
+     * share it. The parameter is the latest approval time that counts as stuck.
+     */
+    private static final String NEEDS_ACTION = """
+            CASE WHEN status='PROVISIONING' AND acted_at < ? THEN 'CREATION_STUCK'
+                 WHEN status='PENDING_APPROVAL' AND failure_step IS NOT NULL THEN 'APPROVAL_FAILED' END""";
+
+    public long countNeedingAction(Instant stuckBefore) {
+        return jdbc.sql("SELECT count(" + NEEDS_ACTION + ") FROM workspace_signup")
+                .param(Timestamp.from(stuckBefore))
+                .query(Long.class)
+                .single();
+    }
+
+    public Page<SignupReview> list(boolean history, Instant stuckBefore, Pageable page) {
         String where = history
                 ? " WHERE status IN ('APPROVED', 'REJECTED')"
                 : " WHERE status IN ('PENDING_APPROVAL', 'PROVISIONING')";
         String order = history
                 ? " ORDER BY submitted_at DESC, workspace_signup_id DESC"
-                : " ORDER BY submitted_at, workspace_signup_id";
+                : " ORDER BY needs_action IS NULL, submitted_at, workspace_signup_id";
         long total = jdbc.sql("SELECT count(*) FROM workspace_signup" + where)
                 .query(Long.class)
                 .single();
-        var rows = jdbc.sql("SELECT * FROM workspace_signup" + where + order + " LIMIT ? OFFSET ?")
-                .params(page.getPageSize(), page.getOffset())
+        // A subquery, because ORDER BY cannot use a column alias inside an expression.
+        var rows = jdbc.sql("SELECT * FROM (SELECT *, " + NEEDS_ACTION + " AS needs_action FROM workspace_signup"
+                        + where + ") s" + order + " LIMIT ? OFFSET ?")
+                .params(Timestamp.from(stuckBefore), page.getPageSize(), page.getOffset())
                 .query(WorkspaceSignupRepository::review)
                 .list();
         return new PageImpl<>(rows, page, total);
@@ -41,7 +58,7 @@ public class WorkspaceSignupRepository {
 
     public List<SignupReview> timedOut(Instant before) {
         return jdbc.sql("""
-                SELECT * FROM workspace_signup WHERE status='PROVISIONING' AND acted_at < ?
+                SELECT *, NULL AS needs_action FROM workspace_signup WHERE status='PROVISIONING' AND acted_at < ?
                 ORDER BY acted_at, workspace_signup_id
                 """)
                 .param(Timestamp.from(before))
@@ -53,7 +70,7 @@ public class WorkspaceSignupRepository {
         return jdbc.sql("""
                 UPDATE workspace_signup SET status='PROVISIONING', version=version+1, acted_by=?, acted_at=?
                 WHERE workspace_signup_id=? AND version=? AND status='PENDING_APPROVAL'
-                RETURNING *
+                RETURNING *, NULL AS needs_action
                 """)
                 .params(actor, Timestamp.from(at), id, version)
                 .query(WorkspaceSignupRepository::review)
@@ -64,7 +81,7 @@ public class WorkspaceSignupRepository {
         return jdbc.sql("""
                 UPDATE workspace_signup SET status='REJECTED', version=version+1, reject_reason=?, acted_by=?, acted_at=?
                 WHERE workspace_signup_id=? AND version=? AND status='PENDING_APPROVAL'
-                RETURNING *
+                RETURNING *, NULL AS needs_action
                 """)
                 .params(reason, actor, Timestamp.from(at), id, version)
                 .query(WorkspaceSignupRepository::review)
@@ -107,6 +124,7 @@ public class WorkspaceSignupRepository {
         String status = rs.getString("status");
         boolean pending = "PENDING_APPROVAL".equals(status);
         Timestamp actedAt = pending ? null : rs.getTimestamp("acted_at");
+        String needsAction = rs.getString("needs_action");
         return new SignupReview(
                 rs.getObject("workspace_signup_id", UUID.class),
                 rs.getString("company_name"),
@@ -119,7 +137,10 @@ public class WorkspaceSignupRepository {
                 rs.getBoolean("mx_not_google"),
                 pending ? null : rs.getString("acted_by"),
                 actedAt == null ? null : actedAt.toInstant(),
-                rs.getString("reject_reason"));
+                rs.getString("reject_reason"),
+                needsAction,
+                // claim and reject leave an old failure_step behind, so it shows only with its mark.
+                "APPROVAL_FAILED".equals(needsAction) ? rs.getString("failure_step") : null);
     }
 
     public long countByStatus(String status) {

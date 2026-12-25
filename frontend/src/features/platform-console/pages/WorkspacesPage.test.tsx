@@ -2,7 +2,12 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { server } from '@/mocks/server';
-import { getListWorkspaceLoadQueryKey, type WorkspaceLoadList } from '@/shared/api';
+import {
+  getGetConsoleOverviewQueryKey,
+  getListWorkspaceLoadQueryKey,
+  type ConsoleOverview,
+  type WorkspaceLoadList,
+} from '@/shared/api';
 import { problem } from '@/shared/api/mocks';
 import { renderApp } from '@/test/render';
 import { WORKSPACE_LOAD } from '../mocks/data';
@@ -73,6 +78,58 @@ function companies() {
   return rows().map((row) => within(row).getAllByRole('cell')[0]?.textContent?.split(' ')[0]);
 }
 
+/** An overview that answers the Active count of `now`; the test raises it before a refresh. */
+function serveOverview() {
+  const now = { active: 5 };
+  server.use(
+    http.get('*/api/v1/console/overview', () =>
+      HttpResponse.json<ConsoleOverview>({
+        active: now.active,
+        suspended: 1,
+        failing: 1,
+        pendingSignups: 4,
+        signupsNeedAction: 2,
+        platformStatusUrl: null,
+        alertsUrl: null,
+      }),
+    ),
+  );
+  return now;
+}
+
+/** A table that asks for a refresh every 20 s and whose "Updated at" moves a minute on each request. */
+function serveMovingTable() {
+  let updatedAt = Date.parse('2026-12-15T09:30:00Z');
+  server.use(
+    http.get('*/api/v1/console/workspaces', () => {
+      const timestamp = new Date(updatedAt).toISOString();
+      updatedAt += 60_000;
+      return HttpResponse.json<WorkspaceLoadList>({
+        loadAvailable: true,
+        updatedAt: timestamp,
+        refreshSeconds: 20,
+        rows: WORKSPACE_LOAD.slice(0, 1),
+      });
+    }),
+  );
+}
+
+function fakeIntervals() {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  onTestFinished(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+}
+
+function activeCount(count: number) {
+  return screen.findByRole(
+    'link',
+    { name: new RegExp(`Active Workspaces\\s*${count}`) },
+    { timeout: 5000 },
+  );
+}
+
 /** The `health` values of every table request, in order; call `stop` when done. */
 function watchHealthRequests() {
   const sent: string[][] = [];
@@ -100,7 +157,7 @@ describe('WorkspacesPage', () => {
       const { router } = renderApp('/workspaces', CONSOLE);
       const table = await screen.findByRole('table', { name: 'Workspaces' }, { timeout: 5000 });
       expect(rows().map((row) => row.textContent)).toEqual([
-        expect.stringContaining('Acme Corp acme · acme.comFailingActive40120'),
+        expect.stringContaining('Acme Corp acme · acme.comFailingOpenActive40120'),
         expect.stringContaining('Globex globex · globex.comHeavyActive40410'),
         expect.stringContaining('Soylent'),
         expect.stringContaining('Wonka'),
@@ -411,5 +468,99 @@ describe('WorkspacesPage', () => {
     expect(await screen.findByText('2 job(s) failed in 24 hours')).toBeInTheDocument();
     await user.hover(within(health).getByText('Jira not connected'));
     expect(await screen.findByText('This company has not connected Jira')).toBeInTheDocument();
+  });
+
+  it('AC-007.7 refreshes the counts with the table', async () => {
+    fakeIntervals();
+    const now = serveOverview();
+    serveMovingTable();
+    const { queryClient } = renderApp('/workspaces', CONSOLE);
+    const overview = { queryKey: getGetConsoleOverviewQueryKey() };
+    await screen.findByText('Updated at 15/12/2026 16:30', {}, { timeout: 5000 });
+    await activeCount(5);
+
+    act(() => {
+      vi.advanceTimersByTime(19_999);
+    });
+    expect(queryClient.isFetching(overview)).toBe(0);
+    now.active = 6;
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(queryClient.isFetching(overview)).toBe(1);
+    await activeCount(6);
+    await screen.findByText('Updated at 15/12/2026 16:31');
+  });
+
+  it('AC-007.7 the Refresh button refreshes both', async () => {
+    const user = userEvent.setup();
+    const now = serveOverview();
+    const calls = { overview: 0, workspaces: 0 };
+    const onRequest = ({ request }: { request: Request }) => {
+      const { pathname } = new URL(request.url);
+      if (pathname === '/api/v1/console/overview') calls.overview += 1;
+      if (pathname === '/api/v1/console/workspaces') calls.workspaces += 1;
+    };
+    server.events.on('request:start', onRequest);
+    try {
+      const { queryClient } = renderApp('/workspaces', CONSOLE);
+      await screen.findByRole('table', { name: 'Workspaces' }, { timeout: 5000 });
+      await activeCount(5);
+      await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+      const before = { ...calls };
+      now.active = 6;
+
+      await user.click(screen.getByRole('button', { name: /Refresh/ }));
+
+      await waitFor(() => expect(calls.overview).toBe(before.overview + 1));
+      await activeCount(6);
+      await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+      expect(calls).toEqual({
+        overview: before.overview + 1,
+        workspaces: before.workspaces + 1,
+      });
+    } finally {
+      server.events.removeListener('request:start', onRequest);
+    }
+  });
+
+  it('AC-007.7 does not refresh while the tab is hidden', async () => {
+    fakeIntervals();
+    const now = serveOverview();
+    serveMovingTable();
+    const { queryClient } = renderApp('/workspaces', CONSOLE);
+    const overview = { queryKey: getGetConsoleOverviewQueryKey() };
+    await screen.findByText('Updated at 15/12/2026 16:30', {}, { timeout: 5000 });
+    await activeCount(5);
+
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    now.active = 6;
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
+    expect(queryClient.isFetching(overview)).toBe(0);
+    expect(screen.getByRole('link', { name: /Active Workspaces\s*5/ })).toBeInTheDocument();
+
+    visibility.mockReturnValue('visible');
+    act(() => {
+      vi.advanceTimersByTime(20_000);
+    });
+    expect(queryClient.isFetching(overview)).toBe(1);
+    await activeCount(6);
+  });
+
+  it('AC-007.9 puts the Grafana link next to Health', async () => {
+    const grafanaUrl = 'https://grafana.example.test/d/tenant-load?var-site=hooli';
+    serve(true, [company('Hooli', { grafanaUrl, flags: [] })]);
+    renderApp('/workspaces', CONSOLE);
+
+    const row = await rowOf('Hooli');
+    const headers = within(screen.getByRole('table', { name: 'Workspaces' }))
+      .getAllByRole('columnheader')
+      .map((header) => header.textContent);
+    expect(headers.indexOf('Grafana')).toBe(headers.indexOf('Health') + 1);
+    const link = within(cellOf(row, 'Grafana')).getByRole('link', { name: 'Open' });
+    expect(link).toHaveAttribute('href', grafanaUrl);
+    expect(link).toHaveAttribute('target', '_blank');
   });
 });

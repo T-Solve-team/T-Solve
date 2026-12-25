@@ -82,7 +82,7 @@ export const getListSignupsUrl = (params?: ListSignupsParams) => {
 };
 
 /**
- * Served on admin. to an Operator session only (AC-011.1). OPEN lists PENDING_APPROVAL and PROVISIONING oldest first; HISTORY lists APPROVED and REJECTED newest first. 20 per page.
+ * Served on admin. to an Operator session only (AC-011.1). OPEN lists PENDING_APPROVAL and PROVISIONING, those that need action first (AC-004.11, AC-004.12) and then oldest first; HISTORY lists APPROVED and REJECTED newest first. 20 per page.
  * @summary Sign-ups to review, or the decided ones (AC-004.1).
  */
 export const listSignups = async (
