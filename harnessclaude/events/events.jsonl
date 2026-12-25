@@ -4300,3 +4300,12 @@
 {"ts":"2026-12-25T16:50:49.161Z","type":"feature-status","module":"workspace","feature":"delete-department","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-25T16:51:27.745Z","type":"feature-status","module":"workspace","feature":"restore-department","from":"pending","to":"in-progress"}
 {"ts":"2026-12-25T17:05:40.129Z","type":"feature-status","module":"workspace","feature":"restore-department","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-25T21:10:02.726Z","type":"feature-status","module":"platform-console","feature":"signups-need-action-screen","from":"pending","to":"in-progress"}
+{"ts":"2026-12-25T21:10:03.737Z","type":"feature-status","module":"platform-console","feature":"signups-need-action-screen","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-25T21:10:06.031Z","type":"feature-status","module":"platform-console","feature":"signups-need-action-screen","from":"evaluating","to":"passing"}
+{"ts":"2026-12-25T21:10:08.206Z","type":"feature-status","module":"platform-console","feature":"signups-need-action-api","from":"pending","to":"in-progress"}
+{"ts":"2026-12-25T21:10:09.282Z","type":"feature-status","module":"platform-console","feature":"signups-need-action-api","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-25T21:10:10.381Z","type":"feature-status","module":"platform-console","feature":"signups-need-action-api","from":"evaluating","to":"passing"}
+{"ts":"2026-12-25T21:10:11.539Z","type":"feature-status","module":"platform-console","feature":"console-refresh-links","from":"pending","to":"in-progress"}
+{"ts":"2026-12-25T21:10:12.611Z","type":"feature-status","module":"platform-console","feature":"console-refresh-links","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-25T21:10:13.648Z","type":"feature-status","module":"platform-console","feature":"console-refresh-links","from":"evaluating","to":"passing"}
