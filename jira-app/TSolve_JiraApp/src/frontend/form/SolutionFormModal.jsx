@@ -6,7 +6,6 @@ import {
   Button,
   ButtonGroup,
   ErrorMessage,
-  Grid,
   Inline,
   Label,
   Modal,
@@ -20,6 +19,7 @@ import {
   Stack,
   Text,
   TextArea,
+  xcss,
 } from '@forge/react';
 import { rewriteSolution, saveSolutionDraft, submitSolution } from '../api/tsolveClient';
 import { message } from '../messages';
@@ -232,6 +232,11 @@ export function SolutionFormModal({ issueKey, summary, form, onDone, resubmit = 
   );
 }
 
+// One of the two columns of 4.2. Both ask for half of the row and give up the same share of the space between them, so
+// they stay equal whatever their texts are (BUG-411). A word wider than the column (a long link) scrolls inside it
+// instead of making it wider. UI Kit has no Grid component, only the type GridProps (BUG-623).
+const columnStyle = xcss({ width: '50%', overflowX: 'auto' });
+
 /** 4.2: the current and the rewritten Solution, section by section (AC-007.1). */
 function RewritePreview({ current, rewritten }) {
   return (
@@ -240,8 +245,8 @@ function RewritePreview({ current, rewritten }) {
         <Stack key={field} space="space.050">
           <Text weight="semibold">{label}</Text>
           {/* Two equal columns, so Current and Rewritten line up in every section (BUG-411). */}
-          <Grid templateColumns="1fr 1fr" columnGap="space.200" alignItems="start">
-            <Box>
+          <Inline space="space.200" alignBlock="start">
+            <Box xcss={columnStyle}>
               <Stack space="space.025">
                 <Text size="small" color="color.text.subtlest">
                   {LABELS.current}
@@ -249,7 +254,7 @@ function RewritePreview({ current, rewritten }) {
                 <Text>{current[field] || '—'}</Text>
               </Stack>
             </Box>
-            <Box>
+            <Box xcss={columnStyle}>
               <Stack space="space.025">
                 <Text size="small" color="color.text.subtlest">
                   {LABELS.rewritten}
@@ -257,7 +262,7 @@ function RewritePreview({ current, rewritten }) {
                 <Text>{rewritten[field] || '—'}</Text>
               </Stack>
             </Box>
-          </Grid>
+          </Inline>
         </Stack>
       ))}
     </Stack>
