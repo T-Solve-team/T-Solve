@@ -831,15 +831,16 @@
         "auto-assign-jira-reads": "passing",
         "auto-assign-handover": "passing",
         "issue-history": "evaluating",
-        "jira-done-events": "passing"
+        "jira-done-events": "passing",
+        "closed-issue-no-answer": "evaluating"
       },
-      "lastUpdated": "2026-12-24T15:43:19.580Z",
+      "lastUpdated": "2026-12-25T08:16:50.227Z",
       "branch": "feat/tracker",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "33fe061a43ce985d63e8865f9f1fe66369e42427"
+        "default": "d09b63ea38fdbfa3fbcc50ccaa24bd89f0c4ccea"
       }
     },
     "ticket-review": {
