@@ -9,6 +9,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -60,6 +61,10 @@ public class ChatbotConversationServiceImpl implements ChatbotConversationServic
     @Override
     @Transactional(readOnly = true)
     public Page<ChatbotConversationSummaryResponse> list(TSolveUser user, Pageable page) {
+        // JPA takes an int offset; a valid, very distant page still answers empty with the actual total.
+        if (page.getOffset() > Integer.MAX_VALUE) {
+            return new PageImpl<>(List.of(), page, sessions.countByUserId(user.id()));
+        }
         return sessions.findByUserIdOrderByStartedAtDescIdDesc(user.id(), page)
                 .map(session -> new ChatbotConversationSummaryResponse(
                         session.getId(), session.getTitle(), session.getStartedAt()));
