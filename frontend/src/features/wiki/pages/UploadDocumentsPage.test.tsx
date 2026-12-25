@@ -441,4 +441,28 @@ describe('UploadDocumentsPage', () => {
     expect((await screen.findAllByText(msg('MSG06'))).length).toBeGreaterThan(0);
     expect(screen.queryByText(msg('MSG01', { field_name: 'Type' }))).not.toBeInTheDocument();
   });
+
+  it('AC-004.20 AC-004.22 wraps MSG84 and MSG90 in their cells instead of cutting them off (BUG-604)', async () => {
+    const { user } = await addReadyFile([
+      preview,
+      { ...preview, fileName: 'scan.pdf', result: 'UNREADABLE', excerpt: '', wordCount: 0 },
+    ]);
+    const ellipsis = 'ant-table-cell-ellipsis';
+    const unreadable = screen.getByText(msg('MSG90', { file_name: 'scan.pdf' }));
+    expect(unreadable.closest('td')).not.toHaveClass(ellipsis);
+    expect(screen.getByText(preview.excerpt).closest('td')).toHaveClass(ellipsis);
+
+    const publish = screen.getByRole('button', { name: 'Publish' });
+    expect(publish).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Remove scan.pdf' }));
+    server.use(
+      http.post('*/api/v1/wiki/spaces/:spaceId/documents', () =>
+        problem(409, 'MSG84', {
+          fieldErrors: [{ field: 'documents[0].title', code: 'MSG84' }],
+        }),
+      ),
+    );
+    await user.click(publish);
+    expect((await screen.findByText(msg('MSG84'))).closest('td')).not.toHaveClass(ellipsis);
+  });
 });

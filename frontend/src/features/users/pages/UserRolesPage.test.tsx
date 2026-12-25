@@ -238,6 +238,19 @@ describe('User Detail roles and assignments', () => {
     await waitFor(() => expect(queryClient.isFetching()).toBe(0));
   });
 
+  it('AC-007.2 finds a Space by its name when typing in the Spaces list (BUG-611)', async () => {
+    const user = userEvent.setup();
+    renderApp(`/users/${account(4)}`, { role: 'ADMIN' });
+    const form = within(await screen.findByRole('form', { name: 'User roles' }, { timeout: 5000 }));
+    await user.click(form.getByRole('checkbox', { name: 'Knowledge Manager' }));
+    await user.click(form.getByRole('combobox', { name: 'Spaces' }));
+    await user.keyboard('handbook');
+    const handbook = await screen.findByRole('option', { name: 'Engineering Handbook' });
+    expect(screen.queryByRole('option', { name: 'IT Knowledge' })).not.toBeInTheDocument();
+    await user.click(handbook);
+    expect(form.getByText('Engineering Handbook')).toBeVisible();
+  });
+
   it('AC-007.6 refreshes session and invalidates cached lists after saving (BUG-033)', async () => {
     let sessionReads = 0;
     server.use(

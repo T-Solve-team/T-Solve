@@ -797,3 +797,17 @@ The default of `CHATBOT_MIN_SIMILARITY` goes from 0.7 to 0.65 in `ChatbotAnswerS
 report must measure what the chatbot uses) and in both env examples. An environment that sets the variable keeps its
 value until its operator changes it, staging included. `SUGGESTION_MIN_SIMILARITY` (triage) stays 0.7: a Simple issue
 gets its suggestion as an automatic comment with no human review (user, 23/12).
+
+## Similarity margin (change of 2026-12-25, STORY-005, KAN-629, BUG-614)
+
+`ChatbotRetrieval.rankSources` drops a source whose similarity is more than 0.10 below the best candidate, for the web
+question (`rank`) and the Project question (`rankProject`). The best candidate is always kept, so AC-005.4 does not
+change, and a question with only weak sources (best 0.55) keeps all of them within the margin.
+
+- Chosen: one constant in `ChatbotRetrieval`. Alternatives: a higher `CHATBOT_MIN_SIMILARITY` (brings BUG-387 back), a
+  new setting (nobody has data to set it). 0.10 is an estimate, not measured on real data.
+- The comparison allows a tiny floating-point error: `0.8 - 0.7` is slightly more than `0.10` in a `double`, and a
+  source exactly 0.10 below the best is kept.
+- `RagEvalRunner` ranks without the margin. Its report gives the similarity of the expected source and of the first
+  result of each line; that gap is what tunes the 0.10, and the margin would turn it into null. `recall` therefore
+  counts an expected source that the Chatbot now drops.

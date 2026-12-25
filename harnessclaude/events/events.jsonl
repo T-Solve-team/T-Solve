@@ -4250,3 +4250,6 @@
 {"ts":"2026-12-25T06:44:51.469Z","type":"spec-approved","module":"platform","specHash":"90ae9df97c7f93bc5c6716254880e94760aa3c2a9a1eb9af12a08583ea115aa7"}
 {"ts":"2026-12-25T08:03:51.445Z","type":"quick-opened","what":"BUG-626, BUG-633: the Solution Form buttons use the text of the last edit","files":["jira-app/TSolve_JiraApp/src/frontend/form/SolutionFormModal.jsx","jira-app/TSolve_JiraApp/src/frontend/form/SolutionFormModal.test.jsx","jira-app/TSolve_JiraApp/test/forge-react.jsx","docs/bug-log.md"]}
 {"ts":"2026-12-25T08:16:03.360Z","type":"quick-closed","what":"BUG-626, BUG-633: the Solution Form buttons use the text of the last edit","files":["jira-app/TSolve_JiraApp/src/frontend/form/SolutionFormModal.jsx","jira-app/TSolve_JiraApp/src/frontend/form/SolutionFormModal.test.jsx","jira-app/TSolve_JiraApp/test/forge-react.jsx","docs/bug-log.md"]}
+{"ts":"2026-12-25T07:20:48.890Z","type":"spec-approved","module":"chatbot","specHash":"856d9c483c4371e97fd870a98767b0d8db0018a03f54932892710698b89b676e"}
+{"ts":"2026-12-25T07:21:15.510Z","type":"feature-status","module":"chatbot","feature":"source-similarity-margin","from":null,"to":"pending"}
+{"ts":"2026-12-25T07:21:18.812Z","type":"feature-status","module":"chatbot","feature":"source-similarity-margin","from":"pending","to":"in-progress"}
