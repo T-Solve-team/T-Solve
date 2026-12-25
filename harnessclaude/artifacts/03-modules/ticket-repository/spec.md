@@ -31,6 +31,8 @@ is one row of such a preview.
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-24 | STORY-001, 006, 007 | New AC-006.23 (Publish instead of Save, a question before typed text is lost) and AC-006.24 (the only Project is preselected). AC-001.5: the Jira tab has one date range field, "Resolved between". AC-007.9: Import History is the History tab of Import and shows no Project Manager and no Department; the error stands under the Status | UI review of 24/12. User decision 24/12 |
+| 2026-12-24 | STORY-013 | New AC-013.20: the Update Solution editor asks before unsaved text is lost. AC-011.6: the label of the Solution scope is "Visible to" | Independent UI/UX review: one click in the menu threw a long text away, and "Scope" also names a section of the Solution. User decision 24/12 |
 | 2026-11-07 | STORY-001..004 | Initial spec for KAN-45 Jira import | — |
 | 2026-11-07 | STORY-001..004 | A pulled issue is a row of the Import Preview of `import-ticket-list` (D7): AC-001.1, AC-001.2, AC-002.1–AC-002.3, AC-002.7, AC-002.10, AC-003.1, AC-003.6 and the Interface Contracts reworded to its rows, Fill solution, remove-rows and Confirm; Project ids are UUIDs; a row still Needs Solution at Finish gives `MSG_NEW_4` as in CSV import | KAN-45 is stacked on PR #110, which already has these parts (user decision 2026-11-07) |
 | 2026-11-07 | STORY-001 | AC-001.3: MSG35 also after the 20-page scan cap, and without a count (D8) | Jira gives no total and counting would need every page (NFR 1); user decision 2026-11-07 |
@@ -146,7 +148,7 @@ is one row of such a preview.
   - AC-001.2: WHEN the Import Preview is created, THE system SHALL store on each row a snapshot of its issue — Ticket ID = Jira key, title = summary, description as plain text, author = assignee display name, resolved date, link to the issue in Jira, and every comment as plain text with its author and date — and SHALL not read the issue from Jira again for this preview.
   - AC-001.3: WHEN more than 100 issues without a Ticket match the date range, or the pull stops after 20 Jira pages with issues left to read, THE system SHALL return MSG35, with no count of the remaining issues (D8), with the preview.
   - AC-001.4: IF Resolved from or Resolved to is missing, THEN THE system SHALL reject the pull with MSG01 and call Jira not at all.
-  - AC-001.5: IF Resolved from is after Resolved to, or either date is after today (Vietnam time), THEN THE system SHALL reject the pull with MSG39 and call Jira not at all.
+  - AC-001.5: IF Resolved from is after Resolved to, or either date is after today (Vietnam time), THEN THE system SHALL reject the pull with MSG39 and call Jira not at all. THE Jira tab SHALL offer one date range field, "Resolved between", that keeps its two dates in order and refuses a date after today.
   - AC-001.6: IF no issue without a Ticket matches the date range, THEN THE system SHALL return MSG04 and create no preview.
   - AC-001.7: IF Jira rejects the service account credentials, does not answer within 30 seconds, returns an error (for 429 and 503: after the retries of AC-001.11), or the Jira connection is not configured, THEN THE system SHALL return MSG50 with an error message that contains no credential, create no preview, and record one Import Batch of source Jira with status Failed and 0 published.
   - AC-001.8: IF the selected Project is not managed by the caller or is not Active, THEN THE system SHALL reject the pull with HTTP 403 (MSG08), call Jira not at all and create no preview.
@@ -231,6 +233,8 @@ is one row of such a preview.
   - AC-006.20: IF a save or Save as draft fails after some of its files were stored, THEN THE system SHALL delete those files and keep the Draft and its Evidence as they were.
   - AC-006.21: IF the file storage is not configured or does not answer, THEN THE system SHALL reject a save or Save as draft that carries files with HTTP 503 and MSG06 and save nothing (D21).
   - AC-006.22: WHILE an entry has Evidence files, THE web app SHALL list them with their names under Evidence, let the Project Manager add files and remove files before saving, refuse a 6th file with MSG72 and a file of another type or larger than 10 MB with MSG34 before sending, and show a reopened Draft's files in the list.
+  - AC-006.23: THE button that publishes a manual entry SHALL be named "Publish", with the line "Published at once, without review." beside it; IF the user leaves the form or opens another Draft while it holds typed text or files that are not saved, THEN THE web app SHALL ask MSG_NEW_LEAVE_1 first.
+  - AC-006.24: WHERE the user manages one Project only, THE Jira, CSV and Manual entry forms SHALL preselect it.
 
 ### STORY-007: View import history (KAN-134)
 - As a Project Manager, I want to see the history of the imports into my Projects so that I can check what was published, when, by whom and what failed.
@@ -243,7 +247,7 @@ is one row of such a preview.
   - AC-007.6: IF the date from is after the date to, THEN THE system SHALL reject the request with HTTP 400 and MSG39.
   - AC-007.7: IF the caller does not have the Project Manager role, THEN THE system SHALL reject the request with HTTP 403 (MSG08).
   - AC-007.8: WHEN a Jira Finish succeeds or fails, or a Jira pull fails, THE system SHALL store the pull's Resolved from and Resolved to on the Import Batch it records (D25); Import Batches of other sources SHALL keep no date range.
-  - AC-007.9: WHEN the Import History screen loads, THE web app SHALL show one row per Import Batch with the columns of AC-007.2 — the date range for a Jira import and the file name for a CSV import in the same column — and the filters Project (the Projects the user manages), Source and Date range.
+  - AC-007.9: WHEN the History tab of Import loads, THE web app SHALL show one row per Import Batch with the columns of AC-007.2 except the Project Manager and the Department, the error as its message under the Status — the date range for a Jira import and the file name for a CSV import in the same column — and the filters Project (the Projects the user manages), Source and Date range.
   - AC-007.10: IF Import History returns no Import Batch, THEN THE web app SHALL show MSG04 "No results found." instead of the table rows.
 
 ### STORY-008: View ticket detail (KAN-135)
@@ -295,7 +299,7 @@ The events of these changes are AC-005.4 and AC-005.5. That an Unpublished ticke
   - AC-011.3: WHEN Finish saves a row whose issue has a security level, THE system SHALL save the Ticket with scope PROJECT; WHEN it saves any other row, and WHEN a CSV import or a manual entry saves a Ticket, THE system SHALL save it with scope DEPARTMENT; WHEN a Solution Form submission creates a Ticket, THE system SHALL save it with the scope the submission carries, PROJECT or DEPARTMENT (jira-app AC-004.16, AC-004.17; D56).
   - AC-011.4: IF a request would change the scope of a Ticket whose scope is PROJECT, THEN THE system SHALL reject it with HTTP 409 (MSG06) and change nothing.
   - AC-011.5: WHEN the system returns a Ticket Detail, THE system SHALL include its scope.
-  - AC-011.6: WHEN Ticket Detail shows a Ticket, THE web app SHALL show its scope as "Department", "Whole company" or "This Project only".
+  - AC-011.6: WHEN Ticket Detail shows a Ticket, THE web app SHALL show its scope, labelled "Visible to", as "Department", "Whole company" or "This Project only".
   - AC-011.7: WHEN a Solution Form Ticket is resubmitted with scope PROJECT, THE system SHALL change its scope to PROJECT in the same transaction as the resubmission; WHEN it is resubmitted with scope DEPARTMENT, THE system SHALL keep the scope it has.
   - AC-011.8: WHEN the correction of D57 runs for a Workspace, THE system SHALL read from Jira the security level of the issue of every Ticket of source Solution Form or Jira import whose scope is not PROJECT, and SHALL set to PROJECT the scope of each Ticket whose issue has one and of every other version with the same Ticket ID, whatever their status and also when the scope is COMPANY.
   - AC-011.9: IF the correction cannot read an issue, THEN THE system SHALL leave its Tickets unchanged, continue with the next issue, and list the issue key in the result of the run for the Project Managers to check.
@@ -336,6 +340,7 @@ The events of these changes are AC-005.4 and AC-005.5. That an Unpublished ticke
   - AC-013.17: WHEN a new version is created, saved, submitted or abandoned, THE system SHALL record one audit entry with action `SOLUTION_VERSION_CHANGE` (dashboard-audit AC-002.17), target type `TICKET`, the step (`CREATE`, `SAVE`, `SUBMIT` or `ABANDON`), the caller and both Ticket ids in `details`, and no Solution text.
   - AC-013.18: WHILE Ticket Detail shows a new version in Changes requested to its writer, THE web app SHALL show the Project Manager's name and change request comment and a button "Edit and resubmit"; WHEN clicked, THE web app SHALL open the editor of AC-013.13 filled with the version's current fields, with the comment above the Solution sections, and SHALL offer Save and Submit but not Abandon.
   - AC-013.19: WHEN Submit of AC-013.18 succeeds, THE web app SHALL show the Ticket as Pending review; IF it answers 409 (AC-013.11), THEN THE web app SHALL show MSG06 and keep the editor open with its content.
+  - AC-013.20: IF the user leaves the editor, or closes or reloads the tab, with text that is not saved, THEN THE web app SHALL ask for confirmation first (MSG_NEW_LEAVE_1 inside the app).
 
 ### STORY-014: Solution uses ("Solved with an existing Solution")
 - As a Resolver, I want to close an Issue with a Solution that already exists, and as a Project Manager to see how often each Solution answered an Issue, so that no duplicate Solution is written and the Dashboard counts Resolver use (brief stories 30, 31; dashboard-audit DA13; D55).

@@ -131,6 +131,11 @@ abstract class AbstractMetricsIT {
                 }
 
                 @Override
+                public List<UUID> findAllIdsOldestFirst() {
+                    return List.of(WORKSPACE_A.id(), WORKSPACE_B.id());
+                }
+
+                @Override
                 public List<WorkspaceSummary> findAll() {
                     return List.of(WORKSPACE_A, WORKSPACE_B);
                 }

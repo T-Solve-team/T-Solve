@@ -6,7 +6,7 @@ import { MOCK_USERS } from '@/mocks/session';
 import { AppProviders } from '@/app/providers/AppProviders';
 import { buildRoutes } from '@/app/router/routes';
 import { ApiError, approveTickets, getMe, getReviewQueue } from '@/shared/api';
-import { getDevUser, setDevUser, useSession } from '@/shared/auth';
+import { getDevSite, getDevUser, setDevSite, setDevUser, useSession } from '@/shared/auth';
 import { msg } from '@/shared/messages';
 import { createTestQueryClient } from '@/test/render';
 import { DevUserSwitcher } from './DevUserSwitcher';
@@ -77,6 +77,10 @@ function renderSwitcher() {
 }
 
 describe('DevUserSwitcher', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it('AC-009.2 signs in the chosen fixture user', async () => {
     const user = userEvent.setup();
     setDevUser('pm');
@@ -157,5 +161,20 @@ describe('DevUserSwitcher', () => {
       await screen.findByRole('heading', { level: 1, name: 'User List' }, { timeout: 5000 }),
     ).toBeInTheDocument();
     expect(screen.queryByText(msg('MSG119'))).not.toBeInTheDocument();
+  });
+
+  it('falls back safely when localStorage throws in private mode', () => {
+    const blocked = new DOMException('Blocked', 'SecurityError');
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw blocked;
+    });
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw blocked;
+    });
+
+    expect(getDevUser()).toBe('pm');
+    expect(getDevSite()).toBeNull();
+    expect(() => setDevUser('admin')).not.toThrow();
+    expect(() => setDevSite('unknown-site')).not.toThrow();
   });
 });

@@ -225,6 +225,12 @@ public class RegistryRepository {
                 .list();
     }
 
+    public List<UUID> findAllIdsOldestFirst() {
+        return jdbc.sql("SELECT workspace_id FROM tenant_workspace ORDER BY created_at, workspace_id")
+                .query((rs, rowNum) -> rs.getObject("workspace_id", UUID.class))
+                .list();
+    }
+
     public Map<WorkspaceStatus, Long> countByStatus() {
         Map<WorkspaceStatus, Long> counts = new EnumMap<>(WorkspaceStatus.class);
         for (WorkspaceStatus status : WorkspaceStatus.values()) {

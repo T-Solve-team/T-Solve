@@ -1,0 +1,19 @@
+.page {
+  min-height: 100vh;
+  padding: var(--ant-padding-lg);
+}
+
+.card {
+  width: 100%;
+  max-width: 400px;
+}
+
+.title.title {
+  margin: 0;
+  font-size: var(--ant-font-size-heading-3);
+}
+
+.message {
+  min-height: var(--ant-line-height-lg);
+  text-align: center;
+}

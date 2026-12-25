@@ -1,5 +1,6 @@
 /** 7.4 Review History — read-only decisions of managed Projects. */
-import { Button, Flex, Input, Select, Typography } from 'antd';
+import { Button, DatePicker, Flex, Select, Typography } from 'antd';
+import dayjs from 'dayjs';
 import { useSearchParams } from 'react-router';
 import type { ReviewHistoryItem } from '@/shared/api';
 import { useSession } from '@/shared/auth';
@@ -15,45 +16,45 @@ const COLUMNS: DataTableColumn<ReviewHistoryItem>[] = [
   {
     key: 'timestamp',
     title: 'Date',
-    width: 170,
+    width: 150,
     sortable: true,
     render: (_, entry) => cells.dateTime(entry.timestamp),
   },
   {
-    key: 'sourceTicketId',
-    title: 'Ticket ID',
-    width: 130,
-    render: (_, entry) => cells.link(paths.ticketDetail(entry.ticketId), entry.sourceTicketId),
+    key: 'title',
+    title: 'Title',
+    width: 190,
+    ellipsis: false,
+    render: (_, entry) => cells.link(paths.ticketDetail(entry.ticketId), entry.title),
   },
-  { key: 'title', title: 'Title', width: 240, render: (_, entry) => cells.text(entry.title) },
   {
     key: 'project',
     title: 'Project',
-    width: 140,
+    width: 110,
     render: (_, entry) => cells.text(entry.project.name),
   },
   {
     key: 'decision',
     title: 'Decision',
-    width: 180,
+    width: 150,
     render: (_, entry) => DECISION_LABELS[entry.decision],
   },
   {
     key: 'actorName',
     title: 'Project Manager',
-    width: 180,
+    width: 130,
     render: (_, entry) => cells.text(entry.actorName),
   },
   {
     key: 'authorName',
     title: 'Author',
-    width: 180,
+    width: 130,
     render: (_, entry) => cells.text(entry.authorName),
   },
   {
     key: 'content',
     title: 'Reason / comment',
-    width: 300,
+    width: 140,
     render: (_, entry) => cells.text(entry.reason ?? entry.comment),
   },
 ];
@@ -81,12 +82,14 @@ export function ReviewHistoryPage() {
     },
     range.valid && filtersValid,
   );
-  function clearDates() {
+  function setDates(from: string | null, to: string | null) {
     setParams((current) => {
       const next = new URLSearchParams(current);
-      next.delete('dateFrom');
-      next.delete('dateTo');
       next.delete('page');
+      for (const [name, value] of Object.entries({ dateFrom: from, dateTo: to })) {
+        if (value) next.set(name, value);
+        else next.delete(name);
+      }
       return next;
     });
   }
@@ -125,30 +128,23 @@ export function ReviewHistoryPage() {
           />
         </Flex>
         <Flex vertical gap="small">
-          <label htmlFor="history-from">From date</label>
-          <Input
-            id="history-from"
-            type="date"
-            value={dateFrom ?? ''}
+          <label htmlFor="history-from">Date range</label>
+          <DatePicker.RangePicker
+            id={{ start: 'history-from', end: 'history-to' }}
+            format="DD/MM/YYYY"
+            placeholder={['From date', 'To date']}
+            value={range.valid && dateFrom && dateTo ? [dayjs(dateFrom), dayjs(dateTo)] : null}
             status={range.valid ? undefined : 'error'}
             aria-describedby={!range.valid ? 'history-date-error' : undefined}
-            onChange={(event) => list.setFilter('dateFrom', event.target.value || null)}
+            onChange={(dates) =>
+              setDates(
+                dates?.[0]?.format('YYYY-MM-DD') ?? null,
+                dates?.[1]?.format('YYYY-MM-DD') ?? null,
+              )
+            }
           />
         </Flex>
-        <Flex vertical gap="small">
-          <label htmlFor="history-to">To date</label>
-          <Input
-            id="history-to"
-            type="date"
-            value={dateTo ?? ''}
-            status={range.valid ? undefined : 'error'}
-            aria-describedby={!range.valid ? 'history-date-error' : undefined}
-            onChange={(event) => list.setFilter('dateTo', event.target.value || null)}
-          />
-        </Flex>
-        {(dateFrom !== null || dateTo !== null) && (
-          <Button onClick={clearDates}>Clear date range</Button>
-        )}
+        {!range.valid && <Button onClick={() => setDates(null, null)}>Clear date range</Button>}
       </Flex>
       {!range.valid ? (
         <Typography.Text id="history-date-error" role="alert" type="danger">
@@ -177,7 +173,7 @@ export function ReviewHistoryPage() {
             }}
             sort={list.sort}
             onSortChange={(sort) => list.setSort(sort ?? { field: 'timestamp', order: 'asc' })}
-            scrollX={1520}
+            scrollX={1000}
           />
         </div>
       )}

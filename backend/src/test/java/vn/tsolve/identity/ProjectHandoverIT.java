@@ -92,7 +92,6 @@ class ProjectHandoverIT {
         audit.events.clear();
         registry.refused = null;
         registry.claims.clear();
-        registry.releases.clear();
         listener.events.clear();
         listener.committedManagers.clear();
         listener.notifications.attempts.clear();

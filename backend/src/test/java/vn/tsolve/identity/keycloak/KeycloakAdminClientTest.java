@@ -20,14 +20,25 @@ import static org.mockito.Mockito.mock;
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.client.MappingBuilder;
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
+import java.io.IOException;
+import java.net.ServerSocket;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
 import vn.tsolve.identity.signin.port.WorkspaceSignInProvisioner.ProvisionedObjects;
@@ -258,6 +269,206 @@ class KeycloakAdminClientTest {
         verifyNoUnpagedIdpList();
         keycloak.verify(1, deleteRequestedFor(urlPathEqualTo(ADMIN + "/identity-provider/instances/google-acme")));
         keycloak.verify(1, deleteRequestedFor(urlPathEqualTo(ADMIN + "/organizations/org-1")));
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "[{\"id\":\"web-uuid\",\"clientId\":\"tsolve-web\"}]",
+                "[{\"id\":\"web-uuid\",\"clientId\":\"tsolve-web\",\"attributes\":null}]"
+            })
+    void writesClientUrisCreatingMissingOrNullAttributesAndReadsBlankLogoutUris(String clientJson) {
+        stubToken();
+        stubJson(get(urlPathMatching(ADMIN + "/clients.*")), clientJson);
+        keycloak.stubFor(put(ADMIN + "/clients/web-uuid").willReturn(aResponse().withStatus(204)));
+
+        KeycloakAdminClient client = new KeycloakAdminClient(new KeycloakProvisioningProperties(
+                keycloak.baseUrl() + "/", "tsolve", SECRET, "google-id", "google-secret", "http://{slug}.localhost"));
+
+        assertThat(client.readWebClientUris().postLogoutRedirectUris()).isEmpty();
+        client.writeWebClientUris(new KeycloakAdminClient.ClientUris(List.of("http://a/cb"), List.of("http://a/out")));
+        keycloak.verify(
+                1,
+                com.github.tomakehurst.wiremock.client.WireMock.putRequestedFor(
+                                urlPathEqualTo(ADMIN + "/clients/web-uuid"))
+                        .withRequestBody(matchingJsonPath("$.redirectUris[0]", equalTo("http://a/cb")))
+                        .withRequestBody(matchingJsonPath(
+                                "$.attributes['post.logout.redirect.uris']", equalTo("http://a/out"))));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "[]", "[1]"})
+    void throwsWhenWebClientLookupReturnsUnexpectedShape(String body) {
+        stubToken();
+        stubJson(get(urlPathMatching(ADMIN + "/clients.*")), body);
+
+        assertThatThrownBy(() -> client().readWebClientUris())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("The Keycloak client tsolve-web was not found");
+    }
+
+    @Test
+    void extractsOrganizationIdFromLocationHeader() {
+        stubToken();
+        keycloak.stubFor(post(urlPathEqualTo(ADMIN + "/organizations"))
+                .willReturn(aResponse()
+                        .withStatus(201)
+                        .withHeader("Location", keycloak.baseUrl() + "/organizations/org-42")));
+
+        assertThat(client().createOrganization(WORKSPACE, "acme", "acme.test")).isEqualTo("org-42");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"[]", "[{\"id\":\"org-other\"}]"})
+    void returnsEmptyWhenOrganizationIsAbsentOrUntagged(String listBody) {
+        stubToken();
+        stubJson(get(urlPathEqualTo(ADMIN + "/organizations")), listBody);
+        stubJson(get(urlPathEqualTo(ADMIN + "/organizations/org-other")), "{\"id\":\"org-other\",\"attributes\":{}}");
+
+        assertThat(client().findOrganization(WORKSPACE)).isEmpty();
+    }
+
+    @Test
+    void deletesOrganizationUsersAcrossPagesAndStopsOnNonArray() {
+        stubToken();
+        keycloak.stubFor(get(urlPathEqualTo(ADMIN + "/organizations/org-1/members"))
+                .inScenario("members")
+                .whenScenarioStateIs("Started")
+                .willReturn(aResponse()
+                        .withHeader("Content-Type", "application/json")
+                        .withBody("[{\"id\":\"u-1\"}]"))
+                .willSetStateTo("done"));
+        keycloak.stubFor(get(urlPathEqualTo(ADMIN + "/organizations/org-1/members"))
+                .inScenario("members")
+                .whenScenarioStateIs("done")
+                .willReturn(aResponse()
+                        .withHeader("Content-Type", "application/json")
+                        .withBody("{}")));
+        keycloak.stubFor(delete(ADMIN + "/users/u-1").willReturn(aResponse().withStatus(204)));
+
+        client().deleteOrganizationUsers("org-1");
+
+        keycloak.verify(1, deleteRequestedFor(urlPathEqualTo(ADMIN + "/users/u-1")));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {404, 200})
+    void returnsEmptyForMissingOrMismatchedDirectIdpAlias(int status) {
+        stubToken();
+        keycloak.stubFor(get(urlPathEqualTo(ADMIN + "/identity-provider/instances/google-other"))
+                .willReturn(aResponse()
+                        .withStatus(status)
+                        .withHeader("Content-Type", "application/json")
+                        .withBody("{\"alias\":\"google-other\",\"config\":{\"tsolve.workspace-id\":\"other\"}}")));
+
+        assertThat(client().findIdentityProviderAlias(WORKSPACE, Optional.of("other")))
+                .isEmpty();
+    }
+
+    static Stream<Arguments> idpScans() {
+        String hundredOther = IntStream.range(0, 100)
+                .mapToObj(i -> "{\"alias\":\"google-x" + i + "\",\"config\":{\"tsolve.workspace-id\":\"other\"}}")
+                .collect(Collectors.joining(",", "[", "]"));
+        String oneOther = "[{\"alias\":\"google-other\",\"config\":{\"tsolve.workspace-id\":\"other\"}}]";
+        return Stream.of(
+                Arguments.of("match on the second page", hundredOther, Optional.of("google-acme")),
+                Arguments.of("no match on a short page", oneOther, Optional.empty()));
+    }
+
+    @ParameterizedTest(name = "[{index}] {0}")
+    @MethodSource("idpScans")
+    void scansIdpPagesForTheWorkspaceTagWhenNoOrganizationAliasIsGiven(
+            String scenario, String firstPage, Optional<String> expected) {
+        stubToken();
+        stubJson(
+                get(urlPathEqualTo(ADMIN + "/identity-provider/instances")).withQueryParam("first", equalTo("0")),
+                firstPage);
+        stubJson(
+                get(urlPathEqualTo(ADMIN + "/identity-provider/instances")).withQueryParam("first", equalTo("100")),
+                "[" + IDP_JSON + "]");
+
+        assertThat(client().findIdentityProviderAlias(WORKSPACE, Optional.empty()))
+                .isEqualTo(expected);
+    }
+
+    @Test
+    void refreshesExpiredBearerToken() {
+        keycloak.stubFor(post(urlPathEqualTo(TOKEN_PATH))
+                .willReturn(aResponse()
+                        .withHeader("Content-Type", "application/json")
+                        .withBody("{\"access_token\":\"short\",\"expires_in\":0}")));
+        stubJson(get(urlPathMatching(ADMIN + "/clients.*")), WEB_CLIENT_JSON);
+        KeycloakAdminClient client = client();
+
+        client.readWebClientUris();
+        client.readWebClientUris();
+
+        keycloak.verify(2, postRequestedFor(urlPathEqualTo(TOKEN_PATH)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"invalidClientJson", "unexpectedStatus", "unusableToken"})
+    void throwsIllegalStateForInvalidJsonUnexpectedStatusOrUnusableToken(String kind) {
+        String expectedMessage;
+        switch (kind) {
+            case "invalidClientJson" -> {
+                stubToken();
+                keycloak.stubFor(get(urlPathMatching(ADMIN + "/clients.*"))
+                        .willReturn(aResponse().withStatus(200).withBody("not-json")));
+                expectedMessage = "is not JSON";
+            }
+            case "unexpectedStatus" -> {
+                stubToken();
+                keycloak.stubFor(get(urlPathMatching(ADMIN + "/clients.*"))
+                        .willReturn(aResponse().withStatus(500)));
+                expectedMessage = "answered 500";
+            }
+            case "unusableToken" -> {
+                keycloak.stubFor(post(urlPathEqualTo(TOKEN_PATH))
+                        .willReturn(aResponse().withStatus(200).withBody("{\"no_token\":true}")));
+                expectedMessage = "without a usable token";
+            }
+            default -> throw new AssertionError(kind);
+        }
+
+        assertThatThrownBy(() -> client().readWebClientUris())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining(expectedMessage);
+    }
+
+    @Test
+    void reportsUnreachableKeycloakAsIllegalState() throws IOException {
+        int closedPort;
+        try (ServerSocket socket = new ServerSocket(0)) {
+            closedPort = socket.getLocalPort();
+        }
+        KeycloakAdminClient unreachable = new KeycloakAdminClient(new KeycloakProvisioningProperties(
+                "http://localhost:" + closedPort,
+                "tsolve",
+                SECRET,
+                "google-id",
+                "google-secret",
+                "http://{slug}.localhost"));
+
+        assertThatThrownBy(unreachable::readWebClientUris)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Keycloak could not be reached");
+    }
+
+    @Test
+    void preservesInterruptFlagWhenInterruptedDuringHttpCall() {
+        keycloak.stubFor(post(urlPathEqualTo(TOKEN_PATH))
+                .willReturn(aResponse().withFixedDelay(5_000).withStatus(200)));
+
+        Thread.currentThread().interrupt();
+        try {
+            assertThatThrownBy(() -> client().readWebClientUris())
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("Interrupted while waiting for Keycloak");
+            assertThat(Thread.currentThread().isInterrupted()).isTrue();
+        } finally {
+            Thread.interrupted();
+        }
     }
 
     private static MappingBuilder delete(String path) {

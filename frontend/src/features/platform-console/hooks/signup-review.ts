@@ -22,9 +22,17 @@ const DONE: Record<string, string> = {
   PROVISIONING: 'being approved',
 };
 
-/** AC-004.4: who decided first, from the 409's params (status, operator, at). */
+/** A Sign-up that moved on without a decision to name (AC-004.4). */
+const MOVED_ON: Record<string, string> = {
+  REPLACED: 'This Sign-up was replaced by a newer one.',
+  PENDING_APPROVAL: 'This Sign-up is pending again. Review it once more.',
+};
+
+/** AC-004.4: what happened to the Sign-up, from the 409's params (status, operator, at). */
 export function conflictText(error: ApiError): string {
   const { status, operator, at } = error.params;
+  const movedOn = MOVED_ON[String(status)];
+  if (movedOn) return movedOn;
   return `This sign-up was already ${DONE[String(status)]} by ${String(operator)} at ${formatDateTime(String(at))}.`;
 }
 

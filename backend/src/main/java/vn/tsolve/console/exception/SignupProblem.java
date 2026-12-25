@@ -1,5 +1,6 @@
 package vn.tsolve.console.exception;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpHeaders;
@@ -45,9 +46,17 @@ public final class SignupProblem extends ErrorResponseException {
         return new SignupProblem(HttpStatus.CONFLICT, Map.of("status", status, "operator", operator, "at", at));
     }
 
-    public static SignupProblem creationFailed(String step, String taken) {
-        return new SignupProblem(
-                HttpStatus.BAD_GATEWAY, taken == null ? Map.of("step", step) : Map.of("step", step, "taken", taken));
+    public static SignupProblem creationFailed(String step) {
+        return new SignupProblem(HttpStatus.BAD_GATEWAY, Map.of("step", step));
+    }
+
+    /** A creation refused for one field: its message id, or else the refusal's sentence (AC-004.6). */
+    public static SignupProblem fieldRefused(String step, String taken, String field, String code, String rule) {
+        var params = new HashMap<String, Object>(Map.of("step", step, "field", field));
+        if (taken != null) params.put("taken", taken);
+        if (code != null) params.put("code", code);
+        else params.put("rule", rule);
+        return new SignupProblem(HttpStatus.BAD_GATEWAY, params);
     }
 
     public static SignupProblem provisioning() {

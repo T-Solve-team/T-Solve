@@ -1132,12 +1132,16 @@ paths:
           $ref: '#/components/responses/Problem'
         '403':
           $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
         '409':
           $ref: '#/components/responses/SignupDecisionConflict'
         '502':
           description: >
-            create failed and was undone (AC-004.5): params.step names the failing step; params.taken is SITE_NAME or
-            GOOGLE_DOMAIN when a Workspace already holds it (AC-004.6).
+            create failed and was undone (AC-004.5): params.step names the failing step. When create refuses a field
+            (AC-004.6), params.field names it, with either params.code (MSG125, MSG126, MSG138, MSG139 or MSG155) or
+            params.rule (the sentence of the refusal); params.taken is SITE_NAME or GOOGLE_DOMAIN when a Workspace
+            already holds it.
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/ProblemDetail' }
@@ -1168,6 +1172,8 @@ paths:
         '401':
           $ref: '#/components/responses/Problem'
         '403':
+          $ref: '#/components/responses/Problem'
+        '404':
           $ref: '#/components/responses/Problem'
         '409':
           $ref: '#/components/responses/SignupDecisionConflict'
@@ -1933,61 +1939,6 @@ paths:
                 items: { $ref: '#/components/schemas/SpaceRef' }
         '401':
           $ref: '#/components/responses/Problem'
-  /api/v1/me/solutions:
-    get:
-      tags: [profile]
-      operationId: getMySolutions
-      summary: The Tickets whose Solution the signed-in user wrote, newest update first.
-      parameters:
-        - $ref: '#/components/parameters/Page'
-        - $ref: '#/components/parameters/Size'
-        - name: status
-          in: query
-          schema: { $ref: '#/components/schemas/TicketStatus' }
-        - name: projectId
-          in: query
-          schema: { type: string, format: uuid }
-        - name: from
-          in: query
-          description: First day (inclusive, UTC+7).
-          schema: { type: string, format: date }
-        - name: to
-          in: query
-          description: Last day (inclusive, UTC+7); not before `from`.
-          schema: { type: string, format: date }
-      responses:
-        '200':
-          description: One page of My Solutions; empty content when there are none.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/MySolutionPage'
-        '400':
-          description: A wrong query parameter (MSG06) with one fieldErrors entry per parameter.
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetail'
-        '401':
-          $ref: '#/components/responses/Problem'
-        '403':
-          $ref: '#/components/responses/Problem'
-  /api/v1/me/solutions/summary:
-    get:
-      tags: [profile]
-      operationId: getMySolutionSummary
-      summary: The counts per status and the distinct Projects of all the signed-in user's Solutions; ignores every filter and paging parameter.
-      responses:
-        '200':
-          description: Six counts (0 when none) and the Projects sorted by name; empty projects when there are no Solutions.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/MySolutionSummary'
-        '401':
-          $ref: '#/components/responses/Problem'
-        '403':
-          $ref: '#/components/responses/Problem'
   /api/v1/auth/sign-in:
     get:
       tags: [session]
@@ -1995,8 +1946,8 @@ paths:
       summary: Starts the Keycloak sign-in; the browser opens it as a page (never a fetch call).
       description: >
         The web app navigates the whole page here from the Login screen. The server saves the sign-in request and
-        redirects (302) to Keycloak; after the callback it redirects to the Workspace site's `/login?error=MSGxx`
-        on a failure (MSG122 adds `google_domain`).
+        redirects (302) to Keycloak. For MSG09 and MSG10, Keycloak ends the session and returns to
+        `/login?state=MSG09` or `/login?state=MSG10`. Other callback failures redirect to `/login?error=MSGxx` (MSG122 adds `google_domain`).
         The Workspace is decided by the Host of the request, so there is no Workspace or site parameter.
       parameters:
         - name: returnTo
@@ -2018,9 +1969,10 @@ paths:
       operationId: authCallback
       summary: Keycloak redirects here after sign-in, on the Workspace site; the browser follows it as a page (never a fetch call).
       description: >
-        The Workspace site checks the Keycloak answer. When it fails it redirects (302) to the Workspace site's
-        `/login?error=` with MSG06 (Keycloak or the token check failed) or MSG141 (the saved sign-in request does not
-        match: missing, wrong state, unknown client). The web app never calls it.
+        The Workspace site checks the Keycloak answer. MSG09 and MSG10 redirect through Keycloak logout to
+        `/login?state=MSG09` or `/login?state=MSG10` with Cache-Control: no-store on the callback. Other failures redirect to
+        `/login?error=MSGxx`, including MSG06 (Keycloak or token check failed) and MSG141 (missing or mismatched
+        sign-in request). The web app never calls it.
       parameters:
         - name: code
           in: query
@@ -2038,7 +1990,7 @@ paths:
           schema: { type: string }
       responses:
         '302':
-          description: Redirect to the Workspace site's `/login?error=MSGxx`.
+          description: Redirect to the Workspace site or, for MSG09 and MSG10, to Keycloak logout.
           headers:
             Location:
               description: The page to open.
@@ -2652,7 +2604,9 @@ paths:
     get:
       tags: [review]
       operationId: getReviewQueueTicketIds
-      summary: Ids of every ticket in the queue, for "Select all" (all pages, not only the one shown).
+      summary: >-
+        Ids of every ticket in the queue, earliest review due date first, for "Select all" (all pages, not only the one
+        shown) and for the next ticket on Ticket Detail.
       parameters:
         - name: departmentId
           in: query
@@ -3332,6 +3286,38 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
+  /api/v1/jira-app/issues/{issueKey}/duplicate:
+    parameters:
+      - $ref: '#/components/parameters/IssueKey'
+    post:
+      tags: [jira-app]
+      operationId: decideIssueDuplicate
+      summary: Confirm or dismiss the issue's Possible duplicate from the Issue Panel (AC-015.22 to AC-015.24).
+      security:
+        - forgeInvocationToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DuplicateDecisionRequest'
+      responses:
+        '204':
+          description: Decided.
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '502':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
   /api/v1/imports/csv/template:
     get:
       tags: [import]
@@ -4569,10 +4555,26 @@ paths:
         required: true
         description: The single-use answer token of the link (43 base64url characters). Never logged.
         schema: { type: string, maxLength: 64 }
+    get:
+      tags: [issue-assist]
+      operationId: getIssueAnswer
+      summary: Shows what an answer link stands for, recording nothing (tracker AC-017.3).
+      description: >
+        Public like answerIssue. The answer page calls it as it opens and records the answer only when the Reporter
+        confirms, so a link opened by mistake or by a mail scanner changes nothing. 404 MSG06 for an unknown or
+        malformed token or one of another Workspace (AC-017.4, AC-017.5).
+      responses:
+        '200':
+          description: The answer to confirm, or the earlier one.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IssueAnswerPreview' }
+        '404':
+          $ref: '#/components/responses/Problem'
     post:
       tags: [issue-assist]
       operationId: answerIssue
-      summary: Records the Reporter's Solved or Not solved as the answer page opens (tracker STORY-017).
+      summary: Records the Reporter's Solved or Not solved when the Reporter confirms it (tracker STORY-017).
       description: >
         Public: no sign-in, no CSRF token; the Workspace comes from the site host. A used or expired token, or an
         Issue that no longer waits for the Reporter, answers 200 with the earlier answer and `recorded` false
@@ -4975,7 +4977,8 @@ components:
     SignupDecisionConflict:
       description: >-
         The Sign-up's status or version no longer matches (AC-004.4, AC-005.3); nothing changes. params: status
-        (PROVISIONING, APPROVED or REJECTED), operator (who acted) and at (when, ISO 8601).
+        (PENDING_APPROVAL, PROVISIONING, APPROVED, REJECTED or REPLACED), operator (who acted) and at (when, ISO
+        8601).
       content:
         application/problem+json:
           schema:
@@ -6415,7 +6418,7 @@ components:
         for others. projects = the Projects the user belongs to with their role in each. managedSpaces = the
         Spaces a Knowledge Manager manages. workspaceReady = false until the Admin has entered the company
         information (2.1 Workspace Setup).
-      required: [user, roles, department, departments, projects, managedSpaces, workspaceReady]
+      required: [user, roles, department, departments, projects, managedSpaces, workspaceReady, timeZone]
       properties:
         user:
           $ref: '#/components/schemas/UserSummary'
@@ -6441,6 +6444,9 @@ components:
             $ref: '#/components/schemas/SpaceRef'
         workspaceReady:
           type: boolean
+        timeZone:
+          type: string
+          description: "IANA time zone of the Workspace: its days start at midnight there."
     ProjectRef:
       type: object
       required: [projectId, name]
@@ -6728,74 +6734,6 @@ components:
             $ref: '#/components/schemas/ReviewQueueItem'
         page:
           $ref: '#/components/schemas/PageMetadata'
-    ReviewDecision:
-      type: string
-      enum: [APPROVE, REQUEST_CHANGES, REJECT]
-    MySolution:
-      type: object
-      required: [ticketId, ticketKey, title, projectId, projectName, status, updatedAt, canOpen, latestDecision]
-      properties:
-        ticketId:
-          type: string
-          format: uuid
-        ticketKey:
-          type: string
-        title:
-          type: string
-        projectId:
-          type: string
-          format: uuid
-        projectName:
-          type: string
-        status:
-          $ref: '#/components/schemas/TicketStatus'
-        updatedAt:
-          type: string
-          format: date-time
-        canOpen:
-          type: boolean
-        latestDecision:
-          description: Null when there is no decision yet.
-          oneOf:
-            - type: 'null'
-            - type: object
-              required: [action, comment, decidedAt]
-              properties:
-                action:
-                  $ref: '#/components/schemas/ReviewDecision'
-                comment:
-                  type: [string, 'null']
-                decidedAt:
-                  type: string
-                  format: date-time
-    MySolutionPage:
-      type: object
-      required: [content, page]
-      properties:
-        content:
-          type: array
-          items:
-            $ref: '#/components/schemas/MySolution'
-        page:
-          $ref: '#/components/schemas/PageMetadata'
-    MySolutionSummary:
-      type: object
-      required: [counts, projects]
-      properties:
-        counts:
-          type: object
-          required: [PENDING_REVIEW, CHANGES_REQUESTED, PUBLISHED, REJECTED, UNPUBLISHED, EXPIRED]
-          properties:
-            PENDING_REVIEW: { type: integer, minimum: 0 }
-            CHANGES_REQUESTED: { type: integer, minimum: 0 }
-            PUBLISHED: { type: integer, minimum: 0 }
-            REJECTED: { type: integer, minimum: 0 }
-            UNPUBLISHED: { type: integer, minimum: 0 }
-            EXPIRED: { type: integer, minimum: 0 }
-        projects:
-          type: array
-          items:
-            $ref: '#/components/schemas/ProjectRef'
     TicketStatus:
       type: string
       enum: [DRAFT, PENDING_REVIEW, CHANGES_REQUESTED, PUBLISHED, REJECTED, UNPUBLISHED, EXPIRED, NEEDS_UPDATE]
@@ -7011,9 +6949,12 @@ components:
       enum: [WAITING_FOR_REPORTER, SOLVED_AUTOMATICALLY, CLOSED_NO_RESPONSE, HANDED_TO_PERSON, REOPENED, NO_SUGGESTION]
     IssueAssistSummary:
       type: object
-      required: [issueKey, jiraIssueUrl, project, createdAt, classification, complexReason, confidence, possibleDuplicateKey, outcome, resolverName]
+      required: [issueKey, issueSummary, jiraIssueUrl, project, createdAt, classification, complexReason, confidence, possibleDuplicateKey, outcome, resolverName]
       properties:
         issueKey: { type: string, maxLength: 50 }
+        issueSummary:
+          type: [string, 'null']
+          description: The issue's title in Jira when T-Solve recorded it; null for an issue recorded without one.
         jiraIssueUrl: { type: [string, 'null'], format: uri }
         project: { $ref: '#/components/schemas/SuggestionProject' }
         createdAt: { type: string, format: date-time }
@@ -7714,6 +7655,27 @@ components:
         hasAskLog:
           type: boolean
           description: The issue has a conversation log ("View conversation log", AC-015.15).
+        duplicate:
+          anyOf:
+            - $ref: '#/components/schemas/PossibleDuplicate'
+            - type: 'null'
+          description: The open issue this one may repeat; null when none is left to decide (AC-015.20).
+    PossibleDuplicate:
+      type: object
+      required: [issueKey, mayDecide]
+      properties:
+        issueKey:
+          type: string
+        mayDecide:
+          type: boolean
+          description: The viewer is a Resolver of the Project (AC-015.21).
+    DuplicateDecisionRequest:
+      type: object
+      required: [decision]
+      properties:
+        decision:
+          type: string
+          enum: [CONFIRM, DISMISS]
     AiReply:
       type: object
       required: [commentedAt, commentId, confidence]
@@ -8523,6 +8485,28 @@ components:
       type: string
       enum: [SOLVED, NOT_SOLVED]
       description: The Reporter's answer to the Automatic comment (tracker STORY-017).
+    IssueAnswerPreview:
+      type: object
+      required: [issueKey, summary, confirmable, reasonAllowed]
+      properties:
+        issueKey: { type: string }
+        summary:
+          type: string
+          nullable: true
+          description: The Issue summary as stored when it was created; null for an Issue recorded without one.
+        answer:
+          allOf:
+            - $ref: '#/components/schemas/AnswerKind'
+          nullable: true
+          description: >
+            While `confirmable`, the answer the link stands for; otherwise the earlier answer, null when the Issue
+            closed with no answer.
+        confirmable:
+          type: boolean
+          description: True while the Reporter can still confirm this answer (AC-017.3).
+        reasonAllowed:
+          type: boolean
+          description: True while a Not solved reason may still be sent (AC-017.3).
     IssueAnswerView:
       type: object
       required: [issueKey, summary, recorded, reasonAllowed]

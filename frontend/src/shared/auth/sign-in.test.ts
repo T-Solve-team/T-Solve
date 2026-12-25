@@ -235,6 +235,25 @@ describe('redirect contract shape (design Q6; backend ACs AC-001.8 and AC-001.9)
 });
 
 describe('useSignInMessage', () => {
+  it('AC-012.3 shows MSG09 on return from Keycloak logout (BUG-248)', () => {
+    expect(signInMessageAt('?state=MSG09')).toEqual({ code: 'MSG09', params: {} });
+    expect(signInMessageAt('?state=msg09')).toBeNull();
+  });
+
+  it('AC-012.3 shows MSG10 on return from Keycloak logout, and no other state (BUG-598)', () => {
+    expect(signInMessageAt('?state=MSG10')).toEqual({ code: 'MSG10', params: {} });
+    expect(signInMessageAt('?state=MSG10&error=')).toBeNull();
+    expect(signInMessageAt('?state=MSG06')).toBeNull();
+    expect(signInMessageAt('?state=MSG122&google_domain=company.com')).toBeNull();
+  });
+
+  it('AC-012.3 gives any explicit error precedence over state (BUG-248)', () => {
+    expect(signInMessageAt('?state=MSG09&error=MSG10')).toEqual({ code: 'MSG10', params: {} });
+    expect(signInMessageAt('?state=MSG09&error=')).toBeNull();
+    expect(signInMessageAt('?state=MSG09&error=unknown')).toBeNull();
+    expect(signInMessageAt('?state=MSG09&error=MSG122')).toBeNull();
+  });
+
   it.each(['MSG06', 'MSG09', 'MSG10', 'MSG123', 'MSG141'] as const)(
     'AC-012.3 gives Login %s with its text',
     (code) => {
@@ -275,7 +294,7 @@ describe('useSignInMessage', () => {
     },
   );
 
-  it('AC-012.4 gives no message without an error parameter', () => {
+  it('AC-012.4 gives no message without an error or logout state', () => {
     expect(signInMessageAt('')).toBeNull();
     expect(signInMessageAt(loginWith({ google_domain: 'company.com' }))).toBeNull();
   });

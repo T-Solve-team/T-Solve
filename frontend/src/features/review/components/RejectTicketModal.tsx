@@ -5,6 +5,7 @@ import { applyApiErrors, rules } from '@/shared/forms';
 import { msg, showMessage } from '@/shared/messages';
 import { FormField, FormModal } from '@/shared/ui';
 import { useRejectSelectedTickets } from '../hooks/useReviewDecisions';
+import { offPageText } from '../lib/offPageText';
 
 type RejectFormValues = Pick<RejectTicketsRequest, 'reason'>;
 const REASON_MAX = 1000;
@@ -12,6 +13,8 @@ const REASON_MAX = 1000;
 type RejectTicketModalProps = {
   ticketIds: string[];
   isDisabled?: boolean;
+  /** Selected tickets on other pages of the queue, which the user does not see now. */
+  offPageCount?: number;
   isOpen: boolean;
   onClose: () => void;
   /** After a successful rejection (MSG16 is already shown). */
@@ -24,6 +27,7 @@ type RejectTicketModalProps = {
  */
 export function RejectTicketModal({
   ticketIds,
+  offPageCount = 0,
   isOpen,
   onClose,
   onRejected,
@@ -63,12 +67,15 @@ export function RejectTicketModal({
       isSubmitting={reject.isPending}
       isOkDisabled={isDisabled}
       onSubmit={handleSubmit}
-      onCancel={() => {
-        if (!submitting.current) onClose();
-      }}
+      onCancel={onClose}
     >
       <Flex vertical gap="middle">
-        <Alert type="warning" showIcon title={msg('MSG15', { count: ticketIds.length })} />
+        <Alert
+          type="warning"
+          showIcon
+          title={msg('MSG15', { count: ticketIds.length })}
+          description={offPageCount > 0 ? offPageText(offPageCount) : undefined}
+        />
         <FormField<RejectFormValues>
           name="reason"
           label="Reason"

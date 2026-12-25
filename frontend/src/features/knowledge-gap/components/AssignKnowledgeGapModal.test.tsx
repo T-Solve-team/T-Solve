@@ -9,6 +9,7 @@ import {
   type KnowledgeGapDetail,
 } from '@/shared/api';
 import { problem } from '@/shared/api/mocks';
+import { todayIn } from '@/shared/lib';
 import { msg } from '@/shared/messages';
 import { renderWithProviders } from '@/test/render';
 import { ASSIGNEE_IDS, GAP_IDS } from '../mocks/data';
@@ -144,6 +145,35 @@ describe('AssignKnowledgeGapModal', () => {
     ).toBeInTheDocument();
     expect(calls).toBe(0);
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("AC-010.5 takes today from the Workspace's time zone (BUG-575)", async () => {
+    const user = userEvent.setup();
+    // Pago Pago (UTC-11) starts a day 25 hours after Kiritimati (UTC+14): always an earlier date there.
+    const dueDate = todayIn('Pacific/Pago_Pago');
+    const gap = { ...seededGap(GAP_IDS.itOverdue), dueDate };
+    const save = async () => {
+      const dialog = await screen.findByRole('dialog', { name: 'Assign' });
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+      return dialog;
+    };
+
+    const late = renderWithProviders(
+      <AssignKnowledgeGapModal gap={gap} isOpen onClose={vi.fn()} timeZone="Pacific/Kiritimati" />,
+      { role: 'PROJECT_MANAGER' },
+    );
+    expect(await within(await save()).findByText(msg('MSG_NEW_KG_1'))).toBeInTheDocument();
+    late.unmount();
+
+    const onClose = vi.fn();
+    renderWithProviders(
+      <AssignKnowledgeGapModal gap={gap} isOpen onClose={onClose} timeZone="Pacific/Pago_Pago" />,
+      { role: 'PROJECT_MANAGER' },
+    );
+    server.use(http.put('*/api/v1/knowledge-gaps/:gapId/assignment', () => HttpResponse.json(gap)));
+    await save();
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(screen.queryByText(msg('MSG_NEW_KG_1'))).not.toBeInTheDocument();
   });
 
   it('AC-010.5 disables Save while pending and blocks a duplicate submit and a close (Edge 21)', async () => {

@@ -73,7 +73,7 @@ describe('WikiDocumentPage', () => {
     expect(remove).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: 'Delete' }));
     await user.dblClick(
-      within(await screen.findByRole('dialog')).getByRole('button', { name: 'OK' }),
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Move to trash' }),
     );
     await waitFor(() => expect(remove).toHaveBeenCalledExactlyOnceWith(ID));
     expect(view.router.state.location.pathname).toBe(paths.wikiDocument(ID));
@@ -81,7 +81,7 @@ describe('WikiDocumentPage', () => {
     expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
     expect(view.router.state.location.pathname).toBe(paths.wikiDocument(ID));
     expect(screen.queryByText(msg('MSG101'))).not.toBeInTheDocument();
-    const retry = within(screen.getByRole('dialog')).getByRole('button', { name: /OK/ });
+    const retry = within(screen.getByRole('dialog')).getByRole('button', { name: /Move to trash/ });
     await waitFor(() => expect(retry).toBeEnabled());
     await user.click(retry);
     expect(await screen.findByText(msg('MSG101'))).toBeInTheDocument();

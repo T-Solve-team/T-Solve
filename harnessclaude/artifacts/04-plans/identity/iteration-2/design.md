@@ -294,3 +294,5 @@ The plan was re-read against the spec, the iteration-1 design and the code on `m
   publication outside the transaction, listener failure, and the ordering against `ProjectHandedOver`.
 - Already answered: the package (`vn.tsolve.identity.service`, as AC-015.1), the event record (`common/event`), and the
   consumer listener (project-integration Task 16/W3).
+
+KAN-614 (Tasks 67, 68): see the master design, "Console signals — KAN-614".

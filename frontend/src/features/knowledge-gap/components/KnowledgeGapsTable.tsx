@@ -3,7 +3,6 @@ import { KnowledgeGapStatus, type ApiError, type KnowledgeGap } from '@/shared/a
 import { formatDate } from '@/shared/lib';
 import { paths } from '@/shared/routing';
 import { cells, DataTable, type DataTableColumn } from '@/shared/ui';
-import styles from './KnowledgeGapsTable.module.css';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -17,44 +16,33 @@ const COLUMNS: DataTableColumn<KnowledgeGap>[] = [
   {
     key: 'title',
     title: 'Title',
-    width: 260,
+    width: 210,
+    ellipsis: false,
     render: (_, gap) => cells.link(paths.knowledgeGapDetail(gap.id), gap.title),
   },
   {
     key: 'department',
     title: 'Department',
-    width: 140,
+    width: 120,
     render: (_, gap) => cells.text(gap.department?.name ?? 'No Department'),
   },
   {
     key: 'status',
     title: 'Status',
-    width: 170,
+    width: 110,
     ellipsis: false,
-    render: (_, gap) => {
-      const isOpen = gap.status === KnowledgeGapStatus.OPEN;
-      const statusClass = isOpen ? styles.statusOpen : styles.statusClosed;
-      return (
-        <Flex gap="small" align="center" wrap>
-          <span className={`${styles.badge} ${statusClass}`}>{isOpen ? 'Open' : 'Closed'}</span>
-          {gap.reopened && <span className={`${styles.badge} ${styles.reopened}`}>Reopened</span>}
-        </Flex>
-      );
-    },
+    render: (_, gap) => (
+      <Flex gap="small" align="center" wrap>
+        {gap.status === KnowledgeGapStatus.OPEN ? 'Open' : cells.tag('CLOSED')}
+        {gap.reopened && cells.tag('REOPENED')}
+      </Flex>
+    ),
   },
   {
-    key: 'signalCountLast30Days',
-    title: 'Last 30 days',
-    width: 110,
-    align: 'right',
-    render: (_, gap) => gap.signalCountLast30Days,
-  },
-  {
-    key: 'signalCount',
-    title: 'Total signals',
-    width: 110,
-    align: 'right',
-    render: (_, gap) => gap.signalCount,
+    key: 'signals',
+    title: 'Signals (30 days)',
+    width: 140,
+    render: (_, gap) => `${gap.signalCountLast30Days} (${gap.signalCount} total)`,
   },
   {
     key: 'lastSignalAt',
@@ -65,13 +53,13 @@ const COLUMNS: DataTableColumn<KnowledgeGap>[] = [
   {
     key: 'assignee',
     title: 'Assignee',
-    width: 160,
+    width: 140,
     render: (_, gap) => (gap.assignee ? cells.text(gap.assignee.name) : '—'),
   },
   {
     key: 'dueDate',
     title: 'Due date',
-    width: 170,
+    width: 130,
     ellipsis: false,
     render: (_, gap) => {
       if (!gap.dueDate) return '—';
@@ -80,14 +68,14 @@ const COLUMNS: DataTableColumn<KnowledgeGap>[] = [
       return (
         <Flex gap="small" align="center" wrap>
           <Typography.Text type="danger">{formatted}</Typography.Text>
-          <span className={`${styles.badge} ${styles.overdue}`}>Overdue</span>
+          {cells.tag('OVERDUE')}
         </Flex>
       );
     },
   },
 ];
 
-const TABLE_WIDTH = 260 + 140 + 170 + 110 + 110 + 150 + 160 + 170;
+const TABLE_WIDTH = 210 + 120 + 110 + 140 + 150 + 140 + 130;
 
 type KnowledgeGapsTableProps = {
   rows: KnowledgeGap[] | undefined;

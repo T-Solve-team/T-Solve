@@ -27,11 +27,14 @@ ENV_FILE="$(cfg TSOLVE_ENV_FILE "$STATE/.env")"
 LOG="$(cfg TSOLVE_DEPLOY_LOG "$STATE/deploy.log")"
 LOCK="$(cfg TSOLVE_DEPLOY_LOCK "$STATE/deploy.lock")"
 DEPLOYED="$(cfg TSOLVE_DEPLOYED_FILE "$STATE/DEPLOYED")"
+# The commit whose monitoring files run on this server (AC-010.13); no file: the next deploy applies them.
+MONITORING_APPLIED="$STATE/MONITORING"
 # Docker's own config and buildx state live in a folder only this script uses, so root-owned files in ~/.docker (left by
 # an earlier `sudo docker ...`) cannot break the build (BUG-207). Under SSH it is fixed (a DOCKER_CONFIG in the
 # environment is ignored; by hand it follows TSOLVE_STATE_DIR).
 export DOCKER_CONFIG="$STATE/.docker"
 COMPOSE_FILE="$SRC/infra/compose.staging.yml"
+MONITORING_FILE="$SRC/infra/compose.monitoring.yml"
 ENV_EXAMPLE="$SRC/infra/staging.env.example"
 API_URL="$(cfg TSOLVE_SMOKE_API https://api.tsolve.io.vn)"
 SITE_URL="$(cfg TSOLVE_SMOKE_SITE https://bluefin.tsolve.io.vn)"
@@ -135,8 +138,14 @@ fi
 step "build backend web"
 "${DC[@]}" build backend web
 
-step "up backend worker web"
-"${DC[@]}" up -d --wait --no-deps backend worker web
+# console joins only when this commit's Compose file has it, so a rollback to an older commit still deploys (KAN-600)
+APPS=(backend worker web)
+step "list compose services"
+SERVICES="$("${DC[@]}" config --services 2>/dev/null)"
+if grep -qx console <<<"$SERVICES"; then APPS+=(console); fi
+
+step "up ${APPS[*]}"
+"${DC[@]}" up -d --wait --no-deps "${APPS[@]}"
 
 # --- files that need a person ---------------------------------------------------------------------------------------
 if [[ -n "$PREVIOUS" ]]; then
@@ -197,3 +206,53 @@ docker image prune -f >/dev/null || log "image prune failed (ignored)"
 step "record"
 printf '%s\n' "$SHA" >"$DEPLOYED"
 log "DEPLOYED $SHA (previous: ${PREVIOUS:-unknown})"
+
+# --- monitoring (AC-010.13, AC-010.14): last, so that a failure here leaves the application deployed and recorded -------
+monitoring_changed() {
+  local applied=""
+  [[ -r "$MONITORING_APPLIED" ]] && applied="$(head -n 1 "$MONITORING_APPLIED" | tr -d '[:space:]')"
+  [[ "$applied" =~ ^[0-9a-f]{40}$ ]] || return 0
+  # an unknown commit makes git fail: that counts as changed
+  ! git -C "$SRC" diff --quiet "$applied" "$SHA" -- infra/compose.monitoring.yml infra/monitoring 2>/dev/null
+}
+# alloy and docker-socket-proxy have no health check, and `up --wait` accepts a container that restarts in a loop: every
+# container must be running, with the same restart count 20 s later.
+monitoring_steady() {
+  local ids before after
+  # without -a: a stopped container left by a `compose run` must not count
+  ids="$("${MON[@]}" ps -q "${MONITORS[@]}")" || return 1
+  if [[ "$(grep -c . <<<"$ids")" != "${#MONITORS[@]}" ]]; then
+    log "expected ${#MONITORS[@]} running monitoring containers, found $(grep -c . <<<"$ids")"
+    return 1
+  fi
+  # shellcheck disable=SC2086 # one word per container id
+  before="$(docker inspect -f '{{.Name}} {{.State.Status}} {{.RestartCount}}' $ids)" || return 1
+  sleep 20
+  # shellcheck disable=SC2086
+  after="$(docker inspect -f '{{.Name}} {{.State.Status}} {{.RestartCount}}' $ids)" || return 1
+  if [[ "$before" != "$after" ]] || grep -qv ' running ' <<<"$after"; then
+    log "monitoring containers (name, state, restarts): $(tr '\n' ';' <<<"$after")"
+    return 1
+  fi
+}
+if [[ -f "$MONITORING_FILE" ]] && monitoring_changed; then
+  step "monitoring"
+  # Removed first: a failed or interrupted run leaves no record, and the next deploy tries again.
+  rm -f "$MONITORING_APPLIED"
+  MON=(docker compose -f "$COMPOSE_FILE" -f "$MONITORING_FILE" --env-file "$ENV_FILE")
+  WITH_MONITORING="$("${MON[@]}" config --services 2>/dev/null)"
+  # only what the overlay adds, never a service of the application stack
+  mapfile -t MONITORS < <(comm -13 <(sort <<<"$SERVICES") <(sort <<<"$WITH_MONITORING"))
+  # `up` with no service name would recreate the whole stack, the database included
+  if [[ "${#MONITORS[@]}" -eq 0 ]]; then
+    log "no monitoring service found in $MONITORING_FILE"
+    fail
+  fi
+  # --force-recreate: the configuration files are single-file bind mounts that git replaces. The volumes are kept.
+  if ! "${MON[@]}" up -d --force-recreate --wait --wait-timeout 300 "${MONITORS[@]}" || ! monitoring_steady; then
+    log "WARNING the application is deployed, but its monitoring did not start: metrics and alerts may be missing"
+    fail
+  fi
+  printf '%s\n' "$SHA" >"$MONITORING_APPLIED"
+  log "monitoring applied: ${MONITORS[*]}"
+fi

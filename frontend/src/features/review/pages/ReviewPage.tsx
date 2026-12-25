@@ -6,6 +6,8 @@ import { ExpiredTicketsPage } from './ExpiredTicketsPage';
 import { NeedsUpdateTab } from './NeedsUpdateTab';
 import { ReviewHistoryPage } from './ReviewHistoryPage';
 import { ReviewQueuePage } from './ReviewQueuePage';
+import { useReviewTabCounts } from '../hooks/useReviewTabCounts';
+import styles from './ReviewPage.module.css';
 
 type ReviewTabKey = 'queue' | 'expired' | 'needs-update' | 'history';
 
@@ -15,7 +17,17 @@ function parseReviewTab(value: string | null): ReviewTabKey {
   return TAB_KEYS.find((key) => key === value) ?? 'queue';
 }
 
+function tabLabel(text: string, count: number | undefined) {
+  if (!count) return text;
+  return (
+    <>
+      {text} <span className={styles.count}>{count}</span>
+    </>
+  );
+}
+
 export function ReviewPage() {
+  const counts = useReviewTabCounts();
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = parseReviewTab(searchParams.get('tab'));
 
@@ -30,17 +42,17 @@ export function ReviewPage() {
       items={[
         {
           key: 'queue',
-          label: 'Waiting for review',
+          label: tabLabel('Waiting for review', counts.queue),
           children: activeTab === 'queue' ? <ReviewQueuePage /> : null,
         },
         {
           key: 'expired',
-          label: 'Expired',
+          label: tabLabel('Expired', counts.expired),
           children: activeTab === 'expired' ? <ExpiredTicketsPage /> : null,
         },
         {
           key: 'needs-update',
-          label: 'Needs update',
+          label: tabLabel('Needs update', counts.needsUpdate),
           children: activeTab === 'needs-update' ? <NeedsUpdateTab /> : null,
         },
         {

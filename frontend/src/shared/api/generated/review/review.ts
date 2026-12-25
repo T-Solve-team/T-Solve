@@ -1893,7 +1893,7 @@ export const getGetReviewQueueTicketIdsUrl = (params?: GetReviewQueueTicketIdsPa
 };
 
 /**
- * @summary Ids of every ticket in the queue, for "Select all" (all pages, not only the one shown).
+ * @summary Ids of every ticket in the queue, earliest review due date first, for "Select all" (all pages, not only the one shown) and for the next ticket on Ticket Detail.
  */
 export const getReviewQueueTicketIds = async (
   params?: GetReviewQueueTicketIdsParams,
@@ -1999,7 +1999,7 @@ export function useGetReviewQueueTicketIds<
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Ids of every ticket in the queue, for "Select all" (all pages, not only the one shown).
+ * @summary Ids of every ticket in the queue, earliest review due date first, for "Select all" (all pages, not only the one shown) and for the next ticket on Ticket Detail.
  */
 
 export function useGetReviewQueueTicketIds<

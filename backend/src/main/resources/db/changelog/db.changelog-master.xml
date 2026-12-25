@@ -109,6 +109,9 @@
     <include file="changes/089-ticket-ai-fill-job.sql" relativeToChangelogFile="true"/>
     <include file="changes/090-tracker-auto-assigned-event.sql" relativeToChangelogFile="true"/>
     <include file="changes/091-wiki-confluence-source.sql" relativeToChangelogFile="true"/>
+    <include file="changes/092-project-assist-history.sql" relativeToChangelogFile="true"/>
+    <include file="changes/093-tracker-duplicate-claim.sql" relativeToChangelogFile="true"/>
+    <include file="changes/094-triage-closed-issues.sql" relativeToChangelogFile="true"/>
 
     <!-- Last element, run on every update: gives every table above the policy tenant_guard (KAN-253, AC-001.31). -->
     <changeSet id="053-platform-tenant-guard-policies" author="platform" runAlways="true" runOnChange="true"

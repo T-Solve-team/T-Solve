@@ -19,6 +19,10 @@
   font-weight: 600;
 }
 
+.signOut {
+  margin-top: var(--ant-margin-lg);
+}
+
 .content {
   padding: var(--ant-padding-lg);
 }

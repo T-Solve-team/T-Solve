@@ -1,0 +1,7 @@
+.count {
+  margin-inline-start: var(--ant-margin-xxs);
+  padding-inline: var(--ant-padding-xs);
+  border-radius: 999px;
+  background: var(--ant-color-fill-secondary);
+  font-size: var(--ant-font-size-sm);
+}

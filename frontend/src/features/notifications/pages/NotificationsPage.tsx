@@ -1,5 +1,6 @@
 /** Notifications — the list of the signed-in user's notifications (spec notification STORY-003). */
-import { Button, Flex, Pagination, Segmented } from 'antd';
+import { CheckOutlined } from '@ant-design/icons';
+import { Button, Flex, Pagination, Segmented, Tooltip } from 'antd';
 import { useListNotifications, type Notification } from '@/shared/api';
 import { PAGE_SIZE } from '@/shared/lib';
 import { useListSearchParams } from '@/shared/routing';
@@ -50,14 +51,15 @@ export default function NotificationsPage() {
             <Flex key={row.id} align="start" justify="space-between" gap="middle">
               <NotificationItem notification={row} onOpen={open} />
               {row.readAt === null && (
-                <Button
-                  size="small"
-                  aria-label={`Mark as read: ${row.targetTitle}`}
-                  loading={markOne.isPending && markOne.variables.notificationId === row.id}
-                  onClick={() => markOne.mutate({ notificationId: row.id })}
-                >
-                  Mark as read
-                </Button>
+                <Tooltip title="Mark as read">
+                  <Button
+                    type="text"
+                    icon={<CheckOutlined />}
+                    aria-label={`Mark as read: ${row.targetTitle}`}
+                    loading={markOne.isPending && markOne.variables.notificationId === row.id}
+                    onClick={() => markOne.mutate({ notificationId: row.id })}
+                  />
+                </Tooltip>
               )}
             </Flex>
           ))}

@@ -13,16 +13,22 @@ import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.Collections;
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.test.web.client.ResponseCreator;
 import org.springframework.web.client.RestClient;
 import vn.tsolve.wiki.exception.ConfluenceException;
 import vn.tsolve.wiki.service.ConfluenceClient.Account;
@@ -45,8 +51,12 @@ class ConfluenceClientTest {
         client = new ConfluenceClient(builder);
     }
 
-    @Test
-    void readsTheSpaceWithBasicAuthAndOnlyGet_AC_009_1() {
+    @ParameterizedTest
+    @ValueSource(strings = {SITE + "/", SITE})
+    void readsTheSpaceWithBasicAuthAndOnlyGetWithoutExposingToken_AC_009_1(String siteUrl) {
+        var account = new Account(siteUrl, "bot@acme.test", TOKEN);
+        assertThat(account.toString()).doesNotContain(TOKEN);
+        assertThat(new ConfluenceClient()).isNotNull();
         String basic = Base64.getEncoder().encodeToString(("bot@acme.test:" + TOKEN).getBytes(StandardCharsets.UTF_8));
         confluence
                 .expect(requestTo(API + "/space/SUP"))
@@ -54,7 +64,7 @@ class ConfluenceClientTest {
                 .andExpect(header(HttpHeaders.AUTHORIZATION, "Basic " + basic))
                 .andRespond(withSuccess("{\"key\":\"SUP\"}", MediaType.APPLICATION_JSON));
 
-        client.readSpace(ACCOUNT, "SUP");
+        client.readSpace(account, "SUP");
 
         confluence.verify();
     }
@@ -72,9 +82,10 @@ class ConfluenceClientTest {
                 });
     }
 
-    @Test
-    void mapsATimeoutToUnreachableWithoutTheToken_AC_009_3() {
-        confluence.expect(requestTo(API + "/space/SUP")).andRespond(withException(new SocketTimeoutException()));
+    @ParameterizedTest
+    @MethodSource("unreachableSpaceResponses")
+    void mapsATimeoutOrEmptyBodyToUnreachableWithoutTheToken_AC_009_3(ResponseCreator response) {
+        confluence.expect(requestTo(API + "/space/SUP")).andRespond(response);
 
         assertThatThrownBy(() -> client.readSpace(ACCOUNT, "SUP"))
                 .isInstanceOfSatisfying(ConfluenceException.class, failure -> {
@@ -85,13 +96,13 @@ class ConfluenceClientTest {
                 });
     }
 
-    @Test
-    void neverShowsTheTokenInTheAccount_AC_009_1() {
-        assertThat(ACCOUNT.toString()).doesNotContain(TOKEN);
+    private static Stream<Arguments> unreachableSpaceResponses() {
+        return Stream.of(Arguments.of(withException(new SocketTimeoutException())), Arguments.of(withSuccess()));
     }
 
-    @Test
-    void readsEveryPageFollowingNextLinksOnTheBoundSite_AC_009_7() {
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "{\"next\":null}", "{\"next\":\"   \"}"})
+    void readsEveryPageFollowingNextLinksOnTheBoundSite_AC_009_7(String terminalLinks) {
         confluence.expect(requestTo(FIRST_PAGE)).andRespond(withSuccess("""
                         {"results":[{"id":"101","title":"Reset","body":{"storage":{"value":"<p>Body</p>"}},
                           "version":{"when":"2026-12-01T10:00:00.000Z","by":{"displayName":"Editor"}},
@@ -105,8 +116,8 @@ class ConfluenceClientTest {
                 .andRespond(withSuccess("""
                         {"results":[{"id":"102","title":"Other","body":{"storage":{"value":""}},
                           "version":{"when":"2026-12-02T10:00:00.000Z","by":{"displayName":"Editor"}},
-                          "ancestors":[],"_links":{"webui":"/spaces/SUP/pages/102"}}],"_links":{}}
-                        """, MediaType.APPLICATION_JSON));
+                          "ancestors":[],"_links":{"webui":"/spaces/SUP/pages/102"}}],"_links":%s}
+                        """.formatted(terminalLinks), MediaType.APPLICATION_JSON));
 
         var pages = client.pages(ACCOUNT, "SUP");
 
@@ -123,36 +134,42 @@ class ConfluenceClientTest {
         assertThat(pages.get(1).author()).isEqualTo("Editor");
     }
 
-    @Test
-    void refusesANextLinkOutsideTheRestApi_AC_009_1() {
-        confluence
-                .expect(requestTo(FIRST_PAGE))
-                .andRespond(withSuccess(
-                        "{\"results\":[],\"_links\":{\"next\":\"https://evil.example/rest/api/content\"}}",
-                        MediaType.APPLICATION_JSON));
+    @ParameterizedTest
+    @MethodSource("invalidPageResponses")
+    void mapsInvalidPageResponsesToErrorCode_AC_009_1_AC_009_14(String body, String expectedErrorCode) {
+        confluence.expect(requestTo(FIRST_PAGE)).andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
 
         assertThatThrownBy(() -> client.pages(ACCOUNT, "SUP"))
                 .isInstanceOfSatisfying(ConfluenceException.class, failure -> assertThat(failure.getErrorCode())
-                        .isEqualTo("UNREACHABLE"));
+                        .isEqualTo(expectedErrorCode));
     }
 
-    @Test
-    void readsViewRestrictionsOfAPage_AC_009_10() {
+    private static Stream<Arguments> invalidPageResponses() {
+        String page = "{\"id\":\"1\",\"title\":\"t\",\"version\":{\"when\":\"2026-12-01T10:00:00Z\"},"
+                + "\"_links\":{\"webui\":\"/p\"}}";
+        String tooMany = "{\"results\":[" + String.join(",", Collections.nCopies(ConfluenceClient.MAX_PAGES + 1, page))
+                + "],\"_links\":{}}";
+        return Stream.of(
+                Arguments.of(
+                        "{\"results\":[],\"_links\":{\"next\":\"https://evil.example/rest/api/content\"}}",
+                        "UNREACHABLE"),
+                Arguments.of(
+                        "{\"results\":[{\"id\":\"1\",\"version\":{\"when\":\"yesterday\"}}],\"_links\":{}}",
+                        "UNREACHABLE"),
+                Arguments.of(tooMany, "TOO_MANY_PAGES"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"1, 0, true", "0, 1, true", "0, 0, false"})
+    void readsViewRestrictionsOfAPage_AC_009_10(int userSize, int groupSize, boolean expected) {
         confluence
                 .expect(requestTo(API + "/content/101/restriction/byOperation/read"))
                 .andRespond(withSuccess(
-                        "{\"restrictions\":{\"user\":{\"results\":[],\"size\":0},"
-                                + "\"group\":{\"results\":[{\"name\":\"hr\"}],\"size\":1}}}",
-                        MediaType.APPLICATION_JSON));
-        confluence
-                .expect(requestTo(API + "/content/102/restriction/byOperation/read"))
-                .andRespond(withSuccess(
-                        "{\"restrictions\":{\"user\":{\"results\":[],\"size\":0},"
-                                + "\"group\":{\"results\":[],\"size\":0}}}",
+                        "{\"restrictions\":{\"user\":{\"results\":[],\"size\":" + userSize
+                                + "},\"group\":{\"results\":[],\"size\":" + groupSize + "}}}",
                         MediaType.APPLICATION_JSON));
 
-        assertThat(client.isViewRestricted(ACCOUNT, "101")).isTrue();
-        assertThat(client.isViewRestricted(ACCOUNT, "102")).isFalse();
+        assertThat(client.isViewRestricted(ACCOUNT, "101")).isEqualTo(expected);
     }
 
     @Test
@@ -164,32 +181,5 @@ class ConfluenceClientTest {
         assertThatThrownBy(() -> client.isViewRestricted(ACCOUNT, "101"))
                 .isInstanceOfSatisfying(ConfluenceException.class, failure -> assertThat(failure.getErrorCode())
                         .isEqualTo("PAGE_UNREADABLE"));
-    }
-
-    @Test
-    void failsASyncAboveTheLimitOfPages_AC_009_14() {
-        String page = "{\"id\":\"1\",\"title\":\"t\",\"version\":{\"when\":\"2026-12-01T10:00:00Z\"},"
-                + "\"_links\":{\"webui\":\"/p\"}}";
-        String results = String.join(",", java.util.Collections.nCopies(ConfluenceClient.MAX_PAGES + 1, page));
-        confluence
-                .expect(requestTo(FIRST_PAGE))
-                .andRespond(withSuccess("{\"results\":[" + results + "],\"_links\":{}}", MediaType.APPLICATION_JSON));
-
-        assertThatThrownBy(() -> client.pages(ACCOUNT, "SUP"))
-                .isInstanceOfSatisfying(ConfluenceException.class, failure -> assertThat(failure.getErrorCode())
-                        .isEqualTo("TOO_MANY_PAGES"));
-    }
-
-    @Test
-    void mapsAMalformedModifiedTimeToUnreachable_AC_009_14() {
-        confluence
-                .expect(requestTo(FIRST_PAGE))
-                .andRespond(withSuccess(
-                        "{\"results\":[{\"id\":\"1\",\"version\":{\"when\":\"yesterday\"}}],\"_links\":{}}",
-                        MediaType.APPLICATION_JSON));
-
-        assertThatThrownBy(() -> client.pages(ACCOUNT, "SUP"))
-                .isInstanceOfSatisfying(ConfluenceException.class, failure -> assertThat(failure.getErrorCode())
-                        .isEqualTo("UNREACHABLE"));
     }
 }

@@ -1,6 +1,7 @@
 package vn.tsolve.identity.signin;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -117,12 +118,40 @@ class SignInPropertiesTest {
     }
 
     @ParameterizedTest(name = "[{index}] {0}={1}")
-    @CsvSource({"TSOLVE_LOGIN_ORIGIN, login.localhost", "TSOLVE_ADMIN_ORIGIN, admin.localhost"})
-    @DisplayName("edge 38 refuses an origin without a scheme")
+    @CsvSource({
+        "TSOLVE_LOGIN_ORIGIN, login.localhost",
+        "TSOLVE_ADMIN_ORIGIN, admin.localhost",
+        "TSOLVE_LOGIN_ORIGIN, ftp://login.example.test"
+    })
+    @DisplayName("edge 38 refuses an origin without an http or https scheme")
     void refusesOriginWithoutScheme_edge38(String envName, String value) {
         Map<String, String> env = validEnvironment();
         env.put(envName, value);
 
         assertFailsNaming(env, envName);
+    }
+
+    @Test
+    @DisplayName("edge 38 accepts https origins and refuses null origin or null text directly")
+    void acceptsHttpsOriginsAndRejectsNullConstructorArguments_edge38() {
+        SignInProperties https = new SignInProperties(
+                URI.create("https://login.example.test"),
+                URI.create("https://admin.example.test"),
+                "ops@example.test",
+                "web-secret",
+                "console-secret");
+        assertThat(https.loginOrigin().getScheme()).isEqualTo("https");
+        assertThatThrownBy(() -> new SignInProperties(
+                        null, URI.create("https://admin.example.test"), "ops@example.test", "w", "c"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("TSOLVE_LOGIN_ORIGIN");
+        assertThatThrownBy(() -> new SignInProperties(
+                        URI.create("https://login.example.test"),
+                        URI.create("https://admin.example.test"),
+                        null,
+                        "w",
+                        "c"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("PLATFORM_OPERATOR_EMAILS");
     }
 }

@@ -40,6 +40,7 @@ public class OllamaLlmClient implements LlmClient {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("model", model);
         body.put("stream", false);
+        body.put("think", false);
         body.put(
                 "messages",
                 messages.stream()
@@ -64,7 +65,7 @@ public class OllamaLlmClient implements LlmClient {
             JsonNode node = json.readerFor(JsonNode.class)
                     .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
                     .readValue(text);
-            return node != null && node.isObject();
+            return node.isObject();
         } catch (JsonProcessingException e) {
             return false;
         }

@@ -26,7 +26,9 @@ describe('KnowledgeChatbotPage delete, session expired', () => {
     setDevUser(null);
     server.use(http.delete('*/api/v1/chatbot/conversations/:id', () => problem(401, 'MSG07')));
 
-    await user.click(screen.getByRole('button', { name: 'OK' }));
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }),
+    );
 
     await waitFor(() => {
       expect(

@@ -409,7 +409,7 @@ check_t7() {
       grep -A4 "depends_on:" <<<"$svc" | grep -q "condition: service_healthy" || { ok=0; note "staging db-init does not wait on db service_healthy"; }
       if grep -q "^ *restart:" <<<"$svc"; then ok=0; note "staging db-init has a restart policy"; fi
     fi
-    for dep_svc in keycloak backend worker; do
+    for dep_svc in keycloak backend worker console; do
       svc="$(service_block "$dep_svc" "$sout")"
       grep -A6 "db-init:" <<<"$svc" | grep -q "condition: service_completed_successfully" || {
         ok=0
@@ -703,7 +703,7 @@ check_t20() {
 }
 
 check_t21() {
-  local name="T21 AC-008.6 the backend and worker never receive a Garage admin, metrics or RPC secret"
+  local name="T21 AC-008.6 the backend, worker and console never receive a Garage admin, metrics or RPC secret"
   local ok=1 sout lout s b var label
 
   if ! sout="$(dcc "$SENV" -f "$SC" config 2>"$WORK/err")"; then
@@ -711,11 +711,11 @@ check_t21() {
     report 0 "$name"
     return
   fi
-  for s in backend worker; do
+  for s in backend worker console; do
     b="$(service_block "$s" "$sout")"
     for var in GARAGE_ADMIN_TOKEN GARAGE_METRICS_TOKEN GARAGE_RPC_SECRET RESTIC_PASSWORD BACKUP_R2_ACCESS_KEY \
       BACKUP_R2_SECRET_KEY; do
-      grep -q "^      $var: \"\"$" <<<"$b" || { ok=0; note "staging $s does not blank $var"; }
+      if grep -q "^      $var:" <<<"$b"; then ok=0; note "staging $s gets $var"; fi
     done
     for var in "$ADMIN_TOKEN" "$METRICS_TOKEN" "$RPC_SECRET"; do
       if grep -qF -- "$var" <<<"$b"; then ok=0; note "staging $s receives a Garage secret value (${var:0:4}...)"; fi
@@ -824,7 +824,7 @@ check_t22() {
       note "garage-init does not wait for garage healthy"
     }
   fi
-  for s in backend worker; do
+  for s in backend worker console; do
     service_block "$s" "$out" | grep -A2 "^      garage-init:$" | grep -q "condition: service_completed_successfully" || {
       ok=0
       note "$s does not depend on garage-init service_completed_successfully"
@@ -917,7 +917,7 @@ check_t24() {
   done
 
   if out="$(dcc "$envf" -f "$SC" config --no-interpolate 2>&1)"; then
-    for s in backend worker web; do
+    for s in backend worker web console; do
       # ${NAME}, ${NAME?..} and ${NAME:?..} need a value; ${NAME:-default} does not
       refs="$(service_block "$s" "$out" | grep -oE '(^|[^$])\$\{[A-Za-z_][A-Za-z0-9_]*(\}|:?\?)' |
         sed -E 's/.*\$\{([A-Za-z0-9_]+).*/\1/' | sort -u)"
@@ -940,6 +940,48 @@ check_t24() {
     done
     if grep -qE "$re" <<<"infra/scripts/deploy.sh"; then ok=0; note "deploy.sh MANUAL_RE matches infra/scripts/deploy.sh"; fi
   fi
+  report $ok "$name"
+}
+
+check_t25() {
+  local name="T25 AC-001.61 AC-008.6 the console service"
+  local ok=1 out b s var want got
+
+  if ! out="$(dcc "$SENV" -f "$SC" config 2>"$WORK/err")"; then
+    note "staging config failed: $(tail -n 1 "$WORK/err")"
+    report 0 "$name"
+    return
+  fi
+  b="$(service_block console "$out")"
+  if [[ -z "$b" ]]; then
+    note "staging has no console service (or it has a profile, so a plain up leaves it out)"
+    report 0 "$name"
+    return
+  fi
+  want="$(service_block backend "$out" | grep "^    image: ")"
+  got="$(grep "^    image: " <<<"$b")"
+  [[ -n "$got" && "$got" == "$want" ]] || { ok=0; note "console image is [$got], backend has [$want]"; }
+  grep -q "^      SPRING_PROFILES_ACTIVE: console$" <<<"$b" || { ok=0; note "console does not run the console profile"; }
+  if grep -q "^    profiles:" <<<"$b"; then ok=0; note "console has a profiles: key"; fi
+  if grep -q "^    ports:" <<<"$b"; then ok=0; note "console publishes ports"; fi
+  grep -A2 "^      backend:$" <<<"$b" | grep -q "condition: service_healthy" || {
+    ok=0
+    note "console does not wait for backend healthy"
+  }
+  for var in KEYCLOAK_ADMIN_CLIENT_SECRET=kcadmc GOOGLE_CLIENT_ID=g GOOGLE_CLIENT_SECRET=g \
+    KEYCLOAK_ADMIN_BASE_URL=http://keycloak:8080; do
+    grep -qxF "      ${var%%=*}: ${var#*=}" <<<"$b" || { ok=0; note "console does not get ${var%%=*}"; }
+  done
+  for var in POSTGRES_PASSWORD KEYCLOAK_DB_PASSWORD GRAFANA_ADMIN_PASSWORD GRAFANA_ALERT_WEBHOOK_URL \
+    GRAFANA_OIDC_CLIENT_SECRET GARAGE_RPC_SECRET GARAGE_ADMIN_TOKEN GARAGE_METRICS_TOKEN RESTIC_PASSWORD \
+    BACKUP_R2_ACCESS_KEY BACKUP_R2_SECRET_KEY PG_MONITOR_USER PG_MONITOR_PASSWORD; do
+    if grep -q "^      $var:" <<<"$b"; then ok=0; note "console gets $var"; fi
+  done
+  for s in backend worker; do
+    for var in KEYCLOAK_ADMIN_CLIENT_SECRET GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET; do
+      if service_block "$s" "$out" | grep -q "^      $var:"; then ok=0; note "$s gets $var"; fi
+    done
+  done
   report $ok "$name"
 }
 
@@ -1393,6 +1435,7 @@ if [[ "$MODE" == static ]]; then
   if t23_static; then ok23=1; else ok23=0; fi
   report $ok23 "$T23_NAME (static part: garage.toml reads the server's store)"
   check_t24
+  check_t25
   result " (static)"
 fi
 
@@ -1410,6 +1453,7 @@ check_t20
 check_t21
 check_t22
 check_t24
+check_t25
 for image in "$CURL_IMAGE" "$GARAGE_IMAGE"; do
   docker image inspect "$image" >/dev/null 2>&1 || timeout 300 docker pull -q "$image" >/dev/null || exit 2
 done

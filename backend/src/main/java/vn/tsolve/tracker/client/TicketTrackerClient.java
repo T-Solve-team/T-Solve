@@ -12,6 +12,7 @@ import vn.tsolve.tracker.dto.TrackerAssigneeChange;
 import vn.tsolve.tracker.dto.TrackerComment;
 import vn.tsolve.tracker.dto.TrackerCommentMeta;
 import vn.tsolve.tracker.dto.TrackerCreateField;
+import vn.tsolve.tracker.dto.TrackerIssueRecordPage;
 import vn.tsolve.tracker.dto.TrackerIssueState;
 import vn.tsolve.tracker.dto.TrackerProjectPage;
 import vn.tsolve.tracker.dto.TrackerRole;
@@ -147,4 +148,11 @@ public interface TicketTrackerClient {
      * paged search of at most five pages; no call is made without a valid project key or accountId (AC-023.2).
      */
     Map<String, Integer> openIssueCounts(JiraAccount account, String projectKey, Collection<String> accountIds);
+
+    /**
+     * One page (100 issues) of the project's issues created, resolved or moved to another status category since
+     * {@code since}, newest first; {@code pageToken} is null for the first page (AC-022.1). Jira reads a JQL time in the
+     * user's own time zone, so the page may also hold issues of up to 28 hours before {@code since}.
+     */
+    TrackerIssueRecordPage issuesSince(JiraAccount account, String projectKey, Instant since, String pageToken);
 }

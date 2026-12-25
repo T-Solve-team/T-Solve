@@ -593,8 +593,9 @@ Create the profile for a separate Console process (identity AC-001.61, `identity
 Move `ConsoleProvisioningConfig` from `!dev & !ops & !worker` to `console` (`ConsoleProvisioningConfig.java:22-24`).
 Wire the database provisioner alongside the migrator. Reuse the owner setup from `OpsProvisioningConfig` without
 starting the ops runner. Enable the real Keycloak adapter in `console` as well as `ops` when all three values are set
-(`ProvisioningWiring.java:38-41`). Store the returned Organization id. Keep creation beans, database owner credentials
-and Keycloak provisioning secrets out of the Workspace web process. Preserve status actions and dev reads.
+(`ProvisioningWiring.java:38-41`). Store the returned Organization id. Keep creation beans
+and Keycloak provisioning secrets out of the Workspace web process; it keeps the database owner credentials
+(AC-008.4). Preserve status actions and dev reads.
 
 Run the Console part of `ProvisioningPortsCheck` under `console`. Fail startup and name the missing port if
 `FirstAdminCreator` or `InvitationJobQueue` is absent. Keep the existing `ops` checks, including its audit port.
@@ -644,3 +645,102 @@ Rerun `WorkspaceProvisioningIT`, `WorkspaceProvisioningRulesIT` and `OpsRunnerIT
 The Workspace web process has no creation beans and Workspace web requests cannot reach creation.
 `WorkspaceCreationFailedException.step()` reports 5 after sign-in undo and 0 for a technical failure before step 1.
 The shared service and ops regression tests pass.
+
+---
+
+## Task 37: Run the Platform Console as its own `console` service — KAN-600
+
+**Story:** STORY-009
+**Feature:** console-service
+**After this task you can:** on staging, sign in on `admin.`, approve a Sign-up, suspend and reactivate a Workspace,
+with every `/api/*` request answered by the `console` container.
+**Covers:** AC-009.11; keeps AC-009.2, AC-009.5, AC-009.12 and AC-008.4; AC-013.15 (Console start-up). Also
+platform-console AC-008.1, AC-008.2, AC-008.3, AC-009.2 and AC-004.7, and identity AC-001.61.
+**Description:** A `console` service in the staging Compose file runs the backend image with the `console` profile
+(Task 36) and `TENANT_DB_POOL_MAX: "2"`; only it (and `ops`) gets the Keycloak provisioning and Google credentials.
+Caddy sends `/api/*` on `admin.` to it. The local stack gets no `console` service.
+- Jobs: `application-console.yml` sets `outbox-enabled: true` (suspend and sign-up emails) and turns four jobs off with
+  their existing settings; `signupCodeCleanupJob` and `WorkspaceGaugeCollector` are off by a profile condition.
+  `ProvisioningTimeoutJob` runs in the web process and in the Console.
+- BUG-539: add the suspend, reactivate and invitation paths with `{workspaceId}` to `SessionConfig.consolePaths()`.
+- CD: `deploy.sh` adds `console` to the `up` line only when `config --services` lists it, so a rollback to a commit
+  without the service still deploys.
+**Out of scope:** monitoring of the Console (platform AC-016.8, AC-016.15): a follow-up task with its own spec change.
+A local-stack `console` service.
+**Edge cases** (numbers as used in the test names, local to this task): 1 a wrong method, path, host or role on the
+three actions is refused; 2 a Console endpoint missing from the allow-list fails a test; 3 the Console runs none of the
+six jobs; 4 the web process still runs them; 5 no other host reaches the Console; 6 CD updates `console`; 7 a commit
+without the service still deploys.
+**Tests (13; 1, 3, 5, 6, 8, 10, 11 are red first, the rest are guards):**
+- `SessionConfigConsolePathsTest`: 1 `operatorReachesTheWorkspaceActions_AC_008_1_AC_008_2_AC_009_2_BUG_539`,
+  2 `workspaceActionsRefuseEverythingElse_AC_011_1_edge_1_BUG_539`,
+  3 `everyConsoleEndpointIsOnTheConsoleList_edge_2_BUG_539`.
+- `ConsoleStartupIT` (one context per profile): 4 `consoleStartsWithTheRealCreationPorts_AC_013_15_AC_001_61`,
+  5 `consoleQueuesEmailInTheJobsOutbox_AC_008_3`, 6 `consoleRunsNoneOfTheSixJobs_edge_3`,
+  7 `workspaceWebStillRunsTheSixJobs_edge_4`. Start with `--spring.config.location=classpath:/`, pass every variable
+  (as `OpsStartupIT.variables`), use real Garage, and do not assert the Console path list
+  (`ConsolePathsTestConfig` overrides it).
+- `infra/tests/caddy-hosts.test.sh` (not in CI: run by hand, output in the PR): 8 `AC-009.11 /api/* on admin. reaches
+  the console, every other path the web app`, 9 `AC-009.2 AC-009.5 AC-009.12 AC-001.61 edge 5 no other host reaches the
+  console`; the `AC-016.8` checks also count the `console` stub.
+- `infra/tests/data-plane.test.sh`: 10 `T25 AC-001.61 AC-008.6 the console service`; add `console` to the
+  `backend worker` loops of T7, T21, T22, T24, of `monitoring-config.test.sh` (edge 132) and of `grafana-sso.test.sh`.
+- `infra/tests/deploy-docker-config.test.sh`: 11 `KAN-600 edge 6 CD updates console with backend, worker and web`,
+  12 `KAN-600 edge 7 a commit without the console service still deploys`.
+- `TenantPoolRegistryTest`: 13 update `connectionBudgetStaysBelowMaxConnections_edge_15` (master design edge 15) to
+  three processes (backend, worker, console at its own `TENANT_DB_POOL_MAX`) and 20 Workspaces.
+**Files:**
+- Modify: `backend/src/main/java/vn/tsolve/identity/session/SessionConfig.java`,
+  `backend/src/main/resources/application-console.yml`,
+  `backend/src/main/java/vn/tsolve/console/config/SignupCodeConfig.java`,
+  `backend/src/main/java/vn/tsolve/platform/metrics/WorkspaceGaugeCollector.java`
+- Modify: `infra/compose.staging.yml` (the service; correct the credentials comment and the connection budget comment),
+  `infra/caddy/Caddyfile`, `infra/scripts/deploy.sh`, `infra/staging.env.example` (`# CONSOLE_MEM_LIMIT=1g` commented
+  out, else CD stops; the Workspace count in the pool comment)
+- Docs: `infra/README.md` (sizing, sections 8 and 12), the BUG-539 row in `docs/bug-log.md`
+- Test: `backend/src/test/java/vn/tsolve/identity/session/SessionConfigConsolePathsTest.java`,
+  `backend/src/test/java/vn/tsolve/console/ConsoleStartupIT.java` (new),
+  `backend/src/test/java/vn/tsolve/platform/registry/TenantPoolRegistryTest.java`, the `infra/tests/` scripts above
+**Deploy order:** 1 KAN-601 is merged. 2 Hiếu reinstalls `deploy.sh` on the VPS from the PR branch (with the old
+script the merge sends `admin.` to a container that does not exist). 3 Merge; CD starts `console`. 4 Staging checks:
+Operator sign-in, a real approve, suspend and reactivate with their emails, `dc ps` healthy with the new image, memory
+and PostgreSQL connections in limits. The next production release gets the service too (same Compose file and script).
+**Dependencies:** Task 36; platform-console Task 18 (KAN-601).
+**Go-live gate:** KAN-601 (platform-console Task 18) is merged before KAN-600 is merged or live.
+**Estimated size:** large (at the PR size limit)
+**Done when:** the staging checks above pass.
+
+---
+
+## Task 38: Gauge `tsolve_jira_connected` — KAN-614 (PR 1)
+
+**Story:** STORY-016
+**Feature:** jira-connected-gauge
+**Acceptance criteria:** AC-016.7; identity AC-013.26, AC-013.27
+**Description:** Register the gauge of the metrics table from identity's `JiraConnectionReader` (design "KAN-614").
+**Files:**
+- Modify: `backend/src/main/java/vn/tsolve/platform/metrics/WorkspaceGaugeCollector.java`
+- Test names cite platform ids only: identity's ids restart there and `sdd.ts trace` would read them as platform's.
+- Test: the existing gauge collector tests in `backend/src/test/java/vn/tsolve/platform/`
+  - `publishesOneConnectedSeriesPerWorkspace_AC_016_7`
+  - `aFailedReadLeavesOutOnlyThatConnectedSeries_AC_016_7`
+  - `publishesNoConnectedGaugeWithoutTheReader_AC_016_7`
+  - `connectedGaugeCarriesOnlyTheWorkspaceLabel_AC_016_7`
+**Dependencies:** identity Task 67
+**Visible result:** `/actuator/prometheus` of the backend lists `tsolve_jira_connected` per Workspace.
+**Estimated size:** small
+
+## Task 39: Creation time in `WorkspaceSummary` — KAN-614 (PR 3)
+
+**Story:** STORY-004
+**Feature:** company-creation-date
+**Acceptance criteria:** AC-004.30
+**Description:** Read `created_at` into `WorkspaceSummary.createdAt` (design "KAN-614").
+**Files:**
+- Modify: `backend/src/main/java/vn/tsolve/platform/dto/WorkspaceSummary.java`, `backend/src/main/java/vn/tsolve/platform/registry/RegistryRepository.java`
+- Test: the existing catalog tests in `backend/src/test/java/vn/tsolve/platform/`
+  - `listedWorkspacesCarryTheirCreationTime_AC_004_30`
+  - `aLookedUpWorkspaceCarriesItsCreationTime_AC_004_30`
+**Dependencies:** none. Platform Console Task 25 uses it.
+**Visible result:** none on screen until platform-console Task 25.
+**Estimated size:** small

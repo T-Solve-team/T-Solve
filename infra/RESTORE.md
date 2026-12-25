@@ -7,7 +7,8 @@ containing secrets. Two people keep the restic password, `CATALOG_SECRET_KEY`, `
 of the env file offline, separate from the dumps (no env file is backed up). The staging stack always uses its own
 catalog key.
 
-The Keycloak database is not backed up yet; a follow-up task will do it.
+The nightly backup also holds the Keycloak database (accounts, Organizations, the Google clients with their secrets).
+Never load a production copy of it into staging: this drill uses the staging Keycloak.
 
 Use Bash from `/srv/tsolve/src` as `deploy`. Stop on any error. Start timing before the download and finish
 after the browser checks. Use a fresh site, staging Keycloak Organization, test Google domain and approved
@@ -222,7 +223,8 @@ Sign in at the new staging host with the test account. Open the ticket list, a k
 attachment. Check that unrelated staging sites and Registry rows are unchanged. Record `echo "$SECONDS"`
 and the result below. Suspend the drill site with `bash infra/ops/workspace.sh suspend --site "$site"`.
 Revoke the temporary R2 token and remove the private download after checking its exact path. Arrange
-cleanup of only the new drill resources. On failure keep the site inaccessible, record the failed step,
+cleanup of only the new drill resources: the web process has claimed every restored email for the drill Workspace, so
+delete its `workspace_email` rows in the Registry before its `tenant_workspace` row. On failure keep the site inaccessible, record the failed step,
 and investigate before retrying. Never run a blanket reset or restore over an existing database.
 
 ## Drill record
@@ -236,7 +238,7 @@ and investigate before retrying. Never run a blanket reset or restore over an ex
 Use a clean replacement server for **the same environment only**. Recover the server configuration,
 credentials, original catalog key and other application keys from separate custody. Follow README sections
 3–4 to initialize the database roles, empty databases, template and Garage. Leave application traffic,
-backend, worker and timers off. Recover Keycloak separately. This backup excludes Keycloak and Redis.
+backend, console, worker, Keycloak and timers off. This backup excludes Redis, whose content is sessions only: everyone signs in again.
 
 Use the step 2 restic helper with an authorized token and restore the complete successful snapshot,
 without the two include filters. Use the original env file and Compose helper for this server.
@@ -249,6 +251,13 @@ for kind in REGISTRY JOBS; do
   dc exec -T db pg_restore -U "$user" -d "$name" --exit-on-error --single-transaction \
     --no-owner --no-acl <"$dest/backup/$name.dump"
 done
+
+# Keycloak: into the empty database, before the Keycloak service starts for the first time. A started Keycloak has
+# already imported the realm files, and the restore would stop on its tables.
+name="$(setting KEYCLOAK_DB_NAME || echo keycloak)"
+user="$(setting KEYCLOAK_DB_USER || echo keycloak)"
+dc exec -T db pg_restore -U "$user" -d "$name" --exit-on-error --single-transaction \
+  --no-owner --no-acl <"$dest/backup/$name.dump"
 ```
 
 Read `workspace_id, db_name, db_user` from the recovered Registry. Recreate each missing runtime role
@@ -257,5 +266,5 @@ are outside `pg_dump`. If unavailable, generate fresh ones, encrypt each with th
 using `RegistryPasswordCli` in the backend image, and update only that UUID's `db_password` before startup.
 Restore each database and matching UUID prefix with the grants and identity checks in step 3. Skip the
 drill's account changes and staging inserts. Verify the complete inventory before starting the backend.
-Review pending Jobs for duplicate deliveries, then start the worker, check sign-in and attachments, and
-resume monitoring and backups.
+Review pending Jobs for duplicate deliveries, then start the worker and `console`, check sign-in and
+attachments, and resume monitoring and backups.

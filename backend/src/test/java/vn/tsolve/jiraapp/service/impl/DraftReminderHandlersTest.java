@@ -8,7 +8,6 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willAnswer;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -21,10 +20,17 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
+import org.jobrunr.jobs.lambdas.JobRequest;
 import org.jobrunr.scheduling.JobRequestScheduler;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -82,35 +88,25 @@ class DraftReminderHandlersTest {
                 .runInTenant(eq(WORKSPACE), any());
     }
 
-    @Test
-    void runsDailyAtEightInVietnamUnderItsOwnRecurringId_AC_011_1() {
+    @ParameterizedTest
+    @CsvSource(
+            nullValues = "NULL",
+            value = {"'', 0 8 * * *", "NULL, 0 8 * * *", "' 30 17 * * 1-5 ', 30 17 * * 1-5"})
+    void runsDailyAtEightInVietnamUnlessTheEnvironmentSetsTheRunTime_AC_011_1(String setting, String cron) {
         assertThat(DraftReminderRegistration.ID)
                 .isEqualTo("jira-app-draft-reminder")
                 .isNotEqualTo(ReviewExpiryRegistration.ID);
         assertThat(DraftReminderRegistration.CRON).isEqualTo("0 8 * * *");
         assertThat(DraftReminderRegistration.ZONE.getId()).isEqualTo("Asia/Ho_Chi_Minh");
 
-        new DraftReminderRegistration(runtime, "").register();
+        new DraftReminderRegistration(runtime, setting).register();
 
         verify(scheduler)
                 .scheduleRecurrently(
                         eq("jira-app-draft-reminder"),
-                        eq("0 8 * * *"),
+                        eq(cron),
                         eq(DraftReminderRegistration.ZONE),
                         any(DraftReminderDispatchRequest.class));
-    }
-
-    @Test
-    void takesTheRunTimeFromTheEnvironment_AC_011_1() {
-        new DraftReminderRegistration(runtime, " 30 17 * * 1-5 ").register();
-
-        verify(scheduler)
-                .scheduleRecurrently(
-                        eq("jira-app-draft-reminder"),
-                        eq("30 17 * * 1-5"),
-                        eq(DraftReminderRegistration.ZONE),
-                        any(DraftReminderDispatchRequest.class));
-        assertThat(DraftReminderRegistration.cron(null)).isEqualTo("0 8 * * *");
     }
 
     @Test
@@ -183,11 +179,18 @@ class DraftReminderHandlersTest {
                 .isNotEqualTo(DraftReminderWorkspaceHandler.jobId(WORKSPACE, WRITER, TODAY.plusDays(1)));
     }
 
-    @Test
-    void skipsAWorkspaceThatIsNoLongerActive_AC_011_1() {
-        workspace().run(new DraftReminderWorkspaceRequest(OTHER_WORKSPACE, TODAY));
+    static Stream<Consumer<DraftReminderHandlersTest>> runsForAWorkspace() {
+        return Stream.of(
+                test -> test.workspace().run(new DraftReminderWorkspaceRequest(OTHER_WORKSPACE, TODAY)),
+                test -> test.email("").run(new DraftReminderEmailRequest(OTHER_WORKSPACE, WRITER, TODAY)));
+    }
 
-        verifyNoInteractions(scheduler, drafts);
+    @ParameterizedTest
+    @MethodSource("runsForAWorkspace")
+    void skipsAWorkspaceThatIsNoLongerActive_AC_011_1(Consumer<DraftReminderHandlersTest> run) {
+        run.accept(this);
+
+        verifyNoInteractions(scheduler, execution, accounts, drafts, outbox);
     }
 
     @Test
@@ -218,16 +221,25 @@ class DraftReminderHandlersTest {
         assertThat(queued.getValue().bodyHtml()).contains("SAM1-16").doesNotContain("href=");
     }
 
-    @Test
-    void mailsNobodyForAnInactiveAccountOrAWriterWithNoOpenDraftLeft_AC_011_2() {
-        given(accounts.findActive(WRITER)).willReturn(Optional.empty());
-        given(accounts.findActive(SECOND)).willReturn(Optional.of(new TSolveUser(SECOND, EMAIL, "Lan", Set.of())));
-        given(drafts.findOpenDrafts(SECOND)).willReturn(List.of());
+    static Stream<Arguments> writersWithNothingToMail() {
+        return Stream.of(
+                Arguments.of(Optional.empty(), List.of(DRAFT), 0),
+                Arguments.of(Optional.of(new TSolveUser(WRITER, EMAIL, "Lan", Set.of())), List.of(), 1),
+                Arguments.of(Optional.of(new TSolveUser(WRITER, "", "Ngo Bao", Set.of())), List.of(DRAFT), 0),
+                Arguments.of(Optional.of(new TSolveUser(WRITER, " ", "Ngo Bao", Set.of())), List.of(DRAFT), 0));
+    }
+
+    @ParameterizedTest
+    @MethodSource("writersWithNothingToMail")
+    void mailsNobodyForAnInactiveOrAddresslessAccountOrNoOpenDraftLeft_AC_011_2(
+            Optional<TSolveUser> account, List<OpenDraft> open, int draftReads) {
+        given(accounts.findActive(WRITER)).willReturn(account);
+        given(drafts.findOpenDrafts(WRITER)).willReturn(open);
 
         email("").run(new DraftReminderEmailRequest(WORKSPACE, WRITER, TODAY));
-        email("").run(new DraftReminderEmailRequest(WORKSPACE, SECOND, TODAY));
 
-        verify(outbox, never()).queue(any());
+        verify(drafts, times(draftReads)).findOpenDrafts(WRITER);
+        verifyNoInteractions(outbox);
     }
 
     @Test
@@ -251,6 +263,19 @@ class DraftReminderHandlersTest {
         email("").run(new DraftReminderEmailRequest(WORKSPACE, WRITER, TODAY));
 
         assertThat(output.getAll()).contains("invalid email").doesNotContain(EMAIL);
+    }
+
+    static Stream<Arguments> reminderRequests() {
+        return Stream.of(
+                Arguments.of(new DraftReminderDispatchRequest(), DraftReminderDispatchHandler.class),
+                Arguments.of(new DraftReminderWorkspaceRequest(WORKSPACE, TODAY), DraftReminderWorkspaceHandler.class),
+                Arguments.of(new DraftReminderEmailRequest(WORKSPACE, WRITER, TODAY), DraftReminderEmailHandler.class));
+    }
+
+    @ParameterizedTest
+    @MethodSource("reminderRequests")
+    void runsEachReminderRequestWithItsOwnHandler_AC_011_1_AC_011_2(JobRequest request, Class<?> handler) {
+        assertThat(request.getJobRequestHandler()).isEqualTo(handler);
     }
 
     private DraftReminderDispatchHandler dispatch() {
