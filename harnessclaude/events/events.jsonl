@@ -4369,3 +4369,17 @@
 {"ts":"2026-12-26T06:57:30.555Z","type":"spec-approved","module":"identity","specHash":"e96f9c917c69687060898ee79e2492f568d849133dd1b5b4531f973a5375aa4e"}
 {"ts":"2026-12-26T18:10:05.365Z","type":"quick-opened","what":"MSG48 and MSG156 text: say T-Solve Jira App instead of service account, as Report 3","files":["frontend/src/shared/messages/catalog.ts","frontend/src/shared/messages/catalog.test.ts","frontend/src/shared/messages/report3-messages.json","docs/bug-log.md"]}
 {"ts":"2026-12-26T19:05:47.618Z","type":"quick-closed","what":"MSG48 and MSG156 text: say T-Solve Jira App instead of service account, as Report 3","files":["frontend/src/shared/messages/catalog.ts","frontend/src/shared/messages/catalog.test.ts","frontend/src/shared/messages/report3-messages.json","docs/bug-log.md"]}
+{"ts":"2026-12-26T20:52:16.195Z","type":"spec-approved","module":"project-integration","specHash":"6f4d142d2db92e94d487e5a5bfdcc66a989a0df27b6282052d39f7d276b1d8ea"}
+{"ts":"2026-12-26T20:52:16.465Z","type":"spec-approved","module":"identity","specHash":"2aa8c3670d3fee8d9d6bbde088fd0e28377efabb094fcb27faaf2b2084d5524a"}
+{"ts":"2026-12-26T21:21:22.986Z","type":"feature-status","module":"identity","feature":"project-members-port","from":null,"to":"pending"}
+{"ts":"2026-12-26T21:21:23.275Z","type":"feature-status","module":"identity","feature":"project-members-port","from":"pending","to":"in-progress"}
+{"ts":"2026-12-26T21:21:23.571Z","type":"feature-status","module":"identity","feature":"project-members-port","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-26T21:21:23.894Z","type":"feature-status","module":"identity","feature":"project-roles-source","from":null,"to":"pending"}
+{"ts":"2026-12-26T21:21:24.203Z","type":"feature-status","module":"identity","feature":"project-roles-source","from":"pending","to":"in-progress"}
+{"ts":"2026-12-26T21:21:24.504Z","type":"feature-status","module":"identity","feature":"project-roles-source","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-26T21:21:24.781Z","type":"feature-status","module":"project-integration","feature":"project-members-in-tsolve-api","from":null,"to":"pending"}
+{"ts":"2026-12-26T21:21:25.063Z","type":"feature-status","module":"project-integration","feature":"project-members-in-tsolve-api","from":"pending","to":"in-progress"}
+{"ts":"2026-12-26T21:21:25.367Z","type":"feature-status","module":"project-integration","feature":"project-members-in-tsolve-api","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-26T21:21:25.675Z","type":"feature-status","module":"project-integration","feature":"project-members-in-tsolve-tab","from":null,"to":"pending"}
+{"ts":"2026-12-26T21:21:25.962Z","type":"feature-status","module":"project-integration","feature":"project-members-in-tsolve-tab","from":"pending","to":"in-progress"}
+{"ts":"2026-12-26T21:21:26.253Z","type":"feature-status","module":"project-integration","feature":"project-members-in-tsolve-tab","from":"in-progress","to":"evaluating"}

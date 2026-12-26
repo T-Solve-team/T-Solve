@@ -456,8 +456,8 @@
     }
   },
   "identity": {
-    "specHash": "e96f9c917c69687060898ee79e2492f568d849133dd1b5b4531f973a5375aa4e",
-    "approvedAt": "2026-12-26T06:57:30.552Z",
+    "specHash": "2aa8c3670d3fee8d9d6bbde088fd0e28377efabb094fcb27faaf2b2084d5524a",
+    "approvedAt": "2026-12-26T20:52:16.462Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a browser opens  on a Workspace site whose Workspace passes AC-001.48, THE backend SHALL save an authorization request for the Workspace that the platform resolved from the host (AC-001.53) and answer 302 to the authorization endpoint of the Keycloak realm  ( + ;  in production), without a signed-in user.",
@@ -662,6 +662,7 @@
       "AC-012.9": "WHEN an Admin opens \"Jira mapping\" (, a tab of the User List area, Admin only like AC-004.7), THE web app SHALL show three sections, \"Jira project roles\" (a Project role selector per role: Project Manager, Resolver or not mapped), \"Jira groups\" and \"Jira project categories\" (a Department selector per group or category, or not mapped), filled from AC-012.1 and AC-012.2, with a Save button that sends AC-012.4 and shows MSG05 on success.",
       "AC-012.10": "IF loading the options of AC-012.2 fails, THEN THE web app SHALL show the stored mapping read-only with the catalog error and a retry action and no Save button; IF saving fails, THEN it SHALL keep the unsaved choices and show the API's catalog error.",
       "AC-012.11": "WHERE a Jira project role belongs to only one Jira project and that project is team-managed, THE backend SHALL answer its  in AC-012.2, and THE web app SHALL show the role as \"<role name> (<project key>)\"; every other role SHALL have no  and be shown by its name. The stored mapping and the body of AC-012.4 SHALL keep the role name without the key, and roles with the same name SHALL be ordered by .",
+      "AC-012.12": "WHEN an Admin saves a mapping with at least one Jira project role while the stored mapping has none, THE web app SHALL first ask with  and send the save only when the Admin confirms; WHEN the Admin cancels, it SHALL send nothing and keep the unsaved choices.",
       "AC-013.1": "THE backend SHALL run the Jira synchronisation of every Active Workspace every  minutes (default 15, at least 5) as a recurring tenant job of , with at most one run per Workspace at a time.",
       "AC-013.2": "WHEN a signed-in Admin sends  (\"Sync now\"), THE backend SHALL queue one run for the bound Workspace and answer 202; WHILE a run of that Workspace is queued or running, THE backend SHALL answer 202 and queue no second run.",
       "AC-013.3": "WHEN a run starts, THE backend SHALL read with the Workspace's Jira App token the site's users with their account type, active state and email, the members of every mapped group, and, for every  Project, the actors of each mapped Jira project role of its Jira project, expanding each group actor into its members (decision ID17).",
@@ -690,7 +691,7 @@
       "AC-013.26": "THE backend SHALL publish for every Workspace of the catalog the gauge , at start-up and then every  minutes, 1 when the Workspace holds a valid Jira App token or has at least one  users synchronisation run, and 0 otherwise.",
       "AC-013.27": "IF the token or the runs of one Workspace cannot be read for AC-013.26, THEN THE backend SHALL leave out only that Workspace's series and log the site name, without any token.",
       "AC-014.1": "THE backend SHALL add to every  and  (AC-004.9, AC-007.8) the fields  ( or ),  (,  or null),  (boolean) and  (boolean, AC-013.13).",
-      "AC-014.2": "WHILE User Detail shows an Account with source JIRA, THE web app SHALL show its email, full name, Department and the Roles Project Manager and Resolver read-only, each labelled \"From Jira\", and SHALL let the Admin change only Admin, Knowledge Manager, the managed Spaces and the status; WHILE it shows an Account with source T_SOLVE, THE web app SHALL also let the Admin change its Department, and SHALL show the Roles Project Manager and Resolver as not assignable by hand.",
+      "AC-014.2": "WHILE User Detail shows an Account with source JIRA, THE web app SHALL show its email, full name, Department and the Roles Project Manager and Resolver read-only, each labelled \"From Jira\" (the two Roles WHILE no Jira project role is mapped: \"From Projects\", ID20), and SHALL let the Admin change only Admin, Knowledge Manager, the managed Spaces and the status; WHILE it shows an Account with source T_SOLVE, THE web app SHALL also let the Admin change its Department, and SHALL show the Roles Project Manager and Resolver as not assignable by hand.",
       "AC-014.3": "WHILE the User List or User Detail shows an Account with ,  or the reason , THE web app SHALL show the mark \"Department conflict\", \"Hand-over open\" or \"Removed from Jira\" beside it.",
       "AC-014.4": "THE web app SHALL keep the \"Add user\" action and the  route of STORY-005 as the fallback for a person the synchronisation cannot add, with the label \"Added by hand\" on the Accounts whose source is T_SOLVE in the User List and User Detail (decision ID12).",
       "AC-014.5": "WHEN a run matches by email an Account with source T_SOLVE (one added under STORY-005), THE run SHALL take it over under AC-013.6 and from then on THE web app SHALL show its synchronised fields read-only under AC-014.2; WHILE no synchronised user matches it, the run SHALL leave it as AC-013.17 says (decision ID12).",
@@ -713,7 +714,13 @@
       "AC-016.4": "IF the  call or a listener of  throws, THEN THE backend SHALL keep the run's committed changes, keep the hand-over pending and repeat the event and the call at the next run with the same event key, so nobody is told twice (notification AC-001.3). A failure to store the notifications that notification logs and does not throw (notification AC-001.6) is not such a failure: the hand-over is then removed from pending and its notification is lost, which is accepted.",
       "AC-016.5": "WHEN a run only adds Project Managers to a Project and removes none, THE backend SHALL publish no  and call no .",
       "AC-016.6": "WHEN a Project is handed over, THE backend SHALL move no Solution, review or decision row: the review queue of a Project follows its Project Managers through , and the Knowledge gaps assigned to the previous Project Manager are moved by  on .",
-      "AC-016.7": "IF the previous Project Manager of a pending hand-over that waits for a Project Manager (AC-016.3) is a Project Manager of that Project again after a run, THEN THE backend SHALL remove that pending hand-over, publish no  for it and call no , also when the run gives the Project other Project Managers too."
+      "AC-016.7": "IF the previous Project Manager of a pending hand-over that waits for a Project Manager (AC-016.3) is a Project Manager of that Project again after a run, THEN THE backend SHALL remove that pending hand-over, publish no  for it and call no , also when the run gives the Project other Project Managers too.",
+      "AC-017.1": "THE identity module SHALL offer the Spring bean  (interface in ) with , ,  and , in the Workspace bound by ;  SHALL answer true exactly WHILE the stored mapping holds at least one Jira project role.",
+      "AC-017.2": "THE method  SHALL answer only Active Accounts that are not members of the Project, and for the role Resolver only those with a Jira account link (AC-001.79).",
+      "AC-017.3": "WHEN  or  is called, THE service SHALL take the lock that role updates and the synchronisation take before it checks anything, join the caller's transaction, and write all of the change or none of it; saving a Jira mapping SHALL take the same lock.",
+      "AC-017.4": "IF  is true, an Account of  is not a candidate, the Account of  is not a member, or it is the only Active Project Manager of the Project, THEN THE service SHALL throw a different exception for each case and change nothing.",
+      "AC-017.5": "WHEN memberships change, THE service SHALL give exactly the Accounts it changed the Roles of decision ID4, so that the new Role applies from their next request (AC-001.26), and keep their Roles ADMIN and KNOWLEDGE_MANAGER.",
+      "AC-017.6": "WHEN  removes a Project Manager, THE service SHALL keep a pending hand-over of that Project and that person, which the next synchronisation run delivers under AC-016.1, AC-016.2 and AC-016.7."
     }
   },
   "platform": {
@@ -2392,17 +2399,17 @@
     }
   },
   "project-integration": {
-    "specHash": "fe0a58221e1db0eb95a0e3f6a75166b16db8dafa27a9affc935f34e673e02384",
-    "approvedAt": "2026-12-24T01:37:15.577Z",
+    "specHash": "6f4d142d2db92e94d487e5a5bfdcc66a989a0df27b6282052d39f7d276b1d8ea",
+    "approvedAt": "2026-12-26T20:52:16.187Z",
     "by": "user",
     "acs": {
-      "AC-001.1": "WHEN a Project Manager of the Project or an Admin requests , THE backend SHALL answer 200 with the Project id, Jira project key, Jira project name, Department name (or null), the full names of its Project Managers, the status ( or ) and its state (STORY-015).",
+      "AC-001.1": "WHEN a Project Manager of the Project or an Admin requests , THE backend SHALL answer 200 with the Project id, Jira project key, Jira project name, Department name (or null), the full names of its Project Managers, the status ( or ), its state (STORY-015), and :  WHILE a Jira project role is mapped, else  (P16).",
       "AC-001.2": "WHEN a Project Manager of the Project or an Admin requests , THE backend SHALL answer 200 with every member of the Project — user id, full name, email, role in the Project ( or ) and date added — the Project Managers first, then the other members, each group by full name, ascending, ignoring letter case, members without a full name last.",
       "AC-001.3": "IF the caller is neither a Project Manager of the Project (identity ) nor an Active Admin, THEN THE backend SHALL answer 403 to every  endpoint of this spec and return no Project data.",
       "AC-001.4": "IF a caller with the  or  role gives a  no Project has, THEN THE backend SHALL answer 404 to every  endpoint of this spec.",
       "AC-001.5": "WHEN a Project Manager of the Project or an Admin opens Project Detail, THE web app SHALL show the header (Jira project key and name, Department, Project Managers, state) and two tabs, Members (Full name, Email, Role, Added on, with \"Added on\" as a date in the app time zone) and Settings (STORY-018).",
       "AC-001.6": "IF the backend answers 403, THEN THE web app SHALL show MSG08 in place of the screen; IF it answers 404, THEN THE web app SHALL show MSG04; IF it fails otherwise, THEN THE web app SHALL show MSG06.",
-      "AC-001.7": "THE Members tab SHALL be read-only and labelled \"From Jira\": no Add member button, no Remove button and no member suggestions (P1).",
+      "AC-001.7": "WHILE  is , THE Members tab SHALL be read-only and labelled \"From Jira\": no Add member button and no Remove button (P1). THE Members tab SHALL show no member suggestions from Jira roles.",
       "AC-013.1": "WHEN a signed-in Admin requests , THE backend SHALL read the projects through  with the Workspace's Jira App token and answer 200 with one row per Jira project — Jira project key, name, Jira category name (or null) — ordered by key with  ordering.",
       "AC-013.2": "THE backend SHALL give each row a :  when no Project of the Workspace holds its key,  for a  Project, and for an  Project  or  (STORY-015); a row with a Project SHALL also carry the Project id, Department name (or null) and the full names of its Project Managers.",
       "AC-013.3": "WHEN an  Project holds a key that is no longer among Jira's projects, THE backend SHALL still list it, with name and category null and the mark .",
@@ -2428,7 +2435,7 @@
       "AC-015.3": "WHEN the decided Department differs from the stored one, THE backend SHALL store it and record one  audit entry with the actor \"Jira sync\" and the Department before and after; WHEN it is the same, THE backend SHALL change nothing.",
       "AC-015.4": "IF the tracker answers  or  in AC-015.1, THEN THE backend SHALL keep every stored Department, log the failure with the Workspace id only, and decide again after the next run.",
       "AC-015.5": "THE state of an  Project SHALL be  WHILE it has at least one Project Manager (identity AC-015.2) and a Department, and  otherwise; it SHALL be computed when read and never stored.",
-      "AC-015.6": "WHILE a Project is , THE backend SHALL return one reason with it — ,  (with each Project Manager's full name and Department) or  (with that person's full name) — checked in that order, and THE web app SHALL show it as ,  or .",
+      "AC-015.6": "WHILE a Project is , THE backend SHALL return one reason with it — ,  (with each Project Manager's full name and Department) or  (with that person's full name) — checked in that order, and THE web app SHALL show it as  ( WHILE  is ),  or .",
       "AC-015.7": "WHILE a Project is  or , THE port  SHALL answer Assist off for it (STORY-022).",
       "AC-015.8": "THE listener of AC-015.1 SHALL read and write only the database of the run's Workspace.",
       "AC-015.9": "THE backend SHALL publish for every Workspace the gauges  (end time of the last pass of AC-015.1 that decided every Department, Unix seconds) and  (end time of the last pass that ended as AC-015.4), read from the stored record of AC-015.10 and refreshed every  (default 15); a Workspace with no pass of that result SHALL have no such series, and no label other than  and  SHALL be used (platform AC-016.7) (platform WP-11)",
@@ -2477,7 +2484,24 @@
       "AC-022.6": "THE four ports SHALL only read stored data: no Jira call, no write, no audit entry; IF the database read fails, THEN they SHALL throw, so the caller's job retries (triage AC-006.5).",
       "AC-022.7": "WHEN this module provides a port, THE consumer's stand-in for it (triage AC-006.2, tracker \"Required from other modules\", ticket-review AC-017.8) SHALL no longer be the bean in use.",
       "AC-022.8": "THE module SHALL offer the Spring bean  with  and ,  (null = Workspace default), oldest first (dashboard-audit AC-006.6, AC-006.8).",
-      "AC-022.9": "WHEN an activation (AC-014.1, AC-014.2) or a  (AC-018.2) commits a change of  from off to on for the first time, or of , THE backend SHALL store the time, and for a threshold the old and new value, in the same transaction; a Project already  with Issue Assist on when this change is deployed SHALL get the time of that database change as , so its MTTR baseline starts there."
+      "AC-022.9": "WHEN an activation (AC-014.1, AC-014.2) or a  (AC-018.2) commits a change of  from off to on for the first time, or of , THE backend SHALL store the time, and for a threshold the old and new value, in the same transaction; a Project already  with Issue Assist on when this change is deployed SHALL get the time of that database change as , so its MTTR baseline starts there.",
+      "AC-023.1": "WHEN a Project Manager of the Project or an Admin requests , THE backend SHALL answer 200 with at most 20 Accounts — user id, full name, email — that are Active and not members of the Project and whose full name or email contains  (trimmed) literally, ignoring letter case, by full name ascending ignoring letter case, Accounts without a full name last; WHERE  is missing or blank, THE backend SHALL apply no text filter.",
+      "AC-023.2": "WHERE  is , THE backend SHALL list only Accounts with a linked Jira account.",
+      "AC-023.3": "IF  is missing or neither  nor , or  is longer than 100 characters after trimming, THEN THE backend SHALL answer 400 and return no candidate.",
+      "AC-023.4": "WHEN a permitted caller posts  with  of 1 to 50 distinct ids that are all candidates for that role, THE backend SHALL add each as a member with that role and the database time, give each the Workspace Role of AC-023.9, and answer 201 with the member list of AC-001.2.",
+      "AC-023.5": "IF  is missing or unknown, or  is missing, empty, longer than 50 or contains a duplicate or a null, THEN THE backend SHALL answer 400 and add nobody.",
+      "AC-023.6": "IF any id is not a candidate for the role (AC-023.1, AC-023.2), THEN THE backend SHALL answer 409 MSG06, add nobody and record no audit entry.",
+      "AC-023.7": "WHEN a permitted caller sends  for a member, THE backend SHALL delete that membership, keep every ticket and Solution of the person, update the Workspace Role as AC-023.9 says, and answer 200 with the member list of AC-001.2; IF the person is not a member, THEN 409 MSG06 and no change.",
+      "AC-023.8": "IF the member to remove is the only Active Project Manager of the Project, THEN THE backend SHALL answer 409  and change nothing.",
+      "AC-023.9": "WHEN members are added or removed, THE backend SHALL, in the same transaction, give each of these Accounts the Role PROJECT_MANAGER exactly WHILE it is a Project Manager of a Project and TICKET_RESOLVER exactly WHILE it is a Resolver of a Project, and change no other Role (identity ID4).",
+      "AC-023.10": "IF the caller is a Project Manager of the Project and not an Admin, THEN THE backend SHALL answer 403 MSG08 to an add, a removal or a candidate search for the role  and change nothing.",
+      "AC-023.11": "IF a Jira project role is mapped, THEN THE backend SHALL answer 409  to every add and removal and change nothing; a mapping saved at the same time SHALL not leave a member added after it.",
+      "AC-023.12": "IF the Project is , THEN THE backend SHALL answer 409 MSG06 to every add and removal and change nothing.",
+      "AC-023.13": "WHEN members are added or removed, THE backend SHALL record one  audit entry in the same transaction, with the target the Project and the details  or .",
+      "AC-023.14": "WHEN the removed member is the Project's default Resolver, THE backend SHALL clear the default Resolver in the same transaction, record one  audit entry, and after the commit notify every Project Manager of the Project as AC-020.3 does; IF the notification fails, THEN the removal SHALL stay.",
+      "AC-023.15": "WHEN a Project Manager is added or removed, THE backend SHALL ask identity for a synchronisation run after the commit (AC-014.4), so that the Department of STORY-015 is decided again; IF that fails, THEN the change SHALL stay and the next scheduled run decides it.",
+      "AC-023.16": "WHILE  is  and the Project is , THE Members tab SHALL show \"Add member\" and, on each row the caller may remove (P17), \"Remove\". \"Add member\" SHALL open a popup with the role (an Admin chooses Resolver or Project Manager; a Project Manager gets Resolver only), a search box and the candidates of AC-023.1, refreshed 300 ms after the last keystroke, where one or more can be selected; WHILE none is selected or an add is running, its Add button SHALL be disabled; IF there is no candidate, THEN it SHALL show MSG04.",
+      "AC-023.17": "WHEN \"Remove\" is clicked, THE web app SHALL ask with MSG55 for a Resolver and  for a Project Manager before sending the request. WHEN an add or a removal succeeds, THE web app SHALL show MSG05 and the returned members; IF it fails, THEN it SHALL show the message of the returned code, keep the popup and its selection, and leave the member list unchanged."
     }
   },
   "knowledge-gap": {
