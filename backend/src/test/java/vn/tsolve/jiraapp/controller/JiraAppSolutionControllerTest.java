@@ -17,6 +17,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -268,6 +269,32 @@ class JiraAppSolutionControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
                 .andExpect(status().isBadRequest());
+    }
+
+    static Stream<Arguments> unauthorisedCheckCalls() {
+        String issue = "/api/v1/jira-app/issues/ITSUP-12";
+        String check = "{\"summary\":\"VPN drops\",\"sections\":" + SECTIONS + "}";
+        String use = "{\"solutionId\":\"" + TICKET + "\"}";
+        List<Supplier<MockHttpServletRequestBuilder>> calls = List.of(
+                () -> post(issue + "/solution-checks")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(check),
+                () -> get("/api/v1/jira-app/solution-checks/" + TICKET),
+                () -> post(issue + "/solution-use")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(use));
+        return calls.stream()
+                .flatMap(call -> Stream.of(
+                        Arguments.of(call.get(), 401),
+                        Arguments.of(call.get().with(user("resolver").roles(Roles.TICKET_RESOLVER)), 403)));
+    }
+
+    @ParameterizedTest
+    @MethodSource("unauthorisedCheckCalls")
+    void refusesACheckCallWithoutFitOrTheJiraAppRole_AC_004_14_AC_004_19(
+            MockHttpServletRequestBuilder call, int httpStatus) throws Exception {
+        mvc.perform(call).andExpect(status().is(httpStatus));
+        verifyNoInteractions(checks);
     }
 
     static Stream<Arguments> rewriteFailures() {

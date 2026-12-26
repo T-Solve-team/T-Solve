@@ -167,8 +167,8 @@ class JiraAppSolutionServiceImplTest {
         SubmittedSolutionTicket stored = new SubmittedSolutionTicket(TICKET, ISSUE, TicketStatus.PENDING_REVIEW);
         given(tickets.submit(any())).willReturn(stored);
         given(tickets.resubmit(any())).willReturn(stored);
-        SolutionFormSubmission submission =
-                new SolutionFormSubmission(PROJECT, ISSUE, "VPN drops", USER.id(), "Ngo Bao", SECTIONS, expected);
+        SolutionFormSubmission submission = new SolutionFormSubmission(
+                PROJECT, ISSUE, "VPN drops", USER.id(), "Ngo Bao", USER.email(), SECTIONS, expected);
 
         // Jira cannot block Finish: it is submitted in every case (AC-004.1, AC-012.4).
         SubmittedTicketResponse submitted =
@@ -312,6 +312,15 @@ class JiraAppSolutionServiceImplTest {
         assertThatThrownBy(() -> service.decideDuplicate(CALLER, ISSUE, "DISMISS"))
                 .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
         verify(issueAssist, org.mockito.Mockito.never()).decideDuplicate(USER, ISSUE, "DISMISS");
+    }
+
+    @Test
+    void refusesADuplicateDecisionOnAnIssueOfNoProject_AC_015_14() {
+        givenContext(new JiraIssueContext(Optional.of(USER), Optional.empty(), false));
+
+        assertThatThrownBy(() -> service.decideDuplicate(CALLER, ISSUE, "CONFIRM"))
+                .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+        verifyNoInteractions(issueAssist);
     }
 
     @Test

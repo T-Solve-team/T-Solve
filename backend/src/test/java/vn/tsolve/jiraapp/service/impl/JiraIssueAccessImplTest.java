@@ -95,7 +95,7 @@ class JiraIssueAccessImplTest {
     }
 
     @Test
-    void hasNoProjectForAKeyOfNoActiveProject_AC_001_2() {
+    void hasNoProjectForAKeyOfNoActiveProject_AC_001_2_AC_015_14() {
         givenRegisteredSite();
         given(users.find("cloud-1", "jira-acc-1")).willReturn(Optional.of(USER));
         given(projects.findActivePublicIdByJiraProjectKey("OTHER")).willReturn(Optional.empty());
@@ -126,7 +126,7 @@ class JiraIssueAccessImplTest {
 
     @ParameterizedTest
     @MethodSource("callsWithoutAJiraUser")
-    void refusesACallWithoutAJiraUser_AC_001_3(JiraAppPrincipal appCall) {
+    void refusesACallWithoutAJiraUser_AC_001_3_AC_015_14(JiraAppPrincipal appCall) {
         assertThatThrownBy(() -> access.inIssue(appCall, "ITSUP-12", c -> c))
                 .isInstanceOf(JiraIssueAccessDeniedException.class);
         verifyNoInteractions(workspaces, users);

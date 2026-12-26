@@ -156,7 +156,8 @@ class NotificationSenderPortsIT {
         jobs.update("DELETE FROM email_outbox");
         jira.site = "https://jira.example.test/";
         db.update(
-                "INSERT INTO app_user (id, email, full_name, status, created_at) VALUES (?, 'pm557@example.test', 'Reviewer', 'ACTIVE', now()) ON CONFLICT (id) DO NOTHING",
+                "INSERT INTO app_user (id, email, full_name, status, created_at) VALUES (?, 'pm557@example.test',"
+                        + " 'Reviewer', 'ACTIVE', now()) ON CONFLICT (id) DO NOTHING",
                 REVIEWER_ID);
         account(writer, writerEmail, "Linh");
         account(manager, managerEmail, "Mai");
@@ -172,7 +173,8 @@ class NotificationSenderPortsIT {
                 projectKey,
                 project);
         db.update(
-                "INSERT INTO project_membership (user_id, project_id, role_in_project) VALUES (?, ?, 'PROJECT_MANAGER')",
+                "INSERT INTO project_membership (user_id, project_id, role_in_project) VALUES (?, ?,"
+                        + " 'PROJECT_MANAGER')",
                 manager,
                 project);
     }
@@ -247,7 +249,14 @@ class NotificationSenderPortsIT {
         tenant.runIn(
                 ACME,
                 () -> submissions.resubmit(new SolutionFormSubmission(
-                        project, "SRC-557-W", "Login restored", writer, "Linh", sections(), SolutionScope.DEPARTMENT)));
+                        project,
+                        "SRC-557-W",
+                        "Login restored",
+                        writer,
+                        "Linh",
+                        "linh@example.test",
+                        sections(),
+                        SolutionScope.DEPARTMENT)));
 
         assertThat(row(submitted.id())).containsEntry("type", "SOLUTION_WAITING_REVIEW");
     }
@@ -475,7 +484,8 @@ class NotificationSenderPortsIT {
                     .doesNotContain(previous);
             assertThat(queued()).isEmpty();
             assertThat(db.queryForObject(
-                            "SELECT count(*) FROM notification WHERE text = 'Missing key' AND recipient_account_id IN (?, ?)",
+                            "SELECT count(*) FROM notification WHERE text = 'Missing key' AND recipient_account_id IN"
+                                    + " (?, ?)",
                             Integer.class,
                             writer,
                             manager))
@@ -547,7 +557,8 @@ class NotificationSenderPortsIT {
         tenant.runIn(ACME, () -> reports.moveToNeedsUpdate(List.of(id), null, null, "Second signal"));
 
         var rows = db.queryForList(
-                "SELECT text, event_key FROM notification WHERE target_id = ? AND recipient_account_id = ? ORDER BY created_at",
+                "SELECT text, event_key FROM notification WHERE target_id = ? AND recipient_account_id = ? ORDER BY"
+                        + " created_at",
                 id.toString(),
                 manager);
         assertThat(rows).extracting(r -> r.get("text")).containsExactly("First signal", "Second signal");
@@ -1160,7 +1171,14 @@ class NotificationSenderPortsIT {
 
     private SolutionFormSubmission submission(String key) {
         return new SolutionFormSubmission(
-                project, key, "Login restored", writer, "Linh", sections(), SolutionScope.DEPARTMENT);
+                project,
+                key,
+                "Login restored",
+                writer,
+                "Linh",
+                "linh@example.test",
+                sections(),
+                SolutionScope.DEPARTMENT);
     }
 
     private static SolutionSections sections() {
@@ -1173,12 +1191,12 @@ class NotificationSenderPortsIT {
 
     private UUID ticket(String key, String status) {
         return db.queryForObject("""
-                INSERT INTO ticket (source_ticket_id, project_id, source, status, writer_id, title, symptoms,
-                                    root_cause, resolution_steps, scope, review_due_date)
-                VALUES (?, ?, 'SOLUTION_FORM', ?, ?, 'Login restored', 'Login failed', 'Token',
-                        'Refresh token', 'Users', '2026-12-31')
-                RETURNING ticket_id
-                """, UUID.class, key, project, status, writer);
+            INSERT INTO ticket (source_ticket_id, project_id, source, status, writer_id, title, symptoms,
+                                root_cause, resolution_steps, scope, review_due_date)
+            VALUES (?, ?, 'SOLUTION_FORM', ?, ?, 'Login restored', 'Login failed', 'Token',
+                    'Refresh token', 'Users', '2026-12-31')
+            RETURNING ticket_id
+            """, UUID.class, key, project, status, writer);
     }
 
     private UUID decisionId(UUID ticket) {
@@ -1321,7 +1339,8 @@ class NotificationSenderPortsIT {
         UUID staleResolver = UUID.randomUUID();
         account(secondManager, secondManager + "@example.test", "An");
         db.update(
-                "INSERT INTO project_membership (user_id, project_id, role_in_project) VALUES (?, ?, 'PROJECT_MANAGER')",
+                "INSERT INTO project_membership (user_id, project_id, role_in_project) VALUES (?, ?,"
+                        + " 'PROJECT_MANAGER')",
                 secondManager,
                 project);
         account(staleResolver, staleResolver + "@example.test", "Former Resolver");

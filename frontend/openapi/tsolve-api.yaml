@@ -5768,6 +5768,7 @@ components:
           KNOWLEDGE_SOURCE_CHANGE,
           SOLUTION_VERSION_CHANGE,
           UPDATE_ASSIGNED,
+          SOLUTION_SUBMITTED,
           WORKSPACE_RESTORED,
         ]
     AuditEntry:

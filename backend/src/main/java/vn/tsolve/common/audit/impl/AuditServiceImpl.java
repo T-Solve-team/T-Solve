@@ -31,11 +31,43 @@ public class AuditServiceImpl implements AuditService {
 
     @Override
     public void record(AuditAction action, String targetType, UUID targetId, Map<String, Object> details) {
+        requireTransaction();
+        TSolveUser user = TSolveUser.current()
+                .orElseThrow(() -> new IllegalStateException("Audit recording requires a signed-in user"));
+        store(user.id(), user.email(), action, targetType, targetId, details);
+    }
+
+    @Override
+    public void recordFor(
+            UUID actorId,
+            String actorEmail,
+            AuditAction action,
+            String targetType,
+            UUID targetId,
+            Map<String, Object> details) {
+        requireTransaction();
+        store(
+                Objects.requireNonNull(actorId, "actorId"),
+                Objects.requireNonNull(actorEmail, "actorEmail"),
+                action,
+                targetType,
+                targetId,
+                details);
+    }
+
+    private static void requireTransaction() {
         if (!TransactionSynchronizationManager.isActualTransactionActive()) {
             throw new IllegalStateException("Audit recording requires a transaction");
         }
-        TSolveUser user = TSolveUser.current()
-                .orElseThrow(() -> new IllegalStateException("Audit recording requires a signed-in user"));
+    }
+
+    private void store(
+            UUID actorId,
+            String actorEmail,
+            AuditAction action,
+            String targetType,
+            UUID targetId,
+            Map<String, Object> details) {
         Objects.requireNonNull(action, "action");
         Objects.requireNonNull(targetType, "targetType");
         Objects.requireNonNull(targetId, "targetId");
@@ -45,18 +77,10 @@ public class AuditServiceImpl implements AuditService {
         } catch (JsonProcessingException invalid) {
             throw new IllegalArgumentException("Audit details must be JSON serializable", invalid);
         }
-        jdbc.update(
-                """
-                INSERT INTO audit_log_entry
-                    (actor_id, actor_email, action, target_type, target_id, details, created_at)
-                VALUES (?, ?, ?, ?, ?, ?::jsonb, ?)
-                """,
-                user.id(),
-                user.email(),
-                action.name(),
-                targetType,
-                targetId,
-                json,
-                Timestamp.from(Instant.now()));
+        jdbc.update("""
+            INSERT INTO audit_log_entry
+                (actor_id, actor_email, action, target_type, target_id, details, created_at)
+            VALUES (?, ?, ?, ?, ?, ?::jsonb, ?)
+            """, actorId, actorEmail, action.name(), targetType, targetId, json, Timestamp.from(Instant.now()));
     }
 }

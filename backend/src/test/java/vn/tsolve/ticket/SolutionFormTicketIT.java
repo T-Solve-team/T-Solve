@@ -68,6 +68,7 @@ class SolutionFormTicketIT {
     private static final UUID WRITER = new UUID(126, 401);
     private static final UUID OTHER = new UUID(126, 402);
     private static final String KEY = "SOLFORM";
+    private static final String EMAIL = "bao@example.test";
     private static final int REVIEW_RANGE = 5;
 
     @Autowired
@@ -293,18 +294,19 @@ class SolutionFormTicketIT {
     }
 
     @Test
-    void resubmitsTheWritersTicketInChangesRequestedOnce_AC_012_2_AC_012_4_AC_012_5() {
+    void resubmitsAndAuditsTheWritersTicketOnce_AC_012_2_AC_012_4_AC_012_5_AC_004_22_AC_004_23_BUG_636() {
         String issue = KEY + "-4";
         scope.runIn(TwoTenantDatabases.ACME, () -> tickets.submit(submission(issue, WRITER)));
         db.update(
                 "UPDATE ticket SET status = 'CHANGES_REQUESTED', change_request_comment = 'Add the client version',"
-                        + " review_due_date = DATE '2026-01-04', review_queue_entered_at = TIMESTAMPTZ '2026-01-01 00:00:00+00' WHERE source_ticket_id = ?",
+                        + " review_due_date = DATE '2026-01-04', review_queue_entered_at = TIMESTAMPTZ '2026-01-01"
+                        + " 00:00:00+00' WHERE source_ticket_id = ?",
                 issue);
         SolutionSections fixed = new SolutionSections("Drops hourly", "Old client", "Update to 5.3", "", "All laptops");
-        SolutionFormSubmission byWriter =
-                new SolutionFormSubmission(PROJECT, issue, "VPN", WRITER, "Ngo Bao", fixed, SolutionScope.DEPARTMENT);
-        SolutionFormSubmission byOther =
-                new SolutionFormSubmission(PROJECT, issue, "VPN", OTHER, "Tran Lan", fixed, SolutionScope.DEPARTMENT);
+        SolutionFormSubmission byWriter = new SolutionFormSubmission(
+                PROJECT, issue, "VPN", WRITER, "Ngo Bao", EMAIL, fixed, SolutionScope.DEPARTMENT);
+        SolutionFormSubmission byOther = new SolutionFormSubmission(
+                PROJECT, issue, "VPN", OTHER, "Tran Lan", EMAIL, fixed, SolutionScope.DEPARTMENT);
 
         assertThat(scope.runIn(TwoTenantDatabases.ACME, () -> tickets.findResubmittable(issue, OTHER)))
                 .isEmpty();
@@ -336,6 +338,24 @@ class SolutionFormTicketIT {
                 .isEmpty();
         assertThatThrownBy(() -> scope.runIn(TwoTenantDatabases.ACME, () -> tickets.resubmit(byWriter)))
                 .isInstanceOf(TicketNotResubmittableException.class);
+        // One entry for the submission and one for the resubmission; the refused calls left none.
+        assertThat(db.queryForList(
+                        "SELECT e.actor_id, e.actor_email, e.target_type, e.details->>'issueKey' AS issue,"
+                                + " e.details->>'resubmission' AS resubmission FROM audit_log_entry e"
+                                + " JOIN ticket t ON t.ticket_id = e.target_id"
+                                + " WHERE e.action = 'SOLUTION_SUBMITTED' AND t.source_ticket_id = ?"
+                                + " ORDER BY e.created_at",
+                        issue))
+                .containsExactly(submittedEntry(issue, "false"), submittedEntry(issue, "true"));
+    }
+
+    private static Map<String, Object> submittedEntry(String issue, String resubmission) {
+        return Map.of(
+                "actor_id", WRITER,
+                "actor_email", EMAIL,
+                "target_type", "TICKET",
+                "issue", issue,
+                "resubmission", resubmission);
     }
 
     private void account(UUID id, String name) {
@@ -353,6 +373,7 @@ class SolutionFormTicketIT {
                 "VPN drops after sleep",
                 writer,
                 "Ngo Bao",
+                EMAIL,
                 new SolutionSections("Drops hourly", "Old client", "Update to 5.2", "", "Windows laptops"),
                 SolutionScope.DEPARTMENT);
     }

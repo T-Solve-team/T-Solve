@@ -18,6 +18,7 @@ export const ACTION_LABELS: Record<AuditAction, string> = {
   KNOWLEDGE_SOURCE_CHANGE: 'Knowledge source change',
   SOLUTION_VERSION_CHANGE: 'Solution version change',
   UPDATE_ASSIGNED: 'Update assigned',
+  SOLUTION_SUBMITTED: 'Solution submitted',
   WORKSPACE_RESTORED: 'Workspace restored',
 };
 
