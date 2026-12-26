@@ -4327,3 +4327,7 @@
 {"ts":"2026-12-26T05:41:54.155Z","type":"spec-approved","module":"identity","specHash":"e1aa02ba99496f91596833d441ccbe9d365139424b03fe751d631bbe12760985"}
 {"ts":"2026-12-26T05:42:21.858Z","type":"feature-status","module":"identity","feature":"handover-same-manager","from":null,"to":"pending"}
 {"ts":"2026-12-26T05:42:22.660Z","type":"feature-status","module":"identity","feature":"handover-same-manager","from":"pending","to":"in-progress"}
+{"ts":"2026-12-26T05:52:22.432Z","type":"feature-status","module":"platform-console","feature":"company-setup-screen","from":"evaluating","to":"passing"}
+{"ts":"2026-12-26T05:52:22.706Z","type":"feature-status","module":"platform-console","feature":"company-setup-api","from":"evaluating","to":"passing"}
+{"ts":"2026-12-26T05:52:22.977Z","type":"feature-status","module":"identity","feature":"sign-in-activity-port","from":"evaluating","to":"passing"}
+{"ts":"2026-12-26T05:52:23.256Z","type":"feature-status","module":"platform","feature":"company-creation-date","from":"evaluating","to":"passing"}
