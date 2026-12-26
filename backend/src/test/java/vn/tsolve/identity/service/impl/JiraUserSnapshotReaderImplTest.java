@@ -57,7 +57,7 @@ class JiraUserSnapshotReaderImplTest {
     private static final String USERS = "/users/search?startAt=";
     private static final String SIZE = "&maxResults=50";
     private static final String EMAILS = "/user/email/bulk?accountId=";
-    private static final String GROUP = "/group/member?groupId=";
+    private static final String USER_GROUPS = "/user/groups?accountId=";
 
     private final TenantScope scope = mock(TenantScope.class);
     private final WorkspaceLookup workspaces = mock(WorkspaceLookup.class);
@@ -112,13 +112,18 @@ class JiraUserSnapshotReaderImplTest {
                         """
                         [{"accountId":"a:1","email":"ada@company.test"},{"accountId":"b","email":"ben@company.test"}]
                         """,
-                        GROUP + "department%2Bgroup&includeInactiveUsers=true&startAt=0" + SIZE,
+                        USER_GROUPS + "a%3A1",
                         """
-                        {"isLast":false,"values":[{"accountId":"a:1"}]}
+                        [{"groupId":"department+group","name":"Support"}]
                         """,
-                        GROUP + "department%2Bgroup&includeInactiveUsers=true&startAt=1" + SIZE,
+                        USER_GROUPS + "b",
                         """
-                        {"isLast":true,"values":[{"accountId":"b"}]}
+                        [{"groupId":"department+group","name":"Support"},{"groupId":"resolvers","name":"Resolvers"}]
+                        """,
+                        "/project/70001/role",
+                        """
+                        {"Managers":"https://site.example.test/rest/api/3/project/70001/role/80001",
+                         "Resolvers":"https://site.example.test/rest/api/3/project/70001/role/80002"}
                         """,
                         "/project/70001/role/80001",
                         """
@@ -128,10 +133,6 @@ class JiraUserSnapshotReaderImplTest {
                         "/project/70001/role/80002",
                         """
                         {"actors":[{"type":"atlassian-group-role-actor","actorGroup":{"groupId":"resolvers"}}]}
-                        """,
-                        GROUP + "resolvers&includeInactiveUsers=true&startAt=0" + SIZE,
-                        """
-                        {"isLast":true,"values":[{"accountId":"b"}]}
                         """));
 
         var snapshot = reader.readSnapshot();
@@ -156,9 +157,14 @@ class JiraUserSnapshotReaderImplTest {
                         List.of(new ProjectRoleMapping("80001", "Managers", ProjectRole.PROJECT_MANAGER)),
                         List.of(),
                         List.of()));
-        stub(CLOUD, "app-one", Map.of(USERS + "0" + SIZE, "[]", "/project/ALPHA/role/80001", """
-                {"actors":[{"type":"atlassian-user-role-actor","actorUser":{"accountId":"a:1"}}]}
-                """));
+        stub(
+                CLOUD,
+                "app-one",
+                Map.of(USERS + "0" + SIZE, "[]", "/project/ALPHA/role", """
+                        {"Managers":"https://site.example.test/rest/api/3/project/ALPHA/role/80001"}
+                        """, "/project/ALPHA/role/80001", """
+                        {"actors":[{"type":"atlassian-user-role-actor","actorUser":{"accountId":"a:1"}}]}
+                        """));
 
         assertThat(reader.readSnapshot().projectRoleMembers())
                 .containsExactlyEntriesOf(Map.of(project.projectId(), Map.of("80001", Set.of("a:1"))));

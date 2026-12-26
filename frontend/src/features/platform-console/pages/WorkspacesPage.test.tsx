@@ -171,6 +171,8 @@ describe('WorkspacesPage', () => {
       expect(acme.getByText('· 14/12/2026 16:00')).toBeInTheDocument();
       expect(acme.getByRole('link', { name: 'Open' })).toHaveAttribute('target', '_blank');
       expect(within(rows()[1] as HTMLElement).getByText('Succeeded')).toBeInTheDocument();
+      expect(within(table).getByRole('row', { name: /Soylent/ })).toHaveTextContent('80.3');
+      expect(within(table).queryByText(/80\.26/)).not.toBeInTheDocument();
       expect(rows()[4]).toHaveTextContent('No problem');
       expect(rows()[4]).toHaveTextContent('—');
       expect(screen.getByText('Updated at 15/12/2026 16:30')).toBeInTheDocument();
