@@ -37,6 +37,7 @@ import vn.tsolve.notification.service.NotificationService;
 import vn.tsolve.platform.service.TenantAuditLog;
 import vn.tsolve.project.repository.PersonDepartmentRepository;
 import vn.tsolve.project.repository.ProjectSettingsRepository;
+import vn.tsolve.project.repository.ProjectSettingsRepository.ProjectDetailRow;
 import vn.tsolve.project.repository.ProjectSettingsRepository.ProjectSettingsRow;
 import vn.tsolve.project.repository.ProjectSyncOutcomeRepository;
 import vn.tsolve.project.service.ProjectPeople;
@@ -215,11 +216,12 @@ class ProjectSyncListenerIT {
     @Test
     void exercisesRepositoryQueriesAndConditionalUpdatesOnTenantAWithoutTouchingTenantB_AC_015_8() {
         tenantContext.runIn(ACME, () -> {
-            List<ProjectSettingsRow> active = settingsRepository.findActive();
+            List<ProjectDetailRow> active = settingsRepository.findActive();
             assertThat(active)
-                    .extracting(ProjectSettingsRow::projectId)
+                    .extracting(row -> row.settings().projectId())
                     .contains(activeProjectId)
                     .doesNotContain(removedProjectId);
+            assertThat(active).extracting(ProjectDetailRow::jiraProjectKey).contains(activeKey);
 
             assertThat(settingsRepository.findJiraProjectKey(activeProjectId)).contains(activeKey);
 
@@ -509,7 +511,7 @@ class ProjectSyncListenerIT {
             if (TransactionSynchronizationManager.isActualTransactionActive()) {
                 throw new AssertionError("listProjects must run outside any database transaction");
             }
-            return TrackerProjectList.found(List.of(new TrackerProjectRef(projectKey, "PSL Active")));
+            return TrackerProjectList.found(List.of(new TrackerProjectRef(projectKey, "PSL Active", null, null)));
         }
 
         @Override

@@ -111,7 +111,7 @@
     {
       "clientId": "tsolve-web",
       "name": "T-Solve web",
-      "baseUrl": "https://${TSOLVE_DEMO_SLUG}.${TSOLVE_DOMAIN}/",
+      "baseUrl": "https://${TSOLVE_DOMAIN}/",
       "protocol": "openid-connect",
       "enabled": true,
       "publicClient": false,

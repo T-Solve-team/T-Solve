@@ -715,8 +715,8 @@
     }
   },
   "platform": {
-    "specHash": "90ae9df97c7f93bc5c6716254880e94760aa3c2a9a1eb9af12a08583ea115aa7",
-    "approvedAt": "2026-12-25T06:44:51.462Z",
+    "specHash": "25eaa8fcdd9e08f7b02ed8f8c517011c0435fd9f4f41133b085da2350d7316cf",
+    "approvedAt": "2026-12-26T05:29:10.124Z",
     "by": "user",
     "acs": {
       "AC-001.15": "THE catalog database (the Platform / Tenant Registry of the HLA, named ) SHALL hold the table  with  (UUID, primary key),  (not null, unique),  ( or , not null),  (not null, unique),  (not null),  (not null, encrypted as AC-001.24 says),  (the tenant changelog version last applied to that database, not null),  (nullable),  (nullable, unique),  and  (, not null) (GBR-24, GBR-37).",
@@ -938,9 +938,10 @@
       "AC-016.11": "IF a Grafana sign-in has an email outside the allow-list, or the realm  cannot be reached, THEN THE Grafana SHALL refuse the sign-in and show no dashboard.",
       "AC-016.12": "IF the last successful Jira synchronisation of an Active Workspace is older than  (default 24), THEN THE monitoring SHALL raise the alert \"Workspace not synchronising\" on the alert channel of KAN-20, naming the site name, the synchronisation and its age (brief 91; user decision 5A, 06/12).",
       "AC-016.13": "IF an Active Workspace has more than  jobs waiting (default 100) for at least  (default 15), THEN THE monitoring SHALL raise the alert \"Workspace jobs piling up\" on the same channel, naming the site name and the number (brief 91; user decision 5A, 06/12).",
-      "AC-016.14": "WHILE a Workspace is Suspended, THE monitoring SHALL raise no alert of AC-016.12 or AC-016.13 for it, and an alert of those criteria SHALL resolve by itself once its condition no longer holds.",
+      "AC-016.14": "WHILE a Workspace is Suspended, THE monitoring SHALL raise no alert of AC-016.12, AC-016.13 or AC-016.17 for it, and an alert of those criteria SHALL resolve by itself once its condition no longer holds.",
       "AC-016.15": "IF the backend web process, the worker, PostgreSQL or Keycloak cannot be reached by the monitoring's health check for 2 minutes, THEN THE monitoring SHALL raise an alert naming the service on the channel of KAN-20, in addition to the alerts of AC-014.7 and AC-014.8 (brief 91).",
       "AC-016.16": "IF at least 3 AI calls failed in the last 10 minutes and more than half of all AI calls did, THEN THE monitoring SHALL raise the alert \"AI not answering\" on the channel of KAN-20, and the alert SHALL resolve by itself once that no longer holds.",
+      "AC-016.17": "IF an Active Workspace has been connected to Jira ( = 1) for at least  (default 24) and one of its synchronisations ( or ) has never succeeded, THEN THE monitoring SHALL raise the alert \"Workspace not synchronising\" of AC-016.12 for that synchronisation, naming the site name, the synchronisation and  as its age; a Workspace that is not connected to Jira SHALL raise none (user decision 26/12).",
       "AC-017.1": "WHEN  runs for a Suspended Workspace, THE script SHALL, through the backend's  profile, replace that Workspace's database and object-key prefix with those of the snapshot, apply the tenant changelog to it as the owner user, check that  holds that Workspace's id, and leave the Workspace Suspended, without touching any other Workspace or the catalog row's connection data (user decision 6A, 06/12).",
       "AC-017.2": "IF  is missing or blank, THEN THE script SHALL refuse, name the rule, change nothing and exit with a non-zero status.",
       "AC-017.3": "IF the Workspace is Active, unknown, or the snapshot holds no dump of it, THEN THE script SHALL refuse, change nothing and exit with a non-zero status; the Operator suspends the Workspace first (in the Console or with ).",
@@ -952,8 +953,8 @@
     }
   },
   "search": {
-    "specHash": "bd94b39c7f27c2eeea7130fb88405e970feda987c51ef022d96a9efdadc0c72e",
-    "approvedAt": "2026-12-24T14:39:44.796Z",
+    "specHash": "a058b4efcaf234ecc70c646ebe47beba3545a44155aa358c87d791ef3fea5e0b",
+    "approvedAt": "2026-12-26T06:00:06.658Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a Ticket Resolver or Project Manager opens  with no query, THE web app SHALL show",
@@ -1339,8 +1340,8 @@
     }
   },
   "ticket-review": {
-    "specHash": "138b24c90fbbe733904a1b8bb5274057ac492bd71496a11d5b657e55389f0bdd",
-    "approvedAt": "2026-12-24T14:39:45.108Z",
+    "specHash": "386a55af91030a16bb6abf15eb86e64d2ed3736f5e8e995dd6b871660374f85b",
+    "approvedAt": "2026-12-26T06:00:06.589Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN the Review Queue loads, THE frontend and mock API SHALL return only Pending review Solution Form tickets in the current Workspace's Projects managed by the signed-in Project Manager, ordered by earliest review due date by default.",
@@ -1351,6 +1352,8 @@
       "AC-001.6": "WHEN cached eligibility is refreshing or a selected ticket is decided elsewhere, THE frontend SHALL reconcile selection only against fresh successful eligibility results and SHALL retain newly selected eligible ids while that refresh is pending.",
       "AC-001.7": "THE Review Queue table SHALL show Ticket ID, Title, Review due, Project and Author, in that order, and fit a 1366 px wide screen without sideways scroll.",
       "AC-001.8": "WHILE no ticket is selected, THE Waiting for review, Expired and Needs update tabs SHALL show no decision button; WHEN a ticket is selected, THE frontend SHALL show the buttons of that tab.",
+      "AC-001.9": "WHILE a Pending review ticket's review due date is today in the Workspace's time zone, THE Review Queue table SHALL show the tag \"Due today\" beside its Review due date, and Ticket Detail SHALL show the same tag beside \"Review due date\".",
+      "AC-001.10": "THE Review Queue table and Ticket Detail SHALL show the review due date as a date without a time.",
       "AC-002.1": "WHEN Approve succeeds for eligible tickets, THE mock API SHALL publish every selected ticket, append one decision per ticket and remove them from the queue; THE frontend SHALL show MSG14 and clear the completed selection.",
       "AC-002.2": "WHEN two or more tickets are approved from the queue, THE frontend SHALL require MSG19 confirmation before submitting.",
       "AC-002.3": "WHEN one ticket is approved from the queue or Ticket Detail, THE frontend SHALL open the Approve dialog of AC-016.5 for that one ticket and SHALL allow a managing Project Manager to approve a ticket they authored.",
@@ -1486,8 +1489,8 @@
     }
   },
   "ai": {
-    "specHash": "b5e343b8960cfe4abb84b3b29a747a421f2744045e93a0478881c02f6c534ba6",
-    "approvedAt": "2026-12-23T16:09:50.023Z",
+    "specHash": "087ee81fd9719dcac57b77a01c93b4b24dabc0f545d3cb840a9531f08404263c",
+    "approvedAt": "2026-12-26T03:56:00.484Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a caller asks  for a chat completion with a list of messages (each with the role ,  or  and its text), THE ai module SHALL send them in one  with the model ,  and , and SHALL return the text of the answer's message.",
@@ -1500,7 +1503,7 @@
       "AC-003.2": "IF Ollama does not accept the connection within  (default 2 s), or does not answer within  (default 60 s) for a chat completion or  (default 10 s) for an embedding, THEN THE ai module SHALL stop waiting and throw .",
       "AC-003.3": "IF the connection to Ollama fails or Ollama answers with a 5xx status, THEN THE ai module SHALL send the same request once more, and IF that also fails, THEN THE ai module SHALL throw .",
       "AC-003.4": "IF Ollama answers with a 4xx status or the answer times out (AC-003.2), THEN THE ai module SHALL throw  without sending the request again.",
-      "AC-003.5": "WHILE  (default 2) calls of one backend process are waiting for Ollama, THE ai module SHALL hold any further call for at most  (default 1 s; a call of a batch waits as AC-009.8 says) for a free slot, and IF no slot frees in that time, THEN THE ai module SHALL throw  without calling Ollama.",
+      "AC-003.5": "WHILE  (default 2) calls of one backend process are waiting for Ollama, THE ai module SHALL hold any further call for at most  (default 1 s; a call of a batch or of the Wiki indexing job waits as AC-009.8 says) for a free slot, and IF no slot frees in that time, THEN THE ai module SHALL throw  without calling Ollama.",
       "AC-003.6": "THE ai module SHALL log no message text, issue text, Solution text, answer or vector; the log line of a call SHALL hold only the operation ( or ), the model, the duration, the outcome and, on a failure, the class of the error.",
       "AC-003.7": "WHEN the backend starts while Ollama cannot be reached, THE backend SHALL start and serve the requests that need no AI.",
       "AC-003.8": "IF an  is not caught by its caller and reaches the global error handler, THEN THE backend SHALL answer  with a  whose  is .",
@@ -1541,7 +1544,7 @@
       "AC-009.5": "IF  answers stop, THEN THE ai module SHALL call the LLM for no further issue of the batch and SHALL return the remaining issues with the status .",
       "AC-009.6": "IF the list of issues is empty, THEN THE ai module SHALL return an empty list without calling the LLM or .",
       "AC-009.7": "THE  operation SHALL never throw because of an AI failure.",
-      "AC-009.8": "WHILE no slot is free (AC-003.5), THE ai module SHALL hold an LLM call of a  batch, for a draft or for the scan of its sections, for at most  (default 5 min) instead of , and SHALL let at most  − 1 (at least 1) calls of batches hold a slot at a time, so that WHILE  is 2 or more, a slot stays free for other calls; IF no slot frees in that time, THEN THE ai module SHALL treat the call as failed, as AC-009.3 says for a draft and STORY-008 says for a scan."
+      "AC-009.8": "WHILE no slot is free (AC-003.5), THE ai module SHALL hold an LLM call of a  batch, for a draft or for the scan of its sections, and an embedding call of the Wiki indexing job (wiki AC-004.14, AC-007.7), for at most  (default 5 min) instead of , and SHALL let at most  − 1 (at least 1) of these calls, both kinds together, hold a slot at a time, so that WHILE  is 2 or more, a slot stays free for other calls; IF no slot frees in that time, THEN THE ai module SHALL treat the call as failed, as AC-009.3 says for a draft, STORY-008 says for a scan and wiki AC-004.15 says for the indexing job."
     }
   },
   "triage": {
@@ -2550,8 +2553,8 @@
     }
   },
   "platform-console": {
-    "specHash": "6ff96adcaac11d693adc590e8d2499dbd0d14c227d5b6a560481f0886152bf38",
-    "approvedAt": "2026-12-25T17:04:05.123Z",
+    "specHash": "14ae4a878a55735af722cbb1b0e019512df74d83c396db85730b07142c48ea3b",
+    "approvedAt": "2026-12-26T05:19:23.162Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a visitor sends  with a valid email whose domain is not a free-mail domain, THE backend SHALL store a new 6-digit code for that email (hash only), expire every earlier code of that email, queue one email whose subject starts with the code and whose body holds the code and a one-use \"Verify\" link, and answer 202 with an attempt id and the masked email (first letter, , ).",
@@ -2567,7 +2570,7 @@
       "AC-001.11": "WHILE the sign-up page waits on the code step, THE page SHALL ask  + attempt id every 3 seconds; once the email was verified on another device, THE backend SHALL answer with a verification token for that attempt (the attempt id is a random 128-bit secret known only to the browser that requested the code) and THE page SHALL move to the company step by itself.",
       "AC-001.12": "WHEN a code is correct and the email's domain already belongs to an Active or Suspended Workspace, THE backend SHALL answer 200 with that Workspace's site address instead of a verification token, and THE page SHALL show \"Your company already has a T-Solve Workspace at .\" with the button \"Open Workspace\" and no way to continue the sign-up.",
       "AC-001.13": "THE code input SHALL accept a pasted 6-digit code into its six boxes and SHALL verify by itself once six digits are entered; THE \"Resend code\" button SHALL show the seconds left before it can be used.",
-      "AC-001.14": "WHEN the email field loses focus on a company email, THE sign-up page SHALL call  with the email, and THE backend SHALL look up the MX records of its domain (3-second timeout); IF none of them is a Google mail server ( or  / ), or the lookup fails, THEN THE page SHALL show, before any code is sent, the warning \"T-Solve can only sign people in with Google Workspace for now. Your company's email does not seem to run on Google, so your people may not be able to sign in.\" with the buttons \"Continue anyway\" and \"Change the email\"; the sign-up is not refused, and the code request (AC-001.1) SHALL record the flag  on the attempt, which the Sign-up carries (C7, C15, C17).",
+      "AC-001.14": "WHEN the email field loses focus on a company email, THE sign-up page SHALL call  with the email, and THE backend SHALL look up the MX records of its domain (3-second timeout); IF none of them is a Google mail server ( or  / ), or the lookup fails, THEN THE page SHALL show, before any code is sent, the warning \"T-Solve can only sign people in with Google Workspace for now. Your company's email does not seem to run on Google, so your people may not be able to sign in.\" with the buttons \"Continue anyway\" and \"Change the email\"; the sign-up is not refused, and the code request (AC-001.1) SHALL record the flag  on the attempt, which the Sign-up carries (C7, C15, C18).",
       "AC-001.19": "IF one IP calls the email check of AC-001.14 more than  (default 30) times within the last 60 seconds, THEN THE backend SHALL answer 429 and THE page SHALL let the visitor request the code without the warning; the code request still records .",
       "AC-001.15": "THE verification token of AC-001.6 SHALL stay valid for  (default 30) and THE company step SHALL show \"You have 30 minutes to finish your sign-up.\"; THE backend SHALL delete codes and link tokens 24 hours after they stop being valid.",
       "AC-002.1": "WHEN the company name is typed and the site name has not been edited by the visitor, THE page SHALL fill the site name with a suggestion: Vietnamese diacritics removed, lower case, runs of other characters replaced by one , the words \"công ty\", \"cty\", \"tnhh\", \"cổ phần\", \"cp\", \"jsc\", \"co., ltd\", \"ltd\", \"llc\", \"inc\" removed, trimmed to 63 characters; WHEN the visitor edits the site name, THE page SHALL stop filling it.",

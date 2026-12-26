@@ -25,7 +25,7 @@ type Notice = { text: string; reject?: Offer };
 const SIGNUP: DataTableColumn<SignupReview> = {
   key: 'signup',
   title: 'Sign-up',
-  width: 300,
+  width: 240,
   render: (_, row) => (
     <Typography.Text ellipsis={{ tooltip: true }}>
       <Typography.Text strong>{row.companyName}</Typography.Text>{' '}
@@ -38,13 +38,13 @@ const SIGNUP: DataTableColumn<SignupReview> = {
 const EMAIL: DataTableColumn<SignupReview> = {
   key: 'email',
   title: 'Email',
-  width: 220,
+  width: 180,
   render: (_, row) => cells.text(row.email),
 };
 const SIGNED_UP: DataTableColumn<SignupReview> = {
   key: 'createdAt',
   title: 'Signed up',
-  width: 160,
+  width: 150,
   render: (_, row) => cells.dateTime(row.createdAt),
 };
 
@@ -141,7 +141,8 @@ export function SignupsPage() {
   const statusColumn: DataTableColumn<SignupReview> = {
     key: 'status',
     title: 'Status',
-    width: 300,
+    width: 280,
+    ellipsis: false,
     render: (_, row) => (
       <Flex vertical>
         <Typography.Text ellipsis={{ tooltip: true }}>
@@ -168,7 +169,8 @@ export function SignupsPage() {
   const actionsColumn: DataTableColumn<SignupReview> = {
     key: 'actions',
     title: 'Actions',
-    width: 300,
+    // Narrow, so the Open columns fit beside the sider and the fixed column covers none (BUG-662).
+    width: 180,
     fixed: 'right',
     render: (_, row) => {
       const busy = row.status === 'PROVISIONING';
@@ -254,7 +256,7 @@ export function SignupsPage() {
           onChange: (next) =>
             setParams(view === 'HISTORY' ? { view, page: String(next) } : { page: String(next) }),
         }}
-        scrollX={1280}
+        scrollX={1040}
       />
       {rejecting && (
         <RejectSignupDialog

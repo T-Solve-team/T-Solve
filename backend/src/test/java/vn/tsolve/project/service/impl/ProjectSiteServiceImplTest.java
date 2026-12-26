@@ -130,13 +130,13 @@ class ProjectSiteServiceImplTest {
     }
 
     @Test
-    void listsJiraProjectsWithStatesReasonsAndCCollationOrder_AC_013_1_AC_013_2_AC_013_6() {
+    void listsJiraProjectsWithStatesReasonsAndCCollationOrder_AC_013_1_AC_013_2_AC_013_6_BUG_666() {
         given(tracker.listProjects())
                 .willReturn(TrackerProjectList.found(List.of(
-                        new TrackerProjectRef("OPS_A", "Ops Underscore"),
-                        new TrackerProjectRef("OPSB", "Ops B"),
-                        new TrackerProjectRef("OPS9", "Ops Nine"),
-                        new TrackerProjectRef("OPSA", "Ops A"))));
+                        new TrackerProjectRef("OPS_A", "Ops Underscore", null, null),
+                        new TrackerProjectRef("OPSB", "Ops B", null, null),
+                        new TrackerProjectRef("OPS9", "Ops Nine", "24", "Staff"),
+                        new TrackerProjectRef("OPSA", "Ops A", "42", "Services"))));
         given(settings.findAllDetails())
                 .willReturn(List.of(
                         detail(PROJ_ACTIVE, "OPSA", ProjectStatus.ACTIVE, DEPT_OPS, "Operations"),
@@ -156,11 +156,11 @@ class ProjectSiteServiceImplTest {
         assertThat(result.projects())
                 .containsExactly(
                         new SiteProjectRow(
-                                "OPS9", "Ops Nine", null, State.NOT_IN_TSOLVE, false, null, null, List.of(), null),
+                                "OPS9", "Ops Nine", "Staff", State.NOT_IN_TSOLVE, false, null, null, List.of(), null),
                         new SiteProjectRow(
                                 "OPSA",
                                 "Ops A",
-                                null,
+                                "Services",
                                 State.ACTIVE,
                                 false,
                                 PROJ_ACTIVE,
@@ -198,7 +198,7 @@ class ProjectSiteServiceImplTest {
     @Test
     void includesActiveProjectsMissingFromJiraAndOmitsRemovedOnes_AC_013_3() {
         given(tracker.listProjects())
-                .willReturn(TrackerProjectList.found(List.of(new TrackerProjectRef("OPS", "Operations"))));
+                .willReturn(TrackerProjectList.found(List.of(new TrackerProjectRef("OPS", "Operations", null, null))));
         given(settings.findAllDetails())
                 .willReturn(List.of(
                         detail(PROJ_GONE_ACTIVE, "ARC", ProjectStatus.ACTIVE, null, null),
