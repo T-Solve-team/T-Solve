@@ -8,14 +8,14 @@ import styles from './DashboardFilters.module.css';
 type DashboardFiltersProps = {
   filters: ReturnType<typeof useDashboardFilters>;
   options?: DashboardOptions;
-  isAdmin: boolean;
+  canChooseDepartment: boolean;
   departmentId?: string;
 };
 
 export function DashboardFilters({
   filters,
   options,
-  isAdmin,
+  canChooseDepartment,
   departmentId,
 }: DashboardFiltersProps) {
   const projects =
@@ -90,10 +90,10 @@ export function DashboardFilters({
           className={styles.select}
           virtual={false}
           value={departmentId ?? ''}
-          disabled={!isAdmin}
+          disabled={!canChooseDepartment}
           onChange={filters.setDepartment}
           options={[
-            ...(isAdmin ? [{ value: '', label: 'All Departments' }] : []),
+            ...(canChooseDepartment ? [{ value: '', label: 'All Departments' }] : []),
             ...departments.map((department) => ({
               value: department.departmentId,
               label: department.name,

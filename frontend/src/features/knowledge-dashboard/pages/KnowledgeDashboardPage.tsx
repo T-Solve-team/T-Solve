@@ -14,7 +14,11 @@ export function KnowledgeDashboardPage() {
   const { session, hasRole } = useSession();
   const filters = useDashboardFilters();
   const isAdmin = hasRole('ADMIN');
-  const departmentId = isAdmin ? filters.departmentId : session?.department?.departmentId;
+  const canChooseDepartment = isAdmin || (hasRole('PROJECT_MANAGER') && !session?.department);
+  const departmentId = canChooseDepartment
+    ? filters.departmentId
+    : session?.department?.departmentId;
+  const projectScope = departmentId ? 'Department' : isAdmin ? 'Workspace' : 'Departments';
   const dashboard = useKnowledgeDashboard(
     { ...filters.params, departmentId },
     filters.isRangeValid && session !== null,
@@ -25,7 +29,7 @@ export function KnowledgeDashboardPage() {
       <DashboardFilters
         filters={filters}
         options={dashboard.data?.options}
-        isAdmin={isAdmin}
+        canChooseDepartment={canChooseDepartment}
         departmentId={departmentId}
       />
       {filters.isRangeValid &&
@@ -42,9 +46,7 @@ export function KnowledgeDashboardPage() {
                 freshness={dashboard.data.freshness}
                 outcomes={dashboard.data.outcomes}
                 knowledgeGaps={dashboard.data.knowledgeGaps}
-                projectScope={
-                  filters.params.projectId ? (departmentId ? 'Department' : 'Workspace') : undefined
-                }
+                projectScope={filters.projectId ? projectScope : undefined}
               />
               <OutcomesSection outcomes={dashboard.data.outcomes} />
               <CoverageSection coverage={dashboard.data.coverage} />

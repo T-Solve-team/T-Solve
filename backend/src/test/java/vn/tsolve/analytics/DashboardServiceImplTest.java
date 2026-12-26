@@ -224,11 +224,38 @@ class DashboardServiceImplTest {
         when(repository.findDepartment(DEPARTMENT)).thenReturn(Optional.of(new Department(7, DEPARTMENT, "Own")));
         when(repository.findProject(PROJECT)).thenReturn(Optional.of(new Project(PROJECT, 7)));
         assertThat(DashboardScope.resolve(PM, null, null, repository))
-                .isEqualTo(new DashboardScope(Set.of(7L), null, 7L));
+                .isEqualTo(new DashboardScope(Set.of(7L), null, Set.of(7L)));
         assertThat(DashboardScope.resolve(PM, DEPARTMENT.toString(), PROJECT.toString(), repository))
-                .isEqualTo(new DashboardScope(Set.of(7L), PROJECT, 7L));
+                .isEqualTo(new DashboardScope(Set.of(7L), PROJECT, Set.of(7L)));
         service.dashboard(PM, null, null, DEPARTMENT.toString(), null);
-        verify(repository).findOptions(7L);
+        verify(repository).findOptions(Set.of(7L));
+        verify(repository, never()).findManagedDepartments(any());
+    }
+
+    @Test
+    void narrowsFiguresButKeepsAllManagedDepartmentOptions_AC_004_4_AC_004_13_BUG_608() {
+        var managed = Set.of(7L, 8L);
+        when(repository.findManagedDepartments(PM.id())).thenReturn(managed);
+        when(repository.findDepartment(DEPARTMENT)).thenReturn(Optional.of(new Department(7, DEPARTMENT, "Chosen")));
+        when(repository.findProject(PROJECT)).thenReturn(Optional.of(new Project(PROJECT, 8)));
+
+        assertThat(DashboardScope.resolve(PM, null, PROJECT.toString(), repository))
+                .isEqualTo(new DashboardScope(managed, PROJECT, managed));
+        service.dashboard(PM, null, null, DEPARTMENT.toString(), null);
+        verify(repository).findTicketProjectIds(Set.of(7L), null);
+        verify(repository).findOptions(managed);
+    }
+
+    @Test
+    void rejectsManagedProjectOutsideSelectedDepartmentWithBadRequest_AC_004_7_BUG_608() {
+        when(repository.findManagedDepartments(PM.id())).thenReturn(Set.of(7L, 8L));
+        when(repository.findDepartment(DEPARTMENT)).thenReturn(Optional.of(new Department(7, DEPARTMENT, "Chosen")));
+        when(repository.findProject(PROJECT)).thenReturn(Optional.of(new Project(PROJECT, 8)));
+        assertThatThrownBy(() -> service.dashboard(PM, null, null, DEPARTMENT.toString(), PROJECT.toString()))
+                .isInstanceOfSatisfying(InvalidDashboardFilterException.class, e -> {
+                    assertThat(e.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(e.getCode()).isEqualTo("MSG06");
+                });
     }
 
     @ParameterizedTest
@@ -247,11 +274,12 @@ class DashboardServiceImplTest {
 
     @ParameterizedTest
     @MethodSource("pmWithoutDepartmentFilters")
-    void rejectsPmWithoutDepartmentBeforeIdLookup_AC_004_5(String departmentId, String projectId) {
+    void rejectsPmWithNoDepartmentsBeforeIdLookup_AC_004_5_BUG_608(String departmentId, String projectId) {
         assertThatThrownBy(() -> service.dashboard(PM, null, null, departmentId, projectId))
                 .isInstanceOfSatisfying(AccessDeniedException.class, e -> assertThat(e.getMessage())
                         .isEqualTo("MSG08"));
         verify(repository).findUserDepartment(PM.id());
+        verify(repository).findManagedDepartments(PM.id());
         verifyNoMoreInteractions(repository);
     }
 

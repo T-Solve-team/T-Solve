@@ -50,6 +50,7 @@ export const dashboardFormulas = {
 } as const;
 
 export type DashboardFormula = keyof typeof dashboardFormulas;
+export type DashboardProjectScope = 'Department' | 'Departments' | 'Workspace';
 
 export const dashboardMessages = {
   MSG_NEW_DASHBOARD_1:
@@ -59,5 +60,8 @@ export const dashboardMessages = {
     `The last update of these figures failed; the figures shown are from ${asOf}.`,
   MSG_NEW_DASHBOARD_4: 'These figures are computed every night and are not available yet.',
   countedThrough: (day: string) => `Counted through ${day} · the last 3 days are not counted yet.`,
-  projectScope: (scope: 'Department' | 'Workspace') => `Figures count the whole ${scope}.`,
+  projectScope: (scope: DashboardProjectScope) =>
+    scope === 'Departments'
+      ? 'Figures count all Departments available to you.'
+      : `Figures count the whole ${scope}.`,
 } as const;
