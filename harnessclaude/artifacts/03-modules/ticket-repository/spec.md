@@ -32,6 +32,7 @@ is one row of such a preview.
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
 | 2026-12-24 | STORY-001, 006, 007 | New AC-006.23 (Publish instead of Save, a question before typed text is lost) and AC-006.24 (the only Project is preselected). AC-001.5: the Jira tab has one date range field, "Resolved between". AC-007.9: Import History is the History tab of Import and shows no Project Manager and no Department; the error stands under the Status | UI review of 24/12. User decision 24/12 |
+| 2026-12-26 | STORY-002, STORY-004 | AC-002.11 reworded: leaving a reopened Draft asks the new `MSG_NEW_IMPORT_4`, and the Draft keeps the changes already made on the Import Preview. AC-004.3 reworded: a reopened Draft also holds the changes made after its last save | BUG-627 (KAN-661): Remove and Fill solution are stored at once, so Leave cannot undo them, but MSG37 said that unsaved changes are lost. User decision 2026-12-26 |
 | 2026-12-24 | STORY-013 | New AC-013.20: the Update Solution editor asks before unsaved text is lost. AC-011.6: the label of the Solution scope is "Visible to" | Independent UI/UX review: one click in the menu threw a long text away, and "Scope" also names a section of the Solution. User decision 24/12 |
 | 2026-11-07 | STORY-001..004 | Initial spec for KAN-45 Jira import | — |
 | 2026-11-07 | STORY-001..004 | A pulled issue is a row of the Import Preview of `import-ticket-list` (D7): AC-001.1, AC-001.2, AC-002.1–AC-002.3, AC-002.7, AC-002.10, AC-003.1, AC-003.6 and the Interface Contracts reworded to its rows, Fill solution, remove-rows and Confirm; Project ids are UUIDs; a row still Needs Solution at Finish gives `MSG_NEW_4` as in CSV import | KAN-45 is stacked on PR #110, which already has these parts (user decision 2026-11-07) |
@@ -172,7 +173,7 @@ is one row of such a preview.
   - AC-002.8: IF a preview request names a preview that belongs to another user or does not exist, THEN THE system SHALL reject it with HTTP 404 (MSG04).
   - AC-002.9: IF the preview's Project is no longer managed by the caller, THEN THE system SHALL reject every preview request with HTTP 403 (MSG08).
   - AC-002.10: WHILE at least one row of a Jira preview Needs Solution, or the preview has no Valid row, THE web app SHALL keep Finish disabled.
-  - AC-002.11: WHEN the Project Manager cancels or leaves the Import Preview, THE web app SHALL ask MSG37 and, on confirmation, return to Import Tickets without importing and without changing a saved Draft.
+  - AC-002.11: WHEN the Project Manager cancels or leaves the Import Preview, THE web app SHALL ask MSG37, or `MSG_NEW_IMPORT_4` WHERE the preview is a saved Draft, and, on confirmation, leave without importing; a saved Draft SHALL keep every change already made on the Import Preview (Remove, Fill solution, AI fill). `MSG_NEW_IMPORT_4` is a confirm dialog with the text "Leave this import? Nothing has been imported. Your changes are already saved in the draft." (provisional key until System_Messages numbers it).
 
 ### STORY-003: Finish the Jira import
 - As a Project Manager, I want Finish to publish the issues with their Solutions so that the knowledge base has them at once.
@@ -193,7 +194,7 @@ is one row of such a preview.
 - Acceptance:
   - AC-004.1: WHEN the Project Manager clicks Save as draft on a Jira preview, THE system SHALL mark the preview as a Draft with the save time, keep its rows and their Solutions without validating them, and return MSG41.
   - AC-004.2: WHEN the Project Manager opens Import Tickets, THE system SHALL list only the caller's own Drafts with their type (Jira), Project, number of rows and date saved, newest first.
-  - AC-004.3: WHEN the Project Manager reopens a Draft, THE system SHALL return it as an Import Preview with its rows and Solutions as saved, without reading Jira again.
+  - AC-004.3: WHEN the Project Manager reopens a Draft, THE system SHALL return it as an Import Preview with its rows and Solutions as stored, including the changes made after the last save (AC-002.11), without reading Jira again.
   - AC-004.4: WHEN the Project Manager deletes a Draft after confirming MSG42, THE system SHALL delete the Draft with its rows.
   - AC-004.5: IF the Draft belongs to another user or does not exist, THEN THE system SHALL reject the reopen or delete with HTTP 404 (MSG04).
   - AC-004.6: WHILE a preview is a Draft, THE daily preview cleanup and a new pull or CSV upload by the same user SHALL keep it.

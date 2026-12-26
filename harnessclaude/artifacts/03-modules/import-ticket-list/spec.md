@@ -34,6 +34,7 @@ The web app screens (STORY-008..010) follow the SRS v3460 screen layouts III.5.1
 | 2026-12-13 | AC-019.7 | The warning before Confirm or Finish is `MSG_NEW_IMPORT_1`, not `MSG_NEW_5`; its text and the behaviour are unchanged. Messages and Definition of Done follow | `MSG_NEW_5` has been the Chatbot greeting since 2026-11-17 (chatbot KAN-243, fe-foundation AC-006.7); user, 2026-12-13 |
 | 2026-12-15 | STORY-018, STORY-019 | New AC-018.17 and AC-018.18: one running AI fill per Workspace; a second start is rejected with `MSG_NEW_IMPORT_2`, and a run without progress for 1 hour no longer blocks. New AC-019.9: MSG36 also counts selected rows that hold an incomplete AI draft. New messages and Definition of Done follow. A busy AI server is handled in `ai` AC-009.8, so AC-018.6 is unchanged. Interface Contracts: `symptoms` and `scope` of `fill-solution` are optional, as AC-013.2 already says since 2026-11-27 | Evaluation of Tasks 37 and 38: several runs could hold all 4 worker threads, and Fill solution replaced an incomplete AI draft without asking (user decisions 2026-12-15) |
 | 2026-12-16 | STORY-018 | AC-018.17 reworded: the limit of one AI fill per Workspace counts a run until its background job has ended, also after Stop or when its preview is gone. AC-018.18 reworded: the 1 hour also covers a run that no job picked up. The text of `MSG_NEW_IMPORT_2` follows | Review of Task 42: a stopped run keeps its worker thread until its current row ends, so starting and stopping several times could still hold all 4 threads (user decision 2026-12-16) |
+| 2026-12-26 | STORY-009 | AC-009.9 and AC-009.10 reworded: a CSV preview asks the new `MSG_NEW_IMPORT_3` instead of MSG37. New message | BUG-609 (KAN-661): MSG37 offers a draft, and a CSV preview has none (D13). User decision 2026-12-26 |
 
 ## Decisions taken while planning (2026-10-21, with the user)
 | # | Question | Decision |
@@ -185,8 +186,8 @@ The web app screens (STORY-008..010) follow the SRS v3460 screen layouts III.5.1
   - AC-009.6: WHEN Confirm succeeds, THE web app SHALL show MSG32 with the created and skipped counts and open Import Tickets.
   - AC-009.7: IF Confirm is rejected (MSG30, MSG33 or MSG40), THEN THE web app SHALL show the message the backend returned and stay on the Import Preview.
   - AC-009.8: WHILE Confirm is in progress, THE web app SHALL show Confirm as loading and not send a second Confirm.
-  - AC-009.9: WHEN the Project Manager clicks Cancel, THE web app SHALL ask MSG37; on confirmation it SHALL open Import Tickets without importing, otherwise stay.
-  - AC-009.10: WHEN the Project Manager leaves the Import Preview for another screen of the web app without Confirm or Cancel, THE web app SHALL ask MSG37 and leave only on confirmation.
+  - AC-009.9: WHEN the Project Manager clicks Cancel, THE web app SHALL ask `MSG_NEW_IMPORT_3` for a CSV preview (a Jira preview: `ticket-repository` AC-002.11); on confirmation it SHALL open Import Tickets without importing, otherwise stay.
+  - AC-009.10: WHEN the Project Manager leaves the Import Preview for another screen of the web app without Confirm or Cancel, THE web app SHALL ask the question of AC-009.9 and leave only on confirmation.
   - AC-009.11: IF the preview id in the address is missing or is not a positive whole number, THEN THE web app SHALL open Import Tickets.
   - AC-009.12: IF the preview cannot be read (HTTP 404) or the caller may not read it (HTTP 403), THEN THE web app SHALL show the error state with MSG04 or MSG08 instead of the Summary and the rows.
   - AC-009.13: WHILE the Summary or a page of rows is loading, THE web app SHALL show the loading state.
@@ -312,7 +313,7 @@ The web app screens (STORY-008..010) follow the SRS v3460 screen layouts III.5.1
 - Search indexing of new tickets — the search module consumes the "tickets published" event.
 - Auto-detecting `;` as a delimiter.
 - The real `project` table, Department and Google OIDC sign-in (workspace / identity modules).
-- On the web screens: the Manual entry tab contents, "Save as draft" of a CSV preview (the Jira tab and the Drafts list are `ticket-repository`), the Import History screen (5.4), a result filter on the Import Preview, and asking MSG37 when the browser tab is closed or reloaded (AC-009.10 covers moves inside the web app only).
+- On the web screens: the Manual entry tab contents, "Save as draft" of a CSV preview (the Jira tab and the Drafts list are `ticket-repository`), the Import History screen (5.4), a result filter on the Import Preview, and asking the question of AC-009.9 when the browser tab is closed or reloaded (AC-009.10 covers moves inside the web app only).
 
 ## Interface Contracts
 
@@ -356,6 +357,7 @@ Contract pair WP-02 ↔ WP-03 (decision A5), agreed in `ai` AC-009.4 on 07/12: `
 | `MSG_NEW_4` | Inline (Import Preview of a file without Solutions) | *[count] row(s) still need a Solution or have errors. Write their Solutions or remove them before you confirm.* (placeholder written as in SRS V.2 with braces; provisional key until System_Messages numbers it, D20) |
 | `MSG_NEW_IMPORT_1` | Confirm dialog (Import Preview, before Confirm or Finish) | *[count] AI-drafted row(s) have not been opened. Publish them anyway?* (provisional key until System_Messages numbers it, like `MSG_NEW_3`; decision A9) |
 | `MSG_NEW_IMPORT_2` | Toast (Import Preview, AI fill) | *An AI fill is still running or stopping in this Workspace. Try again in a few minutes.* (provisional key until System_Messages numbers it) |
+| `MSG_NEW_IMPORT_3` | Confirm dialog (leaving the Import Preview of a CSV file) | *Leave this import? Nothing has been imported. To import this file later, upload it again.* (provisional key until System_Messages numbers it) |
 
 ## Definition of Done
 - [ ] Every acceptance criterion has a test whose name starts with its AC id
@@ -365,7 +367,7 @@ Contract pair WP-02 ↔ WP-03 (decision A5), agreed in `ai` AC-009.4 on 07/12: `
 - [ ] The SRS owner is told about D1 (GBR-33 fix), `MSG_NEW_3` and MSG39 used for the resolved date (D14), and about the new import type: UC-21, the CSV sentence of the business rules ("each row must contain the required Solution sections") and `MSG_NEW_4` (D15–D20)
 - [ ] Web app: `npm run format:check`, `lint`, `typecheck`, `test` and `build` pass, and `npm run generate:api` leaves no diff in `src/shared/api/generated`
 - [ ] AI fill (STORY-018) is tested with a stubbed `SolutionAiService`; no test calls Ollama
-- [ ] The SRS owner is told about AI fill on UC-20 / UC-21 and `MSG_NEW_IMPORT_1` and `MSG_NEW_IMPORT_2`
+- [ ] The SRS owner is told about AI fill on UC-20 / UC-21 and `MSG_NEW_IMPORT_1` and `MSG_NEW_IMPORT_2`, and about `MSG_NEW_IMPORT_3`
 - [ ] The pull request asks the FE Lead to review `src/shared/ui/CsvUpload` (D12) and `src/shared/ui/DetailModal` (design D15)
 
 <!-- ACCEPTANCE CRITERIA: one testable statement per item, id AC-<story>.<n> (never reuse a
