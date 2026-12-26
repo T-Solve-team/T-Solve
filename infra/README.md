@@ -764,6 +764,8 @@ if you have a larger disk, you can raise `ingestion_rate_mb` in `monitoring/loki
      drain and wait for the resolved message.
    - Workspace stale sync: set `ALERT_STALE_SYNC_HOURS` low in `.env`, run `up -d` (step 2), see the firing message;
      restore the value, run `up -d` again and see the resolved message.
+     Once an Active Workspace has been connected to Jira for that long, the alert also fires for each sync that has
+     never succeeded.
 
 6. **Check the Operator sign-in once** (after step 2; record the results in the PR):
    - M1: open the dashboard URL for a Workspace (`https://grafana.<base>/d/tenant-load?var-workspace=<site name>`, the
