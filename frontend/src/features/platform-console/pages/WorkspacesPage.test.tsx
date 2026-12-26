@@ -71,7 +71,41 @@ function cellOf(row: HTMLElement, column: string) {
   const index = within(screen.getByRole('table', { name: 'Workspaces' }))
     .getAllByRole('columnheader')
     .findIndex((header) => header.textContent === column);
+  expect(index, `no "${column}" column`).toBeGreaterThanOrEqual(0);
   return within(row).getAllByRole('cell')[index] as HTMLElement;
+}
+
+function columnTitles() {
+  return within(screen.getByRole('table', { name: 'Workspaces' }))
+    .getAllByRole('columnheader')
+    .map((header) => header.textContent);
+}
+
+/** Only `Date` is faked, at the list's `updatedAt`, so the age in days holds whichever clock is used. */
+function atUpdatedAt() {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-15T09:30:00Z'));
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+}
+
+/** The setup stage of each row from top to bottom, without days and without repeats next to each other. */
+function stages() {
+  return rows()
+    .map((row) => cellOf(row, 'Setup').textContent?.split(' · ')[0])
+    .filter((stage, index, all) => stage !== all[index - 1]);
+}
+
+/** The `sort` value of every table request, in order; call `stop` when done. */
+function watchSortRequests() {
+  const sent: (string | null)[] = [];
+  const onRequest = ({ request }: { request: Request }) => {
+    const url = new URL(request.url);
+    if (url.pathname === '/api/v1/console/workspaces') sent.push(url.searchParams.get('sort'));
+  };
+  server.events.on('request:start', onRequest);
+  return { sent, stop: () => server.events.removeListener('request:start', onRequest) };
 }
 
 function companies() {
@@ -157,13 +191,24 @@ describe('WorkspacesPage', () => {
       const { router } = renderApp('/workspaces', CONSOLE);
       const table = await screen.findByRole('table', { name: 'Workspaces' }, { timeout: 5000 });
       expect(rows().map((row) => row.textContent)).toEqual([
-        expect.stringContaining('Acme Corp acme · acme.comFailingOpenActive40120'),
-        expect.stringContaining('Globex globex · globex.comHeavyActive40410'),
+        expect.stringContaining('Acme Corp acme · acme.com'),
+        expect.stringContaining('Globex globex · globex.com'),
         expect.stringContaining('Soylent'),
         expect.stringContaining('Wonka'),
         expect.stringContaining('Initech'),
         expect.stringContaining('Umbrella'),
       ]);
+      for (const [index, health, grafana, requestsPerMinute] of [
+        [0, 'Failing', 'Open', '120'],
+        [1, 'Heavy', '', '410'],
+      ] as const) {
+        const row = rows()[index] as HTMLElement;
+        expect(cellOf(row, 'Health').textContent).toBe(health);
+        expect(cellOf(row, 'Grafana').textContent).toBe(grafana);
+        expect(cellOf(row, 'Status').textContent).toBe('Active');
+        expect(cellOf(row, 'Users').textContent).toBe('40');
+        expect(cellOf(row, 'Requests / min').textContent).toBe(requestsPerMinute);
+      }
       const acme = within(rows()[0] as HTMLElement);
       expect(acme.getByText('8.2 %')).toBeInTheDocument();
       expect(acme.getByText('1.5 GB')).toBeInTheDocument();
@@ -299,7 +344,11 @@ describe('WorkspacesPage', () => {
               jobsWaiting: null,
               jobsFailed24h: null,
               aiCallsToday: null,
+              aiCallsFailedToday: null,
               storageBytes: null,
+              setupStage: null,
+              lastSignInAt: null,
+              activeUsers7d: 0,
               flags: [flag('UNKNOWN', 'LOAD_UNAVAILABLE')],
             },
           ],
@@ -312,7 +361,7 @@ describe('WorkspacesPage', () => {
     expect(
       await screen.findByText('Load figures are unavailable. Try again later.'),
     ).toBeInTheDocument();
-    expect(within(rows()[0] as HTMLElement).getAllByText('—')).toHaveLength(8);
+    expect(within(rows()[0] as HTMLElement).getAllByText('—')).toHaveLength(9);
     expect(rows()[0]).toHaveTextContent('Initech initech · initech.com');
   });
 
@@ -425,6 +474,8 @@ describe('WorkspacesPage', () => {
       jobsWaiting: null,
       jobsFailed24h: null,
       aiCallsToday: null,
+      aiCallsFailedToday: null,
+      setupStage: null,
       storageBytes: null,
       lastSyncAt: null,
       lastSyncResult: null,
@@ -564,5 +615,180 @@ describe('WorkspacesPage', () => {
     const link = within(cellOf(row, 'Grafana')).getByRole('link', { name: 'Open' });
     expect(link).toHaveAttribute('href', grafanaUrl);
     expect(link).toHaveAttribute('target', '_blank');
+  });
+
+  it('AC-007.13 shows the latest step with the days since creation', async () => {
+    atUpdatedAt();
+    serve(true, [
+      company('Hooli', { setupStage: 'APPROVED', createdAt: '2026-12-13T09:00:00Z' }),
+      company('Wonka', { setupStage: 'ADMIN_SIGNED_IN', createdAt: '2026-12-10T09:30:00Z' }),
+      company('Soylent', { setupStage: 'JIRA_CONNECTED', createdAt: '2026-12-03T00:00:00Z' }),
+    ]);
+    renderApp('/workspaces', CONSOLE);
+
+    expect(cellOf(await rowOf('Hooli'), 'Setup').textContent).toBe('Approved · 2 days');
+    expect(cellOf(await rowOf('Wonka'), 'Setup').textContent).toBe('Admin signed in · 5 days');
+    expect(cellOf(await rowOf('Soylent'), 'Setup').textContent).toBe('Jira connected · 12 days');
+  });
+
+  it('AC-007.13 reads Set up without days', async () => {
+    serve(true, [company('Hooli', { setupStage: 'SET_UP', createdAt: '2026-01-05T09:00:00Z' })]);
+    renderApp('/workspaces', CONSOLE);
+
+    expect(cellOf(await rowOf('Hooli'), 'Setup').textContent).toBe('Set up');
+  });
+
+  it('AC-007.13 sorts by setup stage', async () => {
+    const user = userEvent.setup();
+    const { router } = renderApp('/workspaces', CONSOLE);
+    await screen.findByRole('table', { name: 'Workspaces' }, { timeout: 5000 });
+    const header = screen.getByRole('columnheader', { name: /Setup/ });
+
+    await user.click(header);
+    await waitFor(() => expect(query(router).get('sort')).toBe('setupStage,asc'));
+    await waitFor(() =>
+      expect(stages()).toEqual([
+        'Approved',
+        'Admin signed in',
+        'Jira connected',
+        'Set up',
+        'Unknown',
+      ]),
+    );
+
+    await user.click(header);
+    await waitFor(() => expect(query(router).get('sort')).toBe('setupStage,desc'));
+    await waitFor(() =>
+      expect(stages()).toEqual([
+        'Set up',
+        'Jira connected',
+        'Admin signed in',
+        'Approved',
+        'Unknown',
+      ]),
+    );
+  });
+
+  it('AC-007.14 reads Unknown for a stage that could not be read', async () => {
+    serve(true, [
+      company('Hooli', { setupStage: null, createdAt: '2026-12-13T09:00:00Z' }),
+      company('Wonka', { setupStage: null, createdAt: null }),
+    ]);
+    renderApp('/workspaces', CONSOLE);
+
+    expect(cellOf(await rowOf('Hooli'), 'Setup').textContent).toBe('Unknown');
+    expect(cellOf(await rowOf('Wonka'), 'Setup').textContent).toBe('Unknown');
+  });
+
+  it('AC-007.1 shows the last sign-in and the 7-day number', async () => {
+    serve(true, [company('Hooli', { lastSignInAt: '2026-12-14T09:00:00Z', activeUsers7d: 18 })]);
+    renderApp('/workspaces', CONSOLE);
+
+    const row = await rowOf('Hooli');
+    expect(cellOf(row, 'Last sign-in').textContent).toBe('14/12/2026 16:00');
+    expect(cellOf(row, 'Signed in 7 days').textContent).toBe('18');
+  });
+
+  it('AC-007.1 shows successful and failed AI calls', async () => {
+    serve(true, [
+      company('Hooli', { aiCallsToday: 120, aiCallsFailedToday: 3 }),
+      company('Wonka', { aiCallsToday: 0, aiCallsFailedToday: 2 }),
+      company('Soylent', { aiCallsToday: 120, aiCallsFailedToday: 0 }),
+    ]);
+    renderApp('/workspaces', CONSOLE);
+
+    expect(cellOf(await rowOf('Hooli'), 'AI calls today').textContent).toBe('120, 3 failed');
+    expect(cellOf(await rowOf('Wonka'), 'AI calls today').textContent).toBe('0, 2 failed');
+    expect(cellOf(await rowOf('Soylent'), 'AI calls today').textContent).toBe('120');
+  });
+
+  it('AC-007.1 AC-007.15 shows a dash when there is no sign-in or figure', async () => {
+    serve(true, [
+      company('Hooli', { lastSignInAt: null, activeUsers7d: 0 }),
+      company('Wonka', { lastSignInAt: null, activeUsers7d: null }),
+      company('Soylent', { aiCallsToday: null, aiCallsFailedToday: null }),
+    ]);
+    renderApp('/workspaces', CONSOLE);
+
+    const nobody = await rowOf('Hooli');
+    expect(cellOf(nobody, 'Last sign-in').textContent).toBe('—');
+    expect(cellOf(nobody, 'Signed in 7 days').textContent).toBe('0');
+    const unread = await rowOf('Wonka');
+    expect(cellOf(unread, 'Last sign-in').textContent).toBe('—');
+    expect(cellOf(unread, 'Signed in 7 days').textContent).toBe('—');
+    expect(cellOf(await rowOf('Soylent'), 'AI calls today').textContent).toBe('—');
+  });
+
+  it('AC-007.1 puts the new columns in their places', async () => {
+    renderApp('/workspaces', CONSOLE);
+    await screen.findByRole('table', { name: 'Workspaces' }, { timeout: 5000 });
+
+    const titles = columnTitles();
+    expect(titles[titles.indexOf('Grafana') + 1]).toBe('Setup');
+    const users = titles.indexOf('Users');
+    expect(titles.slice(users + 1, users + 3)).toEqual(['Last sign-in', 'Signed in 7 days']);
+    expect(titles.filter((title) => title?.includes('AI'))).toHaveLength(1);
+  });
+
+  it('AC-007.5 sorts by the last sign-in and the 7-day number', async () => {
+    const user = userEvent.setup();
+    const requests = watchSortRequests();
+    try {
+      const { router } = renderApp('/workspaces', CONSOLE);
+      await screen.findByRole('table', { name: 'Workspaces' }, { timeout: 5000 });
+
+      for (const [title, sort] of [
+        [/Last sign-in/, 'lastSignInAt,asc'],
+        [/Signed in 7 days/, 'activeUsers7d,asc'],
+      ] as const) {
+        await user.click(screen.getByRole('columnheader', { name: title }));
+        await waitFor(() => expect(query(router).get('sort')).toBe(sort));
+        await waitFor(() => expect(requests.sent.at(-1)).toBe(sort));
+      }
+    } finally {
+      requests.stop();
+    }
+  });
+
+  it('edge 1 counts only whole days since the creation', async () => {
+    atUpdatedAt();
+    serve(true, [
+      company('Hooli', { setupStage: 'APPROVED', createdAt: '2026-12-14T09:30:01Z' }),
+      company('Wonka', { setupStage: 'APPROVED', createdAt: '2026-12-14T09:30:00Z' }),
+      company('Soylent', { setupStage: 'APPROVED', createdAt: '2026-12-13T09:30:01Z' }),
+    ]);
+    renderApp('/workspaces', CONSOLE);
+
+    expect(cellOf(await rowOf('Hooli'), 'Setup').textContent).toBe('Approved · 0 days');
+    expect(cellOf(await rowOf('Wonka'), 'Setup').textContent).toBe('Approved · 1 day');
+    expect(cellOf(await rowOf('Soylent'), 'Setup').textContent).toBe('Approved · 1 day');
+  });
+
+  it('edge 2 keeps the sign-ins when the load figures are unavailable', async () => {
+    serve(false, [
+      company('Hooli', {
+        setupStage: null,
+        lastSignInAt: '2026-12-14T09:00:00Z',
+        activeUsers7d: 18,
+        requestsPerMinute: null,
+        errorRate: null,
+        activeUsers24h: null,
+        jobsWaiting: null,
+        jobsFailed24h: null,
+        aiCallsToday: null,
+        aiCallsFailedToday: null,
+        storageBytes: null,
+        lastSyncAt: null,
+        lastSyncResult: null,
+        flags: [flag('UNKNOWN', 'LOAD_UNAVAILABLE')],
+      }),
+    ]);
+    renderApp('/workspaces', CONSOLE);
+
+    const row = await rowOf('Hooli');
+    expect(cellOf(row, 'Setup').textContent).toBe('Unknown');
+    expect(cellOf(row, 'AI calls today').textContent).toBe('—');
+    expect(cellOf(row, 'Last sign-in').textContent).toBe('14/12/2026 16:00');
+    expect(cellOf(row, 'Signed in 7 days').textContent).toBe('18');
   });
 });

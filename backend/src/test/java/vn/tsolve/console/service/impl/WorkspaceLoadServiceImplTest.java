@@ -3,7 +3,11 @@ package vn.tsolve.console.service.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -62,6 +66,8 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.util.UriUtils;
 import vn.tsolve.console.config.ConsoleProperties;
 import vn.tsolve.console.config.ConsoleRestClients;
+import vn.tsolve.console.service.WorkspaceLoadService;
+import vn.tsolve.identity.dto.SignInActivity;
 import vn.tsolve.identity.service.WorkspaceAccountReader;
 import vn.tsolve.platform.dto.WorkspaceStatus;
 import vn.tsolve.platform.dto.WorkspaceSummary;
@@ -83,9 +89,14 @@ class WorkspaceLoadServiceImplTest {
             "jobsWaiting",
             "jobsFailed24h",
             "aiCallsToday",
+            "aiCallsFailedToday",
             "storageBytes",
             "lastSyncAt",
             "lastSyncResult");
+
+    private static final Instant CREATED = Instant.parse("2026-12-01T02:00:00Z");
+
+    private static final WorkspaceStatus ACTIVE = WorkspaceStatus.ACTIVE;
 
     private static final ObjectMapper JSON = Jackson2ObjectMapperBuilder.json()
             .featuresToDisable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
@@ -105,6 +116,7 @@ class WorkspaceLoadServiceImplTest {
             userReads.incrementAndGet();
             return users.getOrDefault(invocation.getArgument(0), 1L);
         });
+        when(accounts.signInActivity(any(), any())).thenReturn(new SignInActivity(Optional.empty(), 0));
     }
 
     @Test
@@ -189,7 +201,8 @@ class WorkspaceLoadServiceImplTest {
                         "tsolve_jira_connected")
                 .doesNotContain("bluefin", "kestrel", "Bluefin", "Kestrel");
         assertThat(prometheus.queries).allSatisfy(query -> assertThat(query)
-                .containsPattern("by\\s*\\(\\s*(workspace(\\s*,\\s*sync)?|sync\\s*,\\s*workspace)\\s*\\)"));
+                .containsPattern("by\\s*\\(\\s*(workspace(\\s*,\\s*(sync|status))?|(sync|status)\\s*,\\s*workspace)"
+                        + "\\s*\\)"));
         assertThat(prometheus.queries)
                 .filteredOn(query -> query.contains("http_server_requests_seconds_count"))
                 .allSatisfy(query -> assertThat(query).contains("[5m]"));
@@ -201,12 +214,16 @@ class WorkspaceLoadServiceImplTest {
 
         clock.set(Instant.parse("2026-12-16T18:30:00Z")); // 01:30 on 17/12 in Ho Chi Minh City
         list(service());
-        assertThat(windowMinutes(prometheus.onlyQuery(Column.AI_CALLS))).isEqualTo(90);
+        assertThat(prometheus.queries(Column.AI_CALLS))
+                .isNotEmpty()
+                .allSatisfy(query -> assertThat(windowMinutes(query)).isEqualTo(90));
 
         prometheus.queries.clear();
         clock.set(NOW); // 10:30 on 17/12
         list(service());
-        assertThat(windowMinutes(prometheus.onlyQuery(Column.AI_CALLS))).isEqualTo(630);
+        assertThat(prometheus.queries(Column.AI_CALLS))
+                .isNotEmpty()
+                .allSatisfy(query -> assertThat(windowMinutes(query)).isEqualTo(630));
     }
 
     @Test
@@ -362,8 +379,8 @@ class WorkspaceLoadServiceImplTest {
         assertThat(row.get("status").asText()).isEqualTo("ACTIVE");
         assertThat(row.get("users").asLong()).isEqualTo(12);
         assertThat(LOAD_FIELDS)
-                .allSatisfy(
-                        field -> assertThat(row.get(field).isNull()).as(field).isTrue());
+                .allSatisfy(field ->
+                        assertThat(field(row, field).isNull()).as(field).isTrue());
         assertOneFlag(list, "bluefin", "UNKNOWN", "LOAD_UNAVAILABLE", 0, 0);
         assertThat(list.toString()).doesNotContain("SECRET-PROM-DETAIL");
         if (outage == Outage.NO_URL || outage == Outage.NULL_URL) {
@@ -425,6 +442,7 @@ class WorkspaceLoadServiceImplTest {
         list(service);
         assertOneQueryPerColumn();
         assertThat(userReads).hasValue(200);
+        verify(accounts, times(200)).signInActivity(any(), any());
 
         prometheus.queries.clear();
         userReads.set(0);
@@ -433,11 +451,13 @@ class WorkspaceLoadServiceImplTest {
         assertOneQueryPerColumn();
         assertThat(userReads).hasValue(0);
         verify(accounts, times(200)).hasAdminSignedIn(any());
+        verify(accounts, times(200)).signInActivity(any(), any());
 
         clock.set(NOW.plusSeconds(61));
         list(service);
         assertThat(userReads).hasValue(200);
         verify(accounts, times(400)).hasAdminSignedIn(any());
+        verify(accounts, times(400)).signInActivity(any(), any());
     }
 
     @Test
@@ -447,6 +467,7 @@ class WorkspaceLoadServiceImplTest {
         workspace("Infinite Error", "inf", WorkspaceStatus.ACTIVE);
         workspace("No Series", "fresh", WorkspaceStatus.ACTIVE);
         accounts = mock(WorkspaceAccountReader.class);
+        when(accounts.signInActivity(any(), any())).thenReturn(new SignInActivity(Optional.empty(), 0));
         when(accounts.countActiveAccounts(any())).thenReturn(3L);
         when(accounts.countActiveAccounts(broken.id()))
                 .thenThrow(new IllegalStateException("tenant database unreachable"));
@@ -474,8 +495,8 @@ class WorkspaceLoadServiceImplTest {
         JsonNode fresh = row(list, "fresh");
         assertThat(fresh.get("users").asLong()).isEqualTo(3);
         assertThat(LOAD_FIELDS)
-                .allSatisfy(
-                        field -> assertThat(fresh.get(field).isNull()).as(field).isTrue());
+                .allSatisfy(field ->
+                        assertThat(field(fresh, field).isNull()).as(field).isTrue());
         assertOneFlag(list, "fresh", "UNKNOWN", "FIGURES_MISSING", 0, 0);
     }
 
@@ -830,7 +851,387 @@ class WorkspaceLoadServiceImplTest {
                 .allSatisfy(event -> assertThat(event.getFormattedMessage()).doesNotContain("@"));
     }
 
+    // --- setup stage, sign-ins and AI calls (task 25)
+
+    @Test
+    void stageIsTheLatestStepDone_AC_007_13() {
+        WorkspaceSummary approved = created("approved", WorkspaceStatus.ACTIVE);
+        WorkspaceSummary admin = created("admin", WorkspaceStatus.ACTIVE);
+        WorkspaceSummary jira = created("jira", WorkspaceStatus.ACTIVE);
+        WorkspaceSummary noAdmin = created("jira-no-admin", WorkspaceStatus.ACTIVE);
+        complete("approved").connected = 0;
+        complete("admin").connected = 0;
+        complete("jira");
+        complete("jira-no-admin");
+        adminSignedIn(admin, jira);
+
+        JsonNode list = list(service());
+
+        assertThat(stage(list, "approved")).isEqualTo("APPROVED");
+        assertThat(stage(list, "admin")).isEqualTo("ADMIN_SIGNED_IN");
+        assertThat(stage(list, "jira")).isEqualTo("JIRA_CONNECTED");
+        assertThat(stage(list, "jira-no-admin")).isEqualTo("JIRA_CONNECTED");
+        for (WorkspaceSummary workspace : List.of(approved, admin, jira, noAdmin)) {
+            assertThat(Instant.parse(
+                            field(row(list, workspace.siteName()), "createdAt").asText()))
+                    .as(workspace.siteName())
+                    .isEqualTo(CREATED);
+        }
+    }
+
+    @Test
+    void aFullySetUpWorkspaceIsSetUp_AC_007_13() {
+        adminSignedIn(
+                created("done", WorkspaceStatus.ACTIVE),
+                created("later-failure", WorkspaceStatus.ACTIVE),
+                created("paused", WorkspaceStatus.SUSPENDED),
+                created("unlinked", WorkspaceStatus.ACTIVE));
+        setUpLoad("done");
+        setUpLoad("later-failure").usersFailure = NOW.minus(Duration.ofMinutes(5));
+        setUpLoad("paused");
+        setUpLoad("unlinked").connected = 0;
+
+        JsonNode list = list(service());
+
+        assertThat(stage(list, "done")).isEqualTo("SET_UP");
+        assertThat(stage(list, "later-failure")).isEqualTo("SET_UP");
+        assertThat(row(list, "later-failure").get("lastSyncResult").asText()).isEqualTo("FAILED");
+        assertThat(stage(list, "paused")).isEqualTo("SET_UP");
+        // the signal says not connected, but the people synchronisation has worked: the latest step done
+        assertThat(stage(list, "unlinked")).isEqualTo("SET_UP");
+    }
+
+    @Test
+    void failedAdminReadMakesTheStageUnknown_AC_007_14_E29() {
+        WorkspaceSummary full = created("full", WorkspaceStatus.ACTIVE);
+        WorkspaceSummary unlinked = created("unlinked", WorkspaceStatus.ACTIVE);
+        setUpLoad("full");
+        complete("unlinked").connected = 0;
+        for (WorkspaceSummary workspace : List.of(full, unlinked)) {
+            when(accounts.hasAdminSignedIn(workspace.id())).thenThrow(new IllegalStateException("unreachable"));
+        }
+        WorkspaceLoadServiceImpl service = service();
+
+        JsonNode failed = list(service);
+
+        for (WorkspaceSummary workspace : List.of(full, unlinked)) {
+            assertThat(stage(failed, workspace.siteName()))
+                    .as(workspace.siteName())
+                    .isNull();
+            assertThat(row(failed, workspace.siteName()).get("adminSignedIn").asBoolean())
+                    .isTrue();
+            verify(accounts, times(1)).hasAdminSignedIn(workspace.id());
+        }
+
+        for (WorkspaceSummary workspace : List.of(full, unlinked)) {
+            doReturn(true).when(accounts).hasAdminSignedIn(workspace.id());
+        }
+        JsonNode recovered = list(service);
+
+        assertThat(stage(recovered, "full")).isEqualTo("SET_UP");
+        assertThat(stage(recovered, "unlinked")).isEqualTo("ADMIN_SIGNED_IN");
+        verify(accounts, times(2)).hasAdminSignedIn(full.id());
+        verify(accounts, times(2)).hasAdminSignedIn(unlinked.id());
+
+        for (WorkspaceSummary workspace : List.of(full, unlinked)) {
+            doThrow(new IllegalStateException("unreachable")).when(accounts).hasAdminSignedIn(workspace.id());
+        }
+        clock.set(NOW.plusSeconds(61));
+        JsonNode later = list(service);
+
+        assertThat(stage(later, "full")).isNull();
+        assertThat(stage(later, "unlinked")).isNull();
+    }
+
+    @Test
+    void unavailableLoadMakesTheStageUnknown_AC_007_14() {
+        WorkspaceSummary active = created("active", WorkspaceStatus.ACTIVE);
+        WorkspaceSummary paused = created("paused", WorkspaceStatus.SUSPENDED);
+        adminSignedIn(active, paused);
+        Instant signedInAt = NOW.minus(Duration.ofDays(1));
+        for (WorkspaceSummary workspace : List.of(active, paused)) {
+            when(accounts.signInActivity(eq(workspace.id()), any()))
+                    .thenReturn(new SignInActivity(Optional.of(signedInAt), 4));
+        }
+        setUpLoad("active");
+        setUpLoad("paused");
+
+        prometheus.outage = Outage.HTTP_503;
+        JsonNode down = list(service());
+        prometheus.outage = null;
+        properties = properties(0.05, 24, 300, 100, 30, "");
+        JsonNode unconfigured = list(service());
+
+        for (JsonNode list : List.of(down, unconfigured)) {
+            for (String site : List.of("active", "paused")) {
+                JsonNode row = row(list, site);
+                assertThat(stage(list, site)).as(site).isNull();
+                assertThat(Instant.parse(field(row, "createdAt").asText())).isEqualTo(CREATED);
+                assertThat(Instant.parse(field(row, "lastSignInAt").asText())).isEqualTo(signedInAt);
+                assertCount(row, "activeUsers7d", 4);
+            }
+        }
+    }
+
+    @Test
+    void missingSignalMakesTheStageUnknown_AC_007_14() {
+        adminSignedIn(
+                created("nosignal", WorkspaceStatus.ACTIVE),
+                created("noseries", WorkspaceStatus.ACTIVE),
+                created("paused", WorkspaceStatus.SUSPENDED),
+                created("done", WorkspaceStatus.ACTIVE));
+        setUpLoad("nosignal").connected = null;
+        setUpLoad("paused").connected = null;
+        setUpLoad("done");
+
+        JsonNode list = list(service());
+
+        assertThat(stage(list, "nosignal")).isNull();
+        assertThat(stage(list, "noseries")).isNull();
+        assertThat(stage(list, "paused")).isNull();
+        assertThat(stage(list, "done")).isEqualTo("SET_UP");
+    }
+
+    @Test
+    void missingCreationTimeMakesTheStageUnknown_AC_007_14() {
+        adminSignedIn(workspace("Undated Co", "undated", WorkspaceStatus.ACTIVE), created("dated", ACTIVE));
+        setUpLoad("undated");
+        setUpLoad("dated");
+
+        JsonNode list = list(service());
+
+        assertThat(stage(list, "undated")).isNull();
+        assertThat(field(row(list, "undated"), "createdAt").isNull()).isTrue();
+        assertThat(stage(list, "dated")).isEqualTo("SET_UP");
+    }
+
+    @Test
+    void lastSyncSuccessCountsOnlyThePeopleSync_AC_007_13() {
+        adminSignedIn(created("projects", ACTIVE), created("people", ACTIVE), created("both", ACTIVE));
+        complete("projects").projectsSuccess = NOW.minus(Duration.ofHours(1));
+        setUpLoad("people");
+        setUpLoad("both").projectsSuccess = NOW.minus(Duration.ofHours(1));
+
+        JsonNode list = list(service());
+
+        assertThat(stage(list, "projects")).isEqualTo("JIRA_CONNECTED");
+        assertThat(row(list, "projects").get("lastSyncResult").asText()).isEqualTo("SUCCEEDED");
+        assertThat(stage(list, "people")).isEqualTo("SET_UP");
+        assertThat(stage(list, "both")).isEqualTo("SET_UP");
+    }
+
+    @Test
+    void rowCarriesLastSignInAndSevenDayCount_AC_007_1() {
+        WorkspaceSummary busy = created("busy", ACTIVE);
+        WorkspaceSummary quiet = created("quiet", ACTIVE);
+        WorkspaceSummary unused = created("unused", ACTIVE);
+        Instant since = NOW.minus(Duration.ofDays(7));
+        Instant busyAt = NOW.minus(Duration.ofHours(2));
+        Instant quietAt = NOW.minus(Duration.ofDays(20));
+        when(accounts.signInActivity(eq(busy.id()), any())).thenReturn(new SignInActivity(Optional.of(busyAt), 9));
+        when(accounts.signInActivity(eq(quiet.id()), any())).thenReturn(new SignInActivity(Optional.of(quietAt), 0));
+
+        JsonNode list = list(service());
+
+        assertThat(Instant.parse(field(row(list, "busy"), "lastSignInAt").asText()))
+                .isEqualTo(busyAt);
+        assertCount(row(list, "busy"), "activeUsers7d", 9);
+        assertThat(Instant.parse(field(row(list, "quiet"), "lastSignInAt").asText()))
+                .isEqualTo(quietAt);
+        assertCount(row(list, "quiet"), "activeUsers7d", 0);
+        assertThat(field(row(list, "unused"), "lastSignInAt").isNull()).isTrue();
+        assertCount(row(list, "unused"), "activeUsers7d", 0);
+        for (WorkspaceSummary workspace : List.of(busy, quiet, unused)) {
+            verify(accounts).signInActivity(workspace.id(), since);
+        }
+    }
+
+    @Test
+    void unreadableActivityLeavesTheTableStanding_AC_007_15() {
+        WorkspaceSummary broken = created("broken", ACTIVE);
+        WorkspaceSummary fine = created("fine", ACTIVE);
+        adminSignedIn(broken, fine);
+        setUpLoad("broken").requestsPerMinute = 30.0;
+        setUpLoad("fine");
+        Instant signedInAt = NOW.minus(Duration.ofHours(2));
+        when(accounts.signInActivity(eq(broken.id()), any()))
+                .thenThrow(new IllegalStateException("cannot read ada@broken.example"));
+        when(accounts.signInActivity(eq(fine.id()), any())).thenReturn(new SignInActivity(Optional.of(signedInAt), 3));
+        Logger logger = (Logger) LoggerFactory.getLogger(WorkspaceLoadServiceImpl.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        WorkspaceLoadServiceImpl service = service();
+
+        JsonNode list;
+        try {
+            list = list(service);
+        } finally {
+            logger.detachAppender(appender);
+        }
+
+        JsonNode row = row(list, "broken");
+        assertThat(field(row, "lastSignInAt").isNull()).isTrue();
+        assertThat(field(row, "activeUsers7d").isNull()).isTrue();
+        assertThat(row.get("users").asLong()).isEqualTo(1);
+        assertThat(row.get("requestsPerMinute").asDouble()).isCloseTo(30.0, within(0.001));
+        assertThat(stage(list, "broken")).isEqualTo("SET_UP");
+        assertThat(row.get("flags")).isEmpty();
+        assertThat(Instant.parse(field(row(list, "fine"), "lastSignInAt").asText()))
+                .isEqualTo(signedInAt);
+        assertCount(row(list, "fine"), "activeUsers7d", 3);
+        assertThat(appender.list).anySatisfy(event -> assertThat(event.getFormattedMessage())
+                .contains(broken.id().toString(), "IllegalStateException"));
+        assertThat(appender.list).allSatisfy(event -> {
+            assertThat(event.getFormattedMessage()).doesNotContain("@");
+            assertThat(event.getThrowableProxy()).isNull();
+        });
+
+        doThrow(new IllegalStateException("unreachable")).when(accounts).signInActivity(eq(fine.id()), any());
+        clock.set(NOW.plusSeconds(61));
+        JsonNode later = list(service);
+
+        assertThat(field(row(later, "fine"), "lastSignInAt").isNull()).isTrue();
+        assertThat(field(row(later, "fine"), "activeUsers7d").isNull()).isTrue();
+    }
+
+    @Test
+    void splitsAiCallsBySuccessAndFailure_AC_007_2() {
+        for (String site : List.of("mixed", "good", "bad", "silent")) {
+            workspace(site + " company", site, ACTIVE);
+        }
+        Load mixed = prometheus.load("mixed");
+        mixed.aiCalls = 120L;
+        mixed.aiCallsFailed = 3L;
+        prometheus.load("good").aiCalls = 120L;
+        prometheus.load("bad").aiCallsFailed = 2L;
+
+        JsonNode list = list(service());
+
+        assertThat(field(row(list, "mixed"), "aiCallsFailedToday").isNull()).isFalse();
+        assertCount(row(list, "mixed"), "aiCallsToday", 120);
+        assertCount(row(list, "mixed"), "aiCallsFailedToday", 3);
+        assertCount(row(list, "good"), "aiCallsToday", 120);
+        assertCount(row(list, "good"), "aiCallsFailedToday", 0);
+        assertCount(row(list, "bad"), "aiCallsToday", 0);
+        assertCount(row(list, "bad"), "aiCallsFailedToday", 2);
+        assertThat(field(row(list, "silent"), "aiCallsToday").isNull()).isTrue();
+        assertThat(field(row(list, "silent"), "aiCallsFailedToday").isNull()).isTrue();
+    }
+
+    @Test
+    void rowHoldsNoNameOrEmailOfAUser_AC_011_4_E28() {
+        adminSignedIn(created("bluefin", ACTIVE));
+        setUpLoad("bluefin");
+        when(accounts.activeAdminEmails(any())).thenReturn(List.of("ada@bluefin.example"));
+        when(accounts.accountEmail(any(), any())).thenReturn("ada@bluefin.example");
+
+        JsonNode list = list(service());
+
+        List<String> names = new ArrayList<>();
+        row(list, "bluefin").fieldNames().forEachRemaining(names::add);
+        assertThat(names)
+                .containsExactlyInAnyOrder(
+                        "workspaceId",
+                        "companyName",
+                        "siteName",
+                        "googleDomain",
+                        "status",
+                        "version",
+                        "users",
+                        "requestsPerMinute",
+                        "errorRate",
+                        "activeUsers24h",
+                        "jobsWaiting",
+                        "jobsFailed24h",
+                        "aiCallsToday",
+                        "storageBytes",
+                        "lastSyncAt",
+                        "lastSyncResult",
+                        "flags",
+                        "grafanaUrl",
+                        "adminSignedIn",
+                        "setupStage",
+                        "createdAt",
+                        "lastSignInAt",
+                        "activeUsers7d",
+                        "aiCallsFailedToday");
+        assertThat(list.toString()).doesNotContain("@");
+        verify(accounts, never()).activeAdminEmails(any());
+        verify(accounts, never()).accountEmail(any(), any());
+    }
+
+    @Test
+    void sortsBySetupStageInStepOrderUnknownLast_AC_007_13() {
+        WorkspaceSummary unknown = created("unknown", ACTIVE);
+        WorkspaceSummary done = created("done", ACTIVE);
+        created("approved", ACTIVE);
+        WorkspaceSummary jira = created("jira", ACTIVE);
+        WorkspaceSummary admin = created("admin", ACTIVE);
+        adminSignedIn(unknown, done, jira, admin);
+        setUpLoad("unknown").connected = null;
+        setUpLoad("done");
+        complete("approved").connected = 0;
+        complete("jira");
+        complete("admin").connected = 0;
+        assertThat(WorkspaceLoadService.SORT_COLUMNS).containsKey("setupStage");
+        WorkspaceLoadServiceImpl service = service();
+
+        for (String sort : List.of("setupStage", "setupStage,asc")) {
+            assertThat(sites(json(service.list(List.of(), List.of(), null, sort))))
+                    .as(sort)
+                    .containsExactly("approved", "admin", "jira", "done", "unknown");
+        }
+        assertThat(sites(json(service.list(List.of(), List.of(), null, "setupStage,desc"))))
+                .containsExactly("done", "jira", "admin", "approved", "unknown");
+    }
+
+    @Test
+    void sortsByLastSignInAndSevenDayCount_AC_007_5() {
+        WorkspaceSummary unreadable = created("unreadable", ACTIVE);
+        WorkspaceSummary five = created("five", ACTIVE);
+        created("zero", ACTIVE);
+        WorkspaceSummary nine = created("nine", ACTIVE);
+        when(accounts.signInActivity(eq(unreadable.id()), any())).thenThrow(new IllegalStateException("unreachable"));
+        when(accounts.signInActivity(eq(five.id()), any()))
+                .thenReturn(new SignInActivity(Optional.of(NOW.minus(Duration.ofHours(1))), 5));
+        when(accounts.signInActivity(eq(nine.id()), any()))
+                .thenReturn(new SignInActivity(Optional.of(NOW.minus(Duration.ofDays(2))), 9));
+        assertThat(WorkspaceLoadService.SORT_COLUMNS)
+                .containsKeys("lastSignInAt", "activeUsers7d")
+                .doesNotContainKeys("createdAt", "aiCallsFailedToday");
+        WorkspaceLoadServiceImpl service = service();
+
+        List<String> oldestFirst = sites(json(service.list(List.of(), List.of(), null, "lastSignInAt,asc")));
+        assertThat(oldestFirst).hasSize(4).startsWith("nine", "five");
+        assertThat(oldestFirst.subList(2, 4)).containsExactlyInAnyOrder("zero", "unreadable");
+        List<String> newestFirst = sites(json(service.list(List.of(), List.of(), null, "lastSignInAt,desc")));
+        assertThat(newestFirst).hasSize(4).startsWith("five", "nine");
+        assertThat(newestFirst.subList(2, 4)).containsExactlyInAnyOrder("zero", "unreadable");
+        assertThat(sites(json(service.list(List.of(), List.of(), null, "activeUsers7d,asc"))))
+                .containsExactly("zero", "five", "nine", "unreadable");
+        assertThat(sites(json(service.list(List.of(), List.of(), null, "activeUsers7d,desc"))))
+                .containsExactly("nine", "five", "zero", "unreadable");
+    }
+
     // --- set-up
+
+    private WorkspaceSummary created(String site, WorkspaceStatus status) {
+        return workspace(site + " company", site, status, CREATED);
+    }
+
+    private void adminSignedIn(WorkspaceSummary... signed) {
+        for (WorkspaceSummary workspace : signed) {
+            when(accounts.hasAdminSignedIn(workspace.id())).thenReturn(true);
+        }
+    }
+
+    /** A complete company whose people synchronisation worked an hour ago. */
+    private Load setUpLoad(String site) {
+        Load load = complete(site);
+        load.usersSuccess = NOW.minus(Duration.ofHours(1));
+        return load;
+    }
 
     private WorkspaceLoadServiceImpl service() {
         WorkspaceCatalog catalog = mock(WorkspaceCatalog.class);
@@ -903,6 +1304,10 @@ class WorkspaceLoadServiceImplTest {
     }
 
     private WorkspaceSummary workspace(String company, String site, WorkspaceStatus status) {
+        return workspace(company, site, status, null);
+    }
+
+    private WorkspaceSummary workspace(String company, String site, WorkspaceStatus status, Instant createdAt) {
         WorkspaceSummary summary = new WorkspaceSummary(
                 UUID.randomUUID(),
                 site,
@@ -911,7 +1316,9 @@ class WorkspaceLoadServiceImplTest {
                 site + ".example",
                 Optional.empty(),
                 Optional.empty(),
-                Optional.empty());
+                Optional.empty(),
+                0,
+                createdAt);
         workspaces.add(summary);
         return summary;
     }
@@ -944,6 +1351,18 @@ class WorkspaceLoadServiceImplTest {
         throw new AssertionError("no row for " + site);
     }
 
+    /** A field of the contract; asserted to be there, so a missing one fails as such. */
+    private static JsonNode field(JsonNode row, String name) {
+        assertThat(row.has(name)).as("row field %s", name).isTrue();
+        return row.get(name);
+    }
+
+    /** The setup stage of a row; null stands for "Unknown". */
+    private static String stage(JsonNode list, String site) {
+        JsonNode stage = field(row(list, site), "setupStage");
+        return stage.isNull() ? null : stage.asText();
+    }
+
     private static List<String> sites(JsonNode list) {
         List<String> sites = new ArrayList<>();
         list.get("rows").forEach(row -> sites.add(row.get("siteName").asText()));
@@ -956,7 +1375,7 @@ class WorkspaceLoadServiceImplTest {
     }
 
     private static void assertCount(JsonNode row, String field, long expected) {
-        assertThat(row.get(field).isIntegralNumber()).as(field).isTrue();
+        assertThat(field(row, field).isIntegralNumber()).as(field).isTrue();
         assertThat(row.get(field).asLong()).as(field).isEqualTo(expected);
     }
 
@@ -975,8 +1394,9 @@ class WorkspaceLoadServiceImplTest {
     private void assertOneQueryPerColumn() {
         assertThat(prometheus.queries.stream().collect(Collectors.groupingBy(Column::of, Collectors.counting())))
                 .containsOnlyKeys(Column.values())
-                .allSatisfy(
-                        (column, count) -> assertThat(count).as(column.name()).isEqualTo(1L));
+                // successful and failed AI calls may be read together or one by one
+                .allSatisfy((column, count) ->
+                        assertThat(count).as(column.name()).isBetween(1L, column == Column.AI_CALLS ? 2L : 1L));
     }
 
     /** The total of the PromQL range selector, such as [90m] or [1h30m], in minutes. */
@@ -1050,9 +1470,13 @@ class WorkspaceLoadServiceImplTest {
         Long activeUsers;
         Long jobsWaiting;
         Long jobsFailed;
+        /** Successful AI calls. */
         Long aiCalls;
+
+        Long aiCallsFailed;
         Long storageBytes;
         Instant usersSuccess;
+        Instant usersFailure;
         Instant projectsSuccess;
         Instant projectsFailure;
         Integer connected;
@@ -1068,11 +1492,8 @@ class WorkspaceLoadServiceImplTest {
             return loads.computeIfAbsent(site, key -> new Load());
         }
 
-        String onlyQuery(Column column) {
-            List<String> matching =
-                    queries.stream().filter(query -> Column.of(query) == column).toList();
-            assertThat(matching).hasSize(1);
-            return matching.get(0);
+        List<String> queries(Column column) {
+            return queries.stream().filter(query -> Column.of(query) == column).toList();
         }
 
         @Override
@@ -1137,10 +1558,10 @@ class WorkspaceLoadServiceImplTest {
                     case ACTIVE_USERS -> add(series, site, load.activeUsers);
                     case JOBS_WAITING -> add(series, site, load.jobsWaiting);
                     case JOBS_FAILED -> add(series, site, load.jobsFailed);
-                    case AI_CALLS -> add(series, site, load.aiCalls);
+                    case AI_CALLS -> addAiCalls(series, site, query, load);
                     case STORAGE -> add(series, site, load.storageBytes);
                     case SYNC_SUCCESS -> addSync(series, site, bySync, load.usersSuccess, load.projectsSuccess);
-                    case SYNC_FAILURE -> addSync(series, site, bySync, null, load.projectsFailure);
+                    case SYNC_FAILURE -> addSync(series, site, bySync, load.usersFailure, load.projectsFailure);
                     case JIRA_CONNECTED -> add(series, site, load.connected);
                 }
             });
@@ -1151,6 +1572,31 @@ class WorkspaceLoadServiceImplTest {
         private static void add(List<String> series, String site, Object value) {
             if (value != null) {
                 series.add(series("\"workspace\":\"" + site + "\"", value));
+            }
+        }
+
+        /** A status selector picks its calls; grouping by status gives both series; neither gives their sum. */
+        private static void addAiCalls(List<String> series, String site, String query, Load load) {
+            boolean success = query.contains("status=\"success\"");
+            boolean failure = query.contains("status=\"failure\"");
+            if (query.matches("(?s).*by\\s*\\([^)]*\\bstatus\\b.*")) {
+                String workspace = "\"workspace\":\"" + site + "\",\"status\":";
+                if (load.aiCalls != null && (success || !failure)) {
+                    series.add(series(workspace + "\"success\"", load.aiCalls));
+                }
+                if (load.aiCallsFailed != null && (failure || !success)) {
+                    series.add(series(workspace + "\"failure\"", load.aiCallsFailed));
+                }
+            } else if (success) {
+                add(series, site, load.aiCalls);
+            } else if (failure) {
+                add(series, site, load.aiCallsFailed);
+            } else if (load.aiCalls != null || load.aiCallsFailed != null) {
+                add(
+                        series,
+                        site,
+                        (load.aiCalls == null ? 0 : load.aiCalls)
+                                + (load.aiCallsFailed == null ? 0 : load.aiCallsFailed));
             }
         }
 

@@ -679,6 +679,10 @@ for 15 days, redacted in Alloy first: no client IP and no query string for Caddy
 `tsolve-ops` (only `PLATFORM_OPERATOR_EMAILS`, role Viewer; `docs/runbooks/grafana-operators.md`). That is the only
 sign-in: Caddy adds no password of its own, and Grafana accepts no HTTP basic authentication.
 
+Loki keeps logs for 15 days and accepts at most 0.05 MB/s on average (about 67.5 GiB before compression over
+16 days including the deletion delay). During a log flood or load test, lines may arrive late or be lost, so
+if you have a larger disk, you can raise `ingestion_rate_mb` in `monitoring/loki.yml`.
+
 1. **Before merging**, add these names from `infra/staging.env.example` to `/srv/tsolve/staging/.env` (`deploy.sh`
    fails while any name is missing):
    - `GRAFANA_ADMIN_USER`

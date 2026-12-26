@@ -41,6 +41,17 @@ public interface AccountRepository extends JpaRepository<Account, UUID> {
     @Query("select count(a) from Account a where a.lastSignInAt >= :since")
     long countSignedInSince(@Param("since") java.time.Instant since);
 
+    interface SignInSummary {
+        java.time.Instant getLastSignInAt();
+
+        long getSignedInSince();
+    }
+
+    /** One aggregate row over Accounts of any status (AC-001.85). */
+    @Query("select max(a.lastSignInAt) as lastSignInAt, count(case when a.lastSignInAt >= :since then 1 end)"
+            + " as signedInSince from Account a")
+    SignInSummary summarizeSignIns(@Param("since") java.time.Instant since);
+
     /**
      * Records a sign-in on an Active Account only: the last time, the first time once, and the name when the Account
      * still has source T_SOLVE. The source check also covers a Jira takeover after the sign-in lookup.
