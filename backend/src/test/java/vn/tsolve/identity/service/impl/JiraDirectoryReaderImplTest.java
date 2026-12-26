@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -287,6 +288,8 @@ class JiraDirectoryReaderImplTest {
                 "[]",
                 "/user/email/bulk?accountId=u1&accountId=u2",
                 "[{\"accountId\":\"u1\",\"email\":null},{\"accountId\":\"u2\"}]",
+                "/project/100/role",
+                "{\"Managers\":\"https://site.example.test/rest/api/3/project/100/role/200\"}",
                 "/project/100/role/200",
                 "{\"actors\":[{\"type\":\"atlassian-group-role-actor\",\"actorGroup\":{\"groupId\":\"\",\"name\":\"team name\"}}]}",
                 "/group/member?groupname=team+name&includeInactiveUsers=true&startAt=0&maxResults=50",
@@ -330,6 +333,8 @@ class JiraDirectoryReaderImplTest {
                 stub(Map.of(
                         "/users/search?startAt=0&maxResults=50",
                         "[]",
+                        "/project/100/role",
+                        "{\"Managers\":\"https://site.example.test/rest/api/3/project/100/role/200\"}",
                         "/project/100/role/200",
                         "{\"actors\":[{\"type\":\"atlassian-unknown-actor\"}]}"));
             default -> throw new AssertionError(scenario);
@@ -337,6 +342,88 @@ class JiraDirectoryReaderImplTest {
 
         assertThatThrownBy(() -> reader.openSnapshotRead().read(mapping, List.of(project)))
                 .isInstanceOf(JiraDirectoryUnavailableException.class);
+    }
+
+    @Test
+    void readsOnlyRolesPresentInEachProjectAndSkipsForeignRoleIds_BUG_663() {
+        bindCredential();
+        var projectOne = new ActiveJiraProject(UUID.randomUUID(), "100", "ONE", "Project One");
+        var projectTwo = new ActiveJiraProject(UUID.randomUUID(), "200", "TWO", "Project Two");
+        var mapping = new JiraMappingResponse(
+                List.of(
+                        new ProjectRoleMapping("10010", "Administrator", ProjectRole.PROJECT_MANAGER),
+                        new ProjectRoleMapping("10020", "Administrator", ProjectRole.PROJECT_MANAGER)),
+                List.of(),
+                List.of());
+        stub(Map.of(
+                "/users/search?startAt=0&maxResults=50",
+                "[]",
+                "/project/100/role",
+                "{\"Administrator\":\"https://site.example.test/rest/api/3/project/100/role/10010\"}",
+                "/project/100/role/10010",
+                "{\"actors\":[{\"type\":\"atlassian-user-role-actor\",\"actorUser\":{\"accountId\":\"u1\"}}]}",
+                "/project/200/role",
+                "{\"Administrator\":\"https://site.example.test/rest/api/3/project/200/role/10020\"}",
+                "/project/200/role/10020",
+                "{\"actors\":[{\"type\":\"atlassian-user-role-actor\",\"actorUser\":{\"accountId\":\"u2\"}}]}"));
+
+        var snapshot = reader.openSnapshotRead().read(mapping, List.of(projectOne, projectTwo));
+
+        assertThat(snapshot.projectRoleMembers()).hasSize(2);
+        assertThat(snapshot.projectRoleMembers().get(projectOne.projectId()))
+                .isEqualTo(Map.of("10010", Set.of("u1"), "10020", Set.of()));
+        assertThat(snapshot.projectRoleMembers().get(projectTwo.projectId()))
+                .isEqualTo(Map.of("10010", Set.of(), "10020", Set.of("u2")));
+        assertThat(paths)
+                .doesNotContain("/project/100/role/10020", "/project/200/role/10010")
+                .containsExactlyInAnyOrder(
+                        "/users/search?startAt=0&maxResults=50",
+                        "/project/100/role",
+                        "/project/100/role/10010",
+                        "/project/200/role",
+                        "/project/200/role/10020");
+    }
+
+    @Test
+    void failsWithStatus404WhenProjectRoleListReturnsNotFound_BUG_663() {
+        bindCredential();
+        var projectOne = new ActiveJiraProject(UUID.randomUUID(), "100", "ONE", "Project One");
+        var projectTwo = new ActiveJiraProject(UUID.randomUUID(), "200", "TWO", "Project Two");
+        var mapping = new JiraMappingResponse(
+                List.of(new ProjectRoleMapping("10010", "Administrator", ProjectRole.PROJECT_MANAGER)),
+                List.of(),
+                List.of());
+        when(http.sendAsync(any(HttpRequest.class), anyStringBodyHandler())).thenAnswer(invocation -> {
+            HttpRequest request = invocation.getArgument(0);
+            String path = request.uri().toString().substring(BASE.length());
+            paths.add(path);
+            return switch (path) {
+                case "/users/search?startAt=0&maxResults=50" -> response(200, "[]");
+                case "/project/100/role" ->
+                    response(200, "{\"Administrator\":\"https://site.test/rest/api/3/project/100/role/10010\"}");
+                case "/project/100/role/10010" -> response(200, "{\"actors\":[]}");
+                case "/project/200/role" -> response(404, "");
+                default -> throw new AssertionError(path);
+            };
+        });
+
+        assertThatThrownBy(() -> reader.openSnapshotRead().read(mapping, List.of(projectOne, projectTwo)))
+                .isInstanceOfSatisfying(
+                        JiraDirectoryUnavailableException.class,
+                        failure -> assertThat(failure.jiraStatusCode()).isEqualTo(404));
+    }
+
+    @Test
+    void makesNoProjectRoleCallsWhenNoProjectRoleIsMapped_BUG_663() {
+        bindCredential();
+        var project = new ActiveJiraProject(UUID.randomUUID(), "100", "SUP", "Support");
+        var mapping = new JiraMappingResponse(List.of(), List.of(), List.of());
+        stub(Map.of("/users/search?startAt=0&maxResults=50", "[]"));
+
+        var snapshot = reader.openSnapshotRead().read(mapping, List.of(project));
+
+        assertThat(snapshot.projectRoleMembers()).isEqualTo(Map.of(project.projectId(), Map.of()));
+        assertThat(paths).containsExactly("/users/search?startAt=0&maxResults=50");
     }
 
     private void bindCredential() {
