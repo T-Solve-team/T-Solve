@@ -7,7 +7,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -20,8 +19,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -29,6 +26,7 @@ import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockMultipartFile;
@@ -179,27 +177,11 @@ class WikiUploadControllerTest {
     void streamsOriginalWithSafeInternationalFilenameAndNosniff_AC_002_12_BUG_418() throws Exception {
         UUID id = UUID.randomUUID();
         byte[] bytes = "%PDF-original".getBytes(StandardCharsets.UTF_8);
-        // BUG-418: the body streams on an async thread, and writing it commits the response, so Spring Security
-        // writes its headers there. Hold the stream until the first request has returned, so the two threads never
-        // set headers on the same MockHttpServletResponse at once.
-        CountDownLatch requestReturned = new CountDownLatch(1);
         when(uploads.download(any(), eq(id)))
-                .thenReturn(new WikiDocumentFile("Hướng dẫn\r\nInjected.pdf", "application/pdf", bytes.length, out -> {
-                    try {
-                        if (!requestReturned.await(10, TimeUnit.SECONDS)) {
-                            throw new IllegalStateException("the first request did not return");
-                        }
-                    } catch (InterruptedException e) {
-                        Thread.currentThread().interrupt();
-                        throw new IllegalStateException("interrupted while waiting for the first request", e);
-                    }
-                    out.write(bytes);
-                }));
-        var pending = mvc.perform(get("/api/v1/wiki/documents/{id}/file", id))
-                .andExpect(request().asyncStarted())
-                .andReturn();
-        requestReturned.countDown();
-        var result = mvc.perform(asyncDispatch(pending))
+                .thenReturn(new WikiDocumentFile(
+                        "Hướng dẫn\r\nInjected.pdf", "application/pdf", bytes.length, new ByteArrayResource(bytes)));
+        var result = mvc.perform(get("/api/v1/wiki/documents/{id}/file", id))
+                .andExpect(request().asyncNotStarted())
                 .andExpect(status().isOk())
                 .andExpect(content().bytes(bytes))
                 .andExpect(content().contentType("application/pdf"))

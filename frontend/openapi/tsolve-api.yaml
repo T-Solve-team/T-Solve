@@ -535,6 +535,11 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/ProblemDetail' }
+        '503':
+          description: MSG06 when 20 downloads are already being sent (AC-002.28), or when there is no file storage.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetail' }
   /api/v1/wiki/documents/search:
     get:
       tags: [wiki]

@@ -11,6 +11,7 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -20,6 +21,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.autoconfigure.context.PropertyPlaceholderAutoConfiguration;
@@ -38,6 +40,7 @@ import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.context.RequestAttributeSecurityContextRepository;
@@ -71,7 +74,7 @@ class WikiDownloadTomcatIT {
 
     @Test
     void aDownloadThatFailsBeforeTheFirstByteHasItsOwnLength_AC_002_12_BUG_586() throws Exception {
-        var file = new WikiDocumentFile("guide.pdf", "application/pdf", 100_000, out -> {
+        var file = new WikiDocumentFile("guide.pdf", "application/pdf", 100_000, () -> {
             throw new WikiStorageUnavailableException();
         });
 
@@ -83,15 +86,13 @@ class WikiDownloadTomcatIT {
         response.headers().firstValueAsLong("Content-Length").ifPresent(length -> {
             assertThat(length).isNotEqualTo(file.fileSize()).isEqualTo(body.length);
         });
+        assertThat(response.headers().firstValue("Content-Disposition")).isEmpty();
     }
 
     @Test
     void aDownloadHasTheLengthOfItsFile_AC_002_12_BUG_586() throws Exception {
         byte[] bytes = "%PDF-original".getBytes(StandardCharsets.UTF_8);
-        var file = new WikiDocumentFile("guide.pdf", "application/pdf", bytes.length, out -> {
-            out.write(bytes[0]);
-            out.write(bytes, 1, bytes.length - 1);
-        });
+        var file = new WikiDocumentFile("guide.pdf", "application/pdf", bytes.length, new ByteArrayResource(bytes));
 
         var response = download(file);
 
@@ -99,6 +100,22 @@ class WikiDownloadTomcatIT {
         assertThat(response.body()).containsExactly(bytes);
         assertThat(response.headers().firstValue("Content-Type")).contains("application/pdf");
         assertThat(response.headers().firstValueAsLong("Content-Length")).hasValue(bytes.length);
+    }
+
+    /** Tomcat's response headers are not thread-safe: the thread of the request must also write the file. */
+    @Test
+    void onlyTheRequestThreadWritesADownload_AC_002_12_BUG_588() throws Exception {
+        byte[] bytes = "%PDF-original".getBytes(StandardCharsets.UTF_8);
+        var writer = new AtomicReference<String>();
+        var file = new WikiDocumentFile("guide.pdf", "application/pdf", bytes.length, () -> {
+            writer.set(Thread.currentThread().getName());
+            return new ByteArrayInputStream(bytes);
+        });
+
+        var response = download(file);
+
+        assertThat(response.body()).containsExactly(bytes);
+        assertThat(writer.get()).contains("-exec-").isEqualTo(SignIn.requestThread);
     }
 
     private HttpResponse<byte[]> download(WikiDocumentFile file) throws IOException, InterruptedException {
@@ -141,9 +158,12 @@ class WikiDownloadTomcatIT {
     }
 
     static class SignIn extends OncePerRequestFilter implements SessionAuthenticationFilter {
+        private static volatile String requestThread;
+
         @Override
         protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
                 throws ServletException, IOException {
+            requestThread = Thread.currentThread().getName();
             var user = new TSolveUser(UUID.randomUUID(), "lan@example.test", "Lan", Set.of());
             var context = SecurityContextHolder.createEmptyContext();
             context.setAuthentication(

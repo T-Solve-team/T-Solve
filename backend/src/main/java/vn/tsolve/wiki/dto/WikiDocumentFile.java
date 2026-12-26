@@ -1,5 +1,6 @@
 package vn.tsolve.wiki.dto;
 
-import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
+import org.springframework.core.io.InputStreamSource;
 
-public record WikiDocumentFile(String fileName, String contentType, long fileSize, StreamingResponseBody content) {}
+/** The original file. {@code content} opens it when it is sent; the reader must close the stream (AC-002.28). */
+public record WikiDocumentFile(String fileName, String contentType, long fileSize, InputStreamSource content) {}
