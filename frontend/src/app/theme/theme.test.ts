@@ -17,11 +17,15 @@ function contrast(text: string, background: string): number {
 }
 
 describe('theme', () => {
-  // Guideline 07 §2: WCAG AA for normal text. The earlier Figma colours reached only 3.0 to 3.8.
+  // Guideline 07 §2: WCAG AA for normal text.
   it.each<[keyof Tokens, keyof Tokens]>([
     ['colorText', 'colorBgContainer'],
     ['colorTextSecondary', 'colorBgContainer'],
     ['colorTextSecondary', 'colorPrimaryBg'],
+    ['colorTextDescription', 'colorBgContainer'],
+    ['colorTextDescription', 'colorFillAlter'],
+    ['colorTextDescription', 'colorPrimaryBg'],
+    ['colorText', 'colorWarning'],
     ['colorTextSecondary', 'colorFillAlter'],
     ['colorTextPlaceholder', 'colorBgContainer'],
     ['colorPrimary', 'colorBgContainer'],

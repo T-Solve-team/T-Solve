@@ -24,26 +24,34 @@ variable (`--ant-color-primary`, `--ant-color-border`, …), so CSS Modules use 
 
 | Figma style | antd token | Value |
 |---|---|---|
-| brand/primary · brand/primary-hover · brand/primary-bg | `colorPrimary` (and `colorPrimaryBorder`, the keyboard focus outline) · `colorPrimaryHover` · `colorPrimaryBg` | #4260E8 · #3550D0 · #EEF1FF |
-| info · info-bg · info-border | `colorInfo` · `colorInfoBg` · `colorInfoBorder` | #4260E8 · #EEF1FF · #BBC9FF |
-| success · success-bg · success-border | `colorSuccess` · `colorSuccessBg` · `colorSuccessBorder` | #52C41A · #F6FFED · #B7EB8F; as text `colorSuccessText` #237804 |
-| warning · warning-bg · warning-border | `colorWarning` · `colorWarningBg` · `colorWarningBorder` | #FAAD14 · #FFFBE6 · #FFE58F; as text `colorWarningText` #AD4E00 |
-| error · error-hover · error-bg · error-border | `colorError` · `colorErrorHover` · `colorErrorBg` · `colorErrorBorder` | #D4282B · #B81F22 · #FFF2F0 · #FFCCC7; as text on error-bg `colorErrorText` #C62326 |
-| text/primary · text/secondary · text/inverse | `colorText` · `colorTextSecondary` · `colorTextLightSolid` | #060606 · #63678F (also `colorTextTertiary`, `colorTextDescription`; placeholder #70749A) · #FFFFFF |
-| border · border/secondary | `colorBorder` · `colorBorderSecondary` | #D0D5DD · #F0F0F0 |
-| bg/container · bg/subtle | `colorBgContainer` · `colorFillAlter` | #FFFFFF · #FAFAFA |
+| brand/primary · brand/primary-hover · brand/primary-bg | `colorPrimary` (and `colorPrimaryBorder`, the keyboard focus outline) · `colorPrimaryHover` · `colorPrimaryBg` (selected row or item) | #2F4FE0 · #1F37B0 · #E6EBFF |
+| info · info-bg · info-border | `colorInfo` · `colorInfoBg` · `colorInfoBorder` | #2F4FE0 · #EEF1FF · #2F4FE0 |
+| success · success-bg · success-border | `colorSuccess` (also `colorSuccessText`) · `colorSuccessBg` · `colorSuccessBorder` | #1F7A4A · #EEF7F1 · #1F7A4A |
+| warning · warning-bg · warning-border | `colorWarning` · `colorWarningBg` · `colorWarningBorder` | #F2C230 · #FFF6D6 · #0E1630; as text `colorWarningText` #5C4300 |
+| error · error-hover · error-bg · error-border | `colorError` (also `colorErrorText`) · `colorErrorHover` · `colorErrorBg` · `colorErrorBorder` | #C4282D · #A31F24 · #FDF1F1 · #C4282D |
+| text/primary · text/secondary · text/label · text/inverse | `colorText` · `colorTextSecondary` · `colorTextDescription` (also `colorTextTertiary`) · `colorTextLightSolid` | #0E1630 · #3C4566 · #5D6585 (placeholder #646B87) · #FFFFFF |
+| border · border/secondary | `colorBorder` (controls) · `colorBorderSecondary` (lines between rows, also `colorBorderDisabled`) | #0E1630 · #C9CFE3 |
+| bg/container and bg/layout · bg/subtle | `colorBgContainer`, `colorBgLayout` · `colorFillAlter` | #FFFFFF · #F4F6FD |
 | Body (Inter 14/22) · Small (12/20) | `fontFamily`, `fontSize` · `fontSizeSM` | Inter 14 · 12 |
-| H1 24/32 · H2 20/28 · H3 16/24 (Semi Bold) | `fontSizeHeading1` · `fontSizeHeading2` · `fontSizeHeading3` | 24 · 20 · 16 |
+| H1 30/36 (Archivo) · H2 20/28 · H3 16/24 (Inter Semi Bold) | `fontSizeHeading1` · `fontSizeHeading2` · `fontSizeHeading3` | 30 · 20 · 16 |
 | Number (30/38) | `StatCard` value size | 30 |
-| shadow/card · shadow/popup | `boxShadowTertiary` · `boxShadowSecondary` | per Figma |
-| focus-ring (#4260E826, spread 2) | `controlOutline` · `controlOutlineWidth` | primary at 15 % · 2 |
+| corners | `borderRadius`, `borderRadiusLG` · `borderRadiusSM`, `borderRadiusXS` | 4 · 2 |
+| lines | `lineWidth` | 1.5 |
+| controls | `controlHeight` · `controlHeightSM` · `controlHeightLG` | 44 · 32 · 48 |
+| shadow/card · shadow/popup | `boxShadowTertiary` · `boxShadowSecondary` | the 1.5 px navy outline of a card, not a shadow · per theme |
+| focus-ring (spread 2) | `controlOutline` · `controlOutlineWidth` | primary at 22 % · 2 |
 
-**Contrast (24/12):** every text colour above keeps at least 4.5 : 1 on the backgrounds it is used on (WCAG AA). The
-earlier Figma values (#5577FF, #8E92BC, #FF4D4F) reached 3.0 to 3.8; the Figma styles must follow this table. Use the
-`…-text` tokens for coloured text, never `--ant-color-success` or `--ant-color-warning`.
+These are the values of the "Service manual" style at working density (platform-console C17, FE-48). Red marks only
+errors and destructive actions; yellow marks what needs attention.
 
-Not taken from Figma (placeholder values there): `text/disabled`, `bg/disabled`, `bg/hover`, `bg/layout`,
-`bg/tooltip` → **antd defaults** (decision log). Font: Inter, self-hosted with `@fontsource/inter`.
+**Contrast (24/12):** every text colour above keeps at least 4.5 : 1 on the backgrounds it is used on (WCAG AA;
+`theme.test.ts`). `--ant-color-warning` is a fill, never a text colour: use `…-warning-text`. Text on a success, primary or
+error fill is `--ant-color-text-light-solid`; text on the yellow fill is `--ant-color-text`.
+
+Not taken from Figma: `text/disabled`, `bg/disabled`, `bg/hover`, `bg/tooltip` → **antd defaults** (decision log). Fonts
+are self-hosted: Inter with `@fontsource/inter`, Archivo (headings, with its Vietnamese letters) in
+`src/app/theme/archivo.css`. In a CSS Module the heading font is `var(--font-heading)`; Archivo is only for page, ticket,
+section and dialog titles and for short figures and labels.
 
 Heading tokens are mapped so that `<Typography.Title level={1}>` **is** Figma H1 — one heading scale, no
 custom font sizes.
@@ -118,8 +126,8 @@ import styles from './ReviewQueuePage.module.css';
 - ❌ No hex/rgb colours, no pixel font sizes — use `var(--ant-…)`. (One exception in the kit: the Figma
   text style "Number" 30/38 in `StatCard`, which has no antd token.)
 - ❌ No `style={{…}}` except for values computed at runtime (e.g. a chart width).
-- ❌ No global CSS (the exceptions: antd's `reset.css` and the `@fontsource/inter` font files, imported once
-  in `main.tsx`), no
+- ❌ No global CSS (the exceptions: antd's `reset.css`, the `@fontsource/inter` font files and
+  `app/theme/archivo.css`, imported once in `main.tsx`), no
   `:global(.ant-…)` overrides, no `!important`. antd 6 changed many internal DOM
   structures; selectors on `.ant-*` internals break on upgrades. If a kit component needs a tweak, the
   FE Lead adds it in `shared/ui` (antd's `classNames`/`styles` props).
