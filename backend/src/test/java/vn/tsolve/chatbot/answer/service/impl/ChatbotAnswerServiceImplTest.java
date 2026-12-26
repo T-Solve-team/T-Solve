@@ -486,6 +486,93 @@ class ChatbotAnswerServiceImplTest {
                         new AnswerSource(3, "WIKI", document, 0.9, true));
     }
 
+    @ParameterizedTest
+    @CsvSource({
+        "false, Nếu vẫn chưa được thì sao?",
+        "true, Nếu vẫn chưa được thì sao?",
+        "false, Có cách nào khác và gọi ai nếu vẫn chưa được?"
+    })
+    void keepsOnlyTheSupportedWorkaround_AC_005_3_BUG_616(boolean retry, String question) {
+        var printer = new RetrievedSolution(
+                UUID.randomUUID(),
+                "In ra trang trắng",
+                "Hết mực",
+                "Thay mực",
+                "In sang máy tầng 4",
+                null,
+                "PUBLISHED",
+                0.9);
+        when(solutions.nearest(vector, 0.7, 15)).thenReturn(List.of(printer));
+        when(wiki.nearest(USER, vector, 0.7, 5))
+                .thenReturn(List.of(new WikiPassage(UUID.randomUUID(), "VPN", "Liên hệ IT.", 0.88)));
+        String workaround = "In sang máy tầng 4 [1].";
+        String reply = workaround + " Liên hệ IT [1].";
+        when(llm.chat(any(), isNull())).thenReturn(retry ? "Thử cách khác." : reply, reply);
+
+        var response = service.ask(
+                USER, inSession(question, List.of(new ChatbotTurnRequest("Máy in ra trang trắng", "Thay mực [1]."))));
+
+        assertThat(response.text()).isEqualTo(workaround);
+        assertThat(response.citations()).extracting(ChatbotCitation::number).containsExactly(1);
+        verify(llm, times(retry ? 2 : 1)).chat(any(), isNull());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Print on floor 4.", "Contact HR."})
+    void rejectsAnInventedContactAsTheOnlyStep_AC_005_3_BUG_616(String advice) {
+        when(wiki.nearest(USER, vector, 0.7, 5))
+                .thenReturn(List.of(new WikiPassage(UUID.randomUUID(), "Guide", advice, 0.88)));
+        when(llm.chat(any(), isNull())).thenReturn("Contact IT [1].");
+
+        var response = service.ask(USER, followUp());
+
+        assertThat(response.outcome()).isEqualTo(Outcome.NO_SOURCE);
+        assertThat(response.text()).isEmpty();
+        assertThat(response.citations()).isEmpty();
+        verify(llm).chat(any(), isNull());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Contact IT or HR [1][2].", "Call IT at 114 [1][2].", "114 [1].", "Contact Finance [1]."})
+    void requiresAllContactDetailsInOneCitation_AC_005_3_BUG_616(String reply) {
+        when(wiki.nearest(USER, vector, 0.7, 5))
+                .thenReturn(List.of(
+                        new WikiPassage(UUID.randomUUID(), "Support", "Call IT at 113.", 0.88),
+                        new WikiPassage(UUID.randomUUID(), "Staff", "Contact HR at 114.", 0.86)));
+        when(llm.chat(any(), isNull())).thenReturn(reply);
+
+        var response = service.ask(USER, new ChatbotAskRequest("Who do I call?", null));
+
+        assertThat(response.outcome()).isEqualTo(Outcome.NO_SOURCE);
+        verify(llm).chat(any(), isNull());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "Tôi mượn máy chiếu nhưng không lên hình, Máy chiếu không lên hình: kiểm tra cáp., Kiểm tra cáp [2].",
+        "Mất mạng ở tầng 3 thì gọi ai?, Gọi máy lẻ 113 khi mất mạng., Gọi máy lẻ 113 [2].",
+        "Cuộc gọi Teams không có tiếng thì sao?, Họp Teams không có tiếng: chọn lại loa., Trong cuộc gọi Teams chọn lại loa [2].",
+        "Mạng bị mất thì gọi ai?, Gọi máy lẻ 113 khi mất mạng., 1. Gọi máy lẻ 113 [2]."
+    })
+    void keepsCitedAnswersToParaphrases_AC_005_3_AC_012_1_BUG_614_BUG_641(
+            String question, String source, String reply) {
+        UUID project = UUID.randomUUID();
+        var borrowing = new WikiPassage(UUID.randomUUID(), "Mượn máy chiếu", "Tạo yêu cầu Jira.", 0.82);
+        var guide = new WikiPassage(UUID.randomUUID(), "Hỗ trợ", source, 0.77);
+        when(wiki.nearestCompanyWide(vector, 0.7, 5)).thenReturn(List.of(borrowing, guide));
+        when(llm.chat(any(), isNull())).thenReturn(reply);
+
+        var response = projectService(project, true)
+                .askForProject(project, null, Optional.empty(), new ChatbotQuestionRequest(question, List.of()));
+
+        assertThat(response.outcome()).isEqualTo(Outcome.ANSWERED);
+        assertThat(response.text()).isEqualTo(reply);
+        assertThat(response.citations())
+                .containsExactly(new WikiDocumentCitation(2, guide.wikiDocumentId(), guide.title()));
+        verify(llm).chat(any(), isNull());
+        verifyNoInteractions(conversations);
+    }
+
     static Stream<Arguments> retrievalTextCases() {
         List<ChatbotTurnRequest> twoTurns = List.of(
                 new ChatbotTurnRequest("first question", "first answer"),
