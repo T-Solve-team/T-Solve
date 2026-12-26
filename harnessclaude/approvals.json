@@ -2212,8 +2212,8 @@
     }
   },
   "wiki": {
-    "specHash": "096e7bdb81522a702c3217e7034cacd9f5aef0b16fd93583e7f0c1f7d7f9666e",
-    "approvedAt": "2026-12-25T04:53:08.954Z",
+    "specHash": "304be5f884577e62dae2ecc524663a851ba27377a5ce573a67f036f6db171deb",
+    "approvedAt": "2026-12-26T06:04:34.670Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN the view rule is evaluated for a user and a Space, THE system SHALL grant View only if the user is Active, the Space is Active, its Department is Active, and one of these holds: the user is the Space's Knowledge Manager (a  row and the role ); one of the user's Departments (AC-001.2) is the Space's Department; one of the user's Departments has a permission on the Space; the user has their own permission on the Space.",
@@ -2256,6 +2256,7 @@
       "AC-002.25": "IF the previewed document answers 404 MSG110, THEN THE web app SHALL show \"This document is no longer available.\" in the preview pane.",
       "AC-002.26": "IF the original file of a document cannot be loaded or rendered, or the document is in the trash, THEN THE web app SHALL show its content of AC-002.11 as plain text on 11.2 in place of the file.",
       "AC-002.27": "IF the original file of the previewed document cannot be loaded or rendered, THEN THE web app SHALL show the first 420 characters of its content of AC-002.11 in the preview pane in place of the file.",
+      "AC-002.28": "IF 20 downloads of AC-002.12 are already being sent by the server process, THEN THE system SHALL answer the next one 503 with code MSG06 and open no file.",
       "AC-003.1": "WHEN the Space's Knowledge Manager calls  with an allowed  and an optional , THE system SHALL create the folder under that parent, or at the top level, with the name stripped of leading and trailing whitespace, and answer 201 with the folder of AC-002.3.",
       "AC-003.2": "WHEN the Space's Knowledge Manager calls  with an allowed  and a  (null for the top level), THE system SHALL save the new name and parent, keep its sub-folders and documents inside it, and answer 200 with the folder.",
       "AC-003.3": "IF the name is missing, empty or only whitespace, THEN THE system SHALL answer 400 with code MSG01 on field ; IF it is longer than 100 characters, THEN THE system SHALL answer 400 with code MSG02 and  100 on field .",

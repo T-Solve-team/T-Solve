@@ -319,13 +319,13 @@
         "wiki-confluence-ui": "passing",
         "wiki-chatbot-more-passages": "evaluating"
       },
-      "lastUpdated": "2026-12-25T04:57:49.013Z",
+      "lastUpdated": "2026-12-26T06:08:42.021Z",
       "branch": "feat/wiki",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "281f951658c418f72a4f554f7c6c8811dc1738e5"
+        "default": "dd4c45fa26ceef08f22803650c33a46a0c36597b"
       }
     },
     "ticket-repository": {
