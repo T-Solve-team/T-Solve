@@ -480,7 +480,7 @@ RETENTION="$(yq_of "$LOKI" '.limits_config.retention_period == "360h"
   and (.compactor.retention_enabled | tag) == "!!bool" and .compactor.retention_enabled == true')"
 [[ "$RETENTION" == "true" ]] || DETAIL+=" [expected retention_period 360h and retention_enabled true]"
 RATE_OK="$(yq_of "$LOKI" '.limits_config.ingestion_rate_mb | select(tag == "!!float" or tag == "!!int")
-  | . > 0 and . <= 0.05')"
+  | (. > 0 and . <= 0.05)')"
 [[ "$RATE_OK" == "true" ]] || DETAIL+=" [ingestion_rate_mb must be a number above 0 and at most 0.05]"
 if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
 
