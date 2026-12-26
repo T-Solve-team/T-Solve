@@ -305,3 +305,17 @@ From the evaluation of import-ticket-list Task 37; decided by the user (Đặng 
 
 `OllamaLlmClient.body` puts `"think": false` in every chat request, a batch call included. Chosen: always off, no
 setting; alternative: an env switch, left out because no caller wants a thinking block inside the 60 s limit.
+
+## Change 2026-12-26: a suggestion job waits for a free slot (KAN-667, AC-009.9)
+
+The worker can run four jobs with two AI slots. A suggestion that failed to get a slot within 1 s had to
+wait for JobRunr to retry the whole job (BUG-632).
+
+- `SuggestionGenerator` calls `EmbeddingClient.embedInJob` and `LlmClient.chatInJob` only in the tracker's job.
+- `OllamaHttp.postInJob` waits up to `AI_BATCH_PERMIT_WAIT` for any free slot. The batch limit still applies
+  only to batches and Wiki indexing. If the wait expires, the call throws `AiUnavailableException` (AC-003.5).
+
+| # | Case | Expected | Test |
+|---|------|----------|------|
+| 48 | A slot frees after `AI_PERMIT_WAIT` but within `AI_BATCH_PERMIT_WAIT` | The job's embedding and chat calls succeed. Plain calls fail. | `OllamaEmbeddingClientTest` |
+| 49 | A batch holds the only batch permit and the second slot is free | The suggestion job can use the second slot. | `OllamaEmbeddingClientTest` |
