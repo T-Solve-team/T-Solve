@@ -1040,6 +1040,7 @@ render_check() {
     return
   fi
   local dir="$SAMPLE_TMP/render" now=$((want_minutes * 60 + 300)) threshold=$((want_hours * 3600)) out
+  local window=$((want_hours > 0 ? want_hours : 1))
   rm -rf "$dir" && mkdir -p "$dir"
   tr -d '\r' <"$RENDER" >"$dir/tenant-rules.sh"
   tr -d '\r' <"$TENANT_RULES" >"$dir/tenant.yml"
@@ -1084,11 +1085,16 @@ EOF
     -e "TENANT_METRICS_INTERVAL_MINUTES=$interval" "$PROMETHEUS_IMAGE" -c '
       mkdir /tmp/t && cd /tmp/t && tar -xf - || exit 1
       sh tenant-rules.sh tenant.yml out.yml 2>&1; echo "render-exit=$?"
+      cat out.yml
       echo "--- promtool"
       promtool check rules out.yml >check.log 2>&1 && echo check-ok || cat check.log
       promtool test rules render-test.yml >test.log 2>&1 && echo test-ok || cat test.log' 2>&1 | tr -d '\r')"
   RENDER_OUT="$(sed -n '/^render-exit=/q;p' <<<"$out")"
   grep -qx 'render-exit=0' <<<"$out" || RENDER_DETAIL+=" [the script failed: ${RENDER_OUT:0:200}]"
+  [[ "$(grep -cF "min_over_time(tsolve_jira_connected[${window}h])" <<<"$out")" == 2 ]] ||
+    RENDER_DETAIL+=" [expected a ${window}h Jira connection window for both syncs]"
+  grep -qF "tsolve_jira_connected[1h] offset ${window}h" <<<"$out" || RENDER_DETAIL+=" [wrong Jira connection offset]"
+  grep -qF "tsolve_jira_sync_last_success_timestamp_seconds[${window}h]" <<<"$out" || RENDER_DETAIL+=" [wrong success window]"
   grep -qx 'check-ok' <<<"$out" || RENDER_DETAIL+=" [promtool check rules fails on the output]"
   grep -qx 'test-ok' <<<"$out" ||
     RENDER_DETAIL+=" [the output does not apply ${want_hours} h, ${want_jobs} jobs, ${want_minutes} min: $(sed -n '/^--- promtool/,$p' <<<"$out" | tr '\n' ' ' | head -c 400)]"
@@ -1097,7 +1103,7 @@ EOF
 # warned VARIABLE: RENDER_OUT has a warning line that names VARIABLE (not a longer name that starts with it)
 warned() { grep -i 'warn' <<<"$RENDER_OUT" | grep -qE "$1([^A-Z_]|\$)"; }
 
-NAME="AC-016.12 AC-016.13 the render script writes the .env thresholds into the rules"
+NAME="AC-016.12 AC-016.13 BUG-596 AC-016.17 the render script writes the .env thresholds and sync windows into the rules"
 render_check 1 5 20 "" 1 5 20
 if [[ -z "$RENDER_DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$RENDER_DETAIL"; fi
 
