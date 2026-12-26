@@ -2,6 +2,7 @@ package vn.tsolve.platform;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.zaxxer.hikari.HikariDataSource;
 import java.io.IOException;
@@ -13,6 +14,8 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -215,7 +218,8 @@ class WorkspaceCatalogIT {
                             "keycloakOrganizationId",
                             "jiraSiteUrl",
                             "jiraCloudId",
-                            "version");
+                            "version",
+                            "createdAt");
         });
     }
 
@@ -409,6 +413,70 @@ class WorkspaceCatalogIT {
             Map<WorkspaceStatus, Long> counts = catalog.countByStatus();
             assertThat(counts).hasSize(2);
             assertThat(counts).containsEntry(WorkspaceStatus.ACTIVE, 0L).containsEntry(WorkspaceStatus.SUSPENDED, 0L);
+        });
+    }
+
+    @Test
+    @DisplayName("AC-004.30 findAll and findActive return each Workspace with its creation time")
+    void listedWorkspacesCarryTheirCreationTime_AC_004_30() {
+        withCatalog((catalog, context) -> {
+            Instant firstCreated = Instant.parse("2025-03-04T05:06:07.123456Z");
+            Instant secondCreated = Instant.parse("2025-07-08T09:10:11.654321Z");
+            UUID active;
+            UUID suspended;
+            try (Connection connection = registryConnection()) {
+                active = insertWorkspace(connection, 1, "one", "ACTIVE", "a.test", null, null, null);
+                suspended = insertWorkspace(connection, 2, "two", "SUSPENDED", "b.test", null, null, null);
+                setCreatedAt(connection, active, firstCreated);
+                setCreatedAt(connection, suspended, secondCreated);
+            }
+
+            assertThat(catalog.findAll())
+                    .extracting(WorkspaceSummary::id, WorkspaceSummary::createdAt)
+                    .containsExactly(tuple(active, firstCreated), tuple(suspended, secondCreated));
+            assertThat(catalog.findActive())
+                    .extracting(WorkspaceSummary::id, WorkspaceSummary::createdAt)
+                    .containsExactly(tuple(active, firstCreated));
+        });
+    }
+
+    @Test
+    @DisplayName("AC-004.30 findById, findBySiteName and findByCloudId return the Workspace with its creation time")
+    void aLookedUpWorkspaceCarriesItsCreationTime_AC_004_30() {
+        withCatalog((catalog, context) -> {
+            Instant firstCreated = Instant.parse("2025-03-04T05:06:07.123456Z");
+            Instant secondCreated = Instant.parse("2025-07-08T09:10:11.654321Z");
+            UUID active;
+            UUID suspended;
+            try (Connection connection = registryConnection()) {
+                active = insertWorkspace(connection, 1, "one", "ACTIVE", "a.test", null, null, "c-1");
+                suspended = insertWorkspace(connection, 2, "two", "SUSPENDED", "b.test", null, null, null);
+                setCreatedAt(connection, active, firstCreated);
+                setCreatedAt(connection, suspended, secondCreated);
+            }
+
+            assertThat(catalog.findById(active).orElseThrow().createdAt()).isEqualTo(firstCreated);
+            assertThat(catalog.findBySiteName("one").orElseThrow().createdAt()).isEqualTo(firstCreated);
+            assertThat(catalog.findByCloudId("c-1").orElseThrow().createdAt()).isEqualTo(firstCreated);
+            assertThat(catalog.findById(suspended).orElseThrow().createdAt()).isEqualTo(secondCreated);
+        });
+    }
+
+    @Test
+    @DisplayName("AC-004.30 the summary returned by linkJiraSite carries the creation time, not the time of the link")
+    void aLinkedWorkspaceCarriesItsCreationTime_AC_004_30() {
+        withCatalog(site -> CLOUD_ID, (catalog, context) -> {
+            Instant created = Instant.parse("2025-03-04T05:06:07.123456Z");
+            UUID id;
+            try (Connection connection = registryConnection()) {
+                id = insertWorkspace(connection, 1, "one", "ACTIVE", "a.test", null, null, null);
+                setCreatedAt(connection, id, created);
+            }
+
+            WorkspaceSummary linked =
+                    new ThreadLocalTenantContext(candidate -> true).runIn(id, () -> catalog.linkJiraSite(JIRA_SITE));
+
+            assertThat(linked.createdAt()).isEqualTo(created);
         });
     }
 
@@ -748,6 +816,15 @@ class WorkspaceCatalogIT {
                 PreparedStatement statement = connection.prepareStatement(
                         "UPDATE tenant_workspace SET status = ?, version = version + 1, updated_at = now() WHERE workspace_id = ?")) {
             statement.setString(1, status);
+            statement.setObject(2, workspaceId);
+            assertThat(statement.executeUpdate()).isEqualTo(1);
+        }
+    }
+
+    private static void setCreatedAt(Connection connection, UUID workspaceId, Instant createdAt) throws SQLException {
+        try (PreparedStatement statement =
+                connection.prepareStatement("UPDATE tenant_workspace SET created_at = ? WHERE workspace_id = ?")) {
+            statement.setObject(1, createdAt.atOffset(ZoneOffset.UTC));
             statement.setObject(2, workspaceId);
             assertThat(statement.executeUpdate()).isEqualTo(1);
         }

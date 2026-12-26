@@ -952,8 +952,8 @@
     }
   },
   "search": {
-    "specHash": "bd94b39c7f27c2eeea7130fb88405e970feda987c51ef022d96a9efdadc0c72e",
-    "approvedAt": "2026-12-24T14:39:44.796Z",
+    "specHash": "a058b4efcaf234ecc70c646ebe47beba3545a44155aa358c87d791ef3fea5e0b",
+    "approvedAt": "2026-12-26T06:00:06.658Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a Ticket Resolver or Project Manager opens  with no query, THE web app SHALL show",
@@ -1337,8 +1337,8 @@
     }
   },
   "ticket-review": {
-    "specHash": "138b24c90fbbe733904a1b8bb5274057ac492bd71496a11d5b657e55389f0bdd",
-    "approvedAt": "2026-12-24T14:39:45.108Z",
+    "specHash": "386a55af91030a16bb6abf15eb86e64d2ed3736f5e8e995dd6b871660374f85b",
+    "approvedAt": "2026-12-26T06:00:06.589Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN the Review Queue loads, THE frontend and mock API SHALL return only Pending review Solution Form tickets in the current Workspace's Projects managed by the signed-in Project Manager, ordered by earliest review due date by default.",
@@ -1349,6 +1349,8 @@
       "AC-001.6": "WHEN cached eligibility is refreshing or a selected ticket is decided elsewhere, THE frontend SHALL reconcile selection only against fresh successful eligibility results and SHALL retain newly selected eligible ids while that refresh is pending.",
       "AC-001.7": "THE Review Queue table SHALL show Ticket ID, Title, Review due, Project and Author, in that order, and fit a 1366 px wide screen without sideways scroll.",
       "AC-001.8": "WHILE no ticket is selected, THE Waiting for review, Expired and Needs update tabs SHALL show no decision button; WHEN a ticket is selected, THE frontend SHALL show the buttons of that tab.",
+      "AC-001.9": "WHILE a Pending review ticket's review due date is today in the Workspace's time zone, THE Review Queue table SHALL show the tag \"Due today\" beside its Review due date, and Ticket Detail SHALL show the same tag beside \"Review due date\".",
+      "AC-001.10": "THE Review Queue table and Ticket Detail SHALL show the review due date as a date without a time.",
       "AC-002.1": "WHEN Approve succeeds for eligible tickets, THE mock API SHALL publish every selected ticket, append one decision per ticket and remove them from the queue; THE frontend SHALL show MSG14 and clear the completed selection.",
       "AC-002.2": "WHEN two or more tickets are approved from the queue, THE frontend SHALL require MSG19 confirmation before submitting.",
       "AC-002.3": "WHEN one ticket is approved from the queue or Ticket Detail, THE frontend SHALL open the Approve dialog of AC-016.5 for that one ticket and SHALL allow a managing Project Manager to approve a ticket they authored.",
@@ -2546,8 +2548,8 @@
     }
   },
   "platform-console": {
-    "specHash": "6ff96adcaac11d693adc590e8d2499dbd0d14c227d5b6a560481f0886152bf38",
-    "approvedAt": "2026-12-25T17:04:05.123Z",
+    "specHash": "14ae4a878a55735af722cbb1b0e019512df74d83c396db85730b07142c48ea3b",
+    "approvedAt": "2026-12-26T05:19:23.162Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a visitor sends  with a valid email whose domain is not a free-mail domain, THE backend SHALL store a new 6-digit code for that email (hash only), expire every earlier code of that email, queue one email whose subject starts with the code and whose body holds the code and a one-use \"Verify\" link, and answer 202 with an attempt id and the masked email (first letter, , ).",
@@ -2563,7 +2565,7 @@
       "AC-001.11": "WHILE the sign-up page waits on the code step, THE page SHALL ask  + attempt id every 3 seconds; once the email was verified on another device, THE backend SHALL answer with a verification token for that attempt (the attempt id is a random 128-bit secret known only to the browser that requested the code) and THE page SHALL move to the company step by itself.",
       "AC-001.12": "WHEN a code is correct and the email's domain already belongs to an Active or Suspended Workspace, THE backend SHALL answer 200 with that Workspace's site address instead of a verification token, and THE page SHALL show \"Your company already has a T-Solve Workspace at .\" with the button \"Open Workspace\" and no way to continue the sign-up.",
       "AC-001.13": "THE code input SHALL accept a pasted 6-digit code into its six boxes and SHALL verify by itself once six digits are entered; THE \"Resend code\" button SHALL show the seconds left before it can be used.",
-      "AC-001.14": "WHEN the email field loses focus on a company email, THE sign-up page SHALL call  with the email, and THE backend SHALL look up the MX records of its domain (3-second timeout); IF none of them is a Google mail server ( or  / ), or the lookup fails, THEN THE page SHALL show, before any code is sent, the warning \"T-Solve can only sign people in with Google Workspace for now. Your company's email does not seem to run on Google, so your people may not be able to sign in.\" with the buttons \"Continue anyway\" and \"Change the email\"; the sign-up is not refused, and the code request (AC-001.1) SHALL record the flag  on the attempt, which the Sign-up carries (C7, C15, C17).",
+      "AC-001.14": "WHEN the email field loses focus on a company email, THE sign-up page SHALL call  with the email, and THE backend SHALL look up the MX records of its domain (3-second timeout); IF none of them is a Google mail server ( or  / ), or the lookup fails, THEN THE page SHALL show, before any code is sent, the warning \"T-Solve can only sign people in with Google Workspace for now. Your company's email does not seem to run on Google, so your people may not be able to sign in.\" with the buttons \"Continue anyway\" and \"Change the email\"; the sign-up is not refused, and the code request (AC-001.1) SHALL record the flag  on the attempt, which the Sign-up carries (C7, C15, C18).",
       "AC-001.19": "IF one IP calls the email check of AC-001.14 more than  (default 30) times within the last 60 seconds, THEN THE backend SHALL answer 429 and THE page SHALL let the visitor request the code without the warning; the code request still records .",
       "AC-001.15": "THE verification token of AC-001.6 SHALL stay valid for  (default 30) and THE company step SHALL show \"You have 30 minutes to finish your sign-up.\"; THE backend SHALL delete codes and link tokens 24 hours after they stop being valid.",
       "AC-002.1": "WHEN the company name is typed and the site name has not been edited by the visitor, THE page SHALL fill the site name with a suggestion: Vietnamese diacritics removed, lower case, runs of other characters replaced by one , the words \"công ty\", \"cty\", \"tnhh\", \"cổ phần\", \"cp\", \"jsc\", \"co., ltd\", \"ltd\", \"llc\", \"inc\" removed, trimmed to 63 characters; WHEN the visitor edits the site name, THE page SHALL stop filling it.",

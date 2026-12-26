@@ -4310,6 +4310,14 @@
 {"ts":"2026-12-25T21:10:11.539Z","type":"feature-status","module":"platform-console","feature":"console-refresh-links","from":"pending","to":"in-progress"}
 {"ts":"2026-12-25T21:10:12.611Z","type":"feature-status","module":"platform-console","feature":"console-refresh-links","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-25T21:10:13.648Z","type":"feature-status","module":"platform-console","feature":"console-refresh-links","from":"evaluating","to":"passing"}
+{"ts":"2026-12-26T03:50:28.174Z","type":"feature-status","module":"platform-console","feature":"company-setup-screen","from":"pending","to":"in-progress"}
+{"ts":"2026-12-26T03:55:48.146Z","type":"feature-status","module":"platform-console","feature":"company-setup-screen","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-26T04:09:11.304Z","type":"feature-status","module":"identity","feature":"sign-in-activity-port","from":"pending","to":"in-progress"}
+{"ts":"2026-12-26T04:11:45.465Z","type":"feature-status","module":"identity","feature":"sign-in-activity-port","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-26T04:16:40.743Z","type":"feature-status","module":"platform","feature":"company-creation-date","from":"pending","to":"in-progress"}
+{"ts":"2026-12-26T04:22:27.481Z","type":"feature-status","module":"platform","feature":"company-creation-date","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-26T04:29:42.436Z","type":"feature-status","module":"platform-console","feature":"company-setup-api","from":"pending","to":"in-progress"}
+{"ts":"2026-12-26T04:37:28.291Z","type":"feature-status","module":"platform-console","feature":"company-setup-api","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-26T03:51:21.374Z","type":"quick-opened","what":"BUG-614 616 641 651 chatbot sources","files":["backend/src/main/java/vn/tsolve/chatbot/answer/service/impl/AnswerPrompt.java","backend/src/test/java/vn/tsolve/chatbot/answer/service/impl/AnswerPromptTest.java","backend/src/main/java/vn/tsolve/chatbot/answer/service/impl/ChatbotAnswerServiceImpl.java","backend/src/test/java/vn/tsolve/chatbot/answer/service/impl/ChatbotAnswerServiceImplTest.java"]}
 {"ts":"2026-12-26T05:25:34.268Z","type":"quick-closed","what":"BUG-614 616 641 651 chatbot sources","files":["backend/src/main/java/vn/tsolve/chatbot/answer/service/impl/AnswerPrompt.java","backend/src/test/java/vn/tsolve/chatbot/answer/service/impl/AnswerPromptTest.java","backend/src/main/java/vn/tsolve/chatbot/answer/service/impl/ChatbotAnswerServiceImpl.java","backend/src/test/java/vn/tsolve/chatbot/answer/service/impl/ChatbotAnswerServiceImplTest.java"]}
 {"ts":"2026-12-26T03:56:00.490Z","type":"spec-approved","module":"ai","specHash":"087ee81fd9719dcac57b77a01c93b4b24dabc0f545d3cb840a9531f08404263c"}
@@ -4317,3 +4325,7 @@
 {"ts":"2026-12-26T05:27:17.833Z","type":"quick-opened","what":"BUG-618 work question refused as off topic","files":["backend/src/main/java/vn/tsolve/chatbot/answer/service/impl/ClassifierPrompt.java","backend/src/test/java/vn/tsolve/chatbot/answer/service/impl/ClassifierPromptTest.java"]}
 {"ts":"2026-12-26T05:32:11.942Z","type":"quick-closed","what":"BUG-618 work question refused as off topic","files":["backend/src/main/java/vn/tsolve/chatbot/answer/service/impl/ClassifierPrompt.java","backend/src/test/java/vn/tsolve/chatbot/answer/service/impl/ClassifierPromptTest.java"]}
 {"ts":"2026-12-26T05:57:48.689Z","type":"commit-recorded","module":"tracker","repo":"default","sha":"54652f3a7e4a9801f09983e6eeb710db19b135c0"}
+{"ts":"2026-12-26T05:52:22.432Z","type":"feature-status","module":"platform-console","feature":"company-setup-screen","from":"evaluating","to":"passing"}
+{"ts":"2026-12-26T05:52:22.706Z","type":"feature-status","module":"platform-console","feature":"company-setup-api","from":"evaluating","to":"passing"}
+{"ts":"2026-12-26T05:52:22.977Z","type":"feature-status","module":"identity","feature":"sign-in-activity-port","from":"evaluating","to":"passing"}
+{"ts":"2026-12-26T05:52:23.256Z","type":"feature-status","module":"platform","feature":"company-creation-date","from":"evaluating","to":"passing"}
