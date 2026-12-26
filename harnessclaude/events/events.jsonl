@@ -4383,3 +4383,7 @@
 {"ts":"2026-12-26T21:21:25.675Z","type":"feature-status","module":"project-integration","feature":"project-members-in-tsolve-tab","from":null,"to":"pending"}
 {"ts":"2026-12-26T21:21:25.962Z","type":"feature-status","module":"project-integration","feature":"project-members-in-tsolve-tab","from":"pending","to":"in-progress"}
 {"ts":"2026-12-26T21:21:26.253Z","type":"feature-status","module":"project-integration","feature":"project-members-in-tsolve-tab","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-26T21:41:19.941Z","type":"feature-status","module":"identity","feature":"project-members-port","from":"evaluating","to":"passing"}
+{"ts":"2026-12-26T21:41:20.362Z","type":"feature-status","module":"identity","feature":"project-roles-source","from":"evaluating","to":"passing"}
+{"ts":"2026-12-26T21:41:20.807Z","type":"feature-status","module":"project-integration","feature":"project-members-in-tsolve-api","from":"evaluating","to":"passing"}
+{"ts":"2026-12-26T21:41:21.183Z","type":"feature-status","module":"project-integration","feature":"project-members-in-tsolve-tab","from":"evaluating","to":"passing"}
