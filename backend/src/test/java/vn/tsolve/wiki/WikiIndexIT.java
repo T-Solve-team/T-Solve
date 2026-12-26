@@ -80,7 +80,7 @@ class WikiIndexIT extends WikiReadTestSupport {
                 .toList();
         UUID id = document(space, null, "Guide", "COMPANY_WIDE", "PENDING", String.join("\n\n", passages));
         AtomicInteger next = new AtomicInteger();
-        when(embeddings.embed(anyList())).thenAnswer(call -> {
+        when(embeddings.embedInBatch(anyList())).thenAnswer(call -> {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive())
                     .isFalse();
             List<String> batch = call.getArgument(0);
@@ -152,7 +152,7 @@ class WikiIndexIT extends WikiReadTestSupport {
             String expected = result.equals("success")
                     ? "[guide] Guide > Instructions\nConverted text"
                     : "[guide] Guide\nStored plain text";
-            when(embeddings.embed(List.of(expected))).thenReturn(List.of(vector(1, 0)));
+            when(embeddings.embedInBatch(List.of(expected))).thenReturn(List.of(vector(1, 0)));
             // StaticListableBeanFactory's provider rejects getObject() (BUG-354), so the handler fell back every time.
             var beans = new org.springframework.beans.factory.support.DefaultListableBeanFactory();
             beans.registerSingleton("storage", storage);
@@ -190,7 +190,7 @@ class WikiIndexIT extends WikiReadTestSupport {
         UUID id = document(space, null, "Guide", "COMPANY_WIDE", "PENDING", content);
         chunk(id, 0, 1, 0);
         var old = jdbc.queryForList("SELECT * FROM wiki_chunk WHERE wiki_document_id = ?", id);
-        when(embeddings.embed(anyList()))
+        when(embeddings.embedInBatch(anyList()))
                 .thenAnswer(call -> {
                     List<String> batch = call.getArgument(0);
                     return batch.stream().map(text -> vector(1, 0)).toList();
@@ -252,7 +252,7 @@ class WikiIndexIT extends WikiReadTestSupport {
         UUID id = document(space, null, "Guide", "COMPANY_WIDE", "PENDING", "a".repeat(1000) + "\n\nSecond passage");
         chunk(id, 0, 1, 0);
         var old = jdbc.queryForList("SELECT * FROM wiki_chunk WHERE wiki_document_id = ?", id);
-        when(embeddings.embed(anyList())).thenReturn(List.of(vector(1, 0), vector(0, 1)));
+        when(embeddings.embedInBatch(anyList())).thenReturn(List.of(vector(1, 0), vector(0, 1)));
         jdbc.execute("""
                 CREATE FUNCTION fail_second_wiki_chunk() RETURNS trigger LANGUAGE plpgsql AS $$
                 BEGIN
@@ -293,7 +293,7 @@ class WikiIndexIT extends WikiReadTestSupport {
     @ValueSource(booleans = {false, true})
     void trashCommittedWhileEmbeddingPreventsEveryWrite_AC_004_16(boolean embeddingFails) {
         UUID id = document(space, null, "Guide", "COMPANY_WIDE", "PENDING", "repair instructions");
-        when(embeddings.embed(anyList())).thenAnswer(call -> {
+        when(embeddings.embedInBatch(anyList())).thenAnswer(call -> {
             jdbc.update("UPDATE wiki_document SET status = 'DELETED' WHERE wiki_document_id = ?", id);
             if (embeddingFails) throw new AiUnavailableException();
             return List.of(vector(1, 0));

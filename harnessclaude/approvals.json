@@ -1484,8 +1484,8 @@
     }
   },
   "ai": {
-    "specHash": "b5e343b8960cfe4abb84b3b29a747a421f2744045e93a0478881c02f6c534ba6",
-    "approvedAt": "2026-12-23T16:09:50.023Z",
+    "specHash": "087ee81fd9719dcac57b77a01c93b4b24dabc0f545d3cb840a9531f08404263c",
+    "approvedAt": "2026-12-26T03:56:00.484Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a caller asks  for a chat completion with a list of messages (each with the role ,  or  and its text), THE ai module SHALL send them in one  with the model ,  and , and SHALL return the text of the answer's message.",
@@ -1498,7 +1498,7 @@
       "AC-003.2": "IF Ollama does not accept the connection within  (default 2 s), or does not answer within  (default 60 s) for a chat completion or  (default 10 s) for an embedding, THEN THE ai module SHALL stop waiting and throw .",
       "AC-003.3": "IF the connection to Ollama fails or Ollama answers with a 5xx status, THEN THE ai module SHALL send the same request once more, and IF that also fails, THEN THE ai module SHALL throw .",
       "AC-003.4": "IF Ollama answers with a 4xx status or the answer times out (AC-003.2), THEN THE ai module SHALL throw  without sending the request again.",
-      "AC-003.5": "WHILE  (default 2) calls of one backend process are waiting for Ollama, THE ai module SHALL hold any further call for at most  (default 1 s; a call of a batch waits as AC-009.8 says) for a free slot, and IF no slot frees in that time, THEN THE ai module SHALL throw  without calling Ollama.",
+      "AC-003.5": "WHILE  (default 2) calls of one backend process are waiting for Ollama, THE ai module SHALL hold any further call for at most  (default 1 s; a call of a batch or of the Wiki indexing job waits as AC-009.8 says) for a free slot, and IF no slot frees in that time, THEN THE ai module SHALL throw  without calling Ollama.",
       "AC-003.6": "THE ai module SHALL log no message text, issue text, Solution text, answer or vector; the log line of a call SHALL hold only the operation ( or ), the model, the duration, the outcome and, on a failure, the class of the error.",
       "AC-003.7": "WHEN the backend starts while Ollama cannot be reached, THE backend SHALL start and serve the requests that need no AI.",
       "AC-003.8": "IF an  is not caught by its caller and reaches the global error handler, THEN THE backend SHALL answer  with a  whose  is .",
@@ -1539,7 +1539,7 @@
       "AC-009.5": "IF  answers stop, THEN THE ai module SHALL call the LLM for no further issue of the batch and SHALL return the remaining issues with the status .",
       "AC-009.6": "IF the list of issues is empty, THEN THE ai module SHALL return an empty list without calling the LLM or .",
       "AC-009.7": "THE  operation SHALL never throw because of an AI failure.",
-      "AC-009.8": "WHILE no slot is free (AC-003.5), THE ai module SHALL hold an LLM call of a  batch, for a draft or for the scan of its sections, for at most  (default 5 min) instead of , and SHALL let at most  − 1 (at least 1) calls of batches hold a slot at a time, so that WHILE  is 2 or more, a slot stays free for other calls; IF no slot frees in that time, THEN THE ai module SHALL treat the call as failed, as AC-009.3 says for a draft and STORY-008 says for a scan."
+      "AC-009.8": "WHILE no slot is free (AC-003.5), THE ai module SHALL hold an LLM call of a  batch, for a draft or for the scan of its sections, and an embedding call of the Wiki indexing job (wiki AC-004.14, AC-007.7), for at most  (default 5 min) instead of , and SHALL let at most  − 1 (at least 1) of these calls, both kinds together, hold a slot at a time, so that WHILE  is 2 or more, a slot stays free for other calls; IF no slot frees in that time, THEN THE ai module SHALL treat the call as failed, as AC-009.3 says for a draft, STORY-008 says for a scan and wiki AC-004.15 says for the indexing job."
     }
   },
   "triage": {
