@@ -76,7 +76,7 @@ class GapListenersTest {
         triageListener.on(event);
 
         ArgumentCaptor<GapSignalInput> captor = ArgumentCaptor.forClass(GapSignalInput.class);
-        verify(signalService).record(captor.capture());
+        verify(signalService).recordInCurrentTransaction(captor.capture());
         verifyNoMoreInteractions(signalService);
 
         GapSignalInput input = captor.getValue();
@@ -90,8 +90,7 @@ class GapListenersTest {
     }
 
     @Test
-    void declaresAfterCommitPhaseAndOmitsTextAndVectorFromEventToStringWithNoAskerField_AC_001_8_AC_001_9()
-            throws NoSuchMethodException {
+    void checksCommitPhasesAndOmitsPrivateEventData_AC_001_2_AC_001_8_AC_001_9_BUG_516() throws NoSuchMethodException {
         TransactionalEventListener chatbotAnnotation = ChatbotGapListener.class
                 .getDeclaredMethod("on", ChatbotKnowledgeGapEvent.class)
                 .getAnnotation(TransactionalEventListener.class);
@@ -102,7 +101,7 @@ class GapListenersTest {
         assertThat(chatbotAnnotation).isNotNull();
         assertThat(chatbotAnnotation.phase()).isEqualTo(TransactionPhase.AFTER_COMMIT);
         assertThat(triageAnnotation).isNotNull();
-        assertThat(triageAnnotation.phase()).isEqualTo(TransactionPhase.AFTER_COMMIT);
+        assertThat(triageAnnotation.phase()).isEqualTo(TransactionPhase.BEFORE_COMMIT);
 
         List<String> forbiddenTerms = List.of("user", "asker", "reporter", "author", "email", "account", "name");
         for (RecordComponent component : ChatbotKnowledgeGapEvent.class.getRecordComponents()) {

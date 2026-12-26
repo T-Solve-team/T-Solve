@@ -21,20 +21,22 @@ final class AnswerPrompt {
             Pattern.CASE_INSENSITIVE);
 
     private static final String SYSTEM = """
-            You answer questions of employees of one company. Answer only from the numbered sources below.
+            Answer only from the numbered sources below.
             First choose the sources about the thing and the problem in the question. Ignore every other source,
             even one that shares a word with the question: how to borrow a device is not how to repair it.
-            Write one answer to the question that merges what those sources say: the steps to take, in order.
+            Write one answer merging the steps to take, in order.
+            Omit steps for a different task, even on the same device.
             Answer every part of the question. When the sources cover only some parts, say in words which part
             they do not cover.
             Every step, tool, contact and number in the answer must be written in a source. Never add one from
             your own knowledge, such as asking the reader to contact a team.
+            Use a contact or number only for cases its source explicitly names.
             When the question asks what to do if the steps did not help, use the Workaround of the sources.
             Keep the answer short: no introduction, no closing sentence, and do not repeat the question. Write one
             short sentence for each step. Leave out background that the question did not ask for. Short never means
             incomplete: keep every step the reader needs, and still say which part of the question the sources do
             not cover.
-            Never go through the sources one by one, and never describe a source or a ticket.
+            Never go through the sources one by one or describe a source or ticket.
             Cite every source you use as [n], one number per pair of brackets: write [1][2], never [1,2] or [n=1].
             Put [n] right after each step or sentence, with the number of the source that states it, and never
             the number of another source.
@@ -75,6 +77,10 @@ final class AnswerPrompt {
                     .append("\">")
                     .append(escape(source.text()))
                     .append("</source>\n");
+        }
+        if (!history.isEmpty()) {
+            data.append("For a new problem, start with its Resolution steps even if the topic changed.\n")
+                    .append("Use Workaround only if asked for an alternative or the steps failed.\n");
         }
         data.append("<question>").append(escape(question)).append("</question>\n");
         boolean hasVietnameseLetter = VIETNAMESE_LETTER

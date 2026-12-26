@@ -140,7 +140,7 @@ class ReviewStorageIT {
         master = master.replaceAll(
                 "(?m)^.*<include file=\"changes/(?:0\\d\\d-search|0\\d\\d-review-search|0\\d\\d-chatbot|011-ticket-import"
                         + "|017-project-membership|019-tracker-suggestion-uuid-keys|0\\d\\d-review-queue-notify|023-identity-one-project-manager|024-review-send-back-decision|064-identity-project-handover-pending|066-identity-allow-many-project-managers"
-                        + "|030-dashboard-period-indexes|031-manual-entry-evidence|033-jira-app-solution-draft|038-ticket-decision|048-jira-app-issue-done-state|071-ticket-issue-assist|073-review-update-source|075-tracker-issue-assist|076-knowledge-gap|087-tracker-issue-answers|088-triage-issue-embedding|090-tracker-auto-assigned-event|092-project-assist-history|093-tracker-duplicate-claim|094-triage-closed-issues|0\\d\\d-wiki).*\n",
+                        + "|030-dashboard-period-indexes|031-manual-entry-evidence|033-jira-app-solution-draft|038-ticket-decision|048-jira-app-issue-done-state|071-ticket-issue-assist|073-review-update-source|075-tracker-issue-assist|076-knowledge-gap|087-tracker-issue-answers|088-triage-issue-embedding|090-tracker-auto-assigned-event|092-project-assist-history|093-tracker-duplicate-claim|094-triage-closed-issues|095-audit-solution-submitted|0\\d\\d-wiki).*\n",
                 "");
         Path oldMaster = temporary.resolve("db/changelog/review-before-project-uuid.xml");
         Files.createDirectories(oldMaster.getParent());

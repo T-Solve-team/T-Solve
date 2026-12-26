@@ -127,6 +127,7 @@ public class JiraAppSolutionServiceImpl implements JiraAppSolutionService {
                     request.summary(),
                     writer.id(),
                     writer.fullName(),
+                    writer.email(),
                     request.sections(),
                     scopeOf(issueKey));
             SubmittedSolutionTicket ticket =

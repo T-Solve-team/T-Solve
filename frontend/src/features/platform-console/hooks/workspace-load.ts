@@ -1,4 +1,4 @@
-import type { WorkspaceFlagReason } from '@/shared/api';
+import type { WorkspaceFlagReason, WorkspaceLoadRow } from '@/shared/api';
 
 /** Shown in a load cell with no figure (AC-007.8) and in the Failing count without Prometheus (AC-006.2). */
 export const NO_FIGURE = '—';
@@ -51,6 +51,38 @@ export function storage(bytes: number): string {
 /** A load figure, or "—" when there is none. */
 export function figure<T>(value: T | null, format: (value: T) => string = String): string {
   return value === null ? NO_FIGURE : format(value);
+}
+
+/** The setup steps in the order they are done, with the words of AC-007.13. */
+export const SETUP_STAGES: Record<NonNullable<WorkspaceLoadRow['setupStage']>, string> = {
+  APPROVED: 'Approved',
+  ADMIN_SIGNED_IN: 'Admin signed in',
+  JIRA_CONNECTED: 'Jira connected',
+  SET_UP: 'Set up',
+};
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** "Approved · 2 days" (whole days from the creation to `now`), "Set up" alone, "Unknown" (AC-007.13, AC-007.14). */
+export function setupText(
+  { setupStage, createdAt }: Pick<WorkspaceLoadRow, 'setupStage' | 'createdAt'>,
+  now: string,
+): string {
+  if (setupStage === null) return 'Unknown';
+  const label = SETUP_STAGES[setupStage];
+  if (setupStage === 'SET_UP' || createdAt === null) return label;
+  const days = Math.max(0, Math.floor((Date.parse(now) - Date.parse(createdAt)) / DAY_MS));
+  return `${label} · ${days} ${days === 1 ? 'day' : 'days'}`;
+}
+
+/** Successful AI calls, with the failed ones only when there are any: "120, 3 failed". */
+export function aiCalls({
+  aiCallsToday,
+  aiCallsFailedToday,
+}: Pick<WorkspaceLoadRow, 'aiCallsToday' | 'aiCallsFailedToday'>): string {
+  return figure(aiCallsToday, (done) =>
+    aiCallsFailedToday ? `${done}, ${aiCallsFailedToday} failed` : String(done),
+  );
 }
 
 /** One reason of a flag with its value and limit (AC-007.4), e.g. "Error rate 8.2 % (limit 5 %)". */

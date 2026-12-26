@@ -4,7 +4,7 @@ import type { KnowledgeDashboard } from '@/shared/api';
 import { formatDateTime } from '@/shared/lib';
 import { msg } from '@/shared/messages';
 import { EmptyState, SectionCard, StatCard } from '@/shared/ui';
-import { dashboardFormulas, dashboardMessages } from '../catalog';
+import { dashboardFormulas, dashboardMessages, type DashboardProjectScope } from '../catalog';
 import styles from './DashboardFigures.module.css';
 import { FormulaList } from './FormulaList';
 import { IssueAssistSection } from './IssueAssistSection';
@@ -16,7 +16,7 @@ import { TimeSavedSection } from './TimeSavedSection';
 type FigureGroup = 'issueAssist' | 'chatbot' | 'freshness' | 'knowledgeGaps' | 'outcomes';
 export type DashboardFiguresProps = {
   [Group in FigureGroup]?: KnowledgeDashboard[Group] | null;
-} & { projectScope?: 'Department' | 'Workspace' };
+} & { projectScope?: DashboardProjectScope };
 
 export function DashboardFigures({
   issueAssist,

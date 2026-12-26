@@ -190,9 +190,11 @@
         "account-tracker-id-lookup": "passing",
         "my-solutions-link": "passing",
         "jira-connected-signal": "passing",
-        "sign-in-activity-port": "pending"
+        "sign-in-activity-port": "passing",
+        "handover-same-manager": "in-progress",
+        "jira-role-project-key": "in-progress"
       },
-      "lastUpdated": "2026-12-25T14:57:40.161Z",
+      "lastUpdated": "2026-12-26T05:52:22.975Z",
       "branch": "feat/identity",
       "repos": [
         "default"
@@ -319,13 +321,13 @@
         "wiki-confluence-ui": "passing",
         "wiki-chatbot-more-passages": "evaluating"
       },
-      "lastUpdated": "2026-12-25T04:57:49.013Z",
+      "lastUpdated": "2026-12-26T06:08:42.021Z",
       "branch": "feat/wiki",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "281f951658c418f72a4f554f7c6c8811dc1738e5"
+        "default": "dd4c45fa26ceef08f22803650c33a46a0c36597b"
       }
     },
     "ticket-repository": {
@@ -376,9 +378,10 @@
         "solution-form-scope": "passing",
         "solution-scope-correction": "passing",
         "update-resubmit-api": "passing",
-        "update-resubmit-web": "passing"
+        "update-resubmit-web": "passing",
+        "evidence-download": "in-progress"
       },
-      "lastUpdated": "2026-12-24T15:43:17.533Z",
+      "lastUpdated": "2026-12-26T05:43:43.406Z",
       "branch": "feat/ticket-repository",
       "repos": [
         "default"
@@ -611,9 +614,10 @@
         "dashboard-read-model": "passing",
         "dashboard-formulas-ui": "passing",
         "outcomes-update-source": "passing",
-        "restore-summary": "evaluating"
+        "restore-summary": "evaluating",
+        "manager-without-department": "in-progress"
       },
-      "lastUpdated": "2026-12-25T04:31:18.033Z",
+      "lastUpdated": "2026-12-26T05:30:53.670Z",
       "branch": "feat/dashboard-audit",
       "repos": [
         "default"
@@ -683,9 +687,9 @@
         "console-workspace-create": "in-progress",
         "console-service": "passing",
         "jira-connected-gauge": "passing",
-        "company-creation-date": "pending"
+        "company-creation-date": "passing"
       },
-      "lastUpdated": "2026-12-25T16:29:01.063Z",
+      "lastUpdated": "2026-12-26T05:52:23.254Z",
       "branch": "feat/platform",
       "repos": [
         "default"
@@ -722,10 +726,10 @@
         "signups-need-action-screen": "passing",
         "signups-need-action-api": "passing",
         "console-refresh-links": "passing",
-        "company-setup-screen": "pending",
-        "company-setup-api": "pending"
+        "company-setup-screen": "passing",
+        "company-setup-api": "passing"
       },
-      "lastUpdated": "2026-12-25T21:10:13.641Z",
+      "lastUpdated": "2026-12-26T05:52:22.705Z",
       "branch": "feat/platform-console",
       "repos": [
         "default"
@@ -837,13 +841,13 @@
         "jira-done-events": "passing",
         "closed-issue-no-answer": "evaluating"
       },
-      "lastUpdated": "2026-12-25T08:16:50.227Z",
+      "lastUpdated": "2026-12-26T06:00:47.955Z",
       "branch": "feat/tracker",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "d09b63ea38fdbfa3fbcc50ccaa24bd89f0c4ccea"
+        "default": "11e66b29a6714ba80d13d1af3be7125308b86ea3"
       }
     },
     "ticket-review": {
@@ -945,12 +949,14 @@
         "kg-adapter-solution-links": "passing",
         "kg-adapter-wiki-links": "passing"
       },
-      "lastUpdated": "2026-12-15T11:55:57.560Z",
+      "lastUpdated": "2026-12-26T05:46:17.774Z",
       "branch": "feat/knowledge-gap",
       "repos": [
         "default"
       ],
-      "lastCommit": {}
+      "lastCommit": {
+        "default": "7c71603eb17ce0951846e05a7735c033dd1360f6"
+      }
     }
   },
   "dependencies": {},

@@ -53,9 +53,9 @@ function ImportPreview({ previewId }: { previewId: number }) {
 
   // A double click reaches the handler twice before `isPending` renders: one Confirm only (AC-009.8).
   const isConfirming = useRef(false);
-  // Set before the move a successful Confirm makes, so only that move skips MSG37 (AC-009.6).
+  // A successful Confirm skips the leave dialog (AC-009.6).
   const isFinished = useRef(false);
-  // Every move to another screen before Confirm asks MSG37, Cancel included (AC-009.9, AC-009.10).
+  // Ask before moving to another screen, Cancel included (AC-009.9, AC-009.10, AC-002.11).
   // A preview that could not be read has nothing to lose. Only the path is compared: nothing in the app
   // moves from one previewId to another on this page (Upload always starts from Import Tickets).
   const blocker = useBlocker(
@@ -63,7 +63,7 @@ function ImportPreview({ previewId }: { previewId: number }) {
       isShown && !isFinished.current && currentLocation.pathname !== nextLocation.pathname,
   );
 
-  /** To Import Tickets without MSG37. The preview is gone, so browser Back must not show it from the cache. */
+  /** Return to Import Tickets without asking. The preview is gone, so Back must not show it from the cache. */
   function leave() {
     isFinished.current = true;
     // Removed once the page has left, so its own queries do not refetch it.
@@ -126,6 +126,7 @@ function ImportPreview({ previewId }: { previewId: number }) {
 
   const {
     fileName,
+    draftSavedAt,
     resolvedFrom,
     resolvedTo,
     importType,
@@ -137,6 +138,7 @@ function ImportPreview({ previewId }: { previewId: number }) {
     aiDraftedNotOpenedCount = 0,
     message,
   } = preview.data;
+  const leaveCode = !isJira ? 'MSG_NEW_IMPORT_3' : draftSavedAt ? 'MSG_NEW_IMPORT_4' : 'MSG37';
   const isWithoutSolution = importType === 'WITHOUT_SOLUTION';
   const unreadyCount = needsSolutionCount + errorCount;
   // A Jira preview is WITHOUT_SOLUTION too: Finish waits for every issue's Solution (AC-002.10).
@@ -276,7 +278,7 @@ function ImportPreview({ previewId }: { previewId: number }) {
       />
       <ConfirmDialog
         isOpen={blocker.state === 'blocked'}
-        code="MSG37"
+        code={leaveCode}
         okText="Leave"
         isDanger
         onConfirm={() => blocker.proceed?.()}

@@ -4,7 +4,8 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.io.OutputStream;
+import java.io.InputStream;
+import java.io.PushbackInputStream;
 import java.io.UncheckedIOException;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -14,6 +15,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.hibernate.exception.ConstraintViolationException;
 import org.slf4j.Logger;
@@ -35,7 +37,6 @@ import vn.tsolve.common.audit.AuditService;
 import vn.tsolve.common.exception.BusinessRuleException;
 import vn.tsolve.common.exception.FieldMessageCodeException;
 import vn.tsolve.common.exception.NotFoundException;
-import vn.tsolve.common.tenant.TenantContext;
 import vn.tsolve.platform.service.FileStorage;
 import vn.tsolve.wiki.dto.WikiDocumentFile;
 import vn.tsolve.wiki.dto.WikiDocumentRef;
@@ -44,6 +45,7 @@ import vn.tsolve.wiki.dto.WikiUploadPreview;
 import vn.tsolve.wiki.entity.WikiDocument;
 import vn.tsolve.wiki.entity.WikiDocumentSource;
 import vn.tsolve.wiki.entity.WikiDocumentType;
+import vn.tsolve.wiki.exception.WikiDownloadLimitException;
 import vn.tsolve.wiki.exception.WikiStorageUnavailableException;
 import vn.tsolve.wiki.mapper.WikiDocumentMapper;
 import vn.tsolve.wiki.repository.AccessRepository;
@@ -60,6 +62,8 @@ import vn.tsolve.worker.service.WebJobQueue;
 public class WikiUploadServiceImpl implements WikiUploadService {
     private static final Logger log = LoggerFactory.getLogger(WikiUploadServiceImpl.class);
     private static final int MAX_FILE_BYTES = 10 * 1024 * 1024;
+    private static final int MAX_DOWNLOADS = 20;
+    private final Semaphore downloads = new Semaphore(MAX_DOWNLOADS);
     private final WikiDocumentRepository documents;
     private final FolderRepository folders;
     private final AccessRepository access;
@@ -74,7 +78,6 @@ public class WikiUploadServiceImpl implements WikiUploadService {
     // The web process has no worker; it queues the job for the worker process instead (BUG-360).
     private final ObjectProvider<WebJobQueue> webJobs;
     private final TransactionTemplate transaction;
-    private final ObjectProvider<TenantContext> tenantContext;
     private final WikiDocumentMapper mapper;
     private final ObjectMapper json;
 
@@ -90,7 +93,6 @@ public class WikiUploadServiceImpl implements WikiUploadService {
             ObjectProvider<TenantJobService> jobs,
             ObjectProvider<WebJobQueue> webJobs,
             PlatformTransactionManager transactions,
-            ObjectProvider<TenantContext> tenantContext,
             WikiDocumentMapper mapper,
             ObjectMapper json) {
         this.documents = documents;
@@ -105,7 +107,6 @@ public class WikiUploadServiceImpl implements WikiUploadService {
         this.webJobs = webJobs;
         this.transaction = new TransactionTemplate(transactions);
         this.transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-        this.tenantContext = tenantContext;
         this.mapper = mapper;
         this.json = json;
     }
@@ -229,31 +230,47 @@ public class WikiUploadServiceImpl implements WikiUploadService {
                 .filter(found -> found.getSource() == WikiDocumentSource.UPLOAD)
                 .orElseThrow(() -> new NotFoundException("MSG110", Map.of()));
         String key = document.getFileKey();
-        TenantContext context = tenantContext.getIfAvailable();
-        UUID workspace = context == null ? null : context.requireWorkspaceId();
         return new WikiDocumentFile(
-                document.getFileName(), document.getContentType(), document.getFileSize(), output -> {
-                    if (context == null) transfer(key, output);
-                    else {
-                        try {
-                            // MVC writes on another thread; restore the request's Workspace before FileStorage.read.
-                            context.runIn(workspace, () -> {
-                                try {
-                                    transfer(key, output);
-                                } catch (IOException failure) {
-                                    throw new UncheckedIOException(failure);
-                                }
-                            });
-                        } catch (UncheckedIOException failure) {
-                            throw failure.getCause();
-                        }
-                    }
-                });
+                document.getFileName(), document.getContentType(), document.getFileSize(), () -> openDownload(key));
     }
 
-    private void transfer(String key, OutputStream output) throws IOException {
-        try (var input = storage().read(key)) {
-            input.transferTo(output);
+    // AC-002.28: a file is sent on the request thread, however slow its reader is, so only some of them at a time.
+    private InputStream openDownload(String key) throws IOException {
+        if (!downloads.tryAcquire()) throw new WikiDownloadLimitException();
+        Download download;
+        try {
+            download = new Download(storage().read(key));
+        } catch (RuntimeException failure) {
+            downloads.release();
+            throw failure;
+        }
+        try {
+            // BUG-586: a storage that fails on the first byte must fail before the headers of the file are set.
+            int first = download.read();
+            if (first >= 0) download.unread(first);
+            return download;
+        } catch (IOException | RuntimeException failure) {
+            download.close();
+            throw failure;
+        }
+    }
+
+    /** Frees its place among the downloads when it is closed, once. */
+    private final class Download extends PushbackInputStream {
+        private final AtomicBoolean open = new AtomicBoolean(true);
+
+        private Download(InputStream file) {
+            super(file);
+        }
+
+        @Override
+        public void close() throws IOException {
+            if (!open.compareAndSet(true, false)) return;
+            try {
+                super.close();
+            } finally {
+                downloads.release();
+            }
         }
     }
 

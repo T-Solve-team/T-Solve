@@ -219,6 +219,29 @@ describe('KnowledgeDashboardPage', () => {
     expect(requests[0]?.searchParams.get('departmentId')).toBe(IT);
   });
 
+  it('AC-005.4 lets a Project Manager without a Department choose one and its Project (BUG-608)', async () => {
+    server.use(
+      http.get('*/api/v1/me', () =>
+        HttpResponse.json({ ...MOCK_USERS.pm, department: null, departments: [] }),
+      ),
+    );
+    const requests = recordRequests();
+    renderPage(`?projectId=${ITSUP}`, 'PROJECT_MANAGER');
+    await ready();
+    expect(screen.getByText('All Departments')).toBeInTheDocument();
+    expect(requests[0]?.searchParams.has('departmentId')).toBe(false);
+    expectScopeNote('Figures count all Departments available to you.');
+
+    await choose('Department', 'IT');
+    await ready();
+    expect(requests.at(-1)?.searchParams.get('departmentId')).toBe(IT);
+    expect(requests.at(-1)?.searchParams.has('projectId')).toBe(false);
+    await choose('Project', 'ITSUP');
+    await ready();
+    expect(requests.at(-1)?.searchParams.get('projectId')).toBe(ITSUP);
+    expectScopeNote('Figures count the whole Department.');
+  });
+
   it('AC-005.5 restores filters after Back and remounting the saved URL', async () => {
     const search = `?period=custom&from=2026-01-01&to=2026-01-07&departmentId=${IT}&projectId=${ITSUP}`;
     const view = renderPage(search);

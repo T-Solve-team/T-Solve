@@ -119,6 +119,7 @@ class SubmittedSolutionScopeIT {
                 "VPN drops after sleep",
                 WRITER,
                 "Ngo Bao",
+                "bao@example.test",
                 new SolutionSections("Drops hourly", "Old client", "Update to 5.2", "", "Windows laptops"),
                 solutionScope);
     }

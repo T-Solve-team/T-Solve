@@ -22,4 +22,12 @@ public interface LlmClient {
     default String chatInBatch(List<ChatMessage> messages, Map<String, Object> jsonSchema) {
         return chat(messages, jsonSchema);
     }
+
+    /**
+     * {@link #chat} for the suggestion job. It waits up to {@code AI_BATCH_PERMIT_WAIT} for any free slot
+     * (AC-009.9). Never call it while a user waits.
+     */
+    default String chatInJob(List<ChatMessage> messages, Map<String, Object> jsonSchema) {
+        return chat(messages, jsonSchema);
+    }
 }

@@ -83,7 +83,7 @@ tests:
         eval_time: 12m
         exp_samples: []
 
-  - name: edge 112 a Workspace with no success timestamp records nothing
+  - name: edge 112 a Workspace with no Jira connection series or success timestamp records nothing
     interval: 15s
     input_series:
       - series: 'tsolve_workspace_info{workspace="never", status="ACTIVE"}'
@@ -101,6 +101,86 @@ tests:
         exp_samples:
           - labels: '{workspace="old", sync="users"}'
             value: 90000
+
+  - name: BUG-596 AC-016.17 only a long-connected Active Workspace records both syncs (BUG-595, AC-016.14)
+    interval: 1m
+    input_series:
+      - series: 'tsolve_workspace_info{workspace="active", status="ACTIVE"}'
+        values: '1x1560'
+      # A restart left a gap around 2h, exactly 24h before evaluation.
+      - series: 'tsolve_jira_connected{workspace="active"}'
+        values: '1x109 _x20 1x1430'
+      - series: 'tsolve_workspace_info{workspace="disconnected", status="ACTIVE"}'
+        values: '1x1560'
+      - series: 'tsolve_jira_connected{workspace="disconnected"}'
+        values: '0x1560'
+      - series: 'tsolve_workspace_info{workspace="new", status="ACTIVE"}'
+        values: '1x1560'
+      - series: 'tsolve_jira_connected{workspace="new"}'
+        values: '_x180 1x1380'
+      - series: 'tsolve_workspace_info{workspace="recent", status="ACTIVE"}'
+        values: '1x1560'
+      - series: 'tsolve_jira_connected{workspace="recent"}'
+        values: '0x179 1x1380'
+      - series: 'tsolve_workspace_info{workspace="suspended", status="SUSPENDED"}'
+        values: '1x1560'
+      - series: 'tsolve_jira_connected{workspace="suspended"}'
+        values: '1x1560'
+    promql_expr_test:
+      - expr: sum by (workspace, sync) (tsolve:workspace_sync_stale)
+        eval_time: 26h
+        exp_samples:
+          - labels: '{workspace="active", sync="users"}'
+            value: 86400
+          - labels: '{workspace="active", sync="projects"}'
+            value: 86400
+
+  - name: BUG-596 AC-016.17 only projects never succeeded, and a short gap in success readings stays silent
+    interval: 1m
+    input_series:
+      - series: 'tsolve_workspace_info{workspace="partial", status="ACTIVE"}'
+        values: '1x1560'
+      - series: 'tsolve_jira_connected{workspace="partial"}'
+        values: '1x1560'
+      - series: 'tsolve_jira_sync_last_success_timestamp_seconds{workspace="partial", sync="users"}'
+        values: '_x1550 93000x10'
+      - series: 'tsolve_workspace_info{workspace="gap", status="ACTIVE"}'
+        values: '1x1560'
+      - series: 'tsolve_jira_connected{workspace="gap"}'
+        values: '1x1560'
+      - series: 'tsolve_jira_sync_last_success_timestamp_seconds{workspace="gap", sync="users"}'
+        values: '_x1550 93000x3 stale _x6'
+      - series: 'tsolve_jira_sync_last_success_timestamp_seconds{workspace="gap", sync="projects"}'
+        values: '_x1550 93000x3 stale _x6'
+    promql_expr_test:
+      - expr: sum by (workspace, sync) (tsolve:workspace_sync_stale)
+        eval_time: 26h
+        exp_samples:
+          - labels: '{workspace="partial", sync="projects"}'
+            value: 86400
+
+  - name: BUG-596 AC-016.17 the first success ends each series (AC-016.14)
+    interval: 1m
+    input_series:
+      - series: 'tsolve_workspace_info{workspace="acme", status="ACTIVE"}'
+        values: '1x1561'
+      - series: 'tsolve_jira_connected{workspace="acme"}'
+        values: '1x1561'
+      - series: 'tsolve_jira_sync_last_success_timestamp_seconds{workspace="acme", sync="users"}'
+        values: '_x1560 93600x1'
+      - series: 'tsolve_jira_sync_last_success_timestamp_seconds{workspace="acme", sync="projects"}'
+        values: '_x1560 93600x1'
+    promql_expr_test:
+      - expr: sum by (workspace, sync) (tsolve:workspace_sync_stale)
+        eval_time: 25h59m
+        exp_samples:
+          - labels: '{workspace="acme", sync="users"}'
+            value: 86400
+          - labels: '{workspace="acme", sync="projects"}'
+            value: 86400
+      - expr: sum by (workspace, sync) (tsolve:workspace_sync_stale)
+        eval_time: 26h1m
+        exp_samples: []
 
   - name: AC-016.13 101 jobs waiting for 15 minutes is recorded, naming the Workspace and 101
     interval: 15s

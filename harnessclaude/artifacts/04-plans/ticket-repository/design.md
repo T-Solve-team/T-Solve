@@ -41,7 +41,7 @@ web (features/ticket-import)                    backend vn.tsolve.ticket
   transaction: Valid rows whose key is now a Ticket are skipped and returned as `notice` MSG38 (AC-003.2/003.3); a
   unique-key violation on insert re-reads the taken keys and retries once without them (Edge 6). Batch and event
   as for CSV.
-- **Draft** = the preview with `draft_saved_at` set. Saving again updates it (AC-004.7). The cleanup job, the
+- **Draft** = the preview with `draft_saved_at` set. Saving again updates it (AC-004.7). Remove, Fill solution and AI fill write to the Draft at once; leaving keeps them (AC-002.11, KAN-661). The cleanup job, the
   CSV upload and the pull delete only previews with `draft_saved_at IS NULL` (AC-004.6). Reopen = the existing
   `GET /imports/previews/{previewId}`.
 

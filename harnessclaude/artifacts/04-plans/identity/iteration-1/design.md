@@ -357,6 +357,8 @@ role, hand-over and Jira-link designs where the current spec changed them.
   before writing the single ROLE_CHANGE audit with before/after. The running job uses its opening mapping snapshot.
 - Admin-only `GET /api/v1/identity/jira-mapping/options` (`getJiraMappingOptions`) reads site project roles, groups and categories with
   the bound Workspace's `JiraServiceAccount`. Exclude `atlassian-addons-project-access`, sort by name ignoring case,
+  then by project key. A role found in one team-managed project only carries that project's key, from `simplified` and
+  `key` of the `/project/search` answer already read (AC-012.11, BUG-665),
   and include Active Department refs. Keep outbound reads outside transactions. A missing token, Jira error or
   10-second deadline for fetching the Jira options gives 503 MSG06, logging only the Jira status code when available
   (`03-modules/identity/spec.md`, AC-012.3). Authenticate and authorize before any service or Jira access (401 MSG07 /
@@ -430,7 +432,8 @@ role, hand-over and Jira-link designs where the current spec changed them.
 Compare Active Project Manager sets inside the committed reconciliation. Stage one `project_handover_pending` entry
 per affected Project and previous Manager with the originating run ID. A removed PROJECT_MANAGER row or sync
 deactivation qualifies; adding Managers alone does not. Use Managers added in that run, otherwise those remaining.
-With no Manager, keep the entry until the first later run that supplies Managers. Save the chosen recipients before
+With no Manager, keep the entry until the first later run that supplies Managers. If the previous Manager is one of
+them, delete the entry instead: nothing was handed over (AC-016.7, BUG-667). Save the chosen recipients before
 delivery so a retry can replay the same target, recipients and event key.
 
 After commit, publish `ProjectHandedOver` (Project public ID, previous Account ID, recipient Account IDs, time).

@@ -417,6 +417,7 @@ export * from './workspaceInfo';
 export * from './workspaceLoadList';
 export * from './workspaceLoadRow';
 export * from './workspaceLoadRowLastSyncResult';
+export * from './workspaceLoadRowSetupStage';
 export * from './workspaceLoadRowStatus';
 export * from './workspaceSetupRequest';
 export * from './workspaceUpdateRequest';

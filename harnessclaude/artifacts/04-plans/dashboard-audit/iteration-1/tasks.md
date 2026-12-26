@@ -309,3 +309,21 @@ contract and the frontend do not change.
 **Covers:** AC-003.1, AC-003.9
 **Dependencies:** none
 **Estimated size:** small
+
+## Task 17: Show the dashboard to a Project Manager with no Department (BUG-608, KAN-651)
+
+**Story:** STORY-004, STORY-005
+**Feature:** manager-without-department
+**Jira:** KAN-651 · branch `fix/KAN-651-dashboard-audit-manager-without-department`
+**Description:** AC-004.16 (2026-12-26). `DashboardScope` takes a set of own Departments: the user's Department, else the
+Departments of the Active Projects they manage. The page gives such a user the Department and Project choices that an
+Admin already has, filled from the response.
+**Files:** `backend/src/main/java/vn/tsolve/analytics/service/impl/DashboardScope.java`,
+`backend/src/main/java/vn/tsolve/analytics/service/impl/DashboardServiceImpl.java`,
+`backend/src/main/java/vn/tsolve/analytics/repository/DashboardRepository.java`,
+`frontend/src/features/knowledge-dashboard/pages/KnowledgeDashboardPage.tsx`,
+`frontend/src/features/knowledge-dashboard/components/DashboardFilters.tsx`, `frontend/openapi/tsolve-api.yaml`
+**Test:** `DashboardIT`, `DashboardServiceImplTest` and `KnowledgeDashboardPage.test.tsx`, named with BUG-608.
+**Covers:** AC-004.4, AC-004.5, AC-004.7, AC-004.13, AC-004.16, AC-005.4
+**Dependencies:** none
+**Estimated size:** small

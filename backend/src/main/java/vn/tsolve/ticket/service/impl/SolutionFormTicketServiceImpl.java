@@ -2,10 +2,13 @@ package vn.tsolve.ticket.service.impl;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import vn.tsolve.common.audit.AuditAction;
+import vn.tsolve.common.audit.AuditService;
 import vn.tsolve.ticket.dto.OpenableSolution;
 import vn.tsolve.ticket.dto.SolutionFormSubmission;
 import vn.tsolve.ticket.dto.SolutionSections;
@@ -38,6 +41,7 @@ public class SolutionFormTicketServiceImpl implements SolutionFormTicketService 
     private final ReviewCalendar calendar;
     private final SolutionNotifier notifier;
     private final TicketOpenAccess openAccess;
+    private final AuditService audit;
 
     public SolutionFormTicketServiceImpl(
             TicketRepository tickets,
@@ -45,13 +49,15 @@ public class SolutionFormTicketServiceImpl implements SolutionFormTicketService 
             Clock clock,
             ReviewCalendar calendar,
             SolutionNotifier notifier,
-            TicketOpenAccess openAccess) {
+            TicketOpenAccess openAccess,
+            AuditService audit) {
         this.tickets = tickets;
         this.drafts = drafts;
         this.clock = clock;
         this.calendar = calendar;
         this.notifier = notifier;
         this.openAccess = openAccess;
+        this.audit = audit;
     }
 
     @Override
@@ -78,6 +84,7 @@ public class SolutionFormTicketServiceImpl implements SolutionFormTicketService 
                         calendar.weekdays())
                 .orElseThrow(() -> notCreated(submission.issueKey()));
         drafts.deleteDraft(submission.writerId(), submission.projectId(), submission.issueKey());
+        recordSubmitted(submission, id, false);
         notifier.waitingReview(submission.projectId(), id, submission.issueKey(), title);
         return new SubmittedSolutionTicket(id, submission.issueKey(), TicketStatus.PENDING_REVIEW);
     }
@@ -132,9 +139,21 @@ public class SolutionFormTicketServiceImpl implements SolutionFormTicketService 
                         calendar.weekdays())
                 .orElseThrow(TicketNotResubmittableException::new);
         drafts.deleteDraft(submission.writerId(), submission.projectId(), submission.issueKey());
+        recordSubmitted(submission, id, true);
         String title = tickets.findById(id).map(Ticket::getTitle).orElse(submission.issueKey());
         notifier.waitingReview(submission.projectId(), id, submission.issueKey(), title);
         return new SubmittedSolutionTicket(id, submission.issueKey(), TicketStatus.PENDING_REVIEW);
+    }
+
+    // The writer acts in Jira, without a T-Solve session, so the entry names them (AC-004.22).
+    private void recordSubmitted(SolutionFormSubmission submission, UUID ticketId, boolean resubmission) {
+        audit.recordFor(
+                submission.writerId(),
+                submission.writerEmail(),
+                AuditAction.SOLUTION_SUBMITTED,
+                "TICKET",
+                ticketId,
+                Map.of("issueKey", submission.issueKey(), "resubmission", resubmission));
     }
 
     // Only Root cause and Resolution steps are required, in the order of the form (AC-002.3, KAN-474).

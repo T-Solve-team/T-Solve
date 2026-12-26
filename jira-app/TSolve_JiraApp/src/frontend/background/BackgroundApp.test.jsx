@@ -1,8 +1,9 @@
 import React from 'react';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useProductContext } from '@forge/react';
-import { events, requestJira, showFlag } from '@forge/bridge';
+import { events, invokeRemote, requestJira, showFlag } from '@forge/bridge';
 import { openSolutionForm } from '../api/tsolveClient';
+import { LABELS } from '../form/SolutionFormModal';
 import { BackgroundApp, POLL_MS } from './BackgroundApp';
 
 jest.mock('@forge/bridge', () => ({
@@ -72,6 +73,27 @@ describe('BackgroundApp', () => {
 
     expect(openSolutionForm).toHaveBeenCalledWith('ITSUP-12', { summary: 'VPN', description: '' });
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('AC-004.14 names the existing Solution in the flag', async () => {
+    openSolutionForm.mockResolvedValue({ ...FORM, suggested: { id: 's-1', title: 'Reset VPN', ticketUrl: 'https://acme.test/tickets/s-1', similarity: 93, canUse: true } });
+    invokeRemote.mockResolvedValue({ status: 204 });
+    await start();
+    category = 'done';
+    await act(() => onChange({ changes: [{ changeType: 'updated', atlassianId: 'me' }] }));
+
+    fireEvent.click(await screen.findByRole('button', { name: LABELS.solvedWithExisting }));
+    fireEvent.click(screen.getByRole('button', { name: LABELS.solvedWithThis }));
+
+    await waitFor(() =>
+      expect(showFlag).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'Recorded as solved with Reset VPN.', type: 'success' }),
+      ),
+    );
+    expect(invokeRemote).toHaveBeenCalledWith(
+      expect.objectContaining({ path: expect.stringContaining('/issues/ITSUP-12/solution-use'), body: { solutionId: 's-1' } }),
+    );
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('AC-001.1 ignores a change made by someone else', async () => {

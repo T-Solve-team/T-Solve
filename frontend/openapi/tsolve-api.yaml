@@ -535,6 +535,11 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/ProblemDetail' }
+        '503':
+          description: MSG06 when 20 downloads are already being sent (AC-002.28), or when there is no file storage.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetail' }
   /api/v1/wiki/documents/search:
     get:
       tags: [wiki]
@@ -841,7 +846,7 @@ paths:
     get:
       tags: [dashboard]
       operationId: getKnowledgeDashboard
-      summary: 'Knowledge Dashboard figures for a period and scope (PM: own Department; Admin: Workspace).'
+      summary: Knowledge Dashboard figures for a period in the Workspace (Admin) or the Project Manager's own Department (otherwise the Departments of active Projects they manage).
       description: >
         Read only; no Workspace parameter or header is accepted.
         Absent from and to means the last 30 days in Asia/Ho_Chi_Minh, from 29 days before today through today.
@@ -856,7 +861,7 @@ paths:
           schema: { type: string, format: date }
         - name: departmentId
           in: query
-          description: Department public id; Admin may choose any Department, Project Manager only their own.
+          description: Department public id. An Admin may choose any Department. A Project Manager may choose their own Department or, if they have none, a Department of an active Project they manage.
           schema: { type: string, format: uuid }
         - name: projectId
           in: query
@@ -869,7 +874,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/KnowledgeDashboard' }
         '400':
-          description: Invalid date range (MSG39), malformed id (MSG06), or an Admin's projectId outside the given departmentId (MSG06).
+          description: Invalid date range (MSG39), malformed id (MSG06), or an allowed projectId outside the given departmentId (MSG06).
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/ProblemDetail' }
@@ -1285,7 +1290,9 @@ paths:
           in: query
           description: >
             One column and order, for example requestsPerMinute,desc (AC-007.5). Columns are the row field names of
-            WorkspaceLoadRow except flags and grafanaUrl; empty values sort last.
+            WorkspaceLoadRow except flags, grafanaUrl, createdAt and aiCallsFailedToday; empty values sort last.
+            setupStage sorts in step order (APPROVED, ADMIN_SIGNED_IN, JIRA_CONNECTED, SET_UP; AC-007.13), null last
+            in both directions.
           schema: { type: string, maxLength: 60 }
       responses:
         '200':
@@ -2093,6 +2100,46 @@ paths:
         '403':
           $ref: '#/components/responses/Problem'
         '404':
+          $ref: '#/components/responses/Problem'
+  /api/v1/tickets/{ticketId}/evidence/{evidenceId}/file:
+    get:
+      tags: [tickets]
+      operationId: downloadTicketEvidence
+      summary: Download an Evidence file after checking current Ticket Detail access.
+      description: >-
+        Ticket Resolver or Project Manager who may open the ticket. Returns 403 MSG08 for denied access,
+        404 MSG04 for an unknown ticket or Evidence absent from that ticket, and 503 MSG06 for unavailable storage.
+      parameters:
+        - { name: ticketId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: evidenceId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Original bytes with the saved attachment filename and content type by file extension.
+          headers:
+            Content-Disposition: { schema: { type: string } }
+            X-Content-Type-Options: { schema: { type: string, const: nosniff } }
+          content:
+            image/png:
+              schema: { type: string, format: binary }
+            image/jpeg:
+              schema: { type: string, format: binary }
+            application/pdf:
+              schema: { type: string, format: binary }
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema: { type: string, format: binary }
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+            text/plain:
+              schema: { type: string, format: binary }
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '503':
           $ref: '#/components/responses/Problem'
   /api/v1/tickets/{ticketId}/reports:
     post:
@@ -5766,6 +5813,7 @@ components:
           KNOWLEDGE_SOURCE_CHANGE,
           SOLUTION_VERSION_CHANGE,
           UPDATE_ASSIGNED,
+          SOLUTION_SUBMITTED,
           WORKSPACE_RESTORED,
         ]
     AuditEntry:
@@ -5991,7 +6039,8 @@ components:
       type: object
       description: >
         One Workspace (AC-007.1). Load fields are null when loadAvailable is false or the Workspace has no figure
-        yet.
+        yet. The sign-in fields do not come from Prometheus, so they are still given when loadAvailable is false
+        (AC-007.2).
       required:
         - workspaceId
         - companyName
@@ -6000,12 +6049,17 @@ components:
         - status
         - version
         - users
+        - setupStage
+        - createdAt
+        - lastSignInAt
+        - activeUsers7d
         - requestsPerMinute
         - errorRate
         - activeUsers24h
         - jobsWaiting
         - jobsFailed24h
         - aiCallsToday
+        - aiCallsFailedToday
         - storageBytes
         - lastSyncAt
         - lastSyncResult
@@ -6022,6 +6076,27 @@ components:
           type: integer
           description: Catalog row version, sent back by suspend and reactivate (AC-008.6).
         users: { type: [integer, 'null'], minimum: 0, description: Active Accounts of the Workspace. }
+        setupStage:
+          type: [string, 'null']
+          enum: [APPROVED, ADMIN_SIGNED_IN, JIRA_CONNECTED, SET_UP, null]
+          description: >
+            Latest setup step done (AC-007.13); SET_UP once the first people synchronisation worked. Null when a step
+            cannot be read, shown as "Unknown" (AC-007.14).
+        createdAt:
+          type: [string, 'null']
+          format: date-time
+          description: When the Workspace was created (AC-007.13). Null when unknown; setupStage is then null too.
+        lastSignInAt:
+          type: [string, 'null']
+          format: date-time
+          description: >
+            Last sign-in of anyone in the company. Null when nobody has signed in yet or the sign-in activity cannot
+            be read (AC-007.15).
+        activeUsers7d:
+          type: [integer, 'null']
+          minimum: 0
+          description: >
+            Users who signed in during the last 7 days. Null when the sign-in activity cannot be read (AC-007.15).
         requestsPerMinute:
           type: [number, 'null']
           minimum: 0
@@ -6037,7 +6112,13 @@ components:
         aiCallsToday:
           type: [integer, 'null']
           minimum: 0
-          description: AI calls since 00:00 Asia/Ho_Chi_Minh.
+          description: Successful AI calls since 00:00 Asia/Ho_Chi_Minh.
+        aiCallsFailedToday:
+          type: [integer, 'null']
+          minimum: 0
+          description: >
+            Failed AI calls since 00:00 Asia/Ho_Chi_Minh. Null together with aiCallsToday; one without the other is
+            0.
         storageBytes:
           type: [integer, 'null']
           format: int64
@@ -6597,6 +6678,9 @@ components:
       properties:
         id: { type: string }
         name: { type: string }
+        projectKey:
+          type: string
+          description: Jira project key for a role unique to one team-managed project.
     JiraProjectRoleMapping:
       type: object
       required: [jiraRoleId, jiraRoleName, projectRole]

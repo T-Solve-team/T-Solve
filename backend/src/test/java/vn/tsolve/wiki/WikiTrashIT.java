@@ -52,7 +52,6 @@ import vn.tsolve.common.exception.BusinessRuleException;
 import vn.tsolve.common.exception.NotFoundException;
 import vn.tsolve.common.security.Role;
 import vn.tsolve.common.security.TSolveUser;
-import vn.tsolve.common.tenant.TenantContext;
 import vn.tsolve.platform.service.FileStorage;
 import vn.tsolve.wiki.dto.WikiDocumentSummary;
 import vn.tsolve.wiki.dto.WikiRestoreResult;
@@ -571,8 +570,7 @@ class WikiTrashIT extends WikiReadTestSupport {
                 AuditService audit,
                 ObjectProvider<TenantJobService> jobs,
                 ObjectProvider<WebJobQueue> webJobs,
-                PlatformTransactionManager transactions,
-                ObjectProvider<TenantContext> tenants) {
+                PlatformTransactionManager transactions) {
             return new WikiUploadServiceImpl(
                     documents,
                     folders,
@@ -586,7 +584,6 @@ class WikiTrashIT extends WikiReadTestSupport {
                     jobs,
                     webJobs,
                     transactions,
-                    tenants,
                     Mappers.getMapper(WikiDocumentMapper.class),
                     new ObjectMapper());
         }

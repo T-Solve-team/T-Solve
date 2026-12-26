@@ -14,6 +14,7 @@ public record SolutionFormSubmission(
         String title,
         UUID writerId,
         String writerName,
+        String writerEmail,
         SolutionSections sections,
         SolutionScope solutionScope) {
 

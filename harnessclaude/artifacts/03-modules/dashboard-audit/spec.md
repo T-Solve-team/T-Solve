@@ -31,7 +31,9 @@ status: draft
 | 2026-12-13 | STORY-008 | AC-008.2, Requirement 10 and DA11 reworded: the numerator ÷ denominator stays beside each number; the formula texts move into one collapsible list under each card | Evaluation of Task 14 (KAN-549), `06-evaluation/dashboard-audit/task-14-dashboard-formulas-ui-review.md` issue 2; user decision 13/12 (Trần Hải Anh): keep screen variant C, chosen 11/12, and reword the spec |
 | 2026-12-16 | STORY-004 | AC-004.8 reworded: the review decisions counted are those on tickets of source Solution Form or Update, and the tickets counted as approved by `created_at` are those of source Jira import, CSV or Manual, so a new version (source Update) is no longer an approved import on the day it is created | BUG-460 (independent review of ticket-review Task 25, KAN-547): ticket-review AC-016.1 reviews an Update ticket like a Solution Form ticket, but the old text predates STORY-016 and the dashboard counted its decisions nowhere. User decision 16/12 (Phạm Tùng Dương); module owner Trần Hải Anh to be told |
 | 2026-12-24 | STORY-008 | The figure "Hours saved" is shown as "Waiting time avoided", its formula says that it is not hours of work, and the card "Time saved" is "Resolution time". The value and the API field `hoursSaved` are unchanged | Independent system review: the figure multiplies solved Issues by the time they would have stayed open, so "saved" promised effort it does not measure. User decision 24/12 |
+| 2026-12-26 | STORY-004, STORY-005 | New AC-004.16: a Project Manager with no Department of their own gets the figures of the Departments of the Projects they manage, instead of 403. AC-004.4, AC-004.5, AC-004.7, AC-004.13, AC-005.4 and AC-005.11 follow | BUG-608 (KAN-651): the Jira synchronisation clears the Department of a Project Manager when no mapped Jira group names one (identity AC-013.7), and the dashboard then answered 403. User decision 26/12 (Trần Hải Anh) |
 | 2026-12-25 | STORY-003 | New AC-003.9: `summary` of a `WORKSPACE_RESTORED` entry holds the snapshot time and the consent reference; AC-003.1 and Out of Scope follow | BUG-560 (KAN-622): `docs/runbooks/restore-workspace.md` section 4 says that the Admin sees both in the Audit Log screen, but the backend returned `null` |
+| 2026-12-26 | STORY-002 | New AC-002.18 (`SOLUTION_SUBMITTED`) and AC-002.19 (`AuditService.recordFor`, the actor given by the caller) | BUG-636: UC-19 of Report 3 asks for an audit entry when a Solution is submitted (user, 26/12) |
 
 ## Decisions (Issue Assist redesign, 06/12/2026)
 
@@ -147,6 +149,12 @@ status: draft
     `details`) and `UPDATE_ASSIGNED` (label "Update assigned"; ticket-review AC-018.2, with the assignee in
     `details`), in the database constraint of AC-002.6, in the contract's enum and in the Audit Log action filter,
     both with target type `TICKET`.
+  - AC-002.18: THE `AuditAction` values SHALL include `SOLUTION_SUBMITTED` (label "Solution submitted"; jira-app
+    AC-004.22), in the database constraint of AC-002.6, in the contract's enum and in the Audit Log action filter, with
+    target type `TICKET`.
+  - AC-002.19: WHEN a module calls `AuditService.recordFor` with an actor inside its transaction, THE backend SHALL
+    store the entry of AC-002.1 with that actor's id and email instead of the signed-in user's; AC-002.2 applies. It is
+    for a call that a Jira App user makes, which has no T-Solve session (exception to AC-002.3).
 
 ### STORY-003: Serve the audit log (KAN-152, for KAN-153)
 - As an Admin, I want the Audit Log screen to show the recorded entries of my Workspace so that I can find who did
@@ -189,16 +197,18 @@ status: draft
     given, a malformed date, `from` after `to`, a date after today in the Workspace's time zone, or more than 366
     days.
   - AC-004.4: WHILE the user is a Project Manager and not an Admin, THE backend SHALL count only their own Department
-    (`app_user.department_id`), optionally one of its Projects with `projectId`.
-  - AC-004.5: IF a Project Manager's request is outside their Department, THEN THE backend SHALL answer 403 with
-    MSG08 (another `departmentId`, a `projectId` of another Department, or a user with no Department; Admins excepted).
+    (`app_user.department_id`), or the Departments of AC-004.16 when they have none, optionally one of these
+    Departments with `departmentId` and one of their Projects with `projectId`.
+  - AC-004.5: IF a Project Manager's request is outside their Departments (AC-004.4), THEN THE backend SHALL answer
+    403 with MSG08 (another `departmentId`, a `projectId` of another Department, or a user with no Department of their
+    own and none by AC-004.16; Admins excepted).
   - AC-004.6: WHILE the user is an Admin, THE backend SHALL count the whole Workspace, or one Department with
     `departmentId`, or one Project with `projectId`. Tickets whose `project_id` matches no Project belong to no
     Department or Project and SHALL be left out of every figure, the whole Workspace included.
   - AC-004.7: IF `departmentId` or `projectId` is not a UUID, THEN THE backend SHALL answer 400 with MSG06; IF it
     names no Department or Project, THEN 404 with MSG04 to an Admin and 403 with MSG08 to a Project Manager (checked
-    against their own Department first, so the answer does not tell whether another Department's id exists); IF an
-    Admin sends a `projectId` whose Project is not in the
+    against their own Departments first, so the answer does not tell whether another Department's id exists); IF a
+    user sends a `projectId` they may see whose Project is not in the
     given `departmentId`, THEN 400 with MSG06.
   - AC-004.8: THE backend SHALL return as Solution outcomes, for the period and scope: the APPROVED, REJECTED and
     CHANGES_REQUESTED review decisions on tickets of source Solution Form or Update (ticket-review AC-016.1), plus as
@@ -222,11 +232,14 @@ status: draft
     `commented_at`) for Projects of the scope, how many of them the reporter answered YES, and the solved share
     (null when none).
   - AC-004.13: THE backend SHALL return as filter options the Departments and the Projects the user may choose:
-    every active Department and Project for an Admin, the user's Department and its Projects for a Project Manager.
+    every active Department and Project for an Admin, the user's Departments (AC-004.4) and their Projects for a
+    Project Manager.
   - AC-004.14: IF the user has neither the Project Manager nor the Admin role, THEN THE backend SHALL answer 403 with
     MSG08; with no web session, 401 with MSG07.
   - AC-004.15: THE backend SHALL only read, SHALL accept no Workspace parameter or header, and SHALL write no question
     or query text to the application log.
+  - AC-004.16: WHILE a Project Manager has no Department of their own, THE backend SHALL take as their Departments the
+    Departments of the Active Projects in which they are Project Manager (`project_membership`).
 
 ### STORY-005: Knowledge Dashboard page (KAN-151)
 - As a Project Manager or an Admin, I want the figures of STORY-004 as charts with a period and a Department filter,
@@ -241,7 +254,8 @@ status: draft
     show MSG39 beside the period and SHALL not send a request with it.
   - AC-005.4: WHERE the user is an Admin, THE web app SHALL offer All Departments (default) or one Department, and a
     Project of the chosen Department; WHERE the user is a Project Manager only, THE web app SHALL show their
-    Department fixed and offer its Projects; the options come from the response (AC-004.13).
+    own Department fixed and offer its Projects, or, when they have no Department of their own, offer the choices of an
+    Admin over the Departments and Projects of the response; the options come from the response (AC-004.13).
   - AC-005.5: THE web app SHALL keep the period, the dates, the Department and the Project in the URL, so they stay
     across reload and browser Back.
   - AC-005.6: THE web app SHALL draw the outcomes per day as the stacked columns of one chart 120 px high, with the values in
@@ -257,7 +271,9 @@ status: draft
     every section, the requested period and 400 MSG39 for an invalid range; with `VITE_API_MOCKING=false` the page
     SHALL work against the real backend with no change in the feature other than its `mocks/` folder.
   - AC-005.11: WHERE a Project is chosen, THE web app SHALL say in the Knowledge gaps and Chatbot sections that their
-    figures count the whole Department, or the whole Workspace when no Department is chosen (AC-006.13, AC-006.15).
+    figures count the whole Department, or, when no Department is chosen, the whole Workspace for an Admin and all
+    Departments available to the user for a Project Manager without a Department of their own (AC-004.16, AC-006.13,
+    AC-006.15).
 
 ### STORY-006: Serve the Issue Assist and redesign figures (KAN-505)
 - As a Project Manager or an Admin, I want to see what Issue Assist did, how much time it saved and how well the
@@ -365,7 +381,7 @@ The API below started as a frontend proposal (STORY-001, MSW); STORY-003 impleme
 AuditAction values reuse be-foundation AC-004.1: `APPROVE`, `REJECT`, `REQUEST_CHANGES`, `PUBLISH`,
 `UNPUBLISH`, `IMPORT`, `DELETE`, `ROLE_CHANGE`, `PERMISSION_CHANGE`, `TRACKER_CONFIGURATION_CHANGE`,
 `WORKSPACE_RESTORED` (AC-002.14, platform WP-11), `KNOWLEDGE_SOURCE_CHANGE` (AC-002.16, wiki AC-009.16),
-`SOLUTION_VERSION_CHANGE` and `UPDATE_ASSIGNED` (AC-002.17).
+`SOLUTION_VERSION_CHANGE` and `UPDATE_ASSIGNED` (AC-002.17), `SOLUTION_SUBMITTED` (AC-002.18, jira-app AC-004.22).
 `Target` displays the resource type and id; it does not navigate to another feature.
 `summary` is an optional read-model field for the SRS Summary column, not a proposed database migration.
 
@@ -463,7 +479,7 @@ freshness:
 
 `Rate` = `{ numerator: integer, denominator: integer, value: number 0..1 | null }` (null when the denominator is 0).
 
-Errors: 400 MSG39 (date range), 400 MSG06 (malformed id, or an Admin's `projectId` outside the given `departmentId`), 401 MSG07, 403 MSG08 (a Project Manager outside their Department, unknown ids included), 404 MSG04 (unknown id, Admin only).
+Errors: 400 MSG39 (date range), 400 MSG06 (malformed id, or a `projectId` outside the given `departmentId`), 401 MSG07, 403 MSG08 (a Project Manager outside their Departments, unknown ids included), 404 MSG04 (unknown id, Admin only).
 
 ### Formulas (STORY-008, DA11)
 

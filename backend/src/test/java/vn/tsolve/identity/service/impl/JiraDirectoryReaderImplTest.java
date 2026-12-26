@@ -116,6 +116,56 @@ class JiraDirectoryReaderImplTest {
     }
 
     @Test
+    void ordersRolesAndOnlyKeysUniqueTeamManagedRoles_AC_012_2_AC_012_11_BUG_665() throws Exception {
+        bindCredential();
+        stub(Map.of(
+                PROJECTS + "0" + PAGE_SIZE,
+                """
+                        {"isLast":true,"values":[
+                          {"id":"1","key":"IT","simplified":true},
+                          {"id":"2","key":"HR","simplified":true},
+                          {"id":"3","key":"OPS","simplified":false},
+                          {"id":"4","simplified":true},
+                          {"id":"5","key":"DEV"}]}
+                        """,
+                "/project/1/role",
+                """
+                        {"Administrator":"/project/1/role/10","Viewer":"/project/1/role/20"}
+                        """,
+                "/project/2/role",
+                """
+                        {"Administrator":"/project/2/role/11","Viewer":"/project/2/role/20"}
+                        """,
+                "/project/3/role",
+                """
+                        {"Administrator":"/project/3/role/12"}
+                        """,
+                "/project/4/role",
+                """
+                        {"member":"/project/4/role/13"}
+                        """,
+                "/project/5/role",
+                """
+                        {"Developer":"/project/5/role/14"}
+                        """,
+                GROUPS + "0" + PAGE_SIZE,
+                EMPTY_PAGE,
+                "/projectCategory",
+                "[]"));
+
+        var mapper = new ObjectMapper();
+        var roles = mapper.valueToTree(reader.readOptions().projectRoles());
+        assertThat(roles).isEqualTo(mapper.readTree("""
+                        [{"id":"12","name":"Administrator"},
+                         {"id":"11","name":"Administrator","projectKey":"HR"},
+                         {"id":"10","name":"Administrator","projectKey":"IT"},
+                         {"id":"14","name":"Developer"},
+                         {"id":"13","name":"member"},
+                         {"id":"20","name":"Viewer"}]
+                        """));
+    }
+
+    @Test
     void returnsEmptyRoleListWithoutBrowsableProjects_AC_012_2() {
         bindCredential();
         stub(Map.of(

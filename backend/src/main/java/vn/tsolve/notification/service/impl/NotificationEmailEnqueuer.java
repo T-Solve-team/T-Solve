@@ -1,6 +1,9 @@
 package vn.tsolve.notification.service.impl;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
@@ -102,12 +105,14 @@ public class NotificationEmailEnqueuer {
         String workspaceName = workspace == null ? null : workspace.companyName();
         // A failed lookup only drops the Jira button, never the email.
         String jiraSite = safely(() -> jira.current().map(JiraAccount::siteUrl).orElse(null));
+        Map<UUID, Optional<TSolveUser>> recipients = new HashMap<>();
         for (int index = 0; index < entries.size(); index++) {
             NotificationStored.Entry entry = entries.get(index);
             try {
                 // Re-checked now: the Account may have been deactivated since the row was written (AC-007.4).
-                TSolveUser recipient =
-                        accounts.findActive(entry.recipientAccountId()).orElse(null);
+                TSolveUser recipient = recipients
+                        .computeIfAbsent(entry.recipientAccountId(), accounts::findActive)
+                        .orElse(null);
                 if (recipient == null || recipient.email().isBlank()) {
                     continue;
                 }

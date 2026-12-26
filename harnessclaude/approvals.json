@@ -87,8 +87,8 @@
     }
   },
   "import-ticket-list": {
-    "specHash": "bd4b0c759da4e3fb867183513128763e0a2dae1f5d447e69484aa3b2f1a2bfc4",
-    "approvedAt": "2026-12-24T14:45:11.661Z",
+    "specHash": "70d19d683c804dc638482d2c6eab7440994de879b12ba39dade6eab4c91c3d62",
+    "approvedAt": "2026-12-26T05:43:58.262Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a Project Manager uploads a file with the  extension that is valid UTF-8, at most 10 MB, has every required column and at least one data row, for a Project they manage, THE system SHALL create an Import Preview and return its counts and the first page of its rows.",
@@ -156,8 +156,8 @@
       "AC-009.6": "WHEN Confirm succeeds, THE web app SHALL show MSG32 with the created and skipped counts and open Import Tickets.",
       "AC-009.7": "IF Confirm is rejected (MSG30, MSG33 or MSG40), THEN THE web app SHALL show the message the backend returned and stay on the Import Preview.",
       "AC-009.8": "WHILE Confirm is in progress, THE web app SHALL show Confirm as loading and not send a second Confirm.",
-      "AC-009.9": "WHEN the Project Manager clicks Cancel, THE web app SHALL ask MSG37; on confirmation it SHALL open Import Tickets without importing, otherwise stay.",
-      "AC-009.10": "WHEN the Project Manager leaves the Import Preview for another screen of the web app without Confirm or Cancel, THE web app SHALL ask MSG37 and leave only on confirmation.",
+      "AC-009.9": "WHEN the Project Manager clicks Cancel, THE web app SHALL ask  for a CSV preview (a Jira preview:  AC-002.11); on confirmation it SHALL open Import Tickets without importing, otherwise stay.",
+      "AC-009.10": "WHEN the Project Manager leaves the Import Preview for another screen of the web app without Confirm or Cancel, THE web app SHALL ask the question of AC-009.9 and leave only on confirmation.",
       "AC-009.11": "IF the preview id in the address is missing or is not a positive whole number, THEN THE web app SHALL open Import Tickets.",
       "AC-009.12": "IF the preview cannot be read (HTTP 404) or the caller may not read it (HTTP 403), THEN THE web app SHALL show the error state with MSG04 or MSG08 instead of the Summary and the rows.",
       "AC-009.13": "WHILE the Summary or a page of rows is loading, THE web app SHALL show the loading state.",
@@ -456,8 +456,8 @@
     }
   },
   "identity": {
-    "specHash": "f2deee0ff23d8a31cad68ff3d0bd2ebc30bb23f15fd6bdc02c3337bb7c1ea91d",
-    "approvedAt": "2026-12-25T00:05:31.017Z",
+    "specHash": "e96f9c917c69687060898ee79e2492f568d849133dd1b5b4531f973a5375aa4e",
+    "approvedAt": "2026-12-26T06:57:30.552Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a browser opens  on a Workspace site whose Workspace passes AC-001.48, THE backend SHALL save an authorization request for the Workspace that the platform resolved from the host (AC-001.53) and answer 302 to the authorization endpoint of the Keycloak realm  ( + ;  in production), without a signed-in user.",
@@ -652,7 +652,7 @@
       "AC-011.10": "IF a  check is false, THEN THE service SHALL throw  (in , extending ), rendered 403 with  MSG08, the same for an unknown id as for a refused one.",
       "AC-011.11": "THE service SHALL only read: it SHALL change no row, record no audit event and log no Account, Department, Project or Space id.",
       "AC-012.1": "WHEN a signed-in Admin requests , THE backend SHALL answer 200 with the stored mapping of the bound Workspace:  (Jira project role id and name, and  or ),  (Jira group id and name, and a ) and  (Jira project category id and name, and a ), each list ordered by the Jira name ignoring case.",
-      "AC-012.2": "WHEN a signed-in Admin requests , THE backend SHALL read with the Workspace's Jira App token (workspace ) the site's project roles, groups and project categories, and answer 200 with them (id and name, ordered by name ignoring case, without the role ) and the Workspace's Active Departments as .",
+      "AC-012.2": "WHEN a signed-in Admin requests , THE backend SHALL read with the Workspace's Jira App token (workspace ) the site's project roles, groups and project categories, and answer 200 with them (id and name, and for a project role the project key of AC-012.11, ordered by name ignoring case, without the role ) and the Workspace's Active Departments as .",
       "AC-012.3": "IF there is no Jira App token for the Workspace, or Jira answers an error or does not answer within 10 seconds, THEN THE backend SHALL answer 503 with   to AC-012.2, log the Jira status code only and change nothing.",
       "AC-012.4": "WHEN a signed-in Admin sends a valid  with the three lists, THE backend SHALL replace the stored mapping of the bound Workspace in one transaction and answer 200 with the stored mapping in the form of AC-012.1; the new mapping SHALL apply from the next synchronisation run (STORY-013).",
       "AC-012.5": "IF the body is not a JSON object with the three lists, a list names one Jira project role, group or category twice, a role maps to a value other than  or , or a Department is not an Active Department of the bound Workspace, THEN THE backend SHALL answer 400 MSG01 () and change nothing.",
@@ -661,6 +661,7 @@
       "AC-012.8": "WHILE a mapped Department is not Active, THE synchronisation SHALL treat the mapping rows that name it as absent.",
       "AC-012.9": "WHEN an Admin opens \"Jira mapping\" (, a tab of the User List area, Admin only like AC-004.7), THE web app SHALL show three sections, \"Jira project roles\" (a Project role selector per role: Project Manager, Resolver or not mapped), \"Jira groups\" and \"Jira project categories\" (a Department selector per group or category, or not mapped), filled from AC-012.1 and AC-012.2, with a Save button that sends AC-012.4 and shows MSG05 on success.",
       "AC-012.10": "IF loading the options of AC-012.2 fails, THEN THE web app SHALL show the stored mapping read-only with the catalog error and a retry action and no Save button; IF saving fails, THEN it SHALL keep the unsaved choices and show the API's catalog error.",
+      "AC-012.11": "WHERE a Jira project role belongs to only one Jira project and that project is team-managed, THE backend SHALL answer its  in AC-012.2, and THE web app SHALL show the role as \"<role name> (<project key>)\"; every other role SHALL have no  and be shown by its name. The stored mapping and the body of AC-012.4 SHALL keep the role name without the key, and roles with the same name SHALL be ordered by .",
       "AC-013.1": "THE backend SHALL run the Jira synchronisation of every Active Workspace every  minutes (default 15, at least 5) as a recurring tenant job of , with at most one run per Workspace at a time.",
       "AC-013.2": "WHEN a signed-in Admin sends  (\"Sync now\"), THE backend SHALL queue one run for the bound Workspace and answer 202; WHILE a run of that Workspace is queued or running, THE backend SHALL answer 202 and queue no second run.",
       "AC-013.3": "WHEN a run starts, THE backend SHALL read with the Workspace's Jira App token the site's users with their account type, active state and email, the members of every mapped group, and, for every  Project, the actors of each mapped Jira project role of its Jira project, expanding each group actor into its members (decision ID17).",
@@ -708,15 +709,16 @@
       "AC-015.11": "THE identity module SHALL offer the Spring bean  with , answering the name of every Department of the bound Workspace whose public id is in the set, whatever its status (Deleted Departments included), and nothing for an unknown id; a null or empty set SHALL answer an empty map. It SHALL only read, as AC-015.6, and IF no Workspace is bound, THEN it SHALL throw the exception  throws.",
       "AC-016.1": "WHEN a committed run removes an Account's  row of an  Project, or deactivates an Account that has one, and the Project has at least one Project Manager after the run (AC-015.2), THE backend SHALL publish the Spring application event  (Project public id, previous Project Manager's Account id, recipient Account ids, time), whose recipients are the Project Managers that run added to the Project, else every Project Manager the Project still has.",
       "AC-016.2": "WHEN  is published, THE backend SHALL call  with the previous Project Manager and the recipients, the type , the target  (the Project public id, its Jira project key as title, its Department name as ), the text \"Handed over from <previous full name, else email> to <recipients' full names, else emails, comma-separated>\", and the event key .",
-      "AC-016.3": "WHILE a Project whose Project Manager was removed has no Project Manager, THE backend SHALL keep a pending hand-over of that Project and that previous Project Manager, and SHALL publish AC-016.1 and call AC-016.2 at the first later run that gives the Project a Project Manager, with those Project Managers as recipients.",
+      "AC-016.3": "WHILE a Project whose Project Manager was removed has no Project Manager, THE backend SHALL keep a pending hand-over of that Project and that previous Project Manager, and SHALL publish AC-016.1 and call AC-016.2 at the first later run that gives the Project a Project Manager, with those Project Managers as recipients, unless AC-016.7 ends it.",
       "AC-016.4": "IF the  call or a listener of  throws, THEN THE backend SHALL keep the run's committed changes, keep the hand-over pending and repeat the event and the call at the next run with the same event key, so nobody is told twice (notification AC-001.3). A failure to store the notifications that notification logs and does not throw (notification AC-001.6) is not such a failure: the hand-over is then removed from pending and its notification is lost, which is accepted.",
       "AC-016.5": "WHEN a run only adds Project Managers to a Project and removes none, THE backend SHALL publish no  and call no .",
-      "AC-016.6": "WHEN a Project is handed over, THE backend SHALL move no Solution, review or decision row: the review queue of a Project follows its Project Managers through , and the Knowledge gaps assigned to the previous Project Manager are moved by  on ."
+      "AC-016.6": "WHEN a Project is handed over, THE backend SHALL move no Solution, review or decision row: the review queue of a Project follows its Project Managers through , and the Knowledge gaps assigned to the previous Project Manager are moved by  on .",
+      "AC-016.7": "IF the previous Project Manager of a pending hand-over that waits for a Project Manager (AC-016.3) is a Project Manager of that Project again after a run, THEN THE backend SHALL remove that pending hand-over, publish no  for it and call no , also when the run gives the Project other Project Managers too."
     }
   },
   "platform": {
-    "specHash": "90ae9df97c7f93bc5c6716254880e94760aa3c2a9a1eb9af12a08583ea115aa7",
-    "approvedAt": "2026-12-25T06:44:51.462Z",
+    "specHash": "25eaa8fcdd9e08f7b02ed8f8c517011c0435fd9f4f41133b085da2350d7316cf",
+    "approvedAt": "2026-12-26T05:29:10.124Z",
     "by": "user",
     "acs": {
       "AC-001.15": "THE catalog database (the Platform / Tenant Registry of the HLA, named ) SHALL hold the table  with  (UUID, primary key),  (not null, unique),  ( or , not null),  (not null, unique),  (not null),  (not null, encrypted as AC-001.24 says),  (the tenant changelog version last applied to that database, not null),  (nullable),  (nullable, unique),  and  (, not null) (GBR-24, GBR-37).",
@@ -938,9 +940,10 @@
       "AC-016.11": "IF a Grafana sign-in has an email outside the allow-list, or the realm  cannot be reached, THEN THE Grafana SHALL refuse the sign-in and show no dashboard.",
       "AC-016.12": "IF the last successful Jira synchronisation of an Active Workspace is older than  (default 24), THEN THE monitoring SHALL raise the alert \"Workspace not synchronising\" on the alert channel of KAN-20, naming the site name, the synchronisation and its age (brief 91; user decision 5A, 06/12).",
       "AC-016.13": "IF an Active Workspace has more than  jobs waiting (default 100) for at least  (default 15), THEN THE monitoring SHALL raise the alert \"Workspace jobs piling up\" on the same channel, naming the site name and the number (brief 91; user decision 5A, 06/12).",
-      "AC-016.14": "WHILE a Workspace is Suspended, THE monitoring SHALL raise no alert of AC-016.12 or AC-016.13 for it, and an alert of those criteria SHALL resolve by itself once its condition no longer holds.",
+      "AC-016.14": "WHILE a Workspace is Suspended, THE monitoring SHALL raise no alert of AC-016.12, AC-016.13 or AC-016.17 for it, and an alert of those criteria SHALL resolve by itself once its condition no longer holds.",
       "AC-016.15": "IF the backend web process, the worker, PostgreSQL or Keycloak cannot be reached by the monitoring's health check for 2 minutes, THEN THE monitoring SHALL raise an alert naming the service on the channel of KAN-20, in addition to the alerts of AC-014.7 and AC-014.8 (brief 91).",
       "AC-016.16": "IF at least 3 AI calls failed in the last 10 minutes and more than half of all AI calls did, THEN THE monitoring SHALL raise the alert \"AI not answering\" on the channel of KAN-20, and the alert SHALL resolve by itself once that no longer holds.",
+      "AC-016.17": "IF an Active Workspace has been connected to Jira ( = 1) for at least  (default 24) and one of its synchronisations ( or ) has never succeeded, THEN THE monitoring SHALL raise the alert \"Workspace not synchronising\" of AC-016.12 for that synchronisation, naming the site name, the synchronisation and  as its age; a Workspace that is not connected to Jira SHALL raise none (user decision 26/12).",
       "AC-017.1": "WHEN  runs for a Suspended Workspace, THE script SHALL, through the backend's  profile, replace that Workspace's database and object-key prefix with those of the snapshot, apply the tenant changelog to it as the owner user, check that  holds that Workspace's id, and leave the Workspace Suspended, without touching any other Workspace or the catalog row's connection data (user decision 6A, 06/12).",
       "AC-017.2": "IF  is missing or blank, THEN THE script SHALL refuse, name the rule, change nothing and exit with a non-zero status.",
       "AC-017.3": "IF the Workspace is Active, unknown, or the snapshot holds no dump of it, THEN THE script SHALL refuse, change nothing and exit with a non-zero status; the Operator suspends the Workspace first (in the Console or with ).",
@@ -952,8 +955,8 @@
     }
   },
   "search": {
-    "specHash": "bd94b39c7f27c2eeea7130fb88405e970feda987c51ef022d96a9efdadc0c72e",
-    "approvedAt": "2026-12-24T14:39:44.796Z",
+    "specHash": "a058b4efcaf234ecc70c646ebe47beba3545a44155aa358c87d791ef3fea5e0b",
+    "approvedAt": "2026-12-26T06:00:06.658Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a Ticket Resolver or Project Manager opens  with no query, THE web app SHALL show",
@@ -1092,8 +1095,8 @@
     }
   },
   "dashboard-audit": {
-    "specHash": "9d9191c123f98e82f9123e9cc128e5428fc5a81ea0c7d8938fcfb697f9dfc39d",
-    "approvedAt": "2026-12-25T04:26:46.441Z",
+    "specHash": "ff5d24b73a9d826f618f47e7263a20c2e734f8bb4b1b84f517279b9aacce4313",
+    "approvedAt": "2026-12-26T06:57:27.324Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN an Admin opens , THE frontend SHALL show screen 9.2 with the columns , , ,  and .",
@@ -1130,6 +1133,8 @@
       "AC-002.15": "THE backend SHALL offer the  bean in the  profile, so that the start-up check of",
       "AC-002.16": "THE  values SHALL include , in the database constraint of",
       "AC-002.17": "THE  values SHALL include  (label \"Solution version change\";",
+      "AC-002.18": "THE  values SHALL include  (label \"Solution submitted\"; jira-app",
+      "AC-002.19": "WHEN a module calls  with an actor inside its transaction, THE backend SHALL",
       "AC-003.1": "WHEN an Admin requests , THE backend SHALL return the entries of the",
       "AC-003.2": "WHEN no  is given, THE backend SHALL order entries by  descending with  ascending",
       "AC-003.3": "WHEN an  filter is given, THE backend SHALL match its trimmed text as a case-insensitive",
@@ -1143,7 +1148,7 @@
       "AC-004.2": "WHEN  and  are both absent, THE backend SHALL use the last 30 days in the Workspace's time",
       "AC-004.3": "IF the date pair is invalid, THEN THE backend SHALL answer 400 with MSG39; invalid means only one date",
       "AC-004.4": "WHILE the user is a Project Manager and not an Admin, THE backend SHALL count only their own Department",
-      "AC-004.5": "IF a Project Manager's request is outside their Department, THEN THE backend SHALL answer 403 with",
+      "AC-004.5": "IF a Project Manager's request is outside their Departments (AC-004.4), THEN THE backend SHALL answer",
       "AC-004.6": "WHILE the user is an Admin, THE backend SHALL count the whole Workspace, or one Department with",
       "AC-004.7": "IF  or  is not a UUID, THEN THE backend SHALL answer 400 with MSG06; IF it",
       "AC-004.8": "THE backend SHALL return as Solution outcomes, for the period and scope: the APPROVED, REJECTED and",
@@ -1154,6 +1159,7 @@
       "AC-004.13": "THE backend SHALL return as filter options the Departments and the Projects the user may choose:",
       "AC-004.14": "IF the user has neither the Project Manager nor the Admin role, THEN THE backend SHALL answer 403 with",
       "AC-004.15": "THE backend SHALL only read, SHALL accept no Workspace parameter or header, and SHALL write no question",
+      "AC-004.16": "WHILE a Project Manager has no Department of their own, THE backend SHALL take as their Departments the",
       "AC-005.1": "WHEN a Project Manager or an Admin opens , THE web app SHALL show screen 9.1 with",
       "AC-005.2": "THE web app SHALL offer the periods Last 7 days, Last 30 days (default), Last 90 days and a custom",
       "AC-005.3": "IF a custom range is incomplete, reversed, in the future or longer than 366 days, THEN THE web app SHALL",
@@ -1210,8 +1216,8 @@
     }
   },
   "tracker": {
-    "specHash": "d2a6537b759c73b1380affbf0117e301e4fee1f5f0318069392daa1e8aa7484a",
-    "approvedAt": "2026-12-25T18:42:21.005Z",
+    "specHash": "5db28a2be03c0e259271d5939f74834be0b4f5b872452cb8ec1dcdc65d174c26",
+    "approvedAt": "2026-12-26T05:59:09.409Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a request to the Jira App API carries a FIT whose signature verifies against Atlassian's JWKS, whose issuer is , whose audience equals the configured app id, which is within its / window, and which has a , THE tracker SHALL pass the request to its handler with the cloudId and the principal (if any).",
@@ -1312,6 +1318,8 @@
       "AC-019.3": "WHEN an Issue is reopened and the Reporter had answered SOLVED, THE tracker SHALL publish \"issue reopened\" with ; otherwise .",
       "AC-019.6": "IF the Issue moves out of Done more than Z days after the close, was not closed by T-Solve, or is already REOPENED, THEN THE tracker SHALL record nothing and hand it to no one, and SHALL publish \"issue reopened\" with .",
       "AC-019.7": "WHEN an Issue moves into the Done status category in Jira, THE tracker SHALL publish \"issue closed\" with the outcome CLOSED_IN_JIRA and no , whoever made the move (a person, or T-Solve itself by AC-017.1 or AC-018.2), and SHALL change no outcome and add no timeline event.",
+      "AC-019.8": "IF an Issue moves out of Done and reading its suggestion result or recording the timeline event REOPENED fails, THEN THE tracker SHALL publish \"issue reopened\" with , hand the Issue to no one, and SHALL not fail the \"issue updated\" call.",
+      "AC-019.9": "IF the hand-over of AC-019.2 fails for any reason after the timeline event REOPENED is recorded, THEN THE tracker SHALL queue the follow-up job, which retries the hand-over and then publishes \"issue reopened\" as in AC-019.3, and SHALL not fail the \"issue updated\" call.",
       "AC-020.1": "WHEN triage calls , THE tracker SHALL create a Jira issue link of type Duplicate from the Issue to the other one, add the timeline event DUPLICATE_LINKED and post no Automatic comment.",
       "AC-020.2": "WHEN triage calls , the stored Confidence reaches the Project's threshold and the issue has no label  (AC-011.8), THE tracker SHALL post the Automatic comment as in STORY-016 and start the countdown.",
       "AC-020.3": "IF the Duplicate link type does not exist on the site or Jira refuses the link, THEN THE tracker SHALL return an error that triage shows, and add the reason to the timeline.",
@@ -1337,8 +1345,8 @@
     }
   },
   "ticket-review": {
-    "specHash": "138b24c90fbbe733904a1b8bb5274057ac492bd71496a11d5b657e55389f0bdd",
-    "approvedAt": "2026-12-24T14:39:45.108Z",
+    "specHash": "386a55af91030a16bb6abf15eb86e64d2ed3736f5e8e995dd6b871660374f85b",
+    "approvedAt": "2026-12-26T06:00:06.589Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN the Review Queue loads, THE frontend and mock API SHALL return only Pending review Solution Form tickets in the current Workspace's Projects managed by the signed-in Project Manager, ordered by earliest review due date by default.",
@@ -1349,6 +1357,8 @@
       "AC-001.6": "WHEN cached eligibility is refreshing or a selected ticket is decided elsewhere, THE frontend SHALL reconcile selection only against fresh successful eligibility results and SHALL retain newly selected eligible ids while that refresh is pending.",
       "AC-001.7": "THE Review Queue table SHALL show Ticket ID, Title, Review due, Project and Author, in that order, and fit a 1366 px wide screen without sideways scroll.",
       "AC-001.8": "WHILE no ticket is selected, THE Waiting for review, Expired and Needs update tabs SHALL show no decision button; WHEN a ticket is selected, THE frontend SHALL show the buttons of that tab.",
+      "AC-001.9": "WHILE a Pending review ticket's review due date is today in the Workspace's time zone, THE Review Queue table SHALL show the tag \"Due today\" beside its Review due date, and Ticket Detail SHALL show the same tag beside \"Review due date\".",
+      "AC-001.10": "THE Review Queue table and Ticket Detail SHALL show the review due date as a date without a time.",
       "AC-002.1": "WHEN Approve succeeds for eligible tickets, THE mock API SHALL publish every selected ticket, append one decision per ticket and remove them from the queue; THE frontend SHALL show MSG14 and clear the completed selection.",
       "AC-002.2": "WHEN two or more tickets are approved from the queue, THE frontend SHALL require MSG19 confirmation before submitting.",
       "AC-002.3": "WHEN one ticket is approved from the queue or Ticket Detail, THE frontend SHALL open the Approve dialog of AC-016.5 for that one ticket and SHALL allow a managing Project Manager to approve a ticket they authored.",
@@ -1484,8 +1494,8 @@
     }
   },
   "ai": {
-    "specHash": "087ee81fd9719dcac57b77a01c93b4b24dabc0f545d3cb840a9531f08404263c",
-    "approvedAt": "2026-12-26T03:56:00.484Z",
+    "specHash": "216054acd68204fb4cb4f54e19f82ad5d15113dff931bbf9577f61b94cd3e62c",
+    "approvedAt": "2026-12-26T05:29:55.227Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a caller asks  for a chat completion with a list of messages (each with the role ,  or  and its text), THE ai module SHALL send them in one  with the model ,  and , and SHALL return the text of the answer's message.",
@@ -1498,7 +1508,7 @@
       "AC-003.2": "IF Ollama does not accept the connection within  (default 2 s), or does not answer within  (default 60 s) for a chat completion or  (default 10 s) for an embedding, THEN THE ai module SHALL stop waiting and throw .",
       "AC-003.3": "IF the connection to Ollama fails or Ollama answers with a 5xx status, THEN THE ai module SHALL send the same request once more, and IF that also fails, THEN THE ai module SHALL throw .",
       "AC-003.4": "IF Ollama answers with a 4xx status or the answer times out (AC-003.2), THEN THE ai module SHALL throw  without sending the request again.",
-      "AC-003.5": "WHILE  (default 2) calls of one backend process are waiting for Ollama, THE ai module SHALL hold any further call for at most  (default 1 s; a call of a batch or of the Wiki indexing job waits as AC-009.8 says) for a free slot, and IF no slot frees in that time, THEN THE ai module SHALL throw  without calling Ollama.",
+      "AC-003.5": "WHILE  (default 2) calls of one backend process are waiting for Ollama, THE ai module SHALL hold any further call for at most  (default 1 s; a call of a batch or of the Wiki indexing job waits as AC-009.8 says, a call of the suggestion job as AC-009.9 says) for a free slot, and IF no slot frees in that time, THEN THE ai module SHALL throw  without calling Ollama.",
       "AC-003.6": "THE ai module SHALL log no message text, issue text, Solution text, answer or vector; the log line of a call SHALL hold only the operation ( or ), the model, the duration, the outcome and, on a failure, the class of the error.",
       "AC-003.7": "WHEN the backend starts while Ollama cannot be reached, THE backend SHALL start and serve the requests that need no AI.",
       "AC-003.8": "IF an  is not caught by its caller and reaches the global error handler, THEN THE backend SHALL answer  with a  whose  is .",
@@ -1539,7 +1549,8 @@
       "AC-009.5": "IF  answers stop, THEN THE ai module SHALL call the LLM for no further issue of the batch and SHALL return the remaining issues with the status .",
       "AC-009.6": "IF the list of issues is empty, THEN THE ai module SHALL return an empty list without calling the LLM or .",
       "AC-009.7": "THE  operation SHALL never throw because of an AI failure.",
-      "AC-009.8": "WHILE no slot is free (AC-003.5), THE ai module SHALL hold an LLM call of a  batch, for a draft or for the scan of its sections, and an embedding call of the Wiki indexing job (wiki AC-004.14, AC-007.7), for at most  (default 5 min) instead of , and SHALL let at most  − 1 (at least 1) of these calls, both kinds together, hold a slot at a time, so that WHILE  is 2 or more, a slot stays free for other calls; IF no slot frees in that time, THEN THE ai module SHALL treat the call as failed, as AC-009.3 says for a draft, STORY-008 says for a scan and wiki AC-004.15 says for the indexing job."
+      "AC-009.8": "WHILE no slot is free (AC-003.5), THE ai module SHALL hold an LLM call of a  batch, for a draft or for the scan of its sections, and an embedding call of the Wiki indexing job (wiki AC-004.14, AC-007.7), for at most  (default 5 min) instead of , and SHALL let at most  − 1 (at least 1) of these calls, both kinds together, hold a slot at a time, so that WHILE  is 2 or more, a slot stays free for other calls; IF no slot frees in that time, THEN THE ai module SHALL treat the call as failed, as AC-009.3 says for a draft, STORY-008 says for a scan and wiki AC-004.15 says for the indexing job.",
+      "AC-009.9": "WHILE no slot is free (AC-003.5), THE ai module SHALL hold an embedding or LLM call of the suggestion job (triage AC-005.3, AC-005.5) for at most  instead of , and SHALL not count it in the slot limit of AC-009.8, so that a suggestion does not wait behind a batch while another slot is free; IF no slot frees in that time, THEN THE ai module SHALL throw , as AC-003.5 says."
     }
   },
   "triage": {
@@ -1683,8 +1694,8 @@
     }
   },
   "ticket-repository": {
-    "specHash": "80ee699d4801311dfb17d3d64f023f64ea05b4333ef631f5fe2167b7d9c1eaef",
-    "approvedAt": "2026-12-24T14:45:11.826Z",
+    "specHash": "4d1e7882ec471599239a1c7eb1f0038cfc05222c3c439a7ccd8d81c1c7144402",
+    "approvedAt": "2026-12-26T06:57:29.285Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a Project Manager pulls issues for an Active Project they manage with a valid date range, THE system SHALL read from Jira the issues of the Project's Jira project whose resolution date falls within the range (both dates included, Vietnam time), skip every issue whose Jira key is already a Ticket ID, keep at most 100 issues ordered by resolution date oldest first, and create an Import Preview of source Jira with one row per kept issue, numbered from 1 in that order, each with the result Needs Solution.",
@@ -1711,7 +1722,7 @@
       "AC-002.8": "IF a preview request names a preview that belongs to another user or does not exist, THEN THE system SHALL reject it with HTTP 404 (MSG04).",
       "AC-002.9": "IF the preview's Project is no longer managed by the caller, THEN THE system SHALL reject every preview request with HTTP 403 (MSG08).",
       "AC-002.10": "WHILE at least one row of a Jira preview Needs Solution, or the preview has no Valid row, THE web app SHALL keep Finish disabled.",
-      "AC-002.11": "WHEN the Project Manager cancels or leaves the Import Preview, THE web app SHALL ask MSG37 and, on confirmation, return to Import Tickets without importing and without changing a saved Draft.",
+      "AC-002.11": "WHEN the Project Manager cancels or leaves the Import Preview, THE web app SHALL ask MSG37, or  WHERE the preview is a saved Draft, and, on confirmation, leave without importing; a saved Draft SHALL keep every change already made on the Import Preview (Remove, Fill solution, AI fill).  is a confirm dialog with the text \"Leave this import? Nothing has been imported. Your changes are already saved in the draft.\" (provisional key until System_Messages numbers it).",
       "AC-003.1": "WHEN the Project Manager clicks Finish on a Jira preview whose every row is Valid or Removed and at least one row is Valid, THE system SHALL, in one transaction, save each Valid row as a Ticket of the Project with Ticket ID = Jira key, source Jira import, status Published, the snapshot's summary as title, its description, writer and resolved date, and the row's Solution; record an approve decision by the caller for each Ticket; record one Import Batch of source Jira with status Completed and the numbers published, skipped and removed; delete the preview; and return MSG32.",
       "AC-003.2": "IF a Valid row's Jira key has become a Ticket ID since the pull, THEN THE system SHALL skip that row, import the others, and return MSG38 with the number and keys of the skipped issues together with MSG32.",
       "AC-003.3": "IF every Valid row of the preview has become a Ticket since the pull, THEN THE system SHALL import nothing, record one Completed Import Batch with 0 published, delete the preview, and return MSG38.",
@@ -1724,7 +1735,7 @@
       "AC-003.10": "WHEN Finish succeeds on a preview that was a Draft, THE system SHALL delete the Draft.",
       "AC-004.1": "WHEN the Project Manager clicks Save as draft on a Jira preview, THE system SHALL mark the preview as a Draft with the save time, keep its rows and their Solutions without validating them, and return MSG41.",
       "AC-004.2": "WHEN the Project Manager opens Import Tickets, THE system SHALL list only the caller's own Drafts with their type (Jira), Project, number of rows and date saved, newest first.",
-      "AC-004.3": "WHEN the Project Manager reopens a Draft, THE system SHALL return it as an Import Preview with its rows and Solutions as saved, without reading Jira again.",
+      "AC-004.3": "WHEN the Project Manager reopens a Draft, THE system SHALL return it as an Import Preview with its rows and Solutions as stored, including the changes made after the last save (AC-002.11), without reading Jira again.",
       "AC-004.4": "WHEN the Project Manager deletes a Draft after confirming MSG42, THE system SHALL delete the Draft with its rows.",
       "AC-004.5": "IF the Draft belongs to another user or does not exist, THEN THE system SHALL reject the reopen or delete with HTTP 404 (MSG04).",
       "AC-004.6": "WHILE a preview is a Draft, THE daily preview cleanup and a new pull or CSV upload by the same user SHALL keep it.",
@@ -1778,6 +1789,10 @@
       "AC-008.8": "WHEN Ticket Detail shows a ticket, THE web app SHALL show its Department, resolved date and source link; IF the source link is not an  or  URL, THEN THE web app SHALL show it as plain text, not as a link; an / link SHALL open in a new tab with .",
       "AC-008.9": "WHILE the ticket is Pending review, THE web app SHALL show its review due date; WHILE it is in any other status, THE web app SHALL not show a review due date.",
       "AC-008.10": "IF Ticket Detail answers HTTP 403, THEN THE web app SHALL show MSG08 inline and no ticket content; IF it fails for another reason than 403 or 404, THEN THE web app SHALL show MSG06 as a toast (D31).",
+      "AC-008.11": "WHEN the system returns a Ticket Detail, THE system SHALL give each of its Evidence files the reference , which Ticket Detail shows as the link on the file name (ticket-review AC-006.5).",
+      "AC-008.12": "WHEN a caller who may open the ticket (AC-008.1, AC-008.2) requests that reference, THE system SHALL answer the stored file as an attachment with its saved file name, the content type of its file extension (D19) and  (D59).",
+      "AC-008.13": "IF the caller may not open the ticket (AC-008.3, AC-008.4), THEN THE system SHALL answer the file request with HTTP 403 (MSG08); IF the ticket does not exist or has no Evidence file with that id, THEN THE system SHALL answer HTTP 404 (MSG04). Neither answer SHALL contain the file name or content.",
+      "AC-008.14": "IF the file storage is not configured or cannot return the file, THEN THE system SHALL answer the file request with HTTP 503 (MSG06).",
       "AC-009.1": "WHEN a Project Manager unpublishes one or more Tickets in Published or Needs update of Projects they manage, THE system SHALL, in one transaction, change each Ticket to Unpublished, store one review decision UNPUBLISH per Ticket with the caller, the time and no reason, record one audit entry of action UNPUBLISH per Ticket, and return the number of Tickets changed.",
       "AC-009.2": "WHEN a Project Manager re-publishes one or more Unpublished Tickets of Projects they manage, THE system SHALL, in one transaction, change each Ticket to Published without a new review, leaving its Solution, Evidence, feedback and review due date unchanged, store one review decision REPUBLISH per Ticket with the caller, the time and no reason, record one audit entry of action PUBLISH per Ticket, and return the number of Tickets changed.",
       "AC-009.3": "IF a Ticket of an unpublish request is neither Published nor in Needs update, or a Ticket of a re-publish request is not Unpublished, or has a Published or open newer version (D49, D51), THEN THE system SHALL reject the request with HTTP 409 (MSG06) and change no Ticket, store no decision and publish no event (D11).",
@@ -1843,8 +1858,8 @@
     }
   },
   "jira-app": {
-    "specHash": "f2e78cd9e26d863b5c07812a0e3c5bda88b4ee278c23950304275579d7c974cc",
-    "approvedAt": "2026-12-25T11:56:36.352Z",
+    "specHash": "41e1a8e04e15f531d406d2624e7e400f7635a4aed561fe3f4d6475253a86f9a5",
+    "approvedAt": "2026-12-25T18:42:21.327Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN the issue being viewed changes to a status of the Done status category, THE Jira App SHALL ask the server whether the form may open and open the form when it may.",
@@ -1871,6 +1886,8 @@
       "AC-004.19": "WHEN the user clicks Finish with a valid Solution, THE Jira App SHALL start one check job with  and poll it as AC-007.1 polls a rewrite, and THE server SHALL run  (at most 15 seconds) and  (at most 70 seconds) of AC-004.11 and AC-004.12 in that job, only for a member of the issue's Project, under the job rules of AC-007.6 and AC-007.7.",
       "AC-004.20": "IF a call of AC-004.19 fails or is refused, the job is , or the job is not  75 seconds after the click, THEN THE Jira App SHALL submit as if both checks had returned nothing (AC-004.13).",
       "AC-004.21": "WHILE the form resubmits a ticket in Changes requested, THE Jira App SHALL offer no \"Solved with an existing Solution\"; IF the issue already has a ticket, THEN THE server SHALL record no use and SHALL answer 409 MSG31.",
+      "AC-004.22": "WHEN the server creates a Solution Form ticket (AC-004.1) or puts one back to Pending review (AC-012.4), THE server SHALL record, in the same transaction, one audit entry with action  (dashboard-audit AC-002.18), the writer as actor, target type , the ticket's id, and the issue key and whether it is a resubmission in .",
+      "AC-004.23": "IF a submission or a resubmission is refused or fails, THEN THE server SHALL record no  entry.",
       "AC-005.1": "WHEN the user closes the form (its Close button or the dialog's close control), THE server SHALL store the five sections as the user's only Solution Form Draft for the issue, without validation and without creating a ticket, and THE Jira App SHALL close the form and show the flag \"Saved as draft\" (a Jira App label, not an SRS message — user, 2026-11-14).",
       "AC-005.2": "WHEN the form opens and the user has a Draft for the issue, THE Jira App SHALL fill the sections from the Draft instead of the issue text.",
       "AC-005.3": "THE server SHALL show a Draft only to its creator.",
@@ -2212,8 +2229,8 @@
     }
   },
   "wiki": {
-    "specHash": "096e7bdb81522a702c3217e7034cacd9f5aef0b16fd93583e7f0c1f7d7f9666e",
-    "approvedAt": "2026-12-25T04:53:08.954Z",
+    "specHash": "304be5f884577e62dae2ecc524663a851ba27377a5ce573a67f036f6db171deb",
+    "approvedAt": "2026-12-26T06:04:34.670Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN the view rule is evaluated for a user and a Space, THE system SHALL grant View only if the user is Active, the Space is Active, its Department is Active, and one of these holds: the user is the Space's Knowledge Manager (a  row and the role ); one of the user's Departments (AC-001.2) is the Space's Department; one of the user's Departments has a permission on the Space; the user has their own permission on the Space.",
@@ -2256,6 +2273,7 @@
       "AC-002.25": "IF the previewed document answers 404 MSG110, THEN THE web app SHALL show \"This document is no longer available.\" in the preview pane.",
       "AC-002.26": "IF the original file of a document cannot be loaded or rendered, or the document is in the trash, THEN THE web app SHALL show its content of AC-002.11 as plain text on 11.2 in place of the file.",
       "AC-002.27": "IF the original file of the previewed document cannot be loaded or rendered, THEN THE web app SHALL show the first 420 characters of its content of AC-002.11 in the preview pane in place of the file.",
+      "AC-002.28": "IF 20 downloads of AC-002.12 are already being sent by the server process, THEN THE system SHALL answer the next one 503 with code MSG06 and open no file.",
       "AC-003.1": "WHEN the Space's Knowledge Manager calls  with an allowed  and an optional , THE system SHALL create the folder under that parent, or at the top level, with the name stripped of leading and trailing whitespace, and answer 201 with the folder of AC-002.3.",
       "AC-003.2": "WHEN the Space's Knowledge Manager calls  with an allowed  and a  (null for the top level), THE system SHALL save the new name and parent, keep its sub-folders and documents inside it, and answer 200 with the folder.",
       "AC-003.3": "IF the name is missing, empty or only whitespace, THEN THE system SHALL answer 400 with code MSG01 on field ; IF it is longer than 100 characters, THEN THE system SHALL answer 400 with code MSG02 and  100 on field .",
@@ -2463,19 +2481,20 @@
     }
   },
   "knowledge-gap": {
-    "specHash": "17b4543d97d247a84073d58f5734ece90ad79e29865bdf6de9e947185ab28136",
-    "approvedAt": "2026-12-24T14:45:11.961Z",
+    "specHash": "f2135e1e4945d5e03de3078d4d3c86420111bb292d687b64b49c6b05940b739c",
+    "approvedAt": "2026-12-26T05:30:31.261Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a  is published and its transaction commits, THE backend SHALL store",
-      "AC-001.2": "WHEN a  is published and its transaction commits, THE backend SHALL store in",
+      "AC-001.2": "WHEN a  is published, THE backend SHALL store in the publisher's transaction, in",
       "AC-001.3": "WHEN a signal is stored, THE backend SHALL queue one  job of handler type",
       "AC-001.4": "THE signal's Department SHALL be the first id of the event's , and none when the list",
       "AC-001.5": "IF a signal of the same kind group (Chatbot or Issue) with the same source reference is already stored, THEN THE backend SHALL store no second signal and queue no job.",
       "AC-001.6": "IF the event's text is blank or its vector is null or does not have 1024 dimensions, THEN THE backend SHALL store no signal and SHALL log one WARN naming only the event kind and the Workspace id.",
-      "AC-001.7": "IF storing the signal or queueing its job fails, THEN THE backend SHALL log one ERROR naming only the",
+      "AC-001.7": "IF storing a Chatbot signal or queueing the job of any signal fails, THEN THE backend SHALL log one ERROR",
       "AC-001.8": "IF the publisher's transaction rolls back, THEN THE backend SHALL store no signal.",
       "AC-001.9": "THE stored signal SHALL hold no user id, name or email (KG5, Non-Functional 2).",
+      "AC-001.10": "IF storing the signal of a  fails, THEN THE backend SHALL log one ERROR naming",
       "AC-002.1": "WHEN the  job runs for an ungrouped signal, THE backend SHALL compare its vector",
       "AC-002.2": "WHEN at least one topic reaches  (default 0.8, inclusive), THE backend SHALL add the signal to the topic with the highest similarity, raise its signal count by one, set its last",
       "AC-002.3": "WHEN no topic reaches , THE backend SHALL create an open topic of the",
@@ -2546,8 +2565,8 @@
     }
   },
   "platform-console": {
-    "specHash": "6ff96adcaac11d693adc590e8d2499dbd0d14c227d5b6a560481f0886152bf38",
-    "approvedAt": "2026-12-25T17:04:05.123Z",
+    "specHash": "14ae4a878a55735af722cbb1b0e019512df74d83c396db85730b07142c48ea3b",
+    "approvedAt": "2026-12-26T05:19:23.162Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a visitor sends  with a valid email whose domain is not a free-mail domain, THE backend SHALL store a new 6-digit code for that email (hash only), expire every earlier code of that email, queue one email whose subject starts with the code and whose body holds the code and a one-use \"Verify\" link, and answer 202 with an attempt id and the masked email (first letter, , ).",
@@ -2563,7 +2582,7 @@
       "AC-001.11": "WHILE the sign-up page waits on the code step, THE page SHALL ask  + attempt id every 3 seconds; once the email was verified on another device, THE backend SHALL answer with a verification token for that attempt (the attempt id is a random 128-bit secret known only to the browser that requested the code) and THE page SHALL move to the company step by itself.",
       "AC-001.12": "WHEN a code is correct and the email's domain already belongs to an Active or Suspended Workspace, THE backend SHALL answer 200 with that Workspace's site address instead of a verification token, and THE page SHALL show \"Your company already has a T-Solve Workspace at .\" with the button \"Open Workspace\" and no way to continue the sign-up.",
       "AC-001.13": "THE code input SHALL accept a pasted 6-digit code into its six boxes and SHALL verify by itself once six digits are entered; THE \"Resend code\" button SHALL show the seconds left before it can be used.",
-      "AC-001.14": "WHEN the email field loses focus on a company email, THE sign-up page SHALL call  with the email, and THE backend SHALL look up the MX records of its domain (3-second timeout); IF none of them is a Google mail server ( or  / ), or the lookup fails, THEN THE page SHALL show, before any code is sent, the warning \"T-Solve can only sign people in with Google Workspace for now. Your company's email does not seem to run on Google, so your people may not be able to sign in.\" with the buttons \"Continue anyway\" and \"Change the email\"; the sign-up is not refused, and the code request (AC-001.1) SHALL record the flag  on the attempt, which the Sign-up carries (C7, C15, C17).",
+      "AC-001.14": "WHEN the email field loses focus on a company email, THE sign-up page SHALL call  with the email, and THE backend SHALL look up the MX records of its domain (3-second timeout); IF none of them is a Google mail server ( or  / ), or the lookup fails, THEN THE page SHALL show, before any code is sent, the warning \"T-Solve can only sign people in with Google Workspace for now. Your company's email does not seem to run on Google, so your people may not be able to sign in.\" with the buttons \"Continue anyway\" and \"Change the email\"; the sign-up is not refused, and the code request (AC-001.1) SHALL record the flag  on the attempt, which the Sign-up carries (C7, C15, C18).",
       "AC-001.19": "IF one IP calls the email check of AC-001.14 more than  (default 30) times within the last 60 seconds, THEN THE backend SHALL answer 429 and THE page SHALL let the visitor request the code without the warning; the code request still records .",
       "AC-001.15": "THE verification token of AC-001.6 SHALL stay valid for  (default 30) and THE company step SHALL show \"You have 30 minutes to finish your sign-up.\"; THE backend SHALL delete codes and link tokens 24 hours after they stop being valid.",
       "AC-002.1": "WHEN the company name is typed and the site name has not been edited by the visitor, THE page SHALL fill the site name with a suggestion: Vietnamese diacritics removed, lower case, runs of other characters replaced by one , the words \"công ty\", \"cty\", \"tnhh\", \"cổ phần\", \"cp\", \"jsc\", \"co., ltd\", \"ltd\", \"llc\", \"inc\" removed, trimmed to 63 characters; WHEN the visitor edits the site name, THE page SHALL stop filling it.",

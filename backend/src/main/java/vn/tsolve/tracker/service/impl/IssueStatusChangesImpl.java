@@ -23,7 +23,6 @@ import vn.tsolve.tracker.entity.SuggestionResult;
 import vn.tsolve.tracker.event.IssueClosedEvent;
 import vn.tsolve.tracker.event.IssueReopenedEvent;
 import vn.tsolve.tracker.exception.JiraRejectedException;
-import vn.tsolve.tracker.exception.JiraUnavailableException;
 import vn.tsolve.tracker.repository.IssueAssistEventRepository;
 import vn.tsolve.tracker.repository.SuggestionResultRepository;
 import vn.tsolve.tracker.service.IssueAssistRecorder;
@@ -110,38 +109,51 @@ public class IssueStatusChangesImpl implements IssueStatusChanges {
 
     @Override
     public void movedOutOfDone(String issueKey, Instant at) {
-        SuggestionResult row = null;
+        UUID suggestionId;
         try {
             Optional<SuggestionResult> found = repository.findByJiraIssueKey(issueKey);
             if (found.isEmpty() || !reopenedInTime(found.get(), at)) {
-                try {
-                    transactions.run(() -> events.publishEvent(new IssueReopenedEvent(issueKey, false)));
-                } catch (RuntimeException e) {
-                    log.warn(
-                            "Issue reopened event not published for {}: {}",
-                            issueKey,
-                            e.getClass().getSimpleName());
-                }
+                publishReopenedOnly(issueKey);
                 return;
             }
-            row = found.get();
+            SuggestionResult row = found.get();
+            suggestionId = row.getId();
             TimelineEvent reopened = new TimelineEvent(
                     TimelineEventType.REOPENED, at, ActorType.SYSTEM, null, null, null, null, null, reopenKey(row));
             recorder.record(issueKey, null, null, List.of(reopened));
             log.info("Reopen in Jira recorded: {}", issueKey);
-            finishReopen(row.getId());
-        } catch (JiraUnavailableException e) {
-            log.warn("Reopen of {} recorded, Jira unavailable: follow-up queued", issueKey);
-            followUps.enqueue(row.getId(), issueKey);
         } catch (RuntimeException e) {
+            // AC-019.8: triage must still learn that the Issue is open again.
             log.warn("Reopen not recorded for {}: {}", issueKey, e.getClass().getSimpleName());
+            publishReopenedOnly(issueKey);
+            return;
+        }
+        try {
+            finishReopen(suggestionId);
+        } catch (RuntimeException e) {
+            log.warn(
+                    "Reopen of {} recorded, hand-over failed ({}): follow-up queued",
+                    issueKey,
+                    e.getClass().getSimpleName());
+            followUps.enqueue(suggestionId, issueKey);
+        }
+    }
+
+    private void publishReopenedOnly(String issueKey) {
+        try {
+            transactions.run(() -> events.publishEvent(new IssueReopenedEvent(issueKey, false)));
+        } catch (RuntimeException e) {
+            log.warn(
+                    "Issue reopened event not published for {}: {}",
+                    issueKey,
+                    e.getClass().getSimpleName());
         }
     }
 
     /**
      * Hands a reopened Issue to a Resolver with the outcome REOPENED and publishes the event, once: an Issue whose
      * outcome is already REOPENED, or that has no recorded REOPENED event, is left alone. Called again by the
-     * follow-up job when Jira was unavailable (edge row 125); throws {@code JiraUnavailableException} for a retry.
+     * follow-up job when the hand-over failed (AC-019.9); throws for a retry.
      * Reads Jira before hand-over, outside a transaction; if the Issue is Done again, publishes closed after
      * reopened in the same transaction so triage ends closed.
      */
@@ -159,7 +171,22 @@ public class IssueStatusChangesImpl implements IssueStatusChanges {
             return;
         }
         boolean doneInJira = isDoneInJira(issueKey);
-        handover.handOver(issueKey, IssueOutcome.REOPENED, CAUSE_REOPENED);
+        try {
+            handover.handOver(issueKey, IssueOutcome.REOPENED, CAUSE_REOPENED);
+        } catch (RuntimeException e) {
+            // The hand-over stores the outcome before it notifies: a retry would skip this Issue, so publish now.
+            boolean handedOver = repository
+                    .findById(suggestionId)
+                    .filter(stored -> stored.getOutcome() == IssueOutcome.REOPENED)
+                    .isPresent();
+            if (!handedOver) {
+                throw e;
+            }
+            log.warn(
+                    "Reopened {} handed over, but not everybody was told: {}",
+                    issueKey,
+                    e.getClass().getSimpleName());
+        }
         boolean wrongSuggestion =
                 AnswerKind.fromStoredAnswer(row.getReporterAnswer()).orElse(null) == AnswerKind.SOLVED;
         // In a transaction, so after-commit listeners in triage run (AC-019.3).

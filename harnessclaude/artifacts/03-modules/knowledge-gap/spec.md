@@ -10,6 +10,7 @@ owner: BA
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-26 | STORY-001 | AC-001.2 and KG10: the signal of an Issue is stored in the publisher's transaction, not after its commit; AC-001.7 now covers the Chatbot signal and the job queue; new AC-001.10: when the signal of an Issue cannot be stored, the publisher rolls back and its retried job reports the gap again | BUG-516: the signal was lost for good when storing it failed after the commit. User decision 26/12 (KAN-657) |
 | 2026-12-24 | STORY-010 | New AC-010.11 and AC-010.12: a topic leads to its answer (Write Solution, Upload document, or how to write it in Jira) | UI review of 24/12: the screen said what is missing but not how to add it. User decision 24/12 |
 | 2026-12-24 | STORY-010 | AC-010.2: the two signal columns become one, "Signals (30 days)" with "9 (14 total)"; an open topic shows "Open" as text, and only Closed, Reopened and Overdue are tags | UI review of 24/12: the table was wider than a 1366 px screen and every row carried a tag. User decision 24/12 |
 | 2026-12-06 | STORY-001..STORY-010 | Initial spec (WP-13, KAN-512): gap signals from the Chatbot and from Issues without a suggestion, grouping into topics per Department, the Knowledge gap list and detail, assign, close by a link, reopen, rename, hand-over on a Project Manager change, the open count for the Dashboard, and the Knowledge gap screen. Decisions KG1–KG12 | Brief `02-discovery/issue-assist-redesign.md` stories 56–60, 68, 77 and "New modules"; handoff WP-13; chatbot STORY-018 (`ChatbotKnowledgeGapEvent`, WP-05 branch); identity STORY-016 (`ProjectHandedOver`); dashboard-audit AC-006.15 (`KnowledgeGapTopics`, WP-06 branch); notification catalogue N2. User decisions 06/12 (KG1–KG12) |
@@ -29,7 +30,7 @@ owner: BA
 | KG7 | Topics that are noise | No Dismiss action (user decision 06/12, 7A): a topic is closed only by a link. Out of Scope. |
 | KG8 | Notifications | `KNOWLEDGE_GAP_ASSIGNED` (catalogue N2) on assignment, reassignment and hand-over; a new type `KNOWLEDGE_GAP_REOPENED` to the assignee of a reopened topic (user decision 06/12, 8B; "Proposed shared changes" to notification). No notification for a new topic. |
 | KG9 | Hand-over (identity AC-016.6, brief story 77) | On `ProjectHandedOver`, the open topics of the Project's Department assigned to the previous Project Manager move to the first recipient by full name (else email), keeping their due dates; nothing moves while the previous Project Manager still manages another Project of that Department (user decision 06/12, 9A). |
-| KG10 | Processing | The listeners store the signal after the publisher's commit, in their own transaction, and queue a `worker` job that groups it; a failed grouping is retried by the worker queue; a signal already received (same `answerId` or Issue key) is ignored; an ungrouped signal is not shown (user decision 06/12, 10A). |
+| KG10 | Processing | The listener stores a Chatbot signal after the publisher's commit, in its own transaction, and the signal of an Issue in the publisher's transaction (user decision 26/12, BUG-516); after the commit it queues a `worker` job that groups it; a failed grouping is retried by the worker queue; a signal already received (same `answerId` or Issue key) is ignored; an ungrouped signal is not shown (user decision 06/12, 10A). |
 | KG11 | Settings | `KNOWLEDGE_GAP_JOIN_SIMILARITY` (default 0.8), `KNOWLEDGE_GAP_REOPEN_SIGNALS` (default 3), `KNOWLEDGE_GAP_REOPEN_DAYS` (default 14), set by the operator in `.env`; the brief calls these values configurable proposals (user, 06/12: defaults accepted). |
 | KG12 | Screen | `/knowledge-gaps`: filters Open / Closed / All (Open by default), "Assigned to me" and Department; sorted by signals of the last 30 days, then by the last signal; each row shows the total count and the last signal time (user, 06/12: defaults accepted). `KnowledgeGapTopics.openCount` with an empty set counts the whole Workspace, as dashboard-audit AC-006.15 expects. |
 
@@ -68,8 +69,8 @@ owner: BA
     in the bound Workspace one signal with kind `CHATBOT_WEB` (source `WEB`) or `CHATBOT_JIRA_APP` (source
     `JIRA_APP`), the `answerId` as its source reference, the `question` as its text, the `queryVector`, the Department
     of AC-001.4, the `projectId` and the `occurredAt` of the event, and no topic.
-  - AC-001.2: WHEN a `TriageKnowledgeGapEvent` is published and its transaction commits, THE backend SHALL store in
-    the bound Workspace one signal with kind `ISSUE`, the `issueKey` as its source reference, the `summary` as its
+  - AC-001.2: WHEN a `TriageKnowledgeGapEvent` is published, THE backend SHALL store in the publisher's transaction, in
+    the bound Workspace, one signal with kind `ISSUE`, the `issueKey` as its source reference, the `summary` as its
     text, the `issueVector`, the Department of AC-001.4, the `projectId` and the `occurredAt` of the event, and no
     topic.
   - AC-001.3: WHEN a signal is stored, THE backend SHALL queue one `worker` job of handler type
@@ -78,11 +79,14 @@ owner: BA
     is empty.
   - AC-001.5: IF a signal of the same kind group (Chatbot or Issue) with the same source reference is already stored, THEN THE backend SHALL store no second signal and queue no job.
   - AC-001.6: IF the event's text is blank or its vector is null or does not have 1024 dimensions, THEN THE backend SHALL store no signal and SHALL log one WARN naming only the event kind and the Workspace id.
-  - AC-001.7: IF storing the signal or queueing its job fails, THEN THE backend SHALL log one ERROR naming only the
-    event kind and the Workspace id and SHALL not throw to the publisher, whose stored answer or suggestion result
+  - AC-001.7: IF storing a Chatbot signal or queueing the job of any signal fails, THEN THE backend SHALL log one ERROR
+    naming only the event kind and the Workspace id and SHALL not throw to the publisher, whose stored answer or suggestion result
     stays unchanged (chatbot AC-018.5).
   - AC-001.8: IF the publisher's transaction rolls back, THEN THE backend SHALL store no signal.
   - AC-001.9: THE stored signal SHALL hold no user id, name or email (KG5, Non-Functional 2).
+  - AC-001.10: IF storing the signal of a `TriageKnowledgeGapEvent` fails, THEN THE backend SHALL log one ERROR naming
+    only the event kind and the Workspace id and SHALL let the publisher's transaction roll back, so that the retried
+    suggestion job (tracker AC-011.6) publishes the event again.
 
 ### STORY-002: Group signals into topics
 - As a Project Manager or a Knowledge Manager, I want similar signals gathered into one topic, so that I see what

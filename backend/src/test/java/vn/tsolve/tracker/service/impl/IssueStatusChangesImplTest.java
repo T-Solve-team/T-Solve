@@ -162,6 +162,54 @@ class IssueStatusChangesImplTest {
     }
 
     @Test
+    void publishesReopenedWhenTheReopenCannotBeRecorded_AC_019_8_BUG_557() {
+        stored(IssueOutcome.SOLVED_AUTOMATICALLY, "YES");
+        willThrow(new IllegalStateException("database down")).given(recorder).record(any(), any(), any(), any());
+
+        assertThatCode(() -> changes(7).movedOutOfDone(KEY, CLOSED_AT.plusSeconds(60)))
+                .doesNotThrowAnyException();
+
+        verify(events).publishEvent(new IssueReopenedEvent(KEY, false));
+        verifyNoMoreInteractions(events);
+        verifyNoInteractions(handover, followUps);
+    }
+
+    @Test
+    void theFollowUpPublishesAfterAnyFailedHandOver_AC_019_9_BUG_557() {
+        stored(IssueOutcome.SOLVED_AUTOMATICALLY, "YES");
+        willThrow(new IllegalStateException("database down"))
+                .willReturn(null)
+                .given(handover)
+                .handOver(any(), any(), any());
+
+        assertThatCode(() -> changes(7).movedOutOfDone(KEY, CLOSED_AT.plusSeconds(60)))
+                .doesNotThrowAnyException();
+
+        verify(followUps).enqueue(SUGGESTION_ID, KEY);
+        verifyNoInteractions(events);
+
+        changes(7).finishReopen(SUGGESTION_ID);
+
+        verify(events).publishEvent(new IssueReopenedEvent(KEY, true));
+        verifyNoMoreInteractions(events);
+    }
+
+    @Test
+    void publishesWhenTheHandOverFailsAfterItsOutcomeIsStored_AC_019_9_BUG_557() {
+        stored(IssueOutcome.SOLVED_AUTOMATICALLY, "YES");
+        given(handover.handOver(any(), any(), any())).willAnswer(call -> {
+            stored(IssueOutcome.REOPENED, "YES");
+            throw new IllegalStateException("members not readable");
+        });
+
+        changes(7).movedOutOfDone(KEY, CLOSED_AT.plusSeconds(60));
+
+        verify(events).publishEvent(new IssueReopenedEvent(KEY, true));
+        verifyNoMoreInteractions(events);
+        verifyNoInteractions(followUps);
+    }
+
+    @Test
     void theFollowUpFinishesOnlyARecordedReopenOfAnIssueStillClosed_E125() {
         stored(IssueOutcome.SOLVED_AUTOMATICALLY, "YES");
         given(eventRepository.findBySuggestionIdOrderByOccurredAtAscIdAsc(SUGGESTION_ID))
@@ -267,11 +315,12 @@ class IssueStatusChangesImplTest {
     }
 
     @Test
-    void neverThrowsIntoTheWebhook_E125() {
+    void neverThrowsIntoTheWebhook_E125_AC_019_8_BUG_557() {
         given(repository.findByJiraIssueKey(KEY)).willThrow(new IllegalStateException("database down"));
 
         assertThatCode(() -> changes(7).movedOutOfDone(KEY, CLOSED_AT)).doesNotThrowAnyException();
-        verifyNoInteractions(events);
+        verify(events).publishEvent(new IssueReopenedEvent(KEY, false));
+        verifyNoInteractions(recorder, handover, followUps);
         assertThatCode(() -> changes(7).movedIntoDone(KEY, CLOSED_AT)).doesNotThrowAnyException();
         verify(events).publishEvent(new IssueClosedEvent(KEY, IssueOutcome.CLOSED_IN_JIRA, null));
 
@@ -285,7 +334,7 @@ class IssueStatusChangesImplTest {
         assertThatCode(() -> changes(7).movedOutOfDone(KEY, CLOSED_AT)).doesNotThrowAnyException();
 
         verify(events, times(2)).publishEvent(new IssueClosedEvent(KEY, IssueOutcome.CLOSED_IN_JIRA, null));
-        verify(events).publishEvent(new IssueReopenedEvent(KEY, false));
+        verify(events, times(2)).publishEvent(new IssueReopenedEvent(KEY, false));
         verify(events).publishEvent(new IssueReopenedEvent(KEY, true));
         verifyNoMoreInteractions(events);
     }
