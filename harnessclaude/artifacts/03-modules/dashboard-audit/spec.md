@@ -31,7 +31,7 @@ status: draft
 | 2026-12-13 | STORY-008 | AC-008.2, Requirement 10 and DA11 reworded: the numerator ÷ denominator stays beside each number; the formula texts move into one collapsible list under each card | Evaluation of Task 14 (KAN-549), `06-evaluation/dashboard-audit/task-14-dashboard-formulas-ui-review.md` issue 2; user decision 13/12 (Trần Hải Anh): keep screen variant C, chosen 11/12, and reword the spec |
 | 2026-12-16 | STORY-004 | AC-004.8 reworded: the review decisions counted are those on tickets of source Solution Form or Update, and the tickets counted as approved by `created_at` are those of source Jira import, CSV or Manual, so a new version (source Update) is no longer an approved import on the day it is created | BUG-460 (independent review of ticket-review Task 25, KAN-547): ticket-review AC-016.1 reviews an Update ticket like a Solution Form ticket, but the old text predates STORY-016 and the dashboard counted its decisions nowhere. User decision 16/12 (Phạm Tùng Dương); module owner Trần Hải Anh to be told |
 | 2026-12-24 | STORY-008 | The figure "Hours saved" is shown as "Waiting time avoided", its formula says that it is not hours of work, and the card "Time saved" is "Resolution time". The value and the API field `hoursSaved` are unchanged | Independent system review: the figure multiplies solved Issues by the time they would have stayed open, so "saved" promised effort it does not measure. User decision 24/12 |
-| 2026-12-26 | STORY-004, STORY-005 | New AC-004.16: a Project Manager with no Department of their own gets the figures of the Departments of the Projects they manage, instead of 403. AC-004.4, AC-004.5, AC-004.7, AC-004.13 and AC-005.4 follow | BUG-608 (KAN-651): the Jira synchronisation clears the Department of a Project Manager when no mapped Jira group names one (identity AC-013.7), and the dashboard then answered 403. User decision 26/12 (Trần Hải Anh) |
+| 2026-12-26 | STORY-004, STORY-005 | New AC-004.16: a Project Manager with no Department of their own gets the figures of the Departments of the Projects they manage, instead of 403. AC-004.4, AC-004.5, AC-004.7, AC-004.13, AC-005.4 and AC-005.11 follow | BUG-608 (KAN-651): the Jira synchronisation clears the Department of a Project Manager when no mapped Jira group names one (identity AC-013.7), and the dashboard then answered 403. User decision 26/12 (Trần Hải Anh) |
 | 2026-12-25 | STORY-003 | New AC-003.9: `summary` of a `WORKSPACE_RESTORED` entry holds the snapshot time and the consent reference; AC-003.1 and Out of Scope follow | BUG-560 (KAN-622): `docs/runbooks/restore-workspace.md` section 4 says that the Admin sees both in the Audit Log screen, but the backend returned `null` |
 
 ## Decisions (Issue Assist redesign, 06/12/2026)
@@ -264,7 +264,9 @@ status: draft
     every section, the requested period and 400 MSG39 for an invalid range; with `VITE_API_MOCKING=false` the page
     SHALL work against the real backend with no change in the feature other than its `mocks/` folder.
   - AC-005.11: WHERE a Project is chosen, THE web app SHALL say in the Knowledge gaps and Chatbot sections that their
-    figures count the whole Department, or the whole Workspace when no Department is chosen (AC-006.13, AC-006.15).
+    figures count the whole Department, or, when no Department is chosen, the whole Workspace for an Admin and all
+    Departments available to the user for a Project Manager without a Department of their own (AC-004.16, AC-006.13,
+    AC-006.15).
 
 ### STORY-006: Serve the Issue Assist and redesign figures (KAN-505)
 - As a Project Manager or an Admin, I want to see what Issue Assist did, how much time it saved and how well the
