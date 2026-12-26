@@ -353,6 +353,10 @@ export const MESSAGES = {
     type: 'inline',
     text: 'This user is the only Project Manager of {project_names}. Change the Project Manager in Jira and run Sync now, then deactivate this user.',
   },
+  MSG_NEW_IDENTITY_3: {
+    type: 'confirm',
+    text: 'Members added in T-Solve will be replaced by the members from Jira. Continue?',
+  },
   /** Provisional key (import-ticket-list D14) until System_Messages numbers it: a Ticket ID twice in one CSV file. */
   MSG_NEW_3: {
     type: 'inline',
@@ -471,6 +475,22 @@ export const MESSAGES = {
   MSG_NEW_PI_10: {
     type: 'inline',
     text: '{user_name} has no Department. In Jira, add {user_name} to a group mapped to a Department, or give the project a mapped category.',
+  },
+  MSG_NEW_PI_11: {
+    type: 'inline',
+    text: 'No Project Manager. Add one on the Members tab of this Project.',
+  },
+  MSG_NEW_PI_12: {
+    type: 'inline',
+    text: 'This is the only Project Manager of {project_key}. Add another one first.',
+  },
+  MSG_NEW_PI_13: {
+    type: 'inline',
+    text: 'Members now come from Jira. Change them in Jira.',
+  },
+  MSG_NEW_PI_14: {
+    type: 'confirm',
+    text: 'Remove {user_name} as Project Manager of {project_key}?',
   },
 } as const satisfies Record<string, MessageDefinition>;
 

@@ -152,7 +152,7 @@ describe('SiteProjectsTable (Admin Jira Integration)', () => {
         },
       },
     ];
-    server.use(getListSiteProjectsMockHandler({ projects: rows }));
+    server.use(getListSiteProjectsMockHandler({ membersSource: 'JIRA', projects: rows }));
     renderApp(paths.jiraIntegration, { role: 'ADMIN' });
 
     const multi = await findRow('MULTI');
@@ -186,7 +186,7 @@ describe('SiteProjectsTable (Admin Jira Integration)', () => {
     const alert = await screen.findByRole('alert', {}, { timeout: 5000 });
     expect(alert).toHaveTextContent(msg('MSG06'));
 
-    server.use(getListSiteProjectsMockHandler({ projects: [] }));
+    server.use(getListSiteProjectsMockHandler({ membersSource: 'JIRA', projects: [] }));
     await user.click(within(alert).getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText(msg('MSG04'))).toBeInTheDocument();
     expect(screen.queryByRole('columnheader', { name: 'Key' })).not.toBeInTheDocument();
@@ -212,6 +212,7 @@ describe('SiteProjectsTable (Admin Jira Integration)', () => {
       getListSiteProjectsMockHandler(() => {
         siteRequests += 1;
         return {
+          membersSource: 'JIRA',
           projects: [
             siteRequests === 1
               ? {
@@ -371,7 +372,7 @@ describe('SiteProjectsTable (Admin Jira Integration)', () => {
     };
     server.use(
       getDeactivateProjectMockHandler(removedRow),
-      getListSiteProjectsMockHandler({ projects: [removedRow] }),
+      getListSiteProjectsMockHandler({ membersSource: 'JIRA', projects: [removedRow] }),
     );
 
     await user.click(within(itsup).getByRole('button', { name: 'Deactivate' }));

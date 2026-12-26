@@ -1,6 +1,6 @@
 import { Button, Flex, Typography } from 'antd';
 import { useState } from 'react';
-import type { SiteProjectRow } from '@/shared/api';
+import type { MembersSource, SiteProjectRow } from '@/shared/api';
 import { paths } from '@/shared/routing';
 import {
   cells,
@@ -15,7 +15,7 @@ import { useSiteProjects } from '../hooks/useSiteProjects';
 import { DeactivateConfirm } from './DeactivateConfirm';
 import { waitingReasonText } from './waitingReasonText';
 
-function renderState(row: SiteProjectRow, isSyncing: boolean) {
+function renderState(row: SiteProjectRow, membersSource: MembersSource, isSyncing: boolean) {
   if (isSyncing) {
     return <Typography.Text type="secondary">Reading people from Jira…</Typography.Text>;
   }
@@ -28,7 +28,7 @@ function renderState(row: SiteProjectRow, isSyncing: boolean) {
   if (row.state === 'ACTIVE' || row.state === 'REMOVED') {
     return <StatusTag status={row.state} />;
   }
-  const reason = waitingReasonText(row.waitingReason);
+  const reason = waitingReasonText(row.waitingReason, membersSource);
   return (
     <Flex vertical>
       <Typography.Text type="warning">Waiting to complete</Typography.Text>
@@ -52,6 +52,7 @@ export function SiteProjectsTable() {
   }
   if (query.data.projects.length === 0) return <EmptyState />;
 
+  const { membersSource } = query.data;
   const columns: DataTableColumn<SiteProjectRow>[] = [
     {
       key: 'jiraProjectKey',
@@ -85,7 +86,7 @@ export function SiteProjectsTable() {
       key: 'state',
       title: 'State',
       ellipsis: false,
-      render: (_, row) => renderState(row, syncingKeys.includes(row.jiraProjectKey)),
+      render: (_, row) => renderState(row, membersSource, syncingKeys.includes(row.jiraProjectKey)),
     },
     {
       key: 'action',
