@@ -61,7 +61,7 @@ export function PermissionTables({ settings, isBusy, onRemove }: PermissionTable
   const userFields = [
     ['fullName', 'Full name', 200],
     ['email', 'Email', 240],
-    ['homeDepartment', 'Home Department', 180],
+    ['homeDepartments', 'Departments', 180],
     ['grantedBy', 'Granted by', 200],
     ['grantedAt', 'Date', 180],
   ] as const;
@@ -70,7 +70,12 @@ export function PermissionTables({ settings, isBusy, onRemove }: PermissionTable
     title,
     width,
     render: (_, row) => {
-      const value = key === 'grantedAt' ? formatDateTime(row[key]) : (row[key] ?? '—');
+      const value =
+        key === 'grantedAt'
+          ? formatDateTime(row[key])
+          : key === 'homeDepartments'
+            ? row[key].join(', ') || '—'
+            : (row[key] ?? '—');
       return (
         <Typography.Text disabled={!row.active} ellipsis={{ tooltip: value }}>
           {value}

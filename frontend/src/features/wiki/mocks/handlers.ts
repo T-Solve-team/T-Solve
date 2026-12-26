@@ -135,7 +135,7 @@ const permissionUsers: WikiPermissionCandidates['users'] = [
     userId: '00000000-0000-4000-8000-000000000002',
     fullName: 'Trần Thị Lan',
     email: 'lan.tran@company.example',
-    homeDepartment: null,
+    homeDepartments: [],
   },
 ];
 
@@ -846,7 +846,7 @@ export function resetMockData(): void {
         userId: '00000000-0000-4000-8000-000000000009',
         fullName: 'Nguyễn Văn Bình',
         email: 'binh.nguyen@company.example',
-        homeDepartment: 'HR',
+        homeDepartments: ['HR', 'IT'],
         active: false,
         grantedBy: 'Lê Thu Hương',
         grantedAt: '2026-11-13T08:00:00Z',

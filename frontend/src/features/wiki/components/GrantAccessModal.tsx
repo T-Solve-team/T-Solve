@@ -80,7 +80,7 @@ export function GrantAccessModal({ spaceId, onClose }: GrantAccessModalProps) {
                 value: user.userId,
                 label:
                   (user.fullName ? `${user.fullName} (${user.email})` : user.email) +
-                  (user.homeDepartment ? ` · ${user.homeDepartment}` : ''),
+                  (user.homeDepartments.length ? ` · ${user.homeDepartments.join(', ')}` : ''),
               }))}
             />
           </FormField>

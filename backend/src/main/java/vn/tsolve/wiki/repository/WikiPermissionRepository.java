@@ -115,10 +115,11 @@ public class WikiPermissionRepository {
     private List<WikiSpaceSettings.UserPermission> listUsers(long spaceId) {
         return jdbc.query(
                 """
-                SELECT p.space_permission_id, u.id, u.full_name, u.email, d.name AS home_department,
+                SELECT p.space_permission_id, u.id, u.full_name, u.email,
+                       ARRAY(SELECT d.name FROM user_department ud JOIN department d ON d.department_id = ud.department_id
+                             WHERE ud.user_id = u.id ORDER BY lower(d.name), d.department_id) AS home_departments,
                        u.status = 'ACTIVE' AS active, actor.full_name AS granted_by, p.granted_at
                 FROM space_permission p JOIN app_user u ON u.id = p.user_id
-                LEFT JOIN department d ON d.department_id = u.department_id
                 JOIN app_user actor ON actor.id = p.granted_by
                 WHERE p.space_id = :spaceId ORDER BY u.full_name, u.id
                 """,
@@ -128,7 +129,7 @@ public class WikiPermissionRepository {
                         row.getObject("id", UUID.class),
                         row.getString("full_name"),
                         row.getString("email"),
-                        row.getString("home_department"),
+                        List.of((String[]) row.getArray("home_departments").getArray()),
                         row.getBoolean("active"),
                         row.getString("granted_by"),
                         row.getTimestamp("granted_at").toInstant()));
@@ -148,8 +149,10 @@ public class WikiPermissionRepository {
                         row.getObject("public_id", UUID.class), row.getString("name")));
         var users = jdbc.query(
                 """
-                SELECT u.id, u.full_name, u.email, d.name AS home_department
-                FROM app_user u LEFT JOIN department d ON d.department_id = u.department_id
+                SELECT u.id, u.full_name, u.email,
+                       ARRAY(SELECT d.name FROM user_department ud JOIN department d ON d.department_id = ud.department_id
+                             WHERE ud.user_id = u.id ORDER BY lower(d.name), d.department_id) AS home_departments
+                FROM app_user u
                 WHERE u.status = 'ACTIVE'
                   AND NOT EXISTS (SELECT 1 FROM space_permission p WHERE p.space_id = :spaceId AND p.user_id = u.id)
                 ORDER BY u.full_name, u.id
@@ -159,7 +162,7 @@ public class WikiPermissionRepository {
                         row.getObject("id", UUID.class),
                         row.getString("full_name"),
                         row.getString("email"),
-                        row.getString("home_department")));
+                        List.of((String[]) row.getArray("home_departments").getArray())));
         return new WikiPermissionCandidates(departments, users);
     }
 
