@@ -57,7 +57,7 @@ class JiraUserSnapshotReaderImplTest {
     private static final String USERS = "/users/search?startAt=";
     private static final String SIZE = "&maxResults=50";
     private static final String EMAILS = "/user/email/bulk?accountId=";
-    private static final String GROUP = "/group/member?groupId=";
+    private static final String USER_GROUPS = "/user/groups?accountId=";
 
     private final TenantScope scope = mock(TenantScope.class);
     private final WorkspaceLookup workspaces = mock(WorkspaceLookup.class);
@@ -112,13 +112,13 @@ class JiraUserSnapshotReaderImplTest {
                         """
                         [{"accountId":"a:1","email":"ada@company.test"},{"accountId":"b","email":"ben@company.test"}]
                         """,
-                        GROUP + "department%2Bgroup&includeInactiveUsers=true&startAt=0" + SIZE,
+                        USER_GROUPS + "a%3A1",
                         """
-                        {"isLast":false,"values":[{"accountId":"a:1"}]}
+                        [{"groupId":"department+group","name":"Support"}]
                         """,
-                        GROUP + "department%2Bgroup&includeInactiveUsers=true&startAt=1" + SIZE,
+                        USER_GROUPS + "b",
                         """
-                        {"isLast":true,"values":[{"accountId":"b"}]}
+                        [{"groupId":"department+group","name":"Support"},{"groupId":"resolvers","name":"Resolvers"}]
                         """,
                         "/project/70001/role",
                         """
@@ -133,10 +133,6 @@ class JiraUserSnapshotReaderImplTest {
                         "/project/70001/role/80002",
                         """
                         {"actors":[{"type":"atlassian-group-role-actor","actorGroup":{"groupId":"resolvers"}}]}
-                        """,
-                        GROUP + "resolvers&includeInactiveUsers=true&startAt=0" + SIZE,
-                        """
-                        {"isLast":true,"values":[{"accountId":"b"}]}
                         """));
 
         var snapshot = reader.readSnapshot();
@@ -149,7 +145,7 @@ class JiraUserSnapshotReaderImplTest {
         assertThat(snapshot.projectRoleMembers())
                 .containsExactlyEntriesOf(
                         Map.of(project.projectId(), Map.of("80001", Set.of("a:1", "b"), "80002", Set.of("b"))));
-        assertThat(paths).doesNotHaveDuplicates().hasSize(10);
+        assertThat(paths).doesNotHaveDuplicates().hasSize(9);
     }
 
     @Test
