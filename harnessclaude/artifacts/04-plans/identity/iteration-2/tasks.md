@@ -230,3 +230,17 @@ Task 38.
 **Dependencies:** none. Platform Console Task 25 uses it.
 **Visible result:** none on screen until platform-console Task 25.
 **Estimated size:** small
+
+## Task 69: No hand-over to the same Project Manager — backend (BUG-667, KAN-652)
+
+**Story:** STORY-016
+**Feature:** handover-same-manager
+**Acceptance criteria:** AC-016.7
+**Description:** `ProjectHandoverServiceImpl.stage` removes a waiting hand-over when its previous Project Manager is an
+Active Project Manager of the Project again, before it is marked ready.
+**Files:**
+- Modify: `backend/src/main/java/vn/tsolve/identity/service/impl/ProjectHandoverServiceImpl.java`
+- Test: `backend/src/test/java/vn/tsolve/identity/service/impl/ProjectHandoverServiceImplTest.java`, named with BUG-667
+**Dependencies:** none
+**Visible result:** no "Handed over from A to A" notification.
+**Estimated size:** small
