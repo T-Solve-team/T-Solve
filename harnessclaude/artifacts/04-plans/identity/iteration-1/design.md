@@ -430,7 +430,8 @@ role, hand-over and Jira-link designs where the current spec changed them.
 Compare Active Project Manager sets inside the committed reconciliation. Stage one `project_handover_pending` entry
 per affected Project and previous Manager with the originating run ID. A removed PROJECT_MANAGER row or sync
 deactivation qualifies; adding Managers alone does not. Use Managers added in that run, otherwise those remaining.
-With no Manager, keep the entry until the first later run that supplies Managers. Save the chosen recipients before
+With no Manager, keep the entry until the first later run that supplies Managers. If the previous Manager is one of
+them, delete the entry instead: nothing was handed over (AC-016.7, BUG-667). Save the chosen recipients before
 delivery so a retry can replay the same target, recipients and event key.
 
 After commit, publish `ProjectHandedOver` (Project public ID, previous Account ID, recipient Account IDs, time).
