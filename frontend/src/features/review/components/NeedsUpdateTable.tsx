@@ -45,7 +45,7 @@ const COLUMNS: DataTableColumn<NeedsUpdateTicketItem>[] = [
   },
   {
     key: 'writerName',
-    title: 'Writer',
+    title: 'Author',
     width: 100,
     render: (_, t) => cells.text(t.writerName) ?? '—',
   },
