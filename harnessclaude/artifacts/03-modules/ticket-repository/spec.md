@@ -31,6 +31,7 @@ is one row of such a preview.
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-26 | STORY-008 | New AC-008.11 to AC-008.14 and D59: an Evidence file is downloaded from Ticket Detail by everyone who may open the ticket. Downloading leaves Out of Scope; previewing stays out | BUG-625 (KAN-659): UC-24 lets the user open an Evidence file, and no module served it; user decision 2026-12-26 |
 | 2026-12-24 | STORY-001, 006, 007 | New AC-006.23 (Publish instead of Save, a question before typed text is lost) and AC-006.24 (the only Project is preselected). AC-001.5: the Jira tab has one date range field, "Resolved between". AC-007.9: Import History is the History tab of Import and shows no Project Manager and no Department; the error stands under the Status | UI review of 24/12. User decision 24/12 |
 | 2026-12-24 | STORY-013 | New AC-013.20: the Update Solution editor asks before unsaved text is lost. AC-011.6: the label of the Solution scope is "Visible to" | Independent UI/UX review: one click in the menu threw a long text away, and "Scope" also names a section of the Solution. User decision 24/12 |
 | 2026-11-07 | STORY-001..004 | Initial spec for KAN-45 Jira import | — |
@@ -115,6 +116,7 @@ is one row of such a preview.
 | D56 | Security level of a Solution Form ticket (2026-12-16) | The server reads it from Jira at each submission (jira-app AC-004.16); it never takes it from the Jira App's request. When Jira does not answer or does not let the service account read the issue, the Ticket is stored PROJECT: a restricted issue may be the very one the account cannot see. Accepted cost: a Jira failure at that moment keeps an ordinary Solution in its Project, because PROJECT is never widened. |
 | D57 | Tickets stored before D56 (2026-12-16) | Corrected once per Workspace: the Solution Form Tickets, the Jira-imported Tickets (those imported before STORY-011 got DEPARTMENT from the migration) and the new versions of both. A Ticket whose issue cannot be read is reported, not changed, so that one Jira outage does not restrict a whole Workspace. CSV and manual Tickets are left out: they have no Jira issue that T-Solve read. |
 | D58 | Where a new version in Changes requested is fixed | On the web, in the Draft's editor (AC-013.18), by its writer; save keeps it in Changes requested and submit moves it to Pending review. The Jira App "Edit and resubmit" stays for Solution Form Tickets only (jira-app STORY-012): a new version may come from a CSV or manual Ticket with no Jira issue. Abandon stays for Drafts; a Project Manager ends a version in Changes requested by Reject. |
+| D59 | How an Evidence file is opened (2026-12-26) | It is downloaded through T-Solve, like the original file of a Wiki document, and never shown in the browser, because its content comes from a user. The caller must be allowed to open the ticket at the time of the download; there is no public or signed link (SRS "Evidence access"). |
 | D43 | How a read tells a review decision from an import decision in the one table | By the Ticket's source: a review decision is a decision on a Ticket of source Solution Form (an imported Ticket is never reviewed, AC-005.2). No extra column. Unpublish / re-publish decisions (D35) are not read by any of these reads today (user decision 2026-11-15; re-checked against KAN-136 on 2026-11-15). |
 
 ## Requirements
@@ -263,6 +265,10 @@ is one row of such a preview.
   - AC-008.8: WHEN Ticket Detail shows a ticket, THE web app SHALL show its Department, resolved date and source link; IF the source link is not an `http` or `https` URL, THEN THE web app SHALL show it as plain text, not as a link; an `http`/`https` link SHALL open in a new tab with `rel="noopener noreferrer"`.
   - AC-008.9: WHILE the ticket is Pending review, THE web app SHALL show its review due date; WHILE it is in any other status, THE web app SHALL not show a review due date.
   - AC-008.10: IF Ticket Detail answers HTTP 403, THEN THE web app SHALL show MSG08 inline and no ticket content; IF it fails for another reason than 403 or 404, THEN THE web app SHALL show MSG06 as a toast (D31).
+  - AC-008.11: WHEN the system returns a Ticket Detail, THE system SHALL give each of its Evidence files the reference `/api/v1/tickets/{ticketId}/evidence/{evidenceId}/file`, which Ticket Detail shows as the link on the file name (ticket-review AC-006.5).
+  - AC-008.12: WHEN a caller who may open the ticket (AC-008.1, AC-008.2) requests that reference, THE system SHALL answer the stored file as an attachment with its saved file name, the content type of its file extension (D19) and `X-Content-Type-Options: nosniff` (D59).
+  - AC-008.13: IF the caller may not open the ticket (AC-008.3, AC-008.4), THEN THE system SHALL answer the file request with HTTP 403 (MSG08); IF the ticket does not exist or has no Evidence file with that id, THEN THE system SHALL answer HTTP 404 (MSG04). Neither answer SHALL contain the file name or content.
+  - AC-008.14: IF the file storage is not configured or cannot return the file, THEN THE system SHALL answer the file request with HTTP 503 (MSG06).
 
 ### STORY-009: Unpublish / re-publish a ticket (KAN-136)
 - As a Project Manager, I want to take a Published ticket out of use and bring it back later so that a wrong or outdated Solution is not reused.
@@ -355,7 +361,7 @@ The events of these changes are AC-005.4 and AC-005.5. That an Unpublished ticke
 
 ## Out of Scope
 - CSV import (UC-21) — `import-ticket-list`; Drafts of a CSV import (GBR-26, UC-21 step 7b) are a later Change there.
-- Downloading or previewing Evidence (Ticket Detail, UC-24).
+- Previewing Evidence in the browser (D59).
 - Solution Form submission (UC-19). (Manual entry, UC-22, is STORY-006 with its Evidence; Import History, UC-23,
   is STORY-007; Ticket Detail, UC-24, is STORY-008; unpublish / re-publish, UC-25, is STORY-009.)
 - Import History: per-row error details of an import (D26); a date range for Import Batches recorded before D25.
@@ -417,6 +423,8 @@ Extended endpoint (D29), owned by `ticket-review` code: `GET /tickets/{ticketId}
 roles Ticket Resolver or Project Manager) — `ReviewTicketDetail` gains `department { id, name }`, `resolvedDate`
 (ISO date, nullable) and `sourceLink` (string, nullable); every existing field and `canDecide` stay. Rejections: not
 allowed (AC-008.3, AC-008.4) → 403 (MSG08) · unknown id → 404 (MSG04).
+
+`GET /tickets/{ticketId}/evidence/{evidenceId}/file` (D59, operationId `downloadTicketEvidence`, roles Ticket Resolver or Project Manager) → 200 with the file as an attachment. Rejections: 403 (MSG08) · 404 (MSG04) · 503 (MSG06).
 
 Manual entry rejections: invalid fields → 400 ProblemDetail listing every field with its MSG01 / MSG02 / MSG39 (AC-006.6) · Ticket ID taken → 409 (MSG31) · no PM role, Project not Active or not managed → 403 (MSG08) · Draft not found, another user's or not Manual → 404 (MSG04). `ImportDraftSummary.source` gains `MANUAL`.
 
