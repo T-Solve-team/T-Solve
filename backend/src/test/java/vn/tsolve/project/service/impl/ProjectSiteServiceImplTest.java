@@ -48,6 +48,7 @@ import vn.tsolve.common.exception.BusinessRuleException;
 import vn.tsolve.common.exception.NotFoundException;
 import vn.tsolve.common.security.Role;
 import vn.tsolve.common.security.TSolveUser;
+import vn.tsolve.identity.service.ProjectMembers;
 import vn.tsolve.identity.signin.port.TenantScope;
 import vn.tsolve.project.dto.ActivateProjectRequest;
 import vn.tsolve.project.dto.PersonDepartment;
@@ -109,13 +110,16 @@ class ProjectSiteServiceImplTest {
     @Mock
     private JiraSyncRequests syncRequests;
 
+    @Mock
+    private ProjectMembers members;
+
     private ProjectSiteServiceImpl service;
 
     @BeforeEach
     void setUp() {
         ProjectStateResolver stateResolver = new ProjectStateResolver(people);
         service = new ProjectSiteServiceImpl(
-                scope, tracker, settings, stateResolver, audit, transactionManager, syncRequests);
+                scope, tracker, settings, stateResolver, audit, transactionManager, syncRequests, members);
         TSolveUser admin = new TSolveUser(ADMIN, "admin@example.test", "Admin", Set.of(Role.ADMIN));
         SecurityContextHolder.getContext()
                 .setAuthentication(UsernamePasswordAuthenticationToken.authenticated(admin, null, admin.authorities()));

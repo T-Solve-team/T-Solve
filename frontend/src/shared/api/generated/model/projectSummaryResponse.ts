@@ -6,11 +6,13 @@
  *
  * OpenAPI spec version: 0.1.0-stub
  */
+import type { MembersSource } from './membersSource';
 import type { ProjectState } from './projectState';
 import type { ProjectStatus } from './projectStatus';
 import type { WaitingReason } from './waitingReason';
 
 export interface ProjectSummaryResponse {
+  membersSource: MembersSource;
   id: string;
   jiraProjectKey: string;
   /** @nullable */
