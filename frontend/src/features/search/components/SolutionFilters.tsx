@@ -124,6 +124,7 @@ export function SolutionFilters({
             value={status ?? ALL}
             onChange={(value) => onChange('status', fromOption(value))}
             options={hasQuery ? SEARCH_STATUS_OPTIONS : STATUS_OPTIONS}
+            virtual={false}
           />
         </div>
         <div className={`${styles.filter} ${styles.mine}`}>

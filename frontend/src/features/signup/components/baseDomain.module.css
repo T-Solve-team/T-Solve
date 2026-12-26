@@ -1,17 +1,9 @@
 /*
  * Base-domain "Service manual" style (platform-console decision C17, 04-plans/platform-console/landing-design.md).
- * Only the landing page and the sign-up steps on the bare base domain use it; the Workspace app and the Console
- * keep the app theme. The values are set once here, as custom properties on .root.
+ * The landing page and the sign-up steps on the bare base domain use it at display size; the Workspace app and the
+ * Console use the same style at working density, through src/app/theme/theme.ts. The values of these pages are set once
+ * here, as custom properties on .root. The font files are in src/app/theme/archivo.css.
  */
-@font-face {
-  font-family: 'Archivo';
-  font-style: normal;
-  font-weight: 100 900;
-  font-stretch: 62% 125%;
-  font-display: swap;
-  src: url('./fonts/archivo-wdth-latin.woff2') format('woff2');
-}
-
 .root {
   --bd-paper: #ffffff;
   --bd-plate: #f4f6fd;

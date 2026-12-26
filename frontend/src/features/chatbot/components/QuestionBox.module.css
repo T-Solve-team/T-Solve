@@ -11,7 +11,6 @@
   border: 1px solid var(--ant-color-border);
   border-radius: 18px;
   background: var(--ant-color-bg-container);
-  box-shadow: var(--ant-box-shadow-tertiary);
 }
 
 /* The row carries the focus ring, so the borderless textarea inside it draws none of its own. */

@@ -1,10 +1,25 @@
-/* Figma "Web/Card": radius 12 (theme Card token), padding 24, shadow/card. Stat value = text style "Number" 30/38. */
+/* Figma "Web/Card": white, padding 24, the 1.5 px outline shadow/card. A table inside is not outlined again. */
 .card {
+  --table-outline: none;
+
   box-shadow: var(--ant-box-shadow-tertiary);
 }
 
+/* Text style "Section title" 24, in the heading font. */
+.title {
+  font-family: var(--font-heading);
+  font-size: 24px;
+  font-stretch: 74%;
+  font-weight: 800;
+  line-height: 1.1;
+  word-spacing: 0.06em;
+}
+
+/* Text style "Number" 40, in the heading font. */
 .statValue {
-  font-size: 30px;
-  line-height: 38px;
-  font-weight: 600;
+  font-family: var(--font-heading);
+  font-size: 40px;
+  font-stretch: 74%;
+  font-weight: 800;
+  line-height: 1;
 }

@@ -1,7 +1,8 @@
-import { Card, Descriptions } from 'antd';
+import { Descriptions } from 'antd';
 import { Link } from 'react-router';
 import { ROLE_LABELS, ROLES, type Session } from '@/shared/auth';
 import { paths } from '@/shared/routing';
+import { SectionCard } from '@/shared/ui';
 import { canSeeMySolutions } from '../lib/canSeeMySolutions';
 
 type AccountSectionProps = { session: Session };
@@ -37,25 +38,24 @@ export function AccountSection({ session }: AccountSectionProps) {
   ];
 
   return (
-    <Card
-      title="Account"
-      variant="borderless"
-      role="region"
-      aria-label="Account"
-      extra={
-        canSeeMySolutions(session.roles) && (
-          <Link to={`${paths.solutions}?mine=true`}>My Solutions</Link>
-        )
-      }
-    >
-      <Descriptions
-        column={1}
-        items={[
-          { key: 'fullName', label: 'Full name', children: session.user.fullName },
-          { key: 'email', label: 'Email', children: session.user.email },
-          ...items,
-        ]}
-      />
-    </Card>
+    <section aria-label="Account">
+      <SectionCard
+        title="Account"
+        extra={
+          canSeeMySolutions(session.roles) && (
+            <Link to={`${paths.solutions}?mine=true`}>My Solutions</Link>
+          )
+        }
+      >
+        <Descriptions
+          column={1}
+          items={[
+            { key: 'fullName', label: 'Full name', children: session.user.fullName },
+            { key: 'email', label: 'Email', children: session.user.email },
+            ...items,
+          ]}
+        />
+      </SectionCard>
+    </section>
   );
 }

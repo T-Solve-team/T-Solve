@@ -96,6 +96,11 @@ export function DataTable<T extends object>({
     <Table<T>
       aria-label={label}
       className={styles.table}
+      classNames={{
+        content: styles.rows,
+        header: { row: styles.row, cell: styles.headerCell },
+        body: { row: styles.row, cell: styles.cell },
+      }}
       columns={antColumns}
       dataSource={rows ? [...rows] : []}
       rowKey={rowKey}
