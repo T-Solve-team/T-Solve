@@ -64,9 +64,6 @@ import vn.tsolve.chatbot.source.service.WikiSources;
 import vn.tsolve.common.audit.AuditService;
 import vn.tsolve.common.security.TSolveUser;
 import vn.tsolve.identity.TwoTenantDatabases;
-import vn.tsolve.identity.dto.UserDetailResponse;
-import vn.tsolve.identity.service.UserDetailService;
-import vn.tsolve.project.service.ProjectService;
 import vn.tsolve.search.retrieval.dto.RetrievedSolution;
 import vn.tsolve.search.retrieval.service.SolutionRetrieval;
 import vn.tsolve.tracker.service.JiraServiceAccount;
@@ -350,8 +347,6 @@ class ChatbotConversationStoreIT {
             ChatSessionRepository sessionRepository,
             ChatMessageRepository messageRepository,
             Consumer<ChatbotAnswerService> test) {
-        var users = mock(UserDetailService.class);
-        when(users.getDetail(any(), any())).thenReturn(mock(UserDetailResponse.class));
         new ApplicationContextRunner()
                 .withUserConfiguration(
                         ChatbotRetrieval.class, ChatbotAnswerServiceImpl.class, ChatConversationServiceImpl.class)
@@ -360,8 +355,6 @@ class ChatbotConversationStoreIT {
                 .withBean(ObjectMapper.class, ObjectMapper::new)
                 .withBean(SolutionRetrieval.class, () -> solutions)
                 .withBean(WikiSources.class, () -> mock(WikiSources.class))
-                .withBean(UserDetailService.class, () -> users)
-                .withBean(ProjectService.class, () -> mock(ProjectService.class))
                 .withBean(ChatbotAnswerRepository.class, () -> answers)
                 .withBean(ChatSessionRepository.class, () -> sessionRepository)
                 .withBean(ChatMessageRepository.class, () -> messageRepository)
