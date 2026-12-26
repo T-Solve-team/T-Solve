@@ -1,6 +1,9 @@
 package vn.tsolve.notification.service.impl;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -18,6 +21,7 @@ import vn.tsolve.notification.dto.NotificationTarget;
 import vn.tsolve.notification.dto.NotificationType;
 import vn.tsolve.notification.repository.NotificationRepository;
 import vn.tsolve.notification.service.NotificationService;
+import vn.tsolve.notification.service.impl.NotificationCommitBatch.Write;
 
 @Service
 public class NotificationServiceImpl implements NotificationService {
@@ -63,50 +67,65 @@ public class NotificationServiceImpl implements NotificationService {
         NotificationTarget snapshot = withTruncatedTitle(target);
         // A consistent insert order avoids deadlocks when concurrent calls have overlapping recipients.
         List<UUID> recipients = recipientAccountIds.stream().sorted().toList();
-        Runnable write = () -> store(workspaceId, recipients, type, snapshot, text, eventKey);
+        var write = new Write(recipients, type, snapshot, text, eventKey);
 
         if (TransactionSynchronizationManager.isActualTransactionActive()
                 && TransactionSynchronizationManager.isSynchronizationActive()) {
             // Completion also covers calls made from the sender's own after-commit callbacks.
-            NotificationCommitBatch.registerWrite(write);
+            NotificationCommitBatch.registerWrite(workspaceId, write, this::store);
         } else {
-            write.run();
+            store(workspaceId, List.of(write));
         }
     }
 
-    private void store(
-            UUID workspaceId,
-            List<UUID> recipients,
-            NotificationType type,
-            NotificationTarget target,
-            String text,
-            String eventKey) {
+    private void store(UUID workspaceId, List<Write> writes) {
         try {
             tenant.runIn(workspaceId, () -> {
-                var stored = writeTransaction.execute(status -> recipients.stream()
-                        .filter(recipient -> accounts.findActive(recipient).isPresent())
-                        .flatMap(recipient -> repository
-                                .insert(recipient, type, target, text, eventKey)
-                                .map(row -> new NotificationStored.Entry(
-                                        row.getId(),
-                                        row.getRecipientAccountId(),
-                                        row.getType(),
-                                        row.getTarget(),
-                                        row.getText(),
-                                        row.getCreatedAt()))
-                                .stream())
-                        .toList());
+                List<NotificationStored.Entry> stored;
+                try {
+                    stored = writeTransaction.execute(status -> insert(writes));
+                } catch (RuntimeException failure) {
+                    if (writes.size() == 1) {
+                        throw failure;
+                    }
+                    writes.forEach(write -> store(workspaceId, List.of(write)));
+                    return;
+                }
+                // A listener failure must never retry writes that already committed.
                 if (!stored.isEmpty()) {
                     events.publishEvent(new NotificationStored(workspaceId, stored));
                 }
             });
         } catch (RuntimeException failure) {
-            LOG.warn(
+            writes.forEach(write -> LOG.warn(
                     "Notification processing failed for type {}, target {}, recipient count {}",
-                    type,
-                    target.targetId(),
-                    recipients.size());
+                    write.type(),
+                    write.target().targetId(),
+                    write.recipients().size()));
         }
+    }
+
+    private List<NotificationStored.Entry> insert(List<Write> writes) {
+        Map<UUID, Boolean> active = new HashMap<>();
+        var stored = new ArrayList<NotificationStored.Entry>();
+        for (Write write : writes) {
+            for (UUID recipient : write.recipients()) {
+                if (!active.computeIfAbsent(
+                        recipient, id -> accounts.findActive(id).isPresent())) {
+                    continue;
+                }
+                repository
+                        .insert(recipient, write.type(), write.target(), write.text(), write.eventKey())
+                        .ifPresent(row -> stored.add(new NotificationStored.Entry(
+                                row.getId(),
+                                row.getRecipientAccountId(),
+                                row.getType(),
+                                row.getTarget(),
+                                row.getText(),
+                                row.getCreatedAt())));
+            }
+        }
+        return stored;
     }
 
     private static void validate(NotificationType type, NotificationTarget target, String text) {
