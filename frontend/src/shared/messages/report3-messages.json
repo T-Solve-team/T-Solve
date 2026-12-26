@@ -237,7 +237,7 @@
   "MSG48": {
     "type": "Inline",
     "context": "The connection test to the ticket tracker project fails",
-    "text": "Could not connect to {tracker_name}. Check the project key and that the service account can browse this project."
+    "text": "Could not connect to {tracker_name}. Check the project key and that the T-Solve Jira App can browse this project."
   },
   "MSG49": {
     "type": "Red text below the field",
@@ -711,7 +711,7 @@
   },
   "MSG156": {
     "type": "Red text below the field",
-    "context": "The service account entered during Workspace Setup or Workspace Settings cannot connect to the tracker or lacks required permissions",
-    "text": "The service account could not connect to {tracker_name} or lacks the required permissions."
+    "context": "The T-Solve Jira App cannot connect to {tracker_name} or lacks permission to view projects, create issues or set the reporter (GBR-14)",
+    "text": "The T-Solve Jira App could not connect to {tracker_name} or lacks the required permissions."
   }
 }

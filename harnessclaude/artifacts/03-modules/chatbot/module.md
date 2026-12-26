@@ -47,7 +47,7 @@ Knowledge Chatbot (UC-51–53, UC-58; KAN-48): answers with citations from the S
 |------------|-----------|-------------|
 | search | Retrieval | Sources for answers (`SolutionRetrieval`, with the Solution status) |
 | wiki | Wiki documents | Sources for answers |
-| project-integration | Tracker client | Create the Jira issue of UC-58 with the Workspace service account |
+| project-integration | Tracker client | Create the Jira issue of UC-58 with the token of the T-Solve Jira App |
 | identity | `jira_account_links`, `app_user.department_id` | Whether an account matches a Jira account; the asker's Department in a gap signal |
 
 ## Target Repos

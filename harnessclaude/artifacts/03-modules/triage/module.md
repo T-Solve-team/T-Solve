@@ -21,20 +21,18 @@ paths:
 **Owner:** Trần Hải Anh
 
 ## Description
-AI Solution Suggestion (UC-36–37, GBR-35; FE-10 renamed on 29/10). When an issue is created in a linked Jira project,
-T-Solve retrieves similar Published tickets and Wiki documents; if a source passes the relevance threshold, the LLM
-writes a suggested solution that the Jira App posts as a comment, and the reporter answers Yes / No; otherwise
-nothing is posted. There is no Simple / Complex (or Sensitive) class, no routing, no label and no class correction;
-every issue follows the team's normal Jira process. The models run on the team's own Ollama, so there is no PII
-masking. Project Managers see the suggestion history. The module name stays `triage` so paths and history do not
-change; the backend package `triage` is proposed. The web folder `frontend/src/features/triage/` moves from
-`fe-foundation` into these paths when the module is planned.
+AI Solution Suggestion (UC-36, UC-37, UC-65, UC-66; GBR-35). For a new issue of a linked Jira project, triage computes
+the Confidence from the Published tickets the Project may use, looks for a possible duplicate and classifies the issue
+as Simple or Complex (spec T1–T5). For a Simple issue the LLM writes a suggested solution from those tickets and the
+Company-wide Wiki documents; the `tracker` posts it as a comment, records the answer (Solved / Not solved) and hands
+every other issue to a Resolver. The models run on the team's own Ollama, so there is no PII masking. The Issue Assist
+screen shows the result to Reporters with an account, Resolvers and Project Managers.
 
 ## Responsibilities
 - The shared search call and the relevance threshold that decides whether to suggest (KAN-47).
 - The suggested solution, run as a `worker` job on the tracker's `IssueRecordedEvent` (KAN-47, triage STORY-005).
-- The reporter's Yes / No answer and the suggestion records (the comment is posted by `jira-app`, KAN-131).
-- UC-37 View suggestion history (KAN-149).
+- Simple / Complex, possible duplicates, wrong marks and the accuracy per threshold.
+- UC-37 View Issue Assist (the comment and the answer belong to `tracker`).
 - Screens 10.1, 10.2.
 
 ## Interfaces

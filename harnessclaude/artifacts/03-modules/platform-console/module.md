@@ -22,28 +22,24 @@ paths:
 > the cancellation of 31/10. The module has its owner again; KAN-113…116 and KAN-184 are reopened, KAN-233 (identity
 > Task 11, Console sign-in) is reopened, and KAN-244 no longer removes the Console route tree or sign-in screen.
 > Workspace provisioning is a service of `platform` that the Console and the ops script (KAN-240) both call; the first
-> Admin is invited. Status is still `decomposed`; the next step is the `plan` of this module. Whether UC-54…56 return
-> to Report 3 is for the team to settle (numbers 54–57 were left unused on 31/10).
+> Admin is invited. Report 3 numbers these use cases UC-60, UC-61 and UC-77 to UC-80; UC-54…56 are not used.
 
 **Owner:** Đặng Tấn Bình
 
 ## Description
-The Platform Console on `admin.tsolve.io.vn`, where Platform Operators manage Workspaces (UC-54…56, called P-01…03
-in the Stories; D2, D21). A Platform Operator signs in through `login.` against an allow-list of Operator emails in
+The Platform Console on `admin.tsolve.io.vn`, where Platform Operators manage Workspaces (UC-60, UC-61, UC-77 to UC-80;
+D2, D21). A Platform Operator signs in through `login.` against an allow-list of Operator emails in
 the deployment configuration; that session is valid only on `admin.` (D13). The Console holds no Workspace data: it
 works on the Workspace registry of `platform` and never runs in a Workspace's context, except the user count of
-UC-54 and the first Admin account of UC-56 (GBR-37). The backend package `console` and the web folder
+the Workspace list and the first Admin account (GBR-37). The backend package `console` and the web folder
 `features/platform-console/` are *proposed*; the web app chooses the Console's route tree by host (`fe-foundation`).
 
 ## Responsibilities
-- UC-54 View Workspaces: company name, Workspace site, status, number of users (KAN-113).
-- UC-55 Create Workspace: company name, site name (RFC 1123 label, reserved names, unique; MSG125, MSG126, MSG139),
-  Google domain (valid, unique on the platform; MSG127, MSG138), one or more Jira site URLs (MSG136, MSG137);
-  MSG128 (KAN-114, GBR-24, D6, D7, D11, D20).
-- UC-55 Suspend / Reactivate a Workspace (MSG129…132; D12, D29) (KAN-115).
-- UC-56 Invite the first Admin: an email of the Workspace's Google domain (MSG133, MSG134), an Active Admin
-  Account created inside the Workspace and an invitation email with the Workspace site link (GBR-27); refused once an
-  Admin has signed in (MSG140, D14) (KAN-116).
+- UC-77 Sign up a company: work email with a code, company name and site name (MSG125, MSG126, MSG139).
+- UC-78 Approve or reject a sign-up; an approval creates the Workspace (UC-60) and invites its first Admin.
+- UC-79 Monitor Workspaces: status, load and health, number of users (KAN-113).
+- UC-61 Suspend / Reactivate a Workspace with a reason (KAN-115); resend the first-Admin invitation (KAN-116).
+- UC-80 View Operator Audit.
 - Platform Console access: only a Platform Operator (MSG135); no delete, no editing of Admins (D2).
 - Platform Console screens.
 

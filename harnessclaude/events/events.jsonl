@@ -4367,3 +4367,5 @@
 {"ts":"2026-12-26T06:57:27.347Z","type":"spec-approved","module":"dashboard-audit","specHash":"ff5d24b73a9d826f618f47e7263a20c2e734f8bb4b1b84f517279b9aacce4313"}
 {"ts":"2026-12-26T06:57:29.288Z","type":"spec-approved","module":"ticket-repository","specHash":"4d1e7882ec471599239a1c7eb1f0038cfc05222c3c439a7ccd8d81c1c7144402"}
 {"ts":"2026-12-26T06:57:30.555Z","type":"spec-approved","module":"identity","specHash":"e96f9c917c69687060898ee79e2492f568d849133dd1b5b4531f973a5375aa4e"}
+{"ts":"2026-12-26T18:10:05.365Z","type":"quick-opened","what":"MSG48 and MSG156 text: say T-Solve Jira App instead of service account, as Report 3","files":["frontend/src/shared/messages/catalog.ts","frontend/src/shared/messages/catalog.test.ts","frontend/src/shared/messages/report3-messages.json","docs/bug-log.md"]}
+{"ts":"2026-12-26T19:05:47.618Z","type":"quick-closed","what":"MSG48 and MSG156 text: say T-Solve Jira App instead of service account, as Report 3","files":["frontend/src/shared/messages/catalog.ts","frontend/src/shared/messages/catalog.test.ts","frontend/src/shared/messages/report3-messages.json","docs/bug-log.md"]}
