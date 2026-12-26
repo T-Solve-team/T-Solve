@@ -4309,3 +4309,4 @@
 {"ts":"2026-12-25T21:10:11.539Z","type":"feature-status","module":"platform-console","feature":"console-refresh-links","from":"pending","to":"in-progress"}
 {"ts":"2026-12-25T21:10:12.611Z","type":"feature-status","module":"platform-console","feature":"console-refresh-links","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-25T21:10:13.648Z","type":"feature-status","module":"platform-console","feature":"console-refresh-links","from":"evaluating","to":"passing"}
+{"ts":"2026-12-26T03:56:00.490Z","type":"spec-approved","module":"ai","specHash":"087ee81fd9719dcac57b77a01c93b4b24dabc0f545d3cb840a9531f08404263c"}
