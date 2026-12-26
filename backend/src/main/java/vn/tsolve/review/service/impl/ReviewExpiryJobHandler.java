@@ -2,8 +2,8 @@ package vn.tsolve.review.service.impl;
 
 import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.UUID;
 import org.jobrunr.jobs.annotations.Job;
 import org.jobrunr.jobs.lambdas.JobRequestHandler;
@@ -63,10 +63,20 @@ public class ReviewExpiryJobHandler implements JobRequestHandler<ReviewExpiryJob
             return;
         }
         try {
-            Instant now = clock.instant();
-            execution.runInTenant(workspace, () -> expiry.expireOverdue(today(now)));
-            // The expiry transaction has committed; nothing below can undo it or make the job retry it (AC-020.5).
-            notifyDeadlineNear(workspace, now);
+            execution.runInTenant(workspace, () -> {
+                var zone = hours.current().timeZone();
+                var now = clock.instant().atZone(zone);
+                LocalDate today = now.toLocalDate();
+                // JobRunr can dispatch the midnight run a few seconds early. Keep the same attempt (AC-014.4).
+                if (!now.toLocalTime().isBefore(LocalTime.of(23, 59))) {
+                    runtime.scheduler()
+                            .schedule(today.plusDays(1).atStartOfDay(zone).toInstant(), request);
+                    return;
+                }
+                expiry.expireOverdue(today);
+                // The expiry transaction has committed. Notice failures must not retry it (AC-020.5).
+                notifyDeadlineNear(workspace, today);
+            });
         } catch (RuntimeException failure) {
             log.warn(
                     "JOB-02 attempt {} failed in Workspace {} with {}",
@@ -87,25 +97,19 @@ public class ReviewExpiryJobHandler implements JobRequestHandler<ReviewExpiryJob
         }
     }
 
-    /** The calendar date in the bound Workspace's time zone (D-R8). */
-    private LocalDate today(Instant now) {
-        return LocalDate.ofInstant(now, hours.current().timeZone());
-    }
-
-    private void notifyDeadlineNear(UUID workspace, Instant now) {
+    private void notifyDeadlineNear(UUID workspace, LocalDate today) {
         try {
-            execution.runInTenant(
-                    workspace, () -> deadlines.deadlineNear(today(now)).forEach(ticket -> {
-                        try {
-                            notifier.deadlineNear(ticket);
-                        } catch (RuntimeException failure) {
-                            // The Ticket UUID and the exception class only: no reason, title or address (AC-020.5).
-                            log.warn(
-                                    "JOB-02 deadline notification failed for ticket {} ({})",
-                                    ticket.ticketId(),
-                                    failure.getClass().getSimpleName());
-                        }
-                    }));
+            execution.runInTenant(workspace, () -> deadlines.deadlineNear(today).forEach(ticket -> {
+                try {
+                    notifier.deadlineNear(ticket);
+                } catch (RuntimeException failure) {
+                    // The Ticket UUID and the exception class only: no reason, title or address (AC-020.5).
+                    log.warn(
+                            "JOB-02 deadline notification failed for ticket {} ({})",
+                            ticket.ticketId(),
+                            failure.getClass().getSimpleName());
+                }
+            }));
         } catch (RuntimeException failure) {
             log.warn(
                     "JOB-02 deadline notices failed in Workspace {} ({})",

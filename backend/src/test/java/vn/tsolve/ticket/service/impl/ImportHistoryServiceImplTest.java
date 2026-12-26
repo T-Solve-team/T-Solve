@@ -47,6 +47,21 @@ class ImportHistoryServiceImplTest {
     private final ImportBatchRepository batches = mock(ImportBatchRepository.class);
     private final ImportHistoryServiceImpl service = new ImportHistoryServiceImpl(batches, CLOCK);
 
+    @Test
+    void keepsFilteredTotalForDistantPage_AC_007_1_BUG_649() {
+        UUID projectId = UUID.randomUUID();
+        var first = PageRequest.of(0, 20);
+        var row = mock(HistoryRow.class);
+        when(batches.findHistory(PM.id(), projectId, "CSV", null, null, first))
+                .thenReturn(new PageImpl<>(List.of(row), first, 42));
+
+        var result = service.list(PM, new ImportHistoryQuery(projectId, TicketSource.CSV, null, null, 200_000_000, 20));
+
+        assertThat(result.getContent()).isEmpty();
+        assertThat(result.getPageable()).isEqualTo(PageRequest.of(200_000_000, 20));
+        assertThat(result.getTotalElements()).isEqualTo(42);
+    }
+
     private ImportHistoryItem item(String performer, String error) {
         HistoryRow row = mock(HistoryRow.class);
         when(row.getPerformedBy()).thenReturn(performer);

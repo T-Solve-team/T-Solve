@@ -98,12 +98,8 @@ export function toRequest(values: SettingsFormValues): ProjectSettingsRequest | 
 
 /** MSG01 for a number the user left empty (AC-018.4 and the two hours of AC-019.2). */
 export function requiredNumber(label: string): FormRule {
-  return {
-    validator: (_rule, value: unknown) =>
-      value === null || value === undefined || value === ''
-        ? Promise.reject(new Error(msg('MSG01', { field_name: label })))
-        : Promise.resolve(),
-  };
+  // `required`, not a validator: only then does the form show the `*` (BUG-658). `rules.required` is for text.
+  return { required: true, message: msg('MSG01', { field_name: label }) };
 }
 
 /**
