@@ -2,12 +2,30 @@ groups:
   - name: tsolve_tenants
     interval: 15s
     rules:
-      # Platform AC-016.12 to AC-016.14: one series per Active Workspace that needs attention. The numbers on the lines
-      # tagged `# ALERT_...` are the defaults; ../tenant-rules.sh rewrites them from the env file when Prometheus starts,
-      # so keep each number and its tag on one line. Suspended Workspaces have no status="ACTIVE" info series.
+      # Platform AC-016.12 to AC-016.14 and AC-016.17. Only Active Workspaces can fire.
+      # ../tenant-rules.sh rewrites the tagged defaults from the env file. Keep each number and its tag on one line.
+      # Before the first success, use the threshold as the age. Look back an extra hour for gaps during a restart.
       - record: tsolve:workspace_sync_stale
         expr: |-
-          (time() - tsolve_jira_sync_last_success_timestamp_seconds > 3600 * 24) # ALERT_STALE_SYNC_HOURS
+          (
+            (time() - tsolve_jira_sync_last_success_timestamp_seconds > 3600 * 24) # ALERT_STALE_SYNC_HOURS
+            or (
+              (
+                label_replace(
+                  (min_over_time(tsolve_jira_connected[24h]) == 1), # ALERT_STALE_SYNC_HOURS
+                  "sync", "users", "workspace", ".*"
+                )
+                or label_replace(
+                  (min_over_time(tsolve_jira_connected[24h]) == 1), # ALERT_STALE_SYNC_HOURS
+                  "sync", "projects", "workspace", ".*"
+                )
+              ) * (3600 * 24) # ALERT_STALE_SYNC_HOURS
+              and on(workspace) present_over_time(tsolve_jira_connected[1h] offset 24h) # ALERT_STALE_SYNC_HOURS
+              unless on(workspace, sync) present_over_time(
+                tsolve_jira_sync_last_success_timestamp_seconds[24h] # ALERT_STALE_SYNC_HOURS
+              )
+            )
+          )
           and on(workspace) tsolve_workspace_info{status="ACTIVE"}
 
       # The wait lives here, so Grafana adds no pending time. `offset` keeps a series younger than the wait from counting.

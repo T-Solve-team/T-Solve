@@ -1,5 +1,6 @@
 package vn.tsolve.platform.dto;
 
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -12,7 +13,8 @@ public record WorkspaceSummary(
         Optional<String> keycloakOrganizationId,
         Optional<String> jiraSiteUrl,
         Optional<String> jiraCloudId,
-        int version) {
+        int version,
+        Instant createdAt) {
     public WorkspaceSummary(
             UUID id,
             String siteName,
@@ -22,6 +24,16 @@ public record WorkspaceSummary(
             Optional<String> keycloakOrganizationId,
             Optional<String> jiraSiteUrl,
             Optional<String> jiraCloudId) {
-        this(id, siteName, companyName, status, googleDomain, keycloakOrganizationId, jiraSiteUrl, jiraCloudId, 0);
+        this(
+                id,
+                siteName,
+                companyName,
+                status,
+                googleDomain,
+                keycloakOrganizationId,
+                jiraSiteUrl,
+                jiraCloudId,
+                0,
+                null);
     }
 }
