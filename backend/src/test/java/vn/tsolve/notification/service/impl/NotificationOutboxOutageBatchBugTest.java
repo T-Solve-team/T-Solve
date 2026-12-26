@@ -2,7 +2,11 @@ package vn.tsolve.notification.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -12,9 +16,12 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -34,6 +41,7 @@ import vn.tsolve.notification.entity.Notification;
 import vn.tsolve.notification.repository.NotificationRepository;
 import vn.tsolve.platform.service.WorkspaceCatalog;
 import vn.tsolve.tracker.service.JiraServiceAccount;
+import vn.tsolve.worker.dto.OutboundEmail;
 import vn.tsolve.worker.exception.EmailOutboxUnavailableException;
 import vn.tsolve.worker.service.EmailOutboxService;
 
@@ -52,6 +60,8 @@ class NotificationOutboxOutageBatchBugTest {
     private final NotificationRepository repository = mock(NotificationRepository.class);
     private final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
+    private final WorkspaceCatalog catalog = mock(WorkspaceCatalog.class);
+    private final JiraServiceAccount jira = mock(JiraServiceAccount.class);
     private final EmailOutboxService outbox = mock(EmailOutboxService.class);
     private final NotificationServiceImpl service =
             new NotificationServiceImpl(tenant, accounts, repository, transactions, events);
@@ -62,14 +72,15 @@ class NotificationOutboxOutageBatchBugTest {
     }
 
     private void wire() {
-        var outboxes = new StaticListableBeanFactory();
-        outboxes.addBean("outbox", outbox);
+        var beans = new StaticListableBeanFactory();
+        beans.addBean("outbox", outbox);
+        beans.addBean("catalog", catalog);
         var enqueuer = new NotificationEmailEnqueuer(
-                outboxes.getBeanProvider(EmailOutboxService.class),
+                beans.getBeanProvider(EmailOutboxService.class),
                 tenant,
                 accounts,
-                new StaticListableBeanFactory().getBeanProvider(WorkspaceCatalog.class),
-                mock(JiraServiceAccount.class),
+                beans.getBeanProvider(WorkspaceCatalog.class),
+                jira,
                 transactions,
                 "https://{slug}.tsolve.test");
         doAnswer(call -> {
@@ -102,6 +113,10 @@ class NotificationOutboxOutageBatchBugTest {
     }
 
     private void commitAfterNotifying(int count) {
+        commitAfterNotifying(count, UUID::randomUUID);
+    }
+
+    private void commitAfterNotifying(int count, Supplier<UUID> writer) {
         TransactionSynchronizationManager.initSynchronization();
         TransactionSynchronizationManager.setActualTransactionActive(true);
         for (int i = 0; i < count; i++) {
@@ -109,16 +124,125 @@ class NotificationOutboxOutageBatchBugTest {
                     NotificationTargetType.SOLUTION,
                     UUID.randomUUID().toString(),
                     "Private title",
-                    "SRC-1",
+                    "SRC-" + (i + 1),
                     null,
                     null);
-            service.notify(
-                    Set.of(UUID.randomUUID()), NotificationType.SOLUTION_REJECTED, target, "Private reason", null);
+            service.notify(Set.of(writer.get()), NotificationType.SOLUTION_REJECTED, target, "Private reason", null);
         }
         var callbacks = TransactionSynchronizationManager.getSynchronizations();
-        assertThat(callbacks).hasSize(count);
+        assertThat(callbacks).hasSize(1);
         callbacks.forEach(callback -> callback.afterCompletion(TransactionSynchronization.STATUS_COMMITTED));
         TransactionSynchronizationManager.clear();
+    }
+
+    @Test
+    void storesAndQueuesABulkRejectInOneBatch_BUG_654() {
+        wire();
+        UUID writer = UUID.randomUUID();
+
+        commitAfterNotifying(100, () -> writer);
+
+        verify(repository, times(100)).insert(eq(writer), any(), any(), any(), any());
+        verify(outbox, times(100)).queue(any());
+        verify(tenant, times(2)).runIn(eq(WORKSPACE), any(Runnable.class));
+        verify(transactions, times(2)).getTransaction(any());
+        verify(catalog).findById(WORKSPACE);
+        verify(jira).current();
+        verify(accounts, times(2)).findActive(writer);
+        var stored = ArgumentCaptor.forClass(NotificationStored.class);
+        verify(events).publishEvent(stored.capture());
+        assertThat(stored.getValue().entries())
+                .extracting(entry -> entry.target().key())
+                .containsExactlyElementsOf(
+                        IntStream.rangeClosed(1, 100).mapToObj(i -> "SRC-" + i).toList());
+        var phases = inOrder(accounts, transactions, events);
+        phases.verify(accounts).findActive(writer);
+        phases.verify(transactions).commit(any());
+        phases.verify(events).publishEvent(any(NotificationStored.class));
+        phases.verify(accounts).findActive(writer);
+    }
+
+    @Test
+    void fallsBackPerCallAfterABatchWriteFails_BUG_654(CapturedOutput output) {
+        wire();
+        doThrow(new IllegalStateException("Private failure"))
+                .when(repository)
+                .insert(any(), any(), argThat(target -> "SRC-2".equals(target.key())), any(), any());
+
+        commitAfterNotifying(3);
+
+        verify(transactions, times(2)).rollback(any());
+        verify(transactions, times(4)).commit(any());
+        var stored = ArgumentCaptor.forClass(NotificationStored.class);
+        verify(events, times(2)).publishEvent(stored.capture());
+        assertThat(stored.getAllValues())
+                .flatExtracting(NotificationStored::entries)
+                .extracting(entry -> entry.target().key())
+                .containsExactly("SRC-1", "SRC-3");
+        var emails = ArgumentCaptor.forClass(OutboundEmail.class);
+        verify(outbox, times(2)).queue(emails.capture());
+        assertThat(emails.getAllValues())
+                .extracting(OutboundEmail::subject)
+                .containsExactly("[SRC-1] Your ticket was rejected", "[SRC-3] Your ticket was rejected");
+        assertThat(output.getAll())
+                .containsOnlyOnce("Notification processing failed")
+                .doesNotContain("Private");
+    }
+
+    @Test
+    void doesNotRetryCommittedWritesWhenAListenerFails_BUG_654() {
+        wire();
+        doThrow(new IllegalStateException()).when(events).publishEvent(any(NotificationStored.class));
+
+        commitAfterNotifying(3);
+
+        verify(repository, times(3)).insert(any(), any(), any(), any(), any());
+        verify(events).publishEvent(any(NotificationStored.class));
+    }
+
+    @Test
+    void retriesAFailedEmailAccountLookupOnTheNextEntry_BUG_654() {
+        wire();
+        UUID writer = UUID.randomUUID();
+        var active = Optional.of(new TSolveUser(writer, ADDRESS, "Linh", Set.of()));
+        when(accounts.findActive(writer))
+                .thenReturn(active)
+                .thenThrow(new IllegalStateException())
+                .thenReturn(active);
+
+        commitAfterNotifying(3, () -> writer);
+
+        verify(accounts, times(3)).findActive(writer);
+        verify(outbox, times(2)).queue(any());
+    }
+
+    @Test
+    void keepsWorkspacesSeparateDuringOneOutage_BUG_654(CapturedOutput output) {
+        wire();
+        UUID other = UUID.randomUUID();
+        when(tenant.currentWorkspaceId())
+                .thenReturn(Optional.of(WORKSPACE))
+                .thenReturn(Optional.of(other))
+                .thenReturn(Optional.of(WORKSPACE));
+        when(outbox.queue(any())).thenThrow(new EmailOutboxUnavailableException());
+
+        commitAfterNotifying(3);
+
+        var stored = ArgumentCaptor.forClass(NotificationStored.class);
+        verify(events, times(2)).publishEvent(stored.capture());
+        assertThat(stored.getAllValues())
+                .extracting(NotificationStored::workspaceId)
+                .containsExactly(WORKSPACE, other);
+        assertThat(stored.getAllValues().getFirst().entries())
+                .extracting(entry -> entry.target().key())
+                .containsExactly("SRC-1", "SRC-3");
+        assertThat(stored.getAllValues().getLast().entries())
+                .extracting(entry -> entry.target().key())
+                .containsExactly("SRC-2");
+        verify(outbox).queue(any());
+        assertThat(output.getAll())
+                .containsOnlyOnce("the email outbox is unavailable")
+                .contains("not queued: 3");
     }
 
     @Test
@@ -151,6 +275,6 @@ class NotificationOutboxOutageBatchBugTest {
         commitAfterNotifying(3);
 
         verify(outbox, times(3)).queue(any());
-        verify(events, times(3)).publishEvent(any(NotificationStored.class));
+        verify(events).publishEvent(any(NotificationStored.class));
     }
 }
