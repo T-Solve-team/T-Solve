@@ -29,6 +29,10 @@ schema_config:
 
 limits_config:
   retention_period: 360h
+  # Filesystem storage has no size cap. This rate limits log text to about 67.5 GiB before
+  # compression in 16 days (15 days plus deletion delay). Alloy retries pushes over the limit,
+  # so logs arrive late and some lines may be lost during a long flood.
+  ingestion_rate_mb: 0.05
 
 compactor:
   working_directory: /loki/compactor

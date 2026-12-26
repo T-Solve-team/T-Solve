@@ -361,6 +361,7 @@ fi
 # ====================================================================================================================
 DASHBOARD=infra/monitoring/dashboard.json
 DASHBOARDS_YML=infra/monitoring/dashboards.yml
+LOKI=infra/monitoring/loki.yml
 STAGING_COMPOSE=infra/compose.staging.yml
 
 # yq_json FILE EXPRESSION: like yq_of, for a JSON file.
@@ -470,6 +471,17 @@ else
   grep -qE 'url[[:space:]]*=[[:space:]]*"http://loki:3100/loki/api/v1/push"' "$ALLOY" ||
     DETAIL+=" [no loki.write with url \"http://loki:3100/loki/api/v1/push\" in $ALLOY]"
 fi
+if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
+
+# --------------------------------------------------------------------------------------------------------------------
+NAME="BUG-483 Loki keeps 15 days of logs and limits ingestion to at most 0.05 MB/s"
+DETAIL=""
+RETENTION="$(yq_of "$LOKI" '.limits_config.retention_period == "360h"
+  and (.compactor.retention_enabled | tag) == "!!bool" and .compactor.retention_enabled == true')"
+[[ "$RETENTION" == "true" ]] || DETAIL+=" [expected retention_period 360h and retention_enabled true]"
+RATE_OK="$(yq_of "$LOKI" '.limits_config.ingestion_rate_mb | select(tag == "!!float" or tag == "!!int")
+  | . > 0 and . <= 0.05')"
+[[ "$RATE_OK" == "true" ]] || DETAIL+=" [ingestion_rate_mb must be a number above 0 and at most 0.05]"
 if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
 
 # --------------------------------------------------------------------------------------------------------------------
