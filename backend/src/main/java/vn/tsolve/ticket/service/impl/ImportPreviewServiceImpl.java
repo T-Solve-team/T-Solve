@@ -15,6 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.tsolve.common.exception.BusinessRuleException;
 import vn.tsolve.common.exception.NotFoundException;
+import vn.tsolve.common.util.DistantPages;
 import vn.tsolve.ticket.csv.CsvRowValidator;
 import vn.tsolve.ticket.dto.FillSolutionRequest;
 import vn.tsolve.ticket.dto.ImportPreviewResponse;
@@ -168,9 +169,11 @@ public class ImportPreviewServiceImpl implements ImportPreviewService {
 
     private Page<ImportPreviewRowSummary> page(long previewId, PreviewRowStatus status, Pageable requested) {
         Pageable page = PageRequest.of(requested.getPageNumber(), Math.min(requested.getPageSize(), MAX_PAGE_SIZE));
-        Page<ImportPreviewRow> rows = status == null
-                ? previewRows.findByIdPreviewIdOrderByIdRowNo(previewId, page)
-                : previewRows.findByIdPreviewIdAndStatusOrderByIdRowNo(previewId, status, page);
+        Page<ImportPreviewRow> rows = DistantPages.find(
+                page,
+                p -> status == null
+                        ? previewRows.findByIdPreviewIdOrderByIdRowNo(previewId, p)
+                        : previewRows.findByIdPreviewIdAndStatusOrderByIdRowNo(previewId, status, p));
         return rows.map(mapper::toSummary);
     }
 }
