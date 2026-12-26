@@ -54,14 +54,26 @@ describe('message catalog', () => {
     ['MSG153', 'This {tracker_name} site is already linked to another workspace.'],
     [
       'MSG156',
-      'The service account could not connect to {tracker_name} or lacks the required permissions.',
+      'The T-Solve Jira App could not connect to {tracker_name} or lacks the required permissions.',
     ],
-  ])('AC-007.4 holds %s as a field message with the exact v3460 text', (code, text) => {
+  ])('AC-007.4 holds %s as a field message with the exact Report3 text', (code, text) => {
     expect(entry(code)).toEqual({ type: 'field', text });
     expect(report3[code]?.text).toBe(text);
     expect(report3[code]?.type).toBe('Red text below the field');
     expect(report3[code]?.context).not.toMatch(/^Retired\b/);
   });
+  it('says T-Solve Jira App, not service account, in MSG48 and MSG156 (BUG-678)', () => {
+    expect(MESSAGES.MSG48.text).toBe(
+      'Could not connect to {tracker_name}. Check the project key and that the T-Solve Jira App can browse this project.',
+    );
+    expect(MESSAGES.MSG156.text).toBe(
+      'The T-Solve Jira App could not connect to {tracker_name} or lacks the required permissions.',
+    );
+    for (const { text } of Object.values(MESSAGES)) {
+      expect(text).not.toMatch(/service account/i);
+    }
+  });
+
   it('AC-007.4 has the Report3 reference file with 143 messages including the workspace codes', () => {
     expect(Object.keys(report3)).toHaveLength(143);
   });
