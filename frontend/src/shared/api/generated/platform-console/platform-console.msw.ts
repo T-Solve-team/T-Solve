@@ -170,6 +170,24 @@ export const getListWorkspaceLoadResponseMock = (
     status: faker.helpers.arrayElement(['ACTIVE', 'SUSPENDED'] as const),
     version: faker.number.int(),
     users: faker.helpers.arrayElement([faker.number.int({ min: 0 }), null]),
+    setupStage: faker.helpers.arrayElement([
+      faker.helpers.arrayElement([
+        'APPROVED',
+        'ADMIN_SIGNED_IN',
+        'JIRA_CONNECTED',
+        'SET_UP',
+      ] as const),
+      null,
+    ]),
+    createdAt: faker.helpers.arrayElement([
+      faker.date.past().toISOString().slice(0, 19) + 'Z',
+      null,
+    ]),
+    lastSignInAt: faker.helpers.arrayElement([
+      faker.date.past().toISOString().slice(0, 19) + 'Z',
+      null,
+    ]),
+    activeUsers7d: faker.helpers.arrayElement([faker.number.int({ min: 0 }), null]),
     requestsPerMinute: faker.helpers.arrayElement([
       faker.number.float({ min: 0, fractionDigits: 2 }),
       null,
@@ -182,6 +200,7 @@ export const getListWorkspaceLoadResponseMock = (
     jobsWaiting: faker.helpers.arrayElement([faker.number.int({ min: 0 }), null]),
     jobsFailed24h: faker.helpers.arrayElement([faker.number.int({ min: 0 }), null]),
     aiCallsToday: faker.helpers.arrayElement([faker.number.int({ min: 0 }), null]),
+    aiCallsFailedToday: faker.helpers.arrayElement([faker.number.int({ min: 0 }), null]),
     storageBytes: faker.helpers.arrayElement([faker.number.int({ min: 0 }), null]),
     lastSyncAt: faker.helpers.arrayElement([
       faker.date.past().toISOString().slice(0, 19) + 'Z',

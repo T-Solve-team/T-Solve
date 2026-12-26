@@ -10,6 +10,7 @@ owner: BA
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-26 | STORY-001 | **KAN-670.** AC-001.3 reworded: Review due shows the date without a time. No criterion added or removed | The same date on every screen (ticket-review AC-001.10): the API sends it as 00:00, so with a time the ticket reads as already late. User decision 26/12 |
 | 2026-12-24 | STORY-001, STORY-002 | AC-001.1, AC-001.3, AC-001.8 and AC-001.12 reworded: the table keeps Title, Project, Visible to, Status, Helpful, Review due and Updated (No., Department and Source go; both stay as filters and on Ticket Detail). New AC-001.21: Department, Visible to and Source sit behind "More filters". AC-002.12 reworded and new AC-002.18: an empty search names the query and offers the next step. The filter "Solution scope" is now labelled "Visible to" | UI review of 24/12: the table was wider than a 1366 px screen, and an empty result was a dead end. User decision 24/12 |
 | 2026-10-25 | STORY-001..STORY-004 | Initial spec of the web app part: 6.2 Ticket List (UC-27), 6.1 Search (UC-26), 8.1 Give Feedback (UC-28) on MSW mocks; ids are UUID strings | Plan the search module's screens (KAN-147, KAN-145, KAN-148) from the 25/10 baseline (UC list, SRS_Delta §6, Report3 §III 6.1, 6.2, 8.1) and Figma; Hải Anh 25/10: the popup is a component that 5.5 mounts (Q1), UUID ids now without waiting for fe-foundation Task 10 (Q2), no search before a query (Q3), no helpful rate without Feedback (Q4); 24/10: Keyword on Enter, Ticket List sorted by Updated newest first |
 | 2026-10-25 | STORY-003, STORY-004 | AC-003.5, AC-003.8, AC-003.11, AC-004.4 and the contract: the Feedback field `helpful` is named `isHelpful` and the popup prop `open` is named `isOpen`; no behaviour changes | Builder check of the plan: guideline 03 (booleans start with `is`; glossary row "Feedback: `isHelpful`"), backend `AGENTS.md` (boolean `is` prefix) and `FormModal`'s `isOpen` |
@@ -103,7 +104,7 @@ owner: BA
   - AC-001.3: THE web app SHALL show each row's Title as a link to 5.5 Ticket Detail of that Solution (`ticketId`), the
     Project name, the Solution scope label (Department · Whole company · This Project only), the status as a status tag (Draft ·
     Pending review · Changes requested · Published · Needs update · Rejected · Unpublished · Expired), Helpful as
-    "<N>% (<count>)" from `helpfulRate` and `ratingCount`, and Review due and Updated as date and time;
+    "<N>% (<count>)" from `helpfulRate` and `ratingCount`, Review due as a date without a time, and Updated as date and time;
     an empty Review due and a null `helpfulRate` SHALL show "—".
   - AC-001.6: THE Department filter SHALL offer "All Departments" (the default) and each Department of the filter
     options (STORY-013); WHEN the user picks one, THE web app SHALL reload the list from page 1 with that
