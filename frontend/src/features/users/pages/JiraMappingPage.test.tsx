@@ -101,6 +101,42 @@ describe('Jira mapping', () => {
     expect(submitted).toEqual(expected);
   });
 
+  it('AC-012.12 asks before the first role mapping replaces the members chosen in T-Solve', async () => {
+    const submitted: unknown[] = [];
+    server.use(
+      http.get(mappingUrl, () => HttpResponse.json({ ...stored, projectRoles: [] })),
+      http.put(mappingUrl, async ({ request }) => {
+        submitted.push(await request.json());
+        return HttpResponse.json(stored);
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/users/jira-mapping', { role: 'ADMIN' });
+    await screen.findByRole('heading', { name: 'Jira project roles' }, { timeout: 5000 });
+    await choose(user, 'Developers', 'Resolver');
+
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    const question = await screen.findByRole('dialog');
+    expect(within(question).getByText(msg('MSG_NEW_IDENTITY_3'))).toBeInTheDocument();
+    await user.click(within(question).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(submitted).toEqual([]);
+
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Save mapping' }),
+    );
+    expect(await screen.findByText(msg('MSG05'))).toBeInTheDocument();
+    expect(submitted).toEqual([
+      {
+        ...stored,
+        projectRoles: [
+          { jiraRoleId: '10002', jiraRoleName: 'Developers', projectRole: 'RESOLVER' },
+        ],
+      },
+    ]);
+  });
+
   it('AC-012.11 orders role labels by project key and saves plain names (BUG-665)', async () => {
     const savedRole = {
       jiraRoleId: '10001',

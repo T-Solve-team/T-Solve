@@ -51,6 +51,18 @@ describe('User Detail roles and assignments', () => {
     expect((await getUserDetail(account(3))).roles).toContain('ADMIN');
   });
 
+  it('AC-014.2 labels the two Project Roles "From Projects" while no Jira role is mapped', async () => {
+    server.use(
+      http.get('*/api/v1/identity/jira-mapping', () =>
+        HttpResponse.json({ projectRoles: [], groups: [], categories: [] }),
+      ),
+    );
+    makeJira(3);
+    renderApp(`/users/${account(3)}`, { role: 'ADMIN' });
+    expect(await screen.findAllByText('From Projects', {}, { timeout: 5000 })).toHaveLength(2);
+    expect(screen.getAllByText('From Jira')).toHaveLength(3);
+  });
+
   it('AC-014.3 shows the conflict, hand-over and removal marks on User Detail', async () => {
     const target = makeJira(11);
     target.departmentConflict = true;
