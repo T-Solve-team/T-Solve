@@ -232,7 +232,12 @@ public class JiraClient implements TicketTrackerClient {
                 .body(JsonNode.class));
         List<TrackerProjectRef> projects = new ArrayList<>();
         for (JsonNode project : items(page, "values")) {
-            projects.add(new TrackerProjectRef(requiredString(project, "key"), requiredString(project, "name")));
+            JsonNode category = project.path("projectCategory");
+            projects.add(new TrackerProjectRef(
+                    requiredString(project, "key"),
+                    requiredString(project, "name"),
+                    optionalText(category.path("id")),
+                    optionalText(category.path("name"))));
         }
         return new TrackerProjectPage(projects, page.path("isLast").asBoolean(true));
     }
