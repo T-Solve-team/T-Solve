@@ -10,6 +10,8 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.DependsOn;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import vn.tsolve.worker.repository.EmailOutboxRepository;
 import vn.tsolve.worker.service.EmailOutboxService;
 import vn.tsolve.worker.service.WorkerTenantService;
@@ -29,6 +31,8 @@ public class EmailOutboxConfiguration {
                 var migration = new SpringLiquibase();
                 migration.setDataSource(factory.getBean(JobRunrRuntime.class).jobsDataSource());
                 migration.setChangeLog("classpath:db/jobs-changelog/db.changelog-master.yaml");
+                Environment environment = factory.getBean(Environment.class);
+                migration.setShouldRun(!environment.acceptsProfiles(Profiles.of("worker")));
                 return migration;
             });
             ((BeanDefinitionRegistry) factory).registerBeanDefinition("jobsLiquibase", definition);
