@@ -1,6 +1,6 @@
 # Landing and sign-up design: "Service manual" (KAN-589)
 
-> Base-domain style of platform-console (spec decision C17). Source: the approved preview in `tsolve-landing/` (Impeccable review, verdict ship). Applies only to the landing page (STORY-012) and the sign-up steps (STORY-001, STORY-002) on the bare base domain; the Workspace app and the Console keep the app theme.
+> The "Service manual" style on the base domain (platform-console spec decision C17). Source: the approved preview in `tsolve-landing/` (Impeccable review, verdict ship). This file covers the landing page (STORY-012) and the sign-up steps (STORY-001, STORY-002) on the bare base domain. The Workspace app and the Console use the same style at working density (KAN-666), recorded in `frontend/guidelines/07-ui-and-styling.md`.
 
 ---
 name: T-Solve
