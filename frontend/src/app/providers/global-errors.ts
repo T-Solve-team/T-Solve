@@ -1,7 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { createQueryClient, getSiteStatus, type ApiError, type SiteStatus } from '@/shared/api';
 import { resetSession, SESSION_QUERY_KEY } from '@/shared/auth';
-import { dismissAcknowledgement, showAcknowledgement, showMessage } from '@/shared/messages';
+import { showAcknowledgement, showMessage } from '@/shared/messages';
 
 /**
  * What the app does when a request fails and the screen does not handle it (guideline 06 §6):
@@ -19,8 +19,6 @@ import { dismissAcknowledgement, showAcknowledgement, showMessage } from '@/shar
  * - a query fails → nothing here: the screen shows ErrorState in place (never two messages for one error).
  */
 let sessionExpiredDialogOpen = false;
-/** Set when MSG123 closed the MSG07 dialog, so the expired-session path does not reset a second time. */
-let sessionExpiredDialogDismissed = false;
 
 /** The site status each client was last reset for: a status object changes only when the status does. */
 const resetFor = new WeakMap<QueryClient, SiteStatus>();
@@ -35,11 +33,6 @@ async function endSessionOnce(client: QueryClient): Promise<void> {
 
 async function handleUnauthorized(client: QueryClient): Promise<void> {
   if (getSiteStatus().foreignSession) {
-    // `http()` saw the MSG123. An open MSG07 dialog closes; the MSG123 path takes over.
-    if (sessionExpiredDialogOpen) {
-      sessionExpiredDialogDismissed = true;
-      dismissAcknowledgement('MSG07');
-    }
     await endSessionOnce(client);
     return;
   }
@@ -48,13 +41,13 @@ async function handleUnauthorized(client: QueryClient): Promise<void> {
   if (!client.getQueryData(SESSION_QUERY_KEY)) return;
 
   sessionExpiredDialogOpen = true;
-  sessionExpiredDialogDismissed = false;
   try {
     await showAcknowledgement('MSG07');
   } finally {
     sessionExpiredDialogOpen = false;
   }
-  if (!sessionExpiredDialogDismissed) await resetSession(client, { signedOut: true });
+  // Logout and MSG123 also close MSG07, after marking the session signed out.
+  if (client.getQueryData(SESSION_QUERY_KEY)) await resetSession(client, { signedOut: true });
 }
 
 function handleMutationError(error: ApiError): void {

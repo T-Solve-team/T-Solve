@@ -1,7 +1,8 @@
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { server } from '@/mocks/server';
+import { getConsoleOverview, listSignups } from '@/shared/api';
 import { problem } from '@/shared/api/mocks';
 import { msg } from '@/shared/messages';
 import { renderApp } from '@/test/render';
@@ -40,6 +41,44 @@ describe('Console sign-in', () => {
     await title();
     expect(screen.getByText(msg('MSG135'))).toBeInTheDocument();
   });
+
+  it.each(['first', 'last'])(
+    'AC-011.8 keeps MSG135 and returnTo when MSG135 arrives %s (BUG-661)',
+    async (order) => {
+      const path = '/signups?view=HISTORY&page=2';
+      const { router, queryClient } = renderApp(path, CONSOLE);
+      await screen.findByRole('table', { name: 'Sign-ups' }, slow);
+      await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+
+      server.use(
+        http.get('*/api/v1/console/overview', () => problem(401, 'MSG135')),
+        http.get('*/api/v1/console/signups', () => problem(401)),
+      );
+      const overview = () =>
+        queryClient.prefetchQuery({ queryKey: ['overview'], queryFn: () => getConsoleOverview() });
+      const signups = () =>
+        queryClient.prefetchQuery({ queryKey: ['signups'], queryFn: () => listSignups() });
+
+      if (order === 'first') {
+        // Both errors reach the guard before Login mounts.
+        await act(async () => {
+          await overview();
+          await signups();
+        });
+      } else {
+        // The plain 401 has already opened Login when MSG135 arrives.
+        await act(signups);
+        await title();
+        expect(screen.queryByText(msg('MSG135'))).not.toBeInTheDocument();
+        await act(overview);
+      }
+      await title();
+      expect(await screen.findByText(msg('MSG135'))).toBeInTheDocument();
+      const params = new URLSearchParams(router.state.location.search);
+      expect(params.get('error')).toBe('MSG135');
+      expect(params.get('returnTo')).toBe(path);
+    },
+  );
 
   it('AC-011.8 stays on the page for a refusal that is not 401', async () => {
     refuse(403, 'MSG08');
