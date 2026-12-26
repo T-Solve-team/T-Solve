@@ -180,7 +180,7 @@ class MyTicketsServiceImplTest {
     @Test
     void refusesAnIssueOutsideOwnProjectsWithoutCallingJira_AC_024_7_E133() {
         MyTicketsException refused =
-                catchThrowableOfType(MyTicketsException.class, () -> service.changeStatus(USER, "OTHER-1", "31"));
+                catchThrowableOfType(() -> service.changeStatus(USER, "OTHER-1", "31"), MyTicketsException.class);
 
         assertThat(refused.getFailure()).isEqualTo(Failure.NOT_OWN_PROJECT);
         verifyNoInteractions(jira);
@@ -215,7 +215,7 @@ class MyTicketsServiceImplTest {
     void answersUnavailableWithoutAJiraAppAccountOrWhenTheSearchFails_AC_024_10() {
         given(jira.assignedIssues(any(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean()))
                 .willThrow(new JiraUnavailableException(503));
-        assertThat(catchThrowableOfType(MyTicketsException.class, () -> service.list(USER, false))
+        assertThat(catchThrowableOfType(() -> service.list(USER, false), MyTicketsException.class)
                         .getFailure())
                 .isEqualTo(Failure.UNAVAILABLE);
 
@@ -262,7 +262,7 @@ class MyTicketsServiceImplTest {
     }
 
     private void assertFailure(Failure expected, String transitionId) {
-        assertThat(catchThrowableOfType(MyTicketsException.class, () -> service.changeStatus(USER, KEY, transitionId))
+        assertThat(catchThrowableOfType(() -> service.changeStatus(USER, KEY, transitionId), MyTicketsException.class)
                         .getFailure())
                 .isEqualTo(expected);
     }
