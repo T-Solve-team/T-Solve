@@ -19,6 +19,7 @@ the request belongs to; **discovery** = finding that database from the request (
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-27 | new STORY-024 | New decision TR11 and STORY-024 (AC-024.1 to AC-024.14): the My Tickets screen, where a Ticket Resolver or Project Manager sees the Jira issues assigned to them and changes their status along the Jira workflow; three web endpoints; Out of Scope says that only the assignee changes a status by hand | Report 3 UC-81* and GBR-01 (user, 27/12): two-way status management from T-Solve |
 | 2026-12-26 | STORY-019 | New AC-019.8 and AC-019.9: what happens when an Issue leaves Done and the lookup, the recording or the hand-over fails | BUG-557: triage kept the Issue closed and nothing was retried. User decision 26/12 (KAN-660) |
 | 2026-12-26 | Non-Functional 1 | The target "within 1 second at the 95th percentile" is removed; the event endpoint keeps Forge's limit of 5 seconds and still calls neither Jira nor any AI service | BUG-408: the 1 second came from the plan of 21/10 with no source in the SRS, and only the whole way from Jira (with Atlassian's delivery) can be measured (user, 26/12) |
 | 2026-12-25 | STORY-016 | New AC-016.7: an Issue that is already Done in Jira gets no Automatic comment and is handed to no one; the outcome is NO_SUGGESTION | BUG-637: a suggestion delayed by an AI outage was posted on an Issue closed minutes before, and no rule covered an Issue closed before its first comment (TR5 covers only the countdown). User decision 25/12 (Trần Hải Anh) |
@@ -69,6 +70,7 @@ the request belongs to; **discovery** = finding that database from the request (
 | TR8 | **Outcome and timeline**: the tracker keeps one outcome per Issue (WAITING_FOR_REPORTER, SOLVED_AUTOMATICALLY, CLOSED_NO_RESPONSE, HANDED_TO_PERSON, REOPENED, NO_SUGGESTION) and a timeline of events (table `issue_assist_event`), read by triage through `IssueOutcomes`. The "issue closed" event may also carry CLOSED_IN_JIRA (AC-019.7), which is never stored as an outcome. People are told through the `notification` module's port (a log stand-in until it exists). |
 | TR9 | **Jira Service Management**: on a service project the Automatic and reminder comments are customer-visible (comment property `sd.public.comment` = `{"internal": false}`). |
 | TR10 | **Auto-assign** (20/12, decisions AA1–AA9): in a hand-over with no current assignee, the tracker finds the past tickets most similar to the Issue (existing bge-m3 retrieval), reads from Jira who was assigned to each, scores every Active Resolver of the Project by the summed similarity of the tickets they resolved minus a penalty per open Issue assigned to them, and assigns the best one in Jira when the score reaches a minimum. Otherwise, or on any failure, the default Resolver path of TR7 runs. On/off by `TRACKER_AUTO_ASSIGN_ENABLED` (default off). |
+| TR11 | **My Tickets** (27/12, GBR-01, UC-81*): Jira is the only place that holds a status. T-Solve reads the issues and the allowed transitions live, stores no copy and never works out a workflow itself. Only the current assignee changes a status by hand; Jira shows the T-Solve Jira App as the author, so the audit log records the person. |
 
 ## Requirements
 
@@ -312,6 +314,25 @@ the request belongs to; **discovery** = finding that database from the request (
   - AC-023.8: WHERE `TRACKER_AUTO_ASSIGN_ENABLED` is false (the default), THE tracker SHALL call neither the embedding, the retrieval nor the Jira searches of this story.
   - AC-023.9: THE tracker SHALL store and log no ticket id, title or content of a neighbour, in the timeline, a notification or a log line; a neighbour's assignee is held only while the score is computed.
 
+### STORY-024: See my issues and change their status (My Tickets, UC-81*)
+- As a Ticket Resolver or Project Manager, I want to see the Jira issues assigned to me and change their status in T-Solve, so that I do not open Jira for each change (TR11).
+- Terms: **own Projects** = the Active Projects where the user is a Resolver or a Project Manager; **own issue** = an issue of the Jira project of an own Project whose Jira assignee is the Jira account linked to the user; **transition** = a step of the Jira workflow that Jira offers for the issue now; **blocked transition** = a transition with a required field that has no default value.
+- Acceptance:
+  - AC-024.1: WHEN a Ticket Resolver or Project Manager opens My Tickets, THE tracker SHALL read from Jira, in one search with the Workspace's Jira App account, their own issues outside the Done status category, last updated first and at most 100, and return for each its key, summary, Project, priority, status and update time.
+  - AC-024.2: WHERE the user asks to show done issues, THE tracker SHALL also return the own issues in the Done status category, within the same limit of 100; WHEN Jira has more than 100 matching issues, THE answer SHALL say that the list is cut.
+  - AC-024.3: IF no Jira account is linked to the user, THEN THE tracker SHALL call Jira for nothing and return an empty list marked as not linked, and the screen SHALL show MSG_NEW_MT_1.
+  - AC-024.4: IF the user has neither the role Ticket Resolver nor Project Manager, THEN THE tracker SHALL respond 403 with MSG08; IF they have no own Project, THEN THE tracker SHALL return an empty list without calling Jira.
+  - AC-024.5: WHEN the user opens the status list of an own issue, THE tracker SHALL return the transitions Jira offers for it now, each with its id, the name and category of its target status, and whether it is blocked; THE tracker SHALL derive no transition itself.
+  - AC-024.6: WHEN the user selects a transition of an own issue, THE tracker SHALL read the issue and its transitions from Jira again, make the transition with the Workspace's Jira App account, read the issue once more and return the status Jira then shows.
+  - AC-024.7: IF the issue is not assigned to the user when the tracker reads it, THEN THE tracker SHALL make no transition and respond 409 with MSG_NEW_MT_4; IF its Jira project is not one of an own Project, THEN THE tracker SHALL respond 403 with MSG08 without calling Jira.
+  - AC-024.8: IF the selected transition is blocked, THEN THE tracker SHALL make no transition and respond 409 with MSG_NEW_MT_3; the screen SHALL show a blocked transition as not selectable with MSG_NEW_MT_3 and a link that opens the issue in Jira.
+  - AC-024.9: IF Jira no longer offers the selected transition or refuses it, THEN THE tracker SHALL respond 409 with MSG_NEW_MT_5, and the screen SHALL read the list again.
+  - AC-024.10: IF Jira cannot be reached, answers 429 or 5xx, or the Workspace has no Jira App account, THEN THE tracker SHALL respond 503 with MSG06, SHALL not send a transition a second time, and the screen SHALL show no status of its own.
+  - AC-024.11: WHEN a transition succeeds, THE tracker SHALL write one audit log entry with the user, the issue key, the old status and the new status.
+  - AC-024.12: WHEN a transition moves an issue into or out of the Done status category, THE system SHALL handle it as the same move made in Jira by the assignee (jira-app AC-005.7 to AC-005.13, AC-019.2, AC-019.6, AC-019.7), because the Jira App gets no event for its own changes; IF that handling fails, THEN THE tracker SHALL still answer that the status changed and log the issue key and the error type.
+  - AC-024.13: THE My Tickets screen SHALL be in the menu of Ticket Resolvers and Project Managers, list 20 issues per page with filters by Project and status and a “Show done” switch (off by default), show MSG04 when empty and MSG_NEW_MT_2 when an issue has no transition, and read the list again every 60 seconds while it is visible and when the user selects Refresh.
+  - AC-024.14: THE tracker SHALL store no issue, status or transition of this story, and its logs SHALL carry only issue keys, HTTP statuses and error types.
+
 ## Out of Scope
 - Discovery: finding the tenant database from the request (catalog `tenant_workspace`, by site name or Jira
   `cloudId`), and refusing a FIT whose cloudId belongs to no Workspace (was AC-001.6).
@@ -340,6 +361,8 @@ the request belongs to; **discovery** = finding that database from the request (
 - Staff feedback on suggestions (MSG26) — a later change once `search` defines it.
 - Retrying a failed Solution Form submit and MSG69 — `jira-app`.
 - Blocking, reverting or validating Jira transitions (rejected in discovery).
+- Changing the status of an issue by anyone but its assignee, filling the fields a transition needs, and editing other
+  fields of an issue from My Tickets (TR11): done in Jira.
 - Trackers other than Jira (the factory allows them later); import from Jira with a Project token (MSG47–MSG50).
 
 ## Interface Contracts
@@ -359,6 +382,9 @@ Paths are added to `frontend/openapi/tsolve-api.yaml` before code (backend rule 
 | `GET /api/v1/issue-answers/{token}` (200 `{issueKey, summary, answer, confirmable, reasonAllowed}`, records nothing; an unknown token 404 MSG06) | Web answer page `/answer/{token}`, as it opens | none (public; the Workspace from the request's site) | 017 (AC-017.3–017.5) |
 | `POST /api/v1/issue-answers/{token}` (no body; 200 `{issueKey, summary, answer, recorded, reasonAllowed}`; an unknown token 404 MSG06) | Web answer page `/answer/{token}`, when the Reporter confirms | none (public; the Workspace from the request's site) | 017 (AC-017.1–017.5) |
 | `POST /api/v1/issue-answers/{token}/reason` (body `{text}`, at most 500 characters; 204; only for a used NOT_SOLVED token; a second reason, a SOLVED token or an unknown token 409 / 409 / 404 MSG06) | Web answer page (Not solved) | none (public) | 017 (AC-017.3) |
+| `GET /api/v1/my-tickets?includeDone=false` (200 `{linked, truncated, issues: [{key, url, summary, projectId, projectName, priority, status: {name, category}, updatedAt}]}`) | Web, My Tickets | session, Ticket Resolver or Project Manager | 024 (AC-024.1–024.4) |
+| `GET /api/v1/my-tickets/{issueKey}/transitions` (200 `[{id, status: {name, category}, blocked}]`) | Web, My Tickets, as the status list opens | session, the assignee | 024 (AC-024.5, AC-024.7) |
+| `POST /api/v1/my-tickets/{issueKey}/transitions` (body `{transitionId}`; 200 `{status: {name, category}}`; 409 MSG_NEW_MT_3, MSG_NEW_MT_4 or MSG_NEW_MT_5; 503 MSG06) | Web, My Tickets | session, the assignee | 024 (AC-024.6–024.12) |
 
 Java: `TicketTrackerClientFactory.getClient(TrackerType)` → `TicketTrackerClient` (`getIssue`, `getComments`,
 `addComment`), implemented by `JiraClient` (used by STORY-007 and STORY-012). KAN-127 adds the following read-only
@@ -398,6 +424,10 @@ KAN-474 adds one read for STORY-014: `tracker.service.TrackerIssueService.commen
 `tracker.client.TicketTrackerClient.comments(JiraAccount account, String issueKey)` → `List<TrackerComment(String authorAccountId, String text)>`
 from `GET /rest/api/3/issue/{issueKey}/comment?orderBy=-created&maxResults=100` (ADF bodies flattened to plain text).
 
+Change 2026-12-27 (STORY-024): `tracker.service.OwnStatusChangeListener.statusChanged(OwnStatusChange)` is declared by
+tracker and implemented by `jira-app`, which runs its "issue updated" handling for the move (AC-024.12), because
+`jira-app` already depends on tracker.
+
 Decisions for this change: `artifacts/04-plans/project-integration/iteration-1/kan-127-decisions.md`, D22-D6,
 D46 and D53. Since KAN-344 (AC-012.9) every `JiraClient` call, these included, uses gateway Bearer authentication
 with the service account's scoped token (RESEARCH-003); `JiraAccount` is `(siteUrl, cloudId, apiToken)`.
@@ -414,6 +444,9 @@ Declared by tracker as service interfaces it calls; the owners implement them (s
 | `ticket` | Read the Solution Form state; save draft; submit (incl. empty) |
 | `workspace` | The Workspace's Jira service account: site URL, the site's cloud id and the decrypted scoped API token (`JiraServiceAccount.current()`, empty while missing) (STORY-012, AC-012.9) |
 | `identity` | Find the T-Solve user (and whether active) for a Jira accountId |
+| `project` | The own Projects of a user: public id, name and Jira project key (STORY-024) |
+| `common.audit` | An audit action for a status changed on My Tickets (AC-024.11); the Audit Log screen shows it as a new action type |
+| `jira-app` | Implements `OwnStatusChangeListener` (AC-024.12) |
 | `triage` | The classification, Confidence and Possible duplicate of a suggestion (triage AC-007.1, AC-007.3); `suggest` takes `askedBefore` (triage AC-007.10, 08/12) |
 | `search` | `SolutionRetrieval.nearestJiraTicketsOfProject(projectId, vector, minSimilarity, limit)` (search STORY-016) — the neighbours of STORY-023 |
 | `ai` | `EmbeddingClient` — the bge-m3 vector of the Issue's summary and description (STORY-023) |

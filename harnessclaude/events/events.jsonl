@@ -4367,3 +4367,11 @@
 {"ts":"2026-12-26T06:57:27.347Z","type":"spec-approved","module":"dashboard-audit","specHash":"ff5d24b73a9d826f618f47e7263a20c2e734f8bb4b1b84f517279b9aacce4313"}
 {"ts":"2026-12-26T06:57:29.288Z","type":"spec-approved","module":"ticket-repository","specHash":"4d1e7882ec471599239a1c7eb1f0038cfc05222c3c439a7ccd8d81c1c7144402"}
 {"ts":"2026-12-26T06:57:30.555Z","type":"spec-approved","module":"identity","specHash":"e96f9c917c69687060898ee79e2492f568d849133dd1b5b4531f973a5375aa4e"}
+{"ts":"2026-12-26T19:49:07.315Z","type":"feature-status","module":"tracker","feature":"my-tickets-jira-reads","from":null,"to":"pending"}
+{"ts":"2026-12-26T19:49:07.646Z","type":"feature-status","module":"tracker","feature":"my-tickets-api","from":null,"to":"pending"}
+{"ts":"2026-12-26T19:49:07.985Z","type":"feature-status","module":"tracker","feature":"my-tickets-done-move","from":null,"to":"pending"}
+{"ts":"2026-12-26T19:49:08.310Z","type":"feature-status","module":"tracker","feature":"my-tickets-screen","from":null,"to":"pending"}
+{"ts":"2026-12-26T19:51:58.048Z","type":"spec-approved","module":"tracker","specHash":"f0cc6263e68239c775cf6bed761a7559cf8851f0b6eee56c98a1f89a95d541be"}
+{"ts":"2026-12-26T19:58:52.847Z","type":"feature-status","module":"tracker","feature":"my-tickets-jira-reads","from":"pending","to":"in-progress"}
+{"ts":"2026-12-26T19:58:53.196Z","type":"feature-status","module":"tracker","feature":"my-tickets-api","from":"pending","to":"in-progress"}
+{"ts":"2026-12-26T19:58:53.549Z","type":"feature-status","module":"tracker","feature":"my-tickets-done-move","from":"pending","to":"in-progress"}

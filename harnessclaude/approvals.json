@@ -1216,8 +1216,8 @@
     }
   },
   "tracker": {
-    "specHash": "5db28a2be03c0e259271d5939f74834be0b4f5b872452cb8ec1dcdc65d174c26",
-    "approvedAt": "2026-12-26T05:59:09.409Z",
+    "specHash": "f0cc6263e68239c775cf6bed761a7559cf8851f0b6eee56c98a1f89a95d541be",
+    "approvedAt": "2026-12-26T19:51:58.043Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a request to the Jira App API carries a FIT whose signature verifies against Atlassian's JWKS, whose issuer is , whose audience equals the configured app id, which is within its / window, and which has a , THE tracker SHALL pass the request to its handler with the cloudId and the principal (if any).",
@@ -1341,7 +1341,21 @@
       "AC-023.6": "IF the embedding, the retrieval or either Jira search fails or times out, THEN THE tracker SHALL go on with the default Resolver path and log only the issue key and the error type.",
       "AC-023.7": "IF Jira refuses the assignee of AC-023.3, THEN THE tracker SHALL behave as AC-021.5 with that candidate.",
       "AC-023.8": "WHERE  is false (the default), THE tracker SHALL call neither the embedding, the retrieval nor the Jira searches of this story.",
-      "AC-023.9": "THE tracker SHALL store and log no ticket id, title or content of a neighbour, in the timeline, a notification or a log line; a neighbour's assignee is held only while the score is computed."
+      "AC-023.9": "THE tracker SHALL store and log no ticket id, title or content of a neighbour, in the timeline, a notification or a log line; a neighbour's assignee is held only while the score is computed.",
+      "AC-024.1": "WHEN a Ticket Resolver or Project Manager opens My Tickets, THE tracker SHALL read from Jira, in one search with the Workspace's Jira App account, their own issues outside the Done status category, last updated first and at most 100, and return for each its key, summary, Project, priority, status and update time.",
+      "AC-024.2": "WHERE the user asks to show done issues, THE tracker SHALL also return the own issues in the Done status category, within the same limit of 100; WHEN Jira has more than 100 matching issues, THE answer SHALL say that the list is cut.",
+      "AC-024.3": "IF no Jira account is linked to the user, THEN THE tracker SHALL call Jira for nothing and return an empty list marked as not linked, and the screen SHALL show MSG_NEW_MT_1.",
+      "AC-024.4": "IF the user has neither the role Ticket Resolver nor Project Manager, THEN THE tracker SHALL respond 403 with MSG08; IF they have no own Project, THEN THE tracker SHALL return an empty list without calling Jira.",
+      "AC-024.5": "WHEN the user opens the status list of an own issue, THE tracker SHALL return the transitions Jira offers for it now, each with its id, the name and category of its target status, and whether it is blocked; THE tracker SHALL derive no transition itself.",
+      "AC-024.6": "WHEN the user selects a transition of an own issue, THE tracker SHALL read the issue and its transitions from Jira again, make the transition with the Workspace's Jira App account, read the issue once more and return the status Jira then shows.",
+      "AC-024.7": "IF the issue is not assigned to the user when the tracker reads it, THEN THE tracker SHALL make no transition and respond 409 with MSG_NEW_MT_4; IF its Jira project is not one of an own Project, THEN THE tracker SHALL respond 403 with MSG08 without calling Jira.",
+      "AC-024.8": "IF the selected transition is blocked, THEN THE tracker SHALL make no transition and respond 409 with MSG_NEW_MT_3; the screen SHALL show a blocked transition as not selectable with MSG_NEW_MT_3 and a link that opens the issue in Jira.",
+      "AC-024.9": "IF Jira no longer offers the selected transition or refuses it, THEN THE tracker SHALL respond 409 with MSG_NEW_MT_5, and the screen SHALL read the list again.",
+      "AC-024.10": "IF Jira cannot be reached, answers 429 or 5xx, or the Workspace has no Jira App account, THEN THE tracker SHALL respond 503 with MSG06, SHALL not send a transition a second time, and the screen SHALL show no status of its own.",
+      "AC-024.11": "WHEN a transition succeeds, THE tracker SHALL write one audit log entry with the user, the issue key, the old status and the new status.",
+      "AC-024.12": "WHEN a transition moves an issue into or out of the Done status category, THE system SHALL handle it as the same move made in Jira by the assignee (jira-app AC-005.7 to AC-005.13, AC-019.2, AC-019.6, AC-019.7), because the Jira App gets no event for its own changes; IF that handling fails, THEN THE tracker SHALL still answer that the status changed and log the issue key and the error type.",
+      "AC-024.13": "THE My Tickets screen SHALL be in the menu of Ticket Resolvers and Project Managers, list 20 issues per page with filters by Project and status and a “Show done” switch (off by default), show MSG04 when empty and MSG_NEW_MT_2 when an issue has no transition, and read the list again every 60 seconds while it is visible and when the user selects Refresh.",
+      "AC-024.14": "THE tracker SHALL store no issue, status or transition of this story, and its logs SHALL carry only issue keys, HTTP statuses and error types."
     }
   },
   "ticket-review": {

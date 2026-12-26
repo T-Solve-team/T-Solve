@@ -839,9 +839,13 @@
         "auto-assign-handover": "passing",
         "issue-history": "evaluating",
         "jira-done-events": "passing",
-        "closed-issue-no-answer": "evaluating"
+        "closed-issue-no-answer": "evaluating",
+        "my-tickets-jira-reads": "in-progress",
+        "my-tickets-api": "in-progress",
+        "my-tickets-done-move": "in-progress",
+        "my-tickets-screen": "pending"
       },
-      "lastUpdated": "2026-12-26T06:00:47.955Z",
+      "lastUpdated": "2026-12-26T19:58:53.547Z",
       "branch": "feat/tracker",
       "repos": [
         "default"

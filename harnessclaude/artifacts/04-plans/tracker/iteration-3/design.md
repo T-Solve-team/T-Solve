@@ -322,3 +322,40 @@ Rows continue the master numbering (last: 107).
 
 Risks: the PUBLIC route waits for fe-foundation; reporter emails stay null until the manifest scope ships and the
 Jira App is upgraded on each site; until triage's Task 7, every suggestion is SIMPLE as today.
+
+## Change 2026-12-27: My Tickets (STORY-024, TR11)
+
+`MyTicketsController` → `MyTicketsService` → `TicketTrackerClient` (Jira, live). No table, no cache, no job.
+
+| Step | List | Open the status list | Change the status |
+|------|------|----------------------|-------------------|
+| 1 | Linked Jira account (`ResolverJiraAccounts`), own Projects | Own Project of the key, else 403 | Same |
+| 2 | One `POST /rest/api/3/search/jql`: `assignee`, `project in (…)`, `ORDER BY updated DESC`, `maxResults` 100 | `GET /issue/{key}`: assignee, else 409 MT_4 | Same |
+| 3 | — | `GET /issue/{key}/transitions?expand=transitions.fields` | Same; id missing → MT_5, blocked → MT_3 |
+| 4 | — | — | `POST` the transition once, read the issue, audit, tell `OwnStatusChangeListener` on a Done move |
+
+| Decision | Chosen | Alternatives | Rationale |
+|----------|--------|--------------|-----------|
+| Where a status lives | Jira only, read live | A copy synced by webhook | No conflict to resolve; the Jira App's event covers only its own site events and leaves out T-Solve's own changes (`ignoreSelf`) |
+| Following the workflow | The transitions Jira offers for the issue | Reading and evaluating the workflow scheme | Jira already applies conditions, and team-managed projects have no readable scheme |
+| New status seen on screen | Poll every 60 s while visible, and Refresh | Push | One search per open screen; the review queue's real-time channel would need the status copy |
+| Paging and filters | At most 100 issues, paged and filtered in the browser | Jira's page tokens | A token gives no total and no jump to a page. Ceiling: the 101st issue is reached by finishing others or in Jira |
+| Move into or out of Done | jira-app's "issue updated" handling behind a tracker port | A second copy of the Draft rules | One set of Draft and reopen rules |
+| Who made the change | The app in Jira, the person in the audit log | A Jira token per user (3LO) | No customer credential is stored (GBR-01, UC-59) |
+
+Known limit: Jira checks workflow conditions for the T-Solve Jira App, not for the user. A condition such as "only the
+assignee" can hide a transition the user would see in Jira, and a condition the app meets lets the assignee make a move
+they could not make in Jira. A Workspace that needs the second case closed limits the app's role in its workflow.
+
+Edge cases (rows continue the numbering; last: 131):
+
+| # | Story | Dimension | Scenario | Severity | Expected behavior | Test task |
+|---|-------|-----------|----------|----------|-------------------|-----------|
+| 132 | STORY-024 | Authorization | A user sends the key of a colleague's issue in the same Project | Critical | 409 MSG_NEW_MT_4, no transition | Task 53 |
+| 133 | STORY-024 | Authorization | A key of a Jira project outside the own Projects | Critical | 403 MSG08, no Jira call | Task 53 |
+| 134 | STORY-024 | Input extremes | A malformed key, account id or project key reaches JQL | Critical | Pattern checked first; nothing unquoted in JQL | Tasks 52, 53 |
+| 135 | STORY-024 | Timing | Status or assignee changed in Jira while the list is open | High | Read again before the change: MT_4 or MT_5, list read again | Tasks 53, 55 |
+| 136 | STORY-024 | Error cascades | Jira times out after it accepted the transition | High | 503, never sent twice; the next read shows the real status | Task 53 |
+| 137 | STORY-024 | Error cascades | Status changed, then the second read, the audit or the Done handling fails | High | A failed second read answers with the transition's target status; the rest is logged; never reported as refused | Task 53 |
+| 138 | STORY-024 | Business logic | Done move of an issue that has a Draft or a Ticket, or that T-Solve closed | High | jira-app AC-005.8 and AC-005.13 apply unchanged | Task 54 |
+| 139 | STORY-024 | Scale | A user leaves the tab open all day | Medium | No poll while the tab is hidden | Task 55 |
