@@ -282,7 +282,9 @@ T-Solve deletes an unsaved preview after about a day.
 - “Ticket ID ABC-12 appears more than once in this file.” Keep one row for each ID.
 - “2 AI-drafted row(s) have not been opened. Publish them anyway?” Go back and read the drafts first.
 - “Import failed. No tickets were imported. Please try again.” Check whether another import added the same ID.
-- “Leave this import? Nothing has been imported. Unsaved changes will be lost unless you save a draft.”
+- “Leave this import? Nothing has been imported. To import this file later, upload it again.” This applies to CSV files.
+- “Leave this import? Nothing has been imported. Unsaved changes will be lost unless you save a draft.” Select **Save as draft** to keep a new Jira import.
+- “Leave this import? Nothing has been imported. Your changes are already saved in the draft.” Open the saved Jira import again under **Drafts**.
 
 ## Add one ticket by hand
 
