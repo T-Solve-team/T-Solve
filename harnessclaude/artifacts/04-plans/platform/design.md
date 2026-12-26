@@ -941,7 +941,7 @@ High row into a task.
 | 109 | STORY-016 | Authorization | An allow-listed email whose `email_verified` is false | High | Grafana refuses the sign-in | grafana-sso.test.sh (T33) |
 | 110 | STORY-016 | Environment | `PLATFORM_OPERATOR_EMAILS` empty | Medium | Nobody signs in through `tsolve-ops`; the Grafana admin is the break-glass account on the server | grafana-sso.test.sh (T33) |
 | 111 | STORY-016 | Integration | Another module's metric is not published yet | Low | The panel shows "No data"; its alert never fires | grafana-dashboard.test.sh (T33) |
-| 112 | STORY-016 | State transitions | A Workspace that never synchronised (no success timestamp) | Medium | No stale-sync alert; the Console shows the missing synchronisation | tenant-test.yml (T34) |
+| 112 | STORY-016 | State transitions | A Workspace that never synchronised (no success timestamp) | Medium | Connected to Jira for `ALERT_STALE_SYNC_HOURS`: the stale-sync alert, with that age (AC-016.17); not connected: no alert | tenant-test.yml (T34) |
 | 113 | STORY-016 | State transitions | A Workspace suspended while its alert fires | Medium | The alert resolves, at the latest one gauge refresh (15 minutes) later | tenant-test.yml (T34) |
 | 114 | STORY-016 | Timing | Gauge refresh every 15 minutes, wait of 15 minutes in the recording rule | Medium | The minimum wait is the refresh interval (a lower value is raised to it at container start, with a warning), so one reading held a full 15 minutes can fire | tenant-test.yml (T34) |
 | 115 | STORY-017 | Timing | The Workspace is reactivated between preflight and finish | High | The swap locks the Workspace's row and stops unless it is Suspended; `restore-finish` checks again and refuses. The Operator suspends and re-runs | OpsRunnerIT (T35) |
@@ -1166,14 +1166,16 @@ Caddy basic authentication (removed by KAN-584 after Task 33, D5).
   authentication, Caddy strips `Authorization`, and `/metrics` is off. The Grafana admin account stays for break-glass,
   through the login form that is turned on from the server.
 
-### Tenant alerts (Task 34; AC-016.12 – AC-016.14)
+### Tenant alerts (Task 34; AC-016.12 – AC-016.14, AC-016.17)
 
 Recording rules in `infra/monitoring/rules/tenant.yml`. The committed file holds the defaults 24 (hours), 100 (jobs)
 and 15 (minutes); `infra/monitoring/tenant-rules.sh` rewrites them from `.env` when Prometheus starts. Compose gives
 the defaults, so `.env` need not have the names. A bad value falls back to the default, and minutes below the gauge
 refresh interval are raised to it, both with a warning.
 - `tsolve:workspace_sync_stale` = `(time() - tsolve_jira_sync_last_success_timestamp_seconds) > ALERT_STALE_SYNC_HOURS*3600`
-  `and on(workspace) tsolve_workspace_info{status="ACTIVE"}`;
+  `and on(workspace) tsolve_workspace_info{status="ACTIVE"}`; it also holds a sync that has never succeeded while
+  `tsolve_jira_connected` was 1 for the whole of `ALERT_STALE_SYNC_HOURS`, with that threshold as its value (AC-016.17).
+  A success series seen within that time keeps it out, so one failed gauge reading raises no alert;
 - `tsolve:workspace_jobs_piling` = `tsolve_workspace_jobs_waiting > ALERT_JOBS_WAITING`
   `and on(workspace) tsolve_workspace_info{status="ACTIVE"}`, held for `ALERT_JOBS_WAITING_MINUTES` (the wait is in
   this recording rule).
