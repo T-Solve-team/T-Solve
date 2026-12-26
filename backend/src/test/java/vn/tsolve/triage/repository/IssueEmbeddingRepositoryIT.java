@@ -1,15 +1,18 @@
 package vn.tsolve.triage.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -134,25 +137,29 @@ class IssueEmbeddingRepositoryIT {
     }
 
     @Test
-    void AC_011_1_AC_011_2_listenerSeesCommittedEmbeddingOnceAcrossRetries() {
-        var visibleRows = new ArrayList<Integer>();
-        when(signals.record(any())).thenAnswer(invocation -> {
-            // The tenant pool uses a separate connection from the application's routing data source.
-            visibleRows.add(db.queryForObject(
-                    "SELECT count(*) FROM issue_embedding WHERE jira_issue_key = ? AND project_id = ?",
-                    Integer.class,
-                    KEY,
-                    project));
-            return Optional.empty();
-        });
+    void AC_011_1_AC_011_2_signalFailureRollsBackEmbeddingAndRetriesOnce_BUG_516() {
+        doThrow(new IllegalStateException("Signal storage failed"))
+                .doNothing()
+                .when(signals)
+                .recordInCurrentTransaction(any());
+        String countSql = "SELECT count(*) FROM issue_embedding WHERE jira_issue_key = ? AND project_id = ?";
         var generator = generator();
         scope.runIn(TwoTenantDatabases.ACME, () -> {
-            generator.suggest(project, KEY, "VPN drops", null, false);
-            assertThat(visibleRows).containsExactly(1);
-            generator.suggest(project, KEY, "VPN drops", null, false);
+            assertThatThrownBy(() -> generator.suggest(project, KEY, "VPN drops", null, false))
+                    .isInstanceOf(IllegalStateException.class);
+            verify(signals).recordInCurrentTransaction(any());
+            assertThat(db.queryForObject(countSql, Integer.class, KEY, project)).isZero();
+
+            assertThat(generator.suggest(project, KEY, "VPN drops", null, false))
+                    .isPresent();
+            assertThat(db.queryForObject(countSql, Integer.class, KEY, project)).isOne();
+            verify(signals, times(2)).recordInCurrentTransaction(any());
+
+            assertThat(generator.suggest(project, KEY, "VPN drops", null, false))
+                    .isPresent();
+            verifyNoMoreInteractions(signals);
             return null;
         });
-        assertThat(visibleRows).containsExactly(1);
     }
 
     @Test

@@ -206,6 +206,12 @@ after the publisher's commit (AC-001.8: an `AFTER_COMMIT` listener never runs on
 - Any exception in store or queue → one `ERROR` "Knowledge gap signal not recorded: {kind} workspace={id}
   ({exception class})"; never rethrown (AC-001.7). Nothing else is logged (Non-Functional 2, 3).
 
+The signal of an Issue takes another path (26/12, BUG-516, AC-001.2, AC-001.10): `TriageGapListener` runs in the
+publisher's transaction, so the signal and triage's `issue_embedding` row commit or roll back together, and the retried
+suggestion job publishes the event again. A failed store is logged and rethrown; the job is still queued after the
+commit, and a failure to queue it is only logged. An invalid event is ignored with the `WARN`, never thrown, or the
+suggestion job would fail for ever.
+
 `GapJobQueue` (package-private helper in `service/impl`) follows `WikiTrashServiceImpl` (line ~115):
 `ObjectProvider<TenantJobService>` first and **`enqueueFromRequest("knowledge-gap.group", signalId)`**, which works on
 a bound thread and binds an unbound after-commit thread to the request's Workspace (worker process,

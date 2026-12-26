@@ -8,7 +8,7 @@ import vn.tsolve.knowledgegap.entity.GapSignalKind;
 import vn.tsolve.knowledgegap.service.GapSignalService;
 import vn.tsolve.triage.event.TriageKnowledgeGapEvent;
 
-/** Records a committed triage gap event for an Issue without a suggestion as a signal (AC-001.2, AC-001.8). */
+/** Records the signal before commit so triage can retry both writes together (AC-001.2, AC-001.10). */
 @Component
 public class TriageGapListener {
 
@@ -18,12 +18,12 @@ public class TriageGapListener {
         this.signalService = signalService;
     }
 
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     public void on(TriageKnowledgeGapEvent event) {
         if (event == null) {
             return;
         }
-        signalService.record(new GapSignalInput(
+        signalService.recordInCurrentTransaction(new GapSignalInput(
                 GapSignalKind.ISSUE,
                 event.issueKey(),
                 event.departmentIds(),

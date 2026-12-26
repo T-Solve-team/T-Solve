@@ -10,6 +10,10 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import vn.tsolve.common.tenant.TenantContext;
 import vn.tsolve.knowledgegap.dto.GapSignalInput;
@@ -45,40 +49,78 @@ public class GapSignalServiceImpl implements GapSignalService {
 
     @Override
     public Optional<UUID> record(GapSignalInput input) {
+        if (!validate(input)) {
+            return Optional.empty();
+        }
+
+        Optional<UUID> storedId = Optional.empty();
+        try {
+            storedId = Optional.ofNullable(
+                    newTransaction.execute(status -> insert(input).orElse(null)));
+            storedId.ifPresent(jobQueue::enqueueGrouping);
+        } catch (RuntimeException failure) {
+            logFailure(input.kind());
+        }
+        return storedId;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void recordInCurrentTransaction(GapSignalInput input) {
+        if (!validate(input)) {
+            return;
+        }
+
+        try {
+            insert(input).ifPresent(id -> enqueueAfterCommit(input.kind(), id));
+        } catch (RuntimeException failure) {
+            logFailure(input.kind());
+            throw failure;
+        }
+    }
+
+    private void enqueueAfterCommit(GapSignalKind kind, UUID signalId) {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                try {
+                    jobQueue.enqueueGrouping(signalId);
+                } catch (RuntimeException failure) {
+                    logFailure(kind);
+                }
+            }
+        });
+    }
+
+    private void logFailure(GapSignalKind kind) {
+        // Never pass the exception object to SLF4J: its message may quote text or SQL parameters.
+        log.error("Knowledge gap signal not recorded: {} workspace={}", kind, workspaceIdForLog());
+    }
+
+    private boolean validate(GapSignalInput input) {
         if (input == null || !isValid(input)) {
             log.warn(
                     "Knowledge gap signal ignored: {} workspace={}",
                     kindForLog(input == null ? null : input.kind()),
                     workspaceIdForLog());
-            return Optional.empty();
+            return false;
         }
+        return true;
+    }
 
+    private Optional<UUID> insert(GapSignalInput input) {
         String vectorLiteral = GapVectors.literal(input.vector());
         Instant receivedAt = Instant.now(clock);
         Instant occurredAt = input.occurredAt() != null ? input.occurredAt() : receivedAt;
-        UUID departmentId = input.firstDepartmentId();
-
-        Optional<UUID> storedId = Optional.empty();
-        try {
-            // Commit the signal in its own transaction before queueing so the worker always reads a committed row.
-            storedId = Optional.ofNullable(newTransaction.execute(status -> signals.insertIfAbsent(
-                            input.kind().name(),
-                            input.sourceRef(),
-                            departmentId,
-                            input.projectId(),
-                            input.text(),
-                            vectorLiteral,
-                            occurredAt,
-                            receivedAt)
-                    .orElse(null)));
-            if (storedId.isPresent()) {
-                jobQueue.enqueueGrouping(storedId.get());
-            }
-        } catch (RuntimeException failure) {
-            // Never pass the exception object to SLF4J: its message may quote question text or SQL parameters.
-            log.error("Knowledge gap signal not recorded: {} workspace={}", input.kind(), workspaceIdForLog());
-        }
-        return storedId;
+        return signals.insertIfAbsent(
+                input.kind().name(),
+                input.sourceRef(),
+                input.firstDepartmentId(),
+                input.projectId(),
+                input.text(),
+                vectorLiteral,
+                occurredAt,
+                receivedAt);
     }
 
     private static boolean isValid(GapSignalInput input) {

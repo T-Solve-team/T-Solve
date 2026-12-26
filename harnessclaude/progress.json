@@ -945,12 +945,14 @@
         "kg-adapter-solution-links": "passing",
         "kg-adapter-wiki-links": "passing"
       },
-      "lastUpdated": "2026-12-15T11:55:57.560Z",
+      "lastUpdated": "2026-12-26T05:46:17.774Z",
       "branch": "feat/knowledge-gap",
       "repos": [
         "default"
       ],
-      "lastCommit": {}
+      "lastCommit": {
+        "default": "7c71603eb17ce0951846e05a7735c033dd1360f6"
+      }
     }
   },
   "dependencies": {},
