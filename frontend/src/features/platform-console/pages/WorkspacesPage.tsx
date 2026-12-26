@@ -94,6 +94,7 @@ export function WorkspacesPage() {
       ) : (
         <WorkspaceTable
           rows={load.data.rows}
+          updatedAt={load.data.updatedAt}
           loading={load.isFetching}
           sort={sort}
           onSortChange={(next) => update('sort', next ? [sortToParam(next)] : [])}

@@ -20,7 +20,7 @@ export type ListWorkspaceLoadParams = {
    */
   q?: string;
   /**
-   * One column and order, for example requestsPerMinute,desc (AC-007.5). Columns are the row field names of WorkspaceLoadRow except flags and grafanaUrl; empty values sort last.
+   * One column and order, for example requestsPerMinute,desc (AC-007.5). Columns are the row field names of WorkspaceLoadRow except flags, grafanaUrl, createdAt and aiCallsFailedToday; empty values sort last. setupStage sorts in step order (APPROVED, ADMIN_SIGNED_IN, JIRA_CONNECTED, SET_UP; AC-007.13), null last in both directions.
    * @maxLength 60
    */
   sort?: string;
