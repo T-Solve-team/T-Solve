@@ -8,16 +8,19 @@ import java.util.Map;
 import java.util.Optional;
 import vn.tsolve.tracker.dto.CommentRun;
 import vn.tsolve.tracker.dto.JiraAccount;
+import vn.tsolve.tracker.dto.TrackerAssignedIssues;
 import vn.tsolve.tracker.dto.TrackerAssigneeChange;
 import vn.tsolve.tracker.dto.TrackerComment;
 import vn.tsolve.tracker.dto.TrackerCommentMeta;
 import vn.tsolve.tracker.dto.TrackerCreateField;
 import vn.tsolve.tracker.dto.TrackerIssueRecordPage;
 import vn.tsolve.tracker.dto.TrackerIssueState;
+import vn.tsolve.tracker.dto.TrackerIssueStatus;
 import vn.tsolve.tracker.dto.TrackerProjectPage;
 import vn.tsolve.tracker.dto.TrackerRole;
 import vn.tsolve.tracker.dto.TrackerRoleActors;
 import vn.tsolve.tracker.dto.TrackerStatus;
+import vn.tsolve.tracker.dto.TrackerTransition;
 
 /**
  * Calls to the ticket tracker as the Workspace's service account. Failures are {@code JiraUnavailableException} (retry
@@ -158,4 +161,17 @@ public interface TicketTrackerClient {
      * user's own time zone, so the page may also hold issues of up to 28 hours before {@code since}.
      */
     TrackerIssueRecordPage issuesSince(JiraAccount account, String projectKey, Instant since, String pageToken);
+
+    /**
+     * The issues of these Jira projects assigned to {@code accountId}, last updated first, in one search of at most 100
+     * (AC-024.1, AC-024.2). No call is made without a valid project key and accountId.
+     */
+    TrackerAssignedIssues assignedIssues(
+            JiraAccount account, String accountId, Collection<String> projectKeys, boolean includeDone);
+
+    /** The status, assignee and summary of an issue (AC-024.6). */
+    TrackerIssueStatus issueStatus(JiraAccount account, String issueKey);
+
+    /** Every transition Jira offers for the issue now, in Jira's order (AC-024.5). */
+    List<TrackerTransition> transitions(JiraAccount account, String issueKey);
 }
