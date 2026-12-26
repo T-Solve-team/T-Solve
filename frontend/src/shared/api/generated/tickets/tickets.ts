@@ -53,6 +53,158 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   return result;
 };
 
+export const getDownloadTicketEvidenceUrl = (ticketId: string, evidenceId: string) => {
+  return `/api/v1/tickets/${ticketId}/evidence/${evidenceId}/file`;
+};
+
+/**
+ * Ticket Resolver or Project Manager who may open the ticket. Returns 403 MSG08 for denied access, 404 MSG04 for an unknown ticket or Evidence absent from that ticket, and 503 MSG06 for unavailable storage.
+ * @summary Download an Evidence file after checking current Ticket Detail access.
+ */
+export const downloadTicketEvidence = async (
+  ticketId: string,
+  evidenceId: string,
+  options?: Parameters<typeof http>[1],
+): Promise<Blob> => {
+  return http<Blob>(getDownloadTicketEvidenceUrl(ticketId, evidenceId), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getDownloadTicketEvidenceQueryKey = (ticketId: string, evidenceId: string) => {
+  return [`/api/v1/tickets/${ticketId}/evidence/${evidenceId}/file`] as const;
+};
+
+export const getDownloadTicketEvidenceQueryOptions = <
+  TData = Awaited<ReturnType<typeof downloadTicketEvidence>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  ticketId: string,
+  evidenceId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof downloadTicketEvidence>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getDownloadTicketEvidenceQueryKey(ticketId, evidenceId);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof downloadTicketEvidence>>> = ({ signal }) =>
+    downloadTicketEvidence(ticketId, evidenceId, { signal, ...requestOptions });
+
+  const customOptions = withBackgroundMarking({
+    queryKey,
+    queryFn,
+    enabled:
+      ticketId !== null &&
+      ticketId !== undefined &&
+      evidenceId !== null &&
+      evidenceId !== undefined,
+    ...queryOptions,
+  });
+
+  return customOptions as UseQueryOptions<
+    Awaited<ReturnType<typeof downloadTicketEvidence>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type DownloadTicketEvidenceQueryResult = NonNullable<
+  Awaited<ReturnType<typeof downloadTicketEvidence>>
+>;
+export type DownloadTicketEvidenceQueryError = ErrorType<ProblemResponse>;
+
+export function useDownloadTicketEvidence<
+  TData = Awaited<ReturnType<typeof downloadTicketEvidence>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  ticketId: string,
+  evidenceId: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof downloadTicketEvidence>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof downloadTicketEvidence>>,
+          TError,
+          Awaited<ReturnType<typeof downloadTicketEvidence>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useDownloadTicketEvidence<
+  TData = Awaited<ReturnType<typeof downloadTicketEvidence>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  ticketId: string,
+  evidenceId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof downloadTicketEvidence>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof downloadTicketEvidence>>,
+          TError,
+          Awaited<ReturnType<typeof downloadTicketEvidence>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useDownloadTicketEvidence<
+  TData = Awaited<ReturnType<typeof downloadTicketEvidence>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  ticketId: string,
+  evidenceId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof downloadTicketEvidence>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Download an Evidence file after checking current Ticket Detail access.
+ */
+
+export function useDownloadTicketEvidence<
+  TData = Awaited<ReturnType<typeof downloadTicketEvidence>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  ticketId: string,
+  evidenceId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof downloadTicketEvidence>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getDownloadTicketEvidenceQueryOptions(ticketId, evidenceId, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
 export const getReportTicketOutdatedUrl = (ticketId: string) => {
   return `/api/v1/tickets/${ticketId}/reports`;
 };

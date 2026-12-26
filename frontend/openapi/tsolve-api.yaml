@@ -2094,6 +2094,46 @@ paths:
           $ref: '#/components/responses/Problem'
         '404':
           $ref: '#/components/responses/Problem'
+  /api/v1/tickets/{ticketId}/evidence/{evidenceId}/file:
+    get:
+      tags: [tickets]
+      operationId: downloadTicketEvidence
+      summary: Download an Evidence file after checking current Ticket Detail access.
+      description: >-
+        Ticket Resolver or Project Manager who may open the ticket. Returns 403 MSG08 for denied access,
+        404 MSG04 for an unknown ticket or Evidence absent from that ticket, and 503 MSG06 for unavailable storage.
+      parameters:
+        - { name: ticketId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: evidenceId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Original bytes with the saved attachment filename and content type by file extension.
+          headers:
+            Content-Disposition: { schema: { type: string } }
+            X-Content-Type-Options: { schema: { type: string, const: nosniff } }
+          content:
+            image/png:
+              schema: { type: string, format: binary }
+            image/jpeg:
+              schema: { type: string, format: binary }
+            application/pdf:
+              schema: { type: string, format: binary }
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema: { type: string, format: binary }
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+            text/plain:
+              schema: { type: string, format: binary }
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
   /api/v1/tickets/{ticketId}/reports:
     post:
       tags: [tickets]
