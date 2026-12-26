@@ -194,9 +194,10 @@
         "handover-same-manager": "in-progress",
         "jira-role-project-key": "in-progress",
         "project-members-port": "evaluating",
-        "project-roles-source": "evaluating"
+        "project-roles-source": "evaluating",
+        "several-departments": "evaluating"
       },
-      "lastUpdated": "2026-12-26T21:21:24.503Z",
+      "lastUpdated": "2026-12-26T21:48:16.872Z",
       "branch": "feat/identity",
       "repos": [
         "default"
@@ -279,9 +280,10 @@
         "project-sync-metrics": "passing",
         "project-assist-history": "passing",
         "project-members-in-tsolve-api": "evaluating",
-        "project-members-in-tsolve-tab": "evaluating"
+        "project-members-in-tsolve-tab": "evaluating",
+        "managers-several-departments": "evaluating"
       },
-      "lastUpdated": "2026-12-26T21:21:26.252Z",
+      "lastUpdated": "2026-12-26T21:48:18.469Z",
       "branch": "feat/KAN-128-project-integration-add-ticket-resolver",
       "repos": [
         "default"
@@ -323,9 +325,10 @@
         "wiki-confluence-sync": "passing",
         "wiki-confluence-read-only": "passing",
         "wiki-confluence-ui": "passing",
-        "wiki-chatbot-more-passages": "evaluating"
+        "wiki-chatbot-more-passages": "evaluating",
+        "wiki-several-departments": "evaluating"
       },
-      "lastUpdated": "2026-12-26T06:08:42.021Z",
+      "lastUpdated": "2026-12-26T21:48:20.177Z",
       "branch": "feat/wiki",
       "repos": [
         "default"
@@ -521,9 +524,10 @@
         "knowledge-gap-signal": "passing",
         "min-similarity-065": "evaluating",
         "search-every-wiki-type": "evaluating",
-        "source-similarity-margin": "in-progress"
+        "source-similarity-margin": "in-progress",
+        "gap-without-department": "evaluating"
       },
-      "lastUpdated": "2026-12-25T07:21:18.807Z",
+      "lastUpdated": "2026-12-26T21:48:23.385Z",
       "branch": "feat/chatbot",
       "repos": [
         "default"
@@ -619,9 +623,10 @@
         "dashboard-formulas-ui": "passing",
         "outcomes-update-source": "passing",
         "restore-summary": "evaluating",
-        "manager-without-department": "in-progress"
+        "manager-without-department": "in-progress",
+        "dashboard-several-departments": "evaluating"
       },
-      "lastUpdated": "2026-12-26T05:30:53.670Z",
+      "lastUpdated": "2026-12-26T21:48:21.824Z",
       "branch": "feat/dashboard-audit",
       "repos": [
         "default"
