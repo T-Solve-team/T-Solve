@@ -4375,3 +4375,5 @@
 {"ts":"2026-12-26T19:58:52.847Z","type":"feature-status","module":"tracker","feature":"my-tickets-jira-reads","from":"pending","to":"in-progress"}
 {"ts":"2026-12-26T19:58:53.196Z","type":"feature-status","module":"tracker","feature":"my-tickets-api","from":"pending","to":"in-progress"}
 {"ts":"2026-12-26T19:58:53.549Z","type":"feature-status","module":"tracker","feature":"my-tickets-done-move","from":"pending","to":"in-progress"}
+{"ts":"2026-12-26T18:10:05.365Z","type":"quick-opened","what":"MSG48 and MSG156 text: say T-Solve Jira App instead of service account, as Report 3","files":["frontend/src/shared/messages/catalog.ts","frontend/src/shared/messages/catalog.test.ts","frontend/src/shared/messages/report3-messages.json","docs/bug-log.md"]}
+{"ts":"2026-12-26T19:05:47.618Z","type":"quick-closed","what":"MSG48 and MSG156 text: say T-Solve Jira App instead of service account, as Report 3","files":["frontend/src/shared/messages/catalog.ts","frontend/src/shared/messages/catalog.test.ts","frontend/src/shared/messages/report3-messages.json","docs/bug-log.md"]}

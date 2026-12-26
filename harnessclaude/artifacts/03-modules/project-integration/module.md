@@ -23,7 +23,7 @@ paths:
 **Owner:** Đặng Tấn Bình
 
 ## Description
-Ticket tracker integration (UC-16–18): a Project Manager adds a Project linked to a tracker project (Jira in the MVP), configures it, and adds or removes Ticket Resolvers. The backend package `vn.tsolve.project` exists on `main`, with the Project entity, repository and `ProjectService.findActivePublicIdByJiraProjectKey` lookup. KAN-127 extends it for UC-16; UC-17 and UC-18 follow separately.
+Ticket tracker integration (UC-16, UC-67): the Admin activates or deactivates a project of the Jira site, and the Admin or a Project Manager changes its settings. The members and Project Managers come from the Jira synchronisation (UC-59), so UC-17 and UC-18 are removed. The backend package is `vn.tsolve.project`.
 
 ## Responsibilities
 Issue Assist redesign (WP-07, KAN-506, 06/12/2026) — replaces the Project Manager's add flow and member edits:

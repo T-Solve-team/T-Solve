@@ -130,7 +130,7 @@ export const MESSAGES = {
   MSG47: { type: 'toast', level: 'success', text: 'Connected to {tracker_name} successfully.' },
   MSG48: {
     type: 'inline',
-    text: 'Could not connect to {tracker_name}. Check the project key and that the service account can browse this project.',
+    text: 'Could not connect to {tracker_name}. Check the project key and that the T-Solve Jira App can browse this project.',
   },
   MSG49: {
     type: 'field',
@@ -305,7 +305,7 @@ export const MESSAGES = {
   },
   MSG156: {
     type: 'field',
-    text: 'The service account could not connect to {tracker_name} or lacks the required permissions.',
+    text: 'The T-Solve Jira App could not connect to {tracker_name} or lacks the required permissions.',
   },
   MSG_NEW_5: {
     type: 'inline',
