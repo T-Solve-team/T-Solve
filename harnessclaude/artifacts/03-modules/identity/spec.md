@@ -15,6 +15,7 @@ UC-04…07 (KAN-107…110, owner Phạm Tùng Dương) are the frontend/MSW deli
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-27 | new STORY-017; STORY-012, STORY-014 | **Project members chosen in T-Solve while no Jira role is mapped (KAN-675).** New STORY-017 (AC-017.1 to AC-017.6): the port `ProjectMembers` for project-integration STORY-023. New AC-012.12: a warning before the first role mapping replaces these members. AC-014.2 reworded: the label of the Roles Project Manager and Resolver names their source. Decisions ID2 and ID12 follow, ID20 added | Jira's Free plan refuses to change the role members of a team-managed project, so no Project could get its people. User decisions 27/12: one source at a time; both roles |
 | 2026-12-26 | STORY-016 | New AC-016.7: a pending hand-over ends without an event or a notification when the previous Project Manager is a Project Manager of the Project again. AC-016.3 follows | BUG-667 (KAN-652): after a role mapping was changed and changed back, a Project Manager was told that the Project was handed over from them to themselves. User decision 26/12 (Trần Hải Anh) |
 | 2026-12-26 | STORY-012 | New AC-012.11: a Jira role that belongs to one team-managed project carries that project's key in the mapping options, and the web app shows it after the role name. AC-012.2 and Interface Contracts follow | BUG-665 (KAN-665): six roles Administrator and six roles Member could not be told apart on the tab Jira mapping. User decision 26/12 (Trần Hải Anh), layout A of three |
 | 2026-12-25 | STORY-001 | **A Deactivated account no longer sticks either (KAN-433).** MSG10 also goes through the Keycloak end-session URL and comes back as `/login?state=MSG10`: AC-001.13, AC-001.42 and AC-001.84 reworded; Interface Contracts follow. No criterion added or removed | System test on staging, 25/12 (Phạm Tùng Dương): after MSG10 the next sign-in reused the refused account and never showed the Google account chooser; the change of 22/12 covered MSG09 only |
@@ -91,7 +92,7 @@ Active Accounts with a `MEMBER` row; a **synchronised Account** is one whose sou
 | Id | Topic | Decision |
 |----|-------|----------|
 | ID1 | Who owns Project roles (Q1) | `identity` owns who is a Project Manager or a Resolver of a Project and offers the port `ProjectRoles`; `project-integration` implements the tracker's `ProjectResolvers` from `ProjectRoles` plus its own default Resolver (to be confirmed with WP-07, Đặng Tấn Bình, on the PR). |
-| ID2 | Source of Project roles (Q2) | Jira project roles. The Admin maps a Jira project role to a Project role; the synchronisation writes `project_membership`, read-only, labelled "From Jira" (ADR-0005). Adding and removing members by hand in Project Detail ends (shared change for WP-07). |
+| ID2 | Source of Project roles (Q2) | Jira project roles. The Admin maps a Jira project role to a Project role; the synchronisation writes `project_membership`, read-only, labelled "From Jira" (ADR-0005). WHILE no Jira project role is mapped, the members are chosen on Project Detail instead (ID20, 27/12). |
 | ID3 | Project Managers per Project (Q3) | Several: every person of a role mapped to Project Manager is a Project Manager of the Project. The rule "at most one `PROJECT_MANAGER` row per Project" is dropped. |
 | ID4 | Workspace Roles PROJECT_MANAGER and TICKET_RESOLVER (Q4) | Derived: an Account holds PROJECT_MANAGER while it is a Project Manager of at least one Project and TICKET_RESOLVER while it is a Resolver of at least one Project; both read-only. The Admin assigns only ADMIN and KNOWLEDGE_MANAGER by hand (story 74). |
 | ID5 | Department of an Account (Q5) | From the Jira groups mapped to Departments, read-only. One mapped Department → that Department; mapped groups naming two or more Departments → no Department and the mark "Department conflict"; none → no Department. |
@@ -101,7 +102,7 @@ Active Accounts with a `MEMBER` row; a **synchronised Account** is one whose sou
 | ID9 | Hand-over on lock (Q10) | The synchronisation opens a hand-over of the Spaces of which the user was the only Active Knowledge Manager; the Admin completes it with the existing Hand Over Responsibilities popup. No recipient is guessed. Projects need no hand-over (ID2). |
 | ID10 | The last Active Admin (Q11) | Never locked by the synchronisation: it stays Active, the run reports a warning and records it in the Audit Log, and it is locked by the first run that finds another Active Admin. |
 | ID11 | Project Manager change (Q12, story 77) | When a run removes a Project Manager from a Project, the recipients are the Project Managers added by that run, else the Project Managers who remain. identity publishes `ProjectHandedOver` (for `knowledge-gap`) and calls `NotificationService.notify` with PROJECT_HANDED_OVER for the previous Project Manager and the recipients. The review queue is per Project and follows by itself. A Project left with no Project Manager is handed over when a later run gives it one. |
-| ID12 | Add user (Q13, revised 05/12 after the review of PR #399) | Kept as a fallback for a person the synchronisation cannot add. An Account added by hand has source T_SOLVE, the Roles Employee plus Admin and Knowledge Manager as chosen (never Project Manager or Resolver, ID4) and an optional Department, all editable. WHEN its email later appears in the synchronised set, the run matches it by email and takes it over (source JIRA, its synchronised fields read-only); until then the run never deactivates it. |
+| ID12 | Add user (Q13, revised 05/12 after the review of PR #399) | Kept as a fallback for a person the synchronisation cannot add. An Account added by hand has source T_SOLVE, the Roles Employee plus Admin and Knowledge Manager as chosen (never Project Manager or Resolver here: these follow its Projects, ID4, ID20) and an optional Department, all editable. WHEN its email later appears in the synchronised set, the run matches it by email and takes it over (source JIRA, its synchronised fields read-only); until then the run never deactivates it. |
 | ID13 | Full name (Q14) | From Jira's display name for a synchronised Account; Google no longer overwrites it. An Account not yet matched (the first Admin) keeps the Google name. |
 | ID14 | Category mapping (Q15) | Owned here, on the same Jira mapping screen; `project-integration` reads it through `ProjectCategoryDepartments`. |
 | ID15 | Jira account link (Q16; not the recommendation) | The synchronisation records the link of every matched user; the manual link confirmation (UC-59 flow) is retired. `JiraAccountLinkLookup` is unchanged. |
@@ -109,6 +110,7 @@ Active Accounts with a `MEMBER` row; a **synchronised Account** is one whose sou
 | ID17 | Groups inside a Jira project role (Q18) | Expanded: the members of a group actor of a mapped role get the Project role, as Jira grants it. |
 | ID18 | Both roles in one Project | A person mapped to Project Manager and to Resolver in the same Project is its Project Manager only. While no Jira project role is mapped, the synchronisation changes no `project_membership` row, so a Workspace is not emptied before its Admin maps the roles. |
 | ID19 | Deactivating a Project Manager (05/12, review of PR #399) | An Admin cannot deactivate an Account while it is the only Active Project Manager of an `ACTIVE` Project: the backend answers 409 `MSG_NEW_IDENTITY_2` naming those Projects. The Project Manager is changed in Jira and synchronised ("Sync now"); T-Solve hands over no Project itself (ID2). A deactivation by the synchronisation (ID8) is not blocked: the person has left Jira's roles in the same run. |
+| ID20 | One source of Project members (27/12, KAN-675) | WHILE at least one Jira project role is mapped, only the synchronisation writes `project_membership`. WHILE none is mapped, only project-integration's Members tab does, through `ProjectMembers` (STORY-017). Mapping the first role replaces the members chosen in T-Solve at the next run, after a warning (AC-012.12). |
 
 ## Requirements
 
@@ -478,6 +480,7 @@ Planning note, 2026-10-29: the user selected waiting for KAN-109 and KAN-110 to 
   - AC-012.9: WHEN an Admin opens "Jira mapping" (`/users/jira-mapping`, a tab of the User List area, Admin only like AC-004.7), THE web app SHALL show three sections, "Jira project roles" (a Project role selector per role: Project Manager, Resolver or not mapped), "Jira groups" and "Jira project categories" (a Department selector per group or category, or not mapped), filled from AC-012.1 and AC-012.2, with a Save button that sends AC-012.4 and shows MSG05 on success.
   - AC-012.10: IF loading the options of AC-012.2 fails, THEN THE web app SHALL show the stored mapping read-only with the catalog error and a retry action and no Save button; IF saving fails, THEN it SHALL keep the unsaved choices and show the API's catalog error.
   - AC-012.11: WHERE a Jira project role belongs to only one Jira project and that project is team-managed, THE backend SHALL answer its `projectKey` in AC-012.2, and THE web app SHALL show the role as "<role name> (<project key>)"; every other role SHALL have no `projectKey` and be shown by its name. The stored mapping and the body of AC-012.4 SHALL keep the role name without the key, and roles with the same name SHALL be ordered by `projectKey`.
+  - AC-012.12: WHEN an Admin saves a mapping with at least one Jira project role while the stored mapping has none, THE web app SHALL first ask with `MSG_NEW_IDENTITY_3` and send the save only when the Admin confirms; WHEN the Admin cancels, it SHALL send nothing and keep the unsaved choices.
 
 ### STORY-013: Synchronise users, Project roles and Departments from Jira (brief stories 71, 75, 78)
 - As an Admin, I want users, Jira project roles and Jira groups synchronised from Jira and matched by email, and a user
@@ -520,7 +523,7 @@ Planning note, 2026-10-29: the user selected waiting for KAN-109 and KAN-110 to 
 - Sources: brief stories 72, 74; ADR-0005; decisions ID4, ID5, ID8, ID12 (revised), ID13.
 - Acceptance:
   - AC-014.1: THE backend SHALL add to every `UserAccount` and `UserDetail` (AC-004.9, AC-007.8) the fields `source` (`JIRA` or `T_SOLVE`), `deactivationReason` (`ADMIN`, `REMOVED_FROM_JIRA` or null), `departmentConflict` (boolean) and `handoverOpen` (boolean, AC-013.13).
-  - AC-014.2: WHILE User Detail shows an Account with source JIRA, THE web app SHALL show its email, full name, Department and the Roles Project Manager and Resolver read-only, each labelled "From Jira", and SHALL let the Admin change only Admin, Knowledge Manager, the managed Spaces and the status; WHILE it shows an Account with source T_SOLVE, THE web app SHALL also let the Admin change its Department, and SHALL show the Roles Project Manager and Resolver as not assignable by hand.
+  - AC-014.2: WHILE User Detail shows an Account with source JIRA, THE web app SHALL show its email, full name, Department and the Roles Project Manager and Resolver read-only, each labelled "From Jira" (the two Roles WHILE no Jira project role is mapped: "From Projects", ID20), and SHALL let the Admin change only Admin, Knowledge Manager, the managed Spaces and the status; WHILE it shows an Account with source T_SOLVE, THE web app SHALL also let the Admin change its Department, and SHALL show the Roles Project Manager and Resolver as not assignable by hand.
   - AC-014.3: WHILE the User List or User Detail shows an Account with `departmentConflict`, `handoverOpen` or the reason `REMOVED_FROM_JIRA`, THE web app SHALL show the mark "Department conflict", "Hand-over open" or "Removed from Jira" beside it.
   - AC-014.4: THE web app SHALL keep the "Add user" action and the `/users/new` route of STORY-005 as the fallback for a person the synchronisation cannot add, with the label "Added by hand" on the Accounts whose source is T_SOLVE in the User List and User Detail (decision ID12).
   - AC-014.5: WHEN a run matches by email an Account with source T_SOLVE (one added under STORY-005), THE run SHALL take it over under AC-013.6 and from then on THE web app SHALL show its synchronised fields read-only under AC-014.2; WHILE no synchronised user matches it, the run SHALL leave it as AC-013.17 says (decision ID12).
@@ -560,6 +563,18 @@ Planning note, 2026-10-29: the user selected waiting for KAN-109 and KAN-110 to 
   - AC-016.5: WHEN a run only adds Project Managers to a Project and removes none, THE backend SHALL publish no `ProjectHandedOver` and call no `notify`.
   - AC-016.6: WHEN a Project is handed over, THE backend SHALL move no Solution, review or decision row: the review queue of a Project follows its Project Managers through `ProjectRoles`, and the Knowledge gaps assigned to the previous Project Manager are moved by `knowledge-gap` on `ProjectHandedOver`.
   - AC-016.7: IF the previous Project Manager of a pending hand-over that waits for a Project Manager (AC-016.3) is a Project Manager of that Project again after a run, THEN THE backend SHALL remove that pending hand-over, publish no `ProjectHandedOver` for it and call no `notify`, also when the run gives the Project other Project Managers too.
+
+### STORY-017: Choose Project members without Jira roles (KAN-675)
+- As a developer of `project-integration`, I want identity to add and remove Project members, so that memberships and
+  the Roles that follow from them are written in one place.
+- Sources: decisions ID1, ID2, ID4, ID19, ID20; project-integration STORY-023.
+- Acceptance:
+  - AC-017.1: THE identity module SHALL offer the Spring bean `ProjectMembers` (interface in `vn.tsolve.identity.service`) with `boolean fromJira()`, `candidates(projectId, role, q, limit)`, `add(projectId, role, accountIds)` and `remove(projectId, accountId)`, in the Workspace bound by `TenantScope`; `fromJira()` SHALL answer true exactly WHILE the stored mapping holds at least one Jira project role.
+  - AC-017.2: THE method `candidates` SHALL answer only Active Accounts that are not members of the Project, and for the role Resolver only those with a Jira account link (AC-001.79).
+  - AC-017.3: WHEN `add` or `remove` is called, THE service SHALL take the lock that role updates and the synchronisation take before it checks anything, join the caller's transaction, and write all of the change or none of it; saving a Jira mapping SHALL take the same lock.
+  - AC-017.4: IF `fromJira()` is true, an Account of `add` is not a candidate, the Account of `remove` is not a member, or it is the only Active Project Manager of the Project, THEN THE service SHALL throw a different exception for each case and change nothing.
+  - AC-017.5: WHEN memberships change, THE service SHALL give exactly the Accounts it changed the Roles of decision ID4, so that the new Role applies from their next request (AC-001.26), and keep their Roles ADMIN and KNOWLEDGE_MANAGER.
+  - AC-017.6: WHEN `remove` removes a Project Manager, THE service SHALL keep a pending hand-over of that Project and that person, which the next synchronisation run delivers under AC-016.1, AC-016.2 and AC-016.7.
 
 ## Retired ids
 
@@ -670,6 +685,7 @@ These acceptance-criterion ids are retired and never reused. STORY-003 (My Solut
 - The Department lookup of be-foundation (`common`): the Department of a Project Manager.
 - `SessionEnded` (Spring application event): Account id, Workspace id, session id, reason `LOGOUT` /
   `EXPIRED` / `DEACTIVATED`.
+- `ProjectMembers` (STORY-017, decision ID20): `fromJira()`, `candidates`, `add`, `remove`, for `project-integration` STORY-023.
 - `ProjectRoles` (STORY-015, decision ID1): `projectManagers(projectId)`, `resolvers(projectId)`,
   `isProjectManager(accountId, projectId)`, `isResolver(accountId, projectId)` — Active Accounts only, a Project may
   have several Project Managers. `project-integration` builds the tracker's port `ProjectResolvers` (Resolvers,
@@ -720,6 +736,8 @@ UserAccount / UserDetail add:   # AC-014.1
 New catalog message `MSG_NEW_IDENTITY_1` (AC-013.16, AC-014.6): "This user was removed from Jira. Add them back in Jira; T-Solve reactivates them at the next synchronisation."
 
 New catalog message `MSG_NEW_IDENTITY_2` (AC-006.6, AC-006.14): "This user is the only Project Manager of `{project_names}`. Change the Project Manager in Jira and run Sync now, then deactivate this user."
+
+New catalog message `MSG_NEW_IDENTITY_3` (AC-012.12): "Members added in T-Solve will be replaced by the members from Jira. Continue?"
 
 **Stores.** The HLA gives each company its own PostgreSQL database (database per company, ADR-0002), so the account
 tables below have no `workspace_id`; the Workspace is the database the tenant context is bound to. Three places:
@@ -814,7 +832,7 @@ tables below have no `workspace_id`; the Workspace is the database the tenant co
   the recipients.
 - `jira-app` (WP-01): retire the "Link account" request to `JiraLinkRequestService` and the panel state that offers
   it (identity AC-001.69–.72 retired, ID15); add the Forge scopes above.
-- fe-foundation message catalog: add `MSG_NEW_IDENTITY_1` and `MSG_NEW_IDENTITY_2`; the `/users/new` route and its menu entry stay (ID12, revised).
+- fe-foundation message catalog: add `MSG_NEW_IDENTITY_1`, `MSG_NEW_IDENTITY_2` and `MSG_NEW_IDENTITY_3`; the `/users/new` route and its menu entry stay (ID12, revised).
 - Glossary: no new term; "Project role" is used here only as defined in "Decisions" above.
 
 ### UC-04–07 frontend/MSW dependencies
