@@ -1690,8 +1690,8 @@
     }
   },
   "ticket-repository": {
-    "specHash": "80ee699d4801311dfb17d3d64f023f64ea05b4333ef631f5fe2167b7d9c1eaef",
-    "approvedAt": "2026-12-24T14:45:11.826Z",
+    "specHash": "d2aa48cd12539aa19cb545e5c7160f6219595216a35ddd5588a72a2a61710bb1",
+    "approvedAt": "2026-12-26T05:43:10.675Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a Project Manager pulls issues for an Active Project they manage with a valid date range, THE system SHALL read from Jira the issues of the Project's Jira project whose resolution date falls within the range (both dates included, Vietnam time), skip every issue whose Jira key is already a Ticket ID, keep at most 100 issues ordered by resolution date oldest first, and create an Import Preview of source Jira with one row per kept issue, numbered from 1 in that order, each with the result Needs Solution.",
@@ -1785,6 +1785,10 @@
       "AC-008.8": "WHEN Ticket Detail shows a ticket, THE web app SHALL show its Department, resolved date and source link; IF the source link is not an  or  URL, THEN THE web app SHALL show it as plain text, not as a link; an / link SHALL open in a new tab with .",
       "AC-008.9": "WHILE the ticket is Pending review, THE web app SHALL show its review due date; WHILE it is in any other status, THE web app SHALL not show a review due date.",
       "AC-008.10": "IF Ticket Detail answers HTTP 403, THEN THE web app SHALL show MSG08 inline and no ticket content; IF it fails for another reason than 403 or 404, THEN THE web app SHALL show MSG06 as a toast (D31).",
+      "AC-008.11": "WHEN the system returns a Ticket Detail, THE system SHALL give each of its Evidence files the reference , which Ticket Detail shows as the link on the file name (ticket-review AC-006.5).",
+      "AC-008.12": "WHEN a caller who may open the ticket (AC-008.1, AC-008.2) requests that reference, THE system SHALL answer the stored file as an attachment with its saved file name, the content type of its file extension (D19) and  (D59).",
+      "AC-008.13": "IF the caller may not open the ticket (AC-008.3, AC-008.4), THEN THE system SHALL answer the file request with HTTP 403 (MSG08); IF the ticket does not exist or has no Evidence file with that id, THEN THE system SHALL answer HTTP 404 (MSG04). Neither answer SHALL contain the file name or content.",
+      "AC-008.14": "IF the file storage is not configured or cannot return the file, THEN THE system SHALL answer the file request with HTTP 503 (MSG06).",
       "AC-009.1": "WHEN a Project Manager unpublishes one or more Tickets in Published or Needs update of Projects they manage, THE system SHALL, in one transaction, change each Ticket to Unpublished, store one review decision UNPUBLISH per Ticket with the caller, the time and no reason, record one audit entry of action UNPUBLISH per Ticket, and return the number of Tickets changed.",
       "AC-009.2": "WHEN a Project Manager re-publishes one or more Unpublished Tickets of Projects they manage, THE system SHALL, in one transaction, change each Ticket to Published without a new review, leaving its Solution, Evidence, feedback and review due date unchanged, store one review decision REPUBLISH per Ticket with the caller, the time and no reason, record one audit entry of action PUBLISH per Ticket, and return the number of Tickets changed.",
       "AC-009.3": "IF a Ticket of an unpublish request is neither Published nor in Needs update, or a Ticket of a re-publish request is not Unpublished, or has a Published or open newer version (D49, D51), THEN THE system SHALL reject the request with HTTP 409 (MSG06) and change no Ticket, store no decision and publish no event (D11).",

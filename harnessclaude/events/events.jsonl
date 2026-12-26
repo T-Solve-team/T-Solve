@@ -4346,3 +4346,6 @@
 {"ts":"2026-12-26T05:29:55.233Z","type":"spec-approved","module":"ai","specHash":"216054acd68204fb4cb4f54e19f82ad5d15113dff931bbf9577f61b94cd3e62c"}
 {"ts":"2026-12-26T05:30:02.229Z","type":"quick-opened","what":"suggestion job waits for a free AI slot (BUG-632, KAN-667)","files":["backend/src/main/java/vn/tsolve/triage/service/impl/SuggestionGenerator.java","backend/src/test/java/vn/tsolve/triage/service/impl/SuggestionGeneratorTest.java","backend/src/test/java/vn/tsolve/triage/repository/IssueEmbeddingRepositoryIT.java"]}
 {"ts":"2026-12-26T05:38:30.954Z","type":"quick-closed","what":"suggestion job waits for a free AI slot (BUG-632, KAN-667)","files":["backend/src/main/java/vn/tsolve/triage/service/impl/SuggestionGenerator.java","backend/src/test/java/vn/tsolve/triage/service/impl/SuggestionGeneratorTest.java","backend/src/test/java/vn/tsolve/triage/repository/IssueEmbeddingRepositoryIT.java"]}
+{"ts":"2026-12-26T05:43:10.685Z","type":"spec-approved","module":"ticket-repository","specHash":"d2aa48cd12539aa19cb545e5c7160f6219595216a35ddd5588a72a2a61710bb1"}
+{"ts":"2026-12-26T05:43:43.123Z","type":"feature-status","module":"ticket-repository","feature":"evidence-download","from":null,"to":"pending"}
+{"ts":"2026-12-26T05:43:43.408Z","type":"feature-status","module":"ticket-repository","feature":"evidence-download","from":"pending","to":"in-progress"}

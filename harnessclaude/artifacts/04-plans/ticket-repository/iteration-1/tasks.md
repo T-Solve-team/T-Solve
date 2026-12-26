@@ -841,3 +841,25 @@ the detail DTO and the OpenAPI. MSW handlers and a fixture for a version in Chan
 **Dependencies:** Task 44
 **Estimated size:** medium
 **Verification:** tests named with the AC ids; the frontend checks of the project rules; `generate:api` with no diff.
+
+---
+
+## Task 46: Download an Evidence file from Ticket Detail
+
+**Story:** STORY-008
+**Feature:** evidence-download
+**Description:** `GET /tickets/{ticketId}/evidence/{evidenceId}/file` (AC-008.11 to AC-008.14, D59, BUG-625). The service
+checks `TicketOpenAccess.mayOpen`, finds the Evidence by its id and ticket id, and reads the file through `FileStorage`
+outside a transaction. The file is read into memory: it is at most 10 MB (D19). The content type comes from the file
+extension, not from the stored type, which the uploader's browser sent. `TicketReviewMapper` fills `url`; the web app
+already shows it as a link.
+**Files:**
+- Create: `backend/src/main/java/vn/tsolve/ticket/controller/TicketEvidenceController.java`,
+  `backend/src/main/java/vn/tsolve/ticket/service/TicketEvidenceService.java` and its implementation,
+  `backend/src/main/java/vn/tsolve/ticket/dto/EvidenceFile.java`
+- Modify: `EvidenceFiles.java`, `TicketEvidenceRepository.java`, `TicketReviewMapper.java`,
+  `frontend/openapi/tsolve-api.yaml`; generate only: `frontend/src/shared/api/generated/**`
+- Test: a service test, a controller test and the Ticket Detail tests that read `url`
+**Dependencies:** none
+**Estimated size:** small
+**Verification:** tests named with the AC ids and BUG_625; CI green; `sdd.ts trace ticket-repository STORY-008`.

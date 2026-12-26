@@ -13,10 +13,11 @@ import vn.tsolve.common.exception.InvalidFieldsException;
 import vn.tsolve.common.exception.ProblemDetails.FieldError;
 import vn.tsolve.platform.dto.StoredFile;
 import vn.tsolve.platform.service.FileStorage;
+import vn.tsolve.ticket.dto.EvidenceFile;
 import vn.tsolve.ticket.dto.EvidenceUpload;
 import vn.tsolve.ticket.exception.StorageUnavailableException;
 
-/** File rules and object operations shared by Manual entry and Draft deletion. Calls stay outside transactions. */
+/** Evidence file rules and storage operations. Calls stay outside transactions. */
 final class EvidenceFiles {
 
     private static final Logger log = LoggerFactory.getLogger(EvidenceFiles.class);
@@ -50,10 +51,7 @@ final class EvidenceFiles {
         }
     }
 
-    List<StoredEvidence> store(List<EvidenceUpload> files) {
-        if (files.isEmpty()) {
-            return List.of();
-        }
+    private FileStorage requireStorage() {
         FileStorage target;
         try {
             target = storage.getIfAvailable();
@@ -63,6 +61,14 @@ final class EvidenceFiles {
         if (target == null) {
             throw new StorageUnavailableException();
         }
+        return target;
+    }
+
+    List<StoredEvidence> store(List<EvidenceUpload> files) {
+        if (files.isEmpty()) {
+            return List.of();
+        }
+        FileStorage target = requireStorage();
         List<StoredEvidence> stored = new ArrayList<>();
         try {
             for (EvidenceUpload file : files) {
@@ -81,6 +87,20 @@ final class EvidenceFiles {
             throw new StorageUnavailableException();
         }
         return stored;
+    }
+
+    EvidenceFile read(String fileName, String key) {
+        if (key == null) {
+            throw new StorageUnavailableException();
+        }
+        FileStorage target = requireStorage();
+        try (InputStream content = target.read(key)) {
+            String type = TYPES.getOrDefault(extension(fileName), "application/octet-stream");
+            // ponytail: D19 limits each Evidence file to 10 MB, so read it into memory before responding.
+            return new EvidenceFile(fileName, type, content.readAllBytes());
+        } catch (IOException | RuntimeException e) {
+            throw new StorageUnavailableException();
+        }
     }
 
     void delete(List<String> keys) {

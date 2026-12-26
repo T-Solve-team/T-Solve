@@ -20,8 +20,12 @@ public interface TicketReviewMapper {
 
     @Mapping(target = "filename", source = "fileName")
     @Mapping(target = "sizeBytes", source = "fileSize")
-    @Mapping(target = "url", ignore = true)
+    @Mapping(target = "url", expression = "java(evidenceUrl(file))")
     Evidence evidence(TicketEvidence file);
+
+    default String evidenceUrl(TicketEvidence file) {
+        return "/api/v1/tickets/" + file.getTicketId() + "/evidence/" + file.getId() + "/file";
+    }
 
     @Mapping(target = "ticketId", source = "ticket.id")
     @Mapping(target = "sourceTicketId", source = "ticket.ticketId")
