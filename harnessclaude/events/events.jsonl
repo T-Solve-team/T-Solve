@@ -4327,3 +4327,7 @@
 {"ts":"2026-12-26T05:46:02.009Z","type":"spec-approved","module":"identity","specHash":"6e0bce08de8ffb0d58479c932ac9ac7d7e1ec69991d8d3a9b45298764acd51dc"}
 {"ts":"2026-12-26T05:46:18.234Z","type":"feature-status","module":"identity","feature":"jira-role-project-key","from":null,"to":"pending"}
 {"ts":"2026-12-26T05:46:19.035Z","type":"feature-status","module":"identity","feature":"jira-role-project-key","from":"pending","to":"in-progress"}
+{"ts":"2026-12-26T05:52:22.432Z","type":"feature-status","module":"platform-console","feature":"company-setup-screen","from":"evaluating","to":"passing"}
+{"ts":"2026-12-26T05:52:22.706Z","type":"feature-status","module":"platform-console","feature":"company-setup-api","from":"evaluating","to":"passing"}
+{"ts":"2026-12-26T05:52:22.977Z","type":"feature-status","module":"identity","feature":"sign-in-activity-port","from":"evaluating","to":"passing"}
+{"ts":"2026-12-26T05:52:23.256Z","type":"feature-status","module":"platform","feature":"company-creation-date","from":"evaluating","to":"passing"}

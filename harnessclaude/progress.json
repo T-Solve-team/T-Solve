@@ -190,10 +190,10 @@
         "account-tracker-id-lookup": "passing",
         "my-solutions-link": "passing",
         "jira-connected-signal": "passing",
-        "sign-in-activity-port": "evaluating",
+        "sign-in-activity-port": "passing",
         "jira-role-project-key": "in-progress"
       },
-      "lastUpdated": "2026-12-26T05:46:19.031Z",
+      "lastUpdated": "2026-12-26T05:52:22.975Z",
       "branch": "feat/identity",
       "repos": [
         "default"
@@ -684,9 +684,9 @@
         "console-workspace-create": "in-progress",
         "console-service": "passing",
         "jira-connected-gauge": "passing",
-        "company-creation-date": "evaluating"
+        "company-creation-date": "passing"
       },
-      "lastUpdated": "2026-12-26T04:22:27.480Z",
+      "lastUpdated": "2026-12-26T05:52:23.254Z",
       "branch": "feat/platform",
       "repos": [
         "default"
@@ -723,10 +723,10 @@
         "signups-need-action-screen": "passing",
         "signups-need-action-api": "passing",
         "console-refresh-links": "passing",
-        "company-setup-screen": "evaluating",
-        "company-setup-api": "evaluating"
+        "company-setup-screen": "passing",
+        "company-setup-api": "passing"
       },
-      "lastUpdated": "2026-12-26T04:37:28.290Z",
+      "lastUpdated": "2026-12-26T05:52:22.705Z",
       "branch": "feat/platform-console",
       "repos": [
         "default"
