@@ -1,6 +1,7 @@
 package vn.tsolve.analytics;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.lang.reflect.Parameter;
 import java.time.Clock;
@@ -22,11 +23,13 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 import vn.tsolve.analytics.controller.DashboardController;
+import vn.tsolve.analytics.dto.KnowledgeDashboardResponse.DepartmentCoverage;
 import vn.tsolve.analytics.dto.KnowledgeDashboardResponse.DepartmentOption;
 import vn.tsolve.analytics.dto.KnowledgeDashboardResponse.ProjectOption;
 import vn.tsolve.analytics.repository.DashboardRepository;
@@ -112,6 +115,45 @@ class DashboardIT {
     }
 
     @Test
+    void onlyActiveManagedProjectsGrantDepartments_AC_004_16_AC_004_5_AC_004_13_BUG_608() {
+        var pm = user(insertUser(null), Role.PROJECT_MANAGER);
+        UUID memberProject = insertProject(beta, "MEM", "ACTIVE");
+        UUID archivedProject = insertProject(beta, "OLD", "DEACTIVATED");
+        insertMembership(pm.id(), activeProject, "PROJECT_MANAGER");
+        insertMembership(pm.id(), zuluProject, "PROJECT_MANAGER");
+        insertMembership(pm.id(), memberProject, "MEMBER");
+        insertMembership(pm.id(), archivedProject, "PROJECT_MANAGER");
+        insertMembership(manager, memberProject, "PROJECT_MANAGER");
+        UUID projectWithoutDepartment = insertProject(beta, "NODEP", "ACTIVE");
+        jdbc.update("update project set department_id = null where public_id = ?", projectWithoutDepartment);
+        insertMembership(pm.id(), projectWithoutDepartment, "PROJECT_MANAGER");
+        jdbc.update("""
+                insert into ticket (source_ticket_id, project_id, source, status, title,
+                    symptoms, root_cause, resolution_steps, scope)
+                select jira_project_key, public_id, 'MANUAL', 'PUBLISHED', 'Title', 'Symptom', 'Cause', 'Fix', 'Scope'
+                from project where public_id in (?, ?, ?)
+                """, activeLowerProject, zuluProject, memberProject);
+
+        var result = service.dashboard(pm, null, null, null, null);
+        assertThat(result.coverage().perDepartment())
+                .containsExactly(
+                        new DepartmentCoverage(alpha, "Alpha", 1, 1, 1.0),
+                        new DepartmentCoverage(zulu, "Zulu", 1, 1, 1.0));
+        assertThat(result.options().departments())
+                .extracting(DepartmentOption::departmentId)
+                .containsExactly(alpha, zulu);
+        assertThat(result.options().projects())
+                .extracting(ProjectOption::projectId)
+                .containsExactly(activeProject, activeLowerProject, inactiveProject, zuluProject);
+        assertThatThrownBy(() -> service.dashboard(pm, null, null, beta.toString(), null))
+                .isInstanceOf(AccessDeniedException.class)
+                .hasMessage("MSG08");
+        assertThatThrownBy(() -> service.dashboard(pm, null, null, alpha.toString(), memberProject.toString()))
+                .isInstanceOf(AccessDeniedException.class)
+                .hasMessage("MSG08");
+    }
+
+    @Test
     void managerOptionsIncludeOwnInactiveDepartmentAndAllItsProjects_AC_004_13() {
         UUID inactiveInInactive = insertProject(inactive, "ARCHIVED", "DEACTIVATED");
         var result = service.dashboard(user(insertUser(inactive), Role.PROJECT_MANAGER), null, null, null, null);
@@ -186,12 +228,20 @@ class DashboardIT {
     private UUID insertUser(UUID department) {
         UUID id = UUID.randomUUID();
         jdbc.update(
-                "insert into app_user (id, email, full_name, status, created_at, department_id) select ?, ?, 'Test"
-                        + " User', 'ACTIVE', now(), department_id from department where public_id = ?",
+                "insert into app_user (id, email, full_name, status, created_at, department_id) values (?, ?, 'Test"
+                        + " User', 'ACTIVE', now(), (select department_id from department where public_id = ?))",
                 id,
                 id + "@example.test",
                 department);
         return id;
+    }
+
+    private void insertMembership(UUID userId, UUID projectId, String role) {
+        jdbc.update(
+                "insert into project_membership (user_id, project_id, role_in_project) values (?, ?, ?)",
+                userId,
+                projectId,
+                role);
     }
 
     private TSolveUser user(UUID id, Role role) {

@@ -4331,6 +4331,10 @@
 {"ts":"2026-12-26T05:40:18.943Z","type":"quick-opened","what":"BUG-516: the triage embedding test expects the gap signal inside the embedding transaction","files":["backend/src/test/java/vn/tsolve/triage/repository/IssueEmbeddingRepositoryIT.java"]}
 {"ts":"2026-12-26T05:43:16.822Z","type":"quick-closed","what":"BUG-516: the triage embedding test expects the gap signal inside the embedding transaction","files":["backend/src/test/java/vn/tsolve/triage/repository/IssueEmbeddingRepositoryIT.java"]}
 {"ts":"2026-12-26T05:46:17.776Z","type":"commit-recorded","module":"knowledge-gap","repo":"default","sha":"7c71603eb17ce0951846e05a7735c033dd1360f6"}
+{"ts":"2026-12-26T05:30:21.801Z","type":"spec-approved","module":"dashboard-audit","specHash":"55da9621e7e3bdcd23be608f5b82c888a96de82650eddc853b3ec41f7e299f41"}
+{"ts":"2026-12-26T05:30:48.085Z","type":"feature-status","module":"dashboard-audit","feature":"manager-without-department","from":null,"to":"pending"}
+{"ts":"2026-12-26T05:30:53.673Z","type":"feature-status","module":"dashboard-audit","feature":"manager-without-department","from":"pending","to":"in-progress"}
+{"ts":"2026-12-26T05:39:55.785Z","type":"spec-approved","module":"dashboard-audit","specHash":"929c63874512b855c88ab893f5bd035670df1e1e1b6136a6797e92fe2e65fea6"}
 {"ts":"2026-12-26T05:27:17.833Z","type":"quick-opened","what":"BUG-618 work question refused as off topic","files":["backend/src/main/java/vn/tsolve/chatbot/answer/service/impl/ClassifierPrompt.java","backend/src/test/java/vn/tsolve/chatbot/answer/service/impl/ClassifierPromptTest.java"]}
 {"ts":"2026-12-26T05:32:11.942Z","type":"quick-closed","what":"BUG-618 work question refused as off topic","files":["backend/src/main/java/vn/tsolve/chatbot/answer/service/impl/ClassifierPrompt.java","backend/src/test/java/vn/tsolve/chatbot/answer/service/impl/ClassifierPromptTest.java"]}
 {"ts":"2026-12-26T05:44:22.442Z","type":"quick-opened","what":"BUG-483: limit the Loki ingestion rate to 0.05 MB/s","files":["infra/monitoring/loki.yml","infra/tests/monitoring-config.test.sh","infra/README.md","docs/bug-log.md"]}

@@ -1093,8 +1093,8 @@
     }
   },
   "dashboard-audit": {
-    "specHash": "422a9bb7fbe3204b8ac939594ac6ea985384052e822c2a32a62b4798f95ca4af",
-    "approvedAt": "2026-12-25T18:42:21.593Z",
+    "specHash": "929c63874512b855c88ab893f5bd035670df1e1e1b6136a6797e92fe2e65fea6",
+    "approvedAt": "2026-12-26T05:39:55.640Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN an Admin opens , THE frontend SHALL show screen 9.2 with the columns , , ,  and .",
@@ -1146,7 +1146,7 @@
       "AC-004.2": "WHEN  and  are both absent, THE backend SHALL use the last 30 days in the Workspace's time",
       "AC-004.3": "IF the date pair is invalid, THEN THE backend SHALL answer 400 with MSG39; invalid means only one date",
       "AC-004.4": "WHILE the user is a Project Manager and not an Admin, THE backend SHALL count only their own Department",
-      "AC-004.5": "IF a Project Manager's request is outside their Department, THEN THE backend SHALL answer 403 with",
+      "AC-004.5": "IF a Project Manager's request is outside their Departments (AC-004.4), THEN THE backend SHALL answer",
       "AC-004.6": "WHILE the user is an Admin, THE backend SHALL count the whole Workspace, or one Department with",
       "AC-004.7": "IF  or  is not a UUID, THEN THE backend SHALL answer 400 with MSG06; IF it",
       "AC-004.8": "THE backend SHALL return as Solution outcomes, for the period and scope: the APPROVED, REJECTED and",
@@ -1157,6 +1157,7 @@
       "AC-004.13": "THE backend SHALL return as filter options the Departments and the Projects the user may choose:",
       "AC-004.14": "IF the user has neither the Project Manager nor the Admin role, THEN THE backend SHALL answer 403 with",
       "AC-004.15": "THE backend SHALL only read, SHALL accept no Workspace parameter or header, and SHALL write no question",
+      "AC-004.16": "WHILE a Project Manager has no Department of their own, THE backend SHALL take as their Departments the",
       "AC-005.1": "WHEN a Project Manager or an Admin opens , THE web app SHALL show screen 9.1 with",
       "AC-005.2": "THE web app SHALL offer the periods Last 7 days, Last 30 days (default), Last 90 days and a custom",
       "AC-005.3": "IF a custom range is incomplete, reversed, in the future or longer than 366 days, THEN THE web app SHALL",

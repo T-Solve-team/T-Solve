@@ -841,7 +841,7 @@ paths:
     get:
       tags: [dashboard]
       operationId: getKnowledgeDashboard
-      summary: 'Knowledge Dashboard figures for a period and scope (PM: own Department; Admin: Workspace).'
+      summary: Knowledge Dashboard figures for a period in the Workspace (Admin) or the Project Manager's own Department (otherwise the Departments of active Projects they manage).
       description: >
         Read only; no Workspace parameter or header is accepted.
         Absent from and to means the last 30 days in Asia/Ho_Chi_Minh, from 29 days before today through today.
@@ -856,7 +856,7 @@ paths:
           schema: { type: string, format: date }
         - name: departmentId
           in: query
-          description: Department public id; Admin may choose any Department, Project Manager only their own.
+          description: Department public id. An Admin may choose any Department. A Project Manager may choose their own Department or, if they have none, a Department of an active Project they manage.
           schema: { type: string, format: uuid }
         - name: projectId
           in: query
@@ -869,7 +869,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/KnowledgeDashboard' }
         '400':
-          description: Invalid date range (MSG39), malformed id (MSG06), or an Admin's projectId outside the given departmentId (MSG06).
+          description: Invalid date range (MSG39), malformed id (MSG06), or an allowed projectId outside the given departmentId (MSG06).
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/ProblemDetail' }

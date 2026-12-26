@@ -50,6 +50,15 @@ public class DashboardRepository {
                 .findFirst();
     }
 
+    public Set<Long> findManagedDepartments(UUID userId) {
+        return Set.copyOf(jdbc.queryForList("""
+                select distinct p.department_id
+                from project_membership m join project p on p.public_id = m.project_id
+                where m.user_id = :id and m.role_in_project = 'PROJECT_MANAGER' and p.status = 'ACTIVE'
+                    and p.department_id is not null
+                """, Map.of("id", userId), Long.class));
+    }
+
     public Optional<Department> findDepartment(UUID publicId) {
         return jdbc
                 .query(
@@ -74,12 +83,11 @@ public class DashboardRepository {
                 .findFirst();
     }
 
-    /** Null selects Admin options; a department pk selects all PM options regardless of status. */
-    public Options findOptions(Long ownDepartment) {
-        Map<String, ?> parameters = ownDepartment == null ? Map.of() : Map.of("department", ownDepartment);
-        String departmentFilter = ownDepartment == null ? "d.status = 'ACTIVE'" : "d.department_id = :department";
-        String projectFilter =
-                ownDepartment == null ? "p.status = 'ACTIVE' and d.status = 'ACTIVE'" : "d.department_id = :department";
+    /** Null selects Admin options; department pks select all PM options regardless of status. */
+    public Options findOptions(Set<Long> ownDepartments) {
+        Map<String, ?> parameters = ownDepartments == null ? Map.of() : Map.of("departments", ownDepartments);
+        String departmentFilter = ownDepartments == null ? "d.status = 'ACTIVE'" : "d.department_id in (:departments)";
+        String projectFilter = (ownDepartments == null ? "p.status = 'ACTIVE' and " : "") + departmentFilter;
         var departments = jdbc.query(
                 "select d.public_id, d.name from department d where " + departmentFilter
                         + " order by lower(d.name), d.department_id",

@@ -53,7 +53,7 @@ public class DashboardServiceImpl implements DashboardService {
         var schedule = DashboardPorts.read(ports::schedule);
         DashboardPeriod period = DashboardPeriod.parse(from, to, clock, schedule.zone());
         DashboardScope scope = DashboardScope.resolve(user, departmentId, projectId, repository);
-        var options = repository.findOptions(scope.ownDepartment());
+        var options = repository.findOptions(scope.ownDepartments());
         var ticketProjects = repository.findTicketProjectIds(scope.departments(), scope.projectId());
         // SQL has no empty "in ()".
         boolean hasProjects = !ticketProjects.isEmpty();

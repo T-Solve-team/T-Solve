@@ -12,7 +12,7 @@ export type GetKnowledgeDashboardParams = {
   from?: string;
   /** Last included calendar day in Asia/Ho_Chi_Minh; given with from, not before from or in the future, at most 366 days inclusive. */
   to?: string;
-  /** Department public id; Admin may choose any Department, Project Manager only their own. */
+  /** Department public id. An Admin may choose any Department. A Project Manager may choose their own Department or, if they have none, a Department of an active Project they manage. */
   departmentId?: string;
   /** Project public id inside the chosen scope. */
   projectId?: string;

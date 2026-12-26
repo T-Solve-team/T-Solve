@@ -65,7 +65,7 @@ export const getGetKnowledgeDashboardUrl = (params?: GetKnowledgeDashboardParams
 
 /**
  * Read only; no Workspace parameter or header is accepted. Absent from and to means the last 30 days in Asia/Ho_Chi_Minh, from 29 days before today through today.
- * @summary Knowledge Dashboard figures for a period and scope (PM: own Department; Admin: Workspace).
+ * @summary Knowledge Dashboard figures for a period in the Workspace (Admin) or the Project Manager's own Department (otherwise the Departments of active Projects they manage).
  */
 export const getKnowledgeDashboard = async (
   params?: GetKnowledgeDashboardParams,
@@ -170,7 +170,7 @@ export function useGetKnowledgeDashboard<
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Knowledge Dashboard figures for a period and scope (PM: own Department; Admin: Workspace).
+ * @summary Knowledge Dashboard figures for a period in the Workspace (Admin) or the Project Manager's own Department (otherwise the Departments of active Projects they manage).
  */
 
 export function useGetKnowledgeDashboard<

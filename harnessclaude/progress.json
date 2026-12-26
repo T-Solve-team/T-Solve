@@ -611,9 +611,10 @@
         "dashboard-read-model": "passing",
         "dashboard-formulas-ui": "passing",
         "outcomes-update-source": "passing",
-        "restore-summary": "evaluating"
+        "restore-summary": "evaluating",
+        "manager-without-department": "in-progress"
       },
-      "lastUpdated": "2026-12-25T04:31:18.033Z",
+      "lastUpdated": "2026-12-26T05:30:53.670Z",
       "branch": "feat/dashboard-audit",
       "repos": [
         "default"
