@@ -456,8 +456,8 @@
     }
   },
   "identity": {
-    "specHash": "e1aa02ba99496f91596833d441ccbe9d365139424b03fe751d631bbe12760985",
-    "approvedAt": "2026-12-26T05:41:54.143Z",
+    "specHash": "6e0bce08de8ffb0d58479c932ac9ac7d7e1ec69991d8d3a9b45298764acd51dc",
+    "approvedAt": "2026-12-26T05:46:01.991Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a browser opens  on a Workspace site whose Workspace passes AC-001.48, THE backend SHALL save an authorization request for the Workspace that the platform resolved from the host (AC-001.53) and answer 302 to the authorization endpoint of the Keycloak realm  ( + ;  in production), without a signed-in user.",
@@ -652,7 +652,7 @@
       "AC-011.10": "IF a  check is false, THEN THE service SHALL throw  (in , extending ), rendered 403 with  MSG08, the same for an unknown id as for a refused one.",
       "AC-011.11": "THE service SHALL only read: it SHALL change no row, record no audit event and log no Account, Department, Project or Space id.",
       "AC-012.1": "WHEN a signed-in Admin requests , THE backend SHALL answer 200 with the stored mapping of the bound Workspace:  (Jira project role id and name, and  or ),  (Jira group id and name, and a ) and  (Jira project category id and name, and a ), each list ordered by the Jira name ignoring case.",
-      "AC-012.2": "WHEN a signed-in Admin requests , THE backend SHALL read with the Workspace's Jira App token (workspace ) the site's project roles, groups and project categories, and answer 200 with them (id and name, ordered by name ignoring case, without the role ) and the Workspace's Active Departments as .",
+      "AC-012.2": "WHEN a signed-in Admin requests , THE backend SHALL read with the Workspace's Jira App token (workspace ) the site's project roles, groups and project categories, and answer 200 with them (id and name, and for a project role the project key of AC-012.11, ordered by name ignoring case, without the role ) and the Workspace's Active Departments as .",
       "AC-012.3": "IF there is no Jira App token for the Workspace, or Jira answers an error or does not answer within 10 seconds, THEN THE backend SHALL answer 503 with   to AC-012.2, log the Jira status code only and change nothing.",
       "AC-012.4": "WHEN a signed-in Admin sends a valid  with the three lists, THE backend SHALL replace the stored mapping of the bound Workspace in one transaction and answer 200 with the stored mapping in the form of AC-012.1; the new mapping SHALL apply from the next synchronisation run (STORY-013).",
       "AC-012.5": "IF the body is not a JSON object with the three lists, a list names one Jira project role, group or category twice, a role maps to a value other than  or , or a Department is not an Active Department of the bound Workspace, THEN THE backend SHALL answer 400 MSG01 () and change nothing.",
@@ -661,6 +661,7 @@
       "AC-012.8": "WHILE a mapped Department is not Active, THE synchronisation SHALL treat the mapping rows that name it as absent.",
       "AC-012.9": "WHEN an Admin opens \"Jira mapping\" (, a tab of the User List area, Admin only like AC-004.7), THE web app SHALL show three sections, \"Jira project roles\" (a Project role selector per role: Project Manager, Resolver or not mapped), \"Jira groups\" and \"Jira project categories\" (a Department selector per group or category, or not mapped), filled from AC-012.1 and AC-012.2, with a Save button that sends AC-012.4 and shows MSG05 on success.",
       "AC-012.10": "IF loading the options of AC-012.2 fails, THEN THE web app SHALL show the stored mapping read-only with the catalog error and a retry action and no Save button; IF saving fails, THEN it SHALL keep the unsaved choices and show the API's catalog error.",
+      "AC-012.11": "WHERE a Jira project role belongs to only one Jira project and that project is team-managed, THE backend SHALL answer its  in AC-012.2, and THE web app SHALL show the role as \"<role name> (<project key>)\"; every other role SHALL have no  and be shown by its name. The stored mapping and the body of AC-012.4 SHALL keep the role name without the key, and roles with the same name SHALL be ordered by .",
       "AC-013.1": "THE backend SHALL run the Jira synchronisation of every Active Workspace every  minutes (default 15, at least 5) as a recurring tenant job of , with at most one run per Workspace at a time.",
       "AC-013.2": "WHEN a signed-in Admin sends  (\"Sync now\"), THE backend SHALL queue one run for the bound Workspace and answer 202; WHILE a run of that Workspace is queued or running, THE backend SHALL answer 202 and queue no second run.",
       "AC-013.3": "WHEN a run starts, THE backend SHALL read with the Workspace's Jira App token the site's users with their account type, active state and email, the members of every mapped group, and, for every  Project, the actors of each mapped Jira project role of its Jira project, expanding each group actor into its members (decision ID17).",

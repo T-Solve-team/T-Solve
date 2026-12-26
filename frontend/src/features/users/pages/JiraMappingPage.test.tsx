@@ -101,6 +101,50 @@ describe('Jira mapping', () => {
     expect(submitted).toEqual(expected);
   });
 
+  it('AC-012.11 orders role labels by project key and saves plain names (BUG-665)', async () => {
+    const savedRole = {
+      jiraRoleId: '10001',
+      jiraRoleName: 'Administrator',
+      projectRole: 'PROJECT_MANAGER',
+    };
+    const projectRoles = [
+      { id: '10003', name: 'Administrator' },
+      { id: '10002', name: 'Administrator', projectKey: 'HR' },
+      { id: '10001', name: 'Administrator', projectKey: 'IT' },
+    ];
+    let submitted: unknown;
+    server.use(
+      http.get(mappingUrl, () => HttpResponse.json({ ...stored, projectRoles: [savedRole] })),
+      http.get(`${mappingUrl}/options`, () => HttpResponse.json({ ...options, projectRoles })),
+      http.put(mappingUrl, async ({ request }) => {
+        submitted = await request.json();
+        return HttpResponse.json(stored);
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/users/jira-mapping', { role: 'ADMIN' });
+    const roles = await screen.findAllByRole(
+      'combobox',
+      { name: /^Administrator/ },
+      { timeout: 5000 },
+    );
+    expect(roles).toHaveLength(3);
+    expect(roles[0]).toHaveAccessibleName('Administrator');
+    expect(roles[1]).toHaveAccessibleName('Administrator (HR)');
+    expect(roles[2]).toHaveAccessibleName('Administrator (IT)');
+    await choose(user, 'Administrator (HR)', 'Resolver');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(submitted).toEqual({
+        ...stored,
+        projectRoles: [
+          { jiraRoleId: '10002', jiraRoleName: 'Administrator', projectRole: 'RESOLVER' },
+          savedRole,
+        ],
+      }),
+    );
+  });
+
   it('queuesSyncNowAndRefreshesStatus_AC_013_2', async () => {
     const previous: JiraSyncRun = {
       ...emptyRun,

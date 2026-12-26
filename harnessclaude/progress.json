@@ -191,7 +191,8 @@
         "my-solutions-link": "passing",
         "jira-connected-signal": "passing",
         "sign-in-activity-port": "passing",
-        "handover-same-manager": "in-progress"
+        "handover-same-manager": "in-progress",
+        "jira-role-project-key": "in-progress"
       },
       "lastUpdated": "2026-12-26T05:52:22.975Z",
       "branch": "feat/identity",
