@@ -10,6 +10,7 @@ owner: BA
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-27 | STORY-018 | AC-018.3: `departmentIds` is always empty, on the web and in the Jira App, so every unanswered question goes to the Knowledge Managers. The event keeps its shape (KAN-676) | The asker's Department does not tell what a question is about. User decision 27/12 |
 | 2026-12-24 | STORY-001 | AC-001.11: the last section of a cited Solution is labelled "Scope", like on every other screen | UI review of 24/12. User decision 24/12 |
 | 2026-10-23 | STORY-001..STORY-004 | Initial spec from Report3 (UC-51–53, GBR-36), SRS §III.12.1 and Figma 12.1 | Plan the Knowledge Chatbot (KAN-69, KAN-48); the backend is mocked for now |
 | 2026-10-23 | STORY-001 | AC-001.13: a 401 signs the user out (MSG07) with no MSG06; a field error on another field than the question shows MSG06 | Review of KAN-71 (findings 1 and 3) |
@@ -667,8 +668,8 @@ owner: BA
     `queryVector` (the vector embedded for the retrieval of AC-005.1), `departmentIds`, `projectId` (the Project's
     public id for a Jira App answer, null on the web), `source` (`WEB` or `JIRA_APP`) and `occurredAt` (the row's
     `created_at`), and SHALL carry no user id, name, email, earlier turn or answer text.
-  - AC-018.3: THE `departmentIds` SHALL hold the `public_id` of the asker's Department (`app_user.department_id`) for
-    a web answer and of the Project's Department for a Jira App answer, and SHALL be empty when there is none.
+  - AC-018.3: THE `departmentIds` SHALL be empty for every answer, because neither the asker's Department nor the
+    Project tells what the question is about (knowledge-gap KG2: "No Department").
   - AC-018.4: IF the answer is not `NO_SOURCE` or nothing is stored, THEN THE backend SHALL publish no event
     (`ANSWERED`, `GREETING`, `OFF_TOPIC`, `INJECTION`, or a failed ask: AC-005.7, AC-009.7, a 400); a rating SHALL
     publish none either (Requirement 4).
@@ -884,7 +885,7 @@ public record ChatbotKnowledgeGapEvent(
         UUID answerId,            // chatbot_answer_id
         String question,          // the trimmed question as stored
         float[] queryVector,      // bge-m3, 1024 dims: the retrieval vector of AC-005.1
-        List<UUID> departmentIds, // department.public_id of the asker's Department (web) or the Project's Department (Jira App); may be empty
+        List<UUID> departmentIds, // always empty since KAN-676 (AC-018.3)
         UUID projectId,           // the Project's public id for JIRA_APP; null for WEB
         Source source,            // WEB | JIRA_APP
         Instant occurredAt) {     // chatbot_answer.created_at
@@ -1020,8 +1021,7 @@ Backend settings (`.env.example`): `CHATBOT_MIN_SIMILARITY=0.65`, `CHATBOT_SOURC
   - `search` (search AC-010.2, AC-010.3, changed 07/12): `SolutionRetrieval.nearest` returns the `PUBLISHED` and
     `NEEDS_UPDATE` Workspace Solutions (Solution scope not `PROJECT`), and `RetrievedSolution` carries `status`
     (`PUBLISHED` | `NEEDS_UPDATE`). `nearestInProjectDepartment` is unchanged (AC-019.5).
-  - `identity` (ID15): `jira_account_links` filled by the Jira synchronisation, read only (STORY-017); the asker's
-    `app_user.department_id` and the Department's `public_id`, read only (AC-018.3). The text of MSG146 in System_Messages still asks the user to
+  - `identity` (ID15): `jira_account_links` filled by the Jira synchronisation, read only (STORY-017). The text of MSG146 in System_Messages still asks the user to
     link an account, which ID15 retires (Proposed shared change: reword it).
   - `knowledge-gap` (WP-13): listens to `ChatbotKnowledgeGapEvent` after commit, in the shape above (Proposed
     shared change: name it in its spec's consumed interfaces).
