@@ -15,6 +15,7 @@ UC-04…07 (KAN-107…110, owner Phạm Tùng Dương) are the frontend/MSW deli
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-26 | STORY-012 | New AC-012.11: a Jira role that belongs to one team-managed project carries that project's key in the mapping options, and the web app shows it after the role name. AC-012.2 and Interface Contracts follow | BUG-665 (KAN-665): six roles Administrator and six roles Member could not be told apart on the tab Jira mapping. User decision 26/12 (Trần Hải Anh), layout A of three |
 | 2026-12-25 | STORY-001 | **A Deactivated account no longer sticks either (KAN-433).** MSG10 also goes through the Keycloak end-session URL and comes back as `/login?state=MSG10`: AC-001.13, AC-001.42 and AC-001.84 reworded; Interface Contracts follow. No criterion added or removed | System test on staging, 25/12 (Phạm Tùng Dương): after MSG10 the next sign-in reused the refused account and never showed the Google account chooser; the change of 22/12 covered MSG09 only |
 | 2026-12-25 | STORY-001, STORY-013 | New AC-001.85 and AC-001.86 (`WorkspaceAccountReader`: latest sign-in and number of Accounts signed in since a moment) and AC-013.26 and AC-013.27 (gauge `tsolve_jira_connected`); AC-013.18 and AC-013.23 unchanged | KAN-614 (Platform Console: Jira not connected, sign-ins per company; BUG-595). Hiếu's answers Q1 = A and the defaults, 25/12 |
 | 2026-12-24 | STORY-002, STORY-003 | AC-002.7: Log out is in the user menu only, no longer also on My Profile. AC-003.1: one row for the Departments | UI review of 24/12: two Log out buttons on one screen, and "Department" and "Departments" with the same value. User decision 24/12 |
@@ -466,7 +467,7 @@ Planning note, 2026-10-29: the user selected waiting for KAN-109 and KAN-110 to 
   id, which is the same in every Jira project of the site; a group by its group id; a category by its id.
 - Acceptance:
   - AC-012.1: WHEN a signed-in Admin requests `GET /api/v1/identity/jira-mapping`, THE backend SHALL answer 200 with the stored mapping of the bound Workspace: `projectRoles` (Jira project role id and name, and `PROJECT_MANAGER` or `RESOLVER`), `groups` (Jira group id and name, and a `DepartmentRef`) and `categories` (Jira project category id and name, and a `DepartmentRef`), each list ordered by the Jira name ignoring case.
-  - AC-012.2: WHEN a signed-in Admin requests `GET /api/v1/identity/jira-mapping/options`, THE backend SHALL read with the Workspace's Jira App token (workspace `JiraServiceAccount`) the site's project roles, groups and project categories, and answer 200 with them (id and name, ordered by name ignoring case, without the role `atlassian-addons-project-access`) and the Workspace's Active Departments as `DepartmentRef`.
+  - AC-012.2: WHEN a signed-in Admin requests `GET /api/v1/identity/jira-mapping/options`, THE backend SHALL read with the Workspace's Jira App token (workspace `JiraServiceAccount`) the site's project roles, groups and project categories, and answer 200 with them (id and name, and for a project role the project key of AC-012.11, ordered by name ignoring case, without the role `atlassian-addons-project-access`) and the Workspace's Active Departments as `DepartmentRef`.
   - AC-012.3: IF there is no Jira App token for the Workspace, or Jira answers an error or does not answer within 10 seconds, THEN THE backend SHALL answer 503 with `code` `MSG06` to AC-012.2, log the Jira status code only and change nothing.
   - AC-012.4: WHEN a signed-in Admin sends a valid `PUT /api/v1/identity/jira-mapping` with the three lists, THE backend SHALL replace the stored mapping of the bound Workspace in one transaction and answer 200 with the stored mapping in the form of AC-012.1; the new mapping SHALL apply from the next synchronisation run (STORY-013).
   - AC-012.5: IF the body is not a JSON object with the three lists, a list names one Jira project role, group or category twice, a role maps to a value other than `PROJECT_MANAGER` or `RESOLVER`, or a Department is not an Active Department of the bound Workspace, THEN THE backend SHALL answer 400 MSG01 (`field_name: Jira mapping`) and change nothing.
@@ -475,6 +476,7 @@ Planning note, 2026-10-29: the user selected waiting for KAN-109 and KAN-110 to 
   - AC-012.8: WHILE a mapped Department is not Active, THE synchronisation SHALL treat the mapping rows that name it as absent.
   - AC-012.9: WHEN an Admin opens "Jira mapping" (`/users/jira-mapping`, a tab of the User List area, Admin only like AC-004.7), THE web app SHALL show three sections, "Jira project roles" (a Project role selector per role: Project Manager, Resolver or not mapped), "Jira groups" and "Jira project categories" (a Department selector per group or category, or not mapped), filled from AC-012.1 and AC-012.2, with a Save button that sends AC-012.4 and shows MSG05 on success.
   - AC-012.10: IF loading the options of AC-012.2 fails, THEN THE web app SHALL show the stored mapping read-only with the catalog error and a retry action and no Save button; IF saving fails, THEN it SHALL keep the unsaved choices and show the API's catalog error.
+  - AC-012.11: WHERE a Jira project role belongs to only one Jira project and that project is team-managed, THE backend SHALL answer its `projectKey` in AC-012.2, and THE web app SHALL show the role as "<role name> (<project key>)"; every other role SHALL have no `projectKey` and be shown by its name. The stored mapping and the body of AC-012.4 SHALL keep the role name without the key, and roles with the same name SHALL be ordered by `projectKey`.
 
 ### STORY-013: Synchronise users, Project roles and Departments from Jira (brief stories 71, 75, 78)
 - As an Admin, I want users, Jira project roles and Jira groups synchronised from Jira and matched by email, and a user
@@ -695,7 +697,7 @@ JiraMapping:
   groups:       { jiraGroupId: string, jiraGroupName: string, department: DepartmentRef }[]
   categories:   { jiraCategoryId: string, jiraCategoryName: string, department: DepartmentRef }[]
 JiraMappingOptions:
-  projectRoles: { id: string, name: string }[]
+  projectRoles: { id: string, name: string, projectKey?: string }[]   # projectKey: AC-012.11
   groups:       { id: string, name: string }[]
   categories:   { id: string, name: string }[]
   departments:  DepartmentRef[]

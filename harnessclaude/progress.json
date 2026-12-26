@@ -190,9 +190,10 @@
         "account-tracker-id-lookup": "passing",
         "my-solutions-link": "passing",
         "jira-connected-signal": "passing",
-        "sign-in-activity-port": "pending"
+        "sign-in-activity-port": "pending",
+        "jira-role-project-key": "in-progress"
       },
-      "lastUpdated": "2026-12-25T14:57:40.161Z",
+      "lastUpdated": "2026-12-26T05:46:19.031Z",
       "branch": "feat/identity",
       "repos": [
         "default"
