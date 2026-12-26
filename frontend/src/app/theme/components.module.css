@@ -1,0 +1,8 @@
+/* What antd has no token for. Passed to antd's own `classNames` in component-config.tsx. */
+.tab {
+  font-weight: 600;
+}
+
+.segmented {
+  box-shadow: var(--ant-box-shadow-tertiary);
+}

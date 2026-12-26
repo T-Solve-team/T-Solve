@@ -1,6 +1,6 @@
 import { Button, Modal } from 'antd';
 import type { ReactNode } from 'react';
-import { ModalTitle } from '../ModalTitle';
+import { modalClassNames, ModalTitle } from '../ModalTitle';
 
 type DetailModalProps = {
   isOpen: boolean;
@@ -23,6 +23,7 @@ export function DetailModal({ isOpen, title, width, onClose, footer, children }:
     <Modal
       open={isOpen}
       centered
+      classNames={modalClassNames}
       title={<ModalTitle kind="form">{title}</ModalTitle>}
       width={width}
       onCancel={onClose}

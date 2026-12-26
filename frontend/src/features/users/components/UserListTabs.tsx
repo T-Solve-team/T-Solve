@@ -17,6 +17,7 @@ export function UserListTabs({ active, children }: UserListTabsProps) {
   const navigate = useNavigate();
   return (
     <Tabs
+      type="card"
       activeKey={active}
       items={tabs.map((tab) => ({ ...tab, children: tab.key === active ? children : undefined }))}
       onChange={(path) => void navigate(path)}

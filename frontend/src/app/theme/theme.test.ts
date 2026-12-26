@@ -44,4 +44,15 @@ describe('theme', () => {
     const token = theme.token ?? {};
     expect(contrast(String(token[text]), String(token[background]))).toBeGreaterThanOrEqual(4.5);
   });
+
+  it('KAN-671 keeps a toast and a closed tab readable', () => {
+    const { Message, Tabs } = theme.components ?? {};
+    for (const [text, background] of [
+      [Message?.colorText, Message?.contentBg],
+      [Message?.colorTextHeading, Message?.contentBg],
+      [Tabs?.itemColor, Tabs?.cardBg],
+    ]) {
+      expect(contrast(String(text), String(background))).toBeGreaterThanOrEqual(4.5);
+    }
+  });
 });
