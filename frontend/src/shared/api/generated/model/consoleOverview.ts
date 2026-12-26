@@ -23,4 +23,19 @@ export interface ConsoleOverview {
    * @minimum 0
    */
   pendingSignups: number;
+  /**
+   * Sign-ups marked by needsAction (AC-006.1). One marked APPROVAL_FAILED is also counted in pendingSignups.
+   * @minimum 0
+   */
+  signupsNeedAction: number;
+  /**
+   * Grafana platform status; null without a usable Grafana address (AC-011.10, AC-011.11).
+   * @nullable
+   */
+  platformStatusUrl: string | null;
+  /**
+   * Grafana alerts; null without a usable Grafana address (AC-011.10, AC-011.11).
+   * @nullable
+   */
+  alertsUrl: string | null;
 }

@@ -9,7 +9,8 @@ export function OverviewCounts() {
   const overview = useConsoleOverview();
 
   if (overview.isPending) return <LoadingState />;
-  if (overview.isError) {
+  // A failed refresh keeps the last numbers (AC-006.3), so only a first load without data is an error.
+  if (overview.data === undefined) {
     return <ErrorState error={overview.error} onRetry={() => void overview.refetch()} />;
   }
   return (
@@ -25,6 +26,9 @@ export function OverviewCounts() {
       </Link>
       <Link to="/signups">
         <StatCard label="Sign-ups waiting" value={overview.data.pendingSignups} />
+      </Link>
+      <Link to="/signups">
+        <StatCard label="Sign-ups need action" value={overview.data.signupsNeedAction} />
       </Link>
     </Flex>
   );

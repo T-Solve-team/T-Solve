@@ -1,7 +1,6 @@
 package vn.tsolve.console.service.impl;
 
 import java.time.Clock;
-import java.time.Duration;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -25,7 +24,7 @@ public class ProvisioningTimeoutJob {
     private final WorkspaceSignupRepository signups;
     private final SignupReviewService reviews;
     private final Clock clock;
-    private final Duration timeout;
+    private final ConsoleProperties settings;
 
     public ProvisioningTimeoutJob(
             WorkspaceSignupRepository signups,
@@ -35,14 +34,14 @@ public class ProvisioningTimeoutJob {
         this.signups = signups;
         this.reviews = reviews;
         this.clock = clocks.getIfAvailable(Clock::systemUTC);
-        this.timeout = Duration.ofMinutes(settings.signupProvisioningTimeoutMinutes());
+        this.settings = settings;
     }
 
     @Scheduled(
             fixedDelayString = "${tsolve.console.signup-provisioning-check-interval:PT1M}",
             initialDelayString = "${tsolve.console.signup-provisioning-check-interval:PT1M}")
     public void reconcile() {
-        for (var claim : signups.timedOut(clock.instant().minus(timeout))) {
+        for (var claim : signups.timedOut(settings.stuckBefore(clock.instant()))) {
             try {
                 reviews.reconcile(claim);
             } catch (RuntimeException failure) {
