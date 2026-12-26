@@ -23,21 +23,19 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 import org.apache.poi.xwpf.usermodel.XWPFDocument;
 import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -48,6 +46,7 @@ import org.mapstruct.factory.Mappers;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.TransactionDefinition;
@@ -60,8 +59,6 @@ import vn.tsolve.ai.client.LlmClient;
 import vn.tsolve.common.audit.AuditAction;
 import vn.tsolve.common.audit.AuditService;
 import vn.tsolve.common.exception.CodedException;
-import vn.tsolve.common.tenant.TenantContext;
-import vn.tsolve.common.tenant.ThreadLocalTenantContext;
 import vn.tsolve.platform.service.FileStorage;
 import vn.tsolve.wiki.InMemoryFileStorage;
 import vn.tsolve.wiki.dto.WikiDocumentRef;
@@ -71,6 +68,7 @@ import vn.tsolve.wiki.entity.Folder;
 import vn.tsolve.wiki.entity.WikiDocument;
 import vn.tsolve.wiki.entity.WikiDocument.Visibility;
 import vn.tsolve.wiki.entity.WikiDocumentType;
+import vn.tsolve.wiki.exception.WikiDownloadLimitException;
 import vn.tsolve.wiki.exception.WikiStorageUnavailableException;
 import vn.tsolve.wiki.mapper.WikiDocumentMapper;
 import vn.tsolve.wiki.repository.AccessRepository;
@@ -93,7 +91,7 @@ class WikiUploadServiceImplTest {
     private final AuditService audit = mock(AuditService.class);
     private final TenantJobService jobs = mock(TenantJobService.class);
     private boolean deleteFails;
-    private final InMemoryFileStorage storage = new InMemoryFileStorage() {
+    private final CountingStorage storage = new CountingStorage() {
         @Override
         public void delete(String key) {
             if (deleteFails) throw new IllegalStateException("Delete failed");
@@ -106,8 +104,8 @@ class WikiUploadServiceImplTest {
     private final LlmClient llm = mock(LlmClient.class);
     private final DocumentTypeClassifier classifier =
             spy(new DocumentTypeClassifier(llm, new ObjectMapper(), "3s", "60s"));
-    private final WikiUploadServiceImpl service = service(
-            new TextExtractor(new TextCleaner()), provider(FileStorage.class, storage), jobProvider(), none(), none());
+    private final WikiUploadServiceImpl service =
+            service(new TextExtractor(new TextCleaner()), provider(FileStorage.class, storage), jobProvider(), none());
 
     @BeforeEach
     void setup() {
@@ -240,7 +238,7 @@ class WikiUploadServiceImplTest {
         System.arraycopy("%PDF-".getBytes(), 0, bytes, 0, 5);
         TextExtractor parser = mock(TextExtractor.class);
         when(parser.extract(any(), any())).thenReturn("word ".repeat(100));
-        var boundary = service(parser, provider(FileStorage.class, storage), jobProvider(), none(), none());
+        var boundary = service(parser, provider(FileStorage.class, storage), jobProvider(), none());
         var file = new MockMultipartFile("files", "large.pdf", "application/pdf", bytes);
         assertThat(boundary.extract(user, space, Collections.nCopies(10, file)))
                 .hasSize(10)
@@ -508,17 +506,15 @@ class WikiUploadServiceImplTest {
     }
 
     @Test
-    void streamsOnlyViewableOriginalAndClosesOnSuccessOrClientFailure_AC_002_12() throws IOException {
+    void streamsOnlyViewableOriginalAndClosesIt_AC_002_12() throws IOException {
         UUID id = UUID.randomUUID();
         var document = stored(storage, id);
         var download = service.download(user, id);
-        var output = new ByteArrayOutputStream();
-        download.content().writeTo(output);
-        assertThat(output.toByteArray()).isEqualTo(storage.files.get(document.getFileKey()));
+        try (var content = download.content().getInputStream()) {
+            assertThat(content.readAllBytes()).isEqualTo(storage.files.get(document.getFileKey()));
+        }
         assertThat(download.fileName()).isEqualTo("guide.pdf");
         assertThat(storage.closedReads).isEqualTo(1);
-        assertThatThrownBy(() -> download.content().writeTo(disconnected())).isInstanceOf(IOException.class);
-        assertThat(storage.closedReads).isEqualTo(2);
     }
 
     @ParameterizedTest
@@ -534,65 +530,61 @@ class WikiUploadServiceImplTest {
     }
 
     @Test
-    @DisplayName("AC-002.12 the download body written on another thread reads the file in the request's Workspace")
-    void theDownloadBodyOnAnotherThreadReadsInTheRequestsWorkspace_AC_002_12() throws Exception {
-        UUID workspace = UUID.randomUUID();
-        var holder = new ThreadLocalTenantContext(Set.of(workspace)::contains);
-        var readAt = new AtomicReference<Optional<UUID>>();
-        var recording = new InMemoryFileStorage() {
+    void refusesTheTwentyFirstDownloadUntilOneEnds_AC_002_28_BUG_588() throws IOException {
+        UUID id = UUID.randomUUID();
+        stored(storage, id);
+        var content = service.download(user, id).content();
+        var open = new ArrayList<InputStream>();
+        for (int i = 0; i < 20; i++) open.add(content.getInputStream());
+
+        int filesOpened = storage.opened;
+        assertThatThrownBy(content::getInputStream).isInstanceOfSatisfying(WikiDownloadLimitException.class, error -> {
+            assertThat(error.getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+            assertThat(error.getCode()).isEqualTo("MSG06");
+        });
+        assertThat(storage.opened).isEqualTo(filesOpened);
+
+        open.getFirst().close();
+        open.getFirst().close(); // frees one place, not two
+        content.getInputStream();
+        assertThatThrownBy(content::getInputStream).isInstanceOf(WikiDownloadLimitException.class);
+    }
+
+    @Test
+    void aDownloadTheStorageRefusesFreesItsPlace_AC_002_28_BUG_588() throws IOException {
+        var broken = new InMemoryFileStorage() {
+            private int reads;
+
             @Override
             public InputStream read(String key) {
-                readAt.set(holder.currentWorkspaceId());
-                return super.read(key);
+                if (reads++ % 2 == 0) throw new IllegalStateException("Storage unavailable");
+                return new InputStream() {
+                    @Override
+                    public int read() throws IOException {
+                        throw new IOException("Connection reset");
+                    }
+                };
             }
         };
         UUID id = UUID.randomUUID();
-        var document = stored(recording, id);
-        var requestScoped = service(
-                new TextExtractor(new TextCleaner()),
-                provider(FileStorage.class, recording),
-                jobProvider(),
-                none(),
-                provider(TenantContext.class, holder));
+        stored(broken, id);
+        var content = service(
+                        new TextExtractor(new TextCleaner()),
+                        provider(FileStorage.class, broken),
+                        jobProvider(),
+                        none())
+                .download(user, id)
+                .content();
 
-        var output = new ByteArrayOutputStream();
-        var failure = new AtomicReference<Throwable>();
-        var clientFailure = new AtomicReference<Throwable>();
-        var unboundAfter = new AtomicReference<Optional<UUID>>();
-        holder.runIn(workspace, () -> {
-            var download = requestScoped.download(user, id);
-            Thread writer = new Thread(() -> {
-                try {
-                    download.content().writeTo(output);
-                } catch (Throwable error) {
-                    failure.set(error);
-                }
-                unboundAfter.set(holder.currentWorkspaceId());
-                try {
-                    download.content().writeTo(disconnected());
-                } catch (Throwable error) {
-                    clientFailure.set(error);
-                }
-            });
-            writer.start();
-            try {
-                writer.join(5000);
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-            }
-        });
-
-        assertThat(failure.get()).isNull();
-        assertThat(clientFailure.get()).isExactlyInstanceOf(IOException.class).hasMessage("Disconnected");
-        assertThat(readAt.get()).contains(workspace);
-        assertThat(output.toByteArray()).isEqualTo(recording.files.get(document.getFileKey()));
-        assertThat(unboundAfter.get()).isEmpty();
-        assertThat(holder.currentWorkspaceId()).isEmpty();
+        for (int i = 0; i < 50; i++) {
+            assertThatThrownBy(content::getInputStream)
+                    .isInstanceOf(i % 2 == 0 ? IllegalStateException.class : IOException.class);
+        }
     }
 
     @Test
     void publishAnswers503WithMsg06WhenNoFileStorageIsConfigured_BUG_296() throws IOException {
-        var unconfigured = service(new TextExtractor(new TextCleaner()), none(), jobProvider(), none(), none());
+        var unconfigured = service(new TextExtractor(new TextCleaner()), none(), jobProvider(), none());
         String metadata = new ObjectMapper().writeValueAsString(metadata("Guide"));
         var files = List.<MultipartFile>of(file("guide.pdf", "guide.pdf"));
         assertThatThrownBy(() -> unconfigured.publish(user, space, files, metadata))
@@ -603,8 +595,8 @@ class WikiUploadServiceImplTest {
 
     @Test
     void publishWithoutAWorkerStillReturnsThePendingDocuments_BUG_296() throws IOException {
-        var noWorker = service(
-                new TextExtractor(new TextCleaner()), provider(FileStorage.class, storage), none(), none(), none());
+        var noWorker =
+                service(new TextExtractor(new TextCleaner()), provider(FileStorage.class, storage), none(), none());
         var result = noWorker.publish(
                 user,
                 space,
@@ -620,8 +612,7 @@ class WikiUploadServiceImplTest {
                 new TextExtractor(new TextCleaner()),
                 provider(FileStorage.class, storage),
                 none(),
-                provider(WebJobQueue.class, webJobs),
-                none());
+                provider(WebJobQueue.class, webJobs));
         web.publish(
                 user,
                 space,
@@ -636,8 +627,7 @@ class WikiUploadServiceImplTest {
             TextExtractor extractor,
             ObjectProvider<FileStorage> files,
             ObjectProvider<TenantJobService> worker,
-            ObjectProvider<WebJobQueue> web,
-            ObjectProvider<TenantContext> tenant) {
+            ObjectProvider<WebJobQueue> web) {
         return new WikiUploadServiceImpl(
                 documents,
                 folders,
@@ -650,13 +640,22 @@ class WikiUploadServiceImplTest {
                 worker,
                 web,
                 transactions,
-                tenant,
                 Mappers.getMapper(WikiDocumentMapper.class),
                 new ObjectMapper());
     }
 
     private ObjectProvider<TenantJobService> jobProvider() {
         return provider(TenantJobService.class, jobs);
+    }
+
+    private static class CountingStorage extends InMemoryFileStorage {
+        int opened;
+
+        @Override
+        public InputStream read(String key) {
+            opened++;
+            return super.read(key);
+        }
     }
 
     private static <T> ObjectProvider<T> none() {
@@ -691,15 +690,6 @@ class WikiUploadServiceImplTest {
         when(access.findAvailableDocuments(user, List.of(id))).thenReturn(Set.of(id));
         when(documents.findById(id)).thenReturn(Optional.of(document));
         return document;
-    }
-
-    private static OutputStream disconnected() {
-        return new OutputStream() {
-            @Override
-            public void write(int value) throws IOException {
-                throw new IOException("Disconnected");
-            }
-        };
     }
 
     private static DataIntegrityViolationException integrityFailure(String constraint) {
