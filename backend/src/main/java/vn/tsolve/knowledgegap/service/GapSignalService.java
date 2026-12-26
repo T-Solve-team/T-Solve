@@ -4,7 +4,7 @@ import java.util.Optional;
 import java.util.UUID;
 import vn.tsolve.knowledgegap.dto.GapSignalInput;
 
-/** Stores a Knowledge gap signal in its own transaction and queues its grouping job after commit (STORY-001). */
+/** Stores a Knowledge gap signal and queues its grouping job after commit (STORY-001). */
 public interface GapSignalService {
 
     /**
@@ -15,4 +15,7 @@ public interface GapSignalService {
      * @return the newly stored signal id, or empty when ignored, duplicate, or storing failed
      */
     Optional<UUID> record(GapSignalInput input);
+
+    /** Stores an Issue signal with the publisher's write so a storage failure rolls back both (AC-001.10). */
+    void recordInCurrentTransaction(GapSignalInput input);
 }
