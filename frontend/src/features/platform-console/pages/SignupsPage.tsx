@@ -38,7 +38,7 @@ const SIGNUP: DataTableColumn<SignupReview> = {
 const EMAIL: DataTableColumn<SignupReview> = {
   key: 'email',
   title: 'Email',
-  width: 200,
+  width: 180,
   render: (_, row) => cells.text(row.email),
 };
 const SIGNED_UP: DataTableColumn<SignupReview> = {
@@ -142,6 +142,7 @@ export function SignupsPage() {
     key: 'status',
     title: 'Status',
     width: 280,
+    ellipsis: false,
     render: (_, row) => (
       <Flex vertical>
         <Typography.Text ellipsis={{ tooltip: true }}>
@@ -255,7 +256,7 @@ export function SignupsPage() {
           onChange: (next) =>
             setParams(view === 'HISTORY' ? { view, page: String(next) } : { page: String(next) }),
         }}
-        scrollX={1050}
+        scrollX={1040}
       />
       {rejecting && (
         <RejectSignupDialog
