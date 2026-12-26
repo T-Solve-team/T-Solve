@@ -40,14 +40,9 @@ public class DashboardRepository {
         this.jdbc = jdbc;
     }
 
-    public Optional<Long> findUserDepartment(UUID userId) {
-        return jdbc
-                .query(
-                        "select department_id from app_user where id = :id and department_id is not null",
-                        Map.of("id", userId),
-                        (row, index) -> row.getLong("department_id"))
-                .stream()
-                .findFirst();
+    public Set<Long> findUserDepartments(UUID userId) {
+        return Set.copyOf(jdbc.queryForList(
+                "select department_id from user_department where user_id = :id", Map.of("id", userId), Long.class));
     }
 
     public Set<Long> findManagedDepartments(UUID userId) {
@@ -348,15 +343,14 @@ public class DashboardRepository {
                 jdbc.queryForObject("select max(day) from dashboard_chatbot_day", Map.of(), LocalDate.class));
     }
 
-    public Rate findDeflection(Set<Long> departments, LocalDate from, LocalDate to) {
+    /** The whole Workspace for every scope: a Chatbot question belongs to no Department (AC-006.13). */
+    public Rate findDeflection(LocalDate from, LocalDate to) {
         return jdbc.queryForObject(
                 """
                 select coalesce(sum(deflected), 0) as deflected, coalesce(sum(conversations), 0) as conversations
                 from dashboard_chatbot_day where day between :from and :to
-                """ + (departments == null ? "" : " and department_id in (:departments)"),
-                new MapSqlParameterSource("departments", departments)
-                        .addValue("from", from)
-                        .addValue("to", to),
+                """,
+                Map.of("from", from, "to", to),
                 (row, index) -> Rate.of(row.getLong("deflected"), row.getLong("conversations")));
     }
 

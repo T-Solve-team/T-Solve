@@ -83,6 +83,7 @@ public class DashboardReadModelRepository {
                 """, Map.of());
     }
 
+    /** One row without a Department per day; the rows per Department of earlier days stay and are summed (AC-007.7). */
     public void countChatbotDay(LocalDate day, Instant start, Instant end) {
         jdbc.update("""
                 with questions as (
@@ -96,7 +97,7 @@ public class DashboardReadModelRepository {
                     group by cs.chat_session_id
                     having min(m.created_at) >= :start and min(m.created_at) < :end
                 ), counts as (
-                    select u.department_id, count(*) as conversations,
+                    select count(*) as conversations,
                         count(*) filter (where q.helpful and not exists (
                             select 1 from dashboard_issue i
                             where i.reporter_account_id = l.tracker_account_id
@@ -104,14 +105,10 @@ public class DashboardReadModelRepository {
                               and i.created_at <= q.last_question + interval '72 hours'
                         )) as deflected
                     from questions q
-                    join app_user u on u.id = q.user_id
                     left join jira_account_links l on l.account_id = q.user_id
-                    group by u.department_id
                 )
                 insert into dashboard_chatbot_day (day, department_id, conversations, deflected)
-                select :day, department_id, conversations, deflected from counts
-                union all
-                select :day, null, 0, 0 where not exists (select 1 from counts)
+                select :day, null, conversations, deflected from counts
                 on conflict (day, department_id) do nothing
                 """, DashboardRepository.periodParameters(start, end).addValue("day", day));
     }

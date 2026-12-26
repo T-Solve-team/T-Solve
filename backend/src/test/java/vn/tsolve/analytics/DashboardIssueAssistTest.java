@@ -235,16 +235,16 @@ class DashboardIssueAssistTest {
 
     @ParameterizedTest
     @CsvSource({"2026-11-04,2026-11-04", "2026-11-07,2026-11-06"})
-    void readsDepartmentDeflectionUpToEarlierOfCountedThroughAndPeriodEnd_AC_006_13(
+    void readsWholeWorkspaceDeflectionInAScopeUpToEarlierOfCountedThroughAndPeriodEnd_AC_006_13(
             LocalDate through, LocalDate expectedLastDay) {
         scopeProjectToDepartment();
         when(repository.findCountedThrough()).thenReturn(Optional.of(through));
-        when(repository.findDeflection(Set.of(1L), LocalDate.of(2026, 11, 2), expectedLastDay))
+        when(repository.findDeflection(LocalDate.of(2026, 11, 2), expectedLastDay))
                 .thenReturn(Rate.of(3, 8));
         var chatbot = dashboard(DEPARTMENT, APP).chatbot();
         assertThat(chatbot.countedThrough()).isEqualTo(through);
         assertThat(chatbot.deflection()).isEqualTo(Rate.of(3, 8));
-        verify(repository).findDeflection(Set.of(1L), LocalDate.of(2026, 11, 2), expectedLastDay);
+        verify(repository).findDeflection(LocalDate.of(2026, 11, 2), expectedLastDay);
     }
 
     @Test
@@ -255,7 +255,7 @@ class DashboardIssueAssistTest {
         var chatbot = dashboard(DEPARTMENT, APP).chatbot();
         assertThat(chatbot.countedThrough()).isEqualTo(beforePeriod);
         assertThat(chatbot.deflection()).isEqualTo(Rate.of(0, 0));
-        verify(repository, never()).findDeflection(any(), any(), any());
+        verify(repository, never()).findDeflection(any(), any());
     }
 
     @Test

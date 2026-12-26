@@ -327,3 +327,16 @@ Admin already has, filled from the response.
 **Covers:** AC-004.4, AC-004.5, AC-004.7, AC-004.13, AC-004.16, AC-005.4
 **Dependencies:** none
 **Estimated size:** small
+
+## Task 18: Several own Departments and one Chatbot figure (KAN-676)
+
+**Story:** STORY-004, STORY-005, STORY-006, STORY-007, STORY-008
+**Feature:** dashboard-several-departments
+**Acceptance criteria:** AC-004.4, AC-004.5, AC-005.4, AC-005.11, AC-006.13, AC-007.5, AC-007.7, AC-008.12
+**Description:** A Project Manager gets the figures of all their own Departments and can choose one. The Chatbot deflection
+counts the whole company for everyone: one row per day without a Department; older rows are summed.
+**Files:**
+- Modify: `analytics/repository/{Dashboard,DashboardReadModel}Repository.java`, `analytics/service/impl/{DashboardScope,DashboardServiceImpl}.java`, `frontend/src/features/knowledge-dashboard`
+- Test: `DashboardServiceImplTest.java`, `DashboardReadModelIT.java`, `DashboardIssueAssistTest.java`, `KnowledgeDashboardPage.test.tsx`
+**Dependencies:** identity Task 73
+**Estimated size:** medium

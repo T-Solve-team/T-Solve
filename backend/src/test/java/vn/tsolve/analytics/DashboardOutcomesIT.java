@@ -37,6 +37,7 @@ import vn.tsolve.analytics.service.impl.DashboardServiceImpl;
 import vn.tsolve.common.config.TriageProperties;
 import vn.tsolve.common.security.Role;
 import vn.tsolve.common.security.TSolveUser;
+import vn.tsolve.identity.UserDepartmentFixtures;
 
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
@@ -90,9 +91,10 @@ class DashboardOutcomesIT {
         emptyProject = insertProject(alpha, "IDLE");
         manager = UUID.randomUUID();
         jdbc.update("""
-                insert into app_user (id, email, full_name, status, created_at, department_id)
-                select ?, ?, 'Test User', 'ACTIVE', now(), department_id from department where public_id = ?
-                """, manager, manager + "@example.test", alpha);
+                insert into app_user (id, email, full_name, status, created_at)
+                values (?, ?, 'Test User', 'ACTIVE', now())
+                """, manager, manager + "@example.test");
+        UserDepartmentFixtures.set(jdbc, manager, alpha);
     }
 
     @Test

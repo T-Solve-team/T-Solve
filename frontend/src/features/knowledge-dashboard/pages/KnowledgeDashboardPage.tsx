@@ -14,22 +14,24 @@ export function KnowledgeDashboardPage() {
   const { session, hasRole } = useSession();
   const filters = useDashboardFilters();
   const isAdmin = hasRole('ADMIN');
-  const canChooseDepartment = isAdmin || (hasRole('PROJECT_MANAGER') && !session?.department);
-  const departmentId = canChooseDepartment
-    ? filters.departmentId
-    : session?.department?.departmentId;
-  const projectScope = departmentId ? 'Department' : isAdmin ? 'Workspace' : 'Departments';
+  const own = isAdmin ? undefined : session?.department?.departmentId;
   const dashboard = useKnowledgeDashboard(
-    { ...filters.params, departmentId },
+    { ...filters.params, departmentId: own ?? filters.departmentId },
     filters.isRangeValid && session !== null,
   );
+  // AC-005.4: one Department in the response leaves a Project Manager nothing to choose.
+  const available = dashboard.data?.options.departments;
+  const only = !isAdmin && available?.length === 1 ? available[0]?.departmentId : undefined;
+  const fixed = own ?? only;
+  const departmentId = fixed ?? filters.departmentId;
+  const projectScope = departmentId ? 'Department' : isAdmin ? 'Workspace' : 'Departments';
 
   return (
     <Flex vertical gap="large">
       <DashboardFilters
         filters={filters}
         options={dashboard.data?.options}
-        canChooseDepartment={canChooseDepartment}
+        canChooseDepartment={!fixed}
         departmentId={departmentId}
       />
       {filters.isRangeValid &&
