@@ -118,7 +118,7 @@ describe('Jira mapping', () => {
       http.get(`${mappingUrl}/options`, () => HttpResponse.json({ ...options, projectRoles })),
       http.put(mappingUrl, async ({ request }) => {
         submitted = await request.json();
-        return HttpResponse.json(submitted);
+        return HttpResponse.json(stored);
       }),
     );
     const user = userEvent.setup();
