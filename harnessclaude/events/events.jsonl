@@ -4288,6 +4288,7 @@
 {"ts":"2026-12-25T08:12:20.446Z","type":"feature-status","module":"tracker","feature":"closed-issue-no-answer","from":"pending","to":"in-progress"}
 {"ts":"2026-12-25T08:16:48.963Z","type":"commit-recorded","module":"tracker","repo":"default","sha":"d09b63ea38fdbfa3fbcc50ccaa24bd89f0c4ccea"}
 {"ts":"2026-12-25T08:16:50.231Z","type":"feature-status","module":"tracker","feature":"closed-issue-no-answer","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-25T17:04:05.161Z","type":"spec-approved","module":"platform-console","specHash":"6ff96adcaac11d693adc590e8d2499dbd0d14c227d5b6a560481f0886152bf38"}
 {"ts":"2026-12-25T07:23:18.994Z","type":"spec-approved","module":"jira-app","specHash":"f2e78cd9e26d863b5c07812a0e3c5bda88b4ee278c23950304275579d7c974cc"}
 {"ts":"2026-12-25T07:37:37.090Z","type":"feature-status","module":"jira-app","feature":"finish-checks","from":null,"to":"pending"}
 {"ts":"2026-12-25T07:37:37.396Z","type":"feature-status","module":"jira-app","feature":"finish-checks","from":"pending","to":"in-progress"}
@@ -4299,3 +4300,12 @@
 {"ts":"2026-12-25T16:50:49.161Z","type":"feature-status","module":"workspace","feature":"delete-department","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-25T16:51:27.745Z","type":"feature-status","module":"workspace","feature":"restore-department","from":"pending","to":"in-progress"}
 {"ts":"2026-12-25T17:05:40.129Z","type":"feature-status","module":"workspace","feature":"restore-department","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-25T21:10:02.726Z","type":"feature-status","module":"platform-console","feature":"signups-need-action-screen","from":"pending","to":"in-progress"}
+{"ts":"2026-12-25T21:10:03.737Z","type":"feature-status","module":"platform-console","feature":"signups-need-action-screen","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-25T21:10:06.031Z","type":"feature-status","module":"platform-console","feature":"signups-need-action-screen","from":"evaluating","to":"passing"}
+{"ts":"2026-12-25T21:10:08.206Z","type":"feature-status","module":"platform-console","feature":"signups-need-action-api","from":"pending","to":"in-progress"}
+{"ts":"2026-12-25T21:10:09.282Z","type":"feature-status","module":"platform-console","feature":"signups-need-action-api","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-25T21:10:10.381Z","type":"feature-status","module":"platform-console","feature":"signups-need-action-api","from":"evaluating","to":"passing"}
+{"ts":"2026-12-25T21:10:11.539Z","type":"feature-status","module":"platform-console","feature":"console-refresh-links","from":"pending","to":"in-progress"}
+{"ts":"2026-12-25T21:10:12.611Z","type":"feature-status","module":"platform-console","feature":"console-refresh-links","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-25T21:10:13.648Z","type":"feature-status","module":"platform-console","feature":"console-refresh-links","from":"evaluating","to":"passing"}

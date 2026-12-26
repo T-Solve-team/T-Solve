@@ -212,6 +212,8 @@ export const SIGNUP_IDS = {
   taken: '9b1c2d3e-0000-4000-8000-000000000004',
   done: '9b1c2d3e-0000-4000-8000-000000000005',
   gone: '9b1c2d3e-0000-4000-8000-000000000006',
+  stuck: '9b1c2d3e-0000-4000-8000-000000000007',
+  failed: '9b1c2d3e-0000-4000-8000-000000000008',
 } as const;
 
 const signup = (
@@ -233,10 +235,12 @@ const signup = (
   actedBy: null,
   actedAt: null,
   rejectReason: null,
+  needsAction: null,
+  failureStep: null,
   ...extra,
 });
 
-/** The Sign-ups the review mock starts with: three to review, one being approved, two decided. */
+/** The Sign-ups the review mock starts with: four to review, two being approved, two decided. */
 export function seedSignups(): SignupReview[] {
   return [
     signup(SIGNUP_IDS.hooli, 'Hooli', 'hooli', '2026-12-14T03:00:00Z'),
@@ -257,6 +261,16 @@ export function seedSignups(): SignupReview[] {
       actedBy: 'lan.operator@tsolve.io.vn',
       actedAt: '2026-12-09T05:00:00Z',
       rejectReason: 'Not a company domain.',
+    }),
+    signup(SIGNUP_IDS.stuck, 'Stark Industries', 'stark', '2026-12-14T08:00:00Z', {
+      status: 'PROVISIONING',
+      actedBy: 'minh.operator@tsolve.io.vn',
+      actedAt: '2026-12-14T09:30:00Z',
+      needsAction: 'CREATION_STUCK',
+    }),
+    signup(SIGNUP_IDS.failed, 'Massive Dynamic', 'massivedynamic', '2026-12-14T07:00:00Z', {
+      needsAction: 'APPROVAL_FAILED',
+      failureStep: '3',
     }),
   ];
 }

@@ -78,6 +78,17 @@ const LOAD_COLUMNS: DataTableColumn<WorkspaceLoadRow>[] = [
       row.status === 'SUSPENDED' ? figure(null) : <HealthFlags flags={row.flags} />,
   },
   {
+    key: 'grafanaUrl',
+    title: 'Grafana',
+    width: 120,
+    render: (_, row) =>
+      row.grafanaUrl && (
+        <a href={row.grafanaUrl} target="_blank" rel="noreferrer">
+          Open
+        </a>
+      ),
+  },
+  {
     key: 'status',
     title: 'Status',
     width: 110,
@@ -98,17 +109,6 @@ const LOAD_COLUMNS: DataTableColumn<WorkspaceLoadRow>[] = [
     width: 230,
     sortable: true,
     render: (_, row) => <LastSync row={row} />,
-  },
-  {
-    key: 'grafanaUrl',
-    title: 'Grafana',
-    width: 120,
-    render: (_, row) =>
-      row.grafanaUrl && (
-        <a href={row.grafanaUrl} target="_blank" rel="noreferrer">
-          Open
-        </a>
-      ),
   },
 ];
 

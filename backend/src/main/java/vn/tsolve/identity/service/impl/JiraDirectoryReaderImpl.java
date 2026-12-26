@@ -100,26 +100,42 @@ public class JiraDirectoryReaderImpl implements JiraDirectoryReader {
     private DirectorySnapshot readSnapshot(
             JiraDirectoryCredential credential, JiraMappingResponse mapping, List<ActiveJiraProject> projects) {
         List<DirectoryUser> users = readUsers(credential);
-        Map<String, Set<String>> membersByQuery = new HashMap<>();
+        GroupIndex groupIndex = null;
         Map<String, Set<String>> mappedGroupMembers = new HashMap<>();
-        mapping.groups()
-                .forEach(group -> mappedGroupMembers.put(
-                        group.jiraGroupId(), readGroup(credential, membersByQuery, groupQuery(group.jiraGroupId()))));
+        for (var group : mapping.groups()) {
+            if (groupIndex == null) {
+                groupIndex = readGroupIndex(credential, users);
+            }
+            mappedGroupMembers.put(group.jiraGroupId(), groupIndex.membersById(group.jiraGroupId()));
+        }
 
         Map<UUID, Map<String, Set<String>>> projectRoleMembers = new HashMap<>();
         for (ActiveJiraProject project : projects) {
             Map<String, Set<String>> roles = new HashMap<>();
-            for (var role : mapping.projectRoles()) {
+            if (!mapping.projectRoles().isEmpty()) {
                 String projectIdOrKey = project.jiraProjectId() == null
                         ? UriUtils.encodePathSegment(project.jiraProjectKey(), StandardCharsets.UTF_8)
                         : numericId(project.jiraProjectId());
-                String path = "/project/" + projectIdOrKey + "/role/" + numericId(role.jiraRoleId());
-                RoleActors actors = readWithRetries(credential, path, JiraDirectoryReaderImpl::roleActors);
-                Set<String> members = new HashSet<>(actors.users());
-                for (String query : actors.groupQueries()) {
-                    members.addAll(readGroup(credential, membersByQuery, query));
+                String projectRolesPath = "/project/" + projectIdOrKey + "/role";
+                Map<String, Option> projectRoles =
+                        readWithRetries(credential, projectRolesPath, JiraDirectoryReaderImpl::projectRoleLinks);
+                for (var role : mapping.projectRoles()) {
+                    String roleId = numericId(role.jiraRoleId());
+                    if (!projectRoles.containsKey(roleId)) {
+                        roles.put(role.jiraRoleId(), Set.of());
+                        continue;
+                    }
+                    String path = projectRolesPath + "/" + roleId;
+                    RoleActors actors = readWithRetries(credential, path, JiraDirectoryReaderImpl::roleActors);
+                    Set<String> members = new HashSet<>(actors.users());
+                    for (GroupActor group : actors.groups()) {
+                        if (groupIndex == null) {
+                            groupIndex = readGroupIndex(credential, users);
+                        }
+                        members.addAll(groupIndex.membersOf(group));
+                    }
+                    roles.put(role.jiraRoleId(), members);
                 }
-                roles.put(role.jiraRoleId(), members);
             }
             projectRoleMembers.put(project.projectId(), roles);
         }
@@ -199,37 +215,59 @@ public class JiraDirectoryReaderImpl implements JiraDirectoryReader {
         return emails;
     }
 
-    private Set<String> readGroup(JiraDirectoryCredential credential, Map<String, Set<String>> cached, String query) {
-        return cached.computeIfAbsent(
-                query,
-                key -> Set.copyOf(paginated(
-                        path -> readWithRetries(
-                                credential, path, json -> page(json, row -> requiredValue(row, "accountId"))),
-                        "/group/member?" + key + "&includeInactiveUsers=true&")));
+    private GroupIndex readGroupIndex(JiraDirectoryCredential credential, List<DirectoryUser> users) {
+        Map<String, Set<String>> byId = new HashMap<>();
+        Map<String, Set<String>> byName = new HashMap<>();
+        for (DirectoryUser user : users) {
+            if (!user.active() || !"atlassian".equals(user.accountType())) {
+                continue;
+            }
+            String path = "/user/groups?accountId=" + encode(user.accountId());
+            List<UserGroup> groups = readWithRetries(credential, path, JiraDirectoryReaderImpl::userGroups);
+            for (UserGroup group : groups) {
+                byId.computeIfAbsent(group.groupId(), key -> new HashSet<>()).add(user.accountId());
+                byName.computeIfAbsent(group.name(), key -> new HashSet<>()).add(user.accountId());
+            }
+        }
+        return new GroupIndex(freeze(byId), freeze(byName));
+    }
+
+    private static List<UserGroup> userGroups(JsonNode json) {
+        List<UserGroup> groups = new ArrayList<>();
+        for (JsonNode group : array(json)) {
+            if (!group.isObject()) {
+                throw new JiraDirectoryUnavailableException();
+            }
+            groups.add(new UserGroup(requiredValue(group, "groupId"), requiredValue(group, "name")));
+        }
+        return groups;
+    }
+
+    private static Map<String, Set<String>> freeze(Map<String, Set<String>> index) {
+        Map<String, Set<String>> frozen = new HashMap<>(index.size());
+        index.forEach((key, members) -> frozen.put(key, Set.copyOf(members)));
+        return Map.copyOf(frozen);
     }
 
     private static RoleActors roleActors(JsonNode role) {
         List<String> users = new ArrayList<>();
-        List<String> groupQueries = new ArrayList<>();
+        List<GroupActor> groups = new ArrayList<>();
         for (JsonNode actor : array(role.path("actors"))) {
             switch (requiredValue(actor, "type")) {
                 case "atlassian-user-role-actor" -> users.add(requiredValue(actor.path("actorUser"), "accountId"));
                 case "atlassian-group-role-actor" -> {
                     JsonNode group = actor.path("actorGroup");
                     String groupId = group.path("groupId").asText("");
-                    groupQueries.add(
-                            groupId.isBlank()
-                                    ? "groupname=" + encode(requiredValue(group, "name"))
-                                    : groupQuery(groupId));
+                    if (groupId.isBlank()) {
+                        groups.add(GroupActor.byName(requiredValue(group, "name")));
+                    } else {
+                        groups.add(GroupActor.byId(groupId));
+                    }
                 }
                 default -> throw new JiraDirectoryUnavailableException();
             }
         }
-        return new RoleActors(users, groupQueries);
-    }
-
-    private static String groupQuery(String id) {
-        return "groupId=" + encode(id);
+        return new RoleActors(users, groups);
     }
 
     private static String encode(String value) {
@@ -243,19 +281,24 @@ public class JiraDirectoryReaderImpl implements JiraDirectoryReader {
         for (JsonNode project : paginated(
                 path -> page(get.apply(path), Function.identity()), "/project/search?action=browse&orderBy=key&")) {
             String projectId = numericId(requiredValue(project, "id"));
-            JsonNode roleLinks = get.apply("/project/" + projectId + "/role");
-            if (!roleLinks.isObject()) {
-                throw new JiraDirectoryUnavailableException();
-            }
-            roleLinks.fields().forEachRemaining(role -> {
-                if (!ADD_ON_ROLE.equals(role.getKey())) {
-                    String link = role.getValue().asText("");
-                    String id = numericId(link.substring(link.lastIndexOf('/') + 1));
-                    roles.putIfAbsent(id, new Option(id, role.getKey()));
-                }
-            });
+            projectRoleLinks(get.apply("/project/" + projectId + "/role")).forEach(roles::putIfAbsent);
         }
         return roles.values().stream().sorted(BY_NAME).toList();
+    }
+
+    private static Map<String, Option> projectRoleLinks(JsonNode roleLinks) {
+        if (!roleLinks.isObject()) {
+            throw new JiraDirectoryUnavailableException();
+        }
+        Map<String, Option> roles = new LinkedHashMap<>();
+        roleLinks.fields().forEachRemaining(role -> {
+            if (!ADD_ON_ROLE.equals(role.getKey())) {
+                String link = role.getValue().asText("");
+                String id = numericId(link.substring(link.lastIndexOf('/') + 1));
+                roles.putIfAbsent(id, new Option(id, role.getKey()));
+            }
+        });
+        return roles;
     }
 
     private static <T> List<T> paginated(Function<String, Page<T>> get, String path) {
@@ -382,5 +425,27 @@ public class JiraDirectoryReaderImpl implements JiraDirectoryReader {
 
     private record Page<T>(List<T> values, boolean last) {}
 
-    private record RoleActors(List<String> users, List<String> groupQueries) {}
+    private record RoleActors(List<String> users, List<GroupActor> groups) {}
+
+    private record GroupActor(boolean byId, String key) {
+        static GroupActor byId(String groupId) {
+            return new GroupActor(true, groupId);
+        }
+
+        static GroupActor byName(String name) {
+            return new GroupActor(false, name);
+        }
+    }
+
+    private record UserGroup(String groupId, String name) {}
+
+    private record GroupIndex(Map<String, Set<String>> byId, Map<String, Set<String>> byName) {
+        Set<String> membersById(String groupId) {
+            return byId.getOrDefault(groupId, Set.of());
+        }
+
+        Set<String> membersOf(GroupActor group) {
+            return (group.byId() ? byId : byName).getOrDefault(group.key(), Set.of());
+        }
+    }
 }

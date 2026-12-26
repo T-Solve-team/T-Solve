@@ -7,6 +7,8 @@ export const REVIEW_TEXTS = {
     "This company's email does not seem to run on Google Workspace; its people may not be able to sign in.",
   notGoogleReason:
     "T-Solve can only sign people in with Google Workspace for now, and your company's email does not run on Google. We will contact you when other sign-in options are available.",
+  creationStuck: (time: string) => `Creation stuck since ${time}`,
+  approvalFailed: (step: string) => `Last approval failed (${step})`,
   reasonTooLong: 'The reason must be at most 500 characters.',
   failed: (step: string) =>
     `The workspace could not be created (${step}). Nothing was kept. Try again.`,

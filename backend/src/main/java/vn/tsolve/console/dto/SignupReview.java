@@ -1,5 +1,6 @@
 package vn.tsolve.console.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -15,4 +16,6 @@ public record SignupReview(
         boolean mxNotGoogle,
         String actedBy,
         Instant actedAt,
-        String rejectReason) {}
+        String rejectReason,
+        @JsonInclude(JsonInclude.Include.ALWAYS) String needsAction,
+        @JsonInclude(JsonInclude.Include.ALWAYS) String failureStep) {}

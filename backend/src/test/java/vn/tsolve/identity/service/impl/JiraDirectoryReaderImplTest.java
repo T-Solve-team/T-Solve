@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -33,9 +34,11 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpStatus;
 import vn.tsolve.identity.dto.ActiveJiraProject;
+import vn.tsolve.identity.dto.DepartmentRefResponse;
 import vn.tsolve.identity.dto.JiraDirectoryCredential;
 import vn.tsolve.identity.dto.JiraMappingOptionsResponse.Option;
 import vn.tsolve.identity.dto.JiraMappingResponse;
+import vn.tsolve.identity.dto.JiraMappingResponse.GroupMapping;
 import vn.tsolve.identity.dto.JiraMappingResponse.ProjectRole;
 import vn.tsolve.identity.dto.JiraMappingResponse.ProjectRoleMapping;
 import vn.tsolve.identity.exception.JiraDirectoryUnavailableException;
@@ -287,10 +290,14 @@ class JiraDirectoryReaderImplTest {
                 "[]",
                 "/user/email/bulk?accountId=u1&accountId=u2",
                 "[{\"accountId\":\"u1\",\"email\":null},{\"accountId\":\"u2\"}]",
+                "/project/100/role",
+                "{\"Managers\":\"https://site.example.test/rest/api/3/project/100/role/200\"}",
                 "/project/100/role/200",
                 "{\"actors\":[{\"type\":\"atlassian-group-role-actor\",\"actorGroup\":{\"groupId\":\"\",\"name\":\"team name\"}}]}",
-                "/group/member?groupname=team+name&includeInactiveUsers=true&startAt=0&maxResults=50",
-                "{\"isLast\":true,\"values\":[{\"accountId\":\"u1\"}]}"));
+                "/user/groups?accountId=u1",
+                "[{\"groupId\":\"g-team\",\"name\":\"team name\"}]",
+                "/user/groups?accountId=u2",
+                "[]"));
 
         var snapshot = reader.openSnapshotRead().read(mapping, List.of(project));
 
@@ -330,12 +337,218 @@ class JiraDirectoryReaderImplTest {
                 stub(Map.of(
                         "/users/search?startAt=0&maxResults=50",
                         "[]",
+                        "/project/100/role",
+                        "{\"Managers\":\"https://site.example.test/rest/api/3/project/100/role/200\"}",
                         "/project/100/role/200",
                         "{\"actors\":[{\"type\":\"atlassian-unknown-actor\"}]}"));
             default -> throw new AssertionError(scenario);
         }
 
         assertThatThrownBy(() -> reader.openSnapshotRead().read(mapping, List.of(project)))
+                .isInstanceOf(JiraDirectoryUnavailableException.class);
+    }
+
+    @Test
+    void readsOnlyRolesPresentInEachProjectAndSkipsForeignRoleIds_BUG_663() {
+        bindCredential();
+        var projectOne = new ActiveJiraProject(UUID.randomUUID(), "100", "ONE", "Project One");
+        var projectTwo = new ActiveJiraProject(UUID.randomUUID(), "200", "TWO", "Project Two");
+        var mapping = new JiraMappingResponse(
+                List.of(
+                        new ProjectRoleMapping("10010", "Administrator", ProjectRole.PROJECT_MANAGER),
+                        new ProjectRoleMapping("10020", "Administrator", ProjectRole.PROJECT_MANAGER)),
+                List.of(),
+                List.of());
+        stub(Map.of(
+                "/users/search?startAt=0&maxResults=50",
+                "[]",
+                "/project/100/role",
+                "{\"Administrator\":\"https://site.example.test/rest/api/3/project/100/role/10010\"}",
+                "/project/100/role/10010",
+                "{\"actors\":[{\"type\":\"atlassian-user-role-actor\",\"actorUser\":{\"accountId\":\"u1\"}}]}",
+                "/project/200/role",
+                "{\"Administrator\":\"https://site.example.test/rest/api/3/project/200/role/10020\"}",
+                "/project/200/role/10020",
+                "{\"actors\":[{\"type\":\"atlassian-user-role-actor\",\"actorUser\":{\"accountId\":\"u2\"}}]}"));
+
+        var snapshot = reader.openSnapshotRead().read(mapping, List.of(projectOne, projectTwo));
+
+        assertThat(snapshot.projectRoleMembers()).hasSize(2);
+        assertThat(snapshot.projectRoleMembers().get(projectOne.projectId()))
+                .isEqualTo(Map.of("10010", Set.of("u1"), "10020", Set.of()));
+        assertThat(snapshot.projectRoleMembers().get(projectTwo.projectId()))
+                .isEqualTo(Map.of("10010", Set.of(), "10020", Set.of("u2")));
+        assertThat(paths)
+                .doesNotContain("/project/100/role/10020", "/project/200/role/10010")
+                .containsExactlyInAnyOrder(
+                        "/users/search?startAt=0&maxResults=50",
+                        "/project/100/role",
+                        "/project/100/role/10010",
+                        "/project/200/role",
+                        "/project/200/role/10020");
+    }
+
+    @Test
+    void failsWithStatus404WhenProjectRoleListReturnsNotFound_BUG_663() {
+        bindCredential();
+        var projectOne = new ActiveJiraProject(UUID.randomUUID(), "100", "ONE", "Project One");
+        var projectTwo = new ActiveJiraProject(UUID.randomUUID(), "200", "TWO", "Project Two");
+        var mapping = new JiraMappingResponse(
+                List.of(new ProjectRoleMapping("10010", "Administrator", ProjectRole.PROJECT_MANAGER)),
+                List.of(),
+                List.of());
+        when(http.sendAsync(any(HttpRequest.class), anyStringBodyHandler())).thenAnswer(invocation -> {
+            HttpRequest request = invocation.getArgument(0);
+            String path = request.uri().toString().substring(BASE.length());
+            paths.add(path);
+            return switch (path) {
+                case "/users/search?startAt=0&maxResults=50" -> response(200, "[]");
+                case "/project/100/role" ->
+                    response(200, "{\"Administrator\":\"https://site.test/rest/api/3/project/100/role/10010\"}");
+                case "/project/100/role/10010" -> response(200, "{\"actors\":[]}");
+                case "/project/200/role" -> response(404, "");
+                default -> throw new AssertionError(path);
+            };
+        });
+
+        assertThatThrownBy(() -> reader.openSnapshotRead().read(mapping, List.of(projectOne, projectTwo)))
+                .isInstanceOfSatisfying(
+                        JiraDirectoryUnavailableException.class,
+                        failure -> assertThat(failure.jiraStatusCode()).isEqualTo(404));
+    }
+
+    @Test
+    void makesNoProjectRoleCallsWhenNoProjectRoleIsMapped_BUG_663() {
+        bindCredential();
+        var project = new ActiveJiraProject(UUID.randomUUID(), "100", "SUP", "Support");
+        var mapping = new JiraMappingResponse(List.of(), List.of(), List.of());
+        stub(Map.of("/users/search?startAt=0&maxResults=50", "[]"));
+
+        var snapshot = reader.openSnapshotRead().read(mapping, List.of(project));
+
+        assertThat(snapshot.projectRoleMembers()).isEqualTo(Map.of(project.projectId(), Map.of()));
+        assertThat(paths).containsExactly("/users/search?startAt=0&maxResults=50");
+    }
+
+    @Test
+    void readsMappedGroupMembersViaUserGroupsAndSkipsInactiveAndAppUsers_BUG_664() {
+        bindCredential();
+        var support = new DepartmentRefResponse(UUID.randomUUID(), "Support");
+        var missing = new DepartmentRefResponse(UUID.randomUUID(), "Missing");
+        var mapping = new JiraMappingResponse(
+                List.of(),
+                List.of(
+                        new GroupMapping("g-support", "Support", support),
+                        new GroupMapping("g-missing", "Missing", missing)),
+                List.of());
+        stub(Map.of(
+                "/users/search?startAt=0&maxResults=50",
+                """
+                        [{"accountId":"a:1","accountType":"atlassian","active":true,"displayName":"Ada"},
+                         {"accountId":"u2","accountType":"atlassian","active":true,"displayName":"Ben"},
+                         {"accountId":"inactive","accountType":"atlassian","active":false,"displayName":"Retired"},
+                         {"accountId":"bot","accountType":"app","active":true,"displayName":"Bot"}]
+                        """,
+                "/users/search?startAt=4&maxResults=50",
+                "[]",
+                "/user/email/bulk?accountId=a%3A1&accountId=u2&accountId=inactive&accountId=bot",
+                "[]",
+                "/user/groups?accountId=a%3A1",
+                """
+                        [{"groupId":"g-support","name":"Support","self":"https://site.test/rest/api/3/group"}]
+                        """,
+                "/user/groups?accountId=u2",
+                "[]"));
+
+        var snapshot = reader.openSnapshotRead().read(mapping, List.of());
+
+        assertThat(snapshot.groupMembers()).isEqualTo(Map.of("g-support", Set.of("a:1"), "g-missing", Set.of()));
+        assertThat(paths)
+                .doesNotHaveDuplicates()
+                .contains("/user/groups?accountId=a%3A1", "/user/groups?accountId=u2")
+                .noneMatch(path -> path.contains("/group/member"))
+                .noneMatch(path -> path.equals("/user/groups?accountId=inactive"))
+                .noneMatch(path -> path.equals("/user/groups?accountId=bot"));
+    }
+
+    @Test
+    void makesNoUserGroupsCallWhenNoGroupIsMappedOrRoleActor_BUG_664() {
+        bindCredential();
+        var project = new ActiveJiraProject(UUID.randomUUID(), "100", "SUP", "Support");
+        var mapping = new JiraMappingResponse(
+                List.of(new ProjectRoleMapping("200", "Managers", ProjectRole.PROJECT_MANAGER)), List.of(), List.of());
+        stub(Map.of(
+                "/users/search?startAt=0&maxResults=50",
+                "[{\"accountId\":\"u1\",\"accountType\":\"atlassian\",\"active\":true,\"displayName\":\"Ada\"}]",
+                "/users/search?startAt=1&maxResults=50",
+                "[]",
+                "/user/email/bulk?accountId=u1",
+                "[]",
+                "/project/100/role",
+                "{\"Managers\":\"https://site.example.test/rest/api/3/project/100/role/200\"}",
+                "/project/100/role/200",
+                "{\"actors\":[{\"type\":\"atlassian-user-role-actor\",\"actorUser\":{\"accountId\":\"u1\"}}]}"));
+
+        var snapshot = reader.openSnapshotRead().read(mapping, List.of(project));
+
+        assertThat(snapshot.groupMembers()).isEmpty();
+        assertThat(snapshot.projectRoleMembers().get(project.projectId())).isEqualTo(Map.of("200", Set.of("u1")));
+        assertThat(paths).noneMatch(path -> path.startsWith("/user/groups"));
+    }
+
+    @Test
+    void failsWithStatus401WhenUserGroupsReturnsUnauthorized_BUG_664() {
+        bindCredential();
+        var support = new DepartmentRefResponse(UUID.randomUUID(), "Support");
+        var mapping = new JiraMappingResponse(
+                List.of(), List.of(new GroupMapping("g-support", "Support", support)), List.of());
+        String userJson =
+                "[{\"accountId\":\"u1\",\"accountType\":\"atlassian\",\"active\":true,\"displayName\":\"Ada\"}]";
+        when(http.sendAsync(any(HttpRequest.class), anyStringBodyHandler())).thenAnswer(invocation -> {
+            HttpRequest request = invocation.getArgument(0);
+            String path = request.uri().toString().substring(BASE.length());
+            paths.add(path);
+            return switch (path) {
+                case "/users/search?startAt=0&maxResults=50" -> response(200, userJson);
+                case "/users/search?startAt=1&maxResults=50", "/user/email/bulk?accountId=u1" -> response(200, "[]");
+                case "/user/groups?accountId=u1" -> response(401, "");
+                default -> throw new AssertionError(path);
+            };
+        });
+
+        assertThatThrownBy(() -> reader.openSnapshotRead().read(mapping, List.of()))
+                .isInstanceOfSatisfying(
+                        JiraDirectoryUnavailableException.class,
+                        failure -> assertThat(failure.jiraStatusCode()).isEqualTo(401));
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "{}",
+                "[null]",
+                "[{}]",
+                "[{\"name\":\"Support\"}]",
+                "[{\"groupId\":null,\"name\":\"Support\"}]",
+                "[{\"groupId\":\"g1\"}]",
+                "[{\"groupId\":\"\",\"name\":\"  \"}]"
+            })
+    void rejectsMalformedUserGroupsResponses_BUG_664(String body) {
+        bindCredential();
+        var support = new DepartmentRefResponse(UUID.randomUUID(), "Support");
+        var mapping = new JiraMappingResponse(
+                List.of(), List.of(new GroupMapping("g-support", "Support", support)), List.of());
+        stub(Map.of(
+                "/users/search?startAt=0&maxResults=50",
+                "[{\"accountId\":\"u1\",\"accountType\":\"atlassian\",\"active\":true,\"displayName\":\"Ada\"}]",
+                "/users/search?startAt=1&maxResults=50",
+                "[]",
+                "/user/email/bulk?accountId=u1",
+                "[]",
+                "/user/groups?accountId=u1",
+                body));
+
+        assertThatThrownBy(() -> reader.openSnapshotRead().read(mapping, List.of()))
                 .isInstanceOf(JiraDirectoryUnavailableException.class);
     }
 

@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router';
 import { useSignOut } from '@/shared/auth';
 import { useConsoleSignInGuard } from '../hooks/useConsoleSignInGuard';
+import { useConsoleOverview } from '../hooks/useWorkspaceLoad';
 import styles from './ConsoleLayout.module.css';
 
 const MENU = [
@@ -19,6 +20,12 @@ export function ConsoleLayout() {
   const [signingOut, setSigningOut] = useState(false);
   useConsoleSignInGuard();
   const selected = MENU.find((entry) => pathname.startsWith(entry.path))?.path;
+  const { data: overview } = useConsoleOverview();
+  // Null without a usable Grafana address (AC-011.11).
+  const external = [
+    { label: 'Platform status', url: overview?.platformStatusUrl },
+    { label: 'Alerts', url: overview?.alertsUrl },
+  ];
 
   async function handleSignOut() {
     setSigningOut(true);
@@ -33,10 +40,26 @@ export function ConsoleLayout() {
           mode="inline"
           aria-label="Console menu"
           selectedKeys={selected ? [selected] : []}
-          items={MENU.map(({ path, label }) => ({
-            key: path,
-            label: <Link to={path}>{label}</Link>,
-          }))}
+          items={[
+            ...MENU.map(({ path, label }) => ({
+              key: path,
+              label: <Link to={path}>{label}</Link>,
+            })),
+            ...external.flatMap(({ label, url }) =>
+              url
+                ? [
+                    {
+                      key: url,
+                      label: (
+                        <a href={url} target="_blank" rel="noreferrer">
+                          {label}
+                        </a>
+                      ),
+                    },
+                  ]
+                : [],
+            ),
+          ]}
         />
         <Button
           type="text"
