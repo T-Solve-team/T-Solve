@@ -19,6 +19,7 @@ the request belongs to; **discovery** = finding that database from the request (
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-26 | Non-Functional 1 | The target "within 1 second at the 95th percentile" is removed; the event endpoint keeps Forge's limit of 5 seconds and still calls neither Jira nor any AI service | BUG-408: the 1 second came from the plan of 21/10 with no source in the SRS, and only the whole way from Jira (with Atlassian's delivery) can be measured (user, 26/12) |
 | 2026-12-25 | STORY-016 | New AC-016.7: an Issue that is already Done in Jira gets no Automatic comment and is handed to no one; the outcome is NO_SUGGESTION | BUG-637: a suggestion delayed by an AI outage was posted on an Issue closed minutes before, and no rule covered an Issue closed before its first comment (TR5 covers only the countdown). User decision 25/12 (Trần Hải Anh) |
 | 2026-12-24 | STORY-018 | AC-018.3 and AC-018.4: a Reporter's own Jira comment hands the Issue to a Resolver also when automatic closing is off, within about 30 minutes | Independent system review: with automatic closing off (the default) nobody was told that the Reporter had replied; it contradicted story 8 of the brief. User decision 24/12 |
 | 2026-12-24 | STORY-017 | TR3, AC-017.1 to AC-017.4: opening an answer link records nothing; the Reporter confirms with one button. New `GET /api/v1/issue-answers/{token}`. An unknown link says that it is not valid | Independent system review: one opening, also by a mail scanner, closed the Issue with no way back. User decision 24/12, replaces the one of 14/12 |
@@ -80,8 +81,7 @@ the request belongs to; **discovery** = finding that database from the request (
    submits (STORY-008); the reporter answers whether the suggestion helped (STORY-010).
 
 ### Non-Functional
-1. The event endpoint responds within 1 second at the 95th percentile (Forge's limit is 5 seconds); it calls
-   neither Jira nor any AI service.
+1. The event endpoint responds within Forge's limit of 5 seconds; it calls neither Jira nor any AI service.
 2. Atlassian's JWKS is cached; a token signed with an unknown key id triggers at most one JWKS refresh.
 3. Event calls carry no app system token. The app system token reaches the backend only on the token endpoint
    (workspace STORY-014), sent by a scheduled trigger and on install/upgrade; `workspace` keeps it encrypted in Redis

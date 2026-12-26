@@ -157,7 +157,7 @@ export const WORKSPACE_LOAD: readonly WorkspaceLoadRow[] = [
     googleDomain: 'soylent.com',
     status: 'ACTIVE',
     version: 1,
-    requestsPerMinute: 80,
+    requestsPerMinute: 80.26315789473684,
     errorRate: 0,
     jobsWaiting: null,
     jobsFailed24h: null,

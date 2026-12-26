@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import vn.tsolve.common.exception.FieldMessageCodeException;
 import vn.tsolve.common.exception.ProblemDetails;
 import vn.tsolve.common.security.TSolveUser;
+import vn.tsolve.common.util.DistantPages;
 import vn.tsolve.ticket.dto.ImportHistoryItem;
 import vn.tsolve.ticket.dto.ImportHistoryQuery;
 import vn.tsolve.ticket.entity.ImportBatchStatus;
@@ -53,14 +54,11 @@ public class ImportHistoryServiceImpl implements ImportHistoryService {
         Instant to = query.dateTo() == null
                 ? null
                 : query.dateTo().plusDays(1).atStartOfDay(clock.getZone()).toInstant();
-        return batches.findHistory(
-                        user.id(),
-                        query.projectId(),
-                        query.source() == null ? null : query.source().name(),
-                        from,
-                        to,
-                        PageRequest.of(page, size))
-                .map(ImportHistoryServiceImpl::item);
+        String source = query.source() == null ? null : query.source().name();
+        var pageable = PageRequest.of(page, size);
+        var rows = DistantPages.find(
+                pageable, p -> batches.findHistory(user.id(), query.projectId(), source, from, to, p));
+        return rows.map(ImportHistoryServiceImpl::item);
     }
 
     private static ImportHistoryItem item(HistoryRow row) {

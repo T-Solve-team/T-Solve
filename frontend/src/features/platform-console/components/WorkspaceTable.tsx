@@ -2,7 +2,7 @@ import { Button, Flex, Typography } from 'antd';
 import type { WorkspaceLoadRow } from '@/shared/api';
 import { formatDateTime, type TableSort } from '@/shared/lib';
 import { cells, DataTable, type DataTableColumn } from '@/shared/ui';
-import { aiCalls, figure, percent, setupText, storage } from '../hooks/workspace-load';
+import { aiCalls, figure, percent, perMinute, setupText, storage } from '../hooks/workspace-load';
 import { HealthFlags } from './HealthFlag';
 import { ResendInvitationButton } from './ResendInvitationButton';
 import styles from './WorkspaceTable.module.css';
@@ -113,7 +113,7 @@ const loadColumns = (now: string): DataTableColumn<WorkspaceLoadRow>[] => [
     render: (_, row) => figure(row.lastSignInAt, formatDateTime),
   },
   figureColumn('activeUsers7d', 'Signed in 7 days', 170),
-  figureColumn('requestsPerMinute', 'Requests / min', 130),
+  figureColumn('requestsPerMinute', 'Requests / min', 130, perMinute),
   figureColumn('errorRate', 'Error rate', 110, percent),
   figureColumn('activeUsers24h', 'Active users 24 h', 165),
   figureColumn('jobsWaiting', 'Jobs waiting', 120),

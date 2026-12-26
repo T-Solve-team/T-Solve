@@ -30,6 +30,11 @@ export function percent(share: number): string {
   return `${Number((share * 100).toFixed(1))} %`;
 }
 
+/** Requests per minute with at most one decimal: a mean of 5 minutes is rarely a whole number. */
+export function perMinute(requests: number): string {
+  return String(Number(requests.toFixed(1)));
+}
+
 const UNITS = ['B', 'KB', 'MB', 'GB', 'TB'];
 
 /** Bytes as "1.5 GB" (1024 steps, one decimal). */
@@ -92,7 +97,7 @@ export function reasonText({ code, value: v, limit: l }: WorkspaceFlagReason): s
     case 'SYNC_STALE':
       return `Last tracker sync ${v} hours ago (limit ${l} hours)`;
     case 'REQUESTS_PER_MINUTE':
-      return `${v} requests per minute (limit ${l})`;
+      return `${perMinute(v)} requests per minute (limit ${l})`;
     case 'JOBS_WAITING':
       return `${v} jobs waiting (limit ${l})`;
     case 'LOAD_UNAVAILABLE':

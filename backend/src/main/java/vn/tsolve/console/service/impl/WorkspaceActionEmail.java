@@ -1,16 +1,23 @@
 package vn.tsolve.console.service.impl;
 
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 import vn.tsolve.console.dto.WorkspaceActionRequest;
 import vn.tsolve.platform.dto.WorkspaceStatus;
 import vn.tsolve.worker.dto.OutboundEmail;
 
 record WorkspaceActionEmail(String subject, String body) {
+    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern(
+                    "d MMM yyyy, HH:mm '(GMT+7)'", Locale.ENGLISH)
+            .withZone(ZoneId.of("Asia/Ho_Chi_Minh"));
+
     static WorkspaceActionEmail compose(
             String site, WorkspaceStatus status, Instant actedAt, WorkspaceActionRequest request) {
         String action = status == WorkspaceStatus.SUSPENDED ? " was suspended" : " is active again";
         String subject = "Your T-Solve workspace " + site + action;
-        String body = subject + " at " + actedAt;
+        String body = subject + " at " + TIME.format(actedAt);
         if (request.shareReason()) {
             body += ".\n\nReason: " + reasonLabel(request.reasonCode());
             if (request.note() != null && !request.note().isBlank()) {
