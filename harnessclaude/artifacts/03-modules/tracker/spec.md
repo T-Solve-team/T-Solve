@@ -19,6 +19,7 @@ the request belongs to; **discovery** = finding that database from the request (
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-26 | STORY-019 | New AC-019.8 and AC-019.9: what happens when an Issue leaves Done and the lookup, the recording or the hand-over fails | BUG-557: triage kept the Issue closed and nothing was retried. User decision 26/12 (KAN-660) |
 | 2026-12-26 | Non-Functional 1 | The target "within 1 second at the 95th percentile" is removed; the event endpoint keeps Forge's limit of 5 seconds and still calls neither Jira nor any AI service | BUG-408: the 1 second came from the plan of 21/10 with no source in the SRS, and only the whole way from Jira (with Atlassian's delivery) can be measured (user, 26/12) |
 | 2026-12-25 | STORY-016 | New AC-016.7: an Issue that is already Done in Jira gets no Automatic comment and is handed to no one; the outcome is NO_SUGGESTION | BUG-637: a suggestion delayed by an AI outage was posted on an Issue closed minutes before, and no rule covered an Issue closed before its first comment (TR5 covers only the countdown). User decision 25/12 (Trần Hải Anh) |
 | 2026-12-24 | STORY-018 | AC-018.3 and AC-018.4: a Reporter's own Jira comment hands the Issue to a Resolver also when automatic closing is off, within about 30 minutes | Independent system review: with automatic closing off (the default) nobody was told that the Reporter had replied; it contradicted story 8 of the brief. User decision 24/12 |
@@ -269,6 +270,8 @@ the request belongs to; **discovery** = finding that database from the request (
   - AC-019.3: WHEN an Issue is reopened and the Reporter had answered SOLVED, THE tracker SHALL publish "issue reopened" with `wrongSuggestion = true`; otherwise `false`.
   - AC-019.6: IF the Issue moves out of Done more than Z days after the close, was not closed by T-Solve, or is already REOPENED, THEN THE tracker SHALL record nothing and hand it to no one, and SHALL publish "issue reopened" with `wrongSuggestion = false`.
   - AC-019.7: WHEN an Issue moves into the Done status category in Jira, THE tracker SHALL publish "issue closed" with the outcome CLOSED_IN_JIRA and no `bestTicketId`, whoever made the move (a person, or T-Solve itself by AC-017.1 or AC-018.2), and SHALL change no outcome and add no timeline event.
+  - AC-019.8: IF an Issue moves out of Done and reading its suggestion result or recording the timeline event REOPENED fails, THEN THE tracker SHALL publish "issue reopened" with `wrongSuggestion = false`, hand the Issue to no one, and SHALL not fail the "issue updated" call.
+  - AC-019.9: IF the hand-over of AC-019.2 fails for any reason after the timeline event REOPENED is recorded, THEN THE tracker SHALL queue the follow-up job, which retries the hand-over and then publishes "issue reopened" as in AC-019.3, and SHALL not fail the "issue updated" call.
 
 ### STORY-020: Confirm or dismiss a Possible duplicate
 - As a Resolver, I want to confirm a Possible duplicate and have it linked in Jira, or dismiss it and have the Reporter still get the answer.
@@ -383,7 +386,7 @@ Change 2026-12-14 (STORY-011, 017, 018, 019; WP-18):
 | Java type | Shape | Used by |
 |-----------|-------|---------|
 | `tracker.event.IssueClosedEvent` | `(String issueKey, IssueOutcome outcome, UUID bestTicketId)`, published in the closing transaction for `SOLVED_AUTOMATICALLY` (AC-017.1) and `CLOSED_NO_RESPONSE` (AC-018.2), and from `movedIntoDone` for `CLOSED_IN_JIRA` (AC-019.7, event value only, never stored); listeners run after commit and are idempotent, since a T-Solve close is followed by a CLOSED_IN_JIRA event for the same move; `bestTicketId` null when the suggestion had no Ticket and always null for `CLOSED_IN_JIRA` | triage, ticket-repository ("Used N times") |
-| `tracker.event.IssueReopenedEvent` | `(String issueKey, boolean wrongSuggestion)`, published after AC-019.2 (AC-019.3), and with `wrongSuggestion = false` for every other move out of Done (AC-019.6) | triage |
+| `tracker.event.IssueReopenedEvent` | `(String issueKey, boolean wrongSuggestion)`, published after AC-019.2 (AC-019.3), and with `wrongSuggestion = false` for every other move out of Done (AC-019.6, AC-019.8) | triage |
 | `triage.service.ReportedIssues` (declared by triage) | `Set<String> issueKeysReportedBy(String email)`, from the stored Reporter email (AC-011.12); the tracker's adapter lives in `vn.tsolve.integration`, because triage already depends on tracker | triage (T7) |
 | `tracker.service.IssueStatusChanges` | `void movedOutOfDone(String issueKey, Instant at)` and `void movedIntoDone(String issueKey, Instant at)`, called by `jira-app`'s "issue updated" handling with the Workspace bound | jira-app (AC-019.2, AC-019.6, AC-019.7; an Issue closed in Jira expires its tokens, TR3) |
 | `tracker.service.SuggestionSearch` | adds `suggest(UUID projectId, String issueKey, String summary, String description, boolean askedBefore)` (default: the old three-argument method) and `IssueSuggestion` gains `confidence`, `bestTicketId`, `bestTicketScope`, `classification`, `complexReason`, `possibleDuplicate` (triage TP1) | triage implements it |
