@@ -34,4 +34,31 @@ describe('StatusTag', () => {
       unmount();
     }
   });
+
+  it('KAN-671 marks with yellow what needs attention and keeps red for failed or refused', () => {
+    const labelsOf = (color: string) =>
+      Object.values(STATUS_TAGS)
+        .filter((tag) => tag.color === color)
+        .map((tag) => tag.label)
+        .sort();
+
+    expect(labelsOf('yellow')).toEqual([
+      'Changes requested',
+      'Complex',
+      'Needs Solution',
+      'Needs update',
+      'No longer at the source',
+      'Not opened',
+      'Overdue',
+      'Reopened',
+    ]);
+    expect(labelsOf('red')).toEqual([
+      'AI could not draft',
+      'Error',
+      'Failed',
+      'Index failed',
+      'Not connected',
+      'Rejected',
+    ]);
+  });
 });

@@ -4,15 +4,11 @@ import styles from './StatusTag.module.css';
 
 type StatusTagProps = { status: StatusTagStatus };
 
-/** Figma "Web/Status Tag" — the status name in its preset colour. */
+/** Figma "Web/Status Tag" — the status name in the colour of its meaning. */
 export function StatusTag({ status }: StatusTagProps) {
   const { label, color } = STATUS_TAGS[status];
   return (
-    <Tag
-      color={color}
-      variant="outlined"
-      className={[styles.tag, styles[color]].filter(Boolean).join(' ')}
-    >
+    <Tag variant="outlined" className={`${styles.tag} ${styles[color]}`}>
       {label}
     </Tag>
   );

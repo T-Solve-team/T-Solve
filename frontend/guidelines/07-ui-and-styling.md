@@ -34,7 +34,7 @@ variable (`--ant-color-primary`, `--ant-color-border`, …), so CSS Modules use 
 | bg/container and bg/layout · bg/subtle | `colorBgContainer`, `colorBgLayout` · `colorFillAlter` | #FFFFFF · #F4F6FD |
 | Body (Inter 14/22) · Small (12/20) | `fontFamily`, `fontSize` · `fontSizeSM` | Inter 14 · 12 |
 | H1 30/36 (Archivo) · H2 20/28 · H3 16/24 (Inter Semi Bold) | `fontSizeHeading1` · `fontSizeHeading2` · `fontSizeHeading3` | 30 · 20 · 16 |
-| Number (30/38) | `StatCard` value size | 30 |
+| Section title (Archivo 24) · Number (Archivo 40) | `SectionCard` title · `StatCard` value | 24 · 40 |
 | corners | `borderRadius`, `borderRadiusLG` · `borderRadiusSM`, `borderRadiusXS` | 4 · 2 |
 | lines | `lineWidth` | 1.5 |
 | controls | `controlHeight` · `controlHeightSM` · `controlHeightLG` | 44 · 32 · 48 |
@@ -70,7 +70,7 @@ Each "Web/…" component maps to exactly one thing in code. Props mirror the Fig
 | Web/Status Tag | `StatusTag` (`status`: API value, e.g. `"PENDING_REVIEW"`) | colours and labels defined only in `STATUS_TAGS` |
 | Web/Table (Header Cell, Cell Kind=Text/Link/Tag/Checkbox) + Web/Pagination | `DataTable` (`label`, `columns` with `key` + `sortable`, `rows`, `rowKey`, `loading`, `error`/`onRetry`, `emptyCode` or `emptyText`, `emptyAction`, `pagination`, `sort`/`onSortChange`, `rowSelection`, `scrollX`) + `cells.text/link/tag/dateTime` | 20 rows/page, "Total N items", server sort, one-line cells with "…" |
 | Web/Empty & Loading | `EmptyState` (`code`, default MSG04; `text` when no code fits; `action` for the next step) · `LoadingState` · `ErrorState` (`error`, `onRetry`) | |
-| Web/Card (Kind=Section / Stat) | `SectionCard` (`title`, `children`) · `StatCard` (`label`, `value`) | |
+| Web/Card (Kind=Section / Stat) | `SectionCard` (`title`, `extra`, `children`) · `StatCard` (`label`, `value`) | |
 | Web/Modal Kind=Confirm / Danger confirm | `ConfirmDialog` (`isOpen`, `code`, `params`, `isDanger`, `okText` (required: the action itself, never "OK"), `isConfirming`, `onConfirm`, `onCancel`) | centred, 520 wide |
 | Web/Modal Header (Form / Danger) + content + Web/Modal Footer | `FormModal` (`isOpen`, `title`, `kind`, `width`, `form`, `okText`, `isOkDanger`, `isSubmitting`, `onSubmit`, `onCancel`) | centred; form cleared when closed |
 | Web/Upload (Idle/Dragging/File listed/File error) | `EvidenceUpload` · `CsvUpload` — **not built yet** (FE Lead, before the first screen that needs them) | limits and MSG34/MSG72/MSG27/MSG28 built in |
@@ -78,12 +78,20 @@ Each "Web/…" component maps to exactly one thing in code. Props mirror the Fig
 | Icons (Ant Design Icons) | `@ant-design/icons`, same names (`Icon/Inbox` → `InboxOutlined`) | |
 | *(part of every form, no own component)* | `AppForm` | antd `Form` with our defaults ([09](09-forms-and-validation.md)) |
 
-**StatusTag values** (exactly these 15 — the Figma variants Deferred, Running and Succeeded are retired):
-Pending review · Changes requested · Published · Rejected · Unpublished · Expired · Active · Deactivated ·
-Removed · Connected · Not connected · Completed · Failed · Valid · Error.
+**StatusTag colours** (KAN-671): a colour is a meaning, so a new status takes the colour of its group. White with a 1.5 px
+outline; only yellow is filled.
 
-Table look (Figma "Web/Table"): cell padding 12 × 8, header on bg/subtle with Body Strong (Inter Medium)
-titles, no tint on the sorted column — set once as `Table` component tokens in `theme.ts`.
+| Colour | Meaning | Statuses |
+|---|---|---|
+| Blue | waiting or in progress | Pending review · Open · Drafting… · AI drafted · Indexing · Confluence |
+| Green | done or working | Published · Active · Connected · Completed · Valid · Closed · Indexed · Simple |
+| Yellow | needs attention | Changes requested · Needs update · Needs Solution · Overdue · Reopened · Not opened · No longer at the source · Complex |
+| Red | failed or refused | Rejected · Failed · Error · Not connected · Index failed · AI could not draft |
+| Grey | not in use | Draft · Expired · Unpublished · Deactivated · Removed · Deleted · In trash |
+
+Table look (Figma "Web/Table"): one 1.5 px navy outline round the rows, cell padding 12, header on bg/subtle with Small
+Semi Bold titles, no tint on the sorted column. `DataTable` draws the outline itself, so a page puts no card around it;
+inside a `SectionCard` the outline of the card is enough and the table has none.
 
 **`/dev/kit` page** (dev builds only, any signed-in role): every kit component in every variant on one page. Use it to compare
 with the Figma section side by side and to find what already exists.
@@ -109,8 +117,8 @@ pagination, MSG texts, upload limits). Using the raw one silently skips the rule
 ### U3 — Custom CSS only in a CSS Module next to its component, using token variables.
 
 ```css
-/* features/review/pages/ReviewQueuePage.module.css */
-.card {
+/* features/wiki/pages/WikiHomePage.module.css */
+.explorer {
   padding: var(--ant-padding-lg);
   border-radius: var(--ant-border-radius-lg);
   background: var(--ant-color-bg-container);
@@ -119,12 +127,12 @@ pagination, MSG texts, upload limits). Using the raw one silently skips the rule
 ```
 
 ```tsx
-import styles from './ReviewQueuePage.module.css';
-<div className={styles.card}>…</div>
+import styles from './WikiHomePage.module.css';
+<div className={styles.explorer}>…</div>
 ```
 
 - ❌ No hex/rgb colours, no pixel font sizes — use `var(--ant-…)`. (One exception in the kit: the Figma
-  text style "Number" 30/38 in `StatCard`, which has no antd token.)
+  text styles "Section title" 24 and "Number" 40 in `shared/ui/Cards`, which have no antd token.)
 - ❌ No `style={{…}}` except for values computed at runtime (e.g. a chart width).
 - ❌ No global CSS (the exceptions: antd's `reset.css`, the `@fontsource/inter` font files and
   `app/theme/archivo.css`, imported once in `main.tsx`), no

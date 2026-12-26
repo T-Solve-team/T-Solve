@@ -14,7 +14,6 @@ import { useQueueTicketIds } from '../hooks/useQueueTicketIds';
 import { useApproveSelectedTickets } from '../hooks/useReviewDecisions';
 import { useReviewQueue } from '../hooks/useReviewQueue';
 import { useReviewQueueEvents } from '../hooks/useReviewQueueEvents';
-import styles from './ReviewQueuePage.module.css';
 import { MAX_REVIEW_SELECTION } from '../review-limits';
 
 type OpenDialog = 'confirmApprove' | 'reject' | 'requestChanges' | null;
@@ -121,22 +120,20 @@ function ReviewQueueContent({ departmentId }: { departmentId: string | undefined
       {eligibility.isError && (
         <ErrorState error={eligibility.error} onRetry={() => void eligibility.refetch()} />
       )}
-      <div className={styles.card}>
-        <ReviewQueueTable
-          rows={queue.data?.content}
-          total={queue.data?.page.totalElements ?? 0}
-          isLoading={queue.isPending}
-          error={queue.isError ? queue.error : null}
-          onRetry={() => void queue.refetch()}
-          page={list.page}
-          onPageChange={list.setPage}
-          sort={list.sort}
-          onSortChange={list.setSort}
-          selectedIds={selectedIds}
-          isDisabled={approve.isPending || isSelectingAll || openDialog !== null}
-          onSelectionChange={setSelectedIds}
-        />
-      </div>
+      <ReviewQueueTable
+        rows={queue.data?.content}
+        total={queue.data?.page.totalElements ?? 0}
+        isLoading={queue.isPending}
+        error={queue.isError ? queue.error : null}
+        onRetry={() => void queue.refetch()}
+        page={list.page}
+        onPageChange={list.setPage}
+        sort={list.sort}
+        onSortChange={list.setSort}
+        selectedIds={selectedIds}
+        isDisabled={approve.isPending || isSelectingAll || openDialog !== null}
+        onSelectionChange={setSelectedIds}
+      />
 
       <ApproveDialog
         isOpen={openDialog === 'confirmApprove'}
