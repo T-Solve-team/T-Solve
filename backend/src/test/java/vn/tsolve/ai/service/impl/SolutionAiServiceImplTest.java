@@ -403,6 +403,20 @@ class SolutionAiServiceImplTest {
     }
 
     @Test
+    void showsHowToKeepVietnameseActionsInOrder_AC_005_1_BUG_635() {
+        StubLlmClient client = new StubLlmClient(VALID_ANSWER);
+        String steps = "cam nut vao usb bo thu, cho den trang, rut ra, cam laptop, bam nut";
+
+        service(client).rewrite(new SolutionSections("", "", steps, "", ""));
+
+        assertThat(client.messages.get(0).content())
+                .contains("Keep every verb and device in order", "If unsure, copy the original phrase")
+                .contains("gan the nho vao dau doc, thao the, gan vao may anh")
+                .contains("Gắn thẻ nhớ vào đầu đọc. Tháo thẻ. Gắn vào máy ảnh.");
+        assertThat(client.messages.get(1).content()).isEqualTo("Resolution steps: " + steps);
+    }
+
+    @Test
     @DisplayName("AC-005.1 BUG-635 tells the model to copy commands exactly and keep unclear words")
     void tellsTheModelToCopyCommandsAndKeepUnclearWords_BUG_635() {
         StubLlmClient client = new StubLlmClient(VALID_ANSWER);

@@ -86,6 +86,10 @@ public class SolutionAiServiceImpl implements SolutionAiService {
             In the JSON, escape a double quote as \\" and a backslash as \\\\ ; never replace or drop them.
             When a phrase is unclear or is Vietnamese without accents, keep its words. Never guess another word
             or action.
+            For Vietnamese without accents, change only punctuation, capitalization and unambiguous accents.
+            Keep every verb and device in order, even when a verb repeats. If unsure, copy the original phrase.
+            Example input: gan the nho vao dau doc, thao the, gan vao may anh
+            Example rewrite: Gắn thẻ nhớ vào đầu đọc. Tháo thẻ. Gắn vào máy ảnh.
             Add no step, cause or detail that the Solution does not say.
             """;
     private static final Map<String, Object> JSON_SCHEMA = Map.of(
@@ -307,14 +311,14 @@ public class SolutionAiServiceImpl implements SolutionAiService {
         List<String> selectedComments = new ArrayList<>();
         for (int i = comments.size() - 1; i >= 0; i--) {
             String comment = emptyIfNull(comments.get(i));
-            if (comment.length() > remaining) {
-                break;
-            }
-            selectedComments.add("<comment>" + comment + "</comment>");
             // Match the whole comment so an acknowledgement followed by a real step stays intact.
             if (ACKNOWLEDGEMENT.matcher(comment.strip()).matches()) {
                 continue;
             }
+            if (comment.length() > remaining) {
+                break;
+            }
+            selectedComments.add("<comment>" + comment + "</comment>");
             remaining -= comment.length();
         }
         Collections.reverse(selectedComments);
