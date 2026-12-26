@@ -4410,3 +4410,8 @@
 {"ts":"2026-12-26T21:41:20.362Z","type":"feature-status","module":"identity","feature":"project-roles-source","from":"evaluating","to":"passing"}
 {"ts":"2026-12-26T21:41:20.807Z","type":"feature-status","module":"project-integration","feature":"project-members-in-tsolve-api","from":"evaluating","to":"passing"}
 {"ts":"2026-12-26T21:41:21.183Z","type":"feature-status","module":"project-integration","feature":"project-members-in-tsolve-tab","from":"evaluating","to":"passing"}
+{"ts":"2026-12-26T22:08:59.474Z","type":"feature-status","module":"identity","feature":"several-departments","from":"evaluating","to":"passing"}
+{"ts":"2026-12-26T22:08:59.936Z","type":"feature-status","module":"project-integration","feature":"managers-several-departments","from":"evaluating","to":"passing"}
+{"ts":"2026-12-26T22:09:00.442Z","type":"feature-status","module":"wiki","feature":"wiki-several-departments","from":"evaluating","to":"passing"}
+{"ts":"2026-12-26T22:09:00.896Z","type":"feature-status","module":"dashboard-audit","feature":"dashboard-several-departments","from":"evaluating","to":"passing"}
+{"ts":"2026-12-26T22:09:01.298Z","type":"feature-status","module":"chatbot","feature":"gap-without-department","from":"evaluating","to":"passing"}
