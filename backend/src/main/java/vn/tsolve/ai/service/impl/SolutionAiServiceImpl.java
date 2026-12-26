@@ -12,6 +12,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BiFunction;
+import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -49,6 +50,8 @@ public class SolutionAiServiceImpl implements SolutionAiService {
     private static final int INPUT_LIMIT = 12_000;
     private static final int OUTPUT_LIMIT = 10_000;
     private static final String MERGE_SIMILARITY_ERROR = "AI_MERGE_SIMILARITY must be a number from 0 to 1";
+    private static final Pattern ACKNOWLEDGEMENT =
+            Pattern.compile("(?iU)(?:AMS\\s+)?(?:xin|đã)\\s+tiếp\\s+nhận(?:\\s+(?:sự cố|yêu cầu))?[.!…]*");
     private static final String SYSTEM_PROMPT = """
             Draft a Solution from the issue. Write in the language of the issue, Vietnamese or English.
             Return only a JSON object with symptoms, rootCause, resolutionSteps, workaround,
@@ -83,6 +86,10 @@ public class SolutionAiServiceImpl implements SolutionAiService {
             In the JSON, escape a double quote as \\" and a backslash as \\\\ ; never replace or drop them.
             When a phrase is unclear or is Vietnamese without accents, keep its words. Never guess another word
             or action.
+            For Vietnamese without accents, change only punctuation, capitalization and unambiguous accents.
+            Keep every verb and device in order, even when a verb repeats. If unsure, copy the original phrase.
+            Example input: gan the nho vao dau doc, thao the, gan vao may anh
+            Example rewrite: Gắn thẻ nhớ vào đầu đọc. Tháo thẻ. Gắn vào máy ảnh.
             Add no step, cause or detail that the Solution does not say.
             """;
     private static final Map<String, Object> JSON_SCHEMA = Map.of(
@@ -304,6 +311,10 @@ public class SolutionAiServiceImpl implements SolutionAiService {
         List<String> selectedComments = new ArrayList<>();
         for (int i = comments.size() - 1; i >= 0; i--) {
             String comment = emptyIfNull(comments.get(i));
+            // Match the whole comment so an acknowledgement followed by a real step stays intact.
+            if (ACKNOWLEDGEMENT.matcher(comment.strip()).matches()) {
+                continue;
+            }
             if (comment.length() > remaining) {
                 break;
             }
