@@ -217,6 +217,46 @@ class ProjectHandoverServiceImplTest {
     }
 
     @Test
+    void removesWaitingHandoverWhenManagerReturnsAlone_AC_016_7_BUG_667() {
+        UUID returning = UUID.randomUUID();
+        var waiting = new WaitingHandover(UUID.randomUUID(), PROJECT_EMPTY, returning, "EMP", "Ops");
+        when(repository.findWaiting()).thenReturn(List.of(waiting));
+        var before = account(returning, "a@acme.test", "A", AccountStatus.ACTIVE, Map.of());
+        var after =
+                account(returning, "a@acme.test", "A", AccountStatus.ACTIVE, Map.of(PROJECT_EMPTY, "PROJECT_MANAGER"));
+
+        service.stage(RUN_ID, List.of(before), List.of(after));
+
+        verify(repository).remove(waiting.id());
+        verify(repository, never()).markReady(any(), any(), any(), any());
+        verifyNoInteractions(events);
+    }
+
+    @Test
+    void removesOnlyReturningManagersHandoverWhenAnotherManagerJoins_AC_016_7_AC_016_3_BUG_667() {
+        UUID returning = UUID.randomUUID();
+        UUID joining = UUID.randomUUID();
+        UUID removed = UUID.randomUUID();
+        var cancelled = new WaitingHandover(UUID.randomUUID(), PROJECT_EMPTY, returning, "EMP", "Ops");
+        var pending = new WaitingHandover(UUID.randomUUID(), PROJECT_EMPTY, removed, "EMP", "Ops");
+        when(repository.findWaiting()).thenReturn(List.of(cancelled, pending));
+        var manager = Map.of(PROJECT_EMPTY, "PROJECT_MANAGER");
+        var former = account(removed, "c@acme.test", "C", AccountStatus.ACTIVE, Map.of());
+        var before = List.of(account(returning, "a@acme.test", "A", AccountStatus.ACTIVE, Map.of()), former);
+        var after = List.of(
+                account(returning, "a@acme.test", "A", AccountStatus.ACTIVE, manager),
+                account(joining, "b@acme.test", "B", AccountStatus.ACTIVE, manager),
+                former);
+
+        service.stage(RUN_ID, before, after);
+
+        verify(repository).remove(cancelled.id());
+        verify(repository, never()).markReady(eq(cancelled), any(), any(), any());
+        verify(repository, never()).remove(pending.id());
+        verify(repository).markReady(pending, Set.of(returning, joining), "Handed over from C to A, B", NOW);
+    }
+
+    @Test
     void registersNoSynchronizationWhenNoHandoversAreReady() {
         when(repository.findWaiting()).thenReturn(List.of());
         when(repository.readyIds()).thenReturn(List.of());
