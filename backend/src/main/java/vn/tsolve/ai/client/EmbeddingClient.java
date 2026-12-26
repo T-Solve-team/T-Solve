@@ -23,4 +23,12 @@ public interface EmbeddingClient {
     default List<float[]> embedInBatch(List<String> texts) {
         return embed(texts);
     }
+
+    /**
+     * {@link #embed} for the suggestion job. It waits up to {@code AI_BATCH_PERMIT_WAIT} for any free slot
+     * (AC-009.9). Never call it while a user waits.
+     */
+    default List<float[]> embedInJob(List<String> texts) {
+        return embed(texts);
+    }
 }

@@ -128,6 +128,11 @@ class OllamaHttp {
         return post(operation, model, body, parse, batchPermitWait, batchSlots);
     }
 
+    /** A suggestion job gets the longer wait and can use any free slot (AC-009.9). */
+    <T> T postInJob(Operation operation, String model, Object body, Function<JsonNode, T> parse) {
+        return post(operation, model, body, parse, batchPermitWait, null);
+    }
+
     /** {@code limit}, when given, is taken before a slot, within the same wait. */
     private <T> T post(
             Operation operation,

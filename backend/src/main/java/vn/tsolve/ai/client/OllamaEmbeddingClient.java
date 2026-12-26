@@ -13,6 +13,12 @@ import vn.tsolve.ai.exception.AiUnavailableException;
 @Component
 public class OllamaEmbeddingClient implements EmbeddingClient {
 
+    private enum Call {
+        PLAIN,
+        BATCH,
+        JOB
+    }
+
     private final OllamaHttp http;
     private final String model;
 
@@ -23,15 +29,20 @@ public class OllamaEmbeddingClient implements EmbeddingClient {
 
     @Override
     public List<float[]> embed(List<String> texts) {
-        return embed(texts, false);
+        return embed(texts, Call.PLAIN);
     }
 
     @Override
     public List<float[]> embedInBatch(List<String> texts) {
-        return embed(texts, true);
+        return embed(texts, Call.BATCH);
     }
 
-    private List<float[]> embed(List<String> texts, boolean inBatch) {
+    @Override
+    public List<float[]> embedInJob(List<String> texts) {
+        return embed(texts, Call.JOB);
+    }
+
+    private List<float[]> embed(List<String> texts, Call call) {
         if (texts.isEmpty()) {
             return List.of();
         }
@@ -57,8 +68,10 @@ public class OllamaEmbeddingClient implements EmbeddingClient {
             }
             return vectors;
         };
-        return inBatch
-                ? http.postInBatch(Operation.EMBED, model, body, parse)
-                : http.post(Operation.EMBED, model, body, parse);
+        return switch (call) {
+            case PLAIN -> http.post(Operation.EMBED, model, body, parse);
+            case BATCH -> http.postInBatch(Operation.EMBED, model, body, parse);
+            case JOB -> http.postInJob(Operation.EMBED, model, body, parse);
+        };
     }
 }

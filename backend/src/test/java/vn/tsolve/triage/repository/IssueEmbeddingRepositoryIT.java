@@ -252,9 +252,9 @@ class IssueEmbeddingRepositoryIT {
 
     private SuggestionGenerator generator() {
         var embeddings = mock(EmbeddingClient.class);
-        when(embeddings.embed(List.of("VPN drops"))).thenReturn(List.of(QUERY));
+        when(embeddings.embedInJob(List.of("VPN drops"))).thenReturn(List.of(QUERY));
         LlmClient chat = mock(LlmClient.class);
-        when(chat.chat(org.mockito.ArgumentMatchers.anyList(), org.mockito.ArgumentMatchers.isNull()))
+        when(chat.chatInJob(org.mockito.ArgumentMatchers.anyList(), org.mockito.ArgumentMatchers.isNull()))
                 .thenReturn("Restart VPN");
         return new SuggestionGenerator(
                 embeddings,
