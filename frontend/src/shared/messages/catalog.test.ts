@@ -335,7 +335,7 @@ describe('message catalog', () => {
     });
     expect(entry('MSG_NEW_PI_9')).toEqual({
       type: 'inline',
-      text: 'Its Project Managers belong to different Departments: {people}. In Jira, give the project a category mapped to a Department.',
+      text: 'The Department of this Project is not clear: {people}. In Jira, give the project a category mapped to a Department.',
     });
     expect(entry('MSG_NEW_PI_10')).toEqual({
       type: 'inline',

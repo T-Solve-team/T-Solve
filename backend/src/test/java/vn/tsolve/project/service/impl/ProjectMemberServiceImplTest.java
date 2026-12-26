@@ -25,11 +25,12 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import vn.tsolve.common.exception.NotFoundException;
 import vn.tsolve.common.security.Role;
 import vn.tsolve.common.security.TSolveUser;
+import vn.tsolve.common.session.dto.DepartmentRef;
 import vn.tsolve.identity.service.ProjectMembers;
 import vn.tsolve.identity.signin.port.TenantScope;
 import vn.tsolve.project.dto.MembersSource;
 import vn.tsolve.project.dto.MyProjectRow;
-import vn.tsolve.project.dto.PersonDepartment;
+import vn.tsolve.project.dto.PersonDepartments;
 import vn.tsolve.project.dto.ProjectMemberResponse;
 import vn.tsolve.project.dto.ProjectState;
 import vn.tsolve.project.dto.ProjectSummaryResponse;
@@ -109,8 +110,9 @@ class ProjectMemberServiceImplTest {
         when(people.isProjectManager(CALLER, PROJECT)).thenReturn(false);
         when(settingsRepository.isActiveAdmin(CALLER)).thenReturn(true);
         when(people.projectManagers(PROJECT)).thenReturn(Set.of(B, A));
-        when(people.departmentOf(A)).thenReturn(Optional.of(new PersonDepartment(A, "Alice", null, null)));
-        when(people.departmentOf(B)).thenReturn(Optional.of(new PersonDepartment(B, "Bob", DEPT, "Ops")));
+        when(people.departmentsOf(A)).thenReturn(Optional.of(new PersonDepartments(A, "Alice", List.of())));
+        when(people.departmentsOf(B))
+                .thenReturn(Optional.of(new PersonDepartments(B, "Bob", List.of(new DepartmentRef(DEPT, "Ops")))));
 
         ProjectSummaryResponse result = service.getProject(PROJECT);
 
@@ -135,7 +137,8 @@ class ProjectMemberServiceImplTest {
                 .thenReturn(Optional.of(detailRow(PROJECT, "KEY", ProjectStatus.ACTIVE, DEPT, "Ops")));
         when(people.isProjectManager(CALLER, PROJECT)).thenReturn(true);
         when(people.projectManagers(PROJECT)).thenReturn(Set.of(CALLER));
-        when(people.departmentOf(CALLER)).thenReturn(Optional.of(new PersonDepartment(CALLER, "PM", DEPT, "Ops")));
+        when(people.departmentsOf(CALLER))
+                .thenReturn(Optional.of(new PersonDepartments(CALLER, "PM", List.of(new DepartmentRef(DEPT, "Ops")))));
         when(members.fromJira()).thenReturn(true);
 
         ProjectSummaryResponse result = service.getProject(PROJECT);
@@ -190,8 +193,10 @@ class ProjectMemberServiceImplTest {
         when(people.isProjectManager(CALLER, PROJECT)).thenReturn(true);
         when(people.isProjectManager(CALLER, OTHER_PROJECT)).thenReturn(false);
         when(people.projectManagers(PROJECT)).thenReturn(Set.of(CALLER, A));
-        when(people.departmentOf(CALLER)).thenReturn(Optional.of(new PersonDepartment(CALLER, "Zed", DEPT, "Ops")));
-        when(people.departmentOf(A)).thenReturn(Optional.of(new PersonDepartment(A, "Alice", DEPT, "Ops")));
+        when(people.departmentsOf(CALLER))
+                .thenReturn(Optional.of(new PersonDepartments(CALLER, "Zed", List.of(new DepartmentRef(DEPT, "Ops")))));
+        when(people.departmentsOf(A))
+                .thenReturn(Optional.of(new PersonDepartments(A, "Alice", List.of(new DepartmentRef(DEPT, "Ops")))));
         when(people.resolvers(PROJECT)).thenReturn(Set.of(A, B));
 
         List<MyProjectRow> rows = service.listMyProjects();

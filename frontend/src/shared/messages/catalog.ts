@@ -470,7 +470,7 @@ export const MESSAGES = {
   },
   MSG_NEW_PI_9: {
     type: 'inline',
-    text: 'Its Project Managers belong to different Departments: {people}. In Jira, give the project a category mapped to a Department.',
+    text: 'The Department of this Project is not clear: {people}. In Jira, give the project a category mapped to a Department.',
   },
   MSG_NEW_PI_10: {
     type: 'inline',

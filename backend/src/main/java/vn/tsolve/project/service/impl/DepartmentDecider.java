@@ -1,11 +1,12 @@
 package vn.tsolve.project.service.impl;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 import vn.tsolve.identity.service.ProjectCategoryDepartments;
-import vn.tsolve.project.dto.PersonDepartment;
+import vn.tsolve.project.dto.PersonDepartments;
 import vn.tsolve.project.service.ProjectPeople;
 
 /** Decides a Project's Active Department from its Jira category or Project Managers (AC-015.2). */
@@ -21,7 +22,7 @@ public class DepartmentDecider {
 
     /**
      * Returns the Active Department public UUID for the Project: the mapped category Department when present, else the
-     * single Department shared by every Project Manager, or empty when no unique Department applies (AC-015.2).
+     * only Department shared by every Project Manager, or empty when they share none or more than one (AC-015.2).
      */
     public Optional<UUID> decide(UUID projectId, String jiraCategoryId) {
         if (jiraCategoryId != null) {
@@ -34,20 +35,11 @@ public class DepartmentDecider {
         if (managers.isEmpty()) {
             return Optional.empty();
         }
-        UUID sharedDepartment = null;
-        for (UUID managerId : managers) {
-            UUID departmentId = people.departmentOf(managerId)
-                    .map(PersonDepartment::departmentId)
-                    .orElse(null);
-            if (departmentId == null) {
-                return Optional.empty();
-            }
-            if (sharedDepartment == null) {
-                sharedDepartment = departmentId;
-            } else if (!sharedDepartment.equals(departmentId)) {
-                return Optional.empty();
-            }
-        }
-        return Optional.ofNullable(sharedDepartment);
+        Set<UUID> shared = SharedDepartments.of(managers.stream()
+                .map(managerId -> people.departmentsOf(managerId)
+                        .map(PersonDepartments::departments)
+                        .orElse(List.of()))
+                .toList());
+        return shared.size() == 1 ? Optional.of(shared.iterator().next()) : Optional.empty();
     }
 }

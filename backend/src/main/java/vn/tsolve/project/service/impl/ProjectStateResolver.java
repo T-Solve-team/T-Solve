@@ -2,12 +2,12 @@ package vn.tsolve.project.service.impl;
 
 import java.util.Comparator;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
-import vn.tsolve.project.dto.PersonDepartment;
+import vn.tsolve.common.session.dto.DepartmentRef;
+import vn.tsolve.project.dto.PersonDepartments;
 import vn.tsolve.project.dto.ProjectState;
 import vn.tsolve.project.dto.WaitingReason;
 import vn.tsolve.project.dto.WaitingReasonCode;
@@ -51,27 +51,32 @@ public class ProjectStateResolver {
         if (row.departmentId() != null) {
             return Optional.empty();
         }
-        List<PersonDepartment> managers = managerIds.stream()
+        List<PersonDepartments> managers = managerIds.stream()
                 .map(this::personOrMissing)
                 .sorted(ProjectStateResolver::compareByName)
                 .toList();
         long distinctDepartments = managers.stream()
-                .map(PersonDepartment::departmentId)
-                .filter(Objects::nonNull)
+                .flatMap(person -> person.departments().stream())
+                .map(DepartmentRef::departmentId)
                 .distinct()
                 .count();
-        if (distinctDepartments >= 2) {
+        boolean sharesOne = SharedDepartments.of(managers.stream()
+                                .map(PersonDepartments::departments)
+                                .toList())
+                        .size()
+                == 1;
+        if (distinctDepartments >= 2 && !sharesOne) {
             return Optional.of(new WaitingReason(WaitingReasonCode.PROJECT_MANAGERS_IN_SEVERAL_DEPARTMENTS, managers));
         }
-        Optional<PersonDepartment> withoutDepartment = managers.stream()
-                .filter(person -> person.departmentId() == null)
+        Optional<PersonDepartments> withoutDepartment = managers.stream()
+                .filter(person -> person.departments().isEmpty())
                 .findFirst();
         if (withoutDepartment.isPresent()) {
             WaitingReason reason = new WaitingReason(
                     WaitingReasonCode.PROJECT_MANAGER_WITHOUT_DEPARTMENT, List.of(withoutDepartment.get()));
             return Optional.of(reason);
         }
-        // All Project Managers share one Department; the next sync sets the Project's Department (AC-015.2).
+        // All Project Managers share exactly one Department; the next sync sets the Project's Department (AC-015.2).
         return Optional.empty();
     }
 
@@ -79,17 +84,17 @@ public class ProjectStateResolver {
     public List<String> projectManagerNames(UUID projectId) {
         return people.projectManagers(projectId).stream()
                 .map(this::personOrMissing)
-                .map(PersonDepartment::fullName)
+                .map(PersonDepartments::fullName)
                 .filter(name -> name != null && !name.isBlank())
                 .sorted(CI_NAME.thenComparing(EXACT_NAME))
                 .toList();
     }
 
-    private PersonDepartment personOrMissing(UUID accountId) {
-        return people.departmentOf(accountId).orElseGet(() -> new PersonDepartment(accountId, null, null, null));
+    private PersonDepartments personOrMissing(UUID accountId) {
+        return people.departmentsOf(accountId).orElseGet(() -> new PersonDepartments(accountId, null, List.of()));
     }
 
-    private static int compareByName(PersonDepartment first, PersonDepartment second) {
+    private static int compareByName(PersonDepartments first, PersonDepartments second) {
         int byIgnoreCase = CI_NAME.compare(first.fullName(), second.fullName());
         if (byIgnoreCase != 0) {
             return byIgnoreCase;
