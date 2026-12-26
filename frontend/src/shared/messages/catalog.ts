@@ -376,6 +376,16 @@ export const MESSAGES = {
     level: 'error',
     text: 'An AI fill is still running or stopping in this Workspace. Try again in a few minutes.',
   },
+  /** Provisional key (import-ticket-list AC-009.9) until System_Messages numbers it: leaving a CSV preview. */
+  MSG_NEW_IMPORT_3: {
+    type: 'confirm',
+    text: 'Leave this import? Nothing has been imported. To import this file later, upload it again.',
+  },
+  /** Provisional key (ticket-repository AC-002.11) until System_Messages numbers it: leaving a saved Jira Draft. */
+  MSG_NEW_IMPORT_4: {
+    type: 'confirm',
+    text: 'Leave this import? Nothing has been imported. Your changes are already saved in the draft.',
+  },
   /** Provisional (chatbot STORY-016, KAN-242) until System_Messages numbers or words them. */
   MSG144: {
     type: 'inline',

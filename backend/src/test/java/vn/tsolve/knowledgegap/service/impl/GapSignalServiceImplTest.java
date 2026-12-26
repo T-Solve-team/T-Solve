@@ -1,6 +1,7 @@
 package vn.tsolve.knowledgegap.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.inOrder;
@@ -38,6 +39,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.SimpleTransactionStatus;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionSynchronizationUtils;
 import vn.tsolve.common.tenant.TenantContext;
 import vn.tsolve.knowledgegap.dto.GapSignalInput;
 import vn.tsolve.knowledgegap.entity.GapSignalKind;
@@ -249,6 +252,61 @@ class GapSignalServiceImplTest {
                     .doesNotContain(SECRET_QUESTION)
                     .doesNotContain("0.12345")
                     .doesNotContain("ans-err");
+            assertThat(event.getThrowableProxy()).isNull();
+        });
+    }
+
+    @Test
+    void ignoresInvalidIssueWithoutFailingPublisher_AC_001_6_BUG_516() {
+        service.recordInCurrentTransaction(input(GapSignalKind.ISSUE, "SUP-1", SECRET_QUESTION, null));
+
+        verifyNoInteractions(signals, transactionManager, jobQueue);
+        assertThat(appender.list).singleElement().satisfies(event -> {
+            assertThat(event.getLevel()).isEqualTo(Level.WARN);
+            assertThat(event.getFormattedMessage())
+                    .isEqualTo("Knowledge gap signal ignored: ISSUE workspace=" + workspaceId);
+            assertThat(event.getThrowableProxy()).isNull();
+        });
+    }
+
+    @Test
+    void rethrowsIssueStoreFailure_AC_001_10_BUG_516() {
+        GapSignalInput issue = input(GapSignalKind.ISSUE, "SUP-1", SECRET_QUESTION, validVector());
+        var failure = new DataAccessResourceFailureException("Failed insert for " + SECRET_QUESTION + " [0.12345]");
+        when(signals.insertIfAbsent(any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenThrow(failure);
+
+        assertThatThrownBy(() -> service.recordInCurrentTransaction(issue)).isSameAs(failure);
+
+        verifyNoInteractions(transactionManager, jobQueue);
+        assertIssueError();
+    }
+
+    @Test
+    void logsIssueQueueFailureOnlyAfterCommit_AC_001_3_AC_001_7_BUG_516() {
+        UUID signalId = UUID.randomUUID();
+        when(signals.insertIfAbsent(any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(Optional.of(signalId));
+        when(jobQueue.enqueueGrouping(signalId)).thenThrow(new IllegalStateException(SECRET_QUESTION));
+
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            service.recordInCurrentTransaction(input(GapSignalKind.ISSUE, "SUP-1", SECRET_QUESTION, validVector()));
+            verifyNoInteractions(transactionManager, jobQueue);
+            TransactionSynchronizationUtils.triggerAfterCommit();
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+
+        verify(jobQueue).enqueueGrouping(signalId);
+        assertIssueError();
+    }
+
+    private void assertIssueError() {
+        assertThat(appender.list).singleElement().satisfies(event -> {
+            assertThat(event.getLevel()).isEqualTo(Level.ERROR);
+            assertThat(event.getFormattedMessage())
+                    .isEqualTo("Knowledge gap signal not recorded: ISSUE workspace=" + workspaceId);
             assertThat(event.getThrowableProxy()).isNull();
         });
     }

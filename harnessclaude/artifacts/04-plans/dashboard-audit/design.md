@@ -273,8 +273,8 @@ DashboardController GET /api/v1/dashboard ─► DashboardServiceImpl
 ```
 
 - **Scope** = `Scope(Set<departmentPk> departments, UUID projectId|null)`; `null` departments = whole Workspace (Admin
-  without filter). PM-only users: `app_user.department_id`; a different `departmentId`, a `projectId` of another
-  Department, or no Department → `AccessDeniedException` (403 MSG08, AC-004.5). Ids are `public_id` UUIDs taken as
+  without filter). PM-only users: `app_user.department_id`, else the Departments of the Active Projects they
+  manage (AC-004.16, BUG-608); a different `departmentId`, a `projectId` of another Department, or no Department → `AccessDeniedException` (403 MSG08, AC-004.5). Ids are `public_id` UUIDs taken as
   `String` and parsed in the service (bad → 400 MSG06; unknown → `NotFoundException` MSG04).
 - **Period** mirrors the audit log's `[from, to+1)` Vietnam-time parsing plus the 366-day cap; absent pair →
   `today-29 .. today` from the `Clock` bean; errors → `MessageCodeException` 400 MSG39.
@@ -290,7 +290,7 @@ DashboardController GET /api/v1/dashboard ─► DashboardServiceImpl
     `department_id` in scope; `chatbot_answer` `outcome = 'NO_SOURCE'` joined to `app_user.department_id`, grouped
     the same way; `LIMIT 10`.
   - suggestions: `suggestion_result.commented_at` in period, `project_id` in scope; solved = `reporter_answer = 'YES'`.
-- **Options**: Admin → active Departments and their active Projects; PM → their Department and its Projects
+- **Options**: Admin → active Departments and their active Projects; PM → their Departments and their Projects
   (Project `name` = Jira project key).
 - No query text is logged (AC-004.15). `@Transactional(readOnly = true)`.
 

@@ -557,7 +557,7 @@ class TicketReviewReadServiceImplTest {
     }
 
     @Test
-    void detailMapsEvidenceReportsVisibleVersionsDirectReplacementAndReviewerName() {
+    void AC_008_11_BUG_625_detailMapsEvidenceUrlReportsVersionsReplacementAndReviewer() {
         UUID v1Id = new UUID(9, 1);
         UUID v2DraftId = new UUID(9, 2);
         UUID v2UnpubId = new UUID(9, 3);
@@ -594,7 +594,8 @@ class TicketReviewReadServiceImplTest {
 
         Detail detail = service.detail(PROJECTS, CALLER, false, v1Id);
 
-        assertThat(detail.evidence()).containsExactly(new Evidence(fileId, "log.txt", 42L, null));
+        String url = "/api/v1/tickets/" + v1Id + "/evidence/" + fileId + "/file";
+        assertThat(detail.evidence()).containsExactly(new Evidence(fileId, "log.txt", 42L, url));
         assertThat(detail.reports()).containsExactly(new Report("Binh", NOW, "Outdated"));
         assertThat(detail.versions())
                 .extracting(VersionSummary::ticketId)

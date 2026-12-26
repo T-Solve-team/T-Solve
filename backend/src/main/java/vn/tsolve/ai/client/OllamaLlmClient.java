@@ -36,6 +36,11 @@ public class OllamaLlmClient implements LlmClient {
         return http.postInBatch(Operation.CHAT, model, body(messages, jsonSchema), answer -> text(answer, jsonSchema));
     }
 
+    @Override
+    public String chatInJob(List<ChatMessage> messages, Map<String, Object> jsonSchema) {
+        return http.postInJob(Operation.CHAT, model, body(messages, jsonSchema), answer -> text(answer, jsonSchema));
+    }
+
     private Map<String, Object> body(List<ChatMessage> messages, Map<String, Object> jsonSchema) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("model", model);

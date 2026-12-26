@@ -85,12 +85,24 @@ class SuggestionGeneratorTest {
     @BeforeEach
     void defaults() {
         when(settings.of(PROJECT)).thenReturn(new AssistSetting(true, null));
-        when(embeddings.embed(anyList())).thenReturn(List.of(VECTOR));
+        when(embeddings.embedInJob(anyList())).thenReturn(List.of(VECTOR));
         when(issues.upsert("VPN-1", PROJECT, VECTOR)).thenReturn(true);
         when(tickets.nearestInProjectDepartment(any(), any(), anyDouble(), anyInt()))
                 .thenReturn(List.of());
         when(wiki.nearest(any(), anyDouble(), anyInt())).thenReturn(List.of());
-        when(llm.chat(anyList(), any())).thenReturn("Restart the VPN client.");
+        when(llm.chatInJob(anyList(), any())).thenReturn("Restart the VPN client.");
+    }
+
+    @Test
+    void waitsForAFreeSlotInsteadOfFailing_AC_009_9_BUG_632() {
+        hits(ticket(0.9));
+
+        suggest(false);
+
+        verify(embeddings).embedInJob(List.of("VPN drops"));
+        verify(llm).chatInJob(anyList(), eq(null));
+        verify(embeddings, never()).embed(anyList());
+        verify(llm, never()).chat(anyList(), any());
     }
 
     @Test
@@ -277,7 +289,7 @@ class SuggestionGeneratorTest {
         var gap = ArgumentCaptor.forClass(TriageKnowledgeGapEvent.class);
         var order = inOrder(settings, embeddings, tickets, issues, events);
         order.verify(settings).of(PROJECT);
-        order.verify(embeddings).embed(List.of("VPN drops"));
+        order.verify(embeddings).embedInJob(List.of("VPN drops"));
         order.verify(tickets).nearestInProjectDepartment(PROJECT, VECTOR, 0, 5);
         order.verify(issues).upsert("VPN-1", PROJECT, VECTOR);
         order.verify(events).publishEvent(gap.capture());
@@ -451,7 +463,7 @@ class SuggestionGeneratorTest {
     void embedsSummaryBlankLineAndDescriptionCutTo8000_AC_005_3(String description, String expected) {
         generator.suggest(PROJECT, "VPN drops", description);
 
-        verify(embeddings).embed(List.of(expected));
+        verify(embeddings).embedInJob(List.of(expected));
     }
 
     private static Stream<Arguments> embeddedTexts() {
@@ -585,19 +597,19 @@ class SuggestionGeneratorTest {
         return Stream.of(
                 Arguments.of(
                         (Consumer<SuggestionGeneratorTest>)
-                                t -> when(t.llm.chat(anyList(), any())).thenReturn(null),
+                                t -> when(t.llm.chatInJob(anyList(), any())).thenReturn(null),
                         IllegalStateException.class),
                 Arguments.of(
                         (Consumer<SuggestionGeneratorTest>)
-                                t -> when(t.llm.chat(anyList(), any())).thenReturn("  "),
+                                t -> when(t.llm.chatInJob(anyList(), any())).thenReturn("  "),
                         IllegalStateException.class),
                 Arguments.of(
                         (Consumer<SuggestionGeneratorTest>)
-                                t -> when(t.llm.chat(anyList(), any())).thenThrow(new AiUnavailableException()),
+                                t -> when(t.llm.chatInJob(anyList(), any())).thenThrow(new AiUnavailableException()),
                         AiUnavailableException.class),
                 Arguments.of(
                         (Consumer<SuggestionGeneratorTest>)
-                                t -> when(t.embeddings.embed(anyList())).thenThrow(new AiUnavailableException()),
+                                t -> when(t.embeddings.embedInJob(anyList())).thenThrow(new AiUnavailableException()),
                         AiUnavailableException.class));
     }
 
@@ -622,7 +634,7 @@ class SuggestionGeneratorTest {
     private String userPrompt() {
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<ChatMessage>> messages = ArgumentCaptor.forClass(List.class);
-        verify(llm).chat(messages.capture(), eq(null));
+        verify(llm).chatInJob(messages.capture(), eq(null));
         assertThat(messages.getValue())
                 .extracting(ChatMessage::role)
                 .containsExactly(ChatMessage.Role.SYSTEM, ChatMessage.Role.USER);

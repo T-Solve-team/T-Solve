@@ -12,6 +12,7 @@ Covers UC-38 to UC-50, Wiki Space and Wiki Document Management (Jira epic KAN-91
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-26 | STORY-002 | New AC-002.28: at most 20 original files are sent at the same time; one more is refused with 503 | BUG-588: the file is now written on the request thread, so two threads no longer write the headers; that removes the 30 s limit, and the cap keeps slow readers from holding every server thread. User decision 26/12 (KAN-613) |
 | 2026-11-17 | STORY-006 | **Several Knowledge Managers per Space (KAN-362).** A Space has one to three Knowledge Managers (identity AC-005.13, AC-007.14). Requirement 4: "the Space's Knowledge Manager" means any of them, so every Knowledge Manager of the Space manages it. AC-006.11 reworded: the Space header lists all Active Knowledge Managers. Interface: `WikiSpaceSettings.knowledgeManager` (one nullable name) becomes `knowledgeManagers` (a list of names). No criterion added or removed | User (Dương), 2026-11-17: several Knowledge Managers per Space; Space Settings shows them as a list |
 | 2026-11-13 | STORY-001 to STORY-006 | Initial spec: UC-38 to UC-50 | KAN-91 |
 | 2026-11-13 | STORY-002 to STORY-004 | Builder check: AC-002.13 leaves the trash read to AC-005.4; `q` limits as received (AC-002.7, AC-002.9); AC-003.7 covers an unknown `folderId`; AC-004.10 names its code; AC-004.12 in the same transaction | Inline builder check |
@@ -118,6 +119,7 @@ These are known limits of the code this module builds on. They are not defects o
   - AC-002.25: IF the previewed document answers 404 MSG110, THEN THE web app SHALL show "This document is no longer available." in the preview pane.
   - AC-002.26: IF the original file of a document cannot be loaded or rendered, or the document is in the trash, THEN THE web app SHALL show its content of AC-002.11 as plain text on 11.2 in place of the file.
   - AC-002.27: IF the original file of the previewed document cannot be loaded or rendered, THEN THE web app SHALL show the first 420 characters of its content of AC-002.11 in the preview pane in place of the file.
+  - AC-002.28: IF 20 downloads of AC-002.12 are already being sent by the server process, THEN THE system SHALL answer the next one 503 with code MSG06 and open no file.
 
 ### STORY-003: Manage the folders of a Space
 - As a Knowledge Manager, I want to create, rename, move and delete folders of my Space so that documents are grouped clearly.

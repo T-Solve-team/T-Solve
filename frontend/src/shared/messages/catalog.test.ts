@@ -354,6 +354,9 @@ describe('message catalog', () => {
       'MSG_NEW_LEAVE_1',
       // import-ticket-list STORY-018: another AI fill runs in the Workspace.
       'MSG_NEW_IMPORT_2',
+      // Leaving a CSV preview (import-ticket-list AC-009.9) or saved Draft (ticket-repository AC-002.11).
+      'MSG_NEW_IMPORT_3',
+      'MSG_NEW_IMPORT_4',
       'MSG_NEW_IDENTITY_1',
       'MSG_NEW_IDENTITY_2',
       // ticket-review STORY-015: AI check.

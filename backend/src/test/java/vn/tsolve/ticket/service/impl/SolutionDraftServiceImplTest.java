@@ -9,6 +9,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 import com.fasterxml.jackson.core.JsonGenerationException;
 import com.fasterxml.jackson.core.JsonGenerator;
@@ -95,6 +96,14 @@ class SolutionDraftServiceImplTest {
                 .hasMessage("Draft content could not be written")
                 .hasNoCause();
         verify(drafts, never()).replaceIfUnsaved(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void deletesOnlyTheDraftOfThisCreatorAndIssue_AC_004_14() {
+        service.delete(CREATOR, PROJECT, ISSUE);
+
+        verify(drafts).deleteDraft(CREATOR, PROJECT, ISSUE);
+        verifyNoMoreInteractions(drafts, doneStates);
     }
 
     @Test

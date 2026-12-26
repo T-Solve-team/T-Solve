@@ -45,6 +45,7 @@ import vn.tsolve.identity.service.ProjectRoles;
 import vn.tsolve.tracker.client.TicketTrackerClient;
 import vn.tsolve.tracker.dto.ActorType;
 import vn.tsolve.tracker.dto.IssueOutcome;
+import vn.tsolve.tracker.dto.JiraAccount;
 import vn.tsolve.tracker.dto.TimelineEvent;
 import vn.tsolve.tracker.dto.TimelineEventType;
 import vn.tsolve.tracker.entity.SuggestionResult;
@@ -68,6 +69,9 @@ class IssueAssistDuplicateDismissTest {
     private static final UUID PROJECT_ID = UUID.fromString("5b0e7a1c-3f2d-4e8b-9c11-2a7d4f6e8b01");
     private static final UUID SUGGESTION_ID = UUID.fromString("0c9f3e52-6a41-4d7b-8e2f-91b3c5d7a640");
     private static final String ISSUE_KEY = "ITSUP-12";
+    private static final String OTHER_KEY = "ITSUP-5";
+    private static final JiraAccount JIRA_ACCOUNT =
+            new JiraAccount("https://acme.atlassian.net", "1324a887-45db-1bf4-1e99-ef0ff456d421", "secret-token");
     private static final String SUMMARY = "VPN drops every hour";
     private static final String SUGGESTED_SOLUTION = "Update the VPN client to 5.2 and reconnect.";
     private static final Instant NOW = Instant.parse("2026-12-10T10:45:00Z");
@@ -103,6 +107,101 @@ class IssueAssistDuplicateDismissTest {
         lenient()
                 .when(suggestionResultRepository.claimDuplicateDismissal(any(), any(), any()))
                 .thenReturn(1);
+    }
+
+    @Test
+    void recoversJiraLinkAndRefusesDismissal_AC_020_1_AC_009_7_BUG_587() {
+        givenPossibleDuplicate();
+        given(serviceAccount.current()).willReturn(Optional.of(JIRA_ACCOUNT));
+        given(jira.hasIssueLink(JIRA_ACCOUNT, "Duplicate", ISSUE_KEY, OTHER_KEY))
+                .willReturn(true);
+        given(eventRepository.insertIfAbsent(
+                        SUGGESTION_ID,
+                        "DUPLICATE_LINKED",
+                        NOW,
+                        "SYSTEM",
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        "duplicate-linked"))
+                .willReturn(1);
+        IssueAssistRecorderImpl realRecorder = new IssueAssistRecorderImpl(suggestionResultRepository, eventRepository);
+
+        assertThatThrownBy(() ->
+                        service(ports(automaticCommentPoster), realRecorder).dismissDuplicate(ISSUE_KEY))
+                .isInstanceOfSatisfying(IssueAssistActionException.class, e -> {
+                    assertThat(e.getFailure()).isEqualTo(Failure.ALREADY_DECIDED);
+                    assertThat(e.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                });
+
+        InOrder order = inOrder(suggestionResultRepository, jira);
+        order.verify(suggestionResultRepository).claimDuplicateDismissal(SUGGESTION_ID, NOW, NOW.plusSeconds(300));
+        order.verify(jira).hasIssueLink(JIRA_ACCOUNT, "Duplicate", ISSUE_KEY, OTHER_KEY);
+        order.verify(suggestionResultRepository).markDuplicateConfirmed(SUGGESTION_ID);
+        order.verify(suggestionResultRepository).releaseDuplicateClaim(SUGGESTION_ID);
+        verify(suggestionResultRepository, never()).markDuplicateDismissed(any());
+        verifyNoMoreInteractions(jira);
+        verifyNoInteractions(automaticCommentPoster, notifier);
+    }
+
+    @Test
+    void dismissesWhenJiraHasNoMatchingLink_AC_020_2_BUG_587() {
+        givenPossibleDuplicate();
+        given(serviceAccount.current()).willReturn(Optional.of(JIRA_ACCOUNT));
+
+        serviceWithPoster().dismissDuplicate(ISSUE_KEY);
+
+        InOrder order = inOrder(jira, recorder, automaticCommentPoster);
+        order.verify(jira).hasIssueLink(JIRA_ACCOUNT, "Duplicate", ISSUE_KEY, OTHER_KEY);
+        order.verify(recorder).record(ISSUE_KEY, null, null, List.of(duplicateDismissedEvent()));
+        order.verify(automaticCommentPoster).post(SUGGESTION_ID);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 403, 503})
+    void dismissesWhenLinkReadFails_AC_020_2_BUG_587(int status, CapturedOutput output) {
+        givenPossibleDuplicate();
+        given(serviceAccount.current()).willReturn(Optional.of(JIRA_ACCOUNT));
+        given(jira.hasIssueLink(JIRA_ACCOUNT, "Duplicate", ISSUE_KEY, OTHER_KEY))
+                .willThrow(status == 403 ? new JiraRejectedException(status) : new JiraUnavailableException(status));
+
+        serviceWithPoster().dismissDuplicate(ISSUE_KEY);
+
+        verify(recorder).record(ISSUE_KEY, null, null, List.of(duplicateDismissedEvent()));
+        verifyNoMoreInteractions(recorder);
+        verify(automaticCommentPoster).post(SUGGESTION_ID);
+        assertThat(output)
+                .contains(ISSUE_KEY, status == 403 ? "JIRA_REFUSED" : "JIRA_UNAVAILABLE")
+                .contains("status " + (status == 0 ? "none" : status))
+                .doesNotContain(SUMMARY, SUGGESTED_SOLUTION, JIRA_ACCOUNT.apiToken());
+    }
+
+    @Test
+    void dismissesWithoutJiraAccount_AC_020_2_BUG_587(CapturedOutput output) {
+        givenPossibleDuplicate();
+        given(serviceAccount.current()).willReturn(Optional.empty());
+
+        serviceWithPoster().dismissDuplicate(ISSUE_KEY);
+
+        verifyNoInteractions(jira);
+        verify(recorder).record(ISSUE_KEY, null, null, List.of(duplicateDismissedEvent()));
+        verify(automaticCommentPoster).post(SUGGESTION_ID);
+        assertThat(output).contains(ISSUE_KEY, "JIRA_NOT_CONNECTED", "status none");
+    }
+
+    @Test
+    void retriesCommentWithoutReadingLinksAfterDismissal_AC_009_7_BUG_587() {
+        SuggestionResult dismissed =
+                issueRow(ISSUE_KEY, SUMMARY, "DISMISSED", "POSSIBLE_DUPLICATE", SUGGESTED_SOLUTION, false);
+        lenient().when(dismissed.getDuplicateIssueKey()).thenReturn(OTHER_KEY);
+        given(suggestionResultRepository.findByJiraIssueKey(ISSUE_KEY)).willReturn(Optional.of(dismissed));
+
+        serviceWithPoster().dismissDuplicate(ISSUE_KEY);
+
+        verifyNoInteractions(serviceAccount, jira, recorder);
+        verify(automaticCommentPoster).post(SUGGESTION_ID);
     }
 
     @Test
@@ -485,6 +584,12 @@ class IssueAssistDuplicateDismissTest {
     private static TimelineEvent actionFailedEvent(String reason) {
         return new TimelineEvent(
                 TimelineEventType.ACTION_FAILED, NOW, ActorType.SYSTEM, null, null, null, reason, null, null);
+    }
+
+    private void givenPossibleDuplicate() {
+        SuggestionResult row = issueRow(ISSUE_KEY, SUMMARY, null, "POSSIBLE_DUPLICATE", SUGGESTED_SOLUTION, false);
+        given(row.getDuplicateIssueKey()).willReturn(OTHER_KEY);
+        given(suggestionResultRepository.findByJiraIssueKey(ISSUE_KEY)).willReturn(Optional.of(row));
     }
 
     private void givenIssueRow(

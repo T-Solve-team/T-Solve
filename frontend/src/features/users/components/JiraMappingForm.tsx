@@ -33,8 +33,10 @@ function mappingRows(stored: Row[], available: JiraMappingOption[] = []): Row[] 
   // A full replacement must keep saved rows even when Jira no longer lists their IDs.
   const rows = new Map(stored.map((row) => [row.id, row]));
   for (const item of available) rows.set(item.id, { ...rows.get(item.id), ...item });
-  return [...rows.values()].sort((a, b) =>
-    a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }),
+  return [...rows.values()].sort(
+    (a, b) =>
+      a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) ||
+      (a.projectKey ?? '').localeCompare(b.projectKey ?? ''),
   );
 }
 
@@ -112,11 +114,11 @@ export function JiraMappingForm({
         {rows.length === 0 ? (
           <EmptyState />
         ) : options ? (
-          rows.map(({ id, name, saved }) => (
+          rows.map(({ id, name, projectKey, saved }) => (
             <FormField<MappingFields>
               key={id}
               name={[field, `jira-${id}`]}
-              label={name}
+              label={field === 'projectRoles' && projectKey ? `${name} (${projectKey})` : name}
               initialValue={saved ?? UNMAPPED}
             >
               <Select<Choice> labelInValue options={choices} virtual={false} />

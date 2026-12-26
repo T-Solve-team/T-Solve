@@ -8,9 +8,11 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.longThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -138,17 +140,68 @@ class OllamaEmbeddingClientTest {
         var embeddings = new OllamaEmbeddingClient(http, "bge-m3");
         ollama.stubFor(post("/api/embed").willReturn(okJson(vectorsJson(1024, 0.25))));
 
-        // Simulate a slot becoming available one minute into the five-minute batch wait.
-        Semaphore slots = mock(Semaphore.class);
-        ReflectionTestUtils.setField(http, "slots", slots);
-        long delay = Duration.ofMinutes(1).toNanos();
-        when(slots.tryAcquire(longThat(wait -> wait >= delay), eq(TimeUnit.NANOSECONDS)))
-                .thenReturn(true);
+        Semaphore slots = slotFreeAfterOneMinute(http);
 
         assertThatThrownBy(() -> embeddings.embed(List.of("query"))).isInstanceOf(AiUnavailableException.class);
         verify(slots).tryAcquire(0, TimeUnit.NANOSECONDS);
         assertThat(embeddings.embedInBatch(List.of("passage")).getFirst()).containsOnly(0.25f);
         ollama.verify(1, postRequestedFor(urlEqualTo("/api/embed")));
+    }
+
+    private static Semaphore slotFreeAfterOneMinute(OllamaHttp http) throws InterruptedException {
+        Semaphore slots = mock(Semaphore.class);
+        ReflectionTestUtils.setField(http, "slots", slots);
+        long delay = Duration.ofMinutes(1).toNanos();
+        when(slots.tryAcquire(longThat(wait -> wait >= delay), eq(TimeUnit.NANOSECONDS)))
+                .thenReturn(true);
+        return slots;
+    }
+
+    @Test
+    void jobEmbeddingWaitsPastTheShortPermitWait_AC_009_9_BUG_632() throws InterruptedException {
+        OllamaHttp http = http(Duration.ZERO, Duration.ofMinutes(5));
+        slotFreeAfterOneMinute(http);
+        var embeddings = new OllamaEmbeddingClient(http, "bge-m3");
+        ollama.stubFor(post("/api/embed").willReturn(okJson(vectorsJson(1024, 0.25))));
+
+        assertThatThrownBy(() -> embeddings.embed(List.of("query"))).isInstanceOf(AiUnavailableException.class);
+        assertThat(embeddings.embedInJob(List.of("issue")).getFirst()).containsOnly(0.25f);
+        ollama.verify(1, postRequestedFor(urlEqualTo("/api/embed")));
+    }
+
+    @Test
+    void jobChatWaitsPastTheShortPermitWait_AC_009_9_BUG_632() throws InterruptedException {
+        OllamaHttp http = http(Duration.ZERO, Duration.ofMinutes(5));
+        slotFreeAfterOneMinute(http);
+        var llm = new OllamaLlmClient(http, "qwen-test", JSON);
+        var messages = List.of(new ChatMessage(ChatMessage.Role.USER, "issue"));
+        ollama.stubFor(post("/api/chat").willReturn(okJson("{\"message\":{\"content\":\"answer\"}}")));
+
+        assertThatThrownBy(() -> llm.chat(messages, null)).isInstanceOf(AiUnavailableException.class);
+        assertThat(llm.chatInJob(messages, null)).isEqualTo("answer");
+        ollama.verify(1, postRequestedFor(urlEqualTo("/api/chat")));
+    }
+
+    @Test
+    void jobUsesTheSecondSlotWhileABatchHoldsItsPermit_AC_009_9_BUG_632() {
+        OllamaHttp http = spy(http(Duration.ZERO, Duration.ZERO));
+        var embeddings = new OllamaEmbeddingClient(http, "bge-m3");
+        var llm = new OllamaLlmClient(http, "qwen-test", JSON);
+        ollama.stubFor(post("/api/chat").willReturn(okJson("{\"message\":{\"content\":\"answer\"}}")));
+        ollama.stubFor(post("/api/embed").willReturn(okJson(vectorsJson(1024, 0.25))));
+
+        http.postInBatch(Operation.CHAT, "m", Map.of(), answer -> {
+            assertThatThrownBy(() -> embeddings.embedInBatch(List.of("passage")))
+                    .isInstanceOf(AiUnavailableException.class);
+            assertThat(embeddings.embedInJob(List.of("issue"))).hasSize(1);
+            assertThat(llm.chatInJob(List.of(new ChatMessage(ChatMessage.Role.USER, "issue")), null))
+                    .isEqualTo("answer");
+            return answer;
+        });
+
+        // A plain call could also take the free slot with both waits set to zero.
+        verify(http).postInJob(eq(Operation.EMBED), any(), any(), any());
+        verify(http).postInJob(eq(Operation.CHAT), any(), any(), any());
     }
 
     @Test

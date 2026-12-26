@@ -71,6 +71,10 @@ public class ProjectHandoverServiceImpl implements ProjectHandoverService {
             if (managers.isEmpty()) {
                 continue;
             }
+            if (managers.contains(waiting.previousAccountId())) {
+                repository.remove(waiting.id());
+                continue;
+            }
             Set<UUID> added = new HashSet<>(managers);
             added.removeAll(previous.getOrDefault(waiting.projectId(), Set.of()));
             Set<UUID> recipients = added.isEmpty() ? managers : added;

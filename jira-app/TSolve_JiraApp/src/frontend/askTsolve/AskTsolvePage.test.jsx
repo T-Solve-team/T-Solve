@@ -191,6 +191,31 @@ describe('AskTsolvePage', () => {
     }
   });
 
+  it('AC-010.22 shows nothing more when linking the created issue fails', async () => {
+    await renderLinked();
+    await ask('VPN fails', ANSWERED);
+    fireEvent.click(screen.getByRole('button', { name: 'Not solved, create ticket' }));
+    const before = document.body.innerHTML;
+    linkConversationIssues.mockRejectedValueOnce(failure('MSG06'));
+
+    await act(async () => CreateIssueModal.mock.calls[0][0].onClose({ payload: [{ issueId: '12002' }] }));
+
+    expect(linkConversationIssues).toHaveBeenCalledTimes(1);
+    expect(document.body.innerHTML).toBe(before);
+  });
+
+  it('AC-010.22 links nothing when Jira never calls onClose', async () => {
+    await renderLinked();
+    await ask('VPN fails', ANSWERED);
+    const before = document.body.innerHTML;
+
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Not solved, create ticket' })));
+
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(linkConversationIssues).not.toHaveBeenCalled();
+    expect(document.body.innerHTML).toBe(before);
+  });
+
   it('AC-010.3 AC-010.15 shows the answer from a pending job and rates its answerId (BUG-343)', async () => {
     await renderLinked();
     jest.useFakeTimers();

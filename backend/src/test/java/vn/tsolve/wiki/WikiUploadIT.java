@@ -50,7 +50,6 @@ import vn.tsolve.common.exception.BusinessRuleException;
 import vn.tsolve.common.exception.CodedException;
 import vn.tsolve.common.security.Role;
 import vn.tsolve.common.security.TSolveUser;
-import vn.tsolve.common.tenant.TenantContext;
 import vn.tsolve.platform.dto.StoredFile;
 import vn.tsolve.platform.service.FileStorage;
 import vn.tsolve.wiki.dto.WikiDocumentRef;
@@ -177,9 +176,9 @@ class WikiUploadIT extends WikiReadTestSupport {
             assertThat(details.path("visibility").asText()).isEqualTo(i == 0 ? "DEPARTMENT" : "COMPANY_WIDE");
             verify(jobs).enqueueFromRequest("wiki-index", id);
             var download = service.download(user, id);
-            var output = new ByteArrayOutputStream();
-            download.content().writeTo(output);
-            assertThat(output.toByteArray()).isEqualTo(files.get(i).getBytes());
+            try (var content = download.content().getInputStream()) {
+                assertThat(content.readAllBytes()).isEqualTo(files.get(i).getBytes());
+            }
         }
     }
 
@@ -459,8 +458,7 @@ class WikiUploadIT extends WikiReadTestSupport {
                 AuditService audit,
                 ObjectProvider<TenantJobService> jobs,
                 ObjectProvider<WebJobQueue> webJobs,
-                PlatformTransactionManager transactions,
-                ObjectProvider<TenantContext> tenants) {
+                PlatformTransactionManager transactions) {
             return new WikiUploadServiceImpl(
                     documents,
                     folders,
@@ -473,7 +471,6 @@ class WikiUploadIT extends WikiReadTestSupport {
                     jobs,
                     webJobs,
                     transactions,
-                    tenants,
                     Mappers.getMapper(WikiDocumentMapper.class),
                     new ObjectMapper());
         }

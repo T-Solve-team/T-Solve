@@ -230,3 +230,31 @@ Task 38.
 **Dependencies:** none. Platform Console Task 25 uses it.
 **Visible result:** none on screen until platform-console Task 25.
 **Estimated size:** small
+
+## Task 69: No hand-over to the same Project Manager — backend (BUG-667, KAN-652)
+
+**Story:** STORY-016
+**Feature:** handover-same-manager
+**Acceptance criteria:** AC-016.7
+**Description:** `ProjectHandoverServiceImpl.stage` removes a waiting hand-over when its previous Project Manager is an
+Active Project Manager of the Project again, before it is marked ready.
+**Files:**
+- Modify: `backend/src/main/java/vn/tsolve/identity/service/impl/ProjectHandoverServiceImpl.java`
+- Test: `backend/src/test/java/vn/tsolve/identity/service/impl/ProjectHandoverServiceImplTest.java`, named with BUG-667
+**Dependencies:** none
+**Visible result:** no "Handed over from A to A" notification.
+**Estimated size:** small
+
+## Task 70: Project key of a Jira role in the mapping options (BUG-665, KAN-665)
+
+**Story:** STORY-012
+**Feature:** jira-role-project-key
+**Acceptance criteria:** AC-012.2, AC-012.11
+**Description:** The options carry an optional `projectKey` for a role of one team-managed project; the tab Jira mapping
+shows "Administrator (HR)". The saved mapping keeps the plain role name.
+**Files:**
+- Modify: `backend/src/main/java/vn/tsolve/identity/dto/JiraMappingOptionsResponse.java`, `service/impl/JiraDirectoryReaderImpl.java`, `frontend/openapi/tsolve-api.yaml` and the generated client, `frontend/src/features/users/components/JiraMappingForm.tsx`
+- Test: `JiraDirectoryReaderImplTest.java`, `JiraMappingPage.test.tsx`, named with BUG-665
+**Dependencies:** none
+**Visible result:** roles with the same name can be told apart on the tab Jira mapping.
+**Estimated size:** small

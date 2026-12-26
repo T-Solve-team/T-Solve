@@ -112,7 +112,7 @@ public class SuggestionGenerator implements SuggestionSearch {
         AssistSetting setting = settings.of(projectId);
         double minimum = threshold(projectId, setting.threshold());
         String issue = issueText(summary, description);
-        float[] vector = embeddings.embed(List.of(issue)).getFirst();
+        float[] vector = embeddings.embedInJob(List.of(issue)).getFirst();
 
         // Search owns Published status and Solution scope. Keep the best hit even below the Project threshold.
         var hits = tickets.nearestInProjectDepartment(projectId, vector, 0, MAX_SOURCES);
@@ -195,7 +195,7 @@ public class SuggestionGenerator implements SuggestionSearch {
     }
 
     private String answer(String issue, List<Source> kept) {
-        String answer = llm.chat(
+        String answer = llm.chatInJob(
                 List.of(new ChatMessage(Role.SYSTEM, SYSTEM), new ChatMessage(Role.USER, prompt(issue, kept))), null);
         if (answer == null || answer.isBlank()) {
             throw new IllegalStateException("Blank suggested solution"); // AC-005.8: no text in the message

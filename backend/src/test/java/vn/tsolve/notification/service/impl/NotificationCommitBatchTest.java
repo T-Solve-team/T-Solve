@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -11,6 +12,11 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 class NotificationCommitBatchTest {
+
+    private static void registerWrite(Runnable write) {
+        NotificationCommitBatch.registerWrite(
+                UUID.randomUUID(), mock(NotificationCommitBatch.Write.class), (workspace, writes) -> write.run());
+    }
 
     @AfterEach
     void clearTransactionState() {
@@ -21,7 +27,7 @@ class NotificationCommitBatchTest {
     void skipsRegisteredWriteWhenTransactionRollsBack() {
         var write = mock(Runnable.class);
         TransactionSynchronizationManager.initSynchronization();
-        NotificationCommitBatch.registerWrite(write);
+        registerWrite(write);
         var callback = TransactionSynchronizationManager.getSynchronizations().getFirst();
 
         callback.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK);
@@ -36,11 +42,11 @@ class NotificationCommitBatchTest {
         var innerBatch = new AtomicReference<NotificationCommitBatch>();
         var restoredBatch = new AtomicReference<NotificationCommitBatch>();
         TransactionSynchronizationManager.initSynchronization();
-        NotificationCommitBatch.registerWrite(() -> {
+        registerWrite(() -> {
             outerBatch.set(NotificationCommitBatch.running());
             TransactionSynchronizationManager.clear();
             TransactionSynchronizationManager.initSynchronization();
-            NotificationCommitBatch.registerWrite(() -> innerBatch.set(NotificationCommitBatch.running()));
+            registerWrite(() -> innerBatch.set(NotificationCommitBatch.running()));
             var inner = TransactionSynchronizationManager.getSynchronizations().getFirst();
             inner.afterCompletion(TransactionSynchronization.STATUS_COMMITTED);
             restoredBatch.set(NotificationCommitBatch.running());

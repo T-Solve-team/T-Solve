@@ -255,7 +255,7 @@ describe('Import Preview of a Jira pull', () => {
   });
 
   describe('Save as draft', () => {
-    it('AC-004.1 saves the preview as a Draft, shows MSG41 and stays on the Import Preview', async () => {
+    it('AC-004.1 AC-002.11 saves the preview as a Draft, shows MSG41 and asks the saved Draft question on Cancel (BUG-627)', async () => {
       const posts = recordPosts();
       const { user, router } = await openPreview();
 
@@ -265,6 +265,11 @@ describe('Import Preview of a Jira pull', () => {
       expect(posts).toEqual(['/api/v1/imports/previews/1/draft']);
       expect(router.state.location.pathname).toBe('/import/preview');
       expect(screen.getByRole('table', { name: 'Import rows' })).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Cancel' }));
+      const dialog = await screen.findByRole('dialog');
+      // The question follows the preview, which is read again after the save.
+      await waitFor(() => expect(dialog).toHaveTextContent(msg('MSG_NEW_IMPORT_4')));
     });
   });
 
@@ -302,19 +307,29 @@ describe('Import Preview of a Jira pull', () => {
       await waitFor(() => expect(router.state.location.pathname).toBe('/my-profile'));
     });
 
-    it('AC-002.11 leaves a reopened Draft as it was saved on Cancel', async () => {
+    it('AC-002.11 AC-004.3 keeps a row Removed after leaving and reopening a Draft (BUG-627)', async () => {
       const posts = recordPosts();
       const { user, router } = await openPreview(DRAFT_PATH);
 
+      await user.click(screen.getByLabelText('Select row 1'));
+      await user.click(screen.getByRole('button', { name: 'Remove' }));
+      await waitFor(() => expect(rowOf(1)).toHaveTextContent('Removed'));
+
       await user.click(screen.getByRole('button', { name: 'Cancel' }));
       const dialog = await screen.findByRole('dialog');
+      expect(dialog).toHaveTextContent(msg('MSG_NEW_IMPORT_4'));
+      expect(dialog).not.toHaveTextContent('Unsaved changes');
       await user.click(within(dialog).getByRole('button', { name: 'Leave' }));
 
       await waitFor(() => expect(router.state.location.pathname).toBe('/import'));
       await user.click(await screen.findByRole('tab', { name: /^Drafts/ }));
       const drafts = await screen.findByRole('table', { name: 'Drafts' });
       expect(await within(drafts).findByText('16/10/2026 09:30')).toBeInTheDocument();
-      expect(posts).toHaveLength(0);
+      expect(within(drafts).getByText('2')).toBeInTheDocument();
+      await user.click(within(drafts).getByRole('button', { name: /^Open Draft/ }));
+      await screen.findByText('ITSUP-1001');
+      expect(rowOf(1)).toHaveTextContent('Removed');
+      expect(posts).toEqual(['/api/v1/imports/previews/900/remove-rows']);
     });
   });
 

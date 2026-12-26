@@ -3,12 +3,11 @@ package vn.tsolve.wiki.controller;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import jakarta.servlet.http.HttpServletResponse;
-import java.io.IOException;
-import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.core.io.InputStreamResource;
+import org.springframework.core.io.Resource;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -20,7 +19,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 import vn.tsolve.common.security.Roles;
 import vn.tsolve.common.security.TSolveUser;
 import vn.tsolve.wiki.dto.WikiDocumentDetail;
@@ -64,12 +62,15 @@ public class WikiDocumentController {
     @GetMapping("/{documentId}/file")
     @Operation(operationId = "downloadWikiDocumentFile", summary = "Download the original file of a viewable document")
     @ApiResponse(responseCode = "404", description = "MSG110: document unknown or unavailable")
+    @ApiResponse(responseCode = "503", description = "MSG06: too many downloads at the same time, or no file storage")
     @PreAuthorize("hasRole('" + Roles.EMPLOYEE + "')")
-    public ResponseEntity<StreamingResponseBody> download(
-            @AuthenticationPrincipal TSolveUser user, @PathVariable UUID documentId, HttpServletResponse response) {
+    public ResponseEntity<Resource> download(@AuthenticationPrincipal TSolveUser user, @PathVariable UUID documentId) {
         var file = uploads.download(user.id(), documentId);
+        // A Resource is written on the request thread, so only one thread writes the headers (BUG-588). Spring opens it
+        // before it sets them, so an error of the storage does not carry the headers of the file (BUG-586).
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(file.contentType()))
+                .contentLength(file.fileSize())
                 .header(
                         HttpHeaders.CONTENT_DISPOSITION,
                         ContentDisposition.attachment()
@@ -77,46 +78,6 @@ public class WikiDocumentController {
                                 .build()
                                 .toString())
                 .header("X-Content-Type-Options", "nosniff")
-                .body(out -> file.content().writeTo(new DownloadOutputStream(out, response, file.fileSize())));
-    }
-
-    private static final class DownloadOutputStream extends OutputStream {
-        private final OutputStream delegate;
-        private final HttpServletResponse response;
-        private final long fileSize;
-        private boolean lengthSet;
-
-        private DownloadOutputStream(OutputStream delegate, HttpServletResponse response, long fileSize) {
-            this.delegate = delegate;
-            this.response = response;
-            this.fileSize = fileSize;
-        }
-
-        // BUG-586: An error before the first byte must not inherit the file's length.
-        private void setLengthOnce() {
-            if (!lengthSet) {
-                response.setContentLengthLong(fileSize);
-                lengthSet = true;
-            }
-        }
-
-        @Override
-        public void write(int b) throws IOException {
-            setLengthOnce();
-            delegate.write(b);
-        }
-
-        @Override
-        public void write(byte[] bytes, int offset, int length) throws IOException {
-            if (length > 0) {
-                setLengthOnce();
-            }
-            delegate.write(bytes, offset, length);
-        }
-
-        @Override
-        public void flush() throws IOException {
-            delegate.flush();
-        }
+                .body(new InputStreamResource(file.content()));
     }
 }

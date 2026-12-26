@@ -20,6 +20,17 @@ import type {
   TicketVersionCreated,
 } from '../model';
 
+export const getDownloadTicketEvidenceResponseMock = (): Blob =>
+  faker.helpers.arrayElement([
+    new Blob([new Uint8Array(faker.number.int({ min: 1, max: 64 }))]),
+    new Blob([new Uint8Array(faker.number.int({ min: 1, max: 64 }))]),
+    new Blob([new Uint8Array(faker.number.int({ min: 1, max: 64 }))]),
+    new Blob([new Uint8Array(faker.number.int({ min: 1, max: 64 }))]),
+    new Blob([new Uint8Array(faker.number.int({ min: 1, max: 64 }))]),
+    new Blob([new Uint8Array(faker.number.int({ min: 1, max: 64 }))]),
+    new Blob([new Uint8Array(faker.number.int({ min: 1, max: 64 }))]),
+  ]);
+
 export const getStartSolutionUpdateResponseMock = (
   overrideResponse: Partial<Extract<TicketVersionCreated, object>> = {},
 ): TicketVersionCreated => ({ ticketId: faker.string.uuid(), ...overrideResponse });
@@ -78,6 +89,32 @@ export const getGetSolutionFilterOptionsResponseMock = (
   ),
   ...overrideResponse,
 });
+
+export const getDownloadTicketEvidenceMockHandler = (
+  overrideResponse?:
+    | Blob
+    | ((
+        info: Parameters<HttpResponseResolver<{ ticketId: string; evidenceId: string }>>[0],
+      ) => Promise<Blob> | Blob),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get<{ ticketId: string; evidenceId: string }>(
+    '*/api/v1/tickets/:ticketId/evidence/:evidenceId/file',
+    async (info: Parameters<HttpResponseResolver<{ ticketId: string; evidenceId: string }>>[0]) => {
+      const binaryBody =
+        overrideResponse !== undefined
+          ? typeof overrideResponse === 'function'
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getDownloadTicketEvidenceResponseMock();
+      return new HttpResponse(binaryBody, {
+        status: 200,
+        headers: { 'Content-Type': 'image/png' },
+      });
+    },
+    options,
+  );
+};
 
 export const getReportTicketOutdatedMockHandler = (
   overrideResponse?:
@@ -233,6 +270,7 @@ export const getGetSolutionFilterOptionsMockHandler = (
   );
 };
 export const getTicketsMock = () => [
+  getDownloadTicketEvidenceMockHandler(),
   getReportTicketOutdatedMockHandler(),
   getStartSolutionUpdateMockHandler(),
   getSaveSolutionUpdateDraftMockHandler(),

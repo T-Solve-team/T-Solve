@@ -32,6 +32,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -75,6 +76,9 @@ class GapSignalListenersIT {
 
     @Autowired
     private TransactionTemplate tx;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @Autowired
     private ApplicationEventPublisher events;
@@ -238,6 +242,43 @@ class GapSignalListenersIT {
         assertThat(queuedSignals).containsExactly(signalId);
         verify(workerJobs, times(1)).enqueueFromRequest(GapJobQueue.GROUP_JOB_TYPE, signalId);
         assertThat(countBySourceRef(TwoTenantDatabases.tenantB(), issueKey)).isZero();
+    }
+
+    @Test
+    void rollsBackPublisherAndStoresIssueOnRetry_AC_001_10_BUG_516() {
+        String issueKey = "RETRY-" + UUID.randomUUID();
+        String publisherRef = "PUBLISHER-" + UUID.randomUUID();
+        createdSourceRefsA.add(issueKey);
+        createdSourceRefsA.add(publisherRef);
+        TriageKnowledgeGapEvent event = new TriageKnowledgeGapEvent(
+                issueKey, UUID.randomUUID(), List.of(), "VPN connection failed", unitVector(), OCCURRED_AT);
+        JdbcTemplate db = TwoTenantDatabases.tenantA();
+        Runnable publish = () -> {
+            jdbc.update("""
+                    INSERT INTO knowledge_gap_signal (kind, source_ref, text, vector, occurred_at, received_at)
+                    VALUES ('ISSUE', ?, 'Publisher write', CAST(? AS vector), now(), now())
+                    """, publisherRef, GapVectors.literal(unitVector()));
+            events.publishEvent(event);
+        };
+
+        workspace.runIn(TwoTenantDatabases.ACME, () -> {
+            assertThatThrownBy(() -> tx.executeWithoutResult(status -> {
+                        publish.run();
+                        // Hide the table from the before-commit listener for this transaction only.
+                        jdbc.execute("SET LOCAL search_path TO pg_catalog");
+                    }))
+                    .isInstanceOf(DataAccessException.class);
+            assertThat(countBySourceRef(db, publisherRef)).isZero();
+            assertThat(countBySourceRef(db, issueKey)).isZero();
+            verifyNoInteractions(workerJobs);
+
+            tx.executeWithoutResult(status -> publish.run());
+            return null;
+        });
+
+        assertThat(countBySourceRef(db, publisherRef)).isEqualTo(1);
+        Map<String, Object> row = db.queryForMap(SELECT_SIGNAL_SQL, "ISSUE", issueKey);
+        verify(workerJobs).enqueueFromRequest(GapJobQueue.GROUP_JOB_TYPE, (UUID) row.get("knowledge_gap_signal_id"));
     }
 
     @Test
