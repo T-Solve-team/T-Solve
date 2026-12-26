@@ -68,6 +68,36 @@ class ReviewExpiryJobHandlerTest {
                 UUID.randomUUID(), key, "T", UUID.randomUUID(), "HELP", LocalDate.of(2026, 11, 10));
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = {9, 1})
+    void defersEarlyStartUntilWorkspaceMidnight_AC_014_3_BUG_642(int secondsEarly) {
+        Instant midnight = Instant.parse("2026-12-03T17:00:00Z");
+        Clock jobClock = mock(Clock.class);
+        when(jobClock.instant()).thenReturn(midnight.minusSeconds(secondsEarly), midnight);
+        when(runtime.scheduler()).thenReturn(scheduler);
+        var job = new ReviewExpiryJobHandler(
+                tenants,
+                new TenantExecutionServiceImpl(tenants),
+                expiry,
+                deadlines,
+                notifier,
+                runtime,
+                jobClock,
+                FixedWorkingHours.DEFAULT);
+        var request = new ReviewExpiryJobRequest(WORKSPACE, 1);
+
+        job.run(request);
+
+        verify(scheduler).schedule(midnight, request);
+        verifyNoInteractions(expiry, deadlines, notifier);
+        assertThat(tenants.currentWorkspaceId()).isEmpty();
+
+        job.run(request);
+
+        verify(expiry).expireOverdue(LocalDate.of(2026, 12, 4));
+        verify(deadlines).deadlineNear(LocalDate.of(2026, 12, 4));
+    }
+
     @Test
     void expiresUsingVietnamDateAndNotifiesDeadlineNearInsideWorkspace_AC_014_3_AC_020_4() {
         var first = near("A");
