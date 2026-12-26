@@ -1,7 +1,9 @@
 package vn.tsolve.identity.service;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import vn.tsolve.identity.dto.SignInActivity;
 
 /** Read-only port for the Platform Console. It binds the Workspace itself. */
 public interface WorkspaceAccountReader {
@@ -20,4 +22,7 @@ public interface WorkspaceAccountReader {
 
     /** Email of one Account. Throws for an unknown Account; the exception carries no Account data. */
     String accountEmail(UUID workspaceId, UUID accountId);
+
+    /** Sign-in activity of the Workspace's Accounts, of every status. */
+    SignInActivity signInActivity(UUID workspaceId, Instant since);
 }

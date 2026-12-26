@@ -44,7 +44,7 @@ const EMAIL: DataTableColumn<SignupReview> = {
 const SIGNED_UP: DataTableColumn<SignupReview> = {
   key: 'createdAt',
   title: 'Signed up',
-  width: 160,
+  width: 150,
   render: (_, row) => cells.dateTime(row.createdAt),
 };
 
@@ -169,6 +169,7 @@ export function SignupsPage() {
   const actionsColumn: DataTableColumn<SignupReview> = {
     key: 'actions',
     title: 'Actions',
+    // Narrow, so the Open columns fit beside the sider and the fixed column covers none (BUG-662).
     width: 180,
     fixed: 'right',
     render: (_, row) => {

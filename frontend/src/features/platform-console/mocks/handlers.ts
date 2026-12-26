@@ -14,6 +14,7 @@ import type {
   WorkspaceLoadList,
 } from '@/shared/api';
 import { MOCK_DELAY_MS, problem } from '@/shared/api/mocks';
+import { SETUP_STAGES } from '../hooks/workspace-load';
 import { OPERATOR_AUDIT, seedSignups, WORKSPACE_LOAD } from './data';
 
 let signups: SignupReview[] = seedSignups();
@@ -70,7 +71,12 @@ export const handlers: HttpHandler[] = [
         (row.companyName.toLowerCase().includes(q) || row.siteName.includes(q)),
     );
     if (field) {
-      const value = (row: (typeof rows)[number]) => row[field as keyof typeof row];
+      // The setup stage sorts in step order, not by name (AC-007.13).
+      const steps = Object.keys(SETUP_STAGES);
+      const value = (row: (typeof rows)[number]) =>
+        field === 'setupStage' && row.setupStage !== null
+          ? steps.indexOf(row.setupStage)
+          : row[field as keyof typeof row];
       rows.sort((a, b) => {
         const [x, y] = [value(a), value(b)];
         if (x === null) return 1;
