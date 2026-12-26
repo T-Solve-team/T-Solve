@@ -261,8 +261,11 @@ class DepartmentDeletionIT {
         UUID id = seed(prefix + " Keep");
         project(id, prefix + "-A", "ACTIVE");
         db().update("""
-            INSERT INTO app_user(email, full_name, status, created_at, department_id)
-            SELECT ?, 'Member', 'ACTIVE', now(), department_id FROM department WHERE public_id = ?
+            WITH member AS (
+                INSERT INTO app_user(email, full_name, status, created_at)
+                VALUES (?, 'Member', 'ACTIVE', now()) RETURNING id)
+            INSERT INTO user_department(user_id, department_id)
+            SELECT member.id, d.department_id FROM member, department d WHERE d.public_id = ?
             """, prefix + "@x.test", id);
         in(TwoTenantDatabases.ACME, () -> {
             mvc.perform(remove(id)).andExpect(status().isNoContent());
@@ -276,7 +279,8 @@ class DepartmentDeletionIT {
             SELECT count(*) FROM space s JOIN department d USING (department_id) WHERE d.public_id = ?
             """, id)).isEqualTo(1);
         assertThat(count(db(), """
-            SELECT count(*) FROM app_user u JOIN department d USING (department_id)
+            SELECT count(*) FROM app_user u JOIN user_department ud ON ud.user_id = u.id
+            JOIN department d USING (department_id)
             WHERE u.email = ? AND u.status = 'ACTIVE' AND d.public_id = ?
             """, prefix + "@x.test", id)).isEqualTo(1);
     }

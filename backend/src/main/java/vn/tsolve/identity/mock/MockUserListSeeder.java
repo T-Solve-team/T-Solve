@@ -100,17 +100,25 @@ public class MockUserListSeeder implements ApplicationRunner {
 
     private void account(String email, String name, String status, String role, String department) {
         String normalized = email.toLowerCase(Locale.ROOT);
-        jdbc.sql("""
-                INSERT INTO app_user (email, full_name, status, created_at, last_sign_in_at, department_id)
-                VALUES (:email, :name, :status, now(), CASE WHEN :name IS NULL THEN NULL ELSE now() END,
-                        (SELECT department_id FROM department WHERE name = :department))
+        int inserted = jdbc.sql("""
+                INSERT INTO app_user (email, full_name, status, created_at, last_sign_in_at)
+                VALUES (:email, :name, :status, now(), CASE WHEN :name IS NULL THEN NULL ELSE now() END)
                 ON CONFLICT (email) DO NOTHING
                 """)
                 .param("email", normalized)
                 .param("name", name, java.sql.Types.VARCHAR)
                 .param("status", status)
-                .param("department", department, java.sql.Types.VARCHAR)
                 .update();
+        if (inserted == 1 && department != null) {
+            jdbc.sql("""
+                INSERT INTO user_department (user_id, department_id)
+                SELECT u.id, d.department_id FROM app_user u JOIN department d ON d.name = :department
+                WHERE u.email = :email
+                """)
+                    .param("department", department)
+                    .param("email", normalized)
+                    .update();
+        }
         if (role != null) {
             UUID id = jdbc.sql("SELECT id FROM app_user WHERE email = :email")
                     .param("email", normalized)

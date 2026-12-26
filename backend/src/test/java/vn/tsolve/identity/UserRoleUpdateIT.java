@@ -137,10 +137,10 @@ class UserRoleUpdateIT {
         var derivedBefore = db.queryForList(derivedRoles, TARGET);
         ObjectNode jira = update(
                 List.of("ADMIN", "KNOWLEDGE_MANAGER", "PROJECT_MANAGER", "TICKET_RESOLVER"), null, List.of(SPACE));
-        jira.remove("departmentId");
+        jira.remove("departmentIds");
         perform(TARGET, jira)
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.department.departmentId").value(DEPARTMENT.toString()))
+                .andExpect(jsonPath("$.departments[0].departmentId").value(DEPARTMENT.toString()))
                 .andExpect(jsonPath(
                         "$.roles",
                         org.hamcrest.Matchers.hasItems(
@@ -148,10 +148,17 @@ class UserRoleUpdateIT {
         assertThat(db.queryForList(derivedRoles, TARGET)).isEqualTo(derivedBefore);
         perform(SECOND, update(List.of(), DEPARTMENT, List.of()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.department.departmentId").value(DEPARTMENT.toString()));
+                .andExpect(jsonPath("$.departments[0].departmentId").value(DEPARTMENT.toString()));
+        ObjectNode several = update(List.of(), DEPARTMENT, List.of());
+        several.withArray("departmentIds").add(OTHER_DEPARTMENT.toString());
+        perform(SECOND, several)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath(
+                        "$.departments[*].departmentId",
+                        org.hamcrest.Matchers.containsInAnyOrder(DEPARTMENT.toString(), OTHER_DEPARTMENT.toString())));
         perform(SECOND, update(List.of(), null, List.of()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.department").doesNotExist());
+                .andExpect(jsonPath("$.departments").isEmpty());
     }
 
     @Test
@@ -177,7 +184,7 @@ class UserRoleUpdateIT {
             perform(TARGET, request)
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("MSG01"))
-                    .andExpect(jsonPath("$.fieldErrors[0].field").value("departmentId"));
+                    .andExpect(jsonPath("$.fieldErrors[0].field").value("departmentIds"));
         }
         assertThat(snapshot()).isEqualTo(before);
     }
@@ -309,7 +316,7 @@ class UserRoleUpdateIT {
                 .andExpect(jsonPath("$.fieldErrors[0].field").value("spaceIds"));
         perform(TARGET, update(List.of("PROJECT_MANAGER", "TICKET_RESOLVER"), BETA_DEPARTMENT, List.of()))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.fieldErrors[0].field").value("departmentId"));
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("departmentIds"));
         perform(BETA_USER, update(List.of("PROJECT_MANAGER", "TICKET_RESOLVER"), DEPARTMENT, List.of()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("MSG04"));
@@ -486,10 +493,9 @@ class UserRoleUpdateIT {
     private ObjectNode update(List<String> roles, UUID department, List<UUID> spaces) {
         ObjectNode body = mapper.createObjectNode();
         roles.forEach(body.putArray("roles")::add);
-        if (department == null) {
-            body.putNull("departmentId");
-        } else {
-            body.put("departmentId", department.toString());
+        var departments = body.putArray("departmentIds");
+        if (department != null) {
+            departments.add(department.toString());
         }
         var ids = body.putArray("spaceIds");
         spaces.forEach(id -> ids.add(id.toString()));
@@ -602,11 +608,11 @@ class UserRoleUpdateIT {
 
     private void account(JdbcTemplate db, UUID id, String name, UUID department, String... roles) {
         db.update(
-                "INSERT INTO app_user(id, email, full_name, status, created_at, department_id) SELECT ?, ?, ?, 'ACTIVE', now(), department_id FROM department WHERE public_id = ?",
+                "INSERT INTO app_user(id, email, full_name, status, created_at) VALUES (?, ?, ?, 'ACTIVE', now())",
                 id,
                 id + DOMAIN,
-                name,
-                department);
+                name);
+        UserDepartmentFixtures.set(db, id, department);
         for (String role : roles) {
             db.update("INSERT INTO user_role(user_id, role, assigned_at) VALUES (?, ?, now())", id, role);
         }

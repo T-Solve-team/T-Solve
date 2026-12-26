@@ -2,14 +2,10 @@ package vn.tsolve.identity.repository;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.util.EnumSet;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import org.springframework.jdbc.core.RowCallbackHandler;
-import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 import vn.tsolve.common.security.Role;
@@ -106,37 +102,13 @@ public class UserDetailRepository {
     private List<UserAccountResponse> accounts(String predicate, Map<String, ?> parameters) {
         List<UserAccountResponse> rows = jdbc.query(
                 UserListRepository.ACCOUNT_COLUMNS + """
-                FROM app_user u LEFT JOIN department d ON d.department_id = u.department_id
+                FROM app_user u
                 WHERE
                 """ + predicate
                         + " ORDER BY lower(coalesce(u.full_name, u.email)), lower(u.email), u.id",
                 parameters,
                 (rs, row) -> UserListRepository.readAccount(rs));
-        if (rows.isEmpty()) {
-            return rows;
-        }
-        Map<UUID, EnumSet<Role>> roles = new HashMap<>();
-        jdbc.query(
-                "SELECT user_id, role FROM user_role WHERE user_id IN (:ids)",
-                new MapSqlParameterSource(
-                        "ids", rows.stream().map(UserAccountResponse::id).toList()),
-                (RowCallbackHandler) rs -> roles.computeIfAbsent(
-                                rs.getObject("user_id", UUID.class), id -> EnumSet.of(Role.EMPLOYEE))
-                        .add(Role.valueOf(rs.getString("role"))));
-        return rows.stream()
-                .map(row -> new UserAccountResponse(
-                        row.id(),
-                        row.fullName(),
-                        row.email(),
-                        List.copyOf(roles.getOrDefault(row.id(), EnumSet.of(Role.EMPLOYEE))),
-                        row.department(),
-                        row.status(),
-                        row.lastSignInAt(),
-                        row.source(),
-                        row.deactivationReason(),
-                        row.departmentConflict(),
-                        row.handoverOpen()))
-                .toList();
+        return UserListRepository.complete(jdbc, rows);
     }
 
     private static UserProjectResponse project(ResultSet rs) throws SQLException {

@@ -36,10 +36,9 @@ describe('Space handover contract for UC-06 and UC-07', () => {
   });
 
   it('AC-009.3 offers other Active Workspace Knowledge Managers across Departments', async () => {
-    fixtureUser(recipientId).department = {
-      departmentId: '00000000-0000-4000-8000-0000000000d2',
-      name: 'HR',
-    };
+    fixtureUser(recipientId).departments = [
+      { departmentId: '00000000-0000-4000-8000-0000000000d2', name: 'HR' },
+    ];
     const inactive = fixtureUser(id(11));
     inactive.status = 'DEACTIVATED';
     const foreign = fixtureUser('20000000-0000-4000-8000-000000000099');
@@ -69,7 +68,7 @@ describe('Space handover contract for UC-06 and UC-07', () => {
         ? updateUserStatus(targetId, { status: 'DEACTIVATED', spaceHandovers })
         : updateUserRoles(targetId, {
             roles: [],
-            departmentId: null,
+            departmentIds: [],
             spaceIds: [],
             spaceHandovers,
           });
@@ -155,7 +154,7 @@ describe('Space handover contract for UC-06 and UC-07', () => {
         );
         await updateUserRoles(targetId, {
           roles: ['KNOWLEDGE_MANAGER'],
-          departmentId: null,
+          departmentIds: [],
           spaceIds: [HR_SPACE_ID],
         });
       }

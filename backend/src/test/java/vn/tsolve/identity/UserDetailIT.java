@@ -112,12 +112,12 @@ class UserDetailIT {
 
     private void user(JdbcTemplate db, UUID id, String name, UUID department, String status, String... roles) {
         db.update(
-                "INSERT INTO app_user(id,email,full_name,status,created_at,department_id) SELECT ?,?,?,?,now(),department_id FROM department WHERE public_id = ?",
+                "INSERT INTO app_user(id,email,full_name,status,created_at) VALUES (?,?,?,?,now())",
                 id,
                 id + "@detail-fixture.test",
                 name,
-                status,
-                department);
+                status);
+        UserDepartmentFixtures.set(db, id, department);
         for (String role : roles) {
             db.update("INSERT INTO user_role(user_id,role,assigned_at) VALUES (?,?,now())", id, role);
         }
@@ -196,17 +196,18 @@ class UserDetailIT {
 
     @Test
     void exposesJiraStateInDetail_AC_014_1() throws Exception {
+        UserDepartmentFixtures.set(TwoTenantDatabases.tenantA(), TARGET, OTHER_DEPARTMENT, DEPARTMENT);
         TwoTenantDatabases.tenantA().update("""
                 UPDATE app_user
-                SET source = 'JIRA', status = 'DEACTIVATED', deactivation_reason = 'REMOVED_FROM_JIRA',
-                    department_id = NULL, department_conflict = true
+                SET source = 'JIRA', status = 'DEACTIVATED', deactivation_reason = 'REMOVED_FROM_JIRA'
                 WHERE id = ?
                 """, TARGET);
 
         JsonNode detail = body("");
         assertThat(detail.path("source").asText()).isEqualTo("JIRA");
         assertThat(detail.path("deactivationReason").asText()).isEqualTo("REMOVED_FROM_JIRA");
-        assertThat(detail.path("departmentConflict").booleanValue()).isTrue();
+        assertThat(detail.path("departments").findValuesAsText("departmentId"))
+                .containsExactlyInAnyOrder(DEPARTMENT.toString(), OTHER_DEPARTMENT.toString());
         assertThat(detail.get("handoverOpen").booleanValue()).isFalse();
     }
 

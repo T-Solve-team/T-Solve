@@ -133,18 +133,20 @@ class UserCreationServiceImplTest {
             delimiter = '|',
             value = {
                 "{\"email\":\"a@acme.test\"} | roles | Roles",
-                "{\"email\":\"a@acme.test\",\"roles\":null,\"departmentId\":\"bad\"} | roles | Roles",
-                "{\"email\":\"a@acme.test\",\"roles\":42,\"departmentId\":\"bad\"} | roles | Roles",
-                "{\"email\":\"a@acme.test\",\"roles\":\"ADMIN\",\"departmentId\":\"bad\"} | roles | Roles",
-                "{\"email\":\"a@acme.test\",\"roles\":[\"UNKNOWN\"],\"departmentId\":\"bad\"} | roles | Roles",
-                "{\"email\":\"a@acme.test\",\"roles\":[\"PROJECT_MANAGER\"],\"departmentId\":\"bad\"} | roles | Roles",
-                "{\"email\":\"a@acme.test\",\"roles\":[\"TICKET_RESOLVER\"],\"departmentId\":\"bad\"} | roles | Roles",
-                "{\"email\":\"a@acme.test\",\"roles\":[1],\"departmentId\":\"bad\"} | roles | Roles",
-                "{\"email\":\"a@acme.test\",\"roles\":[],\"departmentId\":\"bad\"} | departmentId | Department",
-                "{\"email\":\"a@acme.test\",\"roles\":[],\"departmentId\":\"1-2-3-4-5\"} | departmentId | Department",
-                "{\"email\":\"a@acme.test\",\"roles\":[],\"departmentId\":42} | departmentId | Department",
-                "{\"email\":\"a@acme.test\",\"roles\":[],\"departmentId\":\"00000000-0000-4000-8000-000000000001\"}"
-                        + " | departmentId | Department",
+                "{\"email\":\"a@acme.test\",\"roles\":null,\"departmentIds\":[\"bad\"]} | roles | Roles",
+                "{\"email\":\"a@acme.test\",\"roles\":42,\"departmentIds\":[\"bad\"]} | roles | Roles",
+                "{\"email\":\"a@acme.test\",\"roles\":\"ADMIN\",\"departmentIds\":[\"bad\"]} | roles | Roles",
+                "{\"email\":\"a@acme.test\",\"roles\":[\"UNKNOWN\"],\"departmentIds\":[\"bad\"]} | roles | Roles",
+                "{\"email\":\"a@acme.test\",\"roles\":[\"PROJECT_MANAGER\"],\"departmentIds\":[\"bad\"]} | roles | Roles",
+                "{\"email\":\"a@acme.test\",\"roles\":[\"TICKET_RESOLVER\"],\"departmentIds\":[\"bad\"]} | roles | Roles",
+                "{\"email\":\"a@acme.test\",\"roles\":[1],\"departmentIds\":[\"bad\"]} | roles | Roles",
+                "{\"email\":\"a@acme.test\",\"roles\":[],\"departmentIds\":[\"bad\"]} | departmentIds | Department",
+                "{\"email\":\"a@acme.test\",\"roles\":[],\"departmentIds\":[\"1-2-3-4-5\"]} | departmentIds | Department",
+                "{\"email\":\"a@acme.test\",\"roles\":[],\"departmentIds\":[42]} | departmentIds | Department",
+                "{\"email\":\"a@acme.test\",\"roles\":[],\"departmentIds\":42} | departmentIds | Department",
+                "{\"email\":\"a@acme.test\",\"roles\":[],\"departmentIds\":[null]} | departmentIds | Department",
+                "{\"email\":\"a@acme.test\",\"roles\":[],\"departmentIds\":[\"00000000-0000-4000-8000-000000000001\"]}"
+                        + " | departmentIds | Department",
                 "{\"email\":\"a@acme.test\",\"roles\":[\"KNOWLEDGE_MANAGER\"]} | spaceIds | Spaces",
                 "{\"email\":\"a@acme.test\",\"roles\":[],\"spaceIds\":[\"00000000-0000-4000-8000-000000000001\"]}"
                         + " | spaceIds | Spaces",
@@ -239,15 +241,14 @@ class UserCreationServiceImplTest {
                         null,
                         "a@acme.test",
                         List.of(Role.EMPLOYEE, Role.ADMIN),
-                        null,
+                        List.of(),
                         AccountStatus.ACTIVE,
                         null,
                         AccountSource.T_SOLVE,
                         null,
-                        false,
                         false));
         JsonNode body = json(
-                "{\"email\":\" A@ACME.TEST \",\"roles\":[\"ADMIN\",\"ADMIN\"],\"departmentId\":null,\"spaceIds\":null}");
+                "{\"email\":\" A@ACME.TEST \",\"roles\":[\"ADMIN\",\"ADMIN\"],\"departmentIds\":null,\"spaceIds\":null}");
         UserAccountResponse response = service.create(body);
         assertThat(response.email()).isEqualTo("a@acme.test");
         assertThat(response.roles()).containsExactly(Role.EMPLOYEE, Role.ADMIN);
@@ -256,7 +257,7 @@ class UserCreationServiceImplTest {
         verify(repository).insertRoles(response.id(), List.of(Role.EMPLOYEE, Role.ADMIN));
         var details = new java.util.HashMap<String, Object>();
         details.put("roles", List.of(Role.EMPLOYEE, Role.ADMIN));
-        details.put("departmentId", null);
+        details.put("departmentIds", List.of());
         details.put("spaceIds", List.of());
         verify(audit).record(AuditAction.ROLE_CHANGE, "USER", response.id(), details);
     }

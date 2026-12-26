@@ -100,10 +100,7 @@ class UserListIT {
                     row == ROWS.get(5) ? "DEACTIVATED" : "ACTIVE",
                     row.signedIn() == null ? null : java.sql.Timestamp.from(row.signedIn()));
         }
-        db.update(
-                "UPDATE app_user SET department_id = (SELECT department_id FROM department WHERE public_id = ?) WHERE id = ?",
-                DEPARTMENT,
-                ROWS.getFirst().id());
+        UserDepartmentFixtures.set(db, ROWS.getFirst().id(), DEPARTMENT);
         db.update(
                 "INSERT INTO user_role(user_id, role, assigned_at) VALUES (?, 'ADMIN', now()), (?, 'TICKET_RESOLVER', now()), (?, 'PROJECT_MANAGER', now()), (?, 'KNOWLEDGE_MANAGER', now())",
                 ROWS.getFirst().id(),
@@ -148,21 +145,19 @@ class UserListIT {
     void exposesJiraStateInList_AC_014_1() throws Exception {
         TwoTenantDatabases.tenantA().update("""
                 UPDATE app_user
-                SET source = 'JIRA', deactivation_reason = 'REMOVED_FROM_JIRA', department_conflict = true
+                SET source = 'JIRA', deactivation_reason = 'REMOVED_FROM_JIRA'
                 WHERE id = ?
                 """, ROWS.get(5).id());
         JsonNode jira =
                 body(get("/api/v1/users").param("q", ROWS.get(5).email())).at("/content/0");
         assertThat(jira.path("source").asText()).isEqualTo("JIRA");
         assertThat(jira.path("deactivationReason").asText()).isEqualTo("REMOVED_FROM_JIRA");
-        assertThat(jira.path("departmentConflict").booleanValue()).isTrue();
         assertThat(jira.get("handoverOpen").booleanValue()).isFalse();
 
         JsonNode local =
                 body(get("/api/v1/users").param("q", ROWS.getFirst().email())).at("/content/0");
         assertThat(local.path("source").asText()).isEqualTo("T_SOLVE");
         assertThat(local.path("deactivationReason").isNull()).isTrue();
-        assertThat(local.get("departmentConflict").booleanValue()).isFalse();
         assertThat(local.get("handoverOpen").booleanValue()).isFalse();
     }
 
@@ -173,16 +168,15 @@ class UserListIT {
         assertThat(admin.get("fullName").asText()).isEqualTo("Alpha%_\\");
         assertThat(admin.get("email").asText()).isEqualTo("a" + DOMAIN);
         assertThat(admin.get("roles").toString()).isEqualTo("[\"EMPLOYEE\",\"TICKET_RESOLVER\",\"ADMIN\"]");
-        assertThat(admin.at("/department/departmentId").asText()).isEqualTo(DEPARTMENT.toString());
-        assertThat(admin.at("/department/name").asText()).isEqualTo("List fixture Alpha");
+        assertThat(admin.at("/departments/0/departmentId").asText()).isEqualTo(DEPARTMENT.toString());
+        assertThat(admin.at("/departments/0/name").asText()).isEqualTo("List fixture Alpha");
         assertThat(admin.get("status").asText()).isEqualTo("ACTIVE");
         assertThat(Instant.parse(admin.get("lastSignInAt").asText())).isEqualTo(EARLY);
         for (JsonNode row : body(users()).get("content")) {
             if (List.of(ROWS.get(3).id().toString(), ROWS.get(4).id().toString())
                     .contains(row.get("id").asText())) {
                 assertThat(row.has("fullName") && row.get("fullName").isNull()).isTrue();
-                assertThat(row.has("department") && row.get("department").isNull())
-                        .isTrue();
+                assertThat(row.get("departments")).isEmpty();
                 assertThat(row.has("lastSignInAt") && row.get("lastSignInAt").isNull())
                         .isTrue();
             }
@@ -218,6 +212,31 @@ class UserListIT {
         }
         assertThat(ids(body(get("/api/v1/users").param("q", "  SAME  "))))
                 .containsExactly(ROWS.get(1).id().toString(), ROWS.get(2).id().toString());
+    }
+
+    @Test
+    void listsEveryDepartmentByNameAndFiltersOnAnyOfThem_AC_004_9_AC_004_10() throws Exception {
+        UUID user = ROWS.get(1).id();
+        UUID second = UUID.randomUUID();
+        JdbcTemplate db = TwoTenantDatabases.tenantA();
+        db.update("INSERT INTO department(public_id, name, status) VALUES (?, 'list fixture beta', 'ACTIVE')", second);
+        try {
+            UserDepartmentFixtures.set(db, user, second, DEPARTMENT);
+
+            JsonNode content =
+                    body(users().param("departmentId", second.toString())).get("content");
+
+            assertThat(content).hasSize(1);
+            assertThat(content.at("/0/id").asText()).isEqualTo(user.toString());
+            assertThat(content.at("/0/departments").findValuesAsText("name"))
+                    .containsExactly("List fixture Alpha", "list fixture beta");
+            assertThat(ids(body(users().param("departmentId", DEPARTMENT.toString()))))
+                    .containsExactlyInAnyOrder(
+                            user.toString(), ROWS.getFirst().id().toString());
+        } finally {
+            UserDepartmentFixtures.set(db, user);
+            db.update("DELETE FROM department WHERE public_id = ?", second);
+        }
     }
 
     @ParameterizedTest

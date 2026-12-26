@@ -1,12 +1,9 @@
 package vn.tsolve.identity.repository;
 
-import java.sql.Types;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
-import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -35,14 +32,8 @@ public class UserRoleUpdateRepository {
                 .isEmpty();
     }
 
-    public Optional<Long> activeDepartment(UUID publicId) {
-        return jdbc
-                .query(
-                        "SELECT department_id FROM department WHERE public_id = :id AND status = 'ACTIVE'",
-                        Map.of("id", publicId),
-                        (rs, row) -> rs.getLong(1))
-                .stream()
-                .findFirst();
+    public boolean areActiveDepartments(Collection<UUID> publicIds) {
+        return UserDepartments.allActive(jdbc, publicIds);
     }
 
     public record Space(UUID id, String name, boolean active, List<UUID> managerIds) {}
@@ -124,7 +115,11 @@ public class UserRoleUpdateRepository {
     }
 
     public void replaceAssignments(
-            UUID userId, Collection<Role> roles, Long departmentId, Collection<UUID> spaces, boolean editDepartment) {
+            UUID userId,
+            Collection<Role> roles,
+            Collection<UUID> departmentIds,
+            Collection<UUID> spaces,
+            boolean editDepartments) {
         jdbc.update("""
                 DELETE FROM user_role WHERE user_id = :user AND role IN ('ADMIN', 'KNOWLEDGE_MANAGER')
                 """, Map.of("user", userId));
@@ -135,10 +130,8 @@ public class UserRoleUpdateRepository {
                         Map.of("user", userId, "role", role.name()));
             }
         }
-        if (editDepartment) {
-            var department =
-                    new MapSqlParameterSource("user", userId).addValue("department", departmentId, Types.BIGINT);
-            jdbc.update("UPDATE app_user SET department_id = :department WHERE id = :user", department);
+        if (editDepartments) {
+            UserDepartments.replace(jdbc, userId, departmentIds);
         }
         if (spaces.isEmpty()) {
             removeSpaceAssignments(userId);

@@ -41,7 +41,6 @@ describe('Workspace user mock contracts', () => {
       lastSignInAt: null,
       source: 'T_SOLVE',
       deactivationReason: null,
-      departmentConflict: false,
       handoverOpen: false,
     });
     expect((await getUsers({ q: created.email })).content).toEqual([created]);
@@ -67,18 +66,18 @@ describe('Workspace user mock contracts', () => {
       createUser({
         email: 'foreign.dept@company.example',
         roles: [],
-        departmentId: '00000000-0000-4000-8000-000000000999',
+        departmentIds: ['00000000-0000-4000-8000-000000000999'],
       }),
-    ).rejects.toMatchObject({ code: 'MSG01', fieldErrors: [{ field: 'departmentId' }] });
+    ).rejects.toMatchObject({ code: 'MSG01', fieldErrors: [{ field: 'departmentIds' }] });
     for (const role of ['PROJECT_MANAGER', 'TICKET_RESOLVER'] as const) {
       await expect(
-        createUser({ email: 'pm@company.example', roles: [role], departmentId: null }),
+        createUser({ email: 'pm@company.example', roles: [role], departmentIds: [] }),
       ).rejects.toMatchObject({ code: 'MSG01', fieldErrors: [{ field: 'roles' }] });
     }
     expect((await getUsers()).page.totalElements).toBe(24);
-    expect(
-      (await createUser({ email: 'no.dept@company.example', roles: [] })).department,
-    ).toBeNull();
+    expect((await createUser({ email: 'no.dept@company.example', roles: [] })).departments).toEqual(
+      [],
+    );
   });
 
   it('AC-005.6 uses Workspace options and enforces three Knowledge Managers per Space atomically', async () => {
@@ -161,7 +160,9 @@ describe('Workspace user mock contracts', () => {
     expect(page.content.length).toBeGreaterThan(0);
     for (const user of page.content) {
       expect(user.roles).toContain('PROJECT_MANAGER');
-      expect(user.department?.departmentId).toBe('00000000-0000-4000-8000-0000000000d1');
+      expect(user.departments.map((item) => item.departmentId)).toContain(
+        '00000000-0000-4000-8000-0000000000d1',
+      );
       expect(user.status).toBe('ACTIVE');
     }
     const employees = await getUsers({ role: 'EMPLOYEE' });

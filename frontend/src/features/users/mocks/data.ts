@@ -19,6 +19,15 @@ export const DEPARTMENTS: DepartmentRef[] = [
   { departmentId: HR_DEPARTMENT_ID, name: 'HR' },
 ];
 
+/** The Departments with these ids by name; null when an id is unknown, given twice or not a list (AC-005.12). */
+export function findDepartments(ids: unknown): DepartmentRef[] | null {
+  if (!Array.isArray(ids)) return null;
+  const found = DEPARTMENTS.filter((item) => ids.includes(item.departmentId)).sort((a, b) =>
+    a.name.localeCompare(b.name),
+  );
+  return found.length === ids.length ? found : null;
+}
+
 const NAMES = [
   'Nguyễn Văn An',
   'Trần Thị Lan',
@@ -65,11 +74,10 @@ export function seedUsers(): (UserAccount & { workspaceId: string; spaceIds: str
               : index % 4 === 2
                 ? ['EMPLOYEE', 'KNOWLEDGE_MANAGER']
                 : ['EMPLOYEE', 'TICKET_RESOLVER'],
-      department: DEPARTMENTS[index % 2] ?? null,
+      departments: DEPARTMENTS.slice(index % 2, (index % 2) + 1),
       status: index > 7 && index % 5 === 0 ? 'DEACTIVATED' : 'ACTIVE',
       source: 'T_SOLVE',
       deactivationReason: index > 7 && index % 5 === 0 ? 'ADMIN' : null,
-      departmentConflict: false,
       handoverOpen: false,
       lastSignInAt:
         index % 6 === 0 ? null : `2026-10-${String(index + 1).padStart(2, '0')}T08:00:00Z`,
@@ -81,12 +89,11 @@ export function seedUsers(): (UserAccount & { workspaceId: string; spaceIds: str
       fullName: 'Other Workspace',
       email: 'foreign@other.example',
       roles: ['EMPLOYEE'],
-      department: null,
+      departments: [],
       status: 'ACTIVE',
       lastSignInAt: null,
       source: 'T_SOLVE',
       deactivationReason: null,
-      departmentConflict: false,
       handoverOpen: false,
     },
   ];

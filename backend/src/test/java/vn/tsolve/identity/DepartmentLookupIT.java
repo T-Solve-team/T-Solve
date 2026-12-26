@@ -90,15 +90,30 @@ class DepartmentLookupIT {
     }
 
     @Test
+    void meListsSeveralOwnDepartmentsByNameAndSinglesOutNone_AC_003_2_AC_003_3() {
+        db.update("UPDATE department SET status = 'ACTIVE' WHERE public_id = ?", CLOSED);
+        UserDepartmentFixtures.set(db, MANAGER, IT, CLOSED);
+        var user = new TSolveUser(MANAGER, "pm@bug567.test", "Manager", Set.of(Role.PROJECT_MANAGER));
+        SecurityContextHolder.getContext()
+                .setAuthentication(UsernamePasswordAuthenticationToken.authenticated(user, null, user.authorities()));
+
+        var me = scope.runIn(TwoTenantDatabases.ACME, session::getMe);
+
+        assertThat(me.department()).isNull();
+        assertThat(me.departments())
+                .containsExactly(new DepartmentRef(CLOSED, "BUG-576 Closed"), new DepartmentRef(IT, "BUG-576 IT"));
+    }
+
+    @Test
     void answersNoneForAnyoneElseAndForADepartmentThatIsNotActive_AC_003_2() {
         scope.runIn(TwoTenantDatabases.ACME, () -> {
-            assertThat(lookup.findDepartment(RESOLVER)).isEmpty();
-            assertThat(lookup.findDepartment(MANAGER_OF_CLOSED)).isEmpty();
-            assertThat(lookup.findDepartment(MANAGER_WITHOUT_DEPARTMENT)).isEmpty();
-            assertThat(lookup.findDepartment(UUID.randomUUID())).isEmpty();
+            assertThat(lookup.findDepartments(RESOLVER)).isEmpty();
+            assertThat(lookup.findDepartments(MANAGER_OF_CLOSED)).isEmpty();
+            assertThat(lookup.findDepartments(MANAGER_WITHOUT_DEPARTMENT)).isEmpty();
+            assertThat(lookup.findDepartments(UUID.randomUUID())).isEmpty();
             return null;
         });
-        assertThat(scope.runIn(TwoTenantDatabases.BETA, () -> lookup.findDepartment(MANAGER)))
+        assertThat(scope.runIn(TwoTenantDatabases.BETA, () -> lookup.findDepartments(MANAGER)))
                 .isEmpty();
     }
 
@@ -108,11 +123,12 @@ class DepartmentLookupIT {
 
     private void user(UUID id, UUID department, String role) {
         db.update(
-                "INSERT INTO app_user(id, email, status, created_at, department_id) VALUES (?, ?, 'ACTIVE', now(),"
-                        + " (SELECT department_id FROM department WHERE public_id = ?))",
+                "INSERT INTO app_user(id, email, status, created_at) VALUES (?, ?, 'ACTIVE', now())",
                 id,
-                id + "@bug567.test",
-                department);
+                id + "@bug567.test");
+        if (department != null) {
+            UserDepartmentFixtures.set(db, id, department);
+        }
         db.update("INSERT INTO user_role(user_id, role, assigned_at) VALUES (?, ?, now())", id, role);
     }
 }

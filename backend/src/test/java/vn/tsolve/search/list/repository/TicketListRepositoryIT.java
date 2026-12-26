@@ -38,6 +38,7 @@ import vn.tsolve.common.security.WithTSolveUser;
 import vn.tsolve.common.session.lookup.ProjectMembershipLookup;
 import vn.tsolve.common.session.lookup.WorkspaceStatusLookup;
 import vn.tsolve.common.tenant.KnownWorkspaces;
+import vn.tsolve.identity.UserDepartmentFixtures;
 import vn.tsolve.identity.service.ScopeAccessService;
 import vn.tsolve.identity.signin.port.PlatformWorkspaceLookup;
 import vn.tsolve.identity.signin.port.TenantScope;
@@ -417,11 +418,10 @@ class TicketListRepositoryIT {
 
     private UUID account(UUID id, String email, Long departmentId) {
         jdbc.update(
-                "INSERT INTO app_user(id,email,full_name,status,created_at,department_id)"
-                        + " VALUES (?,?,'Writer','ACTIVE',now(),?)",
+                "INSERT INTO app_user(id,email,full_name,status,created_at) VALUES (?,?,'Writer','ACTIVE',now())",
                 id,
-                email,
-                departmentId);
+                email);
+        UserDepartmentFixtures.setByKey(jdbc, id, departmentId);
         return id;
     }
 

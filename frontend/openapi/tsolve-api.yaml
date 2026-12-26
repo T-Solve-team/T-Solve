@@ -846,7 +846,7 @@ paths:
     get:
       tags: [dashboard]
       operationId: getKnowledgeDashboard
-      summary: Knowledge Dashboard figures for a period in the Workspace (Admin) or the Project Manager's own Department (otherwise the Departments of active Projects they manage).
+      summary: Knowledge Dashboard figures for a period in the Workspace (Admin) or the Project Manager's own Departments (otherwise the Departments of active Projects they manage).
       description: >
         Read only; no Workspace parameter or header is accepted.
         Absent from and to means the last 30 days in Asia/Ho_Chi_Minh, from 29 days before today through today.
@@ -861,7 +861,7 @@ paths:
           schema: { type: string, format: date }
         - name: departmentId
           in: query
-          description: Department public id. An Admin may choose any Department. A Project Manager may choose their own Department or, if they have none, a Department of an active Project they manage.
+          description: Department public id. An Admin may choose any Department. A Project Manager may choose one of their own Departments or, if they have none, a Department of an active Project they manage.
           schema: { type: string, format: uuid }
         - name: projectId
           in: query
@@ -1849,7 +1849,7 @@ paths:
     put:
       tags: [users]
       operationId: updateUserRoles
-      summary: Update manual roles, editable Department and Space assignments atomically.
+      summary: Update manual roles, editable Departments and Space assignments atomically.
       parameters:
         - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
       requestBody:
@@ -5330,13 +5330,16 @@ components:
           type: array
           items:
             type: object
-            required: [permissionId, userId, fullName, email, homeDepartment, active, grantedBy, grantedAt]
+            required: [permissionId, userId, fullName, email, homeDepartments, active, grantedBy, grantedAt]
             properties:
               permissionId: { type: string, format: uuid }
               userId: { type: string, format: uuid }
               fullName: { type: string }
               email: { type: string, format: email }
-              homeDepartment: { type: [string, 'null'] }
+              homeDepartments:
+                type: array
+                description: Names of all the user's own Departments, ordered by name ignoring case.
+                items: { type: string }
               active: { type: boolean }
               grantedBy: { type: string, description: Granting user's full name. }
               grantedAt: { type: string, format: date-time }
@@ -5389,12 +5392,15 @@ components:
           type: array
           items:
             type: object
-            required: [userId, fullName, email, homeDepartment]
+            required: [userId, fullName, email, homeDepartments]
             properties:
               userId: { type: string, format: uuid }
               fullName: { type: string }
               email: { type: string, format: email }
-              homeDepartment: { type: [string, 'null'] }
+              homeDepartments:
+                type: array
+                description: Names of all the user's own Departments, ordered by name ignoring case.
+                items: { type: string }
     GrantWikiPermissionsRequest:
       type: object
       required: [departmentIds, userIds]
@@ -5764,6 +5770,7 @@ components:
         name: { type: string }
     DashboardChatbot:
       type: object
+      description: Counts the whole Workspace for every caller; departmentId and projectId do not apply (AC-006.13).
       required: [deflection, countedThrough]
       properties:
         deflection: { $ref: '#/components/schemas/Rate' }
@@ -6287,7 +6294,11 @@ components:
           type: array
           uniqueItems: true
           items: { $ref: '#/components/schemas/Role' }
-        departmentId: { type: [string, 'null'], format: uuid }
+        departmentIds:
+          type: array
+          description: Required for an Account added by hand; for a Jira Account only its current Departments are accepted.
+          uniqueItems: true
+          items: { type: string, format: uuid }
         spaceIds:
           type: array
           uniqueItems: true
@@ -6614,7 +6625,10 @@ components:
           description: Admin and Knowledge Manager can be assigned manually. Employee is always included.
           uniqueItems: true
           items: { $ref: '#/components/schemas/Role' }
-        departmentId: { type: [string, 'null'], format: uuid }
+        departmentIds:
+          type: array
+          uniqueItems: true
+          items: { type: string, format: uuid }
         spaceIds:
           type: array
           uniqueItems: true
@@ -6633,7 +6647,7 @@ components:
       enum: [ACTIVE, DEACTIVATED]
     UserAccount:
       type: object
-      required: [id, fullName, email, roles, department, status, lastSignInAt, source, deactivationReason, departmentConflict, handoverOpen]
+      required: [id, fullName, email, roles, departments, status, lastSignInAt, source, deactivationReason, handoverOpen]
       properties:
         id: { type: string, format: uuid }
         fullName: { type: [string, 'null'] }
@@ -6641,15 +6655,14 @@ components:
         roles:
           type: array
           items: { $ref: '#/components/schemas/Role' }
-        department:
-          anyOf:
-            - { $ref: '#/components/schemas/DepartmentRef' }
-            - { type: 'null' }
+        departments:
+          type: array
+          description: All the user's own Departments, ordered by name ignoring case; empty when none.
+          items: { $ref: '#/components/schemas/DepartmentRef' }
         status: { $ref: '#/components/schemas/UserAccountStatus' }
         lastSignInAt: { type: [string, 'null'], format: date-time }
         source: { type: string, enum: [JIRA, T_SOLVE] }
         deactivationReason: { type: [string, 'null'], enum: [ADMIN, REMOVED_FROM_JIRA, null] }
-        departmentConflict: { type: boolean }
         handoverOpen: { type: boolean }
     UserAccountPage:
       type: object
@@ -6818,8 +6831,8 @@ components:
       type: object
       description: >
         The signed-in user (Report3 UC-01, UC-03; GBR-02, GBR-16, GBR-28). roles = all of the user's roles, EMPLOYEE
-        included. department = the Department of a Project Manager (exactly one), null for everyone else.
-        departments = the Project Manager's Department, or the Departments of a Ticket Resolver's Projects; empty
+        included. department = the own Department of a Project Manager with exactly one, null for everyone else.
+        departments = all the Project Manager's own Departments, or the Departments of a Ticket Resolver's Projects; empty
         for others. projects = the Projects the user belongs to with their role in each. managedSpaces = the
         Spaces a Knowledge Manager manages. workspaceReady = false until the Admin has entered the company
         information (2.1 Workspace Setup).

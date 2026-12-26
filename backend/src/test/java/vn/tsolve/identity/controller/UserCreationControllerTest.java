@@ -139,12 +139,11 @@ class UserCreationControllerTest {
                 null,
                 "a@acme.test",
                 List.of(Role.EMPLOYEE),
-                null,
+                List.of(),
                 AccountStatus.ACTIVE,
                 null,
                 AccountSource.T_SOLVE,
                 null,
-                false,
                 false);
         var options = new UserCreationOptionsResponse("acme.test", List.of(new SpaceRefResponse(spaceId, "IT")));
         return Stream.of(

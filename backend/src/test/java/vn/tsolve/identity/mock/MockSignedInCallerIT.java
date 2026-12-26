@@ -106,10 +106,10 @@ class MockSignedInCallerIT {
     void seedsSecondKnowledgeManagerWithoutDepartmentOrSpace_AC_006_19() throws Exception {
         JdbcTemplate db = TwoTenantDatabases.tenantA();
         var row = db.queryForMap(
-                "SELECT id, full_name, status, department_id FROM app_user WHERE email = 'knowledge-replacement@roles-demo.test'");
+                "SELECT id, full_name, status, (SELECT count(*) FROM user_department ud WHERE ud.user_id = app_user.id) AS departments FROM app_user WHERE email = 'knowledge-replacement@roles-demo.test'");
         assertThat(row.get("full_name")).isEqualTo("Demo Replacement Knowledge Manager");
         assertThat(row.get("status")).isEqualTo("ACTIVE");
-        assertThat(row.get("department_id")).isNull();
+        assertThat(row.get("departments")).isEqualTo(0L);
         assertThat(db.queryForList("SELECT role FROM user_role WHERE user_id = ?", String.class, row.get("id")))
                 .containsExactly("KNOWLEDGE_MANAGER");
         assertThat(db.queryForObject(
@@ -118,7 +118,7 @@ class MockSignedInCallerIT {
         seeder.run(new DefaultApplicationArguments());
         assertThat(
                         db.queryForMap(
-                                "SELECT id, full_name, status, department_id FROM app_user WHERE email = 'knowledge-replacement@roles-demo.test'"))
+                                "SELECT id, full_name, status, (SELECT count(*) FROM user_department ud WHERE ud.user_id = app_user.id) AS departments FROM app_user WHERE email = 'knowledge-replacement@roles-demo.test'"))
                 .isEqualTo(row);
         assertThat(TwoTenantDatabases.tenantB()
                         .queryForObject(
@@ -212,11 +212,11 @@ class MockSignedInCallerIT {
         assertThat(projects.stream().map(row -> row.get("status"))).containsExactly("REMOVED", "ACTIVE", "ACTIVE");
         assertThat(memberships).hasSize(6);
         assertThat(db.queryForObject(
-                        "SELECT count(*) FROM app_user u JOIN user_role r ON r.user_id = u.id JOIN department d ON d.department_id = u.department_id WHERE u.email = 'manager-replacement@roles-demo.test' AND u.status = 'ACTIVE' AND r.role = 'PROJECT_MANAGER' AND d.name = 'Customer Support'",
+                        "SELECT count(*) FROM app_user u JOIN user_role r ON r.user_id = u.id JOIN user_department ud ON ud.user_id = u.id JOIN department d ON d.department_id = ud.department_id WHERE u.email = 'manager-replacement@roles-demo.test' AND u.status = 'ACTIVE' AND r.role = 'PROJECT_MANAGER' AND d.name = 'Customer Support'",
                         Integer.class))
                 .isEqualTo(1);
         assertThat(db.queryForObject(
-                        "SELECT count(*) FROM app_user u JOIN user_role r ON r.user_id = u.id JOIN department d ON d.department_id = u.department_id WHERE u.email <> 'manager@acme.test' AND u.status = 'ACTIVE' AND r.role = 'PROJECT_MANAGER' AND d.name = 'IT Operations'",
+                        "SELECT count(*) FROM app_user u JOIN user_role r ON r.user_id = u.id JOIN user_department ud ON ud.user_id = u.id JOIN department d ON d.department_id = ud.department_id WHERE u.email <> 'manager@acme.test' AND u.status = 'ACTIVE' AND r.role = 'PROJECT_MANAGER' AND d.name = 'IT Operations'",
                         Integer.class))
                 .isZero();
         seeder.run(new DefaultApplicationArguments());

@@ -571,7 +571,7 @@ class UserStatusIT {
         try {
             ObjectNode roles = mapper.createObjectNode();
             roles.putArray("roles").add("PROJECT_MANAGER");
-            roles.put("departmentId", DEPARTMENT.toString());
+            roles.putArray("departmentIds").add(DEPARTMENT.toString());
             roles.putArray("spaceIds");
             TSolveUser actor = new TSolveUser(SECOND, "admin" + DOMAIN, "Admin", Set.of(Role.ADMIN));
             List<MvcResult> results = race(
@@ -724,11 +724,11 @@ class UserStatusIT {
 
     private void account(JdbcTemplate db, UUID id, String name, UUID department, String... roles) {
         db.update(
-                "INSERT INTO app_user(id, email, full_name, status, created_at, department_id) SELECT ?, ?, ?, 'ACTIVE', now(), department_id FROM department WHERE public_id = ?",
+                "INSERT INTO app_user(id, email, full_name, status, created_at) VALUES (?, ?, ?, 'ACTIVE', now())",
                 id,
                 id + DOMAIN,
-                name,
-                department);
+                name);
+        UserDepartmentFixtures.set(db, id, department);
         for (String role : roles) {
             db.update("INSERT INTO user_role(user_id, role, assigned_at) VALUES (?, ?, now())", id, role);
         }

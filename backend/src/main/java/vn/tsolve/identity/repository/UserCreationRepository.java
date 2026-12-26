@@ -1,11 +1,9 @@
 package vn.tsolve.identity.repository;
 
-import java.sql.Types;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 import vn.tsolve.common.security.Role;
@@ -31,14 +29,8 @@ public class UserCreationRepository {
                 .findFirst();
     }
 
-    public Optional<Long> activeDepartment(UUID publicId) {
-        return jdbc
-                .query(
-                        "SELECT department_id FROM department WHERE public_id = :id AND status = 'ACTIVE'",
-                        Map.of("id", publicId),
-                        (rs, row) -> rs.getLong("department_id"))
-                .stream()
-                .findFirst();
+    public boolean areActiveDepartments(List<UUID> publicIds) {
+        return UserDepartments.allActive(jdbc, publicIds);
     }
 
     public List<SpaceRefResponse> activeSpaces() {
@@ -66,17 +58,17 @@ public class UserCreationRepository {
     }
 
     /** A targeted conflict clause leaves the transaction usable and does not hide other constraints. */
-    public boolean insertAccount(UUID id, String email, Long departmentId) {
-        return jdbc.update(
-                        """
-                INSERT INTO app_user(id, email, full_name, status, created_at, department_id)
-                VALUES (:id, :email, NULL, 'ACTIVE', now(), :department)
+    public boolean insertAccount(UUID id, String email, List<UUID> departmentIds) {
+        int inserted = jdbc.update("""
+                INSERT INTO app_user(id, email, full_name, status, created_at)
+                VALUES (:id, :email, NULL, 'ACTIVE', now())
                 ON CONFLICT (email) DO NOTHING
-                """,
-                        new MapSqlParameterSource("id", id)
-                                .addValue("email", email)
-                                .addValue("department", departmentId, Types.BIGINT))
-                == 1;
+                """, Map.of("id", id, "email", email));
+        if (inserted == 0) {
+            return false;
+        }
+        UserDepartments.replace(jdbc, id, departmentIds);
+        return true;
     }
 
     public void insertRoles(UUID id, List<Role> roles) {

@@ -82,7 +82,7 @@ export function useRoleUpdateFlow(user: UserDetail, onError: (error: ApiError) =
     void proceed({
       ...values,
       roles: [...new Set([Role.EMPLOYEE, ...values.roles])],
-      departmentId: values.departmentId ?? null,
+      departmentIds: values.departmentIds ?? [],
       spaceIds: values.roles.includes(Role.KNOWLEDGE_MANAGER) ? (values.spaceIds ?? []) : [],
     });
   }
