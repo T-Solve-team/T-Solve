@@ -1,8 +1,10 @@
 package vn.tsolve.project.service;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import vn.tsolve.project.dto.OwnProject;
 import vn.tsolve.project.dto.PersonDepartment;
 
 /** Project-integration port for a Project's people and their Active Departments (design W2). */
@@ -21,4 +23,7 @@ public interface ProjectPeople {
      * inactive or missing Department yields {@code null} department fields.
      */
     Optional<PersonDepartment> departmentOf(UUID accountId);
+
+    /** The Active Projects where the account is an Active Resolver or Project Manager, by key (tracker STORY-024). */
+    List<OwnProject> ownProjects(UUID accountId);
 }

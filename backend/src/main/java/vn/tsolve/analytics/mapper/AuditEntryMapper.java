@@ -16,6 +16,9 @@ public interface AuditEntryMapper {
 
     default String summary(AuditLogEntry entry) {
         var details = entry.getDetails();
+        if (entry.getAction() == AuditAction.ISSUE_STATUS_CHANGE && details != null) {
+            return details.get("issueKey") + ": " + details.get("from") + " to " + details.get("to") + ".";
+        }
         if (entry.getAction() != AuditAction.WORKSPACE_RESTORED
                 || details == null
                 || !(details.get("snapshotTime") instanceof String snapshotTime)

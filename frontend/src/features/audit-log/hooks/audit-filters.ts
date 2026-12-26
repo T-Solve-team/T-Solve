@@ -19,6 +19,7 @@ export const ACTION_LABELS: Record<AuditAction, string> = {
   SOLUTION_VERSION_CHANGE: 'Solution version change',
   UPDATE_ASSIGNED: 'Update assigned',
   SOLUTION_SUBMITTED: 'Solution submitted',
+  ISSUE_STATUS_CHANGE: 'Issue status change',
   WORKSPACE_RESTORED: 'Workspace restored',
 };
 
