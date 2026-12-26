@@ -10,4 +10,6 @@
 export interface JiraMappingOption {
   id: string;
   name: string;
+  /** Jira project key for a role unique to one team-managed project. */
+  projectKey?: string;
 }

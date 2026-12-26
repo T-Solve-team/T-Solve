@@ -281,9 +281,18 @@ public class JiraDirectoryReaderImpl implements JiraDirectoryReader {
         for (JsonNode project : paginated(
                 path -> page(get.apply(path), Function.identity()), "/project/search?action=browse&orderBy=key&")) {
             String projectId = numericId(requiredValue(project, "id"));
-            projectRoleLinks(get.apply("/project/" + projectId + "/role")).forEach(roles::putIfAbsent);
+            String projectKey = project.path("simplified").booleanValue()
+                    ? project.path("key").textValue()
+                    : null;
+            projectRoleLinks(get.apply("/project/" + projectId + "/role"))
+                    .forEach((id, role) -> roles.merge(
+                            id,
+                            new Option(id, role.name(), projectKey),
+                            (first, other) -> new Option(id, first.name())));
         }
-        return roles.values().stream().sorted(BY_NAME).toList();
+        return roles.values().stream()
+                .sorted(BY_NAME.thenComparing(Option::projectKey, Comparator.nullsFirst(Comparator.naturalOrder())))
+                .toList();
     }
 
     private static Map<String, Option> projectRoleLinks(JsonNode roleLinks) {

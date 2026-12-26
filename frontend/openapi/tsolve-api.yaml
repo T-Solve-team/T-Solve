@@ -6597,6 +6597,9 @@ components:
       properties:
         id: { type: string }
         name: { type: string }
+        projectKey:
+          type: string
+          description: Jira project key for a role unique to one team-managed project.
     JiraProjectRoleMapping:
       type: object
       required: [jiraRoleId, jiraRoleName, projectRole]
