@@ -37,6 +37,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.transaction.support.TransactionTemplate;
 import vn.tsolve.common.security.Role;
 import vn.tsolve.common.security.TSolveUser;
+import vn.tsolve.common.tenant.ThreadLocalTenantContext;
 import vn.tsolve.identity.TwoTenantDatabases;
 import vn.tsolve.identity.signin.port.TenantScope;
 import vn.tsolve.project.ProjectApiITConfiguration.FakeJiraSyncRequests;
@@ -79,6 +80,9 @@ class ProjectMemberChangesIT {
 
     @Autowired
     private TenantScope scope;
+
+    @Autowired
+    private ThreadLocalTenantContext tenants;
 
     @Autowired
     private FakeJiraSyncRequests syncRequests;
@@ -224,7 +228,10 @@ class ProjectMemberChangesIT {
         membership(LINKED, PROJECT, "MEMBER");
         db.update("UPDATE project SET default_resolver_id = ? WHERE public_id = ?", LINKED, PROJECT);
 
-        perform(ADMIN, Role.ADMIN, remove(PROJECT, LINKED)).andExpect(status().isOk());
+        // The notification reads the real TenantContext, which the routing TenantScope of the tests does not bind.
+        try (var bound = tenants.bindRequest(TwoTenantDatabases.ACME)) {
+            perform(ADMIN, Role.ADMIN, remove(PROJECT, LINKED)).andExpect(status().isOk());
+        }
 
         assertThat(db.queryForObject(
                         "SELECT default_resolver_id FROM project WHERE public_id = ?", UUID.class, PROJECT))
