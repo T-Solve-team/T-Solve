@@ -4312,3 +4312,6 @@
 {"ts":"2026-12-25T21:10:13.648Z","type":"feature-status","module":"platform-console","feature":"console-refresh-links","from":"evaluating","to":"passing"}
 {"ts":"2026-12-26T03:56:00.490Z","type":"spec-approved","module":"ai","specHash":"087ee81fd9719dcac57b77a01c93b4b24dabc0f545d3cb840a9531f08404263c"}
 {"ts":"2026-12-26T03:51:24.053Z","type":"quick-opened","what":"BUG-649 huge page number","files":["backend/src/main/java/vn/tsolve/common/util/DistantPages.java","backend/src/test/java/vn/tsolve/common/util/DistantPagesTest.java","backend/src/main/java/vn/tsolve/analytics/service/impl/AuditLogServiceImpl.java","backend/src/main/java/vn/tsolve/triage/service/impl/IssueAssistServiceImpl.java","backend/src/main/java/vn/tsolve/triage/service/impl/SuggestionResultServiceImpl.java"]}
+{"ts":"2026-12-26T05:30:21.801Z","type":"spec-approved","module":"dashboard-audit","specHash":"55da9621e7e3bdcd23be608f5b82c888a96de82650eddc853b3ec41f7e299f41"}
+{"ts":"2026-12-26T05:30:48.085Z","type":"feature-status","module":"dashboard-audit","feature":"manager-without-department","from":null,"to":"pending"}
+{"ts":"2026-12-26T05:30:53.673Z","type":"feature-status","module":"dashboard-audit","feature":"manager-without-department","from":"pending","to":"in-progress"}
