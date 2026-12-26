@@ -10,7 +10,10 @@ import vn.tsolve.console.dto.WorkspaceLoadRow;
 /** Every Workspace with its load and health (STORY-007). */
 public interface WorkspaceLoadService {
 
-    /** The columns {@code sort} may name: the row's field names without {@code flags} and {@code grafanaUrl}. */
+    /**
+     * The columns {@code sort} may name: the row's field names without {@code flags}, {@code grafanaUrl},
+     * {@code createdAt} and {@code aiCallsFailedToday}.
+     */
     Map<String, Function<WorkspaceLoadRow, Comparable<?>>> SORT_COLUMNS = Map.ofEntries(
             Map.entry("workspaceId", WorkspaceLoadRow::workspaceId),
             Map.entry("companyName", row -> row.companyName().toLowerCase(Locale.ROOT)),
@@ -19,6 +22,9 @@ public interface WorkspaceLoadService {
             Map.entry("status", WorkspaceLoadRow::status),
             Map.entry("version", WorkspaceLoadRow::version),
             Map.entry("users", WorkspaceLoadRow::users),
+            Map.entry("setupStage", WorkspaceLoadRow::setupStage),
+            Map.entry("lastSignInAt", WorkspaceLoadRow::lastSignInAt),
+            Map.entry("activeUsers7d", WorkspaceLoadRow::activeUsers7d),
             Map.entry("requestsPerMinute", WorkspaceLoadRow::requestsPerMinute),
             Map.entry("errorRate", WorkspaceLoadRow::errorRate),
             Map.entry("activeUsers24h", WorkspaceLoadRow::activeUsers24h),

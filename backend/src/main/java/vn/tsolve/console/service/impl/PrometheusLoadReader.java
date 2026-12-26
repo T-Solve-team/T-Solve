@@ -7,9 +7,11 @@ import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
@@ -68,15 +70,19 @@ public class PrometheusLoadReader {
             Long jobsWaiting,
             Long jobsFailed24h,
             Long aiCallsToday,
+            Long aiCallsFailedToday,
             Long storageBytes,
             Instant lastSyncAt,
             SyncResult lastSyncResult,
-            Boolean jiraConnected) {
+            Boolean jiraConnected,
+            // Whether the people synchronisation has worked at least once, connected or not (AC-007.13).
+            boolean peopleSynced) {
 
-        static final Figures NONE = new Figures(null, null, null, null, null, null, null, null, null, null);
+        static final Figures NONE =
+                new Figures(null, null, null, null, null, null, null, null, null, null, null, false);
     }
 
-    private record Sample(String workspace, String sync, double value) {}
+    private record Sample(String workspace, String sync, String status, double value) {}
 
     /** Figures by site name; empty when Prometheus is not configured, cannot be reached or fails a query. */
     Optional<Map<String, Figures>> read(Instant now) {
@@ -114,8 +120,11 @@ public class PrometheusLoadReader {
         Map<String, Double> activeUsers = byWorkspace("max by (workspace) (tsolve_active_users_24h)");
         Map<String, Double> waiting = byWorkspace("max by (workspace) (tsolve_workspace_jobs_waiting)");
         Map<String, Double> failed = byWorkspace("max by (workspace) (tsolve_workspace_jobs_failed_24h)");
-        Map<String, Double> aiCalls =
-                byWorkspace("sum by (workspace) (increase(tsolve_ai_calls_total[" + sinceMidnight + "s]))");
+        Map<String, Double> aiSucceeded = new HashMap<>();
+        Map<String, Double> aiFailed = new HashMap<>();
+        query("sum by (workspace, status) (increase(tsolve_ai_calls_total[" + sinceMidnight + "s]))")
+                .forEach(sample -> ("failure".equals(sample.status()) ? aiFailed : aiSucceeded)
+                        .put(sample.workspace(), sample.value()));
         Map<String, Double> storage = byWorkspace("max by (workspace) (tsolve_workspace_database_bytes)"
                 + " + max by (workspace) (tsolve_workspace_object_storage_bytes)");
         List<Sample> successes = query(SYNC_SUCCESS);
@@ -124,7 +133,11 @@ public class PrometheusLoadReader {
 
         Map<String, Instant> lastSync = new HashMap<>();
         Map<String, Double> lastSuccess = new HashMap<>();
+        Set<String> peopleSynced = new HashSet<>();
         for (Sample sample : successes) {
+            if ("users".equals(sample.sync())) {
+                peopleSynced.add(sample.workspace());
+            }
             lastSuccess.put(sample.workspace() + "/" + sample.sync(), sample.value());
             lastSync.merge(sample.workspace(), instant(sample), PrometheusLoadReader::later);
         }
@@ -139,26 +152,39 @@ public class PrometheusLoadReader {
         }
 
         Map<String, Figures> figures = new HashMap<>();
-        for (Map<String, ?> column :
-                List.of(requests, errorRates, activeUsers, waiting, failed, aiCalls, storage, lastSync, connected)) {
+        for (Map<String, ?> column : List.of(
+                requests,
+                errorRates,
+                activeUsers,
+                waiting,
+                failed,
+                aiSucceeded,
+                aiFailed,
+                storage,
+                lastSync,
+                connected)) {
             for (String site : column.keySet()) {
                 figures.computeIfAbsent(site, key -> {
                     Boolean jira = connected.containsKey(key) ? connected.get(key) > 0 : null;
                     // A company that is not connected shows no synchronisation and cannot fail one (AC-007.12).
                     Instant syncedAt = Boolean.FALSE.equals(jira) ? null : lastSync.get(key);
+                    // A company with calls of one result only has 0 of the other; with none, neither is known.
+                    boolean aiUsed = aiSucceeded.containsKey(key) || aiFailed.containsKey(key);
                     return new Figures(
                             requests.get(key),
                             errorRates.get(key),
                             count(activeUsers.get(key)),
                             count(waiting.get(key)),
                             count(failed.get(key)),
-                            count(aiCalls.get(key)),
+                            aiUsed ? count(aiSucceeded.getOrDefault(key, 0.0)) : null,
+                            aiUsed ? count(aiFailed.getOrDefault(key, 0.0)) : null,
                             count(storage.get(key)),
                             syncedAt,
                             syncedAt == null
                                     ? null
                                     : syncFailed.containsKey(key) ? SyncResult.FAILED : SyncResult.SUCCEEDED,
-                            jira);
+                            jira,
+                            peopleSynced.contains(key));
                 });
             }
         }
@@ -196,7 +222,10 @@ public class PrometheusLoadReader {
             }
             JsonNode labels = series.path("metric");
             samples.add(new Sample(
-                    labels.path("workspace").asText(), labels.path("sync").asText(), Double.parseDouble(text)));
+                    labels.path("workspace").asText(),
+                    labels.path("sync").asText(),
+                    labels.path("status").asText(),
+                    Double.parseDouble(text)));
         }
         return samples;
     }
