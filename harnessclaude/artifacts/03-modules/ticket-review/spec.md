@@ -10,6 +10,7 @@ owner: BA
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-26 | STORY-001 | **KAN-670.** New AC-001.9 (the tag "Due today" on the Review Queue and Ticket Detail) and AC-001.10 (the review due date without a time) | The due date is the last day a ticket can be reviewed: JOB-02 expires it the night after (AC-014.3). The API sends that date as 00:00, so with a time the ticket reads as already late. User decision 26/12 |
 | 2026-12-24 | STORY-001, 007, 008, 009, 018, 019 | New AC-001.7 (the columns of the queue; Source and Entered queue go) and AC-001.8 (decision buttons appear with a selection, also on Expired and Needs update). AC-008.1: Review History links the Title and drops the Ticket ID. AC-009.12: the queue no longer shows the entry time. AC-018.8: assignee and open version share the column "New version". New AC-019.4: counts on the tabs | UI review of 24/12: the tables were wider than a 1366 px screen, disabled buttons gave no hint, and a Project Manager had to open each tab to see its work. User decision 24/12 |
 | 2026-12-24 | STORY-006 | New AC-006.7 (place in the queue, next ticket after a decision) and AC-006.8 (the Solution comes first) | Independent UI/UX review: the Solution started below the fold, and after each decision the Project Manager had to go back to the queue. User decision 24/12 |
 | 2026-12-24 | STORY-001, 002, 007, 016 | AC-001.3 and AC-007.3: the header box selects the page shown; all pages are a separate step "Select all N". New AC-002.6: the decision dialogs say how many selected tickets are on other pages. AC-016.5: the Approve dialog explains the Department scope | Independent system review: one tick selected 58 tickets on 3 pages, and Approve or the final Reject then covered tickets nobody had seen. User decision 24/12 |
@@ -88,6 +89,8 @@ Jira KAN-24 and its KAN-137 comment inspected on 2026-11-01; frontend AGENTS/gui
   - AC-001.6: WHEN cached eligibility is refreshing or a selected ticket is decided elsewhere, THE frontend SHALL reconcile selection only against fresh successful eligibility results and SHALL retain newly selected eligible ids while that refresh is pending.
   - AC-001.7: THE Review Queue table SHALL show Ticket ID, Title, Review due, Project and Author, in that order, and fit a 1366 px wide screen without sideways scroll.
   - AC-001.8: WHILE no ticket is selected, THE Waiting for review, Expired and Needs update tabs SHALL show no decision button; WHEN a ticket is selected, THE frontend SHALL show the buttons of that tab.
+  - AC-001.9: WHILE a Pending review ticket's review due date is today in the Workspace's time zone, THE Review Queue table SHALL show the tag "Due today" beside its Review due date, and Ticket Detail SHALL show the same tag beside "Review due date".
+  - AC-001.10: THE Review Queue table and Ticket Detail SHALL show the review due date as a date without a time.
 
 ### STORY-002: Approve selected Solutions
 - As a Project Manager, I want to approve one or more pending tickets so their Solutions become Published knowledge.
