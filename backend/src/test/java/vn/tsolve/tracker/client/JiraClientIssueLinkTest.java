@@ -34,6 +34,7 @@ class JiraClientIssueLinkTest {
     private static final String GATEWAY = "https://api.atlassian.com/ex/jira/" + CLOUD_ID;
     private static final String ISSUE_LINK_TYPE_URL = GATEWAY + "/rest/api/3/issueLinkType";
     private static final String ISSUE_LINK_URL = GATEWAY + "/rest/api/3/issueLink";
+    private static final String ISSUE_LINKS_URL = GATEWAY + "/rest/api/3/issue/ITSUP-1?fields=issuelinks";
 
     private MockRestServiceServer jira;
     private JiraClient client;
@@ -109,32 +110,74 @@ class JiraClientIssueLinkTest {
         jira.verify();
     }
 
+    @ParameterizedTest
+    @CsvSource({
+        "Duplicate, outwardIssue, ITSUP-2, true",
+        "duplicate, inwardIssue, ITSUP-2, true",
+        "Duplicate, outwardIssue, ITSUP-3, false",
+        "Relates, outwardIssue, ITSUP-2, false"
+    })
+    void findsAnIssueLinkInEitherDirectionByTypeAndKey_AC_020_1_BUG_587(
+            String type, String direction, String key, boolean expected) {
+        jira.expect(requestTo(ISSUE_LINKS_URL))
+                .andExpect(method(HttpMethod.GET))
+                .andExpect(header("Authorization", BEARER))
+                .andRespond(withSuccess("""
+                        {"key": "ITSUP-1", "fields": {"issuelinks": [
+                          {"id": "1"},
+                          {"id": "2", "type": {"name": "%s"}, "%s": {"key": "%s"}}
+                        ]}}
+                        """.formatted(type, direction, key), MediaType.APPLICATION_JSON));
+
+        assertThat(client.hasIssueLink(ACCOUNT, "Duplicate", "ITSUP-1", "ITSUP-2"))
+                .isEqualTo(expected);
+        jira.verify();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "{\"fields\":{}}", "{\"fields\":{\"issuelinks\":null}}", "null", "", "{not json"})
+    void reportsMalformedIssueLinksAsUnavailable_AC_020_3_BUG_587(String body) {
+        jira.expect(requestTo(ISSUE_LINKS_URL)).andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
+
+        assertThatThrownBy(() -> client.hasIssueLink(ACCOUNT, "Duplicate", "ITSUP-1", "ITSUP-2"))
+                .isInstanceOfSatisfying(JiraUnavailableException.class, failure -> assertThat(failure.getStatus())
+                        .isZero())
+                .hasNoCause();
+        jira.verify();
+    }
+
     // Status 0 stands for a read timeout (no answer at all).
     @ParameterizedTest
     @CsvSource({
         "TYPE, 400", "TYPE, 401", "TYPE, 403", "TYPE, 404", "TYPE, 503", "TYPE, 500", "TYPE, 429", "TYPE, 0",
-        "LINK, 400", "LINK, 401", "LINK, 403", "LINK, 404", "LINK, 503", "LINK, 500", "LINK, 429", "LINK, 0"
+        "LINK, 400", "LINK, 401", "LINK, 403", "LINK, 404", "LINK, 503", "LINK, 500", "LINK, 429", "LINK, 0",
+        "LINKS, 403", "LINKS, 503", "LINKS, 0"
     })
     void reportsRefusalsAsRejectedAndOutagesAsUnavailableWithStatusAndNoBodyOrCause_E80_AC_020_3(
             String call, int status) {
-        String url = "TYPE".equals(call) ? ISSUE_LINK_TYPE_URL : ISSUE_LINK_URL;
+        String url =
+                switch (call) {
+                    case "TYPE" -> ISSUE_LINK_TYPE_URL;
+                    case "LINK" -> ISSUE_LINK_URL;
+                    default -> ISSUE_LINKS_URL;
+                };
         if (status == 0) {
             jira.expect(requestTo(url)).andRespond(request -> {
                 throw new SocketTimeoutException("Read timed out: JIRA-BODY-SECRET");
             });
         } else {
             jira.expect(requestTo(url))
-                    .andExpect(method("TYPE".equals(call) ? HttpMethod.GET : HttpMethod.POST))
+                    .andExpect(method("LINK".equals(call) ? HttpMethod.POST : HttpMethod.GET))
                     .andRespond(withStatus(HttpStatus.valueOf(status))
                             .body("secret-token bot@acme.test JIRA-BODY-SECRET forbidden"));
         }
         boolean refused = status >= 400 && status < 500 && status != 429;
 
         assertThatThrownBy(() -> {
-                    if ("TYPE".equals(call)) {
-                        client.issueLinkType(ACCOUNT, "Duplicate");
-                    } else {
-                        client.linkIssues(ACCOUNT, "Duplicate", "ITSUP-1", "ITSUP-2");
+                    switch (call) {
+                        case "TYPE" -> client.issueLinkType(ACCOUNT, "Duplicate");
+                        case "LINK" -> client.linkIssues(ACCOUNT, "Duplicate", "ITSUP-1", "ITSUP-2");
+                        default -> client.hasIssueLink(ACCOUNT, "Duplicate", "ITSUP-1", "ITSUP-2");
                     }
                 })
                 .isInstanceOf(refused ? JiraRejectedException.class : JiraUnavailableException.class)

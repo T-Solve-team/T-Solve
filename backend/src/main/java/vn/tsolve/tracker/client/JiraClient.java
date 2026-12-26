@@ -595,6 +595,28 @@ public class JiraClient implements TicketTrackerClient {
     }
 
     @Override
+    public boolean hasIssueLink(JiraAccount account, String typeName, String issueKey, String otherKey) {
+        JsonNode issue = call(() -> http(account)
+                .get()
+                .uri("/rest/api/3/issue/{issueKey}?fields=issuelinks", issueKey)
+                .retrieve()
+                .body(JsonNode.class));
+        if (issue == null || !issue.path("fields").path("issuelinks").isArray()) {
+            throw new JiraUnavailableException(0);
+        }
+        for (JsonNode link : issue.path("fields").path("issuelinks")) {
+            // Jira names only the other issue of a link, as inwardIssue or outwardIssue by its direction.
+            if (typeName.equalsIgnoreCase(optionalText(link.path("type").path("name")))
+                    && (otherKey.equals(optionalText(link.path("inwardIssue").path("key")))
+                            || otherKey.equals(
+                                    optionalText(link.path("outwardIssue").path("key"))))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Override
     public List<TrackerCommentMeta> commentAuthorsSince(JiraAccount account, String issueKey, Instant since) {
         if (issueKey == null || issueKey.isBlank()) {
             throw new IllegalArgumentException("Issue key is required");
