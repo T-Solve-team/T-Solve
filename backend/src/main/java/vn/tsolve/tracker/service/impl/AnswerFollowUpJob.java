@@ -7,7 +7,7 @@ import vn.tsolve.worker.service.TenantJobHandler;
 
 /**
  * Finishes a recorded answer whose close or hand-over met Jira unavailable (edge row 112), or a recorded reopen whose
- * hand-over did (edge row 125). Runs in the Workspace with the suggestion result's id; a failure propagates so
+ * hand-over failed (AC-019.9). Runs in the Workspace with the suggestion result's id; a failure propagates so
  * JobRunr retries it, and a rerun is safe because both steps do nothing for an Issue already finished.
  */
 @Component
