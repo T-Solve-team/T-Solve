@@ -120,6 +120,11 @@ class JiraUserSnapshotReaderImplTest {
                         """
                         {"isLast":true,"values":[{"accountId":"b"}]}
                         """,
+                        "/project/70001/role",
+                        """
+                        {"Managers":"https://site.example.test/rest/api/3/project/70001/role/80001",
+                         "Resolvers":"https://site.example.test/rest/api/3/project/70001/role/80002"}
+                        """,
                         "/project/70001/role/80001",
                         """
                         {"actors":[{"type":"atlassian-user-role-actor","actorUser":{"accountId":"a:1"}},
@@ -144,7 +149,7 @@ class JiraUserSnapshotReaderImplTest {
         assertThat(snapshot.projectRoleMembers())
                 .containsExactlyEntriesOf(
                         Map.of(project.projectId(), Map.of("80001", Set.of("a:1", "b"), "80002", Set.of("b"))));
-        assertThat(paths).doesNotHaveDuplicates().hasSize(9);
+        assertThat(paths).doesNotHaveDuplicates().hasSize(10);
     }
 
     @Test
@@ -156,9 +161,14 @@ class JiraUserSnapshotReaderImplTest {
                         List.of(new ProjectRoleMapping("80001", "Managers", ProjectRole.PROJECT_MANAGER)),
                         List.of(),
                         List.of()));
-        stub(CLOUD, "app-one", Map.of(USERS + "0" + SIZE, "[]", "/project/ALPHA/role/80001", """
-                {"actors":[{"type":"atlassian-user-role-actor","actorUser":{"accountId":"a:1"}}]}
-                """));
+        stub(
+                CLOUD,
+                "app-one",
+                Map.of(USERS + "0" + SIZE, "[]", "/project/ALPHA/role", """
+                        {"Managers":"https://site.example.test/rest/api/3/project/ALPHA/role/80001"}
+                        """, "/project/ALPHA/role/80001", """
+                        {"actors":[{"type":"atlassian-user-role-actor","actorUser":{"accountId":"a:1"}}]}
+                        """));
 
         assertThat(reader.readSnapshot().projectRoleMembers())
                 .containsExactlyEntriesOf(Map.of(project.projectId(), Map.of("80001", Set.of("a:1"))));

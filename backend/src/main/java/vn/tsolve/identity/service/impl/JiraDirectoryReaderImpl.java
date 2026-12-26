@@ -109,17 +109,27 @@ public class JiraDirectoryReaderImpl implements JiraDirectoryReader {
         Map<UUID, Map<String, Set<String>>> projectRoleMembers = new HashMap<>();
         for (ActiveJiraProject project : projects) {
             Map<String, Set<String>> roles = new HashMap<>();
-            for (var role : mapping.projectRoles()) {
+            if (!mapping.projectRoles().isEmpty()) {
                 String projectIdOrKey = project.jiraProjectId() == null
                         ? UriUtils.encodePathSegment(project.jiraProjectKey(), StandardCharsets.UTF_8)
                         : numericId(project.jiraProjectId());
-                String path = "/project/" + projectIdOrKey + "/role/" + numericId(role.jiraRoleId());
-                RoleActors actors = readWithRetries(credential, path, JiraDirectoryReaderImpl::roleActors);
-                Set<String> members = new HashSet<>(actors.users());
-                for (String query : actors.groupQueries()) {
-                    members.addAll(readGroup(credential, membersByQuery, query));
+                String projectRolesPath = "/project/" + projectIdOrKey + "/role";
+                Map<String, Option> projectRoles =
+                        readWithRetries(credential, projectRolesPath, JiraDirectoryReaderImpl::projectRoleLinks);
+                for (var role : mapping.projectRoles()) {
+                    String roleId = numericId(role.jiraRoleId());
+                    if (!projectRoles.containsKey(roleId)) {
+                        roles.put(role.jiraRoleId(), Set.of());
+                        continue;
+                    }
+                    String path = projectRolesPath + "/" + roleId;
+                    RoleActors actors = readWithRetries(credential, path, JiraDirectoryReaderImpl::roleActors);
+                    Set<String> members = new HashSet<>(actors.users());
+                    for (String query : actors.groupQueries()) {
+                        members.addAll(readGroup(credential, membersByQuery, query));
+                    }
+                    roles.put(role.jiraRoleId(), members);
                 }
-                roles.put(role.jiraRoleId(), members);
             }
             projectRoleMembers.put(project.projectId(), roles);
         }
@@ -243,19 +253,24 @@ public class JiraDirectoryReaderImpl implements JiraDirectoryReader {
         for (JsonNode project : paginated(
                 path -> page(get.apply(path), Function.identity()), "/project/search?action=browse&orderBy=key&")) {
             String projectId = numericId(requiredValue(project, "id"));
-            JsonNode roleLinks = get.apply("/project/" + projectId + "/role");
-            if (!roleLinks.isObject()) {
-                throw new JiraDirectoryUnavailableException();
-            }
-            roleLinks.fields().forEachRemaining(role -> {
-                if (!ADD_ON_ROLE.equals(role.getKey())) {
-                    String link = role.getValue().asText("");
-                    String id = numericId(link.substring(link.lastIndexOf('/') + 1));
-                    roles.putIfAbsent(id, new Option(id, role.getKey()));
-                }
-            });
+            projectRoleLinks(get.apply("/project/" + projectId + "/role")).forEach(roles::putIfAbsent);
         }
         return roles.values().stream().sorted(BY_NAME).toList();
+    }
+
+    private static Map<String, Option> projectRoleLinks(JsonNode roleLinks) {
+        if (!roleLinks.isObject()) {
+            throw new JiraDirectoryUnavailableException();
+        }
+        Map<String, Option> roles = new LinkedHashMap<>();
+        roleLinks.fields().forEachRemaining(role -> {
+            if (!ADD_ON_ROLE.equals(role.getKey())) {
+                String link = role.getValue().asText("");
+                String id = numericId(link.substring(link.lastIndexOf('/') + 1));
+                roles.putIfAbsent(id, new Option(id, role.getKey()));
+            }
+        });
+        return roles;
     }
 
     private static <T> List<T> paginated(Function<String, Page<T>> get, String path) {
