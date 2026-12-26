@@ -168,7 +168,7 @@ describe('ImportPreviewPage', () => {
     if (!footerClose) throw new Error('no Close button');
     fireEvent.click(footerClose);
     await waitFor(() => expect(dialog).toHaveClass('ant-zoom-leave'));
-    expect(screen.queryByText(msg('MSG37'))).not.toBeInTheDocument();
+    expect(screen.queryByText(msg('MSG_NEW_IMPORT_3'))).not.toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/import/preview');
     expect(screen.getByLabelText('Select row 1')).toBeChecked();
 
@@ -285,7 +285,7 @@ describe('ImportPreviewPage', () => {
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
 
-    // Nothing is shown, so leaving asks no MSG37.
+    // Nothing is shown, so leaving needs no confirmation.
     await act(() => router.navigate('/my-profile'));
     expect(router.state.location.pathname).toBe('/my-profile');
 
@@ -310,7 +310,7 @@ describe('ImportPreviewPage', () => {
     }
   });
 
-  it('AC-009.6 AC-009.7 AC-009.8 BUG-108 BUG-115 handles Confirm rejections, deduplicates double clicks, blocks concurrent Remove/Confirm, confirms without MSG37 and prevents stale Back', async () => {
+  it('AC-009.6 AC-009.7 AC-009.8 BUG-108 BUG-115 handles Confirm rejections, deduplicates double clicks, blocks concurrent Remove/Confirm, skips the leave dialog on success and prevents stale Back', async () => {
     const confirms = countConfirms();
     const { router } = await openPreview();
 
@@ -380,35 +380,35 @@ describe('ImportPreviewPage', () => {
     answerRemove();
     await waitFor(() => expect(screen.getByRole('button', { name: /Confirm/ })).toBeEnabled());
 
-    // AC-009.6 (edge case 36) & BUG-115: Confirm publishes without MSG37 and browser Back shows MSG04.
+    // AC-009.6 (edge case 36) & BUG-115: Confirm skips the leave dialog and browser Back shows MSG04.
     server.resetHandlers();
     fireEvent.click(screen.getByRole('button', { name: /Confirm/ }));
     expect(await screen.findByText(msg('MSG32', { created: 20, skipped: 5 }))).toBeInTheDocument();
     await waitFor(() => expect(router.state.location.pathname).toBe('/import'));
-    expect(screen.queryByText(msg('MSG37'))).not.toBeInTheDocument();
+    expect(screen.queryByText(msg('MSG_NEW_IMPORT_3'))).not.toBeInTheDocument();
 
     await act(() => router.navigate(-1));
     expect(await screen.findByText(msg('MSG04'))).toBeInTheDocument();
     expect(screen.queryByText('itsup-resolved-2026-09.csv')).not.toBeInTheDocument();
   });
 
-  it('AC-009.9 AC-009.10 BUG-123 asks MSG37 on Cancel and route change, and shows only MSG07 dialog on Confirm 401', async () => {
+  it('AC-009.9 AC-009.10 BUG-123 asks about uploading the CSV again on Cancel and route change, and shows only MSG07 on Confirm 401 (BUG-609)', async () => {
     const confirms = countConfirms();
     const { router } = await openPreview();
 
-    // AC-009.9: Cancel asks MSG37; Cancel stays, OK leaves without importing.
+    // AC-009.9: Cancel stays and Leave exits without importing.
     const cancel = screen.getByRole('button', { name: 'Cancel' });
     fireEvent.click(cancel);
     let dialog = await activeDialog();
-    expect(dialog).toHaveTextContent(msg('MSG37'));
+    expect(dialog).toHaveTextContent(msg('MSG_NEW_IMPORT_3'));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(dialog).toHaveClass('ant-zoom-leave'));
     expect(router.state.location.pathname).toBe('/import/preview');
 
-    // AC-009.10: Navigation asks MSG37; Cancel stays.
+    // AC-009.10: Navigation asks the same question.
     await act(() => router.navigate('/my-profile'));
     dialog = await activeDialog();
-    expect(dialog).toHaveTextContent(msg('MSG37'));
+    expect(dialog).toHaveTextContent(msg('MSG_NEW_IMPORT_3'));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(dialog).toHaveClass('ant-zoom-leave'));
     expect(router.state.location.pathname).toBe('/import/preview');
