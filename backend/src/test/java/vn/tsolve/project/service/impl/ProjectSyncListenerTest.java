@@ -57,6 +57,7 @@ import vn.tsolve.notification.service.NotificationService;
 import vn.tsolve.platform.service.TenantAuditLog;
 import vn.tsolve.project.entity.ProjectStatus;
 import vn.tsolve.project.repository.ProjectSettingsRepository;
+import vn.tsolve.project.repository.ProjectSettingsRepository.ProjectDetailRow;
 import vn.tsolve.project.repository.ProjectSettingsRepository.ProjectSettingsRow;
 import vn.tsolve.project.repository.ProjectSyncOutcomeRepository;
 import vn.tsolve.project.service.ProjectPeople;
@@ -80,7 +81,7 @@ class ProjectSyncListenerTest {
     private static final UUID ACTIVE_RESOLVER = new UUID(542, 402);
     private static final Instant NOW = Instant.parse("2026-12-14T08:30:00Z");
     private static final TrackerProjectList FOUND_PROJECTS =
-            TrackerProjectList.found(List.of(new TrackerProjectRef("OPS", "Operations")));
+            TrackerProjectList.found(List.of(new TrackerProjectRef("OPS", "Operations", null, null)));
 
     @Mock
     private TenantContext tenantContext;
@@ -174,11 +175,32 @@ class ProjectSyncListenerTest {
                 .contains(WORKSPACE.toString()));
     }
 
+    @Test
+    void matchesCategoriesByJiraKeyAndClearsStaleDepartment_AC_015_1_AC_015_3_BUG_666() {
+        given(trackerProjects.listProjects())
+                .willReturn(TrackerProjectList.found(List.of(
+                        new TrackerProjectRef("SUP", "Support", null, null),
+                        new TrackerProjectRef("OPS", "Operations", "42", "Services"))));
+        given(settings.findActive())
+                .willReturn(List.of(activeRow(PROJECT_A, DEPT_B, null), activeRow(PROJECT_B, DEPT_A, null)));
+        given(departmentDecider.decide(PROJECT_A, "42")).willReturn(Optional.of(DEPT_A));
+        given(departmentDecider.decide(PROJECT_B, null)).willReturn(Optional.empty());
+        given(settings.updateDepartment(PROJECT_A, DEPT_B, DEPT_A)).willReturn(1);
+        given(settings.updateDepartment(PROJECT_B, DEPT_A, null)).willReturn(1);
+
+        listener.onJiraSyncFinished(new JiraSyncFinished(WORKSPACE, RUN_ID));
+
+        verify(settings).updateDepartment(PROJECT_A, DEPT_B, DEPT_A);
+        verify(settings).updateDepartment(PROJECT_B, DEPT_A, null);
+        verify(auditLog)
+                .record("TRACKER_CONFIGURATION_CHANGE", "Jira sync", departmentDetail(PROJECT_A, DEPT_B, DEPT_A));
+        verify(auditLog).record("TRACKER_CONFIGURATION_CHANGE", "Jira sync", departmentDetail(PROJECT_B, DEPT_A, null));
+    }
+
     @ParameterizedTest(name = "{0}")
     @MethodSource("noDepartmentChangeCases")
     void skipsWriteAndAuditWhenNoDepartmentChanges_AC_015_2_AC_015_3(
             String scenario, Consumer<ProjectSyncListenerTest> setup) {
-        given(trackerProjects.listProjects()).willReturn(FOUND_PROJECTS);
         setup.accept(this);
 
         listener.onJiraSyncFinished(new JiraSyncFinished(WORKSPACE, RUN_ID));
@@ -190,13 +212,14 @@ class ProjectSyncListenerTest {
 
     private static Stream<Arguments> noDepartmentChangeCases() {
         return Stream.of(
-                Arguments.of("keeps stored department while categories unavailable", (Consumer<ProjectSyncListenerTest>)
+                Arguments.of("keeps stored department when Jira is unavailable", (Consumer<ProjectSyncListenerTest>)
                         test -> {
+                            given(test.trackerProjects.listProjects())
+                                    .willReturn(TrackerProjectList.failed(Outcome.UNAVAILABLE));
                             given(test.settings.findActive()).willReturn(List.of(activeRow(PROJECT_A, DEPT_A, null)));
-                            given(test.departmentDecider.decide(PROJECT_A, null))
-                                    .willReturn(Optional.empty());
                         }),
                 Arguments.of("decided department matches stored", (Consumer<ProjectSyncListenerTest>) test -> {
+                    given(test.trackerProjects.listProjects()).willReturn(FOUND_PROJECTS);
                     given(test.settings.findActive())
                             .willReturn(List.of(activeRow(PROJECT_A, DEPT_A, null), activeRow(PROJECT_B, null, null)));
                     given(test.departmentDecider.decide(PROJECT_A, null)).willReturn(Optional.of(DEPT_A));
@@ -513,9 +536,11 @@ class ProjectSyncListenerTest {
                 .toList();
     }
 
-    private static ProjectSettingsRow activeRow(UUID id, UUID dept, UUID resolver) {
-        return new ProjectSettingsRow(
+    private static ProjectDetailRow activeRow(UUID id, UUID dept, UUID resolver) {
+        String key = Map.of(PROJECT_A, "OPS", PROJECT_B, "SUP", PROJECT_C, "HR").get(id);
+        ProjectSettingsRow row = new ProjectSettingsRow(
                 id, ProjectStatus.ACTIVE, dept, true, null, false, 8, 16, resolver, null, null, null, null);
+        return new ProjectDetailRow(row, key, null, 3);
     }
 
     private static Map<String, Object> departmentDetail(UUID projectId, UUID before, UUID after) {
