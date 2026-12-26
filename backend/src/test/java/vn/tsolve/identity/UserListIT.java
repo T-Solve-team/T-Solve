@@ -217,14 +217,12 @@ class UserListIT {
     @Test
     void listsEveryDepartmentByNameAndFiltersOnAnyOfThem_AC_004_9_AC_004_10() throws Exception {
         UUID user = ROWS.get(1).id();
-        UUID second = UUID.randomUUID();
         JdbcTemplate db = TwoTenantDatabases.tenantA();
-        db.update("INSERT INTO department(public_id, name, status) VALUES (?, 'list fixture beta', 'ACTIVE')", second);
         try {
-            UserDepartmentFixtures.set(db, user, second, DEPARTMENT);
+            UserDepartmentFixtures.set(db, user, SECOND_DEPARTMENT, DEPARTMENT);
 
-            JsonNode content =
-                    body(users().param("departmentId", second.toString())).get("content");
+            JsonNode content = body(users().param("departmentId", SECOND_DEPARTMENT.toString()))
+                    .get("content");
 
             assertThat(content).hasSize(1);
             assertThat(content.at("/0/id").asText()).isEqualTo(user.toString());
@@ -235,7 +233,6 @@ class UserListIT {
                             user.toString(), ROWS.getFirst().id().toString());
         } finally {
             UserDepartmentFixtures.set(db, user);
-            db.update("DELETE FROM department WHERE public_id = ?", second);
         }
     }
 

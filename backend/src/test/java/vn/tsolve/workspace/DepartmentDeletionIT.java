@@ -280,7 +280,7 @@ class DepartmentDeletionIT {
             """, id)).isEqualTo(1);
         assertThat(count(db(), """
             SELECT count(*) FROM app_user u JOIN user_department ud ON ud.user_id = u.id
-            JOIN department d USING (department_id)
+            JOIN department d ON d.department_id = ud.department_id
             WHERE u.email = ? AND u.status = 'ACTIVE' AND d.public_id = ?
             """, prefix + "@x.test", id)).isEqualTo(1);
     }
