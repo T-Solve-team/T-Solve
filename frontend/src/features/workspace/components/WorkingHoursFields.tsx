@@ -38,7 +38,7 @@ export function WorkingHoursFields({ timeZone }: WorkingHoursFieldsProps) {
       </Typography.Paragraph>
       <Flex gap="middle" wrap>
         <FormField name={START} label="From">
-          <Select options={TIMES} />
+          <Select options={TIMES} virtual={false} />
         </FormField>
         <FormField
           name={END}
@@ -54,7 +54,7 @@ export function WorkingHoursFields({ timeZone }: WorkingHoursFieldsProps) {
             }),
           ]}
         >
-          <Select options={TIMES} />
+          <Select options={TIMES} virtual={false} />
         </FormField>
       </Flex>
       <FormField
