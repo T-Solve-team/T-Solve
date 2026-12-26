@@ -54,6 +54,7 @@
 | FE-43 | Workspace site and central sign-in: same-origin API, `GET /api/v1/auth/sign-in`, MSG119 / MSG120 / MSG123, background header | Approved (2026-10-26, KAN-198) — updates FE-09 |
 | FE-44 | Route tree chosen by host: `admin.<domain>` gets only the Platform Console routes, every other host only the Workspace routes | Approved (2026-10-28, KAN-198); `platformConsoleRoutes` name and type to be confirmed by `platform-console` |
 | FE-45 | Project filter allowed on My Profile → My Solutions only (KAN-238) | Withdrawn 23/12: My Solutions is gone, the Mine filter of the Solutions screen replaces it (KAN-335). Was approved (FE Lead 1/11) as an exception to the rule "never a Project filter" in 03 §5 (UI decisions 04/10) |
+| FE-48 | One style for the whole web app: "Service manual" | Approved (2026-12-26, KAN-666) |
 
 ---
 
@@ -330,6 +331,11 @@ without touching the Workspace guards.
 **FE-46 — Project filter on 10.1 Suggestion History (FE Lead review of PR #113, 2026-11-05, KAN-149).** 10.1 Suggestion History keeps a Project filter, an exception to the "never a Project filter" rule of 03 §5, because the approved spec AC-001.3 requires it. The filter offers only the Projects the signed-in Project Manager manages, and both the filter and the list show a Project only by its Jira project key; no table stores a Project name. _Options:_ a sortable Project column only. _Why:_ a Project Manager with several Projects reviews one Project's suggestion results at a time, and the server still checks each Project (403/MSG08).
 
 **FE-47 — 11.2 Wiki Document shows the original file (Minh, 2026-11-22, wiki AC-002.19, AC-002.26; awaiting FE Lead approval).** 11.2 shows the uploaded file itself so its images and tables are visible: a PDF in the browser's own PDF viewer (an iframe on a `blob:` URL; Caddy CSP gains `frame-src blob:`, `object-src` stays `'none'`), a DOCX rendered by the new dependency `docx-preview` 0.4.1 (Apache-2.0, needs `jszip`). Any failure, or a trashed document, falls back to the extracted plain text. `http()` now returns a `Blob` for a non-JSON, non-text response, so the generated `downloadWikiDocumentFile` gets the file intact. _Options:_ pdf.js; `mammoth` (HTML only, loses layout); converting DOCX to PDF on the server; extracting the images at upload. _Why:_ no backend change; the browser already has a PDF viewer; `docx-preview` keeps pages, images and tables.
+
+**FE-48 — One style for the whole web app: "Service manual" (FE Lead, 2026-12-26, KAN-666; platform-console C17).**
+The theme tokens, the kit components and the Figma styles move to the "Service manual" style of the landing page, at
+working density. antd, the token file and CSS Modules stay (FE-02, FE-06). _Options:_ keep the current theme and fix
+only hierarchy and spacing; a denser version of the current theme. _Why:_ sign-up and the app looked like two products.
 
 ## Working conventions (not code decisions)
 

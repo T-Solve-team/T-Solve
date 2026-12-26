@@ -12,6 +12,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
@@ -24,9 +25,11 @@ import vn.tsolve.console.dto.WorkspaceFlag.Kind;
 import vn.tsolve.console.dto.WorkspaceFlag.Reason;
 import vn.tsolve.console.dto.WorkspaceLoadList;
 import vn.tsolve.console.dto.WorkspaceLoadRow;
+import vn.tsolve.console.dto.WorkspaceLoadRow.SetupStage;
 import vn.tsolve.console.dto.WorkspaceLoadRow.SyncResult;
 import vn.tsolve.console.service.WorkspaceLoadService;
 import vn.tsolve.console.service.impl.PrometheusLoadReader.Figures;
+import vn.tsolve.identity.dto.SignInActivity;
 import vn.tsolve.identity.service.WorkspaceAccountReader;
 import vn.tsolve.platform.dto.WorkspaceStatus;
 import vn.tsolve.platform.dto.WorkspaceSummary;
@@ -41,17 +44,18 @@ public class WorkspaceLoadServiceImpl implements WorkspaceLoadService {
     // The table refreshes every 30 s; this keeps it from opening every Workspace database each time (E18).
     private static final Duration USERS_CACHE = Duration.ofSeconds(60);
 
-    private record Users(long count, Instant readAt) {}
+    private static final Duration SIGN_IN_WINDOW = Duration.ofDays(7);
 
-    private record AdminSignedIn(boolean signedIn, Instant readAt) {}
+    private record Cached<T>(T value, Instant readAt) {}
 
     private final WorkspaceCatalog catalog;
     private final WorkspaceAccountReader accounts;
     private final PrometheusLoadReader load;
     private final ConsoleProperties properties;
     private final Clock clock;
-    private final Map<UUID, Users> users = new ConcurrentHashMap<>();
-    private final Map<UUID, AdminSignedIn> admins = new ConcurrentHashMap<>();
+    private final Map<UUID, Cached<Long>> users = new ConcurrentHashMap<>();
+    private final Map<UUID, Cached<Boolean>> admins = new ConcurrentHashMap<>();
+    private final Map<UUID, Cached<SignInActivity>> activities = new ConcurrentHashMap<>();
 
     public WorkspaceLoadServiceImpl(
             WorkspaceCatalog catalog,
@@ -89,60 +93,76 @@ public class WorkspaceLoadServiceImpl implements WorkspaceLoadService {
     }
 
     private WorkspaceLoadRow row(WorkspaceSummary workspace, Figures figures, boolean loadAvailable, Instant now) {
+        UUID id = workspace.id();
+        Long userCount = cached(users, id, now, "Users not counted", () -> accounts.countActiveAccounts(id));
+        Boolean adminSignedIn = cached(admins, id, now, "Admin sign-in not read", () -> accounts.hasAdminSignedIn(id));
+        SignInActivity activity = cached(
+                activities,
+                id,
+                now,
+                "Sign-in activity not read",
+                () -> accounts.signInActivity(id, now.minus(SIGN_IN_WINDOW)));
         return new WorkspaceLoadRow(
-                workspace.id(),
+                id,
                 workspace.companyName(),
                 workspace.siteName(),
                 workspace.googleDomain(),
                 workspace.status(),
                 workspace.version(),
-                users(workspace.id(), now),
+                userCount,
+                setupStage(workspace.createdAt(), adminSignedIn, figures, loadAvailable),
+                workspace.createdAt(),
+                activity == null ? null : activity.lastSignInAt().orElse(null),
+                activity == null ? null : activity.signedInSince(),
                 figures.requestsPerMinute(),
                 figures.errorRate(),
                 figures.activeUsers24h(),
                 figures.jobsWaiting(),
                 figures.jobsFailed24h(),
                 figures.aiCallsToday(),
+                figures.aiCallsFailedToday(),
                 figures.storageBytes(),
                 figures.lastSyncAt(),
                 figures.lastSyncResult(),
                 workspace.status() == WorkspaceStatus.SUSPENDED ? List.of() : flags(figures, loadAvailable, now),
                 properties.grafanaDashboardFor(workspace.siteName()).orElse(null),
-                adminSignedIn(workspace.id(), now));
+                // True when the read failed: no resend button for a Workspace we cannot read (fail closed).
+                adminSignedIn == null || adminSignedIn);
     }
 
-    /** True when the read fails: no resend button is shown for a Workspace we cannot read (fail closed). */
-    private boolean adminSignedIn(UUID workspaceId, Instant now) {
-        AdminSignedIn cached = admins.get(workspaceId);
-        if (cached != null && now.isBefore(cached.readAt().plus(USERS_CACHE))) {
-            return cached.signedIn();
+    /** The latest step done; null ("Unknown") when any step cannot be read (AC-007.13, AC-007.14). */
+    private static SetupStage setupStage(
+            Instant createdAt, Boolean adminSignedIn, Figures figures, boolean loadAvailable) {
+        if (!loadAvailable || createdAt == null || adminSignedIn == null || figures.jiraConnected() == null) {
+            return null;
         }
-        try {
-            boolean signedIn = accounts.hasAdminSignedIn(workspaceId);
-            admins.put(workspaceId, new AdminSignedIn(signedIn, now));
-            return signedIn;
-        } catch (RuntimeException e) {
-            log.warn(
-                    "Admin sign-in not read; workspaceId={}, cause={}",
-                    workspaceId,
-                    e.getClass().getSimpleName());
-            return true;
+        if (figures.peopleSynced()) {
+            return SetupStage.SET_UP;
         }
+        if (figures.jiraConnected()) {
+            return SetupStage.JIRA_CONNECTED;
+        }
+        return adminSignedIn ? SetupStage.ADMIN_SIGNED_IN : SetupStage.APPROVED;
     }
 
-    /** Null when the Workspace's database cannot be read: the rest of the table still answers. */
-    private Long users(UUID workspaceId, Instant now) {
-        Users cached = users.get(workspaceId);
-        if (cached != null && now.isBefore(cached.readAt().plus(USERS_CACHE))) {
-            return cached.count();
+    /**
+     * Null when the Workspace's database cannot be read: the rest of the table still answers. A failed read is not
+     * cached.
+     */
+    private <T> T cached(Map<UUID, Cached<T>> cache, UUID workspaceId, Instant now, String failure, Supplier<T> read) {
+        Cached<T> hit = cache.get(workspaceId);
+        if (hit != null && now.isBefore(hit.readAt().plus(USERS_CACHE))) {
+            return hit.value();
         }
         try {
-            long count = accounts.countActiveAccounts(workspaceId);
-            users.put(workspaceId, new Users(count, now));
-            return count;
+            T value = read.get();
+            cache.put(workspaceId, new Cached<>(value, now));
+            return value;
         } catch (RuntimeException e) {
+            // Type only: a message can hold an email or the database URL.
             log.warn(
-                    "Users not counted; workspaceId={}, cause={}",
+                    "{}; workspaceId={}, cause={}",
+                    failure,
                     workspaceId,
                     e.getClass().getSimpleName());
             return null;
