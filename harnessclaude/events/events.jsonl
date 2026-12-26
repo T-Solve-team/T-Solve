@@ -4369,3 +4369,11 @@
 {"ts":"2026-12-26T06:57:30.555Z","type":"spec-approved","module":"identity","specHash":"e96f9c917c69687060898ee79e2492f568d849133dd1b5b4531f973a5375aa4e"}
 {"ts":"2026-12-26T18:10:05.365Z","type":"quick-opened","what":"MSG48 and MSG156 text: say T-Solve Jira App instead of service account, as Report 3","files":["frontend/src/shared/messages/catalog.ts","frontend/src/shared/messages/catalog.test.ts","frontend/src/shared/messages/report3-messages.json","docs/bug-log.md"]}
 {"ts":"2026-12-26T19:05:47.618Z","type":"quick-closed","what":"MSG48 and MSG156 text: say T-Solve Jira App instead of service account, as Report 3","files":["frontend/src/shared/messages/catalog.ts","frontend/src/shared/messages/catalog.test.ts","frontend/src/shared/messages/report3-messages.json","docs/bug-log.md"]}
+{"ts":"2026-12-26T20:52:16.739Z","type":"spec-approved","module":"identity","specHash":"4fc86cc0ce9a1a6d91fbca84212ff2e29217f763bcd366cbb60a79acb9ebb0b2"}
+{"ts":"2026-12-26T20:52:17.099Z","type":"spec-approved","module":"project-integration","specHash":"3112588f26cb6955dd92b0421faa668522d52cd9153e92543ec5aafd8e8d15fd"}
+{"ts":"2026-12-26T20:52:17.349Z","type":"spec-approved","module":"wiki","specHash":"7a83a37390b0b5a9d42d0e8ad7b966a8e73391b322049b0d43f866cdaa1f2476"}
+{"ts":"2026-12-26T20:52:17.613Z","type":"spec-approved","module":"search","specHash":"41790f810c9ed5352701c2e98d24f354563fb48137d36af36f26eac32ba3de16"}
+{"ts":"2026-12-26T20:52:17.884Z","type":"spec-approved","module":"dashboard-audit","specHash":"0fb2c1832045985f8e39b8e5f535da6a99b28d5b16b9c00d4b03e2df22173a6c"}
+{"ts":"2026-12-26T20:52:18.142Z","type":"spec-approved","module":"chatbot","specHash":"3e4ee506356526b619de5d285f37441966a50b174d5e9b860864795c1ef216f5"}
+{"ts":"2026-12-26T20:52:18.414Z","type":"spec-approved","module":"knowledge-gap","specHash":"a472774720d24332f05b3350d6f98ce7728490d5f05cf98510f004ae1b2b061e"}
+{"ts":"2026-12-26T20:52:18.698Z","type":"spec-approved","module":"fe-foundation","specHash":"447e026aa270619d30dad290c5fff1501012eaec605d572ba68f7a8b3919e368"}
