@@ -1210,8 +1210,8 @@
     }
   },
   "tracker": {
-    "specHash": "d2a6537b759c73b1380affbf0117e301e4fee1f5f0318069392daa1e8aa7484a",
-    "approvedAt": "2026-12-25T18:42:21.005Z",
+    "specHash": "5db28a2be03c0e259271d5939f74834be0b4f5b872452cb8ec1dcdc65d174c26",
+    "approvedAt": "2026-12-26T05:59:09.409Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a request to the Jira App API carries a FIT whose signature verifies against Atlassian's JWKS, whose issuer is , whose audience equals the configured app id, which is within its / window, and which has a , THE tracker SHALL pass the request to its handler with the cloudId and the principal (if any).",
@@ -1312,6 +1312,8 @@
       "AC-019.3": "WHEN an Issue is reopened and the Reporter had answered SOLVED, THE tracker SHALL publish \"issue reopened\" with ; otherwise .",
       "AC-019.6": "IF the Issue moves out of Done more than Z days after the close, was not closed by T-Solve, or is already REOPENED, THEN THE tracker SHALL record nothing and hand it to no one, and SHALL publish \"issue reopened\" with .",
       "AC-019.7": "WHEN an Issue moves into the Done status category in Jira, THE tracker SHALL publish \"issue closed\" with the outcome CLOSED_IN_JIRA and no , whoever made the move (a person, or T-Solve itself by AC-017.1 or AC-018.2), and SHALL change no outcome and add no timeline event.",
+      "AC-019.8": "IF an Issue moves out of Done and reading its suggestion result or recording the timeline event REOPENED fails, THEN THE tracker SHALL publish \"issue reopened\" with , hand the Issue to no one, and SHALL not fail the \"issue updated\" call.",
+      "AC-019.9": "IF the hand-over of AC-019.2 fails for any reason after the timeline event REOPENED is recorded, THEN THE tracker SHALL queue the follow-up job, which retries the hand-over and then publishes \"issue reopened\" as in AC-019.3, and SHALL not fail the \"issue updated\" call.",
       "AC-020.1": "WHEN triage calls , THE tracker SHALL create a Jira issue link of type Duplicate from the Issue to the other one, add the timeline event DUPLICATE_LINKED and post no Automatic comment.",
       "AC-020.2": "WHEN triage calls , the stored Confidence reaches the Project's threshold and the issue has no label  (AC-011.8), THE tracker SHALL post the Automatic comment as in STORY-016 and start the countdown.",
       "AC-020.3": "IF the Duplicate link type does not exist on the site or Jira refuses the link, THEN THE tracker SHALL return an error that triage shows, and add the reason to the timeline.",
