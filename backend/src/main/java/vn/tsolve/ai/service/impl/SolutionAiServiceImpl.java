@@ -12,6 +12,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BiFunction;
+import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -49,6 +50,8 @@ public class SolutionAiServiceImpl implements SolutionAiService {
     private static final int INPUT_LIMIT = 12_000;
     private static final int OUTPUT_LIMIT = 10_000;
     private static final String MERGE_SIMILARITY_ERROR = "AI_MERGE_SIMILARITY must be a number from 0 to 1";
+    private static final Pattern ACKNOWLEDGEMENT =
+            Pattern.compile("(?iU)(?:AMS\\s+)?(?:xin|đã)\\s+tiếp\\s+nhận(?:\\s+(?:sự cố|yêu cầu))?[.!…]*");
     private static final String SYSTEM_PROMPT = """
             Draft a Solution from the issue. Write in the language of the issue, Vietnamese or English.
             Return only a JSON object with symptoms, rootCause, resolutionSteps, workaround,
@@ -308,6 +311,10 @@ public class SolutionAiServiceImpl implements SolutionAiService {
                 break;
             }
             selectedComments.add("<comment>" + comment + "</comment>");
+            // Match the whole comment so an acknowledgement followed by a real step stays intact.
+            if (ACKNOWLEDGEMENT.matcher(comment.strip()).matches()) {
+                continue;
+            }
             remaining -= comment.length();
         }
         Collections.reverse(selectedComments);
