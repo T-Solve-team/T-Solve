@@ -456,8 +456,8 @@
     }
   },
   "identity": {
-    "specHash": "6e0bce08de8ffb0d58479c932ac9ac7d7e1ec69991d8d3a9b45298764acd51dc",
-    "approvedAt": "2026-12-26T05:46:01.991Z",
+    "specHash": "e96f9c917c69687060898ee79e2492f568d849133dd1b5b4531f973a5375aa4e",
+    "approvedAt": "2026-12-26T06:57:30.552Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a browser opens  on a Workspace site whose Workspace passes AC-001.48, THE backend SHALL save an authorization request for the Workspace that the platform resolved from the host (AC-001.53) and answer 302 to the authorization endpoint of the Keycloak realm  ( + ;  in production), without a signed-in user.",
@@ -1095,8 +1095,8 @@
     }
   },
   "dashboard-audit": {
-    "specHash": "929c63874512b855c88ab893f5bd035670df1e1e1b6136a6797e92fe2e65fea6",
-    "approvedAt": "2026-12-26T05:39:55.640Z",
+    "specHash": "ff5d24b73a9d826f618f47e7263a20c2e734f8bb4b1b84f517279b9aacce4313",
+    "approvedAt": "2026-12-26T06:57:27.324Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN an Admin opens , THE frontend SHALL show screen 9.2 with the columns , , ,  and .",
@@ -1694,8 +1694,8 @@
     }
   },
   "ticket-repository": {
-    "specHash": "6ffa56558b7c627abd458f119b2ec3fc961a94b3989cf11bf724286834534634",
-    "approvedAt": "2026-12-26T05:44:05.347Z",
+    "specHash": "4d1e7882ec471599239a1c7eb1f0038cfc05222c3c439a7ccd8d81c1c7144402",
+    "approvedAt": "2026-12-26T06:57:29.285Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a Project Manager pulls issues for an Active Project they manage with a valid date range, THE system SHALL read from Jira the issues of the Project's Jira project whose resolution date falls within the range (both dates included, Vietnam time), skip every issue whose Jira key is already a Ticket ID, keep at most 100 issues ordered by resolution date oldest first, and create an Import Preview of source Jira with one row per kept issue, numbered from 1 in that order, each with the result Needs Solution.",
