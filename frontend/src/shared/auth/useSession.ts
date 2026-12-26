@@ -2,6 +2,7 @@ import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-quer
 import { useCallback } from 'react';
 import { getGetMeQueryKey, getMe, isApiError, logout } from '@/shared/api';
 import { navigateTo } from '@/shared/lib/navigate';
+import { dismissAcknowledgement } from '@/shared/messages';
 import type { Role } from './roles';
 import { toSession, type Session } from './session';
 
@@ -112,6 +113,7 @@ export async function resetSession(
   if (signedOut) {
     await queryClient.cancelQueries({ queryKey: SESSION_QUERY_KEY });
     queryClient.setQueryData<Session | null>(SESSION_QUERY_KEY, null);
+    dismissAcknowledgement('MSG07');
     return;
   }
   await queryClient.resetQueries({ queryKey: SESSION_QUERY_KEY });

@@ -84,6 +84,19 @@ class WikiIndexJobHandlerTest {
     }
 
     @Test
+    void usesOnlyBatchEmbeddingsForIndexing_AC_009_8_BUG_656() {
+        published("Guide content");
+        var passages = List.of(plainPassage("Guide content"));
+        when(embeddings.embedInBatch(passages)).thenReturn(List.of(vector(1)));
+
+        handler.execute(id);
+
+        verify(embeddings).embedInBatch(passages);
+        verify(embeddings, times(0)).embed(anyList());
+        verify(documents).updateIndexStatus(id, IndexStatus.INDEXED);
+    }
+
+    @Test
     void embedsFirstTwoHundredPassagesInBatchesOfSixteenBeforeWriting_AC_004_14() {
         assertThat(handler.handlerType()).isEqualTo("wiki-index");
         List<String> passages = IntStream.range(0, 201)
@@ -92,7 +105,7 @@ class WikiIndexJobHandlerTest {
         published(String.join("\n\n", passages));
         AtomicInteger embedded = new AtomicInteger();
         List<Integer> batchSizes = new ArrayList<>();
-        when(embeddings.embed(anyList())).thenAnswer(call -> {
+        when(embeddings.embedInBatch(anyList())).thenAnswer(call -> {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive())
                     .isFalse();
             List<String> batch = call.getArgument(0);
@@ -140,7 +153,7 @@ class WikiIndexJobHandlerTest {
         when(documents.findForIndexing(id)).thenReturn(Optional.of(document));
         when(docling.convert(any(), eq("application/pdf")))
                 .thenAnswer(call -> new DoclingClient("", "120s").convert(call.getArgument(0), call.getArgument(1)));
-        when(embeddings.embed(List.of("[guide] Guide\nPrivate text"))).thenReturn(List.of(vector(1)));
+        when(embeddings.embedInBatch(List.of("[guide] Guide\nPrivate text"))).thenReturn(List.of(vector(1)));
 
         handler.execute(id);
 
@@ -259,7 +272,7 @@ class WikiIndexJobHandlerTest {
     @Test
     void repeatedDeliveryReplacesChunks_AC_004_14() {
         published("Guide content");
-        when(embeddings.embed(List.of(plainPassage("Guide content")))).thenReturn(List.of(vector(1)));
+        when(embeddings.embedInBatch(List.of(plainPassage("Guide content")))).thenReturn(List.of(vector(1)));
         handler.execute(id);
         handler.execute(id);
         verify(chunks, times(2)).deleteByDocumentId(id);
@@ -274,7 +287,7 @@ class WikiIndexJobHandlerTest {
         published(IntStream.range(0, 17)
                 .mapToObj(i -> "private document " + i + " " + "x".repeat(980))
                 .collect(Collectors.joining("\n\n")));
-        when(embeddings.embed(anyList()))
+        when(embeddings.embedInBatch(anyList()))
                 .thenAnswer(call -> {
                     if (late) {
                         List<String> batch = call.getArgument(0);
@@ -309,7 +322,7 @@ class WikiIndexJobHandlerTest {
     @MethodSource("unusableEmbeddings")
     void unusableEmbeddingIsAFailedRun_AC_004_15(List<float[]> answer) {
         published("Guide content");
-        when(embeddings.embed(anyList())).thenReturn(answer);
+        when(embeddings.embedInBatch(anyList())).thenReturn(answer);
         assertThatThrownBy(() -> handler.execute(id)).isInstanceOf(IllegalStateException.class);
         verifyNoInteractions(chunks);
         verify(documents).markIndexFailed(id, "The AI embedding service returned an invalid result.");
@@ -350,12 +363,12 @@ class WikiIndexJobHandlerTest {
         ReflectionTestUtils.setField(changed, "status", status);
         changed.markAccessUnmapped(restricted, Instant.EPOCH);
         doReturn(Optional.of(changed)).when(documents).findForIndexing(id);
-        when(embeddings.embed(anyList())).thenAnswer(call -> {
+        when(embeddings.embedInBatch(anyList())).thenAnswer(call -> {
             if (embeddingFails) throw new AiUnavailableException();
             return List.of(vector(1));
         });
         handler.execute(id);
-        verify(embeddings).embed(anyList());
+        verify(embeddings).embedInBatch(anyList());
         verifyNoInteractions(chunks);
         verify(documents, times(0)).updateIndexStatus(any(), any());
         verify(documents, times(0)).markIndexFailed(any(), any());
@@ -364,7 +377,7 @@ class WikiIndexJobHandlerTest {
     @Test
     void storageFailureRollsBackAndPropagatesToTheWorker_AC_004_14() {
         published("Guide content");
-        when(embeddings.embed(anyList())).thenReturn(List.of(vector(1)));
+        when(embeddings.embedInBatch(anyList())).thenReturn(List.of(vector(1)));
         doThrow(new IllegalStateException("storage unavailable"))
                 .when(chunks)
                 .insert(any(), anyInt(), any(), any(), any());
@@ -397,7 +410,7 @@ class WikiIndexJobHandlerTest {
 
     private List<String> embedAndCapture() {
         List<String> passages = new ArrayList<>();
-        when(embeddings.embed(anyList())).thenAnswer(call -> {
+        when(embeddings.embedInBatch(anyList())).thenAnswer(call -> {
             List<String> batch = call.getArgument(0);
             passages.addAll(batch);
             return batch.stream().map(text -> vector(1)).toList();

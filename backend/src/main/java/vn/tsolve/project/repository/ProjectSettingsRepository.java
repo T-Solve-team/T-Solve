@@ -124,8 +124,8 @@ public class ProjectSettingsRepository {
                 """, Map.of("accountId", accountId, "role", role), Boolean.class));
     }
 
-    public List<ProjectSettingsRow> findActive() {
-        return jdbc.query(SELECT_SETTINGS + "WHERE p.status = 'ACTIVE' ORDER BY p.public_id", Map.of(), this::row);
+    public List<ProjectDetailRow> findActive() {
+        return jdbc.query(SELECT_DETAIL + "WHERE p.status = 'ACTIVE' ORDER BY p.public_id", Map.of(), this::detailRow);
     }
 
     public Optional<String> findJiraProjectKey(UUID projectId) {

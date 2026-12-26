@@ -104,6 +104,34 @@ describe('global error handling', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/login'));
   });
 
+  it('AC-008.4 closes MSG07 on logout and clears the session once (BUG-650)', async () => {
+    const user = userEvent.setup();
+    const { queryClient, router } = await openReviewQueue();
+    const clear = vi.spyOn(queryClient.getMutationCache(), 'clear');
+    let finishLogout: () => void = () => undefined;
+    const pending = new Promise<void>((resolve) => {
+      finishLogout = resolve;
+    });
+    server.use(
+      mock.post('*/api/v1/auth/logout', async () => {
+        await pending;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+
+    await user.click(await screen.findByRole('button', { name: /Đỗ Minh Quân/ }));
+    await user.click(await screen.findByText('Log out'));
+    server.use(mock.get('*/api/v1/review-queue', () => problem(401)));
+    await request(queryClient, 'during-logout');
+    expect(await screen.findByRole('dialog')).toHaveTextContent(msg('MSG07'));
+    finishLogout();
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/login'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(queryClient.getQueryData(SESSION_QUERY_KEY)).toBeNull();
+    expect(clear).toHaveBeenCalledTimes(1);
+  });
+
   it('on 401 shows MSG07 once even when another 401 arrives, then sends the user to Login with returnTo', async () => {
     const user = userEvent.setup();
     const { queryClient, router } = await openReviewQueue();

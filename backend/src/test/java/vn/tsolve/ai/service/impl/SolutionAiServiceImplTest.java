@@ -82,6 +82,36 @@ class SolutionAiServiceImplTest {
                                 + "resolution steps, and never use something that the reporter already tried without success.");
     }
 
+    @Test
+    void omitsOnlyStandaloneAcknowledgements_AC_004_1_BUG_630() {
+        StubLlmClient client = new StubLlmClient(VALID_ANSWER);
+        IssueContent issue =
+                new IssueContent("Thiếu email", "Không nhận được email xác nhận", List.of("AMS xin tiếp nhận"));
+
+        service(client).draftBatch(List.of(issue), (position, done, total, draft) -> true);
+
+        assertThat(client.messages.get(1).content())
+                .contains(issue.summary(), issue.description())
+                .doesNotContain("<comment>", "AMS xin tiếp nhận");
+
+        SolutionDraft fallback = service(new StubLlmClient(null)).draft(issue);
+        assertThat(fallback.sections().resolutionSteps()).isEqualTo("AMS xin tiếp nhận");
+    }
+
+    @Test
+    void keepsRealStepsWithinTheCommentLimit_AC_004_4_BUG_630() {
+        StubLlmClient client = new StubLlmClient(VALID_ANSWER);
+        String mixed = "AMS xin tiếp nhận. Đã gửi lại email.";
+        IssueContent issue = new IssueContent(
+                "Thiếu email", "d".repeat(12_000 - mixed.length()), List.of(mixed, " AMS đã tiếp nhận sự cố. "));
+
+        service(client).draft(issue);
+
+        assertThat(client.messages.get(1).content())
+                .contains("<comment>" + mixed + "</comment>")
+                .doesNotContain("AMS đã tiếp nhận sự cố");
+    }
+
     @ParameterizedTest
     @MethodSource("emptySectionDraftAnswers")
     @DisplayName("AC-004.1 / AC-004.2 keeps the AI draft when the LLM leaves any or all sections blank (KAN-474)")
@@ -370,6 +400,20 @@ class SolutionAiServiceImplTest {
                         .keySet().stream().map(Object::toString).toList())
                 .containsExactlyInAnyOrder(
                         "symptoms", "rootCause", "resolutionSteps", "workaround", "scopeOfApplicability");
+    }
+
+    @Test
+    void showsHowToKeepVietnameseActionsInOrder_AC_005_1_BUG_635() {
+        StubLlmClient client = new StubLlmClient(VALID_ANSWER);
+        String steps = "cam nut vao usb bo thu, cho den trang, rut ra, cam laptop, bam nut";
+
+        service(client).rewrite(new SolutionSections("", "", steps, "", ""));
+
+        assertThat(client.messages.get(0).content())
+                .contains("Keep every verb and device in order", "If unsure, copy the original phrase")
+                .contains("gan the nho vao dau doc, thao the, gan vao may anh")
+                .contains("Gắn thẻ nhớ vào đầu đọc. Tháo thẻ. Gắn vào máy ảnh.");
+        assertThat(client.messages.get(1).content()).isEqualTo("Resolution steps: " + steps);
     }
 
     @Test

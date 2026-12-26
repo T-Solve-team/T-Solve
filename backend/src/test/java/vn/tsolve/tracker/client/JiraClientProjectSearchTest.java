@@ -38,18 +38,21 @@ class JiraClientProjectSearchTest {
     }
 
     @Test
-    void readsOnePageWithBearerThroughTheGateway_AC_015_1_AC_015_5() {
+    void readsOnePageWithBearerThroughTheGateway_AC_015_1_AC_015_5_BUG_666() {
         jira.expect(requestTo(SEARCH))
                 .andExpect(header("Authorization", "Bearer app-token"))
                 .andRespond(withSuccess("""
                         {"startAt": 50, "isLast": false,
-                         "values": [{"key": "HR", "name": "People"}, {"key": "ITSUP", "name": "IT support"}]}
+                         "values": [{"key": "HR", "name": "People", "projectCategory": {"id": "42", "name": "Staff"}},
+                                    {"key": "ITSUP", "name": "IT support"}]}
                         """, MediaType.APPLICATION_JSON));
 
         TrackerProjectPage page = client.searchProjects(ACCOUNT, 50);
 
         assertThat(page.projects())
-                .containsExactly(new TrackerProjectRef("HR", "People"), new TrackerProjectRef("ITSUP", "IT support"));
+                .containsExactly(
+                        new TrackerProjectRef("HR", "People", "42", "Staff"),
+                        new TrackerProjectRef("ITSUP", "IT support", null, null));
         assertThat(page.isLast()).isFalse();
         jira.verify();
     }

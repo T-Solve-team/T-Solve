@@ -47,7 +47,7 @@ class OllamaHttp {
     private final RestClient chatClient;
     private final RestClient embedClient;
     private final Semaphore slots;
-    // batches never hold every slot: one stays free for other calls while AI_MAX_CONCURRENT >= 2 (AC-009.8)
+    // Batches and Wiki indexing leave one slot for other calls when AI_MAX_CONCURRENT >= 2 (AC-009.8).
     private final Semaphore batchSlots;
     private final Duration permitWait;
     private final Duration batchPermitWait;
@@ -121,8 +121,8 @@ class OllamaHttp {
     }
 
     /**
-     * {@link #post} that waits up to {@code AI_BATCH_PERMIT_WAIT} for a free slot, and only for one that batches may
-     * hold (AC-009.8).
+     * {@link #post} with a wait of up to {@code AI_BATCH_PERMIT_WAIT} and a slot limit shared by background
+     * batches and Wiki indexing (AC-009.8).
      */
     <T> T postInBatch(Operation operation, String model, Object body, Function<JsonNode, T> parse) {
         return post(operation, model, body, parse, batchPermitWait, batchSlots);

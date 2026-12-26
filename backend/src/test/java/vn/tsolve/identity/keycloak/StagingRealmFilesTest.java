@@ -5,14 +5,34 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.yaml.snakeyaml.Yaml;
 
 /** The staging realm files build the staging Google identity providers; a reset must not lose the account chooser. */
 class StagingRealmFilesTest {
 
     private static final ObjectMapper JSON = new ObjectMapper();
+
+    @Test
+    void keepsStagingSignInLinksNeutral_AC_001_67_BUG_655() throws IOException {
+        Path infra = Path.of("../infra");
+        JsonNode realm = JSON.readTree(
+                infra.resolve("keycloak/staging/realm-tsolve.json").toFile());
+        String neutralUrl = "https://${TSOLVE_DOMAIN}/";
+        assertThat(realm.path("clients")).anySatisfy(client -> {
+            assertThat(client.path("clientId").asText()).isEqualTo("tsolve-web");
+            assertThat(client.path("baseUrl").asText()).isEqualTo(neutralUrl);
+        });
+
+        Object config = new Yaml().load(Files.readString(infra.resolve("compose.staging.yml")));
+        JsonNode compose = JSON.valueToTree(config);
+        assertThat(compose.at("/services/keycloak/environment/TSOLVE_WEB_BASE_URL")
+                        .asText())
+                .isEqualTo(neutralUrl);
+    }
 
     @Test
     @DisplayName("AC-001.80 the staging tsolve-ops realm has the confidential grafana client for the deployed base")

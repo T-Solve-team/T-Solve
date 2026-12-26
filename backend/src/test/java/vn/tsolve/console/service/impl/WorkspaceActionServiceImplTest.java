@@ -116,8 +116,25 @@ class WorkspaceActionServiceImplTest {
         var outbound = email.to("admin@acme.test");
 
         assertThat(email.subject()).isEqualTo(expectedSubject);
-        assertThat(email.body()).contains(NOW.toString(), expectedSnippet);
+        assertThat(email.body())
+                .contains("at 18 Dec 2026, 17:00 (GMT+7)", expectedSnippet)
+                .doesNotContain(NOW.toString());
         assertThat(outbound).isEqualTo(new OutboundEmail("admin@acme.test", email.subject(), email.body(), null));
+    }
+
+    @Test
+    void formatsWorkspaceActionTime_AC_008_3_BUG_653() {
+        var request = new WorkspaceActionRequest("SECURITY", null, true, 1);
+        var suspendedAt = Instant.parse("2026-12-25T12:49:55.390035160Z");
+        var reactivatedAt = Instant.parse("2026-12-25T17:05:00Z");
+
+        var suspension = WorkspaceActionEmail.compose("acme", WorkspaceStatus.SUSPENDED, suspendedAt, request);
+        var reactivation = WorkspaceActionEmail.compose("acme", WorkspaceStatus.ACTIVE, reactivatedAt, request);
+
+        assertThat(suspension.body())
+                .startsWith("Your T-Solve workspace acme was suspended at 25 Dec 2026, 19:49 (GMT+7).");
+        assertThat(reactivation.body())
+                .startsWith("Your T-Solve workspace acme is active again at 26 Dec 2026, 00:05 (GMT+7).");
     }
 
     @Test
@@ -221,7 +238,9 @@ class WorkspaceActionServiceImplTest {
         assertThat(sent.getAllValues()).extracting(OutboundEmail::recipient).containsExactlyElementsOf(admins);
         assertThat(sent.getAllValues()).allSatisfy(mail -> {
             assertThat(mail.subject()).isEqualTo(subject);
-            assertThat(mail.bodyText()).contains(NOW.toString(), text);
+            assertThat(mail.bodyText())
+                    .contains("at 18 Dec 2026, 17:00 (GMT+7)", text)
+                    .doesNotContain(NOW.toString());
         });
     }
 
