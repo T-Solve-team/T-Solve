@@ -32,6 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import vn.tsolve.common.exception.BusinessRuleException;
 import vn.tsolve.common.exception.NotFoundException;
+import vn.tsolve.common.util.DistantPages;
 import vn.tsolve.ticket.dto.TicketReviewView.Department;
 import vn.tsolve.ticket.dto.TicketReviewView.DepartmentRef;
 import vn.tsolve.ticket.dto.TicketReviewView.Detail;
@@ -156,9 +157,11 @@ public class TicketReviewReadServiceImpl implements TicketReviewReadService {
         if (managed.isEmpty() || stored.isEmpty()) {
             return Page.empty(page);
         }
-        Page<HistoryRow> rows = newestFirst
-                ? decisions.findHistoryNewestFirst(managed, stored, range.from(), range.to(), page)
-                : decisions.findHistoryOldestFirst(managed, stored, range.from(), range.to(), page);
+        Page<HistoryRow> rows = DistantPages.find(
+                page,
+                p -> newestFirst
+                        ? decisions.findHistoryNewestFirst(managed, stored, range.from(), range.to(), p)
+                        : decisions.findHistoryOldestFirst(managed, stored, range.from(), range.to(), p));
         return rows.map(row -> historyItem(row, projects));
     }
 

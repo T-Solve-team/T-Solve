@@ -182,6 +182,28 @@ describe('ProjectSettingsTab', () => {
     expect(screen.getByRole('spinbutton', { name: 'Helpful rate below' })).toHaveValue('0.40');
   });
 
+  it('AC-018.7 marks the required numbers, and only them, with * (BUG-658)', async () => {
+    await openSettings();
+
+    const marked = [...document.querySelectorAll('label.ant-form-item-required')].map(
+      (label) => label.textContent,
+    );
+    expect(marked).toEqual([
+      'Reminder after (working hours)',
+      'Close after the reminder (working hours)',
+      'Review deadline (working days)',
+    ]);
+
+    const user = userEvent.setup();
+    const saves = recordSaves();
+    await user.clear(screen.getByRole('spinbutton', { name: 'Review deadline (working days)' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(
+      await screen.findAllByText(msg('MSG01', { field_name: 'Review deadline (working days)' })),
+    ).toHaveLength(1);
+    expect(saves).toEqual([]);
+  });
+
   it('AC-018.8 keeps the unsaved values and shows each field error below its field', async () => {
     const user = userEvent.setup();
     server.use(

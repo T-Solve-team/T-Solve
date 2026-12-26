@@ -356,7 +356,8 @@ services:
       TSOLVE_DEMO_SLUG: ${TSOLVE_DEMO_SLUG:?set TSOLVE_DEMO_SLUG in the env file}
       TSOLVE_DEMO_GOOGLE_DOMAIN: ${TSOLVE_DEMO_GOOGLE_DOMAIN:?set TSOLVE_DEMO_GOOGLE_DOMAIN in the env file}
       TSOLVE_DEMO_ORG_ID: ${TSOLVE_DEMO_ORG_ID:?set TSOLVE_DEMO_ORG_ID in the env file}
-      TSOLVE_WEB_BASE_URL: ${TSOLVE_WEB_BASE_URL:-https://${TSOLVE_DEMO_SLUG}.${TSOLVE_DOMAIN}/}
+      # The theme also needs a neutral destination when Keycloak has lost the client.
+      TSOLVE_WEB_BASE_URL: https://${TSOLVE_DOMAIN}/
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?set GOOGLE_CLIENT_ID in the env file}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?set GOOGLE_CLIENT_SECRET in the env file}
       KEYCLOAK_WEB_CLIENT_SECRET: ${KEYCLOAK_WEB_CLIENT_SECRET:?set KEYCLOAK_WEB_CLIENT_SECRET in the env file}
