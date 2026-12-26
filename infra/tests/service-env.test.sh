@@ -14,6 +14,12 @@ check() { # NAME PROBLEM
   if [[ -z "$2" ]]; then echo "ok   $1"; else echo "FAIL $1: $2"; FAILED=1; fi
 }
 
+want="$(sed -n 's/^JIRA_APP_ASK_TIMEOUT=//p' "$ROOT/.env.example")"
+got="$(sed -n 's/^JIRA_APP_ASK_TIMEOUT=//p' "$ROOT/infra/staging.env.example")"
+problem=""
+[[ -n "$want" && "$got" == "$want" ]] || problem="expected '$want' from .env.example, got '$got' in staging"
+check "BUG-335 staging sets JIRA_APP_ASK_TIMEOUT to the same value as .env.example" "$problem"
+
 # Every name of the template has a value, the commented-out ones included, and one name nobody has listed.
 sed -nE 's/^(# ?)?([A-Z][A-Z0-9_]+)=.*/\2/p' "$ROOT/infra/staging.env.example" | sort -u |
   sed -E '/_MEM_LIMIT$/s/$/=1g/; /_CPUS$/s/$/=1/; /=/!s/$/=set/' >"$WORK/env"

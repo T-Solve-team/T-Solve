@@ -4,6 +4,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.OffsetDateTime;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -20,7 +21,7 @@ import vn.tsolve.platform.dto.WorkspaceSummary;
 public class RegistryRepository {
 
     private static final String SUMMARY_COLUMNS =
-            "workspace_id, site_name, company_name, status, google_domain, keycloak_organization_id, jira_site_url, jira_cloud_id, version";
+            "workspace_id, site_name, company_name, status, google_domain, keycloak_organization_id, jira_site_url, jira_cloud_id, version, created_at";
     private static final int SIZE_TIMEOUT_SECONDS = 10;
 
     private final JdbcClient jdbc;
@@ -279,6 +280,7 @@ public class RegistryRepository {
                 Optional.ofNullable(rs.getString("keycloak_organization_id")),
                 Optional.ofNullable(rs.getString("jira_site_url")),
                 Optional.ofNullable(rs.getString("jira_cloud_id")),
-                rs.getInt("version"));
+                rs.getInt("version"),
+                rs.getObject("created_at", OffsetDateTime.class).toInstant());
     }
 }

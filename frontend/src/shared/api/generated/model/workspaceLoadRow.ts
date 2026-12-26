@@ -8,10 +8,11 @@
  */
 import type { WorkspaceFlag } from './workspaceFlag';
 import type { WorkspaceLoadRowLastSyncResult } from './workspaceLoadRowLastSyncResult';
+import type { WorkspaceLoadRowSetupStage } from './workspaceLoadRowSetupStage';
 import type { WorkspaceLoadRowStatus } from './workspaceLoadRowStatus';
 
 /**
- * One Workspace (AC-007.1). Load fields are null when loadAvailable is false or the Workspace has no figure yet.
+ * One Workspace (AC-007.1). Load fields are null when loadAvailable is false or the Workspace has no figure yet. The sign-in fields do not come from Prometheus, so they are still given when loadAvailable is false (AC-007.2).
  */
 export interface WorkspaceLoadRow {
   workspaceId: string;
@@ -27,6 +28,27 @@ export interface WorkspaceLoadRow {
    * @nullable
    */
   users: number | null;
+  /**
+   * Latest setup step done (AC-007.13); SET_UP once the first people synchronisation worked. Null when a step cannot be read, shown as "Unknown" (AC-007.14).
+   * @nullable
+   */
+  setupStage: WorkspaceLoadRowSetupStage;
+  /**
+   * When the Workspace was created (AC-007.13). Null when unknown; setupStage is then null too.
+   * @nullable
+   */
+  createdAt: string | null;
+  /**
+   * Last sign-in of anyone in the company. Null when nobody has signed in yet or the sign-in activity cannot be read (AC-007.15).
+   * @nullable
+   */
+  lastSignInAt: string | null;
+  /**
+   * Users who signed in during the last 7 days. Null when the sign-in activity cannot be read (AC-007.15).
+   * @minimum 0
+   * @nullable
+   */
+  activeUsers7d: number | null;
   /**
    * Mean of the last 5 minutes.
    * @minimum 0
@@ -56,11 +78,17 @@ export interface WorkspaceLoadRow {
    */
   jobsFailed24h: number | null;
   /**
-   * AI calls since 00:00 Asia/Ho_Chi_Minh.
+   * Successful AI calls since 00:00 Asia/Ho_Chi_Minh.
    * @minimum 0
    * @nullable
    */
   aiCallsToday: number | null;
+  /**
+   * Failed AI calls since 00:00 Asia/Ho_Chi_Minh. Null together with aiCallsToday; one without the other is 0.
+   * @minimum 0
+   * @nullable
+   */
+  aiCallsFailedToday: number | null;
   /**
    * Database plus object storage.
    * @minimum 0

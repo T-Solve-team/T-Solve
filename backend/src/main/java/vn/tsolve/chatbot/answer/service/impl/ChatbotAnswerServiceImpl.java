@@ -63,6 +63,14 @@ public class ChatbotAnswerServiceImpl implements ChatbotAnswerService {
     private static final long CLASSIFIER_SHARE = 3;
     private static final int TITLE_LIMIT = 60;
     private static final Pattern WHITESPACE = Pattern.compile("\\s+", Pattern.UNICODE_CHARACTER_CLASS);
+    // "cuộc gọi" is a call in an app, such as a Teams call, not advice to call someone.
+    private static final Pattern CONTACT =
+            Pattern.compile("(?iU)\\b(?:liên hệ|(?<!cuộc )gọi|máy lẻ|contact|call|hotline)\\b");
+    // Exclude citation numbers. A step can name more than one team or extension.
+    private static final Pattern CONTACT_DETAIL =
+            Pattern.compile("(?U)\\b(?<!\\[)\\d+\\b|\\b[A-Z]{2,}\\b|(?<=(?i:contact|liên hệ|call|gọi) )\\p{Lu}\\p{L}+");
+    // Keep adjacent markers together and leave the separator on the next step.
+    private static final Pattern AFTER_CITATION = Pattern.compile("(?<=\\][.!?]?)(?=\\s++[^\\s\\[])");
     private final EmbeddingClient embeddings;
     private final LlmClient llm;
     private final SolutionRetrieval solutions;
@@ -341,10 +349,14 @@ public class ChatbotAnswerServiceImpl implements ChatbotAnswerService {
         boolean noAnswer = AnswerPrompt.refuses(text);
         if (!noAnswer && !cited.answers()) {
             var retryMessages = AnswerPrompt.retryMessages(messages, text);
-            String retryText = callAi(() -> llm.chat(retryMessages, null), deadline);
+            text = callAi(() -> llm.chat(retryMessages, null), deadline);
             remaining(deadline);
-            noAnswer = AnswerPrompt.refuses(retryText);
-            cited = Citations.of(retryText, kept);
+            noAnswer = AnswerPrompt.refuses(text);
+            cited = Citations.of(text, kept);
+        }
+        // Check the final reply only. A valid marker on an unsupported step is not a reason to ask for more markers.
+        if (!noAnswer && cited.answers()) {
+            cited = checkContacts(question, text, kept, cited);
         }
         // AC-014.1: `cited` means the marker is in the stored text, and a NO_SOURCE stores no text.
         boolean answered = !noAnswer && cited.answers();
@@ -371,6 +383,40 @@ public class ChatbotAnswerServiceImpl implements ChatbotAnswerService {
                 title,
                 deadline,
                 null);
+    }
+
+    private static Citations checkContacts(String question, String text, List<ChatbotSource> kept, Citations cited) {
+        boolean asksForContact = CONTACT.matcher(question).find();
+        if (!asksForContact && !CONTACT.matcher(cited.text()).find()) {
+            return cited;
+        }
+        StringBuilder supported = new StringBuilder();
+        for (String step : AFTER_CITATION.split(text)) {
+            var part = Citations.of(step, kept);
+            String content = part.text().stripLeading().replaceFirst("^\\d+[.)]\\s+", "");
+            // A direct reply can be just "113 [1]". A number later in an unrelated step can be a floor.
+            boolean directReply =
+                    asksForContact && CONTACT_DETAIL.matcher(content).lookingAt();
+            if (!directReply && !CONTACT.matcher(content).find()) {
+                supported.append(step);
+                continue;
+            }
+            var details = CONTACT_DETAIL
+                    .matcher(content)
+                    .results()
+                    .map(match -> match.group())
+                    .toList();
+            boolean supportedByCitation = part.citations().stream()
+                    .map(marker -> kept.get(marker.number() - 1).text())
+                    .filter(source -> CONTACT.matcher(source).find())
+                    .anyMatch(source -> List.of(source.split("(?U)\\W+")).containsAll(details));
+            if (supportedByCitation) {
+                supported.append(step);
+            }
+        }
+        return supported.length() == text.length()
+                ? cited
+                : Citations.of(supported.toString().strip(), kept);
     }
 
     /** AC-009.9: one line of at most 60 characters, or null when the classifier wrote none. */
