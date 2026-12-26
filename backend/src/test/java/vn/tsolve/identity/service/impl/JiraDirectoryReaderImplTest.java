@@ -295,7 +295,7 @@ class JiraDirectoryReaderImplTest {
                 "/project/100/role/200",
                 "{\"actors\":[{\"type\":\"atlassian-group-role-actor\",\"actorGroup\":{\"groupId\":\"\",\"name\":\"team name\"}}]}",
                 "/user/groups?accountId=u1",
-                "[{\"name\":\"team name\"}]",
+                "[{\"groupId\":\"g-team\",\"name\":\"team name\"}]",
                 "/user/groups?accountId=u2",
                 "[]"));
 
@@ -528,8 +528,10 @@ class JiraDirectoryReaderImplTest {
                 "{}",
                 "[null]",
                 "[{}]",
-                "[{\"groupId\":\"\",\"name\":\"  \"}]",
-                "[{\"groupId\":123,\"name\":\"Support\"}]"
+                "[{\"name\":\"Support\"}]",
+                "[{\"groupId\":null,\"name\":\"Support\"}]",
+                "[{\"groupId\":\"g1\"}]",
+                "[{\"groupId\":\"\",\"name\":\"  \"}]"
             })
     void rejectsMalformedUserGroupsResponses_BUG_664(String body) {
         bindCredential();

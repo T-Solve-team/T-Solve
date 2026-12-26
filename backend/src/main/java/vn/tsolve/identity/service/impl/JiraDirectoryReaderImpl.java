@@ -225,12 +225,8 @@ public class JiraDirectoryReaderImpl implements JiraDirectoryReader {
             String path = "/user/groups?accountId=" + encode(user.accountId());
             List<UserGroup> groups = readWithRetries(credential, path, JiraDirectoryReaderImpl::userGroups);
             for (UserGroup group : groups) {
-                if (!group.groupId().isBlank()) {
-                    byId.computeIfAbsent(group.groupId(), key -> new HashSet<>()).add(user.accountId());
-                }
-                if (!group.name().isBlank()) {
-                    byName.computeIfAbsent(group.name(), key -> new HashSet<>()).add(user.accountId());
-                }
+                byId.computeIfAbsent(group.groupId(), key -> new HashSet<>()).add(user.accountId());
+                byName.computeIfAbsent(group.name(), key -> new HashSet<>()).add(user.accountId());
             }
         }
         return new GroupIndex(freeze(byId), freeze(byName));
@@ -242,25 +238,9 @@ public class JiraDirectoryReaderImpl implements JiraDirectoryReader {
             if (!group.isObject()) {
                 throw new JiraDirectoryUnavailableException();
             }
-            String groupId = optionalText(group, "groupId");
-            String name = optionalText(group, "name");
-            if (groupId.isBlank() && name.isBlank()) {
-                throw new JiraDirectoryUnavailableException();
-            }
-            groups.add(new UserGroup(groupId, name));
+            groups.add(new UserGroup(requiredValue(group, "groupId"), requiredValue(group, "name")));
         }
         return groups;
-    }
-
-    private static String optionalText(JsonNode node, String field) {
-        JsonNode value = node.path(field);
-        if (value.isMissingNode() || value.isNull()) {
-            return "";
-        }
-        if (!value.isTextual()) {
-            throw new JiraDirectoryUnavailableException();
-        }
-        return value.textValue();
     }
 
     private static Map<String, Set<String>> freeze(Map<String, Set<String>> index) {
