@@ -1,4 +1,12 @@
-import { figure, HEALTH_OPTIONS, percent, pickValues, reasonText, storage } from './workspace-load';
+import {
+  figure,
+  HEALTH_OPTIONS,
+  percent,
+  perMinute,
+  pickValues,
+  reasonText,
+  storage,
+} from './workspace-load';
 
 describe('Workspace load figures', () => {
   it('AC-007.1 formats shares, storage and missing figures', () => {
@@ -27,6 +35,13 @@ describe('Workspace load figures', () => {
       '410 requests per minute (limit 300)',
       '150 jobs waiting (limit 100)',
     ]);
+  });
+
+  it('AC-007.1 AC-007.4 rounds requests per minute to one decimal (BUG-652)', () => {
+    expect([394.52631578947364, 410, 0.04].map(perMinute)).toEqual(['394.5', '410', '0']);
+    expect(reasonText({ code: 'REQUESTS_PER_MINUTE', value: 394.52631578947364, limit: 300 })).toBe(
+      '394.5 requests per minute (limit 300)',
+    );
   });
 
   it('AC-007.4 says why figures are missing', () => {

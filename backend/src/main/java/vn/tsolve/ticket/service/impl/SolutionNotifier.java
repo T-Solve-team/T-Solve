@@ -1,8 +1,11 @@
 package vn.tsolve.ticket.service.impl;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 import vn.tsolve.notification.dto.NotificationTarget;
 import vn.tsolve.notification.dto.NotificationTargetType;
@@ -38,7 +41,20 @@ public class SolutionNotifier {
                     case REJECTED -> NotificationType.SOLUTION_REJECTED;
                     case CHANGES_REQUESTED -> NotificationType.SOLUTION_CHANGES_REQUESTED;
                 };
-        for (int i = 0; i < batch.size() && i < decisions.size(); i++) {
+        int count = Math.min(batch.size(), decisions.size());
+        Set<UUID> projectIds = batch.stream()
+                .limit(count)
+                .filter(ticket -> ticket.getWriterId() != null)
+                .map(Ticket::getProjectId)
+                .collect(Collectors.toSet());
+        if (projectIds.isEmpty()) {
+            return;
+        }
+        Map<UUID, String> projectKeys = new HashMap<>();
+        for (var row : tickets.findProjectKeys(projectIds)) {
+            projectKeys.putIfAbsent(row.getProjectId(), row.getProjectKey());
+        }
+        for (int i = 0; i < count; i++) {
             Ticket ticket = batch.get(i);
             TicketDecision decision = decisions.get(i);
             if (ticket.getWriterId() == null) {
@@ -48,7 +64,7 @@ public class SolutionNotifier {
                     Set.of(ticket.getWriterId()),
                     type,
                     target(
-                            ticket.getProjectId(),
+                            projectKeys.get(ticket.getProjectId()),
                             ticket.getId(),
                             ticket.getTicketId(),
                             // A new version is fixed on the web, so its email offers no "Update in Jira" (AC-010.1,
@@ -70,19 +86,14 @@ public class SolutionNotifier {
         notifications.notify(
                 Set.copyOf(managers),
                 NotificationType.SOLUTION_WAITING_REVIEW,
-                target(projectId, ticketId, issueKey, issueKey, title),
+                target(tickets.findProjectKey(projectId).orElse(null), ticketId, issueKey, issueKey, title),
                 null,
                 null);
     }
 
     /** A Solution Form Ticket's source key is its Jira issue key; a new version keeps the key but links no issue. */
-    private NotificationTarget target(UUID projectId, UUID ticketId, String key, String jiraIssueKey, String title) {
+    private NotificationTarget target(String projectKey, UUID ticketId, String key, String jiraIssueKey, String title) {
         return new NotificationTarget(
-                NotificationTargetType.SOLUTION,
-                ticketId.toString(),
-                title,
-                key,
-                jiraIssueKey,
-                tickets.findProjectKey(projectId).orElse(null));
+                NotificationTargetType.SOLUTION, ticketId.toString(), title, key, jiraIssueKey, projectKey);
     }
 }

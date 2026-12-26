@@ -4300,6 +4300,7 @@
 {"ts":"2026-12-25T16:50:49.161Z","type":"feature-status","module":"workspace","feature":"delete-department","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-25T16:51:27.745Z","type":"feature-status","module":"workspace","feature":"restore-department","from":"pending","to":"in-progress"}
 {"ts":"2026-12-25T17:05:40.129Z","type":"feature-status","module":"workspace","feature":"restore-department","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-25T18:42:21.014Z","type":"spec-approved","module":"tracker","specHash":"d2a6537b759c73b1380affbf0117e301e4fee1f5f0318069392daa1e8aa7484a"}
 {"ts":"2026-12-25T21:10:02.726Z","type":"feature-status","module":"platform-console","feature":"signups-need-action-screen","from":"pending","to":"in-progress"}
 {"ts":"2026-12-25T21:10:03.737Z","type":"feature-status","module":"platform-console","feature":"signups-need-action-screen","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-25T21:10:06.031Z","type":"feature-status","module":"platform-console","feature":"signups-need-action-screen","from":"evaluating","to":"passing"}

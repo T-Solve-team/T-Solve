@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -29,6 +30,7 @@ import vn.tsolve.ticket.entity.Ticket;
 import vn.tsolve.ticket.entity.TicketDecision;
 import vn.tsolve.ticket.entity.TicketSource;
 import vn.tsolve.ticket.repository.TicketRepository;
+import vn.tsolve.ticket.repository.TicketRepository.ProjectKeyRow;
 import vn.tsolve.ticket.service.TicketDecisionService.Action;
 
 /** The producer port of ticket-review to notification (N2, N3, AC-001.1, AC-007.3). */
@@ -54,13 +56,54 @@ class SolutionNotifierTest {
             })
     void AC_001_1_AC_007_3_AC_010_1_decidedNotifiesAuthorWithSnapshotAndDecisionKey(
             Action action, NotificationType type, String feedback, String projectKey) {
-        when(tickets.findProjectKey(PROJECT)).thenReturn(Optional.ofNullable(projectKey));
+        var row = projectKey(PROJECT, projectKey);
+        when(tickets.findProjectKeys(Set.of(PROJECT))).thenReturn(List.of(row));
 
         notifier.decided(List.of(ticket("SRC-12", WRITER)), List.of(decision(feedback)), action);
 
         var target = new NotificationTarget(
                 NotificationTargetType.SOLUTION, TICKET.toString(), "Fix login", "SRC-12", "SRC-12", projectKey);
         verify(notifications).notify(Set.of(WRITER), type, target, feedback, DECISION.toString());
+    }
+
+    @Test
+    void loadsProjectKeysOnceForBulkReject_AC_010_1_BUG_654() {
+        UUID other = UUID.randomUUID();
+        var projects = Set.of(PROJECT, other);
+        var rows = List.of(projectKey(other, "IT"), projectKey(PROJECT, "OPS"));
+        when(tickets.findProjectKeys(projects)).thenReturn(rows);
+        List<Ticket> batch = new ArrayList<>();
+        List<TicketDecision> decisions = new ArrayList<>();
+        for (int i = 0; i < 100; i++) {
+            Ticket ticket = ticket("SRC-" + i, WRITER);
+            ReflectionTestUtils.setField(ticket, "id", UUID.randomUUID());
+            ReflectionTestUtils.setField(ticket, "projectId", i % 2 == 0 ? PROJECT : other);
+            batch.add(ticket);
+            var decision = new TicketDecision(ticket.getId(), REVIEWER, "REJECTED", "Too vague", Instant.EPOCH);
+            ReflectionTestUtils.setField(decision, "id", UUID.randomUUID());
+            decisions.add(decision);
+        }
+
+        notifier.decided(batch, decisions, Action.REJECTED);
+
+        verify(tickets).findProjectKeys(projects);
+        verify(tickets, never()).findProjectKey(any());
+        var targets = ArgumentCaptor.forClass(NotificationTarget.class);
+        var keys = ArgumentCaptor.forClass(String.class);
+        verify(notifications, times(100))
+                .notify(
+                        eq(Set.of(WRITER)),
+                        eq(NotificationType.SOLUTION_REJECTED),
+                        targets.capture(),
+                        eq("Too vague"),
+                        keys.capture());
+        for (int i = 0; i < batch.size(); i++) {
+            var target = targets.getAllValues().get(i);
+            assertThat(target.projectName()).isEqualTo(i % 2 == 0 ? "OPS" : "IT");
+            assertThat(target.targetId()).isEqualTo(batch.get(i).getId().toString());
+            assertThat(keys.getAllValues().get(i))
+                    .isEqualTo(decisions.get(i).getId().toString());
+        }
     }
 
     @Test
@@ -81,7 +124,7 @@ class SolutionNotifierTest {
 
     @Test
     void AC_001_1_BUG_213_aMissingProjectStillNotifiesWithoutAProjectName() {
-        when(tickets.findProjectKey(PROJECT)).thenReturn(Optional.empty());
+        when(tickets.findProjectKeys(Set.of(PROJECT))).thenReturn(List.of());
 
         notifier.decided(List.of(ticket("SRC-12", WRITER)), List.of(decision("Too vague")), Action.REJECTED);
 
@@ -150,6 +193,13 @@ class SolutionNotifierTest {
         notifier.waitingReview(PROJECT, TICKET, "SRC-12", "Fix login");
 
         verify(notifications, never()).notify(any(), any(), any(), any(), any());
+    }
+
+    private static ProjectKeyRow projectKey(UUID id, String key) {
+        var row = mock(ProjectKeyRow.class);
+        when(row.getProjectId()).thenReturn(id);
+        when(row.getProjectKey()).thenReturn(key);
+        return row;
     }
 
     private static Ticket ticket(String key, UUID writer) {
