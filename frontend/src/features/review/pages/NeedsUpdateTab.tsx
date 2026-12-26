@@ -13,7 +13,6 @@ import { StillRightModal } from '../components/StillRightModal';
 import { useWithdrawNeedsUpdateAction } from '../hooks/useNeedsUpdateActions';
 import { useNeedsUpdateTickets } from '../hooks/useNeedsUpdateTickets';
 import { MAX_REVIEW_SELECTION } from '../review-limits';
-import styles from './ReviewQueuePage.module.css';
 
 type OpenDialog = 'assign' | 'stillRight' | 'withdraw' | null;
 
@@ -154,22 +153,20 @@ function NeedsUpdateContent({ departmentId }: { departmentId: string | undefined
         )}
       </Flex>
 
-      <div className={styles.card}>
-        <NeedsUpdateTable
-          rows={query.data?.content}
-          total={query.data?.page.totalElements ?? 0}
-          isLoading={query.isPending}
-          error={query.isError ? query.error : null}
-          onRetry={() => void query.refetch()}
-          page={list.page}
-          onPageChange={handlePageChange}
-          sort={list.sort}
-          onSortChange={handleSortChange}
-          selectedIds={selectedIds}
-          isDisabled={isBusy}
-          onSelectionChange={setSelection}
-        />
-      </div>
+      <NeedsUpdateTable
+        rows={query.data?.content}
+        total={query.data?.page.totalElements ?? 0}
+        isLoading={query.isPending}
+        error={query.isError ? query.error : null}
+        onRetry={() => void query.refetch()}
+        page={list.page}
+        onPageChange={handlePageChange}
+        sort={list.sort}
+        onSortChange={handleSortChange}
+        selectedIds={selectedIds}
+        isDisabled={isBusy}
+        onSelectionChange={setSelection}
+      />
 
       <AssignUpdateModal
         ticketId={selectedTicketId}

@@ -8,7 +8,6 @@ import { ErrorState, LoadingState } from '@/shared/ui';
 import { KnowledgeGapFilters } from '../components/KnowledgeGapFilters';
 import { KnowledgeGapsTable } from '../components/KnowledgeGapsTable';
 import { useKnowledgeGapDepartments, useKnowledgeGaps } from '../hooks/useKnowledgeGaps';
-import styles from './KnowledgeGapsPage.module.css';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const NO_DEPARTMENT = 'none';
@@ -116,21 +115,19 @@ export function KnowledgeGapsPage() {
       {departments.isError && (
         <ErrorState error={departments.error} onRetry={() => void departments.refetch()} />
       )}
-      <div className={styles.card}>
-        {gaps.isPending && !gaps.data ? (
-          <LoadingState />
-        ) : (
-          <KnowledgeGapsTable
-            rows={gaps.data?.content}
-            total={gaps.data?.page.totalElements ?? 0}
-            isLoading={gaps.isFetching}
-            error={gaps.isError ? gaps.error : null}
-            onRetry={() => void gaps.refetch()}
-            page={effectivePage}
-            onPageChange={handlePageChange}
-          />
-        )}
-      </div>
+      {gaps.isPending && !gaps.data ? (
+        <LoadingState />
+      ) : (
+        <KnowledgeGapsTable
+          rows={gaps.data?.content}
+          total={gaps.data?.page.totalElements ?? 0}
+          isLoading={gaps.isFetching}
+          error={gaps.isError ? gaps.error : null}
+          onRetry={() => void gaps.refetch()}
+          page={effectivePage}
+          onPageChange={handlePageChange}
+        />
+      )}
     </Flex>
   );
 }
