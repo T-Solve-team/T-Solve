@@ -95,7 +95,7 @@ export const theme: ThemeConfig = {
     // The options of a dropdown stay compact, so that eight of them fit without scrolling
     Select: { optionHeight: 32, optionPadding: '5px 12px' },
     // Drawn, not raised: no shadow under a button
-    Button: { primaryShadow: 'none', defaultShadow: 'none', dangerShadow: 'none' },
+    Button: { fontWeight: 600, primaryShadow: 'none', defaultShadow: 'none', dangerShadow: 'none' },
     // Web/Menu Item: 220 × 40, radius 4, 4 px apart; selected = brand/primary-bg + brand/primary
     Menu: {
       itemHeight: 40,
@@ -122,6 +122,42 @@ export const theme: ThemeConfig = {
       headerSortHoverBg: PRIMARY_BG,
       bodySortBg: 'transparent',
       fontWeightStrong: 600,
+    },
+    // Web/Tabs: the tabs of a page are index cards (type "card"); tabs inside a card or a dialog are a plain line
+    Tabs: {
+      cardBg: '#E4E8F4',
+      cardGutter: 6,
+      cardHeight: 46,
+      cardPadding: '10.5px 18px',
+      itemColor: TEXT_SECONDARY,
+      itemSelectedColor: INK,
+      colorBorderSecondary: INK,
+    },
+    // Web/Alert: the tint and the icon say the kind, the outline is always navy
+    Alert: {
+      defaultPadding: '12px 14px',
+      colorInfoBorder: INK,
+      colorSuccessBorder: INK,
+      colorErrorBorder: INK,
+      colorWarning: '#5C4300', // the icon
+    },
+    // Web/Toast: white on navy, whatever the kind
+    Message: {
+      contentBg: INK,
+      contentPadding: '12px 18px',
+      colorText: '#FFFFFF',
+      colorTextHeading: '#FFFFFF',
+      colorSuccess: '#FFFFFF',
+      colorError: '#FFFFFF',
+      colorInfo: '#FFFFFF',
+      colorWarning: '#FFFFFF',
+    },
+    Segmented: {
+      trackBg: '#FFFFFF',
+      trackPadding: 0,
+      itemColor: TEXT_SECONDARY,
+      itemSelectedBg: INK,
+      itemSelectedColor: '#FFFFFF',
     },
     Typography: { titleMarginTop: 0, titleMarginBottom: 0 },
   },

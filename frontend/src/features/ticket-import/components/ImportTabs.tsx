@@ -23,6 +23,7 @@ export function ImportTabs({ active }: { active: ImportTab }) {
 
   return (
     <Tabs
+      type="card"
       activeKey={active}
       onChange={(key) => void open(key)}
       items={[
