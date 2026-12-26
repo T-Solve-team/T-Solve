@@ -14,14 +14,17 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.tsolve.analytics.dto.AuditEntryResponse;
+import vn.tsolve.analytics.entity.AuditLogEntry;
 import vn.tsolve.analytics.exception.InvalidAuditFilterException;
 import vn.tsolve.analytics.mapper.AuditEntryMapper;
 import vn.tsolve.analytics.repository.AuditLogEntryRepository;
 import vn.tsolve.analytics.service.AuditLogService;
 import vn.tsolve.common.audit.AuditAction;
+import vn.tsolve.common.util.DistantPages;
 
 @Service
 @Transactional(readOnly = true)
@@ -54,7 +57,8 @@ public class AuditLogServiceImpl implements AuditLogService {
             direction = switch (sort.getFirst()) {
                 case "createdAt", "createdAt,asc" -> Sort.Direction.ASC;
                 case "createdAt,desc" -> Sort.Direction.DESC;
-                default -> throw new InvalidAuditFilterException("MSG06");};
+                default -> throw new InvalidAuditFilterException("MSG06");
+            };
         }
         AuditAction selectedAction;
         try {
@@ -87,23 +91,20 @@ public class AuditLogServiceImpl implements AuditLogService {
         String pattern = "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
         var pageable =
                 PageRequest.of(page, size, Sort.by(direction, "createdAt").and(Sort.by("id")));
-        return repository
-                .findAll(
-                        (root, query, cb) -> {
-                            List<Predicate> predicates = new ArrayList<>();
-                            if (!text.isEmpty()) {
-                                predicates.add(cb.like(cb.lower(root.get("actorEmail")), pattern, '\\'));
-                            }
-                            if (selectedAction != null) {
-                                predicates.add(cb.equal(root.get("action"), selectedAction));
-                            }
-                            if (lower != null) {
-                                predicates.add(cb.greaterThanOrEqualTo(root.get("createdAt"), lower));
-                                predicates.add(cb.lessThan(root.get("createdAt"), upper));
-                            }
-                            return cb.and(predicates.toArray(Predicate[]::new));
-                        },
-                        pageable)
-                .map(mapper::toResponse);
+        Specification<AuditLogEntry> filters = (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            if (!text.isEmpty()) {
+                predicates.add(cb.like(cb.lower(root.get("actorEmail")), pattern, '\\'));
+            }
+            if (selectedAction != null) {
+                predicates.add(cb.equal(root.get("action"), selectedAction));
+            }
+            if (lower != null) {
+                predicates.add(cb.greaterThanOrEqualTo(root.get("createdAt"), lower));
+                predicates.add(cb.lessThan(root.get("createdAt"), upper));
+            }
+            return cb.and(predicates.toArray(Predicate[]::new));
+        };
+        return DistantPages.find(pageable, p -> repository.findAll(filters, p)).map(mapper::toResponse);
     }
 }

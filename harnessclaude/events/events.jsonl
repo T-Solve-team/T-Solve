@@ -4300,6 +4300,7 @@
 {"ts":"2026-12-25T16:50:49.161Z","type":"feature-status","module":"workspace","feature":"delete-department","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-25T16:51:27.745Z","type":"feature-status","module":"workspace","feature":"restore-department","from":"pending","to":"in-progress"}
 {"ts":"2026-12-25T17:05:40.129Z","type":"feature-status","module":"workspace","feature":"restore-department","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-25T18:42:21.014Z","type":"spec-approved","module":"tracker","specHash":"d2a6537b759c73b1380affbf0117e301e4fee1f5f0318069392daa1e8aa7484a"}
 {"ts":"2026-12-25T21:10:02.726Z","type":"feature-status","module":"platform-console","feature":"signups-need-action-screen","from":"pending","to":"in-progress"}
 {"ts":"2026-12-25T21:10:03.737Z","type":"feature-status","module":"platform-console","feature":"signups-need-action-screen","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-25T21:10:06.031Z","type":"feature-status","module":"platform-console","feature":"signups-need-action-screen","from":"evaluating","to":"passing"}
@@ -4310,3 +4311,4 @@
 {"ts":"2026-12-25T21:10:12.611Z","type":"feature-status","module":"platform-console","feature":"console-refresh-links","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-25T21:10:13.648Z","type":"feature-status","module":"platform-console","feature":"console-refresh-links","from":"evaluating","to":"passing"}
 {"ts":"2026-12-26T03:56:00.490Z","type":"spec-approved","module":"ai","specHash":"087ee81fd9719dcac57b77a01c93b4b24dabc0f545d3cb840a9531f08404263c"}
+{"ts":"2026-12-26T03:51:24.053Z","type":"quick-opened","what":"BUG-649 huge page number","files":["backend/src/main/java/vn/tsolve/common/util/DistantPages.java","backend/src/test/java/vn/tsolve/common/util/DistantPagesTest.java","backend/src/main/java/vn/tsolve/analytics/service/impl/AuditLogServiceImpl.java","backend/src/main/java/vn/tsolve/triage/service/impl/IssueAssistServiceImpl.java","backend/src/main/java/vn/tsolve/triage/service/impl/SuggestionResultServiceImpl.java"]}

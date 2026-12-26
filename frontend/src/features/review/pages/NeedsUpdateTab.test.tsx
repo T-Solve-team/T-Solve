@@ -41,6 +41,11 @@ const button = (name: string) => {
 };
 
 describe('NeedsUpdateTab', () => {
+  it('AC-018.8 labels the author column Author (BUG-657)', async () => {
+    renderNeedsUpdateTab();
+    expect(await screen.findByRole('columnheader', { name: 'Author' })).toBeInTheDocument();
+  });
+
   it('AC-018.8 lists Needs update tickets with AC-018.1 fields and Ticket Detail links, filters by Department, and disables actions for an over-limit selection', async () => {
     const view = renderNeedsUpdateTab();
 
@@ -116,7 +121,7 @@ describe('NeedsUpdateTab', () => {
     fireEvent.click(screen.getByTitle('2'));
     await waitFor(() => expect(view.router.state.location.search).toContain('page=2'));
     expect(await screen.findByText('ITNET-2002 v2')).toBeInTheDocument();
-    // writer, entry time and new version are all missing
+    // author, entry time and new version are all missing
     expect(within(screen.getByRole('row', { name: /ITNET-2002/ })).getAllByText('—')).toHaveLength(
       3,
     );

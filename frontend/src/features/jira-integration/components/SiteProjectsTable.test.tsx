@@ -192,7 +192,7 @@ describe('SiteProjectsTable (Admin Jira Integration)', () => {
     expect(screen.queryByRole('columnheader', { name: 'Key' })).not.toBeInTheDocument();
   });
 
-  it('AC-014.10 shows MSG05, Reading people from Jira… and reloads the list when sync finishes', async () => {
+  it('AC-014.10 shows MSG05 and waits for the first ever sync to finish (BUG-668)', async () => {
     const user = userEvent.setup();
     let siteRequests = 0;
     let syncPolls = 0;
@@ -233,11 +233,11 @@ describe('SiteProjectsTable (Admin Jira Integration)', () => {
       getGetJiraSyncRunMockHandler(() => {
         syncPolls += 1;
         return {
-          status: syncPolls === 1 ? 'RUNNING' : 'SUCCEEDED',
-          startedAt: '2026-12-16T01:00:00Z',
-          finishedAt: syncPolls === 1 ? null : '2026-12-16T01:00:05Z',
+          status: syncPolls === 1 ? null : syncPolls === 2 ? 'RUNNING' : 'SUCCEEDED',
+          startedAt: syncPolls === 1 ? null : '2026-12-16T01:00:00Z',
+          finishedAt: syncPolls < 3 ? null : '2026-12-16T01:00:05Z',
           created: 0,
-          updated: 1,
+          updated: syncPolls < 3 ? 0 : 1,
           deactivated: 0,
           reactivated: 0,
           skipped: [],
@@ -256,10 +256,53 @@ describe('SiteProjectsTable (Admin Jira Integration)', () => {
     await waitFor(
       () => {
         expect(siteRequests).toBeGreaterThanOrEqual(2);
+        expect(syncPolls).toBeGreaterThanOrEqual(3);
         expect(within(hr).getByText('Active')).toBeInTheDocument();
       },
       { timeout: 5000 },
     );
+  });
+
+  it('AC-014.10 ignores the previous run after two activations (BUG-668)', async () => {
+    const user = userEvent.setup();
+    let run = 0;
+    let pollsRemaining = 0;
+    const reloads: number[] = [];
+    server.events.on('request:start', ({ request }) => {
+      if (request.url.endsWith('/projects/activations')) pollsRemaining = 2;
+      if (request.url.endsWith('/projects/site')) reloads.push(run);
+    });
+    server.use(
+      getGetJiraSyncRunMockHandler(() => {
+        // The first poll after each POST still sees the previous run. The next sees a fast finish.
+        if (pollsRemaining > 0) {
+          pollsRemaining -= 1;
+          if (pollsRemaining === 0) run += 1;
+        }
+        return {
+          status: run === 2 ? 'FAILED' : 'SUCCEEDED',
+          startedAt: `2026-12-16T01:0${run}:00Z`,
+          finishedAt: `2026-12-16T01:0${run}:05Z`,
+          created: 0,
+          updated: 0,
+          deactivated: 0,
+          reactivated: 0,
+          skipped: [],
+          warnings: [],
+        };
+      }),
+    );
+
+    renderApp(paths.jiraIntegration, { role: 'ADMIN' });
+    for (const key of ['HR', 'ITNET']) {
+      const project = await findRow(key);
+      await user.click(within(project).getByRole('button', { name: 'Activate' }));
+      expect(await within(project).findByText('Reading people from Jira…')).toBeInTheDocument();
+      expect(
+        await within(project).findByRole('button', { name: 'Deactivate' }, { timeout: 5000 }),
+      ).toBeInTheDocument();
+    }
+    expect(reloads).toEqual([0, 1, 2]);
   });
 
   it('AC-014.11 shows the returned error message and keeps the row unchanged when Activate fails', async () => {

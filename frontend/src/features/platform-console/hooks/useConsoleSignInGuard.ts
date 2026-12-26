@@ -13,9 +13,15 @@ export function useConsoleSignInGuard(): void {
   const { pathname, search } = useLocation();
 
   useEffect(() => {
+    // Share the redirect across concurrent requests, including a late MSG135 after Login mounts.
+    const onLogin = pathname === '/login';
+    const params = onLogin
+      ? new URLSearchParams(search)
+      : new URLSearchParams({ returnTo: `${pathname}${search}` });
     const handle = (error: unknown) => {
       if (!isApiError(error) || error.status !== 401) return;
-      const params = new URLSearchParams({ returnTo: `${pathname}${search}` });
+      if (params.get('error') === 'MSG135') return;
+      if (onLogin && (!params.has('returnTo') || error.code !== 'MSG135')) return;
       if (error.code === 'MSG135') params.set('error', 'MSG135');
       void navigate(`/login?${params.toString()}`, { replace: true });
     };

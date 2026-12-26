@@ -1,7 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import {
-  getGetJiraSyncRunQueryKey,
   getListSiteProjectsQueryKey,
   isUnauthorizedError,
   useActivateProject,
@@ -18,6 +17,12 @@ export const SYNC_POLL_INTERVAL_MS = 2_000;
 
 /** Maximum wait before reloading the site projects list after activation (AC-014.10). */
 export const SYNC_TIMEOUT_MS = 60_000;
+
+type PendingSync = {
+  key: string;
+  previousStart: string | null | undefined;
+  deadline: number;
+};
 
 /** Swaps in the row the server returned, keeping the Jira name and category it does not send back. */
 export function replaceRow(list: SiteProjectList | undefined, updated: SiteProjectRow) {
@@ -44,60 +49,60 @@ export function replaceRow(list: SiteProjectList | undefined, updated: SiteProje
 export function useSiteProjects() {
   const queryClient = useQueryClient();
   const query = useListSiteProjects();
-  const [syncingKeys, setSyncingKeys] = useState<string[]>([]);
-  const [syncStartedAt, setSyncStartedAt] = useState(0);
+  const [pending, setPending] = useState<PendingSync[]>([]);
   const [activatingKey, setActivatingKey] = useState<string | null>(null);
 
-  const isSyncing = syncingKeys.length > 0;
+  const isSyncing = pending.length > 0;
   const syncRun = useGetJiraSyncRun({
     query: {
       enabled: isSyncing,
+      staleTime: 0,
       refetchInterval: isSyncing ? SYNC_POLL_INTERVAL_MS : false,
       retry: false,
     },
   });
 
   useEffect(() => {
-    if (!isSyncing) return undefined;
-    const status = syncRun.data?.status;
-    if ((status === 'SUCCEEDED' || status === 'FAILED') && syncRun.dataUpdatedAt >= syncStartedAt) {
-      let cancelled = false;
-      void queryClient
-        .invalidateQueries({ queryKey: getListSiteProjectsQueryKey() })
-        .finally(() => {
-          if (!cancelled) {
-            setSyncingKeys([]);
-            setSyncStartedAt(0);
-          }
-        });
-      return () => {
-        cancelled = true;
-      };
-    }
-    return undefined;
-  }, [isSyncing, syncRun.data?.status, syncRun.dataUpdatedAt, syncStartedAt, queryClient]);
+    if (pending.length === 0) return;
+    const { status, startedAt } = syncRun.data ?? {};
+    const finished = status === 'SUCCEEDED' || status === 'FAILED';
+    const ready = pending.filter(
+      ({ previousStart }) =>
+        finished &&
+        startedAt &&
+        (previousStart === null ||
+          (previousStart !== undefined && Date.parse(startedAt) > Date.parse(previousStart))),
+    );
 
-  useEffect(() => {
-    if (!isSyncing) return undefined;
-    let cancelled = false;
-    const timer = setTimeout(() => {
+    function reload(completed: PendingSync[]) {
       void queryClient
         .invalidateQueries({ queryKey: getListSiteProjectsQueryKey() })
         .finally(() => {
-          if (!cancelled) {
-            setSyncingKeys([]);
-            setSyncStartedAt(0);
-          }
+          setPending((current) => current.filter((item) => !completed.includes(item)));
         });
-    }, SYNC_TIMEOUT_MS);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [isSyncing, syncStartedAt, queryClient]);
+    }
+
+    if (ready.length > 0) reload(ready);
+
+    const waiting = pending.filter((item) => !ready.includes(item));
+    if (waiting.length === 0) return;
+    const next = Math.min(...waiting.map((item) => item.deadline));
+    const timer = setTimeout(
+      () => reload(waiting.filter((item) => item.deadline <= next)),
+      next - performance.now(),
+    );
+    return () => clearTimeout(timer);
+  }, [pending, syncRun.data, queryClient]);
 
   const activateMutation = useActivateProject({
-    mutation: { meta: { handlesOwnErrors: true } },
+    mutation: {
+      meta: { handlesOwnErrors: true },
+      onMutate: async () => {
+        // While a run is queued, the API still returns its predecessor. Only null means no prior run.
+        const previous = await syncRun.refetch();
+        return previous.isSuccess ? previous.data.startedAt : undefined;
+      },
+    },
   });
 
   const deactivateMutation = useDeactivateProject({
@@ -109,16 +114,14 @@ export function useSiteProjects() {
     activateMutation.mutate(
       { data: { jiraProjectKey } },
       {
-        onSuccess: (row) => {
+        onSuccess: (row, _variables, previousStart) => {
           showMessage('MSG05');
           queryClient.setQueryData<SiteProjectList>(getListSiteProjectsQueryKey(), (current) =>
             replaceRow(current, row),
           );
-          queryClient.removeQueries({ queryKey: getGetJiraSyncRunQueryKey() });
-          setSyncStartedAt(Date.now());
-          setSyncingKeys((current) =>
-            current.includes(row.jiraProjectKey) ? current : [...current, row.jiraProjectKey],
-          );
+          const deadline = performance.now() + SYNC_TIMEOUT_MS;
+          const activation = { key: row.jiraProjectKey, previousStart, deadline };
+          setPending((current) => [...current, activation]);
         },
         onError: (error) => {
           if (!isUnauthorizedError(error)) showMessage(error.code, error.params);
@@ -149,7 +152,7 @@ export function useSiteProjects() {
 
   return {
     query,
-    syncingKeys,
+    syncingKeys: pending.map((item) => item.key),
     activatingKey,
     isDeactivating: deactivateMutation.isPending,
     activate,

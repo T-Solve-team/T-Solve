@@ -75,6 +75,20 @@ describe('SignupsPage', () => {
     expect(rowOf('Pied Piper').queryByText(/Creation stuck since/)).not.toBeInTheDocument();
   });
 
+  it('AC-004.11 fits the stuck mark beside Actions at 1512 px (BUG-662)', async () => {
+    await open();
+    const table = screen.getByRole('table', { name: 'Sign-ups' });
+    const mark = rowOf('Stark Industries').getByText('Creation stuck since 14/12/2026 16:30');
+    expect(mark.closest('td')).not.toHaveClass('ant-table-cell-ellipsis');
+
+    // jsdom has no layout. Check both the scroll width and the column widths against the shell.
+    const available = 1512 - 252 - 2 * 24;
+    const widths = Array.from(table.querySelectorAll('col'), (col) => parseFloat(col.style.width));
+    expect(widths).toHaveLength(5);
+    expect(widths.reduce((sum, width) => sum + width, 0)).toBeLessThanOrEqual(available);
+    expect(parseFloat(table.style.width)).toBeLessThanOrEqual(available);
+  });
+
   it('AC-004.12 names the failed step', async () => {
     await open();
     const massive = rowOf('Massive Dynamic');

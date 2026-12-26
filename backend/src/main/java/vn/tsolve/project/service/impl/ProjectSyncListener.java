@@ -2,11 +2,11 @@ package vn.tsolve.project.service.impl;
 
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -26,11 +26,13 @@ import vn.tsolve.notification.dto.NotificationType;
 import vn.tsolve.notification.service.NotificationService;
 import vn.tsolve.platform.service.TenantAuditLog;
 import vn.tsolve.project.repository.ProjectSettingsRepository;
+import vn.tsolve.project.repository.ProjectSettingsRepository.ProjectDetailRow;
 import vn.tsolve.project.repository.ProjectSettingsRepository.ProjectSettingsRow;
 import vn.tsolve.project.repository.ProjectSyncOutcomeRepository;
 import vn.tsolve.project.service.ProjectPeople;
 import vn.tsolve.tracker.dto.TrackerProjectList;
 import vn.tsolve.tracker.dto.TrackerProjectLookup.Outcome;
+import vn.tsolve.tracker.dto.TrackerProjectRef;
 import vn.tsolve.tracker.service.TrackerProjectService;
 
 /**
@@ -44,8 +46,6 @@ public class ProjectSyncListener {
     private static final String ACTOR_JIRA_SYNC = "Jira sync";
     private static final String OPERATION_DEPARTMENT = "DEPARTMENT";
     private static final String OPERATION_DEFAULT_RESOLVER_CLEARED = "DEFAULT_RESOLVER_CLEARED";
-    // tracker W4: TrackerProjectRef has no category id yet; until then never clear a stored Department (review M4)
-    private static final boolean CATEGORY_IDS_AVAILABLE = false;
     static final String DEFAULT_RESOLVER_CLEARED_TEXT =
             "The default Resolver was cleared because they are no longer a Resolver of the Project";
 
@@ -133,20 +133,26 @@ public class ProjectSyncListener {
     private ReconciliationPlan planReconciliation(UUID workspaceId) {
         TrackerProjectList jiraList = trackerProjects.listProjects();
         boolean jiraAvailable = jiraList != null && jiraList.outcome() == Outcome.FOUND;
-        if (!jiraAvailable) {
+        Map<String, String> categoryIds = new HashMap<>();
+        if (jiraAvailable) {
+            for (TrackerProjectRef project : jiraList.projects()) {
+                categoryIds.put(project.key(), project.categoryId());
+            }
+        } else {
             log.warn("Jira project list unavailable for workspace {}; keeping stored Departments", workspaceId);
         }
 
-        List<ProjectSettingsRow> activeProjects = settings.findActive();
+        List<ProjectDetailRow> activeProjects = settings.findActive();
         List<DepartmentChange> departmentChanges = new ArrayList<>();
         List<ResolverClearing> resolverClearings = new ArrayList<>();
 
-        for (ProjectSettingsRow row : activeProjects) {
+        for (ProjectDetailRow detail : activeProjects) {
+            ProjectSettingsRow row = detail.settings();
             if (jiraAvailable) {
-                String categoryId = categoryIdFor().orElse(null);
+                String categoryId = categoryIds.get(detail.jiraProjectKey());
                 UUID decidedDepartment =
                         departmentDecider.decide(row.projectId(), categoryId).orElse(null);
-                if (shouldUpdateDepartment(row.departmentId(), decidedDepartment)) {
+                if (!Objects.equals(row.departmentId(), decidedDepartment)) {
                     departmentChanges.add(new DepartmentChange(row.projectId(), row.departmentId(), decidedDepartment));
                 }
             }
@@ -158,16 +164,6 @@ public class ProjectSyncListener {
         }
 
         return new ReconciliationPlan(jiraAvailable, List.copyOf(departmentChanges), List.copyOf(resolverClearings));
-    }
-
-    private static boolean shouldUpdateDepartment(UUID currentDepartmentId, UUID decidedDepartmentId) {
-        if (Objects.equals(decidedDepartmentId, currentDepartmentId)) {
-            return false;
-        }
-        if (!CATEGORY_IDS_AVAILABLE && decidedDepartmentId == null && currentDepartmentId != null) {
-            return false;
-        }
-        return true;
     }
 
     private ApplySummary applyChanges(
@@ -247,11 +243,6 @@ public class ProjectSyncListener {
                     "Failed to notify Project Managers after clearing default Resolver for project {}",
                     notice.projectId());
         }
-    }
-
-    private Optional<String> categoryIdFor() {
-        // category ids arrive with tracker W4
-        return Optional.empty();
     }
 
     private record ReconciliationPlan(

@@ -6,12 +6,14 @@ import { isSameSitePath, startSignIn } from '@/shared/auth';
 import { env } from '@/shared/config/env';
 import { navigateTo } from '@/shared/lib';
 import { msg } from '@/shared/messages';
+import { useConsoleSignInGuard } from '../hooks/useConsoleSignInGuard';
 import styles from './ConsoleLoginPage.module.css';
 
 /** The codes the Operator sign-in sends back (identity AC-001.30, AC-001.31). Any other value shows nothing. */
 const ERROR_CODES = ['MSG06', 'MSG135'] as const;
 
 export function ConsoleLoginPage() {
+  useConsoleSignInGuard();
   const [searchParams] = useSearchParams();
   const [pending, setPending] = useState(false);
   const error = ERROR_CODES.find((code) => code === searchParams.get('error'));
