@@ -1285,7 +1285,9 @@ paths:
           in: query
           description: >
             One column and order, for example requestsPerMinute,desc (AC-007.5). Columns are the row field names of
-            WorkspaceLoadRow except flags and grafanaUrl; empty values sort last.
+            WorkspaceLoadRow except flags, grafanaUrl, createdAt and aiCallsFailedToday; empty values sort last.
+            setupStage sorts in step order (APPROVED, ADMIN_SIGNED_IN, JIRA_CONNECTED, SET_UP; AC-007.13), null last
+            in both directions.
           schema: { type: string, maxLength: 60 }
       responses:
         '200':
@@ -5991,7 +5993,8 @@ components:
       type: object
       description: >
         One Workspace (AC-007.1). Load fields are null when loadAvailable is false or the Workspace has no figure
-        yet.
+        yet. The sign-in fields do not come from Prometheus, so they are still given when loadAvailable is false
+        (AC-007.2).
       required:
         - workspaceId
         - companyName
@@ -6000,12 +6003,17 @@ components:
         - status
         - version
         - users
+        - setupStage
+        - createdAt
+        - lastSignInAt
+        - activeUsers7d
         - requestsPerMinute
         - errorRate
         - activeUsers24h
         - jobsWaiting
         - jobsFailed24h
         - aiCallsToday
+        - aiCallsFailedToday
         - storageBytes
         - lastSyncAt
         - lastSyncResult
@@ -6022,6 +6030,27 @@ components:
           type: integer
           description: Catalog row version, sent back by suspend and reactivate (AC-008.6).
         users: { type: [integer, 'null'], minimum: 0, description: Active Accounts of the Workspace. }
+        setupStage:
+          type: [string, 'null']
+          enum: [APPROVED, ADMIN_SIGNED_IN, JIRA_CONNECTED, SET_UP, null]
+          description: >
+            Latest setup step done (AC-007.13); SET_UP once the first people synchronisation worked. Null when a step
+            cannot be read, shown as "Unknown" (AC-007.14).
+        createdAt:
+          type: [string, 'null']
+          format: date-time
+          description: When the Workspace was created (AC-007.13). Null when unknown; setupStage is then null too.
+        lastSignInAt:
+          type: [string, 'null']
+          format: date-time
+          description: >
+            Last sign-in of anyone in the company. Null when nobody has signed in yet or the sign-in activity cannot
+            be read (AC-007.15).
+        activeUsers7d:
+          type: [integer, 'null']
+          minimum: 0
+          description: >
+            Users who signed in during the last 7 days. Null when the sign-in activity cannot be read (AC-007.15).
         requestsPerMinute:
           type: [number, 'null']
           minimum: 0
@@ -6037,7 +6066,13 @@ components:
         aiCallsToday:
           type: [integer, 'null']
           minimum: 0
-          description: AI calls since 00:00 Asia/Ho_Chi_Minh.
+          description: Successful AI calls since 00:00 Asia/Ho_Chi_Minh.
+        aiCallsFailedToday:
+          type: [integer, 'null']
+          minimum: 0
+          description: >
+            Failed AI calls since 00:00 Asia/Ho_Chi_Minh. Null together with aiCallsToday; one without the other is
+            0.
         storageBytes:
           type: [integer, 'null']
           format: int64
