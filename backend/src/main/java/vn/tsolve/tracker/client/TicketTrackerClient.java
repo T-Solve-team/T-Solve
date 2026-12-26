@@ -102,6 +102,9 @@ public interface TicketTrackerClient {
      */
     void linkIssues(JiraAccount account, String typeName, String issueKey, String otherKey);
 
+    /** Whether Jira links the two issues, in either direction, with this link type name ignoring case (STORY-020). */
+    boolean hasIssueLink(JiraAccount account, String typeName, String issueKey, String otherKey);
+
     /**
      * Author and creation time of comments created after {@code since}, reading newest-first pages until older than
      * {@code since} and at most 10 pages; comment bodies are never mapped (STORY-018, AC-021.7).

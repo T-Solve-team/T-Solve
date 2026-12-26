@@ -224,6 +224,10 @@ public class IssueAssistActionsImpl implements IssueAssistActions {
             throw new IssueAssistActionException(Failure.JIRA_UNAVAILABLE, issueKey);
         }
 
+        recordDuplicateLinked(issueKey);
+    }
+
+    private void recordDuplicateLinked(String issueKey) {
         Instant now = clock.instant();
         TimelineEvent linked = new TimelineEvent(
                 TimelineEventType.DUPLICATE_LINKED,
@@ -259,6 +263,10 @@ public class IssueAssistActionsImpl implements IssueAssistActions {
 
     private void dismissAndComment(SuggestionResult row, String issueKey) {
         if (!DUPLICATE_DISMISSED.equals(row.getDuplicateDecision())) {
+            if (isLinkedInJira(issueKey, row.getDuplicateIssueKey())) {
+                recordDuplicateLinked(issueKey);
+                throw new IssueAssistActionException(Failure.ALREADY_DECIDED, issueKey);
+            }
             Instant now = clock.instant();
             TimelineEvent dismissed = new TimelineEvent(
                     TimelineEventType.DUPLICATE_DISMISSED,
@@ -293,6 +301,38 @@ public class IssueAssistActionsImpl implements IssueAssistActions {
             recordDuplicateActionFailed(issueKey, REASON_JIRA_UNAVAILABLE);
             throw new IssueAssistActionException(Failure.JIRA_UNAVAILABLE, issueKey);
         }
+    }
+
+    /**
+     * A confirmation whose Jira answer was lost leaves the link in Jira and no decision here (BUG-587). When Jira
+     * cannot tell, the dismissal goes on: this check must never block it.
+     */
+    private boolean isLinkedInJira(String issueKey, String duplicateOfKey) {
+        if (duplicateOfKey == null) {
+            return false;
+        }
+        String reason;
+        int status;
+        try {
+            Optional<JiraAccount> account = serviceAccount.current();
+            if (account.isPresent()) {
+                return jira.hasIssueLink(account.get(), DUPLICATE_LINK_TYPE, issueKey, duplicateOfKey);
+            }
+            reason = REASON_JIRA_NOT_CONNECTED;
+            status = 0;
+        } catch (JiraRejectedException e) {
+            reason = jiraRefusedReason(e.getStatus());
+            status = e.getStatus();
+        } catch (JiraUnavailableException e) {
+            reason = REASON_JIRA_UNAVAILABLE;
+            status = e.getStatus();
+        }
+        log.warn(
+                "Dismiss duplicate without checking the Jira links of {}: {} (status {})",
+                issueKey,
+                reason,
+                status == 0 ? "none" : status);
+        return false;
     }
 
     private void releaseDuplicateClaim(SuggestionResult row, String issueKey) {
