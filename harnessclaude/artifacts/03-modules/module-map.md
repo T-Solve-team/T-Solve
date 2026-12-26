@@ -41,14 +41,14 @@ owner (see "Stories → module"). Owners can change: edit the Owner column and t
 | `ai` | AI gateway: chat LLM and bge-m3 embedding clients (Ollama on the AI VPS, no PII masking), AI draft and rewrite of a Solution (UC-19), model benchmark | Trần Hải Anh | medium | default | platform, be-foundation |
 | `worker` | Background worker: JobRunr OSS jobs per Workspace on its own Jobs DB (`tsolve_<env>_jobs`), `runInTenant`, no jobs for Suspended Workspaces, per-Workspace cap; SMTP email | Phạm Tùng Dương | medium | default | platform |
 | `identity` | Role-Based Access Control · UC-01–09, UC-59 | Trần Trung Hiếu (UC-01–03, UC-59) · Phạm Tùng Dương (UC-04–09, RBAC rules) | large | default | platform, be-foundation, fe-foundation |
-| `platform-console` | Platform Console on `admin.` (restored 04/11, HLA): Workspace list, create, suspend / reactivate, invite the first Admin (UC-54…56); Operator sign-in is `identity` Task 11 (KAN-233) | Đặng Tấn Bình | medium | default | platform, identity, worker, fe-foundation |
+| `platform-console` | Platform Console on `admin.` (restored 04/11, HLA): company sign-up and its approval (which creates the Workspace), Workspace list with load and health, suspend / reactivate, Operator Audit (UC-60, UC-61, UC-77…80); Operator sign-in is `identity` Task 11 (KAN-233) | Đặng Tấn Bình | medium | default | platform, identity, worker, fe-foundation |
 | `workspace` | Workspace & Department Management · UC-10–15 | Đặng Tấn Bình | medium | default | identity |
-| `project-integration` | Ticket tracker integration · UC-16–18; tracker client and issue events | Đặng Tấn Bình | medium | default | workspace, worker |
+| `project-integration` | Ticket tracker integration · UC-16, UC-67 (UC-17 and UC-18 removed: members come from Jira, UC-59) | Đặng Tấn Bình | medium | default | workspace, worker |
 | `wiki` | Space Management + Wiki Document Management · UC-38–50 | Đặng Nhật Minh | large | default | workspace, identity, ai, platform, worker |
 | `ticket-repository` | Ticket Import & Repository · UC-20–25 | Đặng Nhật Minh | large | default | project-integration |
 | `search` | Intelligent Retrieval + Reuse & Feedback · UC-26–28; embedding pipeline of tickets | Trần Hải Anh | large | default | ticket-repository, ai, worker |
 | `ticket-review` | Review & Approval Workflow · UC-29–33 | Phạm Tùng Dương | large | default | be-foundation, identity, project-integration, ticket-repository, worker |
-| `triage` | AI Solution Suggestion · UC-36–37 (no Simple / Complex) | Trần Hải Anh | medium | default | search, wiki, ai, worker |
+| `triage` | AI Solution Suggestion · UC-36, UC-37, UC-65, UC-66; classifies each issue as Simple or Complex | Trần Hải Anh | medium | default | search, wiki, ai, worker |
 | `chatbot` | Knowledge Chatbot · UC-51–53, UC-58 | Trần Trung Hiếu (web app) · Trần Hải Anh (backend) | medium | default | search, wiki, ai, project-integration |
 | `jira-app` | The Forge app: Solution Form (UC-19), Issue Panel, suggested solution comment (UC-36), sign-in link, install on several Jira sites | Đặng Tấn Bình | large | default | project-integration, ticket-repository, search, triage, ai |
 | `notification` | Notifications (F12): bell, list, action emails through the `worker` outbox; shared event table to settle in its spec | Phạm Tùng Dương | medium | default | platform, identity, worker, fe-foundation |
