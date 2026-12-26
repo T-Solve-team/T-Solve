@@ -9,7 +9,6 @@ import { paths, useListSearchParams } from '@/shared/routing';
 import { cells, DataTable, LoadingState, type DataTableColumn } from '@/shared/ui';
 import { DECISION_LABELS, historyDateRange, isReviewDecision } from '../hooks/history-filters';
 import { useReviewHistory } from '../hooks/useReviewHistory';
-import styles from './ReviewQueuePage.module.css';
 import toolbarStyles from '../components/ReviewQueueToolbar.module.css';
 
 const COLUMNS: DataTableColumn<ReviewHistoryItem>[] = [
@@ -157,25 +156,23 @@ export function ReviewHistoryPage() {
       ) : history.isPending ? (
         <LoadingState />
       ) : (
-        <div className={styles.card}>
-          <DataTable<ReviewHistoryItem>
-            label="Review History"
-            columns={COLUMNS}
-            rows={history.data?.content}
-            rowKey={(entry) => entry.decisionId}
-            loading={history.isFetching}
-            error={history.isError ? history.error : null}
-            onRetry={() => void history.refetch()}
-            pagination={{
-              page: list.page,
-              total: history.data?.page.totalElements ?? 0,
-              onChange: list.setPage,
-            }}
-            sort={list.sort}
-            onSortChange={(sort) => list.setSort(sort ?? { field: 'timestamp', order: 'asc' })}
-            scrollX={1000}
-          />
-        </div>
+        <DataTable<ReviewHistoryItem>
+          label="Review History"
+          columns={COLUMNS}
+          rows={history.data?.content}
+          rowKey={(entry) => entry.decisionId}
+          loading={history.isFetching}
+          error={history.isError ? history.error : null}
+          onRetry={() => void history.refetch()}
+          pagination={{
+            page: list.page,
+            total: history.data?.page.totalElements ?? 0,
+            onChange: list.setPage,
+          }}
+          sort={list.sort}
+          onSortChange={(sort) => list.setSort(sort ?? { field: 'timestamp', order: 'asc' })}
+          scrollX={1000}
+        />
       )}
     </Flex>
   );

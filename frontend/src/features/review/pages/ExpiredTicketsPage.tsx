@@ -11,7 +11,6 @@ import { SelectionStatus } from '../components/SelectionStatus';
 import { useExpiredTickets, useSendBackSelectedTickets } from '../hooks/useExpiredTickets';
 import { useExpiredTicketIds } from '../hooks/useExpiredTicketIds';
 import { MAX_REVIEW_SELECTION } from '../review-limits';
-import styles from './ReviewQueuePage.module.css';
 import toolbarStyles from '../components/ReviewQueueToolbar.module.css';
 
 const columns: DataTableColumn<ExpiredTicketItem>[] = [
@@ -141,38 +140,36 @@ function ExpiredTicketsContent({ departmentId }: { departmentId: string | undefi
         )}
       </Flex>
       {ids.isError && <ErrorState error={ids.error} onRetry={() => void ids.refetch()} />}
-      <div className={styles.card}>
-        <DataTable<ExpiredTicketItem>
-          label="Expired tickets"
-          columns={columns}
-          rows={query.data?.content}
-          rowKey={(t) => t.ticketId}
-          loading={query.isPending}
-          error={query.isError ? query.error : null}
-          onRetry={() => void query.refetch()}
-          pagination={{
-            page: list.page,
-            total: query.data?.page.totalElements ?? 0,
-            onChange: list.setPage,
-          }}
-          sort={list.sort}
-          onSortChange={(sort) => {
-            // Ant Design clears descending next; map that to ascending so BUG-095 cannot trap the default sort.
-            list.setSort(sort ?? { field: 'expiredAt', order: 'asc' });
-          }}
-          scrollX={998}
-          rowSelection={{
-            selectedRowKeys: selected,
-            preserveSelectedRowKeys: true,
-            onChange: (keys) => setSelection(keys.map(String)),
-            getTitleCheckboxProps: () => ({ 'aria-label': 'Select this page' }),
-            getCheckboxProps: (t) => ({
-              'aria-label': `Select ${t.sourceTicketId}`,
-              disabled: sendBack.isPending || selecting,
-            }),
-          }}
-        />
-      </div>
+      <DataTable<ExpiredTicketItem>
+        label="Expired tickets"
+        columns={columns}
+        rows={query.data?.content}
+        rowKey={(t) => t.ticketId}
+        loading={query.isPending}
+        error={query.isError ? query.error : null}
+        onRetry={() => void query.refetch()}
+        pagination={{
+          page: list.page,
+          total: query.data?.page.totalElements ?? 0,
+          onChange: list.setPage,
+        }}
+        sort={list.sort}
+        onSortChange={(sort) => {
+          // Ant Design clears descending next; map that to ascending so BUG-095 cannot trap the default sort.
+          list.setSort(sort ?? { field: 'expiredAt', order: 'asc' });
+        }}
+        scrollX={998}
+        rowSelection={{
+          selectedRowKeys: selected,
+          preserveSelectedRowKeys: true,
+          onChange: (keys) => setSelection(keys.map(String)),
+          getTitleCheckboxProps: () => ({ 'aria-label': 'Select this page' }),
+          getCheckboxProps: (t) => ({
+            'aria-label': `Select ${t.sourceTicketId}`,
+            disabled: sendBack.isPending || selecting,
+          }),
+        }}
+      />
     </Flex>
   );
 }

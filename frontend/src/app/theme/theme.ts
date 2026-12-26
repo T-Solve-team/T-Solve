@@ -109,16 +109,19 @@ export const theme: ThemeConfig = {
       itemSelectedColor: PRIMARY,
       activeBarBorderWidth: 0,
     },
-    // Web/Table/Header Cell + Cell: padding 12 × 8, header on bg/subtle with Body Strong (Inter Medium) titles;
+    // Web/Table/Header Cell + Cell: padding 12, header on bg/subtle with Semi Bold titles and no lines between them;
     // a sorted column is not tinted (Figma has no sort highlight).
     Table: {
       cellPaddingBlock: 12,
-      cellPaddingInline: 8,
+      cellPaddingInline: 12,
       headerBg: PLATE, // bg/subtle
+      headerColor: TEXT_SECONDARY,
+      headerSplitColor: 'transparent',
+      rowHoverBg: PLATE,
       headerSortActiveBg: PLATE,
       headerSortHoverBg: PRIMARY_BG,
       bodySortBg: 'transparent',
-      fontWeightStrong: 500, // Body Strong
+      fontWeightStrong: 600,
     },
     Typography: { titleMarginTop: 0, titleMarginBottom: 0 },
   },
