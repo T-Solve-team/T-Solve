@@ -952,8 +952,8 @@
     }
   },
   "search": {
-    "specHash": "bd94b39c7f27c2eeea7130fb88405e970feda987c51ef022d96a9efdadc0c72e",
-    "approvedAt": "2026-12-24T14:39:44.796Z",
+    "specHash": "a058b4efcaf234ecc70c646ebe47beba3545a44155aa358c87d791ef3fea5e0b",
+    "approvedAt": "2026-12-26T06:00:06.658Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a Ticket Resolver or Project Manager opens  with no query, THE web app SHALL show",
@@ -1339,8 +1339,8 @@
     }
   },
   "ticket-review": {
-    "specHash": "138b24c90fbbe733904a1b8bb5274057ac492bd71496a11d5b657e55389f0bdd",
-    "approvedAt": "2026-12-24T14:39:45.108Z",
+    "specHash": "386a55af91030a16bb6abf15eb86e64d2ed3736f5e8e995dd6b871660374f85b",
+    "approvedAt": "2026-12-26T06:00:06.589Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN the Review Queue loads, THE frontend and mock API SHALL return only Pending review Solution Form tickets in the current Workspace's Projects managed by the signed-in Project Manager, ordered by earliest review due date by default.",
@@ -1351,6 +1351,8 @@
       "AC-001.6": "WHEN cached eligibility is refreshing or a selected ticket is decided elsewhere, THE frontend SHALL reconcile selection only against fresh successful eligibility results and SHALL retain newly selected eligible ids while that refresh is pending.",
       "AC-001.7": "THE Review Queue table SHALL show Ticket ID, Title, Review due, Project and Author, in that order, and fit a 1366 px wide screen without sideways scroll.",
       "AC-001.8": "WHILE no ticket is selected, THE Waiting for review, Expired and Needs update tabs SHALL show no decision button; WHEN a ticket is selected, THE frontend SHALL show the buttons of that tab.",
+      "AC-001.9": "WHILE a Pending review ticket's review due date is today in the Workspace's time zone, THE Review Queue table SHALL show the tag \"Due today\" beside its Review due date, and Ticket Detail SHALL show the same tag beside \"Review due date\".",
+      "AC-001.10": "THE Review Queue table and Ticket Detail SHALL show the review due date as a date without a time.",
       "AC-002.1": "WHEN Approve succeeds for eligible tickets, THE mock API SHALL publish every selected ticket, append one decision per ticket and remove them from the queue; THE frontend SHALL show MSG14 and clear the completed selection.",
       "AC-002.2": "WHEN two or more tickets are approved from the queue, THE frontend SHALL require MSG19 confirmation before submitting.",
       "AC-002.3": "WHEN one ticket is approved from the queue or Ticket Detail, THE frontend SHALL open the Approve dialog of AC-016.5 for that one ticket and SHALL allow a managing Project Manager to approve a ticket they authored.",
