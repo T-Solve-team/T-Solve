@@ -193,8 +193,8 @@
         "sign-in-activity-port": "passing",
         "handover-same-manager": "in-progress",
         "jira-role-project-key": "in-progress",
-        "project-members-port": "evaluating",
-        "project-roles-source": "evaluating",
+        "project-members-port": "passing",
+        "project-roles-source": "passing",
         "several-departments": "evaluating"
       },
       "lastUpdated": "2026-12-26T21:48:16.872Z",
@@ -279,8 +279,8 @@
         "project-retired-code-removal": "passing",
         "project-sync-metrics": "passing",
         "project-assist-history": "passing",
-        "project-members-in-tsolve-api": "evaluating",
-        "project-members-in-tsolve-tab": "evaluating",
+        "project-members-in-tsolve-api": "passing",
+        "project-members-in-tsolve-tab": "passing",
         "managers-several-departments": "evaluating"
       },
       "lastUpdated": "2026-12-26T21:48:18.469Z",
