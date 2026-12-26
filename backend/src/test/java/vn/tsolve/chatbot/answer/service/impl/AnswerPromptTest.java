@@ -161,6 +161,7 @@ class AnswerPromptTest {
                         "First choose the sources about the thing and the problem in the question. "
                                 + "Ignore every other source, even one that shares a word with the question: "
                                 + "how to borrow a device is not how to repair it.",
+                        "Omit steps for a different task, even on the same device.",
                         "Answer every part of the question. When the sources cover only some parts, say in words "
                                 + "which part they do not cover.",
                         "Every step, tool, contact and number in the answer must be written in a source. Never add one "
@@ -186,6 +187,39 @@ class AnswerPromptTest {
                         + "question. Write one short sentence for each step. Leave out background that the question "
                         + "did not ask for. Short never means incomplete: keep every step the reader needs, and "
                         + "still say which part of the question the sources do not cover.");
+    }
+
+    @Test
+    void limitsContactsToTheCasesNamedByTheirSource_AC_005_3_BUG_641() {
+        var messages = AnswerPrompt.messages("Who do I call if the lift is stuck?", List.of(), List.of());
+
+        assertThat(messages.getFirst().content())
+                .contains("Use a contact or number only for cases its source explicitly names.");
+    }
+
+    @Test
+    void startsANewProblemWithResolutionSteps_AC_005_3_AC_007_2_BUG_651() {
+        String question = "Còn máy in tầng 5 in ra trang trắng thì làm sao?";
+        var history = List.of(new ChatbotTurnRequest("VPN bị ngắt sau 10 phút", "Kết nối lại [1]."));
+        var printer = ChatbotSource.of(new RetrievedSolution(
+                        UUID.randomUUID(),
+                        "Máy in tầng 5 in ra trang trắng",
+                        "Hết mực",
+                        "Thay hộp mực",
+                        "In sang máy tầng 4",
+                        null,
+                        "PUBLISHED",
+                        0.74))
+                .numbered(1);
+
+        var messages = AnswerPrompt.messages(question, history, List.of(printer));
+
+        assertThat(messages.getLast().content())
+                .contains("Resolution steps: Thay hộp mực", "Workaround: In sang máy tầng 4")
+                .contains("For a new problem, start with its Resolution steps even if the topic changed.")
+                .contains("Use Workaround only if asked for an alternative or the steps failed.")
+                .doesNotContain("VPN")
+                .endsWith("<question>" + question + "</question>\nWrite the answer in Vietnamese.");
     }
 
     @Test
