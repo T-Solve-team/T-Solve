@@ -3,10 +3,13 @@ package vn.tsolve.worker.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import jakarta.validation.Validation;
+import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
@@ -128,6 +131,29 @@ class WorkerConfigurationTest {
                     assertThat(context).hasFailed();
                     assertThat(context.getStartupFailure()).hasStackTraceContaining("jdbcUrl");
                 });
+    }
+
+    @Test
+    void skipsJobsMigrationOnlyWithWorkerProfile_BUG_413_AC_008_4() throws SQLException {
+        var jobs = mock(DataSource.class);
+        when(jobs.getConnection()).thenThrow(new SQLException("Jobs connection requested"));
+        var runtime = mock(JobRunrRuntime.class);
+        when(runtime.jobsDataSource()).thenReturn(jobs);
+        var outbox = new ApplicationContextRunner()
+                .withUserConfiguration(EmailOutboxConfiguration.class)
+                .withBean(JobRunrRuntime.class, () -> runtime)
+                .withBean(WorkerTenantService.class, () -> mock(WorkerTenantService.class))
+                .withPropertyValues("tsolve.worker.enabled=true");
+
+        outbox.withPropertyValues("spring.profiles.active=worker").run(context -> {
+            assertThat(context).hasNotFailed().hasSingleBean(EmailOutboxService.class);
+            verify(jobs, never()).getConnection();
+        });
+        outbox.run(context -> {
+            assertThat(context).hasFailed();
+            assertThat(context.getStartupFailure()).hasStackTraceContaining("jobsLiquibase");
+            verify(jobs).getConnection();
+        });
     }
 
     @Test

@@ -13,10 +13,12 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
+import liquibase.integration.spring.SpringLiquibase;
 import org.jobrunr.jobs.Job;
 import org.jobrunr.jobs.mappers.JobMapper;
 import org.jobrunr.jobs.states.FailedState;
 import org.jobrunr.utils.mapper.jackson.JacksonJsonMapper;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -58,6 +60,14 @@ class InvitationEmailIT extends AbstractWorkspaceProvisioningIT {
     private static final String ADMIN_EMAIL = "admin@bluefin-demo.io.vn";
     private static final String SITE_NAME = "bluefin-demo";
     private static final String COMPANY_NAME = "Bluefin demo";
+
+    @BeforeAll
+    static void migrateJobsDatabase() throws Exception {
+        var migration = new SpringLiquibase();
+        migration.setDataSource(jobsJdbc().getDataSource());
+        migration.setChangeLog("classpath:db/jobs-changelog/db.changelog-master.yaml");
+        migration.afterPropertiesSet();
+    }
 
     @Test
     @DisplayName("AC-013.17 edge 62 the worker runs the queued job once inside the new Workspace and stores one outbox "
