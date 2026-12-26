@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import vn.tsolve.ai.client.OllamaHttp.Operation;
@@ -22,10 +23,20 @@ public class OllamaEmbeddingClient implements EmbeddingClient {
 
     @Override
     public List<float[]> embed(List<String> texts) {
+        return embed(texts, false);
+    }
+
+    @Override
+    public List<float[]> embedInBatch(List<String> texts) {
+        return embed(texts, true);
+    }
+
+    private List<float[]> embed(List<String> texts, boolean inBatch) {
         if (texts.isEmpty()) {
             return List.of();
         }
-        return http.post(Operation.EMBED, model, Map.of("model", model, "input", texts), answer -> {
+        var body = Map.of("model", model, "input", texts);
+        Function<JsonNode, List<float[]>> parse = answer -> {
             JsonNode embeddings = answer.path("embeddings");
             if (!embeddings.isArray() || embeddings.size() != texts.size()) {
                 throw new AiUnavailableException();
@@ -45,6 +56,9 @@ public class OllamaEmbeddingClient implements EmbeddingClient {
                 vectors.add(vector);
             }
             return vectors;
-        });
+        };
+        return inBatch
+                ? http.postInBatch(Operation.EMBED, model, body, parse)
+                : http.post(Operation.EMBED, model, body, parse);
     }
 }

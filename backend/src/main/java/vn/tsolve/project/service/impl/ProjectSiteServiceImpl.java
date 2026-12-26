@@ -107,9 +107,17 @@ public class ProjectSiteServiceImpl implements ProjectSiteService {
             ProjectDetailRow match = byKey.get(ref.key());
             if (match == null) {
                 rows.add(new SiteProjectRow(
-                        ref.key(), ref.name(), null, State.NOT_IN_TSOLVE, false, null, null, List.of(), null));
+                        ref.key(),
+                        ref.name(),
+                        ref.categoryName(),
+                        State.NOT_IN_TSOLVE,
+                        false,
+                        null,
+                        null,
+                        List.of(),
+                        null));
             } else {
-                rows.add(toRow(match, ref.name(), null, false));
+                rows.add(toRow(match, ref.name(), ref.categoryName(), false));
             }
         }
         for (ProjectDetailRow row : stored) {

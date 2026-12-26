@@ -22,6 +22,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.util.UriUtils;
 import vn.tsolve.common.exception.NotFoundException;
+import vn.tsolve.common.util.DistantPages;
 import vn.tsolve.triage.dto.HistoryQuery;
 import vn.tsolve.triage.dto.ManagedProject;
 import vn.tsolve.triage.dto.SuggestionProject;
@@ -99,8 +100,8 @@ public class SuggestionResultServiceImpl implements SuggestionResultService {
         }
 
         String siteUrl = jiraSite.url().orElse(null);
-        return repository
-                .search(new HistoryFilter(projectIds, answer, range.start(), range.end()), pageable)
+        var filter = new HistoryFilter(projectIds, answer, range.start(), range.end());
+        return DistantPages.find(pageable, page -> repository.search(filter, page))
                 .map(record -> {
                     SourcesUsed sources = SourcesUsed.parse(json, record.getSourcesUsed());
                     return mapper.toSummary(

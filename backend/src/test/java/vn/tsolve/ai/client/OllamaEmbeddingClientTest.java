@@ -8,6 +8,11 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.longThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -19,6 +24,9 @@ import com.github.tomakehurst.wiremock.WireMockServer;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -30,6 +38,8 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.test.util.ReflectionTestUtils;
+import vn.tsolve.ai.client.OllamaHttp.Operation;
 import vn.tsolve.ai.exception.AiUnavailableException;
 
 @ExtendWith(OutputCaptureExtension.class)
@@ -43,16 +53,19 @@ class OllamaEmbeddingClientTest {
     @BeforeEach
     void start() {
         ollama.start();
-        OllamaHttp http = new OllamaHttp(
+        client = new OllamaEmbeddingClient(http(Duration.ofSeconds(1), Duration.ofSeconds(5)), "bge-m3");
+    }
+
+    private OllamaHttp http(Duration permitWait, Duration batchPermitWait) {
+        return new OllamaHttp(
                 ollama.baseUrl(),
                 Duration.ofSeconds(2),
                 Duration.ofSeconds(5),
                 Duration.ofSeconds(5),
                 2,
-                Duration.ofSeconds(1),
-                Duration.ofSeconds(5),
+                permitWait,
+                batchPermitWait,
                 new SimpleMeterRegistry());
-        client = new OllamaEmbeddingClient(http, "bge-m3");
     }
 
     @AfterEach
@@ -120,9 +133,48 @@ class OllamaEmbeddingClientTest {
     }
 
     @Test
+    void onlyIndexingWaitsPastTheShortPermitWait_AC_003_5_AC_009_8_BUG_656() throws InterruptedException {
+        OllamaHttp http = http(Duration.ZERO, Duration.ofMinutes(5));
+        var embeddings = new OllamaEmbeddingClient(http, "bge-m3");
+        ollama.stubFor(post("/api/embed").willReturn(okJson(vectorsJson(1024, 0.25))));
+
+        // Simulate a slot becoming available one minute into the five-minute batch wait.
+        Semaphore slots = mock(Semaphore.class);
+        ReflectionTestUtils.setField(http, "slots", slots);
+        long delay = Duration.ofMinutes(1).toNanos();
+        when(slots.tryAcquire(longThat(wait -> wait >= delay), eq(TimeUnit.NANOSECONDS)))
+                .thenReturn(true);
+
+        assertThatThrownBy(() -> embeddings.embed(List.of("query"))).isInstanceOf(AiUnavailableException.class);
+        verify(slots).tryAcquire(0, TimeUnit.NANOSECONDS);
+        assertThat(embeddings.embedInBatch(List.of("passage")).getFirst()).containsOnly(0.25f);
+        ollama.verify(1, postRequestedFor(urlEqualTo("/api/embed")));
+    }
+
+    @Test
+    void indexingSharesTheChatBatchLimitAndLeavesRoomForSearch_AC_009_8_BUG_656() {
+        OllamaHttp http = http(Duration.ZERO, Duration.ZERO);
+        var embeddings = new OllamaEmbeddingClient(http, "bge-m3");
+        ollama.stubFor(post("/api/chat").willReturn(okJson("{}")));
+        ollama.stubFor(post("/api/embed").willReturn(okJson(vectorsJson(1024, 0.25))));
+
+        // The chat callback holds the only batch permit while the second global slot stays free.
+        http.postInBatch(Operation.CHAT, "m", Map.of(), answer -> {
+            assertThatThrownBy(() -> embeddings.embedInBatch(List.of("passage")))
+                    .isInstanceOf(AiUnavailableException.class);
+            assertThat(embeddings.embed(List.of("query"))).hasSize(1);
+            return answer;
+        });
+
+        assertThat(embeddings.embedInBatch(List.of("passage"))).hasSize(1);
+        ollama.verify(2, postRequestedFor(urlEqualTo("/api/embed")));
+    }
+
+    @Test
     @DisplayName("AC-002.3 / edge 14 no texts returns no vectors without calling Ollama")
     void emptyListCallsNothing() {
         assertThat(client.embed(List.of())).isEmpty();
+        assertThat(client.embedInBatch(List.of())).isEmpty();
         ollama.verify(0, postRequestedFor(urlEqualTo("/api/embed")));
     }
 }

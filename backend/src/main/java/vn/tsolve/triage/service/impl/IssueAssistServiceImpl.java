@@ -29,6 +29,7 @@ import vn.tsolve.common.security.TSolveUser;
 import vn.tsolve.common.session.dto.ProjectMembership;
 import vn.tsolve.common.session.dto.ProjectRole;
 import vn.tsolve.common.session.lookup.ProjectMembershipLookup;
+import vn.tsolve.common.util.DistantPages;
 import vn.tsolve.identity.dto.DirectoryAccount;
 import vn.tsolve.identity.service.AccountDirectory;
 import vn.tsolve.identity.service.ProjectRoles;
@@ -130,7 +131,7 @@ public class IssueAssistServiceImpl implements IssueAssistService, IssueAssistLo
         var visibility = SuggestionResultRecordRepository.visibleIssues(projects, reportedKeys);
         var filters = SuggestionResultRecordRepository.issueAssistFilters(
                 projectId, outcome, classification, range.start(), range.end());
-        Page<SuggestionResultRecord> result = repository.findAll(visibility.and(filters), pageable);
+        var result = DistantPages.find(pageable, page -> repository.findAll(visibility.and(filters), page));
         if (result.isEmpty()) {
             return new PageImpl<>(List.of(), pageable, result.getTotalElements());
         }
