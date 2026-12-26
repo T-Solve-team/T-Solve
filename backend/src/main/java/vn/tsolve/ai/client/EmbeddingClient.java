@@ -15,4 +15,12 @@ public interface EmbeddingClient {
      * @throws AiUnavailableException when no usable answer comes back
      */
     List<float[]> embed(List<String> texts);
+
+    /**
+     * {@link #embed} for Wiki indexing. It shares the batch slot limit and waits up to
+     * {@code AI_BATCH_PERMIT_WAIT} for a free slot (AC-009.8).
+     */
+    default List<float[]> embedInBatch(List<String> texts) {
+        return embed(texts);
+    }
 }

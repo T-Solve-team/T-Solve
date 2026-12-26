@@ -142,7 +142,7 @@ public class WikiIndexJobHandler implements TenantJobHandler {
         List<float[]> vectors = new ArrayList<>(passages.size());
         for (int start = 0; start < passages.size(); start += BATCH_SIZE) {
             List<String> batch = passages.subList(start, Math.min(start + BATCH_SIZE, passages.size()));
-            List<float[]> result = embeddings.embed(batch);
+            List<float[]> result = embeddings.embedInBatch(batch);
             if (result == null || result.size() != batch.size()) {
                 throw new IllegalStateException("Invalid embedding count");
             }

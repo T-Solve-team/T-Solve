@@ -1,4 +1,4 @@
 package vn.tsolve.tracker.dto;
 
-/** One Jira project the Workspace's Jira App can see: its key and name (STORY-015). */
-public record TrackerProjectRef(String key, String name) {}
+/** One visible Jira project. Both category fields are null when it has no category (AC-015.1). */
+public record TrackerProjectRef(String key, String name, String categoryId, String categoryName) {}

@@ -36,8 +36,8 @@ class TrackerProjectListTest {
 
     private static final JiraAccount ACCOUNT =
             new JiraAccount("https://acme.atlassian.net", "1324a887-45db-1bf4-1e99-ef0ff456d421", "secret-token");
-    private static final TrackerProjectRef HR = new TrackerProjectRef("HR", "People");
-    private static final TrackerProjectRef IT = new TrackerProjectRef("ITSUP", "IT support");
+    private static final TrackerProjectRef HR = new TrackerProjectRef("HR", "People", "42", "Staff");
+    private static final TrackerProjectRef IT = new TrackerProjectRef("ITSUP", "IT support", null, null);
 
     @Mock
     private JiraServiceAccount serviceAccount;
