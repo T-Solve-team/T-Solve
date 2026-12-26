@@ -3,8 +3,11 @@ import {
   getMe,
   isApiError,
   type CurrentUser,
+  type MemberCandidateResponse,
+  type MembersSource,
   type MyProjectRow,
   type ProjectMemberResponse,
+  type ProjectRole,
   type ProjectSettings,
   type ProjectSummaryResponse,
   type SiteProjectList,
@@ -14,6 +17,7 @@ import {
 import { MOCK_DELAY_MS, problem } from '@/shared/api/mocks';
 import type { MsgCode, MsgParams } from '@/shared/messages';
 import {
+  CANDIDATES,
   DEFAULT_PROJECT_SETTINGS_DEFAULTS,
   initialMembers,
   initialMyProjects,
@@ -49,11 +53,20 @@ function sorted(list: ProjectMemberResponse[]): ProjectMemberResponse[] {
 
 const notFound = () => problem(404, 'MSG04');
 
-const store = { activated: 0 };
+const store: { activated: number; membersSource: MembersSource } = {
+  activated: 0,
+  membersSource: 'JIRA',
+};
+
+/** Who writes the members of every Project (STORY-023); JIRA until a test changes it. */
+export function setMembersSource(source: MembersSource): void {
+  store.membersSource = source;
+}
 
 /** Restores this feature's mock data to its starting state — called after every test (src/test/setup.ts). */
 export function resetMockData(): void {
   store.activated = 0;
+  store.membersSource = 'JIRA';
   members = initialMembers();
   siteProjects = initialSiteProjects();
   myProjects = initialMyProjects();
@@ -261,6 +274,37 @@ function validateProjectSettingsBody(
   };
 }
 
+function isProjectRole(value: unknown): value is ProjectRole {
+  return value === 'PROJECT_MANAGER' || value === 'MEMBER';
+}
+
+/** Not a member yet; a Resolver needs a linked Jira account (AC-023.1, AC-023.2). */
+function candidatesOf(projectId: string, role: unknown): MemberCandidateResponse[] {
+  const memberIds = new Set((members[projectId] ?? []).map((member) => member.userId));
+  return CANDIDATES.filter(
+    ({ person, isLinked }) => !memberIds.has(person.userId) && (role !== 'MEMBER' || isLinked),
+  ).map(({ person }) => person);
+}
+
+/** Who may read candidates or change members of this role (AC-023.3, AC-023.10). */
+async function memberChangeRefusal(projectId: string, role: unknown): Promise<Refusal | null> {
+  const user = await currentUser();
+  if (user instanceof Response) return user;
+  if (!PROJECTS.some((item) => item.id === projectId)) return notFound();
+  if (!isProjectRole(role)) return problem(400, 'MSG06');
+  const mayChange =
+    user.roles.includes('ADMIN') || (role === 'MEMBER' && user.roles.includes('PROJECT_MANAGER'));
+  return mayChange ? null : problem(403, 'MSG08');
+}
+
+/** A Removed Project, or members that come from Jira (AC-023.11, AC-023.12). */
+function writeRefusal(projectId: string): Refusal | null {
+  if (PROJECTS.find((item) => item.id === projectId)?.status === 'REMOVED') {
+    return problem(409, 'MSG06');
+  }
+  return store.membersSource === 'JIRA' ? problem(409, 'MSG_NEW_PI_13') : null;
+}
+
 const siteHandlers: HttpHandler[] = [
   http.get('*/api/v1/projects/site', async () => {
     await delay(MOCK_DELAY_MS);
@@ -269,7 +313,10 @@ const siteHandlers: HttpHandler[] = [
     const ordered = [...siteProjects].sort((a, b) =>
       a.jiraProjectKey < b.jiraProjectKey ? -1 : a.jiraProjectKey > b.jiraProjectKey ? 1 : 0,
     );
-    return HttpResponse.json<SiteProjectList>({ projects: ordered });
+    return HttpResponse.json<SiteProjectList>({
+      membersSource: store.membersSource,
+      projects: ordered,
+    });
   }),
 
   http.post('*/api/v1/projects/activations', async ({ request }) => {
@@ -375,7 +422,10 @@ const memberHandlers: HttpHandler[] = [
     await delay(MOCK_DELAY_MS);
     const project = PROJECTS.find((item) => item.id === params.projectId);
     if (!project) return notFound();
-    return HttpResponse.json<ProjectSummaryResponse>(project);
+    return HttpResponse.json<ProjectSummaryResponse>({
+      ...project,
+      membersSource: store.membersSource,
+    });
   }),
 
   http.get<{ projectId: string }>('*/api/v1/projects/:projectId/members', async ({ params }) => {
@@ -384,6 +434,71 @@ const memberHandlers: HttpHandler[] = [
     if (!list) return notFound();
     return HttpResponse.json<ProjectMemberResponse[]>(sorted(list));
   }),
+
+  http.get<{ projectId: string }>(
+    '*/api/v1/projects/:projectId/member-candidates',
+    async ({ params, request }) => {
+      await delay(MOCK_DELAY_MS);
+      const search = new URL(request.url).searchParams;
+      const refusal = await memberChangeRefusal(params.projectId, search.get('role'));
+      if (refusal) return refusal;
+      const q = (search.get('q') ?? '').trim().toLowerCase();
+      return HttpResponse.json<MemberCandidateResponse[]>(
+        candidatesOf(params.projectId, search.get('role')).filter((person) =>
+          `${person.fullName ?? ''}\n${person.email}`.toLowerCase().includes(q),
+        ),
+      );
+    },
+  ),
+
+  http.post<{ projectId: string }>(
+    '*/api/v1/projects/:projectId/members',
+    async ({ params, request }) => {
+      await delay(MOCK_DELAY_MS);
+      const body = await readBody(request);
+      const { role, userIds } = body ?? {};
+      if (!isProjectRole(role) || !Array.isArray(userIds) || userIds.length === 0) {
+        return problem(400, 'MSG06');
+      }
+      const refusal =
+        (await memberChangeRefusal(params.projectId, role)) ?? writeRefusal(params.projectId);
+      if (refusal) return refusal;
+      const added = candidatesOf(params.projectId, role).filter((person) =>
+        userIds.includes(person.userId),
+      );
+      if (added.length !== userIds.length) return problem(409, 'MSG06');
+      const list = [
+        ...(members[params.projectId] ?? []),
+        ...added.map((person) => ({ ...person, role, dateAdded: new Date().toISOString() })),
+      ];
+      members = { ...members, [params.projectId]: list };
+      return HttpResponse.json<ProjectMemberResponse[]>(sorted(list), { status: 201 });
+    },
+  ),
+
+  http.delete<{ projectId: string; userId: string }>(
+    '*/api/v1/projects/:projectId/members/:userId',
+    async ({ params }) => {
+      await delay(MOCK_DELAY_MS);
+      const list = members[params.projectId] ?? [];
+      const member = list.find((item) => item.userId === params.userId);
+      const refusal =
+        (await memberChangeRefusal(params.projectId, member?.role ?? 'MEMBER')) ??
+        writeRefusal(params.projectId);
+      if (refusal) return refusal;
+      if (!member) return problem(409, 'MSG06');
+      const managers = list.filter((item) => item.role === 'PROJECT_MANAGER');
+      if (member.role === 'PROJECT_MANAGER' && managers.length === 1) {
+        const project = PROJECTS.find((item) => item.id === params.projectId);
+        return problem(409, 'MSG_NEW_PI_12', {
+          params: { project_key: project?.jiraProjectKey ?? '' },
+        });
+      }
+      const rest = list.filter((item) => item !== member);
+      members = { ...members, [params.projectId]: rest };
+      return HttpResponse.json<ProjectMemberResponse[]>(sorted(rest));
+    },
+  ),
 ];
 
 export const handlers: HttpHandler[] = [...siteHandlers, ...projectHandlers, ...memberHandlers];

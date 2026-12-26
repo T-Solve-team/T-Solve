@@ -26,8 +26,10 @@ import vn.tsolve.common.audit.AuditService;
 import vn.tsolve.common.exception.BusinessRuleException;
 import vn.tsolve.common.exception.NotFoundException;
 import vn.tsolve.common.security.TSolveUser;
+import vn.tsolve.identity.service.ProjectMembers;
 import vn.tsolve.identity.signin.port.TenantScope;
 import vn.tsolve.project.dto.ActivateProjectRequest;
+import vn.tsolve.project.dto.MembersSource;
 import vn.tsolve.project.dto.ProjectActivationResult;
 import vn.tsolve.project.dto.ProjectState;
 import vn.tsolve.project.dto.SiteProjectList;
@@ -66,6 +68,7 @@ public class ProjectSiteServiceImpl implements ProjectSiteService {
     private final AuditService audit;
     private final TransactionTemplate writeTransaction;
     private final JiraSyncRequests syncRequests;
+    private final ProjectMembers members;
 
     public ProjectSiteServiceImpl(
             TenantScope scope,
@@ -74,7 +77,8 @@ public class ProjectSiteServiceImpl implements ProjectSiteService {
             ProjectStateResolver stateResolver,
             AuditService audit,
             PlatformTransactionManager transactionManager,
-            JiraSyncRequests syncRequests) {
+            JiraSyncRequests syncRequests,
+            ProjectMembers members) {
         this.scope = scope;
         this.tracker = tracker;
         this.settings = settings;
@@ -84,6 +88,7 @@ public class ProjectSiteServiceImpl implements ProjectSiteService {
         // Pinned so a concurrent insert or reactivation sees the committed row after waiting on a lock (W-E1).
         this.writeTransaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         this.syncRequests = syncRequests;
+        this.members = members;
     }
 
     // No transaction: Jira calls must stay outside database transactions (NFR 2, AC-013.6).
@@ -126,7 +131,7 @@ public class ProjectSiteServiceImpl implements ProjectSiteService {
             }
         }
         rows.sort(Comparator.comparing(SiteProjectRow::jiraProjectKey, C_COLLATION));
-        return new SiteProjectList(rows);
+        return new SiteProjectList(rows, MembersSource.of(members.fromJira()));
     }
 
     // Jira lookup happens outside any transaction; the write + audit commit in one transaction before sync (AC-014.4).

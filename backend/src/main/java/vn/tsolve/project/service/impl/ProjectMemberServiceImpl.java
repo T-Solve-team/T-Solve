@@ -8,7 +8,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.tsolve.common.exception.NotFoundException;
 import vn.tsolve.common.security.TSolveUser;
+import vn.tsolve.identity.service.ProjectMembers;
 import vn.tsolve.identity.signin.port.TenantScope;
+import vn.tsolve.project.dto.MembersSource;
 import vn.tsolve.project.dto.MyProjectRow;
 import vn.tsolve.project.dto.ProjectMemberResponse;
 import vn.tsolve.project.dto.ProjectState;
@@ -29,18 +31,21 @@ public class ProjectMemberServiceImpl implements ProjectMemberService {
     private final ProjectSettingsRepository settingsRepository;
     private final ProjectPeople people;
     private final ProjectStateResolver stateResolver;
+    private final ProjectMembers members;
 
     public ProjectMemberServiceImpl(
             ProjectMemberRepository repository,
             TenantScope scope,
             ProjectSettingsRepository settingsRepository,
             ProjectPeople people,
-            ProjectStateResolver stateResolver) {
+            ProjectStateResolver stateResolver,
+            ProjectMembers members) {
         this.repository = repository;
         this.scope = scope;
         this.settingsRepository = settingsRepository;
         this.people = people;
         this.stateResolver = stateResolver;
+        this.members = members;
     }
 
     @Override
@@ -73,7 +78,8 @@ public class ProjectMemberServiceImpl implements ProjectMemberService {
                 stateResolver.projectManagerNames(detail.settings().projectId()),
                 detail.settings().status(),
                 state,
-                waitingReason);
+                waitingReason,
+                MembersSource.of(members.fromJira()));
     }
 
     @Override

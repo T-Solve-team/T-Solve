@@ -22,12 +22,21 @@ class ProjectDtoTest {
 
     private static Stream<Arguments> nullListDtos() {
         return Stream.of(
-                Arguments.of("SiteProjectList", (Supplier<List<?>>) () -> new SiteProjectList(null).projects()),
+                Arguments.of("SiteProjectList", (Supplier<List<?>>)
+                        () -> new SiteProjectList(null, MembersSource.JIRA).projects()),
                 Arguments.of("SiteProjectRow", (Supplier<List<?>>) () -> new SiteProjectRow(
                                 "OPS", null, null, SiteProjectRow.State.ACTIVE, false, PROJECT, null, null, null)
                         .projectManagers()),
                 Arguments.of("ProjectSummaryResponse", (Supplier<List<?>>) () -> new ProjectSummaryResponse(
-                                PROJECT, "OPS", null, null, null, ProjectStatus.ACTIVE, ProjectState.ACTIVE, null)
+                                PROJECT,
+                                "OPS",
+                                null,
+                                null,
+                                null,
+                                ProjectStatus.ACTIVE,
+                                ProjectState.ACTIVE,
+                                null,
+                                MembersSource.JIRA)
                         .projectManagers()),
                 Arguments.of("MyProjectRow", (Supplier<List<?>>) () -> new MyProjectRow(
                                 PROJECT, "OPS", null, null, 0, ProjectStatus.ACTIVE, ProjectState.ACTIVE, null)

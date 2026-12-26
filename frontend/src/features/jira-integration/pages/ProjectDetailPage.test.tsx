@@ -81,6 +81,7 @@ describe('ProjectDetailPage', () => {
           code: 'PROJECT_MANAGER_WITHOUT_DEPARTMENT',
           people: [{ fullName: 'Đỗ Minh Quân', departmentName: null }],
         },
+        membersSource: 'JIRA',
       }),
     );
 

@@ -4,7 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -20,12 +23,14 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -39,12 +44,14 @@ import vn.tsolve.common.security.Roles;
 import vn.tsolve.common.security.SecurityConfig;
 import vn.tsolve.common.security.TSolveUser;
 import vn.tsolve.common.security.WithTSolveUser;
+import vn.tsolve.project.dto.MembersSource;
 import vn.tsolve.project.dto.ProjectMemberResponse;
 import vn.tsolve.project.dto.ProjectState;
 import vn.tsolve.project.dto.ProjectSummaryResponse;
 import vn.tsolve.project.dto.WaitingReasonCode;
 import vn.tsolve.project.dto.WaitingReasonResponse;
 import vn.tsolve.project.entity.ProjectStatus;
+import vn.tsolve.project.service.ProjectMemberChangeService;
 import vn.tsolve.project.service.ProjectMemberService;
 
 @WebMvcTest(
@@ -62,6 +69,9 @@ class ProjectMemberControllerTest {
 
     @MockBean
     private ProjectMemberService service;
+
+    @MockBean
+    private ProjectMemberChangeService changes;
 
     @Test
     void allowsProjectManagerOrAdminOnDetailAndMembers_AC_001_1_AC_001_2_AC_001_3() throws Exception {
@@ -89,7 +99,8 @@ class ProjectMemberControllerTest {
                                 WaitingReasonCode.PROJECT_MANAGERS_IN_SEVERAL_DEPARTMENTS,
                                 List.of(
                                         new WaitingReasonResponse.Person("Alice Nguyen", "Operations"),
-                                        new WaitingReasonResponse.Person("Bob Le", "Support")))));
+                                        new WaitingReasonResponse.Person("Bob Le", "Support"))),
+                        MembersSource.JIRA));
 
         mvc.perform(get("/api/v1/projects/" + PROJECT))
                 .andExpect(status().isOk())
@@ -99,6 +110,7 @@ class ProjectMemberControllerTest {
                 .andExpect(jsonPath("$.departmentName").isEmpty())
                 .andExpect(jsonPath("$.projectManagers[0]").value("Alice Nguyen"))
                 .andExpect(jsonPath("$.projectManagers[1]").value("Bob Le"))
+                .andExpect(jsonPath("$.membersSource").value("JIRA"))
                 .andExpect(jsonPath("$.status").value("ACTIVE"))
                 .andExpect(jsonPath("$.state").value("WAITING_TO_COMPLETE"))
                 .andExpect(jsonPath("$.waitingReason.code").value("PROJECT_MANAGERS_IN_SEVERAL_DEPARTMENTS"));
@@ -182,6 +194,60 @@ class ProjectMemberControllerTest {
                         asUser(Role.ADMIN),
                         404,
                         "MSG04"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "{}",
+                "{\"userIds\":[\"00000000-0000-0000-0000-000000000001\"]}",
+                "{\"role\":\"ADMIN\",\"userIds\":[\"00000000-0000-0000-0000-000000000001\"]}",
+                "{\"role\":\"MEMBER\"}",
+                "{\"role\":\"MEMBER\",\"userIds\":[]}",
+                "{\"role\":\"MEMBER\",\"userIds\":[null]}",
+                "{\"role\":\"MEMBER\",\"userIds\":[\"00000000-0000-0000-0000-000000000001\","
+                        + "\"00000000-0000-0000-0000-000000000001\"]}"
+            })
+    @WithTSolveUser(roles = Role.ADMIN)
+    void refusesMalformedAdd_AC_023_5(String body) throws Exception {
+        mvc.perform(post("/api/v1/projects/" + PROJECT + "/members")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(changes);
+    }
+
+    @Test
+    @WithTSolveUser(roles = Role.ADMIN)
+    void refusesMissingOrUnknownRoleOfTheCandidates_AC_023_3() throws Exception {
+        String path = "/api/v1/projects/" + PROJECT + "/member-candidates";
+        mvc.perform(get(path)).andExpect(status().isBadRequest());
+        mvc.perform(get(path).param("role", "ADMIN")).andExpect(status().isBadRequest());
+        verifyNoInteractions(changes);
+    }
+
+    @Test
+    void refusesOtherRolesOnEveryMemberChange_AC_023_10() throws Exception {
+        String project = "/api/v1/projects/" + PROJECT;
+        RequestPostProcessor resolver = asUser(Role.TICKET_RESOLVER);
+        assertProblem(
+                mvc.perform(get(project + "/member-candidates")
+                        .param("role", "MEMBER")
+                        .with(resolver)),
+                403,
+                "MSG08");
+        assertProblem(
+                mvc.perform(post(project + "/members")
+                        .with(resolver)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"role\":\"MEMBER\",\"userIds\":[\"" + USER + "\"]}")),
+                403,
+                "MSG08");
+        assertProblem(
+                mvc.perform(delete(project + "/members/" + USER).with(resolver).with(csrf())), 403, "MSG08");
+        verifyNoInteractions(changes);
     }
 
     private static RequestPostProcessor anonymousRequest() {

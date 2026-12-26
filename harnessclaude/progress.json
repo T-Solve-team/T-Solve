@@ -192,9 +192,11 @@
         "jira-connected-signal": "passing",
         "sign-in-activity-port": "passing",
         "handover-same-manager": "in-progress",
-        "jira-role-project-key": "in-progress"
+        "jira-role-project-key": "in-progress",
+        "project-members-port": "evaluating",
+        "project-roles-source": "evaluating"
       },
-      "lastUpdated": "2026-12-26T05:52:22.975Z",
+      "lastUpdated": "2026-12-26T21:21:24.503Z",
       "branch": "feat/identity",
       "repos": [
         "default"
@@ -275,9 +277,11 @@
         "project-settings-tab": "passing",
         "project-retired-code-removal": "passing",
         "project-sync-metrics": "passing",
-        "project-assist-history": "passing"
+        "project-assist-history": "passing",
+        "project-members-in-tsolve-api": "evaluating",
+        "project-members-in-tsolve-tab": "evaluating"
       },
-      "lastUpdated": "2026-12-24T15:43:16.714Z",
+      "lastUpdated": "2026-12-26T21:21:26.252Z",
       "branch": "feat/KAN-128-project-integration-add-ticket-resolver",
       "repos": [
         "default"

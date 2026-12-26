@@ -4377,3 +4377,17 @@
 {"ts":"2026-12-26T20:52:18.142Z","type":"spec-approved","module":"chatbot","specHash":"3e4ee506356526b619de5d285f37441966a50b174d5e9b860864795c1ef216f5"}
 {"ts":"2026-12-26T20:52:18.414Z","type":"spec-approved","module":"knowledge-gap","specHash":"a472774720d24332f05b3350d6f98ce7728490d5f05cf98510f004ae1b2b061e"}
 {"ts":"2026-12-26T20:52:18.698Z","type":"spec-approved","module":"fe-foundation","specHash":"447e026aa270619d30dad290c5fff1501012eaec605d572ba68f7a8b3919e368"}
+{"ts":"2026-12-26T20:52:16.195Z","type":"spec-approved","module":"project-integration","specHash":"6f4d142d2db92e94d487e5a5bfdcc66a989a0df27b6282052d39f7d276b1d8ea"}
+{"ts":"2026-12-26T20:52:16.465Z","type":"spec-approved","module":"identity","specHash":"2aa8c3670d3fee8d9d6bbde088fd0e28377efabb094fcb27faaf2b2084d5524a"}
+{"ts":"2026-12-26T21:21:22.986Z","type":"feature-status","module":"identity","feature":"project-members-port","from":null,"to":"pending"}
+{"ts":"2026-12-26T21:21:23.275Z","type":"feature-status","module":"identity","feature":"project-members-port","from":"pending","to":"in-progress"}
+{"ts":"2026-12-26T21:21:23.571Z","type":"feature-status","module":"identity","feature":"project-members-port","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-26T21:21:23.894Z","type":"feature-status","module":"identity","feature":"project-roles-source","from":null,"to":"pending"}
+{"ts":"2026-12-26T21:21:24.203Z","type":"feature-status","module":"identity","feature":"project-roles-source","from":"pending","to":"in-progress"}
+{"ts":"2026-12-26T21:21:24.504Z","type":"feature-status","module":"identity","feature":"project-roles-source","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-26T21:21:24.781Z","type":"feature-status","module":"project-integration","feature":"project-members-in-tsolve-api","from":null,"to":"pending"}
+{"ts":"2026-12-26T21:21:25.063Z","type":"feature-status","module":"project-integration","feature":"project-members-in-tsolve-api","from":"pending","to":"in-progress"}
+{"ts":"2026-12-26T21:21:25.367Z","type":"feature-status","module":"project-integration","feature":"project-members-in-tsolve-api","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-26T21:21:25.675Z","type":"feature-status","module":"project-integration","feature":"project-members-in-tsolve-tab","from":null,"to":"pending"}
+{"ts":"2026-12-26T21:21:25.962Z","type":"feature-status","module":"project-integration","feature":"project-members-in-tsolve-tab","from":"pending","to":"in-progress"}
+{"ts":"2026-12-26T21:21:26.253Z","type":"feature-status","module":"project-integration","feature":"project-members-in-tsolve-tab","from":"in-progress","to":"evaluating"}

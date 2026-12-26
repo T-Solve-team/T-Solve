@@ -6,8 +6,10 @@
  *
  * OpenAPI spec version: 0.1.0-stub
  */
+import type { MembersSource } from './membersSource';
 import type { SiteProjectRow } from './siteProjectRow';
 
 export interface SiteProjectList {
+  membersSource: MembersSource;
   projects: SiteProjectRow[];
 }

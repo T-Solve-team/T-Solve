@@ -25,7 +25,9 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import vn.tsolve.common.exception.NotFoundException;
 import vn.tsolve.common.security.Role;
 import vn.tsolve.common.security.TSolveUser;
+import vn.tsolve.identity.service.ProjectMembers;
 import vn.tsolve.identity.signin.port.TenantScope;
+import vn.tsolve.project.dto.MembersSource;
 import vn.tsolve.project.dto.MyProjectRow;
 import vn.tsolve.project.dto.PersonDepartment;
 import vn.tsolve.project.dto.ProjectMemberResponse;
@@ -62,12 +64,15 @@ class ProjectMemberServiceImplTest {
     @Mock
     private ProjectPeople people;
 
+    @Mock
+    private ProjectMembers members;
+
     private ProjectMemberServiceImpl service;
 
     @BeforeEach
     void setup() {
         ProjectStateResolver stateResolver = new ProjectStateResolver(people);
-        service = new ProjectMemberServiceImpl(repository, scope, settingsRepository, people, stateResolver);
+        service = new ProjectMemberServiceImpl(repository, scope, settingsRepository, people, stateResolver, members);
         var user = new TSolveUser(CALLER, "pm@example.test", "PM", Set.of(Role.PROJECT_MANAGER));
         SecurityContextHolder.getContext()
                 .setAuthentication(UsernamePasswordAuthenticationToken.authenticated(user, null, user.authorities()));
@@ -120,7 +125,8 @@ class ProjectMemberServiceImplTest {
                         ProjectState.WAITING_TO_COMPLETE,
                         new WaitingReasonResponse(
                                 WaitingReasonCode.PROJECT_MANAGER_WITHOUT_DEPARTMENT,
-                                List.of(new WaitingReasonResponse.Person("Alice", null)))));
+                                List.of(new WaitingReasonResponse.Person("Alice", null))),
+                        MembersSource.T_SOLVE));
     }
 
     @Test
@@ -130,12 +136,14 @@ class ProjectMemberServiceImplTest {
         when(people.isProjectManager(CALLER, PROJECT)).thenReturn(true);
         when(people.projectManagers(PROJECT)).thenReturn(Set.of(CALLER));
         when(people.departmentOf(CALLER)).thenReturn(Optional.of(new PersonDepartment(CALLER, "PM", DEPT, "Ops")));
+        when(members.fromJira()).thenReturn(true);
 
         ProjectSummaryResponse result = service.getProject(PROJECT);
 
         assertThat(result.state()).isEqualTo(ProjectState.ACTIVE);
         assertThat(result.projectManagers()).containsExactly("PM");
         assertThat(result.waitingReason()).isNull();
+        assertThat(result.membersSource()).isEqualTo(MembersSource.JIRA);
         verify(settingsRepository, never()).isActiveAdmin(any());
     }
 
