@@ -110,6 +110,7 @@
   font-family: var(--font-heading);
   font-stretch: 74%;
   font-weight: 800;
+  line-height: 1.1; /* two lines stay inside the 72 px header, which the chatbot page counts on (BUG-689) */
   word-spacing: 0.06em;
 }
 
@@ -163,10 +164,9 @@
     padding-inline: var(--ant-padding);
   }
 
-  /* "Section title" 24: two lines stay inside the 72 px header, which the chatbot page counts on (BUG-689). */
+  /* "Section title" 24: at 30 a word of the title is wider than the room left. */
   .title.title {
     font-size: 24px;
-    line-height: 1.1;
   }
 
   .content {
