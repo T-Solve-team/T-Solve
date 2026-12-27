@@ -37,6 +37,7 @@ export function ReviewPage() {
 
   return (
     <Tabs
+      type="card"
       activeKey={activeTab}
       onChange={handleTabChange}
       items={[

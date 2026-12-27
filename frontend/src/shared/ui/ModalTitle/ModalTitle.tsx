@@ -5,8 +5,15 @@ import styles from './ModalTitle.module.css';
 /** Figma "Web/Modal Header" kinds: Form (title only), Confirm (warning icon), Danger (error icon). */
 export type ModalKind = 'form' | 'confirm' | 'danger';
 
-/** Internal to shared/ui: the title row of ConfirmDialog and FormModal. */
-export function ModalTitle({ kind, children }: { kind: ModalKind; children: ReactNode }) {
+type ModalTitleProps = {
+  kind: ModalKind;
+  /** The title is a whole sentence (the message of ConfirmDialog): reading text, not the heading font. */
+  isQuestion?: boolean;
+  children: ReactNode;
+};
+
+/** Internal to shared/ui: the title row of ConfirmDialog, FormModal and DetailModal. */
+export function ModalTitle({ kind, isQuestion = false, children }: ModalTitleProps) {
   return (
     <span className={styles.title}>
       {kind !== 'form' && (
@@ -15,7 +22,7 @@ export function ModalTitle({ kind, children }: { kind: ModalKind; children: Reac
           aria-hidden
         />
       )}
-      {children}
+      {isQuestion ? children : <span className={styles.name}>{children}</span>}
     </span>
   );
 }

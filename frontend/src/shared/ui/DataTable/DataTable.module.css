@@ -4,7 +4,8 @@
 }
 
 /* A card or a dialog that already has an outline sets --table-outline to none. */
-.table .rows {
+.table .rows,
+.failed {
   border-radius: var(--ant-border-radius);
   box-shadow: var(--table-outline, var(--ant-box-shadow-tertiary));
 }

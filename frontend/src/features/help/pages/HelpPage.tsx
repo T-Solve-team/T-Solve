@@ -113,6 +113,7 @@ export function HelpPage() {
   return (
     <Flex vertical className={styles.page}>
       <Tabs
+        type="card"
         // An unknown guide still needs one tab the keyboard can reach; onTabClick also fires on that tab.
         activeKey={text === undefined ? guides[0]?.id : guideId}
         onTabClick={(id) => void navigate(paths.help(id))}
