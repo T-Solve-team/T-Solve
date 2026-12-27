@@ -83,7 +83,7 @@ function SettingsForm({ projectId, settings, isRemoved, members }: SettingsFormP
 
   // Tabs keep the form mounted, so new initialValues cannot clear a removed Resolver.
   useEffect(() => {
-    const selected = form.getFieldValue('defaultResolverId');
+    const selected: unknown = form.getFieldValue('defaultResolverId');
     if (
       selected !== NO_RESOLVER &&
       !members.some((member) => member.role === 'MEMBER' && member.userId === selected)
