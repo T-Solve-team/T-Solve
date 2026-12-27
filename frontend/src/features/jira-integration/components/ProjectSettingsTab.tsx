@@ -1,4 +1,5 @@
 import { Button, Flex, Form, InputNumber, Select, Switch, Typography } from 'antd';
+import { useEffect } from 'react';
 import type { ProjectMemberResponse, ProjectSettings } from '@/shared/api';
 import { useSession } from '@/shared/auth';
 import { showMessage } from '@/shared/messages';
@@ -79,6 +80,17 @@ function SettingsForm({ projectId, settings, isRemoved, members }: SettingsFormP
   ];
 
   const resolverIds = new Set(resolverOptions.map((option) => option.value));
+
+  // Tabs keep the form mounted, so new initialValues cannot clear a removed Resolver.
+  useEffect(() => {
+    const selected = form.getFieldValue('defaultResolverId');
+    if (
+      selected !== NO_RESOLVER &&
+      !members.some((member) => member.role === 'MEMBER' && member.userId === selected)
+    ) {
+      form.setFieldValue('defaultResolverId', NO_RESOLVER);
+    }
+  }, [form, members]);
 
   function handleFinish(values: SettingsFormValues) {
     const data = toRequest(values);
