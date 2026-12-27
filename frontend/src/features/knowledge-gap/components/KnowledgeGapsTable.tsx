@@ -1,5 +1,5 @@
-import { Flex, Typography } from 'antd';
-import { KnowledgeGapStatus, type ApiError, type KnowledgeGap } from '@/shared/api';
+import { Flex } from 'antd';
+import type { ApiError, KnowledgeGap } from '@/shared/api';
 import { formatDate } from '@/shared/lib';
 import { paths } from '@/shared/routing';
 import { cells, DataTable, type DataTableColumn } from '@/shared/ui';
@@ -33,7 +33,7 @@ const COLUMNS: DataTableColumn<KnowledgeGap>[] = [
     ellipsis: false,
     render: (_, gap) => (
       <Flex gap="small" align="center" wrap>
-        {gap.status === KnowledgeGapStatus.OPEN ? 'Open' : cells.tag('CLOSED')}
+        {cells.tag(gap.status)}
         {gap.reopened && cells.tag('REOPENED')}
       </Flex>
     ),
@@ -67,7 +67,7 @@ const COLUMNS: DataTableColumn<KnowledgeGap>[] = [
       if (!gap.overdue) return formatted;
       return (
         <Flex gap="small" align="center" wrap>
-          <Typography.Text type="danger">{formatted}</Typography.Text>
+          <span>{formatted}</span>
           {cells.tag('OVERDUE')}
         </Flex>
       );

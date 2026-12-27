@@ -1,3 +1,9 @@
+/* The top part of the list's frame, as on the Review screen. */
+.toolbar {
+  padding: 13px var(--ant-padding);
+  border-bottom: var(--ant-line-width) solid var(--ant-color-text);
+}
+
 .department {
   width: 240px;
 }

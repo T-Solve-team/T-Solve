@@ -3,9 +3,50 @@
   overflow-wrap: anywhere;
 }
 
-.title {
+/* The bar and title of Ticket Detail. Pulled over the padding of the App Shell, up to the edges of the content. */
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  margin: calc(-1 * var(--ant-padding-lg)) -28px 0;
+  padding: 12px 28px;
+  border-block-end: var(--ant-line-width) solid var(--ant-color-border);
+  background: var(--ant-color-fill-alter);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ant-margin-xs);
+}
+
+/* Doubled: antd sets the font and size of a Typography title itself. */
+.title.title {
+  max-width: 34ch;
   margin: 0;
   overflow-wrap: anywhere;
+  font-family: var(--font-heading);
+  font-size: 38px;
+  font-stretch: 74%;
+  font-weight: 800;
+  line-height: 1.1;
+  word-spacing: 0.06em;
+}
+
+@media (max-width: 760px) {
+  .actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+}
+
+/* Phone: the App Shell pads less. */
+@media (max-width: 575px) {
+  .bar {
+    margin-inline: calc(-1 * var(--ant-padding));
+    padding-inline: var(--ant-padding);
+  }
 }
 
 .badge {

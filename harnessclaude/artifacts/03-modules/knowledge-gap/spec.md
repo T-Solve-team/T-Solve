@@ -10,6 +10,7 @@ owner: BA
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-27 | STORY-010 | AC-010.2: an open topic shows "Open" as a tag in the list, as on the detail page; this replaces the "Open" as text part of the 2026-12-24 row; the criterion wording is unchanged | KAN-693 (BUG-696); user decision 27/12 |
 | 2026-12-27 | KG2 | A Chatbot question has no Department, so its topics are "No Department" topics, which only Knowledge Managers and the assignee see; topics of Issues keep the Department of their Project. Topics made before keep their Department. No criterion changed (KAN-676) | chatbot AC-018.3. The asker's Department does not tell what a question is about. User decision 27/12; to be reviewed by the module owner in the pull request |
 | 2026-12-26 | STORY-001 | AC-001.2 and KG10: the signal of an Issue is stored in the publisher's transaction, not after its commit; AC-001.7 now covers the Chatbot signal and the job queue; new AC-001.10: when the signal of an Issue cannot be stored, the publisher rolls back and its retried job reports the gap again | BUG-516: the signal was lost for good when storing it failed after the commit. User decision 26/12 (KAN-657) |
 | 2026-12-24 | STORY-010 | New AC-010.11 and AC-010.12: a topic leads to its answer (Write Solution, Upload document, or how to write it in Jira) | UI review of 24/12: the screen said what is missing but not how to add it. User decision 24/12 |

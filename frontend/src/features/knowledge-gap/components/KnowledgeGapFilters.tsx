@@ -48,7 +48,7 @@ export function KnowledgeGapFilters({
       : ALL_DEPARTMENTS;
 
   return (
-    <Flex align="end" gap="middle" wrap>
+    <Flex align="end" gap="middle" wrap className={styles.toolbar}>
       <Flex vertical gap="small">
         <span id="knowledge-gap-status-label">Status</span>
         <div role="group" aria-labelledby="knowledge-gap-status-label">

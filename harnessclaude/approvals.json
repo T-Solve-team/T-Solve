@@ -2540,8 +2540,8 @@
     }
   },
   "knowledge-gap": {
-    "specHash": "a472774720d24332f05b3350d6f98ce7728490d5f05cf98510f004ae1b2b061e",
-    "approvedAt": "2026-12-26T20:52:18.411Z",
+    "specHash": "7129b321fb95eba18595f20cb97c3a6036d729f743900bb06825169f5f4679ad",
+    "approvedAt": "2026-12-27T16:56:36.698Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a  is published and its transaction commits, THE backend SHALL store",
