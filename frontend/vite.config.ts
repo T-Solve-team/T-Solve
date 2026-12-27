@@ -51,6 +51,8 @@ export default defineConfig({
     environment: 'jsdom',
     globals: true,
     setupFiles: ['./src/test/setup.ts'],
+    // Vitest empties every style sheet. A test that reads one (jsdom has no layout) imports it with ?raw.
+    css: { include: [/\.css\?raw$/] },
     coverage: {
       provider: 'v8',
       reporter: ['text-summary', 'html', 'json-summary'],
