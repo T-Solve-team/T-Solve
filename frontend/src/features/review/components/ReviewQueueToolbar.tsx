@@ -42,9 +42,9 @@ export function ReviewQueueToolbar({
 }: ReviewQueueToolbarProps) {
   const hasSelection = selectedCount > 0 && selectedCount <= MAX_REVIEW_SELECTION && !isDisabled;
   return (
-    <Flex justify="space-between" align="end" gap="middle" wrap>
-      <Flex align="end" gap="middle">
-        <Flex vertical gap="small">
+    <Flex className={styles.toolbar} justify="space-between" align="center" gap="middle" wrap>
+      <Flex align="center" gap="middle" wrap>
+        <Flex align="center" gap="small">
           <label htmlFor="review-queue-department">Department</label>
           <Select<DepartmentFilterValue>
             id="review-queue-department"
@@ -57,28 +57,26 @@ export function ReviewQueueToolbar({
             ]}
           />
         </Flex>
-        <div className={styles.count}>
-          <SelectionStatus
-            selectedCount={selectedCount}
-            total={total}
-            isDisabled={isSelectionLocked}
-            onSelectAll={onSelectAll}
-            onClear={onClearSelection}
-          />
-        </div>
+        <SelectionStatus
+          selectedCount={selectedCount}
+          total={total}
+          isDisabled={isSelectionLocked}
+          onSelectAll={onSelectAll}
+          onClear={onClearSelection}
+        />
       </Flex>
       {selectedCount > 0 && (
-        <Flex gap="middle">
+        <div className={styles.actions}>
           <Button disabled={!hasSelection} onClick={onRequestChanges}>
             Request Changes
           </Button>
-          <Button disabled={!hasSelection} onClick={onReject}>
+          <Button danger disabled={!hasSelection} onClick={onReject}>
             Reject
           </Button>
           <Button type="primary" disabled={!hasSelection} onClick={onApprove}>
             Approve
           </Button>
-        </Flex>
+        </div>
       )}
     </Flex>
   );

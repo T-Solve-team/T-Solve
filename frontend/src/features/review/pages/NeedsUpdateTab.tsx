@@ -102,8 +102,14 @@ function NeedsUpdateContent({ departmentId }: { departmentId: string | undefined
   }
 
   return (
-    <Flex vertical gap="large">
-      <Flex justify="space-between" align="center" gap="middle" wrap>
+    <Flex vertical>
+      <Flex
+        className={toolbarStyles.toolbar}
+        justify="space-between"
+        align="center"
+        gap="middle"
+        wrap
+      >
         <Flex align="center" gap="middle" wrap>
           <Flex align="center" gap="small">
             <Typography.Text>Department</Typography.Text>
@@ -128,7 +134,7 @@ function NeedsUpdateContent({ departmentId }: { departmentId: string | undefined
           </Typography.Text>
         </Flex>
         {selectedIds.length > 0 && (
-          <Flex gap="middle" wrap>
+          <div className={toolbarStyles.actions}>
             <Button
               disabled={selectedTicketId === null || isBusy}
               onClick={() => setOpenDialog('assign')}
@@ -149,7 +155,7 @@ function NeedsUpdateContent({ departmentId }: { departmentId: string | undefined
             >
               Withdraw
             </Button>
-          </Flex>
+          </div>
         )}
       </Flex>
 

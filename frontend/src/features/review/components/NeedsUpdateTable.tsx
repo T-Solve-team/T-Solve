@@ -2,6 +2,7 @@ import type { ApiError, NeedsUpdateTicketItem, OpenVersionStatus } from '@/share
 import type { TableSort } from '@/shared/lib';
 import { paths } from '@/shared/routing';
 import { cells, DataTable, type DataTableColumn } from '@/shared/ui';
+import pageStyles from '../pages/ReviewPage.module.css';
 
 const OPEN_VERSION_STATUS_LABELS: Record<OpenVersionStatus, string> = {
   DRAFT: 'Draft',
@@ -34,6 +35,7 @@ const COLUMNS: DataTableColumn<NeedsUpdateTicketItem>[] = [
     width: 190,
     ellipsis: false,
     sortable: true,
+    className: pageStyles.title,
     render: (_, t) => cells.link(paths.ticketDetail(t.ticketId), t.title),
   },
   {
