@@ -226,6 +226,27 @@ status, with the Workspace bound, only for a status change (one line there; jira
 - Errors never fail the jira-app webhook: logged with key and exception class; a Jira-unavailable hand-over is
   retried by the follow-up job.
 
+### STORY-023: auto-assign by skill, urgency and workload (KAN-678, 27/12)
+
+Order in `ResolverRecommender` (still read-only, still never throws; any failure → default Resolver path):
+
+1. Candidates in the order they were added to T-Solve (`ProjectRolesRepository` orders by `created_at`, id). None → stop.
+2. Skill: embedding → neighbours → their assignees. No Issue text or no neighbour → skill 0 for everyone, no failure.
+3. `JiraClient.resolutionSlaField`: `GET /rest/api/3/field`, the field of type `sd-sla-field` named "Time to resolution".
+   A refusal, an outage or no such field → go on without SLA (AC-023.17). The Jira App's `read:jira-work` covers the call.
+4. `JiraClient.urgencyFields` (the Issue) and `JiraClient.openIssues` (replaces `openIssueCounts`): priority, `duedate`,
+   and `ongoingCycle.breachTime.epochMillis` of the SLA field unless `ongoingCycle.paused`.
+5. `UrgencyScale` turns them into a level and its source; on equal levels the source is SLA, then due date, then
+   priority. Working hours are counted to at most 366 days ahead and once per deadline.
+6. `ResolverRecommender.choose` applies AC-023.3, 023.4 and 023.14 on plain values.
+
+Timeline: the `AUTO_ASSIGNED` reason is `<way>:<level>:<source>`, e.g. `SIMILAR_TICKETS:5:PRIORITY`; the web app turns the
+way into text and does not show the code. Older events hold a number there.
+
+Configuration: `TRACKER_AUTO_ASSIGN_URGENCY_WEIGHTS` (levels 1–4, default `0,0.01,0.03,0.2`) and
+`TRACKER_AUTO_ASSIGN_DEADLINE_HOURS` (limits of levels 5, 4, 3 and 2, default `4,8,24,40`); wrong lists stop the start-up.
+`TRACKER_AUTO_ASSIGN_LOAD_PENALTY` is removed. No table, endpoint or generated API changes.
+
 ## Ports and dependencies
 
 | Need | Owner | Until it exists |

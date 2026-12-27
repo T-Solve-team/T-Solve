@@ -12,7 +12,7 @@ import {
   BEFORE_ISSUE_ASSIST,
   COMPLEX_REASON_LABELS,
   OUTCOME_LABELS,
-  TIMELINE_LABELS,
+  timelineText,
   WRONG_MARK_LABELS,
   percentage,
 } from '../lib/issue-assist-labels';
@@ -217,17 +217,20 @@ export function IssueAssistDetail({ issueKey }: { issueKey: string }) {
         <h3 id="issue-assist-timeline">Timeline</h3>
         {timeline.length ? (
           <ol className={styles.timeline} aria-labelledby="issue-assist-timeline">
-            {timeline.map((entry, index) => (
-              <li key={`${entry.at}:${index}`}>
-                <span>{TIMELINE_LABELS.get(entry.type) ?? entry.type}</span>
-                {entry.actorName && <span> · {entry.actorName}</span>}
-                <time className={styles.muted} dateTime={entry.at}>
-                  {' '}
-                  · {formatDateTime(entry.at)}
-                </time>
-                {entry.reason && <p className={styles.literal}>{entry.reason}</p>}
-              </li>
-            ))}
+            {timeline.map((entry, index) => {
+              const { label, reason } = timelineText(entry.type, entry.reason);
+              return (
+                <li key={`${entry.at}:${index}`}>
+                  <span>{label}</span>
+                  {entry.actorName && <span> · {entry.actorName}</span>}
+                  <time className={styles.muted} dateTime={entry.at}>
+                    {' '}
+                    · {formatDateTime(entry.at)}
+                  </time>
+                  {reason && <p className={styles.literal}>{reason}</p>}
+                </li>
+              );
+            })}
           </ol>
         ) : (
           <p className={styles.muted}>—</p>
