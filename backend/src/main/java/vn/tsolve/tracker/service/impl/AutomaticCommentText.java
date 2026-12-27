@@ -30,7 +30,7 @@ final class AutomaticCommentText {
     private static final Pattern BOLD = Pattern.compile(
             "(?<!" + BOLD_NEIGHBOR + ")\\*\\*(?![\\s/\\\\])([^*]++)(?<![\\s/\\\\])\\*\\*(?!" + BOLD_NEIGHBOR + ")");
 
-    private static final String SOURCE = "(?:Giải pháp|Solution) ++\\p{Nd}++";
+    private static final String SOURCE = "(?:Giải pháp|Solution) ++(?:số ++|number ++|#)?+\\p{Nd}++";
     private static final String CITATION = "(?:(?:theo|see|from) )?" + SOURCE;
     private static final Pattern BRACKETED_SOURCE =
             Pattern.compile("(?iu) ?(?:\\(" + CITATION + "\\)|\\[" + CITATION + "\\])");
@@ -38,6 +38,12 @@ final class AutomaticCommentText {
             Pattern.compile("(?iu)^(- |\\d++\\. |)" + SOURCE + "(?: *+[:.–—-](?: ++|$)|$)");
     private static final Pattern INLINE_SOURCE =
             Pattern.compile("(?<![\\p{L}\\p{Nd}])(?=[GS])(?iu:" + SOURCE + ")(?![\\p{L}\\p{Nd}]|\\.\\p{Nd})");
+    // BUG-670: "số 1", "thứ hai" or "the second" names a source in any case; "giải pháp 2 lớp" does not
+    private static final Pattern ORDINAL_SOURCE = Pattern.compile("(?iu)(?<![\\p{L}\\p{Nd}])(?:"
+            + "(giải pháp|cách giải quyết) ++(?:số ++\\p{Nd}++|thứ ++(?:nhất|hai|ba|tư|bốn|năm|\\p{Nd}++))"
+            + "|solution ++(?:number ++|#)\\p{Nd}++"
+            + "|(?:the ++)?+(?:first|second|third|fourth|fifth) ++solution"
+            + ")(?![\\p{L}\\p{Nd}]|\\.\\p{Nd})");
 
     private AutomaticCommentText() {}
 
@@ -94,6 +100,10 @@ final class AutomaticCommentText {
         text = INLINE_SOURCE
                 .matcher(text)
                 .replaceAll(match -> match.group().startsWith("G") ? "Giải pháp này" : "this solution");
+
+        text = ORDINAL_SOURCE
+                .matcher(text)
+                .replaceAll(match -> match.group(1) == null ? "this solution" : match.group(1) + " này");
 
         code.reset();
         return INLINE_CODE.matcher(text).replaceAll(span -> {

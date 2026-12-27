@@ -111,10 +111,6 @@ public class PrometheusLoadReader {
     }
 
     private Map<String, Figures> readAll(Instant now) {
-        long sinceMidnight = Math.max(
-                1,
-                Duration.between(now.atZone(LOCAL_ZONE).truncatedTo(ChronoUnit.DAYS), now.atZone(LOCAL_ZONE))
-                        .toSeconds());
         Map<String, Double> requests = byWorkspace(REQUESTS + " * 60");
         Map<String, Double> errorRates = byWorkspace(ERROR_RATE);
         Map<String, Double> activeUsers = byWorkspace("max by (workspace) (tsolve_active_users_24h)");
@@ -122,9 +118,8 @@ public class PrometheusLoadReader {
         Map<String, Double> failed = byWorkspace("max by (workspace) (tsolve_workspace_jobs_failed_24h)");
         Map<String, Double> aiSucceeded = new HashMap<>();
         Map<String, Double> aiFailed = new HashMap<>();
-        query("sum by (workspace, status) (increase(tsolve_ai_calls_total[" + sinceMidnight + "s]))")
-                .forEach(sample -> ("failure".equals(sample.status()) ? aiFailed : aiSucceeded)
-                        .put(sample.workspace(), sample.value()));
+        query(aiCalls(now)).forEach(sample -> ("failure".equals(sample.status()) ? aiFailed : aiSucceeded)
+                .put(sample.workspace(), sample.value()));
         Map<String, Double> storage = byWorkspace("max by (workspace) (tsolve_workspace_database_bytes)"
                 + " + max by (workspace) (tsolve_workspace_object_storage_bytes)");
         List<Sample> successes = query(SYNC_SUCCESS);
@@ -189,6 +184,24 @@ public class PrometheusLoadReader {
             }
         }
         return figures;
+    }
+
+    private static String aiCalls(Instant now) {
+        long sinceMidnight = Math.max(
+                1,
+                Duration.between(now.atZone(LOCAL_ZONE).truncatedTo(ChronoUnit.DAYS), now.atZone(LOCAL_ZONE))
+                        .toSeconds());
+        // Micrometer starts at the first call. Add the minimum only for new series. The zero fallbacks
+        // keep both sides of the sum present for single samples and existing series.
+        // ponytail: Restarts can lower the minimum. A monitoring gap over 1h across midnight can mask old series.
+        return """
+                sum by (workspace, status) (
+                  increase(tsolve_ai_calls_total[%1$ds]) or min_over_time(tsolve_ai_calls_total[%1$ds]) * 0
+                ) + sum by (workspace, status) (
+                  (min_over_time(tsolve_ai_calls_total[%1$ds])
+                    unless last_over_time(tsolve_ai_calls_total[1h] offset %1$ds))
+                  or min_over_time(tsolve_ai_calls_total[%1$ds]) * 0
+                )""".formatted(sinceMidnight);
     }
 
     private Map<String, Double> byWorkspace(String promql) {

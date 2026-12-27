@@ -1,5 +1,6 @@
 package vn.tsolve.notification.service.impl;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -24,6 +25,7 @@ import vn.tsolve.platform.dto.WorkspaceSummary;
 import vn.tsolve.platform.service.WorkspaceCatalog;
 import vn.tsolve.tracker.dto.JiraAccount;
 import vn.tsolve.tracker.service.JiraServiceAccount;
+import vn.tsolve.worker.dto.OutboundEmail;
 import vn.tsolve.worker.exception.EmailOutboxUnavailableException;
 import vn.tsolve.worker.service.EmailOutboxService;
 
@@ -106,8 +108,8 @@ public class NotificationEmailEnqueuer {
         // A failed lookup only drops the Jira button, never the email.
         String jiraSite = safely(() -> jira.current().map(JiraAccount::siteUrl).orElse(null));
         Map<UUID, Optional<TSolveUser>> recipients = new HashMap<>();
-        for (int index = 0; index < entries.size(); index++) {
-            NotificationStored.Entry entry = entries.get(index);
+        List<Rendered> rendered = new ArrayList<>(entries.size());
+        for (NotificationStored.Entry entry : entries) {
             try {
                 // Re-checked now: the Account may have been deactivated since the row was written (AC-007.4).
                 TSolveUser recipient = recipients
@@ -116,7 +118,7 @@ public class NotificationEmailEnqueuer {
                 if (recipient == null || recipient.email().isBlank()) {
                     continue;
                 }
-                outbox.queue(renderer.render(new NotificationEmailContent(
+                OutboundEmail email = renderer.render(new NotificationEmailContent(
                         entry.type(),
                         entry.target(),
                         entry.text(),
@@ -125,25 +127,50 @@ public class NotificationEmailEnqueuer {
                         entry.createdAt(),
                         workspaceName,
                         origin,
-                        jiraSite)));
+                        jiraSite));
+                rendered.add(new Rendered(entry, email));
+            } catch (RuntimeException failure) {
+                logNotQueued(entry);
+            }
+        }
+        queueRendered(outbox, rendered);
+    }
+
+    private static void queueRendered(EmailOutboxService outbox, List<Rendered> rendered) {
+        if (rendered.size() > 1) {
+            try {
+                outbox.queueAll(rendered.stream().map(Rendered::email).toList());
+                return;
             } catch (EmailOutboxUnavailableException outage) {
-                // The Jobs database is down: every further queue call would wait for a connection on the sender's
-                // thread (BUG-164, BUG-226), so stop and say it once.
-                NotificationCommitBatch batch = NotificationCommitBatch.running();
-                if (batch != null) {
-                    // The later events of this transaction are counted too; the batch logs one summary.
-                    batch.outage(entries.size() - index);
-                } else {
-                    LOG.warn(
-                            "Notification emails not queued: {} of {} (the email outbox is unavailable)",
-                            entries.size() - index,
-                            entries.size());
-                }
+                reportOutage(rendered.size(), rendered.size());
+                return;
+            } catch (RuntimeException failure) {
+                // The outbox wrote nothing. Retry individually so one invalid address loses only its own email.
+            }
+        }
+        for (int index = 0; index < rendered.size(); index++) {
+            Rendered item = rendered.get(index);
+            try {
+                outbox.queue(item.email());
+            } catch (EmailOutboxUnavailableException outage) {
+                reportOutage(rendered.size() - index, rendered.size());
                 return;
             } catch (RuntimeException failure) {
                 // The exception text may carry the address or the mail itself.
-                logNotQueued(entry);
+                logNotQueued(item.entry());
             }
+        }
+    }
+
+    private record Rendered(NotificationStored.Entry entry, OutboundEmail email) {}
+
+    // Further attempts would block the sender again. Count later events in the same warning (BUG-164, BUG-226).
+    private static void reportOutage(int remaining, int total) {
+        NotificationCommitBatch batch = NotificationCommitBatch.running();
+        if (batch != null) {
+            batch.outage(remaining);
+        } else {
+            LOG.warn("Notification emails not queued: {} of {} (the email outbox is unavailable)", remaining, total);
         }
     }
 

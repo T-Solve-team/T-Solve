@@ -21,7 +21,17 @@ public record IssueAssistDetail(
 
     public record WrongMark(String resolverName, String reason, String text, Instant markedAt) {}
 
-    public record TimelineEntry(String type, Instant at, String actorName, String reason) {}
+    public record TimelineEntry(
+            String type,
+            Instant at,
+            String actorName,
+            String reason,
+            String previousResolverName,
+            String resolverName) {
+        public TimelineEntry(String type, Instant at, String actorName, String reason) {
+            this(type, at, actorName, reason, null, null);
+        }
+    }
 
     public record Permissions(boolean canMarkWrong, boolean canDecideDuplicate) {}
 }

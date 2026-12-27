@@ -1,12 +1,13 @@
 /*
  * 11.1 explorer (KAN-372, plans/261118-1513-wiki-ui-redesign-preview/wiki-variant-b.html):
- * navigator | list | preview in one card that fills the viewport under the 64px header; each pane scrolls.
+ * navigator | list | preview in one card that fills the viewport under the 72px header; each pane scrolls.
  */
 .explorer {
   display: grid;
   grid-template-columns: 256px minmax(0, 1fr) 360px;
   grid-template-areas: 'nav list preview';
-  height: calc(100vh - 64px - var(--ant-padding-lg));
+  /* App shell: header 72 + content padding 24 top, 32 bottom. */
+  height: calc(100vh - 128px);
   min-height: 560px;
   overflow: hidden;
   border-radius: var(--ant-border-radius-lg);

@@ -7653,12 +7653,14 @@ components:
         markedAt: { type: string, format: date-time }
     IssueAssistTimelineEntry:
       type: object
-      required: [type, at, actorName, reason]
+      required: [type, at, actorName, reason, previousResolverName, resolverName]
       properties:
         type: { type: string }
         at: { type: string, format: date-time }
         actorName: { type: [string, 'null'] }
         reason: { type: [string, 'null'] }
+        previousResolverName: { type: [string, 'null'] }
+        resolverName: { type: [string, 'null'] }
     IssueAssistPermissions:
       type: object
       required: [canMarkWrong, canDecideDuplicate]

@@ -209,6 +209,23 @@ class WorkspaceLoadServiceImplTest {
     }
 
     @Test
+    void countsFirstAiSampleOnlyForSeriesNewSinceMidnight_BUG_669() {
+        workspace("Bluefin Co", "bluefin", ACTIVE);
+        list(service());
+
+        // The fake records PromQL. At 10:30 local time, the lookback must end 37,800 seconds ago at midnight.
+        assertThat(prometheus.queries(Column.AI_CALLS)).singleElement().satisfies(query -> assertThat(query)
+                .isEqualToIgnoringWhitespace("""
+                        sum by (workspace, status) (
+                          increase(tsolve_ai_calls_total[37800s]) or min_over_time(tsolve_ai_calls_total[37800s]) * 0
+                        ) + sum by (workspace, status) (
+                          (min_over_time(tsolve_ai_calls_total[37800s])
+                            unless last_over_time(tsolve_ai_calls_total[1h] offset 37800s))
+                          or min_over_time(tsolve_ai_calls_total[37800s]) * 0
+                        )"""));
+    }
+
+    @Test
     void countsAiCallsSinceMidnightInHoChiMinhNotUtc_edge_1() {
         workspace("Bluefin Co", "bluefin", WorkspaceStatus.ACTIVE);
 

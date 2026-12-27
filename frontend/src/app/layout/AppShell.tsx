@@ -51,10 +51,13 @@ export function AppShell() {
       <a href={`#${CONTENT_ID}`} className={styles.skipLink} onClick={skipToContent}>
         Skip to content
       </a>
-      <Layout.Sider width={252} className={styles.sider}>
+      <Layout.Sider width={224} className={styles.sider}>
         <div className={styles.logo}>
           <span className={styles.logoMark} aria-hidden="true">
-            T
+            <svg viewBox="0 0 30 30" width="30" height="30" fill="none" stroke="currentColor">
+              <path d="M7 8.5h13M13.5 8.5V22" strokeWidth="3.5" />
+              <path d="m17.5 21 2.5 2.5 5-5.5" strokeWidth="2" />
+            </svg>
           </span>
           <span className={styles.productName}>T-Solve</span>
         </div>
@@ -71,13 +74,7 @@ export function AppShell() {
             aria-label="Open menu"
             onClick={() => setMenuOpen(true)}
           />
-          <Typography.Title
-            level={1}
-            ref={titleRef}
-            tabIndex={-1}
-            className={styles.title}
-            ellipsis
-          >
+          <Typography.Title level={1} ref={titleRef} tabIndex={-1} className={styles.title}>
             {title}
           </Typography.Title>
           <NotificationBell />
@@ -94,6 +91,7 @@ export function AppShell() {
         placement="left"
         size={284}
         title="Menu"
+        classNames={{ body: styles.drawerBody }}
         destroyOnHidden
         onClose={() => setMenuOpen(false)}
       >

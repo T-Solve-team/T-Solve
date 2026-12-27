@@ -47,7 +47,7 @@ export function UserMenu({ fullName }: UserMenuProps) {
       }}
     >
       <Button type="text" className={styles.userButton} aria-label={fullName}>
-        <Avatar size={32} icon={<UserOutlined />} className={styles.avatar} />
+        <Avatar shape="square" size={32} icon={<UserOutlined />} className={styles.avatar} />
         <Typography.Text strong className={styles.userName}>
           {fullName}
         </Typography.Text>

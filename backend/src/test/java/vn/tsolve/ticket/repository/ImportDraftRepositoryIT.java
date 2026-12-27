@@ -137,7 +137,8 @@ class ImportDraftRepositoryIT {
         ImportPreview preview = jira("pm-a", NOW);
         List<IssueComment> comments = List.of(
                 new IssueComment("Hà", Instant.parse("2026-10-02T01:00:00Z"), "Restarted the gateway."),
-                new IssueComment(null, Instant.parse("2026-10-02T02:00:00Z"), "Fixed."));
+                new IssueComment(null, Instant.parse("2026-10-02T02:00:00Z"), "Fixed."),
+                new IssueComment("T-Solve", Instant.parse("2026-10-02T03:00:00Z"), "Suggestion", true));
         rows.save(ImportPreviewRow.jiraIssue(
                 preview.getId(),
                 1,
