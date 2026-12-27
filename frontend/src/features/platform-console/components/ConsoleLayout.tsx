@@ -39,10 +39,12 @@ export function ConsoleLayout() {
         <Menu
           mode="inline"
           aria-label="Console menu"
+          classNames={{ item: styles.item }}
           selectedKeys={selected ? [selected] : []}
           items={[
             ...MENU.map(({ path, label }) => ({
               key: path,
+              className: path === selected ? styles.selectedItem : undefined,
               label: <Link to={path}>{label}</Link>,
             })),
             ...external.flatMap(({ label, url }) =>

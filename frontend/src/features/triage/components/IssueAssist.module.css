@@ -2,7 +2,7 @@
   display: grid;
   grid-template-columns: minmax(0, 430px) minmax(0, 1fr);
   gap: var(--ant-margin);
-  height: calc(100dvh - 88px);
+  height: calc(100dvh - 128px);
   min-height: 480px;
 }
 
