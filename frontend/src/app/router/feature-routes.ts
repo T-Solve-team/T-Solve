@@ -8,6 +8,7 @@ import { jiraIntegrationRoutes } from '@/features/jira-integration';
 import { knowledgeDashboardRoutes } from '@/features/knowledge-dashboard';
 import { knowledgeGapRoutes } from '@/features/knowledge-gap';
 import { myProfileRoutes } from '@/features/my-profile';
+import { myTicketsRoutes } from '@/features/my-tickets';
 import { notificationsRoutes } from '@/features/notifications';
 import { reviewRoutes } from '@/features/review';
 import { searchRoutes } from '@/features/search';
@@ -27,6 +28,7 @@ import type { FeatureRoute } from '@/shared/routing';
 export const featureRoutes: readonly FeatureRoute[] = [
   ...authRoutes,
   ...myProfileRoutes,
+  ...myTicketsRoutes,
   ...usersRoutes,
   ...workspaceRoutes,
   ...jiraIntegrationRoutes,

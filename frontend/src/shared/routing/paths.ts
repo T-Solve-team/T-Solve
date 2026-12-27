@@ -24,6 +24,7 @@ export const paths = {
   importHistory: '/import/history', // 5.4
   ticketDetail: (ticketId: Id = ':ticketId') => `/tickets/${ticketId}`, // 5.5
   solutions: '/solutions', // 6.1 + 6.2 merged (KAN-503)
+  myTickets: '/my-tickets', // My Tickets (tracker STORY-024)
   search: '/search', // redirects to /solutions (AC-001.18)
   ticketList: '/tickets', // redirects to /solutions (AC-001.18)
   review: '/review', // Review screen with tabs (STORY-019)
