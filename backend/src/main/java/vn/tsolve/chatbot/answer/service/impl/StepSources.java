@@ -17,17 +17,6 @@ final class StepSources {
     // ponytail: Both thresholds are estimates. Word matching misses paraphrases.
     private static final double MIN_SHARE = 0.8;
     private static final double MIN_GAIN = 0.2;
-    // The CHATBOT_MIN_SIMILARITY default measured in KAN-377. A lower server setting keeps weaker sources.
-    private static final double DEFAULT_MIN_SIMILARITY = 0.65;
-    // ponytail: Word matching misses synonyms. Ask the model to verify if false refusals show up.
-    private static final double MAX_UNRELATED_SHARE = 1.0 / 3;
-    private static final Pattern ASK_WHOM =
-            Pattern.compile("(?iU)\\b(?:(?:gọi|báo|liên\\s+hệ|hỏi|tìm|gặp)\\s+(?:cho\\s+)?"
-                    + "(?:ai|số\\s+nào|bộ\\s+phận\\s+nào|phòng\\s+nào)"
-                    + "|whom?|số\\s+nào|máy\\s+lẻ\\s+nào|which\\s+(?:number|extension|team))\\b");
-    private static final Set<String> COMMON_WORDS =
-            words("thì bị ở của cho khi và là có không được cả giữa hai tôi công ty máy phòng tầng nhà gọi làm gì "
-                    + "the a is in on my do i we to call contact should when for");
 
     private StepSources() {}
 
@@ -78,51 +67,6 @@ final class StepSources {
             return marker.replaceFirst("[" + best + "]");
         }
         return step;
-    }
-
-    static String dropUnrelatedSteps(String question, String retrievalText, String text, List<ChatbotSource> kept) {
-        if (!ASK_WHOM.matcher(Normalizer.normalize(question, Normalizer.Form.NFC))
-                .find()) {
-            return text;
-        }
-        // A follow-up can ask whom to call without repeating the problem.
-        var ask = ASK_WHOM.matcher(Normalizer.normalize(retrievalText, Normalizer.Form.NFC));
-        var problem = words(ask.replaceAll(" ")).stream()
-                .filter(word ->
-                        !COMMON_WORDS.contains(word) && !word.codePoints().allMatch(Character::isDigit))
-                .toList();
-        if (problem.isEmpty()) {
-            return text;
-        }
-        boolean marked = hasNonAsciiLetter(retrievalText);
-        var unrelated = kept.stream()
-                .filter(source -> source.similarity() < DEFAULT_MIN_SIMILARITY)
-                .filter(source -> hasNonAsciiLetter(source.text()) == marked)
-                .filter(source -> isUnrelated(problem, source.text()))
-                .map(ChatbotSource::number)
-                .collect(Collectors.toSet());
-        if (unrelated.isEmpty()) {
-            return text;
-        }
-        var result = new StringBuilder();
-        for (String step : AFTER_CITATION.split(text)) {
-            var cited = Citations.of(step, kept).citations();
-            if (cited.isEmpty() || cited.stream().anyMatch(citation -> !unrelated.contains(citation.number()))) {
-                result.append(step);
-            }
-        }
-        return result.length() == text.length() ? text : result.toString().strip();
-    }
-
-    private static boolean isUnrelated(List<String> problem, String text) {
-        var source = words(text);
-        long matches = problem.stream().filter(source::contains).count();
-        return (double) matches / problem.size() <= MAX_UNRELATED_SHARE;
-    }
-
-    private static boolean hasNonAsciiLetter(String text) {
-        String normalized = Normalizer.normalize(text, Normalizer.Form.NFC);
-        return normalized.codePoints().anyMatch(c -> c > 127 && Character.isLetter(c));
     }
 
     static String withoutListNumber(String step) {
