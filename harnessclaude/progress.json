@@ -851,12 +851,12 @@
         "closed-issue-no-answer": "evaluating",
         "auto-assign-urgency": "in-progress",
         "auto-assign-timeline": "in-progress",
-        "my-tickets-jira-reads": "in-progress",
-        "my-tickets-api": "in-progress",
-        "my-tickets-done-move": "in-progress",
-        "my-tickets-screen": "pending"
+        "my-tickets-jira-reads": "passing",
+        "my-tickets-api": "passing",
+        "my-tickets-done-move": "passing",
+        "my-tickets-screen": "in-progress"
       },
-      "lastUpdated": "2026-12-27T04:36:18.758Z",
+      "lastUpdated": "2026-12-27T05:51:06.622Z",
       "branch": "feat/tracker",
       "repos": [
         "default"
