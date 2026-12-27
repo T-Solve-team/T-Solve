@@ -244,7 +244,7 @@ Spec: STORY-009 (AC-009.1 to AC-009.22) · Decisions C0 to C9: `confluence-sourc
 ### Flow
 
 ```
-Knowledge Manager ──PUT confluence-link──► WikiConfluenceServiceImpl ──GET space──► ConfluenceClient ──Basic──► https://{site}/wiki/rest/api
+Knowledge Manager ──PUT confluence-link──► WikiConfluenceServiceImpl ──GET space──► ConfluenceClient ──Basic──► https://{site}/wiki/api/v2
                                               │ stores wiki_confluence_link (token via TokenCipher), audit LINK
                                               └ after commit: reserve + enqueue
 JobRunr recurring "wiki-confluence-sync" (every WIKI_CONFLUENCE_SYNC_INTERVAL) ─► per Active Workspace ─► reserve each linked Space
@@ -275,7 +275,7 @@ WikiConfluenceSyncJobHandler (TenantJobHandler, recordId = link id)
 | Read-only Space (AC-009.12) | `WikiSpaceWriteGuard.requireWritable(spaceId)` called first by folder, upload, publish and trash services → 409 MSG06 | A filter on URLs | Services already load the Space; one call per write path |
 | Interval (AC-009.5) | `WIKI_CONFLUENCE_SYNC_INTERVAL` bound to a `@Validated` record, `@Min(15)`, default 60 | | Start-up fails naming the variable |
 
-Decided in planning (builder check): pages are read with `GET /wiki/rest/api/content?spaceKey={key}&type=page&status=current&expand=body.storage,version,history,ancestors&limit=50` following `_links.next`; restrictions with `GET /wiki/rest/api/content/{id}/restriction/byOperation/read`, each ancestor read once per run; the error code of AC-009.13 is one of `NO_SITE`, `UNAUTHORIZED`, `FORBIDDEN`, `UNREACHABLE`, `PAGE_UNREADABLE`; a sync reads at most 5,000 pages (`shortcut:` comment, raise when a Space needs more). Every query that joins `app_user` on `owner_id` (today `WikiSearchRepository`) becomes a LEFT JOIN, the owner name falling back to `source_author`, so Confluence documents (no Owner) stay listed and searchable; indexing a Confluence document never reads storage, since type `OTHER` takes the plain splitter on `content`.
+Decided in planning (builder check): the space id is read with `GET /wiki/api/v2/spaces?keys={key}` (an empty list is `FORBIDDEN`), pages with `GET /wiki/api/v2/spaces/{id}/pages?status=current&body-format=storage&limit=50` following `_links.next`, author names with v1 `GET /wiki/rest/api/user/bulk` (v2 has only a POST); ancestors follow `parentId` among the pages read, and `GET /wiki/api/v2/{type}/{id}/ancestors` once per run for a parent outside them; restrictions with `GET /wiki/api/v2/{type}/{id}/restriction-state` (`VIEW_RESTRICTED`), each content read once per run, an embed counting as restricted (KAN-697, BUG-684: Atlassian removed the v1 space endpoint); the error code of AC-009.13 is one of `NO_SITE`, `UNAUTHORIZED`, `FORBIDDEN`, `UNREACHABLE`, `PAGE_UNREADABLE`; a sync reads at most 5,000 pages (`shortcut:` comment, raise when a Space needs more). Every query that joins `app_user` on `owner_id` (today `WikiSearchRepository`) becomes a LEFT JOIN, the owner name falling back to `source_author`, so Confluence documents (no Owner) stay listed and searchable; indexing a Confluence document never reads storage, since type `OTHER` takes the plain splitter on `content`.
 
 ### File structure
 
@@ -293,7 +293,7 @@ frontend/src/features/wiki/components/ConfluenceLinkPanel.tsx (+ test); pages Sp
 ### External dependencies
 
 - New Maven dependency: `org.jsoup:jsoup` (latest 1.x, pinned in `backend/pom.xml`; named for the reviewer, `backend/AGENTS.md`).
-- Confluence Cloud REST API v1 of the Workspace's site (`JiraServiceAccount.current()`), GET only. Tests use WireMock; no real Atlassian account.
+- Confluence Cloud REST API v2 (and v1 `user/bulk`) of the Workspace's site (`JiraServiceAccount.current()`), GET only. Tests use WireMock; no real Atlassian account.
 - Already present: `TokenCipher`, `AuditService`, JobRunr, `WikiIndexJobHandler`, `TextCleaner`. `KNOWLEDGE_SOURCE_CHANGE` and its Audit Log label (AC-009.21) are already merged (KAN-499, changeset 060).
 
 ### Edge cases & risks

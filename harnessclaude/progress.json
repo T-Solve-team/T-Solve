@@ -326,9 +326,10 @@
         "wiki-confluence-read-only": "passing",
         "wiki-confluence-ui": "passing",
         "wiki-chatbot-more-passages": "evaluating",
-        "wiki-several-departments": "passing"
+        "wiki-several-departments": "passing",
+        "wiki-confluence-v2": "evaluating"
       },
-      "lastUpdated": "2026-12-26T22:09:00.440Z",
+      "lastUpdated": "2026-12-27T06:44:35.060Z",
       "branch": "feat/wiki",
       "repos": [
         "default"

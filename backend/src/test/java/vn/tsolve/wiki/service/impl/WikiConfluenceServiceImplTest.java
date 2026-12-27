@@ -36,6 +36,8 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.security.access.AccessDeniedException;
@@ -62,7 +64,7 @@ import vn.tsolve.worker.service.TenantJobService;
 import vn.tsolve.worker.service.WebJobQueue;
 import vn.tsolve.workspace.crypto.TokenCipher;
 
-@ExtendWith(MockitoExtension.class)
+@ExtendWith({MockitoExtension.class, OutputCaptureExtension.class})
 class WikiConfluenceServiceImplTest {
     private static final String SITE = "https://acme.atlassian.net";
     private static final String TOKEN = "secret-token";
@@ -220,6 +222,18 @@ class WikiConfluenceServiceImplTest {
                 });
         verify(links, never()).saveAndFlush(any());
         verify(audit, never()).record(any(), anyString(), any(), any());
+    }
+
+    @Test
+    void logsTheStatusOfARefusedLinkWithoutTheAccount_AC_009_3_BUG_684(CapturedOutput output) {
+        doThrow(new ConfluenceException("UNREACHABLE", 410)).when(confluence).readSpace(any(), anyString());
+
+        assertThatThrownBy(() -> service.link(
+                        manager, spaceId, new LinkWikiConfluenceRequest("SUP\nforged", "bot@acme.test", TOKEN)))
+                .isInstanceOf(ConfluenceException.class);
+        assertThat(output)
+                .contains("space=7 spaceKey=SUP_forged status=410 error=UNREACHABLE")
+                .doesNotContain(TOKEN, "bot@acme.test");
     }
 
     @ParameterizedTest
