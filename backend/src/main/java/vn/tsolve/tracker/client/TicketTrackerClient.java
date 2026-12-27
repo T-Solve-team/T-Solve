@@ -175,7 +175,12 @@ public interface TicketTrackerClient {
      * (AC-024.1, AC-024.2). No call is made without a valid project key and accountId.
      */
     TrackerAssignedIssues assignedIssues(
-            JiraAccount account, String accountId, Collection<String> projectKeys, boolean includeDone);
+            JiraAccount account,
+            String accountId,
+            Collection<String> projectKeys,
+            boolean includeDone,
+            Collection<String> statusIds,
+            String pageToken);
 
     /** The status, assignee and summary of an issue (AC-024.6). */
     TrackerIssueStatus issueStatus(JiraAccount account, String issueKey);

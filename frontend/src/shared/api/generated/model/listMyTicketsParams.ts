@@ -10,4 +10,16 @@
 export type ListMyTicketsParams = {
   /** Also list issues in the Done status category. */
   includeDone?: boolean;
+  projectId?: string;
+  /**
+   * @maxItems 200
+   * @items.pattern ^[0-9]{1,19}$
+   */
+  statusId?: string[];
+  /**
+   * @minLength 1
+   * @maxLength 2000
+   * @pattern ^[\x21-\x7E]+$
+   */
+  pageToken?: string;
 };

@@ -31,6 +31,7 @@ import vn.tsolve.common.security.Role;
 import vn.tsolve.common.security.SecurityConfig;
 import vn.tsolve.common.security.WithTSolveUser;
 import vn.tsolve.tracker.dto.ChangedMyTicketStatus;
+import vn.tsolve.tracker.dto.MyTicketFilters;
 import vn.tsolve.tracker.dto.MyTicketStatus;
 import vn.tsolve.tracker.dto.MyTicketsResponse;
 import vn.tsolve.tracker.exception.MyTicketsException;
@@ -56,10 +57,10 @@ class MyTicketsControllerTest {
     @ValueSource(booleans = {true, false})
     @WithTSolveUser(roles = Role.TICKET_RESOLVER)
     void listsForATicketResolver_AC_024_1_AC_024_15(boolean hasOpenDraft) throws Exception {
-        given(service.list(any(), eq(false)))
+        given(service.list(any(), eq(false), eq(null), eq(List.of()), eq(null)))
                 .willReturn(new MyTicketsResponse(
                         true,
-                        false,
+                        null,
                         List.of(new MyTicketsResponse.MyTicket(
                                 "SUP-7",
                                 "https://x.atlassian.net/browse/SUP-7",
@@ -97,6 +98,7 @@ class MyTicketsControllerTest {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("MSG08"));
         mvc.perform(get(TRANSITIONS)).andExpect(status().isForbidden());
+        mvc.perform(get(LIST + "/filters")).andExpect(status().isForbidden());
         mvc.perform(change("{\"transitionId\":\"31\"}")).andExpect(status().isForbidden());
 
         verifyNoInteractions(service);
@@ -136,5 +138,108 @@ class MyTicketsControllerTest {
                 .with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(body);
+    }
+
+    @Test
+    @WithTSolveUser(roles = Role.PROJECT_MANAGER)
+    void passesProjectStatusIdsAndTokenToTheService_AC_024_20() throws Exception {
+        UUID project = new UUID(24, 2);
+        given(service.list(any(), eq(true), eq(project), eq(List.of("1", "2")), eq("next!")))
+                .willReturn(new MyTicketsResponse(true, "last", List.of()));
+
+        mvc.perform(get(LIST)
+                        .param("includeDone", "true")
+                        .param("projectId", project.toString())
+                        .param("statusId", "1", "2")
+                        .param("pageToken", "next!"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nextPageToken").value("last"))
+                .andExpect(jsonPath("$.truncated").doesNotExist());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "statusId, abc",
+        "statusId, 1'",
+        "statusId, -1",
+        "statusId, ''",
+        "statusId, 12345678901234567890",
+        "projectId, unknown"
+    })
+    @WithTSolveUser(roles = Role.TICKET_RESOLVER)
+    void rejectsMalformedFiltersWithoutCallingTheService_E145_AC_024_21(String name, String value) throws Exception {
+        mvc.perform(get(LIST).param(name, value))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MSG06"));
+        verifyNoInteractions(service);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "has space", "line\nbreak", "é"})
+    @WithTSolveUser(roles = Role.TICKET_RESOLVER)
+    void rejectsMalformedTokens_E145_AC_024_21(String token) throws Exception {
+        mvc.perform(get(LIST).param("pageToken", token))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MSG06"));
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    @WithTSolveUser(roles = Role.TICKET_RESOLVER)
+    void rejectsOversizedTokenAndTooManyStatuses_E145_AC_024_21() throws Exception {
+        mvc.perform(get(LIST).param("pageToken", "x".repeat(2001)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MSG06"));
+        mvc.perform(get(LIST)
+                        .param(
+                                "statusId",
+                                java.util.Collections.nCopies(201, "1").toArray(String[]::new)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MSG06"));
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    @WithTSolveUser(roles = Role.TICKET_RESOLVER)
+    void acceptsTheParameterLimits_AC_024_21() throws Exception {
+        List<String> ids = java.util.Collections.nCopies(200, "1234567890123456789");
+        given(service.list(any(), eq(false), eq(null), eq(ids), eq("~".repeat(2000))))
+                .willReturn(new MyTicketsResponse(true, null, List.of()));
+        mvc.perform(get(LIST).param("statusId", ids.toArray(String[]::new)).param("pageToken", "~".repeat(2000)))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    @WithTSolveUser(roles = Role.PROJECT_MANAGER)
+    void routesFiltersAsAResource_AC_024_19() throws Exception {
+        given(service.filters(any()))
+                .willReturn(new MyTicketFilters(List.of(new MyTicketFilters.Project(
+                        new UUID(24, 2), "SUP", List.of(new MyTicketFilters.Status("1", "Open"))))));
+
+        mvc.perform(get(LIST + "/filters"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.projects[0].key").value("SUP"))
+                .andExpect(jsonPath("$.projects[0].statuses[0].id").value("1"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/v1/my-tickets", "/api/v1/my-tickets/filters"})
+    void requiresAuthentication_AC_024_4(String path) throws Exception {
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    @WithTSolveUser(roles = Role.TICKET_RESOLVER)
+    void mapsFilterAndListFailures_AC_024_19_AC_024_21() throws Exception {
+        given(service.filters(any())).willThrow(new MyTicketsException(Failure.UNAVAILABLE, null));
+        given(service.list(any(), eq(false), any(), eq(List.of()), eq(null)))
+                .willThrow(new MyTicketsException(Failure.NOT_OWN_PROJECT, null));
+        mvc.perform(get(LIST + "/filters"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("MSG06"));
+        mvc.perform(get(LIST).param("projectId", new UUID(24, 9).toString()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("MSG08"));
     }
 }
