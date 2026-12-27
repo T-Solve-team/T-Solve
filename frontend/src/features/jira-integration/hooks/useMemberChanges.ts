@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import {
   getGetProjectQueryKey,
+  getGetProjectSettingsQueryKey,
   getListMemberCandidatesQueryKey,
   getListMyProjectsQueryKey,
   getListProjectMembersQueryKey,
@@ -22,9 +23,10 @@ export function useMemberChanges(projectId: string) {
     onSuccess: (members: ProjectMemberResponse[]) => {
       showMessage('MSG05');
       client.setQueryData(getListProjectMembersQueryKey(projectId), members);
-      // The Project Managers and the state shown on these screens follow from the members.
+      // Removing a member can also clear the Project's default Resolver (AC-023.14).
       for (const queryKey of [
         getGetProjectQueryKey(projectId),
+        getGetProjectSettingsQueryKey(projectId),
         getListMemberCandidatesQueryKey(projectId),
         getListSiteProjectsQueryKey(),
         getListMyProjectsQueryKey(),
