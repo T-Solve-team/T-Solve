@@ -62,8 +62,8 @@ describe('Ticket Detail review', () => {
       record(firstId).title,
       'Solution',
       'Description',
-      'Evidence',
       'AI check',
+      'Evidence',
       'Details',
     ]);
     expect(screen.getByText('The client configuration was out of date.')).toBeInTheDocument();

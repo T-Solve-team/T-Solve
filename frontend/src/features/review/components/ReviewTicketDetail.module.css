@@ -3,16 +3,123 @@
   overflow-wrap: anywhere;
 }
 
+/* Pulled over the padding of the App Shell, so that the fill reaches the edges of the content. */
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  margin: calc(-1 * var(--ant-padding-lg)) -28px 0;
+  padding: 12px 28px;
+  border-block-end: var(--ant-line-width) solid var(--ant-color-border);
+  background: var(--ant-color-fill-alter);
+}
+
+.decisions {
+  display: flex;
+  gap: var(--ant-margin-xs);
+}
+
+/* Doubled: antd sets the font and size of a Typography title itself. */
+.title.title {
+  max-width: 34ch;
+  font-family: var(--font-heading);
+  font-size: 38px;
+  font-stretch: 74%;
+  font-weight: 800;
+  line-height: 1.1;
+  word-spacing: 0.06em;
+}
+
+.ticketId {
+  font-weight: 600;
+}
+
 .layout {
   display: grid;
   grid-template-columns: minmax(0, 13fr) minmax(280px, 7fr);
-  gap: var(--ant-margin-lg);
+  gap: 40px;
   align-items: start;
 }
 
 .main,
 .side {
   min-width: 0;
+}
+
+/* Text style "Section title" 24, in the heading font. */
+.sectionTitle {
+  margin: 0 0 var(--ant-margin);
+  padding-block-end: var(--ant-padding-xs);
+  border-block-end: var(--ant-line-width) solid var(--ant-color-border);
+  font-family: var(--font-heading);
+  font-size: 24px;
+  font-stretch: 74%;
+  font-weight: 800;
+  line-height: 1.1;
+  word-spacing: 0.06em;
+}
+
+.parts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ant-margin-lg);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.part {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+}
+
+.number {
+  font-family: var(--font-heading);
+  font-size: 32px;
+  font-stretch: 74%;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--ant-color-primary);
+}
+
+.partName {
+  margin: 0;
+  font-size: var(--ant-font-size);
+  font-weight: 600;
+}
+
+.partText {
+  max-width: 68ch;
+  margin: 0;
+  font-size: var(--ant-font-size-lg);
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+
+.emptyPart > div {
+  display: flex;
+  align-items: baseline;
+  gap: var(--ant-margin-sm);
+  color: var(--ant-color-text-description);
+}
+
+.details {
+  padding: var(--ant-padding);
+  border: var(--ant-line-width) solid var(--ant-color-border);
+  border-radius: var(--ant-border-radius-lg);
+  background: var(--ant-color-fill-alter);
+}
+
+.details tr:not(:last-child) td {
+  border-block-end: var(--ant-line-width) solid var(--ant-color-border-secondary);
+}
+
+.details tr td {
+  padding-block: var(--ant-padding-xs);
+}
+
+.detailName {
+  flex: 0 0 120px;
 }
 
 .text {
@@ -31,9 +138,60 @@
   background: var(--ant-color-warning-bg);
 }
 
+/* Phone and tablet: one column. The two column wrappers step aside, so that `order` can mix their sections. */
 @media (max-width: 1100px) {
   .layout {
-    grid-template-columns: minmax(0, 1fr);
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--ant-margin-lg);
+  }
+
+  .main,
+  .side {
+    display: contents;
+  }
+
+  .aiCheck {
+    order: 1;
+  }
+
+  .solution {
+    order: 2;
+  }
+
+  .evidenceSection {
+    order: 3;
+  }
+
+  .description {
+    order: 4;
+  }
+
+  .details {
+    order: 5;
+  }
+
+  .decisions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  /* Doubled: antd keeps a button on one line, and "Request Changes" is wider than a third of a phone. */
+  .decisions button.decisionButton.decisionButton {
+    height: auto;
+    min-height: var(--ant-control-height);
+    padding-inline: var(--ant-padding-xxs);
+    white-space: normal;
+  }
+}
+
+/* Phone: the App Shell pads less. */
+@media (max-width: 575px) {
+  .bar {
+    margin-inline: calc(-1 * var(--ant-padding));
+    padding-inline: var(--ant-padding);
   }
 }
 
