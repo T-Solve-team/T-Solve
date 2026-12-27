@@ -431,10 +431,20 @@ class NotificationEmailOutboxIT {
 
             @Override
             public UUID queue(OutboundEmail email) {
+                checkRecipient(email);
+                return delegate.queue(email);
+            }
+
+            @Override
+            public void queueAll(List<OutboundEmail> emails) {
+                emails.forEach(this::checkRecipient);
+                delegate.queueAll(emails);
+            }
+
+            private void checkRecipient(OutboundEmail email) {
                 if (email.recipient().equals(failing)) {
                     throw new IllegalStateException("outbox-secret " + email.recipient() + " " + email.subject());
                 }
-                return delegate.queue(email);
             }
         }
 

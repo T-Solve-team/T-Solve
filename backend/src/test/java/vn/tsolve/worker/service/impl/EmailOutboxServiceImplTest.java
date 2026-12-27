@@ -15,6 +15,7 @@ import static org.mockito.Mockito.when;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -26,6 +27,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.transaction.CannotCreateTransactionException;
 import vn.tsolve.worker.dto.OutboundEmail;
 import vn.tsolve.worker.exception.EmailOutboxUnavailableException;
 import vn.tsolve.worker.exception.InvalidOutboundEmailException;
@@ -41,6 +43,53 @@ class EmailOutboxServiceImplTest {
     private final WorkerTenantService tenants = mock(WorkerTenantService.class);
     private final EmailOutboxService service =
             new EmailOutboxServiceImpl(repository, tenants, Clock.fixed(NOW, ZoneOffset.UTC));
+
+    @Test
+    void queuesValidatedEmailsInOneBatch_BUG_654() {
+        when(tenants.currentWorkspaceId()).thenReturn(Optional.of(WORKSPACE));
+        var first = new OutboundEmail("Writer <writer@example.test>", "First", "Text", null);
+        var second = new OutboundEmail("other@example.test", "Second", "Text", "<p>Text</p>");
+
+        service.queueAll(List.of(first, second));
+
+        var normalized = new OutboundEmail("writer@example.test", "First", "Text", null);
+        verify(repository).insertAll(WORKSPACE, List.of(normalized, second), NOW);
+        verify(repository, never()).insert(any(), any(), any(), any());
+    }
+
+    @Test
+    void checksTheEntireBatchBeforeResolvingTheWorkspaceOrWriting_BUG_654() {
+        var valid = new OutboundEmail("writer@example.test", "First", "Text", null);
+        var invalid = new OutboundEmail("bad address", "Second", "Text", null);
+
+        assertThatThrownBy(() -> service.queueAll(List.of(valid, invalid)))
+                .isInstanceOf(InvalidOutboundEmailException.class);
+        verifyNoInteractions(tenants, repository);
+    }
+
+    @Test
+    void skipsEmptyBatch_BUG_654() {
+        service.queueAll(List.of());
+        verifyNoInteractions(tenants, repository);
+    }
+
+    @Test
+    void reportsBatchTransactionAndInsertFailuresAsOutages_BUG_654() {
+        when(tenants.currentWorkspaceId()).thenReturn(Optional.of(WORKSPACE));
+        var email = new OutboundEmail("writer@example.test", "Subject", "Text", null);
+        var emails = List.of(email, email);
+        doThrow(new CannotCreateTransactionException(email.recipient()))
+                .doThrow(new DataAccessResourceFailureException(email.recipient()))
+                .when(repository)
+                .insertAll(WORKSPACE, emails, NOW);
+
+        for (int attempt = 0; attempt < 2; attempt++) {
+            assertThatThrownBy(() -> service.queueAll(emails))
+                    .isInstanceOf(EmailOutboxUnavailableException.class)
+                    .hasMessage("Email outbox unavailable")
+                    .hasNoCause();
+        }
+    }
 
     @Test
     @DisplayName("AC-004.1 captures the bound Workspace and ready-made message with creation time")

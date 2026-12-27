@@ -2,9 +2,11 @@ package vn.tsolve.notification.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -83,24 +85,33 @@ class NotificationEmailEnqueuerBugTest {
     }
 
     @Test
-    void AC_005_6_BUG_226_BUG_341_logsNotificationWithoutPiiAndContinuesAfterPerEmailRejection(CapturedOutput output) {
+    void AC_005_6_BUG_226_BUG_341_BUG_654_logsOnlyTheInvalidEmailAndContinues(CapturedOutput output) {
         runInlineWithAnActiveAccount();
-        when(outbox.queue(any()))
-                .thenReturn(UUID.randomUUID())
-                .thenThrow(new InvalidOutboundEmailException())
-                .thenReturn(UUID.randomUUID());
-        var firstId = UUID.randomUUID();
-        var secondId = UUID.randomUUID();
-        var thirdId = UUID.randomUUID();
+        var first = entry(UUID.randomUUID());
+        var second = entry(UUID.randomUUID());
+        var third = entry(UUID.randomUUID());
+        String invalid = "bad address";
+        when(accounts.findActive(second.recipientAccountId()))
+                .thenReturn(Optional.of(new TSolveUser(second.recipientAccountId(), invalid, "Linh", Set.of())));
+        doThrow(new InvalidOutboundEmailException()).when(outbox).queueAll(any());
+        when(outbox.queue(argThat(email -> invalid.equals(email.recipient()))))
+                .thenThrow(new InvalidOutboundEmailException());
 
-        enqueuer()
-                .onStored(new NotificationStored(
-                        UUID.randomUUID(), List.of(entry(firstId), entry(secondId), entry(thirdId))));
+        enqueuer().onStored(new NotificationStored(UUID.randomUUID(), List.of(first, second, third)));
 
+        verify(outbox).queueAll(argThat(emails -> emails.size() == 3));
         verify(outbox, times(3)).queue(any());
+        verify(outbox, times(2)).queue(argThat(email -> ADDRESS.equals(email.recipient())));
         assertThat(output.getAll())
-                .contains("Notification email not queued", "SOLUTION_REJECTED", secondId.toString())
-                .doesNotContain(ADDRESS, "Private title", "Private reason", firstId.toString(), thirdId.toString());
+                .containsOnlyOnce("Notification email not queued")
+                .contains("SOLUTION_REJECTED", second.notificationId().toString())
+                .doesNotContain(
+                        ADDRESS,
+                        invalid,
+                        "Private title",
+                        "Private reason",
+                        first.notificationId().toString(),
+                        third.notificationId().toString());
     }
 
     @Test
@@ -168,20 +179,37 @@ class NotificationEmailEnqueuerBugTest {
         assertThat(output.getAll()).contains("Notification email not queued", "SOLUTION_REJECTED");
     }
 
-    /** BUG-164 and BUG-226: a Jobs outage stops the loop at the first email and logs the rest once. */
+    /** BUG-164 and BUG-226: a Jobs outage stops further attempts and logs the whole batch once. */
     @Test
     void AC_005_6_BUG_164_BUG_226_stopsAtTheFirstOutboxOutageWithOneWarning(CapturedOutput output) {
         runInlineWithAnActiveAccount();
-        when(outbox.queue(any())).thenThrow(new EmailOutboxUnavailableException());
+        doThrow(new EmailOutboxUnavailableException()).when(outbox).queueAll(any());
 
         enqueuer().onStored(storedIn(UUID.randomUUID(), 3));
 
-        verify(outbox, times(1)).queue(any());
+        verify(outbox).queueAll(any());
+        verify(outbox, never()).queue(any());
         assertThat(output.getAll()
                         .lines()
                         .filter(line -> line.contains("the email outbox is unavailable"))
                         .count())
                 .isEqualTo(1);
         assertThat(output.getAll()).contains("3 of 3").doesNotContain(ADDRESS, "Private");
+    }
+
+    @Test
+    void stopsAtTheFirstOutageDuringIndividualRetries_BUG_226_BUG_654(CapturedOutput output) {
+        runInlineWithAnActiveAccount();
+        doThrow(new InvalidOutboundEmailException()).when(outbox).queueAll(any());
+        when(outbox.queue(any())).thenReturn(UUID.randomUUID()).thenThrow(new EmailOutboxUnavailableException());
+
+        enqueuer().onStored(storedIn(UUID.randomUUID(), 3));
+
+        verify(outbox).queueAll(any());
+        verify(outbox, times(2)).queue(any());
+        assertThat(output.getAll())
+                .containsOnlyOnce("the email outbox is unavailable")
+                .contains("2 of 3")
+                .doesNotContain(ADDRESS, "Private");
     }
 }
