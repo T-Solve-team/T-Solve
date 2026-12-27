@@ -361,7 +361,7 @@ Jira App is upgraded on each site; until triage's Task 7, every suggestion is SI
 | Where a status lives | Jira only, read live | A copy synced by webhook | No conflict to resolve; the Jira App's event covers only its own site events and leaves out T-Solve's own changes (`ignoreSelf`) |
 | Following the workflow | The transitions Jira offers for the issue | Reading and evaluating the workflow scheme | Jira already applies conditions, and team-managed projects have no readable scheme |
 | New status seen on screen | Poll every 60 s while visible, and Refresh | Push | One search per open screen; the review queue's real-time channel would need the status copy |
-| Paging and filters | At most 100 issues, paged and filtered in the browser | Jira's page tokens | A token gives no total and no jump to a page. Ceiling: the 101st issue is reached by finishing others or in Jira |
+| Paging and filters (replaced on 27/12, see “Load more and filters”) | At most 100 issues, paged and filtered in the browser | Jira's page tokens | A token gives no total and no jump to a page. Ceiling: the 101st issue is reached by finishing others or in Jira |
 | Move into or out of Done | jira-app's "issue updated" handling behind a tracker port | A second copy of the Draft rules | One set of Draft and reopen rules |
 | Who made the change | The app in Jira, the person in the audit log | A Jira token per user (3LO) | No customer credential is stored (GBR-01, UC-59) |
 
@@ -402,3 +402,29 @@ No table, changeset or message: the link text is a fixed label from Report 3, se
 | 141 | STORY-024 | State | The Solution was submitted, so the issue has a ticket | Medium | No link | Task 58 |
 | 142 | STORY-024 | Timing | The issue left Done, the Draft is kept (jira-app AC-005.9) | Medium | No link until it is in Done again | Tasks 58, 59 |
 | 143 | STORY-024 | Error cascades | Reading the Drafts fails | High | The list and the changed status are still answered, without the link | Task 58 |
+
+### Change 2026-12-27: Load more and filters (AC-024.19 to AC-024.24)
+
+| Decision | Chosen | Alternatives | Rationale |
+|----------|--------|--------------|-----------|
+| Where a filter is applied | In the JQL: `project in (…)`, `status in (<ids>)` | In the browser, over the issues read | A filter must find an issue beyond the first 100 |
+| How a status travels | Status ids, digits only; the screen groups the ids of one name | The name, escaped in the JQL | Team-managed projects have their own id for the same name; digits cannot break out of the JQL |
+| Choices of the filters | Own Projects, and one `GET /project/{key}/statuses` per Project (`projectStatuses`, STORY-013), read once as the screen opens | The Projects and statuses of the issues read | The issues read do not show every Project and status |
+| Name of a Project in the filter | The name an issue read before gave, else the Jira project key | One more Jira call per Project | T-Solve stores no Project name (FE-46) |
+| Next part | Jira's `nextPageToken`, passed through and never stored | `startAt` | `/search/jql` has tokens only |
+| Trust in the token | The search asks for `assignee` too, and the answer keeps only the user's issues in own Projects | Trust Jira to bind the token to the JQL | The token comes from the browser and its content is Jira's |
+| Poll and Refresh | Every loaded part is read again in order, from the first | Only the first part | The rows shown must not keep an old status. Ceiling: 5 searches a minute per open screen, hence the limit of 500 |
+| Rows after a change | The changed issue stays until the next read, also when it leaves the filter | Remove it at once | The user sees the result and the link to the Draft |
+
+MSG_NEW_MT_6 (inline): “Showing your {count} most recently updated issues. Use the filters or open {tracker_name} to see the
+others.” It must be added to Report 3, with the button “Load more”.
+
+| # | Story | Dimension | Scenario | Severity | Expected behavior | Test task |
+|---|-------|-----------|----------|----------|-------------------|-----------|
+| 144 | STORY-024 | Authorization | A user sends a Project that is not theirs, or the token of another search | Critical | 403 MSG08; only own issues are returned | Task 60 |
+| 145 | STORY-024 | Input extremes | A status id with letters or quotes, or a very long token | Critical | 400 MSG06, no Jira call | Task 60 |
+| 146 | STORY-024 | Timing | An issue is updated between two parts and moves to the first one | High | It is listed once | Task 61 |
+| 147 | STORY-024 | Error cascades | The statuses of one Project cannot be read | Medium | That Project has no statuses; the others work | Task 60 |
+| 148 | STORY-024 | Error cascades | “Load more” fails | High | The issues stay, MSG06, the button works again | Task 61 |
+| 149 | STORY-024 | State | The filter changes after several parts were loaded | High | Starts at the first 100 of the new filter, page 1 | Task 61 |
+| 150 | STORY-024 | Scale | More than 500 matching issues | Medium | MSG_NEW_MT_6, no further read | Task 61 |
