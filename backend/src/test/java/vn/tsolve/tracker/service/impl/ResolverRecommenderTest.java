@@ -193,6 +193,16 @@ class ResolverRecommenderTest {
     }
 
     @Test
+    void prefersALittleSkillToTheDefaultResolverOnALeastWorkTie_AC_023_14() {
+        Candidate an = new Candidate("jira-an", 0, 0, 4, 1);
+        Candidate binh = new Candidate("jira-binh", 0.8, 0.8, 4, 2);
+        Candidate busy = new Candidate("jira-chi", 0.9, 0.9, 5, 1);
+
+        assertThat(ResolverRecommender.leastWork(List.of(an, binh, busy), "jira-an"::equals))
+                .isEqualTo(binh);
+    }
+
+    @Test
     void choosesTheDefaultResolverWhenEverybodyIsFree_AC_023_14() {
         givenCandidates();
         given(row.getIssueSummary()).willReturn(" ");
