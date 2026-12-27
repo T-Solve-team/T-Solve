@@ -10,8 +10,8 @@ public interface JiraSyncAuditLog {
 
     /**
      * Writes a ROLE_CHANGE targeting the Account (USER), with actor "Jira sync" (AC-013.12 and AC-013.20).
-     * {@code before} and {@code after} hold the source, status, deactivationReason, fullName, roles, departmentId,
-     * departmentConflict, memberships (Project UUID to Project role) and jiraAccountId. A new Account has a
+     * {@code before} and {@code after} hold the source, status, deactivationReason, fullName, roles, departmentIds,
+     * memberships (Project UUID to Project role) and jiraAccountId. A new Account has a
      * null {@code before}. The optional {@code warning} holds LAST_ADMIN_REMOVED_FROM_JIRA, by itself for a
      * warning-only event.
      */

@@ -12,8 +12,8 @@ export type WikiSpaceSettingsUsersItem = {
   userId: string;
   fullName: string;
   email: string;
-  /** @nullable */
-  homeDepartment: string | null;
+  /** Names of all the user's own Departments, ordered by name ignoring case. */
+  homeDepartments: string[];
   active: boolean;
   /** Granting user's full name. */
   grantedBy: string;

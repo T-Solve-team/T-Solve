@@ -460,3 +460,15 @@ Branch for Tasks 24 to 29: `feat/KAN-509-wiki-confluence-source` (user decision 
 **Tests:** AC-001.5, AC-001.12.
 **Estimated size:** small
 **Verification:** backend `mvn verify`.
+
+## Task 31: Wiki access through every own Department (KAN-676)
+
+**Story:** STORY-001, STORY-006
+**Feature:** wiki-several-departments
+**Acceptance criteria:** AC-001.2, AC-006.1, AC-006.11
+**Description:** A user views the Space of each of their Departments; Space Settings lists all Departments of a person.
+**Files:**
+- Modify: `wiki/repository/{Access,WikiPermission}Repository.java`, `frontend/src/features/wiki/components/{GrantAccessModal,PermissionTables}.tsx`
+- Test: `WikiAccessIT.java`, `WikiPermissionIT.java`, `SpaceSettingsPage.test.tsx`
+**Dependencies:** identity Task 73
+**Estimated size:** small

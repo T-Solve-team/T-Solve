@@ -118,7 +118,7 @@ describe('UserDetailPage creation', () => {
     ).toBeInTheDocument();
     expect(store.users.find((item) => item.email === 'preview@company.example')).toMatchObject({
       source: 'T_SOLVE',
-      department: { name: 'IT' },
+      departments: [{ name: 'IT' }],
     });
   });
 
@@ -191,12 +191,11 @@ describe('UserDetailPage creation', () => {
             email: 'pending@company.example',
             roles: ['EMPLOYEE'],
             fullName: null,
-            department: null,
+            departments: [],
             status: 'ACTIVE',
             lastSignInAt: null,
             source: 'T_SOLVE',
             deactivationReason: null,
-            departmentConflict: false,
             handoverOpen: false,
           },
           { status: 201 },

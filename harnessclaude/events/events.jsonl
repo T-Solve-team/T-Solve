@@ -4369,6 +4369,14 @@
 {"ts":"2026-12-26T06:57:30.555Z","type":"spec-approved","module":"identity","specHash":"e96f9c917c69687060898ee79e2492f568d849133dd1b5b4531f973a5375aa4e"}
 {"ts":"2026-12-26T18:10:05.365Z","type":"quick-opened","what":"MSG48 and MSG156 text: say T-Solve Jira App instead of service account, as Report 3","files":["frontend/src/shared/messages/catalog.ts","frontend/src/shared/messages/catalog.test.ts","frontend/src/shared/messages/report3-messages.json","docs/bug-log.md"]}
 {"ts":"2026-12-26T19:05:47.618Z","type":"quick-closed","what":"MSG48 and MSG156 text: say T-Solve Jira App instead of service account, as Report 3","files":["frontend/src/shared/messages/catalog.ts","frontend/src/shared/messages/catalog.test.ts","frontend/src/shared/messages/report3-messages.json","docs/bug-log.md"]}
+{"ts":"2026-12-26T20:52:16.739Z","type":"spec-approved","module":"identity","specHash":"4fc86cc0ce9a1a6d91fbca84212ff2e29217f763bcd366cbb60a79acb9ebb0b2"}
+{"ts":"2026-12-26T20:52:17.099Z","type":"spec-approved","module":"project-integration","specHash":"3112588f26cb6955dd92b0421faa668522d52cd9153e92543ec5aafd8e8d15fd"}
+{"ts":"2026-12-26T20:52:17.349Z","type":"spec-approved","module":"wiki","specHash":"7a83a37390b0b5a9d42d0e8ad7b966a8e73391b322049b0d43f866cdaa1f2476"}
+{"ts":"2026-12-26T20:52:17.613Z","type":"spec-approved","module":"search","specHash":"41790f810c9ed5352701c2e98d24f354563fb48137d36af36f26eac32ba3de16"}
+{"ts":"2026-12-26T20:52:17.884Z","type":"spec-approved","module":"dashboard-audit","specHash":"0fb2c1832045985f8e39b8e5f535da6a99b28d5b16b9c00d4b03e2df22173a6c"}
+{"ts":"2026-12-26T20:52:18.142Z","type":"spec-approved","module":"chatbot","specHash":"3e4ee506356526b619de5d285f37441966a50b174d5e9b860864795c1ef216f5"}
+{"ts":"2026-12-26T20:52:18.414Z","type":"spec-approved","module":"knowledge-gap","specHash":"a472774720d24332f05b3350d6f98ce7728490d5f05cf98510f004ae1b2b061e"}
+{"ts":"2026-12-26T20:52:18.698Z","type":"spec-approved","module":"fe-foundation","specHash":"447e026aa270619d30dad290c5fff1501012eaec605d572ba68f7a8b3919e368"}
 {"ts":"2026-12-26T20:52:16.195Z","type":"spec-approved","module":"project-integration","specHash":"6f4d142d2db92e94d487e5a5bfdcc66a989a0df27b6282052d39f7d276b1d8ea"}
 {"ts":"2026-12-26T20:52:16.465Z","type":"spec-approved","module":"identity","specHash":"2aa8c3670d3fee8d9d6bbde088fd0e28377efabb094fcb27faaf2b2084d5524a"}
 {"ts":"2026-12-26T21:21:22.986Z","type":"feature-status","module":"identity","feature":"project-members-port","from":null,"to":"pending"}
@@ -4383,7 +4391,27 @@
 {"ts":"2026-12-26T21:21:25.675Z","type":"feature-status","module":"project-integration","feature":"project-members-in-tsolve-tab","from":null,"to":"pending"}
 {"ts":"2026-12-26T21:21:25.962Z","type":"feature-status","module":"project-integration","feature":"project-members-in-tsolve-tab","from":"pending","to":"in-progress"}
 {"ts":"2026-12-26T21:21:26.253Z","type":"feature-status","module":"project-integration","feature":"project-members-in-tsolve-tab","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-26T21:48:16.069Z","type":"feature-status","module":"identity","feature":"several-departments","from":null,"to":"pending"}
+{"ts":"2026-12-26T21:48:16.508Z","type":"feature-status","module":"identity","feature":"several-departments","from":"pending","to":"in-progress"}
+{"ts":"2026-12-26T21:48:16.874Z","type":"feature-status","module":"identity","feature":"several-departments","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-26T21:48:17.656Z","type":"feature-status","module":"project-integration","feature":"managers-several-departments","from":null,"to":"pending"}
+{"ts":"2026-12-26T21:48:18.018Z","type":"feature-status","module":"project-integration","feature":"managers-several-departments","from":"pending","to":"in-progress"}
+{"ts":"2026-12-26T21:48:18.471Z","type":"feature-status","module":"project-integration","feature":"managers-several-departments","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-26T21:48:19.321Z","type":"feature-status","module":"wiki","feature":"wiki-several-departments","from":null,"to":"pending"}
+{"ts":"2026-12-26T21:48:19.779Z","type":"feature-status","module":"wiki","feature":"wiki-several-departments","from":"pending","to":"in-progress"}
+{"ts":"2026-12-26T21:48:20.179Z","type":"feature-status","module":"wiki","feature":"wiki-several-departments","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-26T21:48:21.030Z","type":"feature-status","module":"dashboard-audit","feature":"dashboard-several-departments","from":null,"to":"pending"}
+{"ts":"2026-12-26T21:48:21.420Z","type":"feature-status","module":"dashboard-audit","feature":"dashboard-several-departments","from":"pending","to":"in-progress"}
+{"ts":"2026-12-26T21:48:21.827Z","type":"feature-status","module":"dashboard-audit","feature":"dashboard-several-departments","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-26T21:48:22.656Z","type":"feature-status","module":"chatbot","feature":"gap-without-department","from":null,"to":"pending"}
+{"ts":"2026-12-26T21:48:23.027Z","type":"feature-status","module":"chatbot","feature":"gap-without-department","from":"pending","to":"in-progress"}
+{"ts":"2026-12-26T21:48:23.388Z","type":"feature-status","module":"chatbot","feature":"gap-without-department","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-26T21:41:19.941Z","type":"feature-status","module":"identity","feature":"project-members-port","from":"evaluating","to":"passing"}
 {"ts":"2026-12-26T21:41:20.362Z","type":"feature-status","module":"identity","feature":"project-roles-source","from":"evaluating","to":"passing"}
 {"ts":"2026-12-26T21:41:20.807Z","type":"feature-status","module":"project-integration","feature":"project-members-in-tsolve-api","from":"evaluating","to":"passing"}
 {"ts":"2026-12-26T21:41:21.183Z","type":"feature-status","module":"project-integration","feature":"project-members-in-tsolve-tab","from":"evaluating","to":"passing"}
+{"ts":"2026-12-26T22:08:59.474Z","type":"feature-status","module":"identity","feature":"several-departments","from":"evaluating","to":"passing"}
+{"ts":"2026-12-26T22:08:59.936Z","type":"feature-status","module":"project-integration","feature":"managers-several-departments","from":"evaluating","to":"passing"}
+{"ts":"2026-12-26T22:09:00.442Z","type":"feature-status","module":"wiki","feature":"wiki-several-departments","from":"evaluating","to":"passing"}
+{"ts":"2026-12-26T22:09:00.896Z","type":"feature-status","module":"dashboard-audit","feature":"dashboard-several-departments","from":"evaluating","to":"passing"}
+{"ts":"2026-12-26T22:09:01.298Z","type":"feature-status","module":"chatbot","feature":"gap-without-department","from":"evaluating","to":"passing"}

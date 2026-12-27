@@ -36,7 +36,8 @@ const COLUMNS: DataTableColumn<UserAccount>[] = [
     key: 'department',
     title: 'Department',
     width: 120,
-    render: (_, user) => cells.text(user.department?.name),
+    render: (_, user) =>
+      cells.text(user.departments.map((department) => department.name).join(', ')),
   },
   {
     key: 'roles',

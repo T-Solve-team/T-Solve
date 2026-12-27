@@ -202,16 +202,17 @@ export function resolveMockSession(actor: DevUserId, baseline: CurrentUser): Cur
       !assignmentsChanged ||
       (project.roleInProject === ProjectRole.PROJECT_MANAGER
         ? user.roles.includes(Role.PROJECT_MANAGER) &&
-          project.departmentId === user.department?.departmentId &&
+          user.departments.some((item) => item.departmentId === project.departmentId) &&
           store.projects.some(
             (item) =>
               item.projectId === project.projectId && item.managerId === id && item.isActive,
           )
         : user.roles.includes(Role.TICKET_RESOLVER)),
   );
-  const department = user.roles.includes(Role.PROJECT_MANAGER) ? user.department : null;
-  const departments = department
-    ? [department]
+  const own = user.roles.includes(Role.PROJECT_MANAGER) ? user.departments : [];
+  const department = own.length === 1 ? (own[0] ?? null) : null;
+  const departments = own.length
+    ? own
     : user.roles.includes(Role.TICKET_RESOLVER)
       ? Array.from(
           new Map(

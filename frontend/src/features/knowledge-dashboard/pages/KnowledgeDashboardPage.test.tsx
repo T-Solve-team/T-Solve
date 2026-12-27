@@ -1,15 +1,17 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { http, HttpResponse } from 'msw';
+import { getResponse, http, HttpResponse } from 'msw';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { server } from '@/mocks/server';
 import { MOCK_USERS } from '@/mocks/session';
 import { problem } from '@/shared/api/mocks';
+import type { KnowledgeDashboard } from '@/shared/api';
 import type { Role } from '@/shared/auth';
 import { msg } from '@/shared/messages';
 import { paths } from '@/shared/routing';
 import { renderApp, renderWithProviders } from '@/test/render';
 import { presetRange } from '../hooks/useDashboardFilters';
+import { handlers } from '../mocks/handlers';
 import { KnowledgeDashboardPage } from './KnowledgeDashboardPage';
 
 const IT = '00000000-0000-4000-8000-0000000000d1';
@@ -62,11 +64,21 @@ async function ready() {
 }
 
 function expectScopeNote(note: string | null) {
-  for (const name of ['Knowledge gaps', 'Chatbot']) {
-    const section = within(screen.getByRole('region', { name }));
-    if (note) expect(section.getByText(note)).toBeVisible();
-    else expect(section.queryByText(/^Figures count the whole /)).not.toBeInTheDocument();
-  }
+  const gaps = within(screen.getByRole('region', { name: 'Knowledge gaps' }));
+  if (note) expect(gaps.getByText(note)).toBeVisible();
+  else expect(gaps.queryByText(/^Figures count /)).not.toBeInTheDocument();
+  const chatbot = within(screen.getByRole('region', { name: 'Chatbot' }));
+  expect(chatbot.getByText('Whole company')).toBeVisible();
+  expect(chatbot.queryByText(/^Figures count /)).not.toBeInTheDocument();
+}
+
+/** A Project Manager whose session names no single own Department (none, or several). */
+function withoutOwnDepartment() {
+  server.use(
+    http.get('*/api/v1/me', () =>
+      HttpResponse.json({ ...MOCK_USERS.pm, department: null, departments: [] }),
+    ),
+  );
 }
 
 describe('KnowledgeDashboardPage', () => {
@@ -219,11 +231,18 @@ describe('KnowledgeDashboardPage', () => {
     expect(requests[0]?.searchParams.get('departmentId')).toBe(IT);
   });
 
-  it('AC-005.4 lets a Project Manager without a Department choose one and its Project (BUG-608)', async () => {
+  it('AC-005.4 lets a Project Manager with several Departments choose one and its Project (BUG-608)', async () => {
+    withoutOwnDepartment();
     server.use(
-      http.get('*/api/v1/me', () =>
-        HttpResponse.json({ ...MOCK_USERS.pm, department: null, departments: [] }),
-      ),
+      http.get('*/api/v1/dashboard', async ({ request }) => {
+        const answer = await getResponse(handlers, request.clone());
+        const body = (await answer?.json()) as KnowledgeDashboard;
+        const departments = [
+          { departmentId: HR, name: 'HR' },
+          { departmentId: IT, name: 'IT' },
+        ];
+        return HttpResponse.json({ ...body, options: { ...body.options, departments } });
+      }),
     );
     const requests = recordRequests();
     renderPage(`?projectId=${ITSUP}`, 'PROJECT_MANAGER');
@@ -240,6 +259,16 @@ describe('KnowledgeDashboardPage', () => {
     await ready();
     expect(requests.at(-1)?.searchParams.get('projectId')).toBe(ITSUP);
     expectScopeNote('Figures count the whole Department.');
+  });
+
+  it('AC-005.4 fixes the Department of a Project Manager without one whose Projects all sit in one', async () => {
+    withoutOwnDepartment();
+    renderPage('', 'PROJECT_MANAGER');
+    await ready();
+    expect(screen.getByRole('combobox', { name: 'Department' })).toBeDisabled();
+    expect(screen.getByText('IT')).toBeInTheDocument();
+    await setupUser().click(screen.getByRole('combobox', { name: 'Project' }));
+    expect(await screen.findByRole('option', { name: 'ITSUP' })).toBeInTheDocument();
   });
 
   it('AC-005.5 restores filters after Back and remounting the saved URL', async () => {
@@ -296,7 +325,7 @@ describe('KnowledgeDashboardPage', () => {
     expect(router.state.location.search).toBe(search);
   });
 
-  it('AC-005.11 says which scope Knowledge gaps and Chatbot count only when a Project is selected', async () => {
+  it('AC-005.11 AC-008.12 says which scope Knowledge gaps count only when a Project is selected', async () => {
     const { router } = renderPage(`?departmentId=${IT}`);
     await ready();
     expectScopeNote(null);

@@ -11,7 +11,7 @@ import { MOCK_DELAY_MS, problem } from '@/shared/api/mocks';
 import { isRole } from '@/shared/auth';
 import { parseSort } from '@/shared/lib';
 import type { MsgCode, MsgParams } from '@/shared/messages';
-import { COMPANY_DOMAIN, DEPARTMENTS, SPACES, WORKSPACE_ID } from './data';
+import { COMPANY_DOMAIN, DEPARTMENTS, findDepartments, SPACES, WORKSPACE_ID } from './data';
 import { accountAccessError as accessError, resetUserState, store } from './state';
 import { statusHandlers } from './status-handlers';
 import { rolesHandler } from './roles-handler';
@@ -93,9 +93,11 @@ export const handlers: HttpHandler[] = [
     )
       return fieldError('roles', 'MSG01', { field_name: 'Roles' });
     const roles = [...new Set([Role.EMPLOYEE, ...input.roles.filter(isRole)])];
-    const department = DEPARTMENTS.find((item) => item.departmentId === input.departmentId) ?? null;
-    if (input.departmentId !== undefined && input.departmentId !== null && !department)
-      return fieldError('departmentId', 'MSG01', { field_name: 'Department' });
+    const departments =
+      input.departmentIds === undefined || input.departmentIds === null
+        ? []
+        : findDepartments(input.departmentIds);
+    if (!departments) return fieldError('departmentIds', 'MSG01', { field_name: 'Department' });
     const spaceIds: unknown = input.spaceIds ?? [];
     if (
       !ids(spaceIds) ||
@@ -117,12 +119,11 @@ export const handlers: HttpHandler[] = [
       fullName: null,
       email,
       roles,
-      department,
+      departments,
       status: UserAccountStatus.ACTIVE,
       lastSignInAt: null,
       source: 'T_SOLVE',
       deactivationReason: null,
-      departmentConflict: false,
       handoverOpen: false,
     };
     store.users.push({ ...user, workspaceId: WORKSPACE_ID, spaceIds: [...new Set(spaceIds)] });
@@ -159,7 +160,7 @@ export const handlers: HttpHandler[] = [
               ? user.roles.length === 1 && user.roles[0] === Role.EMPLOYEE
               : user.roles.some((held) => held === role))) &&
           (!status || user.status === status) &&
-          (!departmentId || String(user.department?.departmentId) === departmentId),
+          (!departmentId || user.departments.some((item) => item.departmentId === departmentId)),
       )
       .sort(
         (a, b) =>

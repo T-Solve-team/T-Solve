@@ -53,16 +53,24 @@ public class AccountDemoSeed implements DemoSeedContributor {
         if (!emails.claim(workspaceId, email)) {
             throw new IllegalStateException("A demo email belongs to another Workspace");
         }
-        jdbc.sql("""
-            INSERT INTO app_user (email, full_name, status, created_at, department_id)
-            VALUES (:email, :name, 'ACTIVE', now(),
-                    (SELECT department_id FROM department WHERE name = :department))
+        int inserted = jdbc.sql("""
+            INSERT INTO app_user (email, full_name, status, created_at)
+            VALUES (:email, :name, 'ACTIVE', now())
             ON CONFLICT (email) DO NOTHING
             """)
                 .param("email", email)
                 .param("name", person.fullName())
-                .param("department", person.department(), java.sql.Types.VARCHAR)
                 .update();
+        if (inserted == 1 && person.department() != null) {
+            jdbc.sql("""
+                INSERT INTO user_department (user_id, department_id)
+                SELECT u.id, d.department_id FROM app_user u JOIN department d ON d.name = :department
+                WHERE u.email = :email
+                """)
+                    .param("department", person.department())
+                    .param("email", email)
+                    .update();
+        }
         if (person.role() != Role.EMPLOYEE) {
             jdbc.sql("""
                 INSERT INTO user_role (user_id, role, assigned_at)

@@ -55,7 +55,7 @@ export function DashboardFigures({
         <section aria-label="Chatbot">
           <SectionCard title="Chatbot">
             <Flex vertical gap="middle">
-              {scopeNote && <Typography.Text type="secondary">{scopeNote}</Typography.Text>}
+              <Typography.Text type="secondary">{dashboardMessages.wholeCompany}</Typography.Text>
               {!chatbot || latestRun === undefined ? (
                 <EmptyState />
               ) : latestRun === null ? (

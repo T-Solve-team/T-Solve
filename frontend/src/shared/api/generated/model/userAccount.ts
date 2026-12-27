@@ -18,13 +18,13 @@ export interface UserAccount {
   fullName: string | null;
   email: string;
   roles: Role[];
-  department: DepartmentRef | null;
+  /** All the user's own Departments, ordered by name ignoring case; empty when none. */
+  departments: DepartmentRef[];
   status: UserAccountStatus;
   /** @nullable */
   lastSignInAt: string | null;
   source: UserAccountSource;
   /** @nullable */
   deactivationReason: UserAccountDeactivationReason;
-  departmentConflict: boolean;
   handoverOpen: boolean;
 }

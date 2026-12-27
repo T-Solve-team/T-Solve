@@ -542,3 +542,16 @@ AC id. Backend tasks add their operations to `frontend/openapi/tsolve-api.yaml` 
   `components/{MembersTable,ProjectHeader,SiteProjectsTable}.tsx`, `components/waitingReasonText.ts`, `mocks/*`,
   `src/shared/messages/catalog.ts`; test `components/MembersTable.test.tsx`.
 - **Depends on:** Task 29.
+
+## Task 31: Department of a Project whose managers have several (KAN-676)
+
+**Story:** STORY-015
+**Feature:** managers-several-departments
+**Acceptance criteria:** AC-015.2, AC-015.6
+**Description:** Without a mapped category the Project gets the only Department all its Project Managers share; otherwise it
+waits with the new text of `MSG_NEW_PI_9`, naming each Project Manager's Departments.
+**Files:**
+- Modify: `project/service/impl/{DepartmentDecider,ProjectStateResolver}.java`, `project/repository/PersonDepartmentsRepository.java`, `frontend/src/shared/messages/catalog.ts`
+- Test: `DepartmentDeciderTest.java`, `ProjectStateResolverTest.java`, `PersonDepartmentsRepositoryIT.java`
+**Dependencies:** identity Task 73
+**Estimated size:** small

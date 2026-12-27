@@ -198,12 +198,11 @@ describe('UserListPage', () => {
               fullName: null,
               email: 'new@company.example',
               roles: ['EMPLOYEE'],
-              department: null,
+              departments: [],
               status: 'ACTIVE',
               lastSignInAt: null,
               source: 'T_SOLVE',
               deactivationReason: null,
-              departmentConflict: false,
               handoverOpen: false,
             },
           ],
@@ -221,18 +220,17 @@ describe('UserListPage', () => {
     );
   });
 
-  it('AC-014.3 shows the conflict, hand-over and removal marks beside the Account', async () => {
+  it('AC-014.3 shows the hand-over and removal marks beside the Account', async () => {
     const target = store.users.find((item) => item.email === 'user3@company.example');
     if (!target) throw new Error('Missing fixture');
     target.source = 'JIRA';
-    target.departmentConflict = true;
     target.handoverOpen = true;
     target.status = 'DEACTIVATED';
     target.deactivationReason = 'REMOVED_FROM_JIRA';
     renderApp('/users?q=user3@', { role: 'ADMIN' });
     const table = await screen.findByRole('table', { name: 'Workspace users' }, { timeout: 5000 });
     const row = within(table).getByRole('row', { name: /user3@company.example/ });
-    for (const mark of ['Department conflict', 'Hand-over open', 'Removed from Jira']) {
+    for (const mark of ['Hand-over open', 'Removed from Jira']) {
       expect(within(row).getByText(mark)).toBeInTheDocument();
     }
     expect(within(row).queryByText('Added by hand')).not.toBeInTheDocument();

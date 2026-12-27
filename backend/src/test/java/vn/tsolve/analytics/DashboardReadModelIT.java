@@ -19,7 +19,6 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Locale;
-import java.util.Set;
 import java.util.UUID;
 import liquibase.integration.spring.SpringLiquibase;
 import org.junit.jupiter.api.AfterAll;
@@ -43,6 +42,7 @@ import vn.tsolve.analytics.service.impl.DashboardReadModelServiceImpl;
 import vn.tsolve.analytics.service.port.TrackerIssueHistory;
 import vn.tsolve.analytics.service.port.TrackerIssueHistory.Issue;
 import vn.tsolve.identity.TwoTenantDatabases;
+import vn.tsolve.identity.UserDepartmentFixtures;
 
 @ExtendWith(OutputCaptureExtension.class)
 class DashboardReadModelIT {
@@ -162,15 +162,13 @@ class DashboardReadModelIT {
 
         run(FIRST_RUN);
 
-        assertThat(dashboard.findDeflection(Set.of(department), DAY, DAY)).isEqualTo(Rate.of(1, 3));
+        assertThat(dashboard.findDeflection(DAY, DAY)).isEqualTo(Rate.of(1, 3));
     }
 
     @Test
-    void freezesTheCurrentDepartmentAndIgnoresJiraAnswersWithoutSessions_AC_007_7() {
-        long currentDepartment = department();
+    void storesOneRowWithoutADepartmentPerDayAndSumsTheEarlierRowsPerDepartment_AC_007_7() {
         UUID user = user(department);
         message(session(user), user, FIRST_QUESTION, "ANSWERED", "HELPFUL");
-        jdbc.update("update app_user set department_id = ? where id = ?", currentDepartment, user);
         jdbc.update("""
                 insert into chatbot_answer (source, project_id, question, outcome, answer_text, created_at)
                 values ('JIRA_APP', ?, 'Jira question', 'NO_SOURCE', '', ?)
@@ -178,13 +176,20 @@ class DashboardReadModelIT {
 
         run(FIRST_RUN);
 
-        assertThat(dashboard.findDeflection(Set.of(currentDepartment), DAY, DAY))
-                .isEqualTo(Rate.of(1, 1));
-        assertThat(dashboard.findDeflection(Set.of(department), DAY, DAY)).isEqualTo(Rate.of(0, 0));
+        assertThat(dashboard.findDeflection(DAY, DAY)).isEqualTo(Rate.of(1, 1));
+        assertThat(jdbc.queryForObject(
+                        "select count(*) from dashboard_chatbot_day where department_id is not null", Long.class))
+                .isZero();
+        // A day counted before KAN-676 has one row per Department.
+        jdbc.update(
+                "insert into dashboard_chatbot_day (day, department_id, conversations, deflected) values (?, ?, 4, 1)",
+                DAY.minusDays(1),
+                department);
+        assertThat(dashboard.findDeflection(DAY.minusDays(1), DAY)).isEqualTo(Rate.of(2, 5));
         jdbc.update("delete from chat_session");
         jdbc.update("delete from chatbot_answer");
         run(NEXT_RUN);
-        assertThat(dashboard.findDeflection(null, DAY, DAY)).isEqualTo(Rate.of(1, 1));
+        assertThat(dashboard.findDeflection(DAY, DAY)).isEqualTo(Rate.of(1, 1));
     }
 
     @Test
@@ -293,9 +298,10 @@ class DashboardReadModelIT {
     private UUID user(long owner) {
         UUID id = UUID.randomUUID();
         jdbc.update("""
-                insert into app_user (id, department_id, email, full_name, status, created_at)
-                values (?, ?, ?, 'Test User', 'ACTIVE', now())
-                """, id, owner, id + "@example.test");
+                insert into app_user (id, email, full_name, status, created_at)
+                values (?, ?, 'Test User', 'ACTIVE', now())
+                """, id, id + "@example.test");
+        UserDepartmentFixtures.setByKey(jdbc, id, owner);
         return id;
     }
 

@@ -13,7 +13,7 @@ import type { SpaceRef } from './spaceRef';
 import type { UserSummary } from './userSummary';
 
 /**
- * The signed-in user (Report3 UC-01, UC-03; GBR-02, GBR-16, GBR-28). roles = all of the user's roles, EMPLOYEE included. department = the Department of a Project Manager (exactly one), null for everyone else. departments = the Project Manager's Department, or the Departments of a Ticket Resolver's Projects; empty for others. projects = the Projects the user belongs to with their role in each. managedSpaces = the Spaces a Knowledge Manager manages. workspaceReady = false until the Admin has entered the company information (2.1 Workspace Setup).
+ * The signed-in user (Report3 UC-01, UC-03; GBR-02, GBR-16, GBR-28). roles = all of the user's roles, EMPLOYEE included. department = the own Department of a Project Manager with exactly one, null for everyone else. departments = all the Project Manager's own Departments, or the Departments of a Ticket Resolver's Projects; empty for others. projects = the Projects the user belongs to with their role in each. managedSpaces = the Spaces a Knowledge Manager manages. workspaceReady = false until the Admin has entered the company information (2.1 Workspace Setup).
  */
 export interface CurrentUser {
   user: UserSummary;

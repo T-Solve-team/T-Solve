@@ -55,9 +55,6 @@ import vn.tsolve.chatbot.answer.service.impl.ChatbotAnswerServiceImpl;
 import vn.tsolve.chatbot.conversation.service.ChatConversationService;
 import vn.tsolve.chatbot.source.service.WikiSources;
 import vn.tsolve.common.security.TSolveUser;
-import vn.tsolve.identity.dto.UserDetailResponse;
-import vn.tsolve.identity.service.UserDetailService;
-import vn.tsolve.project.service.ProjectService;
 import vn.tsolve.search.retrieval.service.SolutionRetrieval;
 
 class ChatbotAnswerTimeoutIT {
@@ -149,8 +146,6 @@ class ChatbotAnswerTimeoutIT {
                 .withBean(ObjectMapper.class, ObjectMapper::new)
                 .withBean(SolutionRetrieval.class, () -> mock(SolutionRetrieval.class))
                 .withBean(WikiSources.class, () -> mock(WikiSources.class))
-                .withBean(UserDetailService.class, () -> mock(UserDetailService.class))
-                .withBean(ProjectService.class, () -> mock(ProjectService.class))
                 .withBean(ChatbotAnswerRepository.class, () -> slowAnswers)
                 .withBean(ChatConversationService.class, () -> mock(ChatConversationService.class))
                 .withBean(PlatformTransactionManager.class, () -> new JpaTransactionManager(factory.getObject()))
@@ -184,8 +179,6 @@ class ChatbotAnswerTimeoutIT {
         var llm = mock(LlmClient.class);
         var solutions = mock(SolutionRetrieval.class);
         var wiki = mock(WikiSources.class);
-        var users = mock(UserDetailService.class);
-        when(users.getDetail(user.id(), user)).thenReturn(mock(UserDetailResponse.class));
         var stalled = new CountDownLatch(1);
         var classifierFinished = new CountDownLatch(1);
         when(llm.chat(any(), any())).thenAnswer(invocation -> {
@@ -207,8 +200,6 @@ class ChatbotAnswerTimeoutIT {
                     .withBean(ObjectMapper.class, ObjectMapper::new)
                     .withBean(SolutionRetrieval.class, () -> solutions)
                     .withBean(WikiSources.class, () -> wiki)
-                    .withBean(UserDetailService.class, () -> users)
-                    .withBean(ProjectService.class, () -> mock(ProjectService.class))
                     .withBean(ChatbotAnswerRepository.class, () -> repository)
                     .withBean(ChatConversationService.class, () -> mock(ChatConversationService.class))
                     .withBean(PlatformTransactionManager.class, () -> new JpaTransactionManager(factory.getObject()))

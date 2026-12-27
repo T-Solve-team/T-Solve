@@ -32,11 +32,10 @@ import vn.tsolve.identity.dto.UserListQuery;
 public class UserListRepository {
     static final String ACCOUNT_COLUMNS = """
             SELECT u.id, u.full_name, u.email, u.status, u.last_sign_in_at,
-                   u.source, u.deactivation_reason, u.department_conflict,
-                   EXISTS (SELECT 1 FROM account_handover h WHERE h.user_id = u.id) AS handover_open,
-                   d.public_id AS department_public_id, d.name AS department_name
+                   u.source, u.deactivation_reason,
+                   EXISTS (SELECT 1 FROM account_handover h WHERE h.user_id = u.id) AS handover_open
             """;
-    private static final String FROM = " FROM app_user u LEFT JOIN department d ON d.department_id = u.department_id ";
+    private static final String FROM = " FROM app_user u ";
     private final NamedParameterJdbcTemplate jdbc;
 
     public UserListRepository(NamedParameterJdbcTemplate jdbc) {
@@ -62,7 +61,9 @@ public class UserListRepository {
             parameters.addValue("status", query.status().name());
         }
         if (query.departmentId() != null) {
-            clauses.add("d.public_id = :departmentId");
+            clauses.add(
+                    "EXISTS (SELECT 1 FROM user_department ud JOIN department d ON d.department_id = ud.department_id"
+                            + " WHERE ud.user_id = u.id AND d.public_id = :departmentId)");
             parameters.addValue("departmentId", query.departmentId());
         }
         String where = clauses.isEmpty() ? "" : " WHERE " + String.join(" AND ", clauses);
@@ -80,31 +81,7 @@ public class UserListRepository {
                         + ", u.id ASC LIMIT :limit OFFSET :offset",
                 parameters,
                 (rs, row) -> readAccount(rs));
-        Map<UUID, EnumSet<Role>> roles = new HashMap<>();
-        if (!rows.isEmpty()) {
-            jdbc.query(
-                    "SELECT user_id, role FROM user_role WHERE user_id IN (:ids)",
-                    new MapSqlParameterSource(
-                            "ids", rows.stream().map(UserAccountResponse::id).toList()),
-                    (org.springframework.jdbc.core.RowCallbackHandler) rs -> roles.computeIfAbsent(
-                                    rs.getObject("user_id", UUID.class), id -> EnumSet.of(Role.EMPLOYEE))
-                            .add(Role.valueOf(rs.getString("role"))));
-        }
-        List<UserAccountResponse> content = rows.stream()
-                .map(row -> new UserAccountResponse(
-                        row.id(),
-                        row.fullName(),
-                        row.email(),
-                        List.copyOf(roles.getOrDefault(row.id(), EnumSet.of(Role.EMPLOYEE))),
-                        row.department(),
-                        row.status(),
-                        row.lastSignInAt(),
-                        row.source(),
-                        row.deactivationReason(),
-                        row.departmentConflict(),
-                        row.handoverOpen()))
-                .toList();
-        return new PageImpl<>(content, PageRequest.of(query.page(), query.size()), count);
+        return new PageImpl<>(complete(jdbc, rows), PageRequest.of(query.page(), query.size()), count);
     }
 
     public List<DepartmentRefResponse> departments() {
@@ -140,28 +117,39 @@ public class UserListRepository {
     public UserAccountResponse findById(UUID id) {
         UserAccountResponse row = jdbc.queryForObject(
                 ACCOUNT_COLUMNS + FROM + " WHERE u.id = :id", Map.of("id", id), (rs, index) -> readAccount(rs));
-        EnumSet<Role> roles = EnumSet.of(Role.EMPLOYEE);
-        roles.addAll(jdbc.query(
-                "SELECT role FROM user_role WHERE user_id = :id",
-                Map.of("id", id),
-                (rs, index) -> Role.valueOf(rs.getString("role"))));
-        return new UserAccountResponse(
-                row.id(),
-                row.fullName(),
-                row.email(),
-                List.copyOf(roles),
-                row.department(),
-                row.status(),
-                row.lastSignInAt(),
-                row.source(),
-                row.deactivationReason(),
-                row.departmentConflict(),
-                row.handoverOpen());
+        return complete(jdbc, List.of(row)).getFirst();
+    }
+
+    /** Adds the Roles and the Departments, which {@link #readAccount} leaves empty. */
+    static List<UserAccountResponse> complete(NamedParameterJdbcTemplate jdbc, List<UserAccountResponse> rows) {
+        if (rows.isEmpty()) {
+            return rows;
+        }
+        List<UUID> ids = rows.stream().map(UserAccountResponse::id).toList();
+        Map<UUID, EnumSet<Role>> roles = new HashMap<>();
+        jdbc.query(
+                "SELECT user_id, role FROM user_role WHERE user_id IN (:ids)", Map.of("ids", ids), (RowCallbackHandler)
+                        rs -> roles.computeIfAbsent(
+                                        rs.getObject("user_id", UUID.class), id -> EnumSet.of(Role.EMPLOYEE))
+                                .add(Role.valueOf(rs.getString("role"))));
+        Map<UUID, List<DepartmentRefResponse>> departments = UserDepartments.byAccount(jdbc, ids);
+        return rows.stream()
+                .map(row -> new UserAccountResponse(
+                        row.id(),
+                        row.fullName(),
+                        row.email(),
+                        List.copyOf(roles.getOrDefault(row.id(), EnumSet.of(Role.EMPLOYEE))),
+                        List.copyOf(departments.getOrDefault(row.id(), List.of())),
+                        row.status(),
+                        row.lastSignInAt(),
+                        row.source(),
+                        row.deactivationReason(),
+                        row.handoverOpen()))
+                .toList();
     }
 
     static UserAccountResponse readAccount(ResultSet rs) throws SQLException {
         String name = rs.getString("full_name");
-        UUID departmentId = rs.getObject("department_public_id", UUID.class);
         Timestamp lastSignIn = rs.getTimestamp("last_sign_in_at");
         String reason = rs.getString("deactivation_reason");
         return new UserAccountResponse(
@@ -169,12 +157,11 @@ public class UserListRepository {
                 name == null || name.isBlank() ? null : name,
                 rs.getString("email"),
                 List.of(Role.EMPLOYEE),
-                departmentId == null ? null : new DepartmentRefResponse(departmentId, rs.getString("department_name")),
+                List.of(),
                 AccountStatus.valueOf(rs.getString("status")),
                 lastSignIn == null ? null : lastSignIn.toInstant(),
                 AccountSource.valueOf(rs.getString("source")),
                 reason == null ? null : DeactivationReason.valueOf(reason),
-                rs.getBoolean("department_conflict"),
                 rs.getBoolean("handover_open"));
     }
 }

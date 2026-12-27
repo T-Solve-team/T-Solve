@@ -59,19 +59,21 @@ export function UserRolesForm({ user }: UserRolesFormProps) {
         onFinish={flow.submit}
         initialValues={{
           roles: user.roles,
-          departmentId: user.department?.departmentId ?? null,
+          departmentIds: user.departments.map((department) => department.departmentId),
           spaceIds: user.managedSpaces.map((space) => space.spaceId),
         }}
       >
         <FormField<UpdateUserRolesRequest>
-          name="departmentId"
+          name="departmentIds"
           label="Department"
           extra={isJira ? <FromJiraLabel /> : undefined}
         >
           <Select
+            mode="multiple"
             allowClear
             disabled={isJira}
             virtual={false}
+            optionFilterProp="label"
             options={departments.data.map((department) => ({
               value: department.departmentId,
               label: department.name,

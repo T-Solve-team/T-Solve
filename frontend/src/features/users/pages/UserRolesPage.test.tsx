@@ -63,15 +63,14 @@ describe('User Detail roles and assignments', () => {
     expect(screen.getAllByText('From Jira')).toHaveLength(3);
   });
 
-  it('AC-014.3 shows the conflict, hand-over and removal marks on User Detail', async () => {
+  it('AC-014.3 shows the hand-over and removal marks on User Detail', async () => {
     const target = makeJira(11);
-    target.departmentConflict = true;
     target.handoverOpen = true;
     target.status = 'DEACTIVATED';
     target.deactivationReason = 'REMOVED_FROM_JIRA';
     renderApp(`/users/${account(11)}`, { role: 'ADMIN' });
     await screen.findByRole('button', { name: 'Save' }, { timeout: 5000 });
-    for (const mark of ['Department conflict', 'Hand-over open', 'Removed from Jira']) {
+    for (const mark of ['Hand-over open', 'Removed from Jira']) {
       expect(screen.getByText(mark)).toBeInTheDocument();
     }
   });
@@ -85,7 +84,7 @@ describe('User Detail roles and assignments', () => {
     expect(form.getByRole('checkbox', { name: 'Project Manager' })).toBeDisabled();
     expect(form.getByRole('checkbox', { name: 'Ticket Resolver' })).toBeDisabled();
     expect(form.getByRole('checkbox', { name: 'Admin' })).toBeEnabled();
-    for (const mark of ['Department conflict', 'Hand-over open', 'Removed from Jira']) {
+    for (const mark of ['Hand-over open', 'Removed from Jira']) {
       expect(screen.queryByText(mark)).not.toBeInTheDocument();
     }
     expect(screen.getByText('Added by hand')).toBeInTheDocument();
@@ -160,7 +159,7 @@ describe('User Detail roles and assignments', () => {
     expect(form.getAllByText(msg('MSG04'))).toHaveLength(2);
   });
 
-  it('AC-007.2 saves a valid UUID Department retaining Employee', async () => {
+  it('AC-007.2 adds a second Department retaining Employee', async () => {
     const user = userEvent.setup();
     renderApp(`/users/${account(2)}`, { role: 'ADMIN' });
     await screen.findByRole('button', { name: 'Save' }, { timeout: 5000 });
@@ -170,12 +169,13 @@ describe('User Detail roles and assignments', () => {
     await user.click(form.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText(msg('MSG05'))).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: 'Employee' })).toBeChecked();
-    expect((await getUserDetail(account(2))).department?.departmentId).toBe(
-      '00000000-0000-4000-8000-0000000000d1',
-    );
+    expect((await getUserDetail(account(2))).departments.map((item) => item.name)).toEqual([
+      'HR',
+      'IT',
+    ]);
   });
 
-  it('AC-007.3 changes the Department of a manual Project Manager without a Project hand-over', async () => {
+  it('AC-007.3 adds a Department to a manual Project Manager without a Project hand-over', async () => {
     const user = userEvent.setup();
     renderApp(`/users/${account(5)}`, { role: 'ADMIN' });
     await screen.findByRole('button', { name: 'Save' }, { timeout: 5000 });
@@ -186,7 +186,7 @@ describe('User Detail roles and assignments', () => {
     expect(await screen.findByText(msg('MSG05'))).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     const after = await getUserDetail(account(5));
-    expect(after.department?.name).toBe('HR');
+    expect(after.departments.map((item) => item.name)).toEqual(['HR', 'IT']);
     expect(new Set(after.roles)).toEqual(new Set(['EMPLOYEE', 'PROJECT_MANAGER']));
   });
 
@@ -294,7 +294,7 @@ describe('User Detail roles and assignments', () => {
     const latest: UserDetail = {
       ...(await getUserDetail(account(2))),
       roles: ['EMPLOYEE', 'TICKET_RESOLVER'],
-      department: { departmentId: '00000000-0000-4000-8000-0000000000d2', name: 'HR' },
+      departments: [{ departmentId: '00000000-0000-4000-8000-0000000000d2', name: 'HR' }],
     };
     server.use(http.get(`*/api/v1/users/${account(2)}`, () => HttpResponse.json(latest)));
     await act(async () => {
@@ -423,7 +423,7 @@ describe('User Detail roles and assignments', () => {
     setDevUser('admin');
     await updateUserRoles(account(4), {
       roles: ['EMPLOYEE', 'TICKET_RESOLVER', 'KNOWLEDGE_MANAGER'],
-      departmentId: null,
+      departmentIds: [],
       spaceIds: [HANDBOOK_SPACE_ID],
     });
     const user = userEvent.setup();

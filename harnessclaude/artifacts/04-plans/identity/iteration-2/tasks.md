@@ -288,3 +288,19 @@ labels the Roles Project Manager and Resolver "From Projects" while no Jira proj
 **Dependencies:** none
 **Visible result:** the question before the save, and the label on User Detail.
 **Estimated size:** small
+
+## Task 73: Several Departments per user (KAN-676)
+
+**Story:** STORY-004, STORY-005, STORY-007, STORY-013, STORY-014, STORY-015
+**Feature:** several-departments
+**Acceptance criteria:** AC-004.9, AC-004.10, AC-005.9, AC-005.12, AC-007.10, AC-007.13, AC-013.7, AC-013.30
+**Description:** Changeset 096 adds `user_department` and copies the Department every Account has now; the old columns stay,
+unused, until a later changeset drops them. The Jira synchronisation gives a person every Department of their groups. The
+User List, User Detail, Add user and the role form show and take several Departments; the mark "Department conflict" is gone.
+**Files:**
+- Create: `db/changelog/changes/096-identity-user-department.sql`, `identity/repository/UserDepartments.java`
+- Modify: `identity/repository/{JiraUserSync,ScopeAccess,UserCreation,UserDetail,UserList,UserRoleUpdate}Repository.java`, their services, `common/session`, `frontend/openapi/tsolve-api.yaml`, `frontend/src/features/users`
+- Test: `UserDepartmentMigrationIT.java`, `UserListIT.java`, `UserCreationIT.java`, `UserRoleUpdateIT.java`, `JiraUserReconciliationIT.java`, `UserRolesPage.test.tsx`, `UserListPage.test.tsx`
+**Dependencies:** none
+**Visible result:** a user can have several Departments on every user screen.
+**Estimated size:** large

@@ -48,10 +48,11 @@ import vn.tsolve.common.exception.BusinessRuleException;
 import vn.tsolve.common.exception.NotFoundException;
 import vn.tsolve.common.security.Role;
 import vn.tsolve.common.security.TSolveUser;
+import vn.tsolve.common.session.dto.DepartmentRef;
 import vn.tsolve.identity.service.ProjectMembers;
 import vn.tsolve.identity.signin.port.TenantScope;
 import vn.tsolve.project.dto.ActivateProjectRequest;
-import vn.tsolve.project.dto.PersonDepartment;
+import vn.tsolve.project.dto.PersonDepartments;
 import vn.tsolve.project.dto.ProjectActivationResult;
 import vn.tsolve.project.dto.SiteProjectList;
 import vn.tsolve.project.dto.SiteProjectRow;
@@ -147,10 +148,12 @@ class ProjectSiteServiceImplTest {
                         detail(PROJ_WAITING, "OPSB", ProjectStatus.ACTIVE, null, null),
                         detail(PROJ_REMOVED, "OPS_A", ProjectStatus.REMOVED, DEPT_SUP, "Support")));
         given(people.projectManagers(PROJ_ACTIVE)).willReturn(Set.of(PM_BOB, PM_ALICE));
-        given(people.departmentOf(PM_ALICE))
-                .willReturn(Optional.of(new PersonDepartment(PM_ALICE, "Alice Nguyen", DEPT_OPS, "Operations")));
-        given(people.departmentOf(PM_BOB))
-                .willReturn(Optional.of(new PersonDepartment(PM_BOB, "Bob Le", DEPT_OPS, "Operations")));
+        given(people.departmentsOf(PM_ALICE))
+                .willReturn(Optional.of(new PersonDepartments(
+                        PM_ALICE, "Alice Nguyen", List.of(new DepartmentRef(DEPT_OPS, "Operations")))));
+        given(people.departmentsOf(PM_BOB))
+                .willReturn(Optional.of(
+                        new PersonDepartments(PM_BOB, "Bob Le", List.of(new DepartmentRef(DEPT_OPS, "Operations")))));
         given(people.projectManagers(PROJ_WAITING)).willReturn(Set.of());
         given(people.projectManagers(PROJ_REMOVED)).willReturn(Set.of(PM_BOB));
 
@@ -208,8 +211,8 @@ class ProjectSiteServiceImplTest {
                         detail(PROJ_GONE_ACTIVE, "ARC", ProjectStatus.ACTIVE, null, null),
                         detail(PROJ_GONE_REMOVED, "OLD", ProjectStatus.REMOVED, DEPT_OPS, "Operations")));
         given(people.projectManagers(PROJ_GONE_ACTIVE)).willReturn(Set.of(PM_ALICE));
-        given(people.departmentOf(PM_ALICE))
-                .willReturn(Optional.of(new PersonDepartment(PM_ALICE, "Alice Nguyen", null, null)));
+        given(people.departmentsOf(PM_ALICE))
+                .willReturn(Optional.of(new PersonDepartments(PM_ALICE, "Alice Nguyen", List.of())));
 
         SiteProjectList result = service.listSiteProjects();
 
@@ -360,8 +363,9 @@ class ProjectSiteServiceImplTest {
         given(tracker.findProject("OLD")).willReturn(TrackerProjectLookup.found("NEWKEY", List.of()));
         given(settings.reactivateProject(PROJ_REMOVED, "NEWKEY")).willReturn(1);
         given(people.projectManagers(PROJ_REMOVED)).willReturn(Set.of(PM_ALICE));
-        given(people.departmentOf(PM_ALICE))
-                .willReturn(Optional.of(new PersonDepartment(PM_ALICE, "Alice Nguyen", DEPT_OPS, "Operations")));
+        given(people.departmentsOf(PM_ALICE))
+                .willReturn(Optional.of(new PersonDepartments(
+                        PM_ALICE, "Alice Nguyen", List.of(new DepartmentRef(DEPT_OPS, "Operations")))));
 
         ProjectActivationResult result = service.activateProject(new ActivateProjectRequest("OLD"));
 
@@ -584,8 +588,9 @@ class ProjectSiteServiceImplTest {
                 .willReturn(Optional.of(active), Optional.of(active), Optional.of(removed));
         given(settings.deactivateProject(PROJ_ACTIVE)).willReturn(1);
         given(people.projectManagers(PROJ_ACTIVE)).willReturn(Set.of(PM_ALICE));
-        given(people.departmentOf(PM_ALICE))
-                .willReturn(Optional.of(new PersonDepartment(PM_ALICE, "Alice Nguyen", DEPT_OPS, "Operations")));
+        given(people.departmentsOf(PM_ALICE))
+                .willReturn(Optional.of(new PersonDepartments(
+                        PM_ALICE, "Alice Nguyen", List.of(new DepartmentRef(DEPT_OPS, "Operations")))));
 
         SiteProjectRow result = service.deactivateProject(PROJ_ACTIVE);
 

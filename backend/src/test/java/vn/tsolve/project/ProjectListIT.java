@@ -30,6 +30,7 @@ import vn.tsolve.common.security.Role;
 import vn.tsolve.common.security.TSolveUser;
 import vn.tsolve.common.security.WithTSolveUser;
 import vn.tsolve.identity.TwoTenantDatabases;
+import vn.tsolve.identity.UserDepartmentFixtures;
 import vn.tsolve.identity.signin.port.TenantScope;
 import vn.tsolve.project.ProjectApiITConfiguration.FakeTrackerProjectService;
 
@@ -277,12 +278,11 @@ class ProjectListIT {
 
     private void user(JdbcTemplate db, UUID id, UUID department, String name, boolean manager) {
         db.update(
-                "INSERT INTO app_user(id,email,full_name,status,created_at,department_id)"
-                        + " SELECT ?,?,?,'ACTIVE',now(),department_id FROM department WHERE public_id=?",
+                "INSERT INTO app_user(id,email,full_name,status,created_at) VALUES (?,?,?,'ACTIVE',now())",
                 id,
                 id + "@pls-fixture.test",
-                name,
-                department);
+                name);
+        UserDepartmentFixtures.set(db, id, department);
         if (manager) {
             db.update("INSERT INTO user_role(user_id,role,assigned_at) VALUES (?,'PROJECT_MANAGER',now())", id);
         }

@@ -58,12 +58,11 @@ class UserDetailServiceImplTest {
                 "Target",
                 "target@acme.test",
                 List.of(Role.EMPLOYEE),
-                null,
+                List.of(),
                 AccountStatus.ACTIVE,
                 null,
                 AccountSource.T_SOLVE,
                 null,
-                false,
                 false);
     }
 

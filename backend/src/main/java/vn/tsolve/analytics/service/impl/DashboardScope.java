@@ -34,10 +34,9 @@ public record DashboardScope(Set<Long> departments, UUID projectId, Set<Long> ow
         }
         // A Project Manager gets 403 for an unknown id too, so the answer never tells whether another
         // Department's id exists (AC-004.5, AC-004.7).
-        Set<Long> ownDepartments = repository
-                .findUserDepartment(user.id())
-                .map(Set::of)
-                .orElseGet(() -> repository.findManagedDepartments(user.id()));
+        Set<Long> userDepartments = repository.findUserDepartments(user.id());
+        Set<Long> ownDepartments =
+                userDepartments.isEmpty() ? repository.findManagedDepartments(user.id()) : userDepartments;
         if (ownDepartments.isEmpty()) {
             throw new AccessDeniedException("MSG08");
         }

@@ -5,6 +5,7 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -13,9 +14,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import vn.tsolve.common.session.dto.DepartmentRef;
 import vn.tsolve.identity.service.ProjectRoles;
-import vn.tsolve.project.dto.PersonDepartment;
-import vn.tsolve.project.repository.PersonDepartmentRepository;
+import vn.tsolve.project.dto.PersonDepartments;
+import vn.tsolve.project.repository.PersonDepartmentsRepository;
 
 @ExtendWith(MockitoExtension.class)
 class MembershipProjectPeopleTest {
@@ -27,7 +29,7 @@ class MembershipProjectPeopleTest {
     private ProjectRoles projectRoles;
 
     @Mock
-    private PersonDepartmentRepository personDepartments;
+    private PersonDepartmentsRepository personDepartments;
 
     private MembershipProjectPeople people;
 
@@ -64,10 +66,11 @@ class MembershipProjectPeopleTest {
 
     @Test
     void mapsRepositoryDepartmentLookupResult_AC_015_2_AC_015_6() {
-        PersonDepartment found = new PersonDepartment(ACCOUNT, "Alice Nguyen", DEPARTMENT, "Operations");
+        PersonDepartments found =
+                new PersonDepartments(ACCOUNT, "Alice Nguyen", List.of(new DepartmentRef(DEPARTMENT, "Operations")));
         given(personDepartments.findByAccountId(ACCOUNT)).willReturn(Optional.of(found));
 
-        assertThat(people.departmentOf(ACCOUNT)).contains(found);
+        assertThat(people.departmentsOf(ACCOUNT)).contains(found);
         verify(personDepartments).findByAccountId(ACCOUNT);
     }
 
@@ -75,8 +78,8 @@ class MembershipProjectPeopleTest {
     void returnsEmptyWhenAccountDoesNotExistOrIdIsNull_AC_015_2_AC_015_6() {
         given(personDepartments.findByAccountId(ACCOUNT)).willReturn(Optional.empty());
 
-        assertThat(people.departmentOf(ACCOUNT)).isEmpty();
-        assertThat(people.departmentOf(null)).isEmpty();
+        assertThat(people.departmentsOf(ACCOUNT)).isEmpty();
+        assertThat(people.departmentsOf(null)).isEmpty();
         verifyNoInteractions(projectRoles);
     }
 }

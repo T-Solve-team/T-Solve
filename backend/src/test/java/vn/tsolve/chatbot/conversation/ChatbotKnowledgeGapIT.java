@@ -33,15 +33,12 @@ import vn.tsolve.chatbot.conversation.repository.ChatMessageRepository;
 import vn.tsolve.chatbot.conversation.repository.ChatSessionRepository;
 import vn.tsolve.chatbot.conversation.service.impl.ChatConversationServiceImpl;
 import vn.tsolve.chatbot.source.service.WikiSources;
-import vn.tsolve.identity.repository.UserDetailRepository;
-import vn.tsolve.identity.repository.UserRoleUpdateRepository;
-import vn.tsolve.identity.service.impl.UserDetailServiceImpl;
+import vn.tsolve.identity.UserDepartmentFixtures;
 import vn.tsolve.identity.signin.port.TenantScope;
 import vn.tsolve.knowledgegap.repository.KnowledgeGapSignalRepository;
 import vn.tsolve.knowledgegap.service.impl.ChatbotGapListener;
 import vn.tsolve.knowledgegap.service.impl.GapJobQueue;
 import vn.tsolve.knowledgegap.service.impl.GapSignalServiceImpl;
-import vn.tsolve.project.service.ProjectService;
 import vn.tsolve.search.retrieval.service.SolutionRetrieval;
 
 class ChatbotKnowledgeGapIT extends ConversationDatabaseITSupport {
@@ -49,13 +46,10 @@ class ChatbotKnowledgeGapIT extends ConversationDatabaseITSupport {
     private static final String TITLE = "VPN sign-in";
 
     @Test
-    void storesSignalThroughTheRealListenerAfterCommit_AC_018_1() {
+    void storesSignalWithoutADepartmentThroughTheRealListenerAfterCommit_AC_018_1_AC_018_3() {
         UUID department =
                 jdbc.queryForObject("INSERT INTO department (name) VALUES ('Support') RETURNING public_id", UUID.class);
-        jdbc.update(
-                "UPDATE app_user SET department_id = (SELECT department_id FROM department WHERE public_id = ?) WHERE id = ?",
-                department,
-                owner.id());
+        UserDepartmentFixtures.set(jdbc, owner.id(), department);
 
         gapContext().run(context -> {
             assertThat(context).hasNotFailed();
@@ -71,7 +65,7 @@ class ChatbotKnowledgeGapIT extends ConversationDatabaseITSupport {
                     """, response.answerId());
             assertThat(signal)
                     .containsEntry("kind", "CHATBOT_WEB")
-                    .containsEntry("department_id", department)
+                    .containsEntry("department_id", null)
                     .containsEntry("project_id", null)
                     .containsEntry("text", QUESTION)
                     .containsEntry("dimensions", 1024)
@@ -128,9 +122,6 @@ class ChatbotKnowledgeGapIT extends ConversationDatabaseITSupport {
                         ChatbotRetrieval.class,
                         ChatbotAnswerServiceImpl.class,
                         ChatConversationServiceImpl.class,
-                        UserDetailServiceImpl.class,
-                        UserDetailRepository.class,
-                        UserRoleUpdateRepository.class,
                         ChatbotGapListener.class,
                         GapSignalServiceImpl.class)
                 .withBean(EmbeddingClient.class, () -> embeddings)
@@ -138,7 +129,6 @@ class ChatbotKnowledgeGapIT extends ConversationDatabaseITSupport {
                 .withBean(ObjectMapper.class, ObjectMapper::new)
                 .withBean(SolutionRetrieval.class, () -> mock(SolutionRetrieval.class))
                 .withBean(WikiSources.class, () -> mock(WikiSources.class))
-                .withBean(ProjectService.class, () -> mock(ProjectService.class))
                 .withBean(TenantScope.class, () -> mock(TenantScope.class))
                 .withBean(NamedParameterJdbcTemplate.class, () -> new NamedParameterJdbcTemplate(jdbc))
                 .withBean(ChatbotAnswerRepository.class, () -> answers)

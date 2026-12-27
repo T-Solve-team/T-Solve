@@ -43,7 +43,7 @@ describe('Several Knowledge Managers', () => {
     async (action) => {
       fixture(7).spaceIds.push(IT_SPACE_ID);
       if (action === 'status') await updateUserStatus(id(3), { status: 'DEACTIVATED' });
-      else await updateUserRoles(id(3), { roles: [], departmentId: null, spaceIds: [] });
+      else await updateUserRoles(id(3), { roles: [], departmentIds: [], spaceIds: [] });
       expect((await getUserDetail(id(3))).managedSpaces).toEqual([]);
       expect(fixture(7).spaceIds).toContain(IT_SPACE_ID);
       expect(store.spaceHistory).toEqual([]);

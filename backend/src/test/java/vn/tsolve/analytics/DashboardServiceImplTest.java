@@ -220,7 +220,7 @@ class DashboardServiceImplTest {
 
     @Test
     void scopesPmToOwnDepartmentAndAcceptsOwnFilter_AC_004_4() {
-        when(repository.findUserDepartment(PM.id())).thenReturn(Optional.of(7L));
+        when(repository.findUserDepartments(PM.id())).thenReturn(Set.of(7L));
         when(repository.findDepartment(DEPARTMENT)).thenReturn(Optional.of(new Department(7, DEPARTMENT, "Own")));
         when(repository.findProject(PROJECT)).thenReturn(Optional.of(new Project(PROJECT, 7)));
         assertThat(DashboardScope.resolve(PM, null, null, repository))
@@ -229,6 +229,18 @@ class DashboardServiceImplTest {
                 .isEqualTo(new DashboardScope(Set.of(7L), PROJECT, Set.of(7L)));
         service.dashboard(PM, null, null, DEPARTMENT.toString(), null);
         verify(repository).findOptions(Set.of(7L));
+        verify(repository, never()).findManagedDepartments(any());
+    }
+
+    @Test
+    void scopesPmToEveryOwnDepartmentAndNarrowsToOne_AC_004_4() {
+        when(repository.findUserDepartments(PM.id())).thenReturn(Set.of(7L, 8L));
+        when(repository.findDepartment(DEPARTMENT)).thenReturn(Optional.of(new Department(7, DEPARTMENT, "Own")));
+
+        assertThat(DashboardScope.resolve(PM, null, null, repository))
+                .isEqualTo(new DashboardScope(Set.of(7L, 8L), null, Set.of(7L, 8L)));
+        assertThat(DashboardScope.resolve(PM, DEPARTMENT.toString(), null, repository))
+                .isEqualTo(new DashboardScope(Set.of(7L), null, Set.of(7L, 8L)));
         verify(repository, never()).findManagedDepartments(any());
     }
 
@@ -262,7 +274,7 @@ class DashboardServiceImplTest {
     @MethodSource("pmOutOfScopeOrUnknownFilters")
     void rejectsPmOutOfScopeOrUnknownFilter_AC_004_5(
             String departmentId, String projectId, Optional<Department> department, Optional<Project> project) {
-        when(repository.findUserDepartment(PM.id())).thenReturn(Optional.of(7L));
+        when(repository.findUserDepartments(PM.id())).thenReturn(Set.of(7L));
         when(repository.findDepartment(DEPARTMENT)).thenReturn(department);
         when(repository.findProject(PROJECT)).thenReturn(project);
         assertThatThrownBy(() -> service.dashboard(PM, null, null, departmentId, projectId))
@@ -278,7 +290,7 @@ class DashboardServiceImplTest {
         assertThatThrownBy(() -> service.dashboard(PM, null, null, departmentId, projectId))
                 .isInstanceOfSatisfying(AccessDeniedException.class, e -> assertThat(e.getMessage())
                         .isEqualTo("MSG08"));
-        verify(repository).findUserDepartment(PM.id());
+        verify(repository).findUserDepartments(PM.id());
         verify(repository).findManagedDepartments(PM.id());
         verifyNoMoreInteractions(repository);
     }

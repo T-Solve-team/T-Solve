@@ -8,6 +8,9 @@
  */
 import type { Rate } from './rate';
 
+/**
+ * Counts the whole Workspace for every caller; departmentId and projectId do not apply (AC-006.13).
+ */
 export interface DashboardChatbot {
   deflection: Rate;
   /** @nullable */

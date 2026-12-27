@@ -34,13 +34,12 @@ export const getCreateUserResponseMock = (
   ]),
   email: faker.internet.email(),
   roles: faker.helpers.arrayElements(Object.values(Role)),
-  department: faker.helpers.arrayElement([
-    {
+  departments: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
+    () => ({
       departmentId: faker.string.uuid(),
       name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    },
-    null,
-  ]),
+    }),
+  ),
   status: faker.helpers.arrayElement(Object.values(UserAccountStatus)),
   lastSignInAt: faker.helpers.arrayElement([
     faker.date.past().toISOString().slice(0, 19) + 'Z',
@@ -51,7 +50,6 @@ export const getCreateUserResponseMock = (
     faker.helpers.arrayElement(['ADMIN', 'REMOVED_FROM_JIRA'] as const),
     null,
   ]),
-  departmentConflict: faker.datatype.boolean(),
   handoverOpen: faker.datatype.boolean(),
   ...overrideResponse,
 });
@@ -68,13 +66,13 @@ export const getGetUsersResponseMock = (
       ]),
       email: faker.internet.email(),
       roles: faker.helpers.arrayElements(Object.values(Role)),
-      department: faker.helpers.arrayElement([
-        {
-          departmentId: faker.string.uuid(),
-          name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-        },
-        null,
-      ]),
+      departments: Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        departmentId: faker.string.uuid(),
+        name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      })),
       status: faker.helpers.arrayElement(Object.values(UserAccountStatus)),
       lastSignInAt: faker.helpers.arrayElement([
         faker.date.past().toISOString().slice(0, 19) + 'Z',
@@ -85,7 +83,6 @@ export const getGetUsersResponseMock = (
         faker.helpers.arrayElement(['ADMIN', 'REMOVED_FROM_JIRA'] as const),
         null,
       ]),
-      departmentConflict: faker.datatype.boolean(),
       handoverOpen: faker.datatype.boolean(),
     }),
   ),
@@ -107,13 +104,12 @@ export const getUpdateUserRolesResponseMock = (): UserDetail => ({
     ]),
     email: faker.internet.email(),
     roles: faker.helpers.arrayElements(Object.values(Role)),
-    department: faker.helpers.arrayElement([
-      {
+    departments: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
+      () => ({
         departmentId: faker.string.uuid(),
         name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      },
-      null,
-    ]),
+      }),
+    ),
     status: faker.helpers.arrayElement(Object.values(UserAccountStatus)),
     lastSignInAt: faker.helpers.arrayElement([
       faker.date.past().toISOString().slice(0, 19) + 'Z',
@@ -124,7 +120,6 @@ export const getUpdateUserRolesResponseMock = (): UserDetail => ({
       faker.helpers.arrayElement(['ADMIN', 'REMOVED_FROM_JIRA'] as const),
       null,
     ]),
-    departmentConflict: faker.datatype.boolean(),
     handoverOpen: faker.datatype.boolean(),
   },
   ...{
@@ -164,13 +159,12 @@ export const getGetUserDetailResponseMock = (): UserDetail => ({
     ]),
     email: faker.internet.email(),
     roles: faker.helpers.arrayElements(Object.values(Role)),
-    department: faker.helpers.arrayElement([
-      {
+    departments: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
+      () => ({
         departmentId: faker.string.uuid(),
         name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      },
-      null,
-    ]),
+      }),
+    ),
     status: faker.helpers.arrayElement(Object.values(UserAccountStatus)),
     lastSignInAt: faker.helpers.arrayElement([
       faker.date.past().toISOString().slice(0, 19) + 'Z',
@@ -181,7 +175,6 @@ export const getGetUserDetailResponseMock = (): UserDetail => ({
       faker.helpers.arrayElement(['ADMIN', 'REMOVED_FROM_JIRA'] as const),
       null,
     ]),
-    departmentConflict: faker.datatype.boolean(),
     handoverOpen: faker.datatype.boolean(),
   },
   ...{
@@ -238,13 +231,13 @@ export const getGetUserHandoverOptionsResponseMock = (
         ]),
         email: faker.internet.email(),
         roles: faker.helpers.arrayElements(Object.values(Role)),
-        department: faker.helpers.arrayElement([
-          {
-            departmentId: faker.string.uuid(),
-            name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-          },
-          null,
-        ]),
+        departments: Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => ({
+          departmentId: faker.string.uuid(),
+          name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        })),
         status: faker.helpers.arrayElement(Object.values(UserAccountStatus)),
         lastSignInAt: faker.helpers.arrayElement([
           faker.date.past().toISOString().slice(0, 19) + 'Z',
@@ -255,7 +248,6 @@ export const getGetUserHandoverOptionsResponseMock = (
           faker.helpers.arrayElement(['ADMIN', 'REMOVED_FROM_JIRA'] as const),
           null,
         ]),
-        departmentConflict: faker.datatype.boolean(),
         handoverOpen: faker.datatype.boolean(),
       })),
     }),
@@ -277,13 +269,13 @@ export const getGetUserHandoverOptionsResponseMock = (
         ]),
         email: faker.internet.email(),
         roles: faker.helpers.arrayElements(Object.values(Role)),
-        department: faker.helpers.arrayElement([
-          {
-            departmentId: faker.string.uuid(),
-            name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-          },
-          null,
-        ]),
+        departments: Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => ({
+          departmentId: faker.string.uuid(),
+          name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        })),
         status: faker.helpers.arrayElement(Object.values(UserAccountStatus)),
         lastSignInAt: faker.helpers.arrayElement([
           faker.date.past().toISOString().slice(0, 19) + 'Z',
@@ -294,7 +286,6 @@ export const getGetUserHandoverOptionsResponseMock = (
           faker.helpers.arrayElement(['ADMIN', 'REMOVED_FROM_JIRA'] as const),
           null,
         ]),
-        departmentConflict: faker.datatype.boolean(),
         handoverOpen: faker.datatype.boolean(),
       })),
     }),
@@ -311,13 +302,12 @@ export const getUpdateUserStatusResponseMock = (): UserDetail => ({
     ]),
     email: faker.internet.email(),
     roles: faker.helpers.arrayElements(Object.values(Role)),
-    department: faker.helpers.arrayElement([
-      {
+    departments: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
+      () => ({
         departmentId: faker.string.uuid(),
         name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      },
-      null,
-    ]),
+      }),
+    ),
     status: faker.helpers.arrayElement(Object.values(UserAccountStatus)),
     lastSignInAt: faker.helpers.arrayElement([
       faker.date.past().toISOString().slice(0, 19) + 'Z',
@@ -328,7 +318,6 @@ export const getUpdateUserStatusResponseMock = (): UserDetail => ({
       faker.helpers.arrayElement(['ADMIN', 'REMOVED_FROM_JIRA'] as const),
       null,
     ]),
-    departmentConflict: faker.datatype.boolean(),
     handoverOpen: faker.datatype.boolean(),
   },
   ...{

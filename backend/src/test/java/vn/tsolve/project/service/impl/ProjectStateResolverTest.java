@@ -20,7 +20,8 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import vn.tsolve.project.dto.PersonDepartment;
+import vn.tsolve.common.session.dto.DepartmentRef;
+import vn.tsolve.project.dto.PersonDepartments;
 import vn.tsolve.project.dto.ProjectState;
 import vn.tsolve.project.dto.WaitingReason;
 import vn.tsolve.project.dto.WaitingReasonCode;
@@ -106,17 +107,27 @@ class ProjectStateResolverTest {
     }
 
     private static Stream<Arguments> waitingReasonCases() {
-        PersonDepartment aliceOps = new PersonDepartment(PM_ALICE, "Alice Nguyen", DEPT_A, "Operations");
-        PersonDepartment bobOps = new PersonDepartment(PM_BOB, "Bob Le", DEPT_A, "Operations");
-        PersonDepartment bobNoDept = new PersonDepartment(PM_BOB, "Bob Le", null, null);
-        PersonDepartment zoeSup = new PersonDepartment(PM_ZOE, "Zoe Tran", DEPT_B, "Support");
-        PersonDepartment aliceNoDept = new PersonDepartment(PM_ALICE, "Alice Nguyen", null, null);
-        PersonDepartment zoeNoDept = new PersonDepartment(PM_ZOE, "Zoe Tran", null, null);
-        PersonDepartment missingAlice = new PersonDepartment(PM_ALICE, null, null, null);
-        PersonDepartment unnamedBob = new PersonDepartment(PM_BOB, null, null, null);
-        PersonDepartment aliceUpper1 = new PersonDepartment(PM_ALICE, "Alice", DEPT_A, "Operations");
-        PersonDepartment aliceUpper2 = new PersonDepartment(PM_BOB, "Alice", DEPT_A, "Operations");
-        PersonDepartment aliceLower = new PersonDepartment(PM_ZOE, "alice", DEPT_B, "Support");
+        PersonDepartments aliceBoth = new PersonDepartments(
+                PM_ALICE,
+                "Alice Nguyen",
+                List.of(new DepartmentRef(DEPT_A, "Operations"), new DepartmentRef(DEPT_B, "Support")));
+        PersonDepartments aliceOps =
+                new PersonDepartments(PM_ALICE, "Alice Nguyen", List.of(new DepartmentRef(DEPT_A, "Operations")));
+        PersonDepartments bobOps =
+                new PersonDepartments(PM_BOB, "Bob Le", List.of(new DepartmentRef(DEPT_A, "Operations")));
+        PersonDepartments bobNoDept = new PersonDepartments(PM_BOB, "Bob Le", List.of());
+        PersonDepartments zoeSup =
+                new PersonDepartments(PM_ZOE, "Zoe Tran", List.of(new DepartmentRef(DEPT_B, "Support")));
+        PersonDepartments aliceNoDept = new PersonDepartments(PM_ALICE, "Alice Nguyen", List.of());
+        PersonDepartments zoeNoDept = new PersonDepartments(PM_ZOE, "Zoe Tran", List.of());
+        PersonDepartments missingAlice = new PersonDepartments(PM_ALICE, null, List.of());
+        PersonDepartments unnamedBob = new PersonDepartments(PM_BOB, null, List.of());
+        PersonDepartments aliceUpper1 =
+                new PersonDepartments(PM_ALICE, "Alice", List.of(new DepartmentRef(DEPT_A, "Operations")));
+        PersonDepartments aliceUpper2 =
+                new PersonDepartments(PM_BOB, "Alice", List.of(new DepartmentRef(DEPT_A, "Operations")));
+        PersonDepartments aliceLower =
+                new PersonDepartments(PM_ZOE, "alice", List.of(new DepartmentRef(DEPT_B, "Support")));
 
         return Stream.of(
                 Arguments.of(
@@ -143,9 +154,9 @@ class ProjectStateResolverTest {
                         (Consumer<ProjectPeople>) p -> {
                             given(p.projectManagers(PROJECT))
                                     .willReturn(new LinkedHashSet<>(List.of(PM_ZOE, PM_BOB, PM_ALICE)));
-                            given(p.departmentOf(PM_ZOE)).willReturn(Optional.of(zoeSup));
-                            given(p.departmentOf(PM_BOB)).willReturn(Optional.of(bobNoDept));
-                            given(p.departmentOf(PM_ALICE)).willReturn(Optional.of(aliceOps));
+                            given(p.departmentsOf(PM_ZOE)).willReturn(Optional.of(zoeSup));
+                            given(p.departmentsOf(PM_BOB)).willReturn(Optional.of(bobNoDept));
+                            given(p.departmentsOf(PM_ALICE)).willReturn(Optional.of(aliceOps));
                         },
                         Optional.of(new WaitingReason(
                                 WaitingReasonCode.PROJECT_MANAGERS_IN_SEVERAL_DEPARTMENTS,
@@ -156,22 +167,40 @@ class ProjectStateResolverTest {
                         (Consumer<ProjectPeople>) p -> {
                             given(p.projectManagers(PROJECT))
                                     .willReturn(new LinkedHashSet<>(List.of(PM_ZOE, PM_BOB, PM_ALICE)));
-                            given(p.departmentOf(PM_ZOE)).willReturn(Optional.of(aliceLower));
-                            given(p.departmentOf(PM_BOB)).willReturn(Optional.of(aliceUpper2));
-                            given(p.departmentOf(PM_ALICE)).willReturn(Optional.of(aliceUpper1));
+                            given(p.departmentsOf(PM_ZOE)).willReturn(Optional.of(aliceLower));
+                            given(p.departmentsOf(PM_BOB)).willReturn(Optional.of(aliceUpper2));
+                            given(p.departmentsOf(PM_ALICE)).willReturn(Optional.of(aliceUpper1));
                         },
                         Optional.of(new WaitingReason(
                                 WaitingReasonCode.PROJECT_MANAGERS_IN_SEVERAL_DEPARTMENTS,
                                 List.of(aliceUpper1, aliceUpper2, aliceLower)))),
+                Arguments.of(
+                        "managers share more than one department",
+                        null,
+                        (Consumer<ProjectPeople>) p -> {
+                            given(p.projectManagers(PROJECT)).willReturn(Set.of(PM_ALICE));
+                            given(p.departmentsOf(PM_ALICE)).willReturn(Optional.of(aliceBoth));
+                        },
+                        Optional.of(new WaitingReason(
+                                WaitingReasonCode.PROJECT_MANAGERS_IN_SEVERAL_DEPARTMENTS, List.of(aliceBoth)))),
+                Arguments.of(
+                        "managers share one of several departments",
+                        null,
+                        (Consumer<ProjectPeople>) p -> {
+                            given(p.projectManagers(PROJECT)).willReturn(Set.of(PM_ALICE, PM_BOB));
+                            given(p.departmentsOf(PM_ALICE)).willReturn(Optional.of(aliceBoth));
+                            given(p.departmentsOf(PM_BOB)).willReturn(Optional.of(bobOps));
+                        },
+                        Optional.empty()),
                 Arguments.of(
                         "first manager without department in name order",
                         null,
                         (Consumer<ProjectPeople>) p -> {
                             given(p.projectManagers(PROJECT))
                                     .willReturn(new LinkedHashSet<>(List.of(PM_ZOE, PM_BOB, PM_ALICE)));
-                            given(p.departmentOf(PM_ZOE)).willReturn(Optional.of(zoeNoDept));
-                            given(p.departmentOf(PM_BOB)).willReturn(Optional.of(bobOps));
-                            given(p.departmentOf(PM_ALICE)).willReturn(Optional.of(aliceNoDept));
+                            given(p.departmentsOf(PM_ZOE)).willReturn(Optional.of(zoeNoDept));
+                            given(p.departmentsOf(PM_BOB)).willReturn(Optional.of(bobOps));
+                            given(p.departmentsOf(PM_ALICE)).willReturn(Optional.of(aliceNoDept));
                         },
                         Optional.of(new WaitingReason(
                                 WaitingReasonCode.PROJECT_MANAGER_WITHOUT_DEPARTMENT, List.of(aliceNoDept)))),
@@ -180,7 +209,7 @@ class ProjectStateResolverTest {
                         null,
                         (Consumer<ProjectPeople>) p -> {
                             given(p.projectManagers(PROJECT)).willReturn(Set.of(PM_ALICE));
-                            given(p.departmentOf(PM_ALICE)).willReturn(Optional.empty());
+                            given(p.departmentsOf(PM_ALICE)).willReturn(Optional.empty());
                         },
                         Optional.of(new WaitingReason(
                                 WaitingReasonCode.PROJECT_MANAGER_WITHOUT_DEPARTMENT, List.of(missingAlice)))),
@@ -190,8 +219,8 @@ class ProjectStateResolverTest {
                         (Consumer<ProjectPeople>) p -> {
                             given(p.projectManagers(PROJECT))
                                     .willReturn(new LinkedHashSet<>(List.of(PM_BOB, PM_ALICE)));
-                            given(p.departmentOf(PM_BOB)).willReturn(Optional.of(unnamedBob));
-                            given(p.departmentOf(PM_ALICE)).willReturn(Optional.of(aliceNoDept));
+                            given(p.departmentsOf(PM_BOB)).willReturn(Optional.of(unnamedBob));
+                            given(p.departmentsOf(PM_ALICE)).willReturn(Optional.of(aliceNoDept));
                         },
                         Optional.of(new WaitingReason(
                                 WaitingReasonCode.PROJECT_MANAGER_WITHOUT_DEPARTMENT, List.of(aliceNoDept)))),
@@ -200,8 +229,8 @@ class ProjectStateResolverTest {
                         null,
                         (Consumer<ProjectPeople>) p -> {
                             given(p.projectManagers(PROJECT)).willReturn(Set.of(PM_ALICE, PM_BOB));
-                            given(p.departmentOf(PM_ALICE)).willReturn(Optional.of(aliceOps));
-                            given(p.departmentOf(PM_BOB)).willReturn(Optional.of(bobOps));
+                            given(p.departmentsOf(PM_ALICE)).willReturn(Optional.of(aliceOps));
+                            given(p.departmentsOf(PM_BOB)).willReturn(Optional.of(bobOps));
                         },
                         Optional.empty()));
     }
@@ -210,15 +239,19 @@ class ProjectStateResolverTest {
     void sortsNonBlankProjectManagerNamesIgnoringCaseAndSkipsNullOrBlank_AC_001_1_AC_013_2_AC_017_1() {
         given(people.projectManagers(PROJECT))
                 .willReturn(new LinkedHashSet<>(List.of(PM_ZOE, PM_BOB, PM_ALICE, PM_BLANK, PM_MISSING)));
-        given(people.departmentOf(PM_ZOE))
-                .willReturn(Optional.of(new PersonDepartment(PM_ZOE, "bob", DEPT_A, "Operations")));
-        given(people.departmentOf(PM_BOB))
-                .willReturn(Optional.of(new PersonDepartment(PM_BOB, "Bob", DEPT_A, "Operations")));
-        given(people.departmentOf(PM_ALICE))
-                .willReturn(Optional.of(new PersonDepartment(PM_ALICE, "Alice", DEPT_A, "Operations")));
-        given(people.departmentOf(PM_BLANK))
-                .willReturn(Optional.of(new PersonDepartment(PM_BLANK, "   ", DEPT_A, "Operations")));
-        given(people.departmentOf(PM_MISSING)).willReturn(Optional.empty());
+        given(people.departmentsOf(PM_ZOE))
+                .willReturn(Optional.of(
+                        new PersonDepartments(PM_ZOE, "bob", List.of(new DepartmentRef(DEPT_A, "Operations")))));
+        given(people.departmentsOf(PM_BOB))
+                .willReturn(Optional.of(
+                        new PersonDepartments(PM_BOB, "Bob", List.of(new DepartmentRef(DEPT_A, "Operations")))));
+        given(people.departmentsOf(PM_ALICE))
+                .willReturn(Optional.of(
+                        new PersonDepartments(PM_ALICE, "Alice", List.of(new DepartmentRef(DEPT_A, "Operations")))));
+        given(people.departmentsOf(PM_BLANK))
+                .willReturn(Optional.of(
+                        new PersonDepartments(PM_BLANK, "   ", List.of(new DepartmentRef(DEPT_A, "Operations")))));
+        given(people.departmentsOf(PM_MISSING)).willReturn(Optional.empty());
 
         assertThat(resolver.projectManagerNames(PROJECT)).containsExactly("Alice", "Bob", "bob");
     }

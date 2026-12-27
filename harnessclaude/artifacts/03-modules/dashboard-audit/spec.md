@@ -13,6 +13,7 @@ status: draft
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-27 | STORY-004, STORY-005, STORY-006, STORY-007, STORY-008; DA9 | **Several Departments per user; one Chatbot figure for the whole company (KAN-676).** AC-004.4, AC-004.5, AC-004.16, AC-005.4: a Project Manager gets all their own Departments. AC-005.11, AC-006.13, AC-007.5, AC-007.7: the Chatbot deflection counts the whole Workspace for every scope and is no longer split by Department. New AC-008.12 | The asker's Department does not tell what a question is about, also for a person with one Department. User decision 27/12 |
 | 2026-12-24 | STORY-005, STORY-008 | AC-005.6: the outcomes per day are one column chart 120 px high, with the values in a table under "Show data". AC-008.2: one list of formulas for the whole dashboard, "How these are calculated". AC-008.5: the time of the nightly figures is shown once, on top | UI review of 24/12: a 30-day period drew 30 rows, and the same sentence stood on the page three times. User decision 24/12 |
 | 2026-10-31 | STORY-001 | Define the frontend-only audit log slice with MSW and a proposed OpenAPI contract | KAN-153; user selected frontend only and MSW with an API proposal |
 | 2026-10-31 | STORY-001 | Select a text search over actor email instead of a user selector | User chose option 1; supports historical actors without a user-options endpoint |
@@ -47,7 +48,7 @@ status: draft
 | DA6 | **MTTR source** (Q3): a nightly job of the `worker` reads the Jira Issues of each active Project through a new tracker read port and keeps a read model of created and resolved times; the figures are as of its latest successful run. |
 | DA7 | **MTTR** (Q4): mean(resolved − created) in the Workspace's current Working hours, over the Issues resolved in the period, leaving out Closed for no response. |
 | DA8 | **Baseline** (Q5): per Project, the same mean over the Issues resolved in the 3 months before Issue Assist was first turned on; fewer than 10 such Issues → no baseline ("not enough data"). Several Projects: baseline MTTR and the MTTR it is compared with pool the Issues of the Projects with a baseline; waiting time avoided (`hoursSaved`) = Σ per Project (Issues solved automatically × that Project's baseline MTTR). |
-| DA9 | **Chatbot deflection** (Q9): per web conversation (`chat_session`) with a question; deflected = at least one answer rated Helpful and no Issue reported by the asker (through their linked Jira account) within 3 days of the conversation's last question. Counted per day and asker's Department by the nightly job once 3 days have passed, before conversations are deleted after 30 days; the Jira App's Ask T-Solve answers (no user, no conversation) are not counted; `projectId` does not apply. |
+| DA9 | **Chatbot deflection** (Q9): per web conversation (`chat_session`) with a question; deflected = at least one answer rated Helpful and no Issue reported by the asker (through their linked Jira account) within 3 days of the conversation's last question. Counted per day for the whole Workspace (revised 27/12, KAN-676) by the nightly job once 3 days have passed, before conversations are deleted after 30 days; the Jira App's Ask T-Solve answers (no user, no conversation) are not counted; `departmentId` and `projectId` do not apply. |
 | DA10 | **Knowledge figures** (Q7, Q8): the current number of Solutions in Needs update joins Pending review and Expired; the Knowledge gaps group becomes the number of open Knowledge gap topics (`knowledge-gap`), replacing the no-result searches and the `NO_SOURCE` questions; the old Suggestion results group (MSG80 and the YES answer) is replaced by the Issue Assist group. |
 | DA11 | **Formulas** (Q12): the formula text lives in the frontend catalog; beside each number the page shows the real numerator ÷ denominator, and the formula texts sit in one collapsible list under the cards (24/12; one per card from 13/12); the API returns numbers only. |
 | DA12 | **Freshness** (R4): the response carries the time of the latest successful nightly run and whether the latest run failed; after a failed run the page keeps the earlier figures and shows a warning. |
@@ -196,8 +197,8 @@ status: draft
   - AC-004.3: IF the date pair is invalid, THEN THE backend SHALL answer 400 with MSG39; invalid means only one date
     given, a malformed date, `from` after `to`, a date after today in the Workspace's time zone, or more than 366
     days.
-  - AC-004.4: WHILE the user is a Project Manager and not an Admin, THE backend SHALL count only their own Department
-    (`app_user.department_id`), or the Departments of AC-004.16 when they have none, optionally one of these
+  - AC-004.4: WHILE the user is a Project Manager and not an Admin, THE backend SHALL count only their own Departments
+    (identity ID21), or the Departments of AC-004.16 when they have none, optionally one of these
     Departments with `departmentId` and one of their Projects with `projectId`.
   - AC-004.5: IF a Project Manager's request is outside their Departments (AC-004.4), THEN THE backend SHALL answer
     403 with MSG08 (another `departmentId`, a `projectId` of another Department, or a user with no Department of their
@@ -254,8 +255,8 @@ status: draft
     show MSG39 beside the period and SHALL not send a request with it.
   - AC-005.4: WHERE the user is an Admin, THE web app SHALL offer All Departments (default) or one Department, and a
     Project of the chosen Department; WHERE the user is a Project Manager only, THE web app SHALL show their
-    own Department fixed and offer its Projects, or, when they have no Department of their own, offer the choices of an
-    Admin over the Departments and Projects of the response; the options come from the response (AC-004.13).
+    Department fixed and offer its Projects when the response holds one Department, or, when it holds several, offer the
+    choices of an Admin over the Departments and Projects of the response; the options come from the response (AC-004.13).
   - AC-005.5: THE web app SHALL keep the period, the dates, the Department and the Project in the URL, so they stay
     across reload and browser Back.
   - AC-005.6: THE web app SHALL draw the outcomes per day as the stacked columns of one chart 120 px high, with the values in
@@ -270,10 +271,9 @@ status: draft
   - AC-005.10: WHEN mock mode is on, THE feature's MSW handler SHALL answer `getKnowledgeDashboard` with data for
     every section, the requested period and 400 MSG39 for an invalid range; with `VITE_API_MOCKING=false` the page
     SHALL work against the real backend with no change in the feature other than its `mocks/` folder.
-  - AC-005.11: WHERE a Project is chosen, THE web app SHALL say in the Knowledge gaps and Chatbot sections that their
-    figures count the whole Department, or, when no Department is chosen, the whole Workspace for an Admin and all
-    Departments available to the user for a Project Manager without a Department of their own (AC-004.16, AC-006.13,
-    AC-006.15).
+  - AC-005.11: WHERE a Project is chosen, THE web app SHALL say in the Knowledge gaps section that its
+    figure counts the whole Department, or, when no Department is chosen, the whole Workspace for an Admin and all
+    Departments available to the user for a Project Manager (AC-004.4, AC-004.16, AC-006.15).
 
 ### STORY-006: Serve the Issue Assist and redesign figures (KAN-505)
 - As a Project Manager or an Admin, I want to see what Issue Assist did, how much time it saved and how well the
@@ -292,7 +292,7 @@ status: draft
   - AC-006.10: THE backend SHALL return `mttrReduction` = (baseline − current) ÷ baseline, where baseline is `baselineMttrHours` and current is the mean of AC-006.7 over the Projects of the scope that have a baseline only; it MAY be negative and SHALL be null when either mean is null.
   - AC-006.11: THE backend SHALL return `hoursSaved` = the sum, over the Projects of the scope that have a baseline, of that Project's Issues solved automatically in the period (AC-006.3) × that Project's own baseline MTTR, in hours with one decimal.
   - AC-006.12: THE backend SHALL return the number of Issues behind each MTTR figure (`resolvedIssues`, `baselineIssues`) and the Projects of the scope that have no baseline, so that the page can show what each figure counts.
-  - AC-006.13: THE backend SHALL return the Chatbot deflection from the daily counts of STORY-007 for the days of the period up to `countedThrough` (the latest counted day): numerator the deflected conversations, denominator the conversations with a question, counted by the asker's Department for a Department scope; `projectId` SHALL not apply (DA9).
+  - AC-006.13: THE backend SHALL return the Chatbot deflection from the daily counts of STORY-007 for the days of the period up to `countedThrough` (the latest counted day): numerator the deflected conversations, denominator the conversations with a question, of the whole Workspace for every caller and scope; `departmentId` and `projectId` SHALL not apply (DA9).
   - AC-006.14: THE backend SHALL return as `needsUpdate` the current number of Solutions in Needs update of the scope, next to `pendingReview` and `expired` (DA10).
   - AC-006.15: THE backend SHALL return as `knowledgeGaps.openTopics` the number of open Knowledge gap topics of the Departments of the scope from `KnowledgeGapTopics`; `projectId` SHALL not apply; WHILE `knowledge-gap` provides none, THE stand-in SHALL answer null.
   - AC-006.16: THE backend SHALL return `freshness` with `lastSuccessAt` (the start time of the latest successful run of the STORY-007 job, null when none) and `lastRunFailed` (true when the latest run failed).
@@ -310,9 +310,9 @@ status: draft
   - AC-007.2: WHEN the job runs, THE job SHALL read, for each ACTIVE Project, through the tracker port `TrackerIssueHistory`, the Issues created or resolved since the start of the Project's previous successful run (the overlap is read again) and SHALL store per issue key the Project, the created time, the resolved time and the Reporter's Jira accountId, replacing the stored row of the same key.
   - AC-007.3: WHEN a Project has no stored Issue yet, THE job SHALL first read its Issues created or resolved from 366 days before today, or from 3 months before Issue Assist was first turned on for it when that is earlier.
   - AC-007.4: THE job SHALL take as the resolved time the Jira resolution date, or, when it is empty and the Issue is in the Done status category, the time of the last status category change; an Issue that is no longer in the Done status category SHALL have no resolved time.
-  - AC-007.5: WHEN the job runs, THE job SHALL count each day from the day after the latest counted day (on the first run, 30 days before today) through 3 days before today, in the Workspace's time zone (AC-004.2), and store per day and Department of the asker the conversations whose first question was on that day and the deflected ones among them (DA9).
+  - AC-007.5: WHEN the job runs, THE job SHALL count each day from the day after the latest counted day (on the first run, 30 days before today) through 3 days before today, in the Workspace's time zone (AC-004.2), and store per day the conversations whose first question was on that day and the deflected ones among them (DA9).
   - AC-007.6: THE job SHALL count a web conversation (`chat_session`) as a conversation with a question when it has at least one `ANSWERED` or `NO_SOURCE` answer, and as deflected when at least one of its answers is rated Helpful and the read model holds no Issue reported by the asker's linked Jira account (`jira_account_links`) created within 3 days after the conversation's last question; an asker with no linked Jira account SHALL count as having reported no Issue.
-  - AC-007.7: THE job SHALL take the asker's Department from `app_user.department_id` at the time of counting, SHALL count a day only once, and SHALL leave out the Jira App's Ask T-Solve answers, which belong to no conversation.
+  - AC-007.7: THE job SHALL count a day only once, and SHALL leave out the Jira App's Ask T-Solve answers, which belong to no conversation; THE counts stored per Department before KAN-676 SHALL stay and be added up per day.
   - AC-007.8: IF the tracker read fails for a Project, THEN THE job SHALL keep that Project's stored rows unchanged, record the run as failed and read the Project again from its previous successful run at the next run; IF the job fails as a whole, THEN THE worker SHALL retry it as other tenant jobs and the read model SHALL stay as it was.
   - AC-007.9: THE read model tables SHALL be written only by this job, SHALL hold no question, answer or Issue text, and the job's logs SHALL carry only Project keys, counts, the run outcome and HTTP status, never a Jira accountId or a question.
   - AC-007.10: WHILE the Workspace is Suspended, THE job SHALL skip that Workspace and record no run, so that the next run reads from the previous successful run.
@@ -332,6 +332,7 @@ status: draft
   - AC-008.9: THE web app SHALL show a negative MTTR reduction as an increase of the mean time to resolve, with the same formula.
   - AC-008.10: WHEN mock mode is on, THE feature's MSW handler SHALL answer the new groups for every section, including a scope with NOT_ENOUGH_DATA, a failed latest run and no run yet.
   - AC-008.11: THE web app SHALL show in the Issue Assist section the Resolver use of suggestions rate with its formula and its numerator ÷ denominator (AC-008.2); IF `resolverUse` is null, THEN THE web app SHALL show MSG04 in its place with no formula parts.
+  - AC-008.12: THE web app SHALL label the deflection "Whole company" in the Chatbot section.
 
 ## Out of Scope
 - Frontend changes: the screen of STORY-001 already calls the contract; it reads the backend once mocks are off.
@@ -514,7 +515,7 @@ the real numerator ÷ denominator (or the Issue counts for the MTTR figures).
 
 Tables of the Workspace database written only by the nightly job (`vn.tsolve.analytics`): the Jira Issues of active
 Projects (issue key, Project, created time, resolved time, the Reporter's Jira accountId), the daily Chatbot counts
-(day, Department, conversations with a question, deflected conversations) and the job runs (start time, Project,
+(day, conversations with a question, deflected conversations) and the job runs (start time, Project,
 succeeded). No question, answer or Issue text. The column layout is decided in the design.
 
 ### Required from other modules

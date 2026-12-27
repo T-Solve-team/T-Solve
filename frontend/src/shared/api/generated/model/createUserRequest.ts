@@ -16,8 +16,7 @@ export interface CreateUserRequest {
   email: string;
   /** Admin and Knowledge Manager can be assigned manually. Employee is always included. */
   roles: Role[];
-  /** @nullable */
-  departmentId?: string | null;
+  departmentIds?: string[];
   /** At least one Space when KNOWLEDGE_MANAGER is selected; each Space has one manager. */
   spaceIds?: string[];
 }

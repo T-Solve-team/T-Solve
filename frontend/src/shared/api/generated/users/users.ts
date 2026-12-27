@@ -305,7 +305,7 @@ export const getUpdateUserRolesUrl = (userId: string) => {
 };
 
 /**
- * @summary Update manual roles, editable Department and Space assignments atomically.
+ * @summary Update manual roles, editable Departments and Space assignments atomically.
  */
 export const updateUserRoles = async (
   userId: string,
@@ -385,7 +385,7 @@ export type UpdateUserRolesMutationError = ErrorType<ProblemResponse>;
 export type UpdateUserRolesMutationVariables = { userId: string; data: UpdateUserRolesRequest };
 
 /**
- * @summary Update manual roles, editable Department and Space assignments atomically.
+ * @summary Update manual roles, editable Departments and Space assignments atomically.
  */
 export const useUpdateUserRoles = <TError = ErrorType<ProblemResponse>, TContext = unknown>(
   options?: {

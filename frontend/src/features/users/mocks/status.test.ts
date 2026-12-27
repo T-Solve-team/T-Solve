@@ -179,7 +179,7 @@ describe('Workspace account status contract', () => {
       '00000000-0000-4000-8000-0000000000a2',
     ]);
     expect(after.roles).toEqual(before.roles);
-    expect(after.department).toEqual(before.department);
+    expect(after.departments).toEqual(before.departments);
     expect(after.user).toEqual(before.user);
   });
 

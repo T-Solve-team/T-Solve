@@ -15,10 +15,9 @@ public record UserAccountResponse(
         String fullName,
         String email,
         List<Role> roles,
-        DepartmentRefResponse department,
+        List<DepartmentRefResponse> departments,
         AccountStatus status,
         Instant lastSignInAt,
         AccountSource source,
         DeactivationReason deactivationReason,
-        boolean departmentConflict,
         boolean handoverOpen) {}

@@ -257,3 +257,16 @@ kept), `RagEvalRunnerTest` (a source far below the best keeps its rank and simil
 **Covers:** AC-005.2, AC-015.1, AC-015.4
 **Dependencies:** none
 **Estimated size:** small
+
+## Task 38: Unanswered questions name no Department (KAN-676)
+
+**Story:** STORY-018
+**Feature:** gap-without-department
+**Acceptance criteria:** AC-018.3
+**Description:** A knowledge gap from the Chatbot always goes to "No Department", so only Knowledge Managers see it: the
+asker's Department does not tell what the question is about. Gaps from Jira Issues do not change.
+**Files:**
+- Modify: `chatbot/answer/service/impl/ChatbotAnswerServiceImpl.java`, `chatbot/answer/event/ChatbotKnowledgeGapEvent.java`
+- Test: `ChatbotAnswerServiceImplTest.java`, `ChatbotKnowledgeGapIT.java`
+**Dependencies:** none
+**Estimated size:** small

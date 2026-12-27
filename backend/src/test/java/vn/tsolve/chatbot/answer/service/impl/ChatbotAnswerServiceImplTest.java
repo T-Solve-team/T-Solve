@@ -92,10 +92,6 @@ import vn.tsolve.chatbot.rating.exception.ChatbotAnswerNotFoundException;
 import vn.tsolve.chatbot.source.service.WikiSources;
 import vn.tsolve.chatbot.source.service.WikiSources.WikiPassage;
 import vn.tsolve.common.security.TSolveUser;
-import vn.tsolve.identity.dto.DepartmentRefResponse;
-import vn.tsolve.identity.dto.UserDetailResponse;
-import vn.tsolve.identity.service.UserDetailService;
-import vn.tsolve.project.service.ProjectService;
 import vn.tsolve.search.retrieval.dto.RetrievedSolution;
 import vn.tsolve.search.retrieval.dto.RetrievedTicketSolution;
 import vn.tsolve.search.retrieval.service.SolutionRetrieval;
@@ -117,9 +113,6 @@ class ChatbotAnswerServiceImplTest {
     private final ChatConversationService conversations = mock(ChatConversationService.class);
     private final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
-    private final UserDetailService users = mock(UserDetailService.class);
-    private final ProjectService projectDetails = mock(ProjectService.class);
-    private final UserDetailResponse userDetails = mock(UserDetailResponse.class);
     private final ExecutorService executor = Executors.newFixedThreadPool(2);
     private final float[] vector = new float[1024];
     private ChatbotAnswerServiceImpl service;
@@ -190,7 +183,6 @@ class ChatbotAnswerServiceImplTest {
         when(transactions.getTransaction(any())).thenAnswer(invocation -> new SimpleTransactionStatus());
         when(embeddings.embed(any())).thenReturn(List.of(vector));
         when(llm.chat(any(), notNull())).thenReturn("{\"category\":\"QUESTION\",\"query\":\"\"}");
-        when(users.getDetail(USER.id(), USER)).thenReturn(userDetails);
         service = service(Duration.ofSeconds(2), 5);
         when(answers.save(any())).thenAnswer(invocation -> {
             ChatbotAnswer answer = invocation.getArgument(0);
@@ -226,9 +218,7 @@ class ChatbotAnswerServiceImplTest {
                         Duration.ofSeconds(timeoutSeconds),
                         null,
                         Clock.fixed(NOW, ZoneOffset.UTC),
-                        events,
-                        users,
-                        projectDetails))
+                        events))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Invalid chatbot settings");
     }
@@ -262,9 +252,7 @@ class ChatbotAnswerServiceImplTest {
                 "60s",
                 beans.getBeanProvider(ProjectAccess.class),
                 beans.getBeanProvider(Clock.class),
-                events,
-                users,
-                projectDetails);
+                events);
 
         var response = wired.ask(USER, new ChatbotAskRequest("hi", null));
 
@@ -324,7 +312,7 @@ class ChatbotAnswerServiceImplTest {
         verify(transactions, never()).rollback(any());
         verify(llm).chat(any(), notNull());
         verifyNoMoreInteractions(llm);
-        verifyNoInteractions(embeddings, solutions, wiki, events, users, projectDetails);
+        verifyNoInteractions(embeddings, solutions, wiki, events);
     }
 
     @ParameterizedTest
@@ -429,7 +417,7 @@ class ChatbotAnswerServiceImplTest {
         assertThat(saved.getValue().getQuestion()).isEqualTo("hi, how do I reset my VPN?");
         assertThat(saved.getValue().getOutcome()).isEqualTo("ANSWERED");
         assertThat(saved.getValue().getAnswerText()).isEqualTo("Reconnect [1]");
-        verifyNoInteractions(events, users, projectDetails);
+        verifyNoInteractions(events);
     }
 
     @Test
@@ -1107,9 +1095,7 @@ class ChatbotAnswerServiceImplTest {
                 Duration.ofSeconds(2),
                 projects,
                 Clock.fixed(NOW, ZoneOffset.UTC),
-                events,
-                users,
-                projectDetails);
+                events);
 
         assertThatThrownBy(() -> projectService.askForProject(
                         project, null, Optional.empty(), new ChatbotQuestionRequest("hi", List.of())))
@@ -1184,18 +1170,12 @@ class ChatbotAnswerServiceImplTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"WEB,false,true", "WEB,true,false", "JIRA_APP,false,true", "JIRA_APP,true,false"})
-    void publishesKnowledgeGapEventForNoSource_AC_018_1_AC_018_2_AC_018_3_AC_018_6(
-            Source source, boolean modelDeclines, boolean hasDepartment, CapturedOutput output) {
+    @CsvSource({"WEB,false", "WEB,true", "JIRA_APP,false", "JIRA_APP,true"})
+    void publishesKnowledgeGapEventWithoutADepartmentForNoSource_AC_018_1_AC_018_2_AC_018_3_AC_018_6(
+            Source source, boolean modelDeclines, CapturedOutput output) {
         boolean web = source == Source.WEB;
         UUID project = UUID.randomUUID();
-        UUID userDepartment = UUID.randomUUID();
-        UUID projectDepartment = UUID.randomUUID();
         vector[0] = 0.82531984f;
-        when(userDetails.department())
-                .thenReturn(hasDepartment ? new DepartmentRefResponse(userDepartment, "Support") : null);
-        when(projectDetails.findDepartmentPublicId(project))
-                .thenReturn(hasDepartment ? Optional.of(projectDepartment) : Optional.empty());
         if (modelDeclines) {
             withSolution();
             when(solutions.nearestInProjectDepartment(project, vector, 0.7, 15))
@@ -1233,18 +1213,15 @@ class ChatbotAnswerServiceImplTest {
         order.verify(events).publishEvent(eventCaptor.capture());
         order.verify(transactions).commit(any());
         verify(conversations, times(web ? 1 : 0)).record(any(), any(), any(), any(), any(), any(), any(), any());
-        verify(users, times(web ? 1 : 0)).getDetail(USER.id(), USER);
-        verify(projectDetails, times(web ? 0 : 1)).findDepartmentPublicId(project);
 
         var event = eventCaptor.getValue();
         verifyNoMoreInteractions(events);
-        List<UUID> expectedDepartments = hasDepartment ? List.of(web ? userDepartment : projectDepartment) : List.of();
         assertThat(event.answerId()).isEqualTo(response.answerId()).isEqualTo(ANSWER_ID);
         assertThat(event.question())
                 .isEqualTo("VPN drops with error 52")
                 .isEqualTo(saved.get().getQuestion());
         assertThat(event.queryVector()).containsExactly(vector);
-        assertThat(event.departmentIds()).containsExactlyElementsOf(expectedDepartments);
+        assertThat(event.departmentIds()).isEmpty();
         assertThat(event.projectId()).isEqualTo(web ? null : project);
         assertThat(event.source()).isEqualTo(source);
         assertThat(event.occurredAt()).isEqualTo(CREATED_AT);
@@ -1288,9 +1265,7 @@ class ChatbotAnswerServiceImplTest {
                 Duration.ofSeconds(2),
                 projects,
                 Clock.fixed(NOW, ZoneOffset.UTC),
-                events,
-                users,
-                projectDetails);
+                events);
     }
 
     private ChatbotAnswerServiceImpl service(Duration timeout, int limit) {
@@ -1310,9 +1285,7 @@ class ChatbotAnswerServiceImplTest {
                 timeout,
                 null,
                 Clock.fixed(NOW, ZoneOffset.UTC),
-                events,
-                users,
-                projectDetails);
+                events);
     }
 
     private ChatbotAnswerServiceImpl serviceWithExecutor(Executor customExecutor) {
@@ -1332,9 +1305,7 @@ class ChatbotAnswerServiceImplTest {
                 Duration.ofSeconds(2),
                 null,
                 Clock.fixed(NOW, ZoneOffset.UTC),
-                events,
-                users,
-                projectDetails);
+                events);
     }
 
     private void withSolution() {

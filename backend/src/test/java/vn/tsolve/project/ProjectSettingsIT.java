@@ -32,6 +32,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import vn.tsolve.common.security.Role;
 import vn.tsolve.common.security.TSolveUser;
 import vn.tsolve.identity.TwoTenantDatabases;
+import vn.tsolve.identity.UserDepartmentFixtures;
 import vn.tsolve.identity.signin.port.TenantScope;
 import vn.tsolve.project.ProjectApiITConfiguration.FakeTrackerProjectService;
 import vn.tsolve.tracker.dto.TrackerProjectLookup;
@@ -262,12 +263,11 @@ class ProjectSettingsIT {
 
     private void user(JdbcTemplate db, UUID id, String name, String role) {
         db.update(
-                "INSERT INTO app_user(id, email, full_name, status, created_at, department_id)"
-                        + " SELECT ?, ?, ?, 'ACTIVE', now(), department_id FROM department WHERE public_id = ?",
+                "INSERT INTO app_user(id, email, full_name, status, created_at) VALUES (?, ?, ?, 'ACTIVE', now())",
                 id,
                 id + "@pst-fixture.test",
-                name,
-                DEPT);
+                name);
+        UserDepartmentFixtures.set(db, id, DEPT);
         db.update("INSERT INTO user_role(user_id, role, assigned_at) VALUES (?, ?, now())", id, role);
     }
 }

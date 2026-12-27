@@ -16,7 +16,7 @@ const HR = '00000000-0000-4000-8000-0000000000d2';
 const IT_SPACE = '00000000-0000-4000-8000-0000000000a1';
 const HR_SPACE = '00000000-0000-4000-8000-0000000000a2';
 const HANDBOOK = '00000000-0000-4000-8000-0000000000a3';
-const EMPLOYEE: UpdateUserRolesRequest = { roles: [], departmentId: null, spaceIds: [] };
+const EMPLOYEE: UpdateUserRolesRequest = { roles: [], departmentIds: [], spaceIds: [] };
 
 describe('Workspace role and assignment contract', () => {
   beforeEach(() => setDevUser('admin'));
@@ -35,7 +35,7 @@ describe('Workspace role and assignment contract', () => {
     const before = await getUserDetail(id(2));
     const after = await updateUserRoles(id(2), EMPLOYEE);
     expect(after.roles).toEqual(['EMPLOYEE']);
-    expect(after.department).toBeNull();
+    expect(after.departments).toEqual([]);
     expect(after.managedSpaces).toEqual([]);
     expect(after).toMatchObject({
       id: before.id,
@@ -48,17 +48,17 @@ describe('Workspace role and assignment contract', () => {
   it.each([
     undefined,
     null,
-    { roles: 'ADMIN', departmentId: null, spaceIds: [] },
-    { roles: [], departmentId: null, spaceIds: [], spaceHandovers: 'bad' },
-    { roles: ['OWNER'], departmentId: null, spaceIds: [] },
-    { roles: ['PROJECT_MANAGER'], departmentId: null, spaceIds: [] },
-    { roles: [], departmentId: 'foreign', spaceIds: [] },
-    { roles: ['KNOWLEDGE_MANAGER'], departmentId: null, spaceIds: [] },
-    { roles: [], departmentId: null, spaceIds: [HANDBOOK] },
-    { roles: [], departmentId: null, spaceIds: null },
-    { roles: ['KNOWLEDGE_MANAGER'], departmentId: null, spaceIds: [42] },
-    { roles: ['KNOWLEDGE_MANAGER'], departmentId: null, spaceIds: ['unknown'] },
-    { roles: ['KNOWLEDGE_MANAGER'], departmentId: null, spaceIds: [HANDBOOK, HANDBOOK] },
+    { roles: 'ADMIN', departmentIds: [], spaceIds: [] },
+    { roles: [], departmentIds: [], spaceIds: [], spaceHandovers: 'bad' },
+    { roles: ['OWNER'], departmentIds: [], spaceIds: [] },
+    { roles: ['PROJECT_MANAGER'], departmentIds: [], spaceIds: [] },
+    { roles: [], departmentIds: ['foreign'], spaceIds: [] },
+    { roles: ['KNOWLEDGE_MANAGER'], departmentIds: [], spaceIds: [] },
+    { roles: [], departmentIds: [], spaceIds: [HANDBOOK] },
+    { roles: [], departmentIds: [], spaceIds: null },
+    { roles: ['KNOWLEDGE_MANAGER'], departmentIds: [], spaceIds: [42] },
+    { roles: ['KNOWLEDGE_MANAGER'], departmentIds: [], spaceIds: ['unknown'] },
+    { roles: ['KNOWLEDGE_MANAGER'], departmentIds: [], spaceIds: [HANDBOOK, HANDBOOK] },
   ])('AC-007.2 rejects invalid role or assignment JSON atomically: %j', async (body) => {
     const before = await getUserDetail(id(2));
     await expect(Reflect.apply(updateUserRoles, undefined, [id(2), body])).rejects.toMatchObject({
@@ -75,7 +75,7 @@ describe('Workspace role and assignment contract', () => {
       [],
     ] as const) {
       await expect(
-        updateUserRoles(id(4), { roles: [...roles], departmentId: null, spaceIds: [] }),
+        updateUserRoles(id(4), { roles: [...roles], departmentIds: [], spaceIds: [] }),
       ).rejects.toMatchObject({
         status: 400,
         code: 'MSG01',
@@ -92,25 +92,26 @@ describe('Workspace role and assignment contract', () => {
     target.source = 'JIRA';
     const before = await getUserDetail(id(2));
     await expect(
-      updateUserRoles(id(2), { roles: [], departmentId: IT, spaceIds: [] }),
+      updateUserRoles(id(2), { roles: [], departmentIds: [IT], spaceIds: [] }),
     ).rejects.toMatchObject({ status: 400, code: 'MSG01', params: { field_name: 'Department' } });
     expect(await getUserDetail(id(2))).toEqual(before);
     const same = await updateUserRoles(id(2), {
       roles: ['ADMIN'],
-      departmentId: before.department?.departmentId ?? null,
+      departmentIds: before.departments.map((item) => item.departmentId),
       spaceIds: [],
     });
-    expect(same.department).toEqual(before.department);
+    expect(same.departments).toEqual(before.departments);
     expect(same.roles).toContain('ADMIN');
     // No Department on either side is the same value.
-    target.department = null;
+    target.departments = [];
     expect(
-      (await updateUserRoles(id(2), { roles: [], departmentId: null, spaceIds: [] })).department,
-    ).toBeNull();
+      (await updateUserRoles(id(2), { roles: [], departmentIds: [], spaceIds: [] })).departments,
+    ).toEqual([]);
     target.source = 'T_SOLVE';
     expect(
-      (await updateUserRoles(id(2), { roles: [], departmentId: IT, spaceIds: [] })).department,
-    ).toMatchObject({ name: 'IT' });
+      (await updateUserRoles(id(2), { roles: [], departmentIds: [IT, HR], spaceIds: [] }))
+        .departments,
+    ).toMatchObject([{ name: 'HR' }, { name: 'IT' }]);
   });
 
   it('AC-007.17 refuses Project hand-over choices because Project Managers come from Jira', async () => {
@@ -119,7 +120,7 @@ describe('Workspace role and assignment contract', () => {
     await expect(
       updateUserRoles(id(5), {
         roles: ['PROJECT_MANAGER'],
-        departmentId: IT,
+        departmentIds: [IT],
         spaceIds: [],
         projectHandovers: options.projects.map((item) => ({
           projectId: item.project.projectId,
@@ -135,7 +136,7 @@ describe('Workspace role and assignment contract', () => {
       const detail = await getUserDetail(id(n));
       await updateUserRoles(id(n), {
         roles: [...detail.roles, 'KNOWLEDGE_MANAGER'],
-        departmentId: detail.department?.departmentId ?? null,
+        departmentIds: detail.departments.map((item) => item.departmentId),
         spaceIds: [...detail.managedSpaces.map((space) => space.spaceId), IT_SPACE],
       });
     }
@@ -143,13 +144,13 @@ describe('Workspace role and assignment contract', () => {
     await expect(
       updateUserRoles(id(2), {
         roles: ['KNOWLEDGE_MANAGER'],
-        departmentId: null,
+        departmentIds: [],
         spaceIds: [IT_SPACE],
       }),
     ).rejects.toMatchObject({ code: 'MSG117', params: { space_name: 'IT Knowledge' } });
     const after = await updateUserRoles(id(3), {
       roles: ['KNOWLEDGE_MANAGER'],
-      departmentId: before.department?.departmentId ?? null,
+      departmentIds: before.departments.map((item) => item.departmentId),
       spaceIds: [IT_SPACE],
     });
     expect(after.managedSpaces).toEqual(before.managedSpaces);
@@ -160,10 +161,10 @@ describe('Workspace role and assignment contract', () => {
     const before = await getUserDetail(id(5));
     const after = await updateUserRoles(id(5), {
       roles: ['PROJECT_MANAGER'],
-      departmentId: HR,
+      departmentIds: [HR],
       spaceIds: [],
     });
-    expect(after.department?.departmentId).toBe(HR);
+    expect(after.departments.map((item) => item.departmentId)).toEqual([HR]);
     expect(after.projects.map((project) => project.managerId)).toEqual(
       before.projects.map((project) => project.managerId),
     );
@@ -172,7 +173,7 @@ describe('Workspace role and assignment contract', () => {
   it('AC-007.3 hands over only removed Spaces while retaining and adding selected Spaces', async () => {
     const after = await updateUserRoles(id(7), {
       roles: ['KNOWLEDGE_MANAGER'],
-      departmentId: null,
+      departmentIds: [],
       spaceIds: [HANDBOOK],
       spaceHandovers: [{ spaceId: HR_SPACE, recipientId: id(3) }],
     });
@@ -215,7 +216,7 @@ describe('Workspace role and assignment contract', () => {
     const before = await getUserDetail(id(4));
     const after = await updateUserRoles(id(4), {
       roles: ['TICKET_RESOLVER', 'ADMIN'],
-      departmentId: null,
+      departmentIds: [],
       spaceIds: [],
     });
     expect(after.ticketResolverProjectIds).toEqual(before.ticketResolverProjectIds);
@@ -225,7 +226,7 @@ describe('Workspace role and assignment contract', () => {
   });
 
   it('AC-007.6 updates /me and next-request API authorization after role grants and removals', async () => {
-    await updateUserRoles(id(2), { roles: ['ADMIN'], departmentId: null, spaceIds: [] });
+    await updateUserRoles(id(2), { roles: ['ADMIN'], departmentIds: [], spaceIds: [] });
     setDevUser('employee');
     expect((await getMe()).roles).toEqual(['EMPLOYEE', 'ADMIN']);
     expect((await getUsers()).page.totalElements).toBe(24);
@@ -239,13 +240,13 @@ describe('Workspace role and assignment contract', () => {
   it('AC-007.6 keeps explicit assignments authoritative when changed back to initial list values', async () => {
     await updateUserRoles(id(7), {
       roles: ['KNOWLEDGE_MANAGER', 'ADMIN'],
-      departmentId: null,
+      departmentIds: [],
       spaceIds: [HR_SPACE],
     });
     const original = await getUserDetail(id(7));
     await updateUserRoles(id(7), {
       roles: ['KNOWLEDGE_MANAGER'],
-      departmentId: IT,
+      departmentIds: [IT],
       spaceIds: [HR_SPACE],
     });
     setDevUser('pm-km');
@@ -259,7 +260,7 @@ describe('Workspace role and assignment contract', () => {
   });
 
   it('AC-007.6 projects session Departments from current roles and retained memberships (BUG-032)', async () => {
-    await updateUserRoles(id(4), { roles: ['TICKET_RESOLVER'], departmentId: HR, spaceIds: [] });
+    await updateUserRoles(id(4), { roles: ['TICKET_RESOLVER'], departmentIds: [HR], spaceIds: [] });
     setDevUser('tr');
     const resolver = await getMe();
     expect(resolver.department).toBeNull();
@@ -276,7 +277,7 @@ describe('Workspace role and assignment contract', () => {
     archived.memberIds = [id(5)];
     await updateUserRoles(id(4), {
       roles: ['TICKET_RESOLVER', 'PROJECT_MANAGER'],
-      departmentId: IT,
+      departmentIds: [IT],
       spaceIds: [],
     });
     setDevUser('tr');
@@ -292,7 +293,7 @@ describe('Workspace role and assignment contract', () => {
     const manager = store.users.find((item) => item.id === id(2));
     if (!manager) throw new Error('Missing fixture');
     manager.roles = ['EMPLOYEE', 'PROJECT_MANAGER'];
-    await updateUserRoles(id(2), { roles: ['PROJECT_MANAGER'], departmentId: HR, spaceIds: [] });
+    await updateUserRoles(id(2), { roles: ['PROJECT_MANAGER'], departmentIds: [HR], spaceIds: [] });
     setDevUser('employee');
     const managerSession = await getMe();
     expect(managerSession.department).toEqual({ departmentId: HR, name: 'HR' });
@@ -301,7 +302,7 @@ describe('Workspace role and assignment contract', () => {
     const resolver4 = store.users.find((item) => item.id === id(4));
     if (!resolver4) throw new Error('Missing fixture');
     resolver4.roles = ['EMPLOYEE'];
-    await updateUserRoles(id(4), { roles: [], departmentId: HR, spaceIds: [] });
+    await updateUserRoles(id(4), { roles: [], departmentIds: [HR], spaceIds: [] });
     setDevUser('tr');
     const employee = await getMe();
     expect(employee.department).toBeNull();
@@ -311,13 +312,13 @@ describe('Workspace role and assignment contract', () => {
   it('AC-007.7 validates Space hand-overs before committing any role, assignment or history writes', async () => {
     await updateUserRoles(id(5), {
       roles: ['PROJECT_MANAGER', 'KNOWLEDGE_MANAGER'],
-      departmentId: IT,
+      departmentIds: [IT],
       spaceIds: [HANDBOOK],
     });
     const before = await getUserDetail(id(5));
     const body: UpdateUserRolesRequest = {
       roles: ['PROJECT_MANAGER'],
-      departmentId: IT,
+      departmentIds: [IT],
       spaceIds: [],
       spaceHandovers: [{ spaceId: HANDBOOK, recipientId: id(2) }],
     };

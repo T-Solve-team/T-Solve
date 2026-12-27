@@ -2,7 +2,6 @@ package vn.tsolve.common.session.service.impl;
 
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import org.springframework.beans.factory.ObjectProvider;
@@ -46,19 +45,16 @@ public class SessionServiceImpl implements SessionService {
     public CurrentUserResponse getMe() {
         var principal = TSolveUser.current().orElseThrow();
         var id = principal.id();
-        var department = ask(departments, lookup -> lookup.findDepartment(id), Optional.<DepartmentRef>empty())
-                .orElse(null);
+        var own = ask(departments, lookup -> lookup.findDepartments(id), List.<DepartmentRef>of());
         var memberships = ask(projects, lookup -> lookup.findProjects(id), List.<ProjectMembership>of());
         var all = new LinkedHashMap<UUID, DepartmentRef>();
-        if (department != null) {
-            all.putIfAbsent(department.departmentId(), department);
-        }
+        own.forEach(department -> all.putIfAbsent(department.departmentId(), department));
         memberships.forEach(
                 p -> all.putIfAbsent(p.departmentId(), new DepartmentRef(p.departmentId(), p.departmentName())));
         return new CurrentUserResponse(
                 new UserSummaryResponse(id, principal.fullName(), principal.email()),
                 principal.roles().stream().sorted().toList(),
-                department,
+                own.size() == 1 ? own.getFirst() : null,
                 List.copyOf(all.values()),
                 memberships,
                 ask(spaces, lookup -> lookup.findManagedSpaces(id), List.of()),
