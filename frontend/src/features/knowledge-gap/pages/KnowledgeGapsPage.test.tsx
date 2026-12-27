@@ -478,4 +478,18 @@ describe('KnowledgeGapsPage', () => {
     expect(plainRow).toHaveTextContent(formatDate('2026-12-20T10:00:00Z'));
     expect(plainRow).toHaveTextContent('—');
   });
+
+  it('writes a late due date in the normal text colour, the Overdue tag says it is late (BUG-695)', async () => {
+    renderApp('/knowledge-gaps', { role: 'KNOWLEDGE_MANAGER' });
+    const table = await findTable();
+    const dueDate = formatIsoDay(findSeededGap(GAP_IDS.itOverdue).dueDate);
+    expect(within(table).getByText(dueDate)).not.toHaveClass('ant-typography-danger');
+  });
+
+  it('shows the status Open as a tag, as the detail page does (BUG-696)', async () => {
+    renderApp('/knowledge-gaps', { role: 'KNOWLEDGE_MANAGER' });
+    const table = await findTable();
+    const [open] = within(table).getAllByText('Open');
+    expect(open).toHaveClass('ant-tag');
+  });
 });
