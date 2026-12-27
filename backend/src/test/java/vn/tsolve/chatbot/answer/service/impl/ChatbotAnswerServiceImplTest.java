@@ -499,6 +499,7 @@ class ChatbotAnswerServiceImplTest {
                 "In ở tầng 4 [2].",
                 "Print on the fourth floor [2].",
                 "Kiểm tra giấy [2].",
+                "Kiểm tra mực trang tầng 4 [2].",
                 "In sang máy tầng 4 [1][2]."
             })
     void keepsTheStepMarkers_AC_005_3_BUG_616(String reply) {

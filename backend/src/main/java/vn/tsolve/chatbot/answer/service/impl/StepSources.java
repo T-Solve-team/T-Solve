@@ -13,6 +13,7 @@ final class StepSources {
     static final Pattern AFTER_CITATION = Pattern.compile("(?<=\\][.!?]?)(?=\\s++[^\\s\\[])");
     // Match Citations.MARKER so code such as args[2] stays intact.
     private static final Pattern MARKER = Pattern.compile("(?<![\\p{L}\\p{N}_])\\[([1-9]\\d?)\\]");
+    private static final Pattern SENTENCE_END = Pattern.compile("(?U)[.!?…;]\\s+|\\R");
     private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{Nd}]+");
     // ponytail: Both thresholds are estimates. Word matching misses paraphrases.
     private static final double MIN_SHARE = 0.8;
@@ -24,15 +25,14 @@ final class StepSources {
         if (kept.size() < 2) {
             return text;
         }
-        var sources = kept.stream().map(source -> words(source.text())).toList();
         var result = new StringBuilder();
         for (String step : AFTER_CITATION.split(text)) {
-            result.append(reciteStep(step, kept, sources));
+            result.append(reciteStep(step, kept));
         }
         return result.toString();
     }
 
-    private static String reciteStep(String step, List<ChatbotSource> kept, List<Set<String>> sources) {
+    private static String reciteStep(String step, List<ChatbotSource> kept) {
         // checkContacts must judge contact advice against the source the model cited.
         if (ChatbotAnswerServiceImpl.CONTACT.matcher(step).find()) {
             return step;
@@ -50,13 +50,17 @@ final class StepSources {
         int number = cited.citations().getFirst().number();
         int best = number;
         long bestCount = 0;
-        long citedCount = 0;
+        long citedCount = matches(stepWords, kept.get(number - 1).text());
         for (var source : kept) {
-            var sourceWords = sources.get(source.number() - 1);
-            long count = stepWords.stream().filter(sourceWords::contains).count();
             if (source.number() == number) {
-                citedCount = count;
+                continue;
             }
+            // One sentence must state the step: common words spread over a long page prove nothing.
+            long count = SENTENCE_END
+                    .splitAsStream(source.text())
+                    .mapToLong(sentence -> matches(stepWords, sentence))
+                    .max()
+                    .orElse(0);
             if (count > bestCount) {
                 best = source.number();
                 bestCount = count;
@@ -67,6 +71,11 @@ final class StepSources {
             return marker.replaceFirst("[" + best + "]");
         }
         return step;
+    }
+
+    private static long matches(Set<String> stepWords, String text) {
+        var textWords = words(text);
+        return stepWords.stream().filter(textWords::contains).count();
     }
 
     static String withoutListNumber(String step) {
