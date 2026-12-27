@@ -163,6 +163,12 @@
     padding-inline: var(--ant-padding);
   }
 
+  /* "Section title" 24: two lines stay inside the 72 px header, which the chatbot page counts on (BUG-689). */
+  .title.title {
+    font-size: 24px;
+    line-height: 1.1;
+  }
+
   .content {
     padding-inline: var(--ant-padding);
   }
