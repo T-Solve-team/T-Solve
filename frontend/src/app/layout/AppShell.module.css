@@ -31,6 +31,11 @@
   outline-offset: calc(-1 * var(--ant-line-width-focus));
 }
 
+/* The item draws the ring, so the link draws no second one. */
+.item.item.item.item a:focus-visible {
+  outline: none;
+}
+
 /* White, inside a blue margin: a blue ring would not show on the solid blue item. */
 .item.item.item.item.selectedItem:focus-visible,
 .item.item.item.item.selectedItem:has(:focus-visible) {
