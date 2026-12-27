@@ -39,8 +39,11 @@ export function AiReviewPanel({ ticketId }: { ticketId: string }) {
   const findings = review.data?.findings;
 
   return (
-    <Flex vertical gap="small" align="flex-start">
+    <Flex vertical gap="small">
       <Button
+        block
+        color="primary"
+        variant="outlined"
         aria-busy={review.isPending}
         loading={review.isPending}
         disabled={review.isPending}
@@ -53,7 +56,7 @@ export function AiReviewPanel({ ticketId }: { ticketId: string }) {
       ) : (
         findings &&
         (findings.length === 0 ? (
-          <p>{msg('MSG_NEW_AI_REVIEW_2')}</p>
+          <p className={styles.note}>{msg('MSG_NEW_AI_REVIEW_2')}</p>
         ) : (
           SEVERITIES.map(([severity, label]) => {
             const group = findings.filter((finding) => finding.severity === severity);
