@@ -174,7 +174,7 @@ describe('MyTicketsPage', () => {
     const { router } = renderApp('/my-tickets?page=2', { role: 'TICKET_RESOLVER' });
     await screen.findByRole('link', { name: 'ITSUP-1021' }, { timeout: 5000 });
     myTicketsStore.issues = myTicketsStore.issues.slice(0, 3);
-    await user.click(screen.getByRole('button', { name: 'Refresh' }));
+    await user.click(screen.getByRole('button', { name: /Refresh/ }));
     expect(await screen.findByRole('link', { name: 'ITSUP-1001' })).toBeInTheDocument();
     await waitFor(() => expect(router.state.location.search).toBe(''));
     expect(screen.getByText('Total 3 items')).toBeInTheDocument();
@@ -216,7 +216,8 @@ describe('MyTicketsPage', () => {
     renderApp('/my-tickets', { role: 'TICKET_RESOLVER' });
     await findTable();
     await openStatus(user, 'ITSUP-1003');
-    const blocked = await screen.findByRole('menuitem', { name: `Done ${msg('MSG_NEW_MT_3')}` });
+    const blocked = await screen.findByRole('menuitem', { name: /^Done/ });
+    expect(blocked).toHaveTextContent(msg('MSG_NEW_MT_3'));
     expect(blocked).toHaveAttribute('aria-disabled', 'true');
     await user.click(blocked);
     expect(requests.posts).toEqual([]);
@@ -267,9 +268,7 @@ describe('MyTicketsPage', () => {
     release?.();
     await screen.findByRole('menuitem', { name: 'In Progress' });
     await user.click(button);
-    await waitFor(() =>
-      expect(screen.queryByRole('menuitem', { name: 'In Progress' })).not.toBeInTheDocument(),
-    );
+    await waitFor(() => expect(button).not.toHaveClass('ant-dropdown-open'));
     await user.click(button);
     expect(await screen.findByRole('menuitem', { name: msg('MSG_NEW_MT_2') })).toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: 'In Progress' })).not.toBeInTheDocument();
@@ -388,7 +387,7 @@ describe('MyTicketsPage', () => {
       }),
     );
     const before = requests.lists.length;
-    await user.click(screen.getByRole('button', { name: 'Refresh' }));
+    await user.click(screen.getByRole('button', { name: /Refresh/ }));
     await waitFor(() => expect(requests.lists).toHaveLength(before + 1));
     expect(screen.getByRole('button', { name: /Refresh/ })).toHaveClass('ant-btn-loading');
     release?.();
