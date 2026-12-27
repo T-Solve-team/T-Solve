@@ -106,6 +106,22 @@ class SuggestionGeneratorTest {
     }
 
     @Test
+    void asksForAShortAnswerThatKeepsEveryStep_AC_005_5_BUG_632() {
+        hits(ticket(0.9));
+
+        suggest(false);
+
+        assertThat(prompt().getFirst().content().replaceAll("\\s+", " "))
+                .contains(
+                        "Keep the answer short",
+                        "Skip the greeting, introduction and closing sentence",
+                        "Do not repeat the issue",
+                        "Write one short sentence per step",
+                        "Leave out background",
+                        "Keep every step the employee needs");
+    }
+
+    @Test
     void AC_006_2_usesStandInOnlyWithoutAProjectProvider() {
         var runner = new ApplicationContextRunner().withUserConfiguration(StandInAssistSettings.Fallback.class);
         runner.run(context ->
@@ -632,13 +648,16 @@ class SuggestionGeneratorTest {
     }
 
     private String userPrompt() {
-        @SuppressWarnings("unchecked")
-        ArgumentCaptor<List<ChatMessage>> messages = ArgumentCaptor.forClass(List.class);
+        return prompt().get(1).content();
+    }
+
+    private List<ChatMessage> prompt() {
+        ArgumentCaptor<List<ChatMessage>> messages = ArgumentCaptor.captor();
         verify(llm).chatInJob(messages.capture(), eq(null));
         assertThat(messages.getValue())
                 .extracting(ChatMessage::role)
                 .containsExactly(ChatMessage.Role.SYSTEM, ChatMessage.Role.USER);
-        return messages.getValue().get(1).content();
+        return messages.getValue();
     }
 
     private static RetrievedTicketSolution ticket(double similarity) {

@@ -14,6 +14,8 @@ export const STATUS_TAGS = {
   REJECTED: { label: 'Rejected', color: 'red' },
   UNPUBLISHED: { label: 'Unpublished', color: 'grey' },
   EXPIRED: { label: 'Expired', color: 'grey' },
+  // Last day of a ticket's review (ticket-review AC-001.9).
+  DUE_TODAY: { label: 'Due today', color: 'yellow' },
   // User account / Project
   ACTIVE: { label: 'Active', color: 'green' },
   DEACTIVATED: { label: 'Deactivated', color: 'grey' },

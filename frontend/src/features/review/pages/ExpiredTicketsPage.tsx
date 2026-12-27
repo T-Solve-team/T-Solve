@@ -12,6 +12,7 @@ import { useExpiredTickets, useSendBackSelectedTickets } from '../hooks/useExpir
 import { useExpiredTicketIds } from '../hooks/useExpiredTicketIds';
 import { MAX_REVIEW_SELECTION } from '../review-limits';
 import toolbarStyles from '../components/ReviewQueueToolbar.module.css';
+import pageStyles from './ReviewPage.module.css';
 
 const columns: DataTableColumn<ExpiredTicketItem>[] = [
   {
@@ -27,6 +28,7 @@ const columns: DataTableColumn<ExpiredTicketItem>[] = [
     width: 230,
     ellipsis: false,
     sortable: true,
+    className: pageStyles.title,
     render: (_, t) => t.title,
   },
   {
@@ -105,8 +107,14 @@ function ExpiredTicketsContent({ departmentId }: { departmentId: string | undefi
     );
   }
   return (
-    <Flex vertical gap="large">
-      <Flex justify="space-between" align="center" gap="middle" wrap>
+    <Flex vertical>
+      <Flex
+        className={toolbarStyles.toolbar}
+        justify="space-between"
+        align="center"
+        gap="middle"
+        wrap
+      >
         <Flex align="center" gap="middle" wrap>
           <Flex align="center" gap="small">
             <Typography.Text>Department</Typography.Text>
@@ -134,9 +142,16 @@ function ExpiredTicketsContent({ departmentId }: { departmentId: string | undefi
           />
         </Flex>
         {selected.length > 0 && (
-          <Button type="primary" loading={sendBack.isPending} disabled={disabled} onClick={submit}>
-            Send back to queue
-          </Button>
+          <div className={toolbarStyles.actions}>
+            <Button
+              type="primary"
+              loading={sendBack.isPending}
+              disabled={disabled}
+              onClick={submit}
+            >
+              Send back to queue
+            </Button>
+          </div>
         )}
       </Flex>
       {ids.isError && <ErrorState error={ids.error} onRetry={() => void ids.refetch()} />}

@@ -9,6 +9,7 @@ export MSYS_NO_PATHCONV=1
 
 cd "$(dirname "${BASH_SOURCE[0]}")/../.." || exit 1
 YQ_IMAGE=mikefarah/yq:4.45.1
+PROMETHEUS_IMAGE=prom/prometheus:v3.5.0
 COMPOSE=infra/compose.monitoring.yml
 STAGING_COMPOSE=infra/compose.staging.yml
 STAGING_ENV_EXAMPLE=infra/staging.env.example
@@ -132,6 +133,51 @@ else
   [[ -z "$FAKED" ]] || DETAIL+=" [a query replaces a missing series: ${FAKED//$'\n'/ }]"
   NO_VALUE="$(yq_json "$DASH" '[.. | select(tag == "!!map") | select(has("noValue") or .id == "noValue")] | length')"
   [[ "$NO_VALUE" == 0 ]] || DETAIL+=" [$NO_VALUE panel setting(s) replace 'No data' with noValue]"
+  if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
+fi
+
+# --------------------------------------------------------------------------------------------------------------------
+NAME='BUG-595 the last synchronisation panel shows "Jira not connected", not Failed, for a Workspace without Jira'
+if dash_missing; then
+  bad "$NAME:$DETAIL"
+else
+  PANEL='.panels[] | select(.title == "Last Jira synchronisation result")'
+  TEXT="$(yq_json "$DASH" "$PANEL | .fieldConfig.defaults.mappings[0].options.\"2\".text // \"\"")"
+  [[ "$TEXT" == "Jira not connected" ]] || DETAIL+=" [the value 2 reads '$TEXT']"
+  EXPR="$(yq_json "$DASH" "$PANEL | .targets[0].expr")"
+  # expect WORKSPACE SYNC VALUE: one promtool check of the panel's own query
+  expect() {
+    printf "      - expr: '%s'\n        eval_time: 1m\n        exp_samples:\n" "${EXPR//\$workspace/$1}"
+    printf "          - labels: '{workspace=\"%s\", sync=\"%s\"}'\n            value: %s\n" "$1" "$2" "$3"
+  }
+  OUT="$({
+    cat <<'EOF'
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'tsolve_jira_connected{workspace="never"}'
+        values: '0 0'
+      - series: 'tsolve_jira_sync_last_failure_timestamp_seconds{workspace="never", sync="users"}'
+        values: '200 200'
+      - series: 'tsolve_jira_connected{workspace="broken"}'
+        values: '1 1'
+      - series: 'tsolve_jira_sync_last_failure_timestamp_seconds{workspace="broken", sync="users"}'
+        values: '200 200'
+      - series: 'tsolve_jira_connected{workspace="good"}'
+        values: '1 1'
+      - series: 'tsolve_jira_sync_last_success_timestamp_seconds{workspace="good", sync="users"}'
+        values: '300 300'
+      - series: 'tsolve_jira_sync_last_failure_timestamp_seconds{workspace="unknown", sync="users"}'
+        values: '200 200'
+    promql_expr_test:
+EOF
+    expect never Jira 2
+    expect broken users 1
+    expect good users 0
+    expect unknown users 1
+  } | docker run --rm -i --entrypoint sh "$PROMETHEUS_IMAGE" -c \
+    'cat >/tmp/t.yml && promtool test rules /tmp/t.yml && echo test-ok' 2>&1 | tr -d '\r')"
+  grep -qx 'test-ok' <<<"$OUT" || DETAIL+=" [${OUT//$'\n'/ }]"
   if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
 fi
 

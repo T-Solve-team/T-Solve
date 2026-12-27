@@ -1,9 +1,10 @@
 import { Descriptions, Flex, Typography } from 'antd';
 import type { ReactNode } from 'react';
 import type { ReviewTicketDetail, SolutionScope } from '@/shared/api';
-import { formatDate, formatDateTime, TICKET_SOURCE_LABELS } from '@/shared/lib';
+import { formatDate, TICKET_SOURCE_LABELS } from '@/shared/lib';
 import { msg } from '@/shared/messages';
 import { SectionCard, StatusTag } from '@/shared/ui';
+import { ReviewDueDate } from './ReviewDueDate';
 import styles from './ReviewTicketDetail.module.css';
 import { VersionTag } from './VersionTag';
 
@@ -47,8 +48,11 @@ export function ReviewTicketContent({
   ticket,
   renderSolutionScope,
   aside,
+  timeZone,
 }: {
   ticket: ReviewTicketDetail;
+  /** The Workspace's zone, which decides "Due today" (AC-001.9). */
+  timeZone?: string;
   renderSolutionScope?: (scope: SolutionScope) => ReactNode;
   /** Shown above the facts, e.g. the AI check. */
   aside?: ReactNode;
@@ -155,7 +159,11 @@ export function ReviewTicketContent({
                       {
                         key: 'due',
                         label: 'Review due date',
-                        children: ticket.reviewDueDate ? formatDateTime(ticket.reviewDueDate) : '—',
+                        children: ticket.reviewDueDate ? (
+                          <ReviewDueDate value={ticket.reviewDueDate} timeZone={timeZone} />
+                        ) : (
+                          '—'
+                        ),
                       },
                     ]
                   : []),

@@ -36,6 +36,7 @@ import vn.tsolve.project.dto.OwnProject;
 import vn.tsolve.project.service.ProjectPeople;
 import vn.tsolve.tracker.client.TicketTrackerClient;
 import vn.tsolve.tracker.dto.JiraAccount;
+import vn.tsolve.tracker.dto.MyTicketFilters;
 import vn.tsolve.tracker.dto.MyTicketStatus;
 import vn.tsolve.tracker.dto.MyTicketTransition;
 import vn.tsolve.tracker.dto.MyTicketsResponse;
@@ -43,6 +44,7 @@ import vn.tsolve.tracker.dto.MyTicketsResponse.MyTicket;
 import vn.tsolve.tracker.dto.OwnStatusChange;
 import vn.tsolve.tracker.dto.TrackerAssignedIssues;
 import vn.tsolve.tracker.dto.TrackerIssueStatus;
+import vn.tsolve.tracker.dto.TrackerStatus;
 import vn.tsolve.tracker.dto.TrackerTransition;
 import vn.tsolve.tracker.exception.JiraRejectedException;
 import vn.tsolve.tracker.exception.JiraUnavailableException;
@@ -90,19 +92,19 @@ class MyTicketsServiceImplTest {
     @Test
     void listsTheIssuesOfTheLinkedAccountInOwnProjects_AC_024_1_AC_024_2() {
         Instant updated = Instant.parse("2026-12-27T01:00:00Z");
-        given(jira.assignedIssues(APP, "jira-an", Set.of("SUP"), true))
+        given(jira.assignedIssues(APP, "jira-an", Set.of("SUP"), true, List.of(), null))
                 .willReturn(new TrackerAssignedIssues(
                         List.of(
                                 new TrackerAssignedIssues.Issue(
                                         KEY, "VPN", "SUP", "Support", "High", "Doing", "indeterminate", updated),
                                 new TrackerAssignedIssues.Issue(
                                         "NEW-1", "Moved", "NEW", "New", null, "Doing", "indeterminate", updated)),
-                        true));
+                        "next"));
 
-        assertThat(service.list(USER, true))
+        assertThat(service.list(USER, true, null, List.of(), null))
                 .isEqualTo(new MyTicketsResponse(
                         true,
-                        true,
+                        "next",
                         List.of(new MyTicket(
                                 KEY,
                                 "https://x.atlassian.net/browse/SUP-7",
@@ -118,11 +120,13 @@ class MyTicketsServiceImplTest {
     @Test
     void callsNoJiraWithoutALinkedAccountOrAnOwnProject_AC_024_3_AC_024_4() {
         given(links.jiraAccountId(USER.id())).willReturn(Optional.empty());
-        assertThat(service.list(USER, false)).isEqualTo(new MyTicketsResponse(false, false, List.of()));
+        assertThat(service.list(USER, false, null, List.of(), null))
+                .isEqualTo(new MyTicketsResponse(false, null, List.of()));
 
         given(links.jiraAccountId(USER.id())).willReturn(Optional.of("jira-an"));
         given(people.ownProjects(USER.id())).willReturn(List.of());
-        assertThat(service.list(USER, false)).isEqualTo(new MyTicketsResponse(true, false, List.of()));
+        assertThat(service.list(USER, false, null, List.of(), null))
+                .isEqualTo(new MyTicketsResponse(true, null, List.of()));
 
         verifyNoInteractions(jira);
     }
@@ -134,6 +138,107 @@ class MyTicketsServiceImplTest {
                         new MyTicketTransition("21", new MyTicketStatus("Review", "indeterminate"), false),
                         new MyTicketTransition("31", new MyTicketStatus("Closed", "done"), false),
                         new MyTicketTransition("41", new MyTicketStatus("Resolved", "done"), true));
+    }
+
+    @Test
+    void searchesOnlyTheSelectedOwnProjectWithStatusesAndToken_AC_024_20() {
+        given(people.ownProjects(USER.id()))
+                .willReturn(List.of(new OwnProject(PROJECT, "SUP"), new OwnProject(SECOND_PROJECT, "OPS")));
+        given(jira.assignedIssues(APP, "jira-an", Set.of("SUP"), false, List.of("1", "2"), "next"))
+                .willReturn(new TrackerAssignedIssues(List.of(listedIssue(KEY, "new")), "last"));
+
+        assertThat(service.list(USER, false, PROJECT, List.of("1", "2"), "next").nextPageToken())
+                .isEqualTo("last");
+        verify(jira).assignedIssues(APP, "jira-an", Set.of("SUP"), false, List.of("1", "2"), "next");
+    }
+
+    @Test
+    void refusesAnUnownedProjectWithoutAJiraCall_E144_AC_024_21() {
+        var failure = catchThrowableOfType(
+                () -> service.list(USER, false, SECOND_PROJECT, List.of(), "someone-elses-token"),
+                MyTicketsException.class);
+        assertThat(failure.getFailure()).isEqualTo(Failure.NOT_OWN_PROJECT);
+        verifyNoInteractions(jira, serviceAccount);
+    }
+
+    @Test
+    void checksLinkAndOwnProjectsBeforeTheSelectedProject_AC_024_3_AC_024_4() {
+        given(links.jiraAccountId(USER.id())).willReturn(Optional.empty());
+        assertThat(service.list(USER, false, SECOND_PROJECT, List.of(), "next"))
+                .isEqualTo(new MyTicketsResponse(false, null, List.of()));
+        assertThat(service.filters(USER).projects()).isEmpty();
+        verifyNoInteractions(people);
+        given(links.jiraAccountId(USER.id())).willReturn(Optional.of("jira-an"));
+        given(people.ownProjects(USER.id())).willReturn(List.of());
+        assertThat(service.list(USER, false, SECOND_PROJECT, List.of(), "next"))
+                .isEqualTo(new MyTicketsResponse(true, null, List.of()));
+        assertThat(service.filters(USER).projects()).isEmpty();
+        verifyNoInteractions(jira, serviceAccount);
+    }
+
+    @Test
+    void readsStatusesOncePerOwnProjectAndKeepsTheFirstOfEachId_AC_024_19() {
+        given(people.ownProjects(USER.id()))
+                .willReturn(List.of(new OwnProject(PROJECT, "SUP"), new OwnProject(SECOND_PROJECT, "OPS")));
+        given(jira.projectStatuses(APP, "SUP"))
+                .willReturn(List.of(
+                        new TrackerStatus("1", "Open", false),
+                        new TrackerStatus("1", "Other", false),
+                        new TrackerStatus("9", "Done", true)));
+        given(jira.projectStatuses(APP, "OPS")).willReturn(List.of(new TrackerStatus("2", "Open", false)));
+
+        assertThat(service.filters(USER).projects())
+                .containsExactly(
+                        new MyTicketFilters.Project(
+                                PROJECT,
+                                "SUP",
+                                List.of(
+                                        new MyTicketFilters.Status("1", "Open"),
+                                        new MyTicketFilters.Status("9", "Done"))),
+                        new MyTicketFilters.Project(
+                                SECOND_PROJECT, "OPS", List.of(new MyTicketFilters.Status("2", "Open"))));
+        verify(jira, times(1)).projectStatuses(APP, "SUP");
+        verify(jira, times(1)).projectStatuses(APP, "OPS");
+    }
+
+    @Test
+    void requiresTheAppAccountForFilters_AC_024_19_AC_024_10() {
+        given(serviceAccount.current()).willReturn(Optional.empty());
+        assertThat(catchThrowableOfType(() -> service.filters(USER), MyTicketsException.class)
+                        .getFailure())
+                .isEqualTo(Failure.UNAVAILABLE);
+        verifyNoInteractions(jira);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void keepsAProjectWhoseStatusesFailAndLogsOnlyKeyStatusAndType_E147_AC_024_19(boolean unavailable) {
+        given(people.ownProjects(USER.id()))
+                .willReturn(List.of(new OwnProject(PROJECT, "SUP"), new OwnProject(SECOND_PROJECT, "OPS")));
+        RuntimeException error = unavailable ? new JiraUnavailableException(503) : new JiraRejectedException(403);
+        given(jira.projectStatuses(APP, "SUP")).willThrow(error);
+        given(jira.projectStatuses(APP, "OPS")).willReturn(List.of(new TrackerStatus("2", "Open", false)));
+        Logger logger = (Logger) LoggerFactory.getLogger(MyTicketsServiceImpl.class);
+        ListAppender<ILoggingEvent> logs = new ListAppender<>();
+        logs.start();
+        logger.addAppender(logs);
+        try {
+            assertThat(service.filters(USER).projects())
+                    .containsExactly(
+                            new MyTicketFilters.Project(PROJECT, "SUP", List.of()),
+                            new MyTicketFilters.Project(
+                                    SECOND_PROJECT, "OPS", List.of(new MyTicketFilters.Status("2", "Open"))));
+            assertThat(logs.list).singleElement().satisfies(event -> {
+                assertThat(event.getLevel()).isEqualTo(ch.qos.logback.classic.Level.WARN);
+                assertThat(event.getFormattedMessage())
+                        .isEqualTo("My Tickets: statuses not read for SUP: "
+                                + (unavailable ? "503 JiraUnavailableException" : "403 JiraRejectedException"));
+                assertThat(event.getThrowableProxy()).isNull();
+            });
+        } finally {
+            logger.detachAppender(logs);
+            logs.stop();
+        }
     }
 
     @Test
@@ -250,9 +355,10 @@ class MyTicketsServiceImplTest {
 
     @Test
     void answersUnavailableWithoutAJiraAppAccountOrWhenTheSearchFails_AC_024_10() {
-        given(jira.assignedIssues(any(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean()))
+        given(jira.assignedIssues(any(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean(), any(), any()))
                 .willThrow(new JiraUnavailableException(503));
-        assertThat(catchThrowableOfType(() -> service.list(USER, false), MyTicketsException.class)
+        assertThat(catchThrowableOfType(
+                                () -> service.list(USER, false, null, List.of(), null), MyTicketsException.class)
                         .getFailure())
                 .isEqualTo(Failure.UNAVAILABLE);
 
@@ -306,13 +412,13 @@ class MyTicketsServiceImplTest {
 
     @Test
     void marksOnlyDoneIssuesWithAnOpenDraftFromOneRead_AC_024_15_E142() {
-        given(jira.assignedIssues(APP, "jira-an", Set.of("SUP"), true))
+        given(jira.assignedIssues(APP, "jira-an", Set.of("SUP"), true, List.of(), null))
                 .willReturn(new TrackerAssignedIssues(
                         List.of(listedIssue(KEY, "done"), listedIssue("SUP-8", "done"), listedIssue("SUP-9", "new")),
-                        false));
+                        null));
         given(drafts.issueKeys(USER.id())).willReturn(Set.of(KEY, "SUP-9"));
 
-        assertThat(service.list(USER, true).issues())
+        assertThat(service.list(USER, true, null, List.of(), null).issues())
                 .extracting(MyTicket::hasOpenDraft)
                 .containsExactly(true, false, false);
         verify(drafts, times(1)).issueKeys(USER.id());
@@ -320,15 +426,15 @@ class MyTicketsServiceImplTest {
 
     @Test
     void readsNoDraftsWhenNoListedIssueIsDone_AC_024_15_E142() {
-        given(jira.assignedIssues(APP, "jira-an", Set.of("SUP"), true))
+        given(jira.assignedIssues(APP, "jira-an", Set.of("SUP"), true, List.of(), null))
                 .willReturn(new TrackerAssignedIssues(
                         List.of(
                                 listedIssue(KEY, "indeterminate"),
                                 new TrackerAssignedIssues.Issue(
                                         "OTHER-1", "Moved", "OTHER", "Other", null, "Closed", "done", Instant.EPOCH)),
-                        false));
+                        null));
 
-        assertThat(service.list(USER, true).issues())
+        assertThat(service.list(USER, true, null, List.of(), null).issues())
                 .extracting(MyTicket::hasOpenDraft)
                 .containsExactly(false);
         verifyNoInteractions(drafts);
@@ -366,8 +472,8 @@ class MyTicketsServiceImplTest {
     void stillAnswersWhenDraftsFailAndLogsOnlyTheErrorType_AC_024_18_E143(boolean changeStatus) {
         String privateMessage = "Private payroll VPN incident " + USER.email() + " jira-an";
         given(drafts.issueKeys(USER.id())).willThrow(new IllegalStateException(privateMessage));
-        given(jira.assignedIssues(APP, "jira-an", Set.of("SUP"), true))
-                .willReturn(new TrackerAssignedIssues(List.of(listedIssue(KEY, "done")), false));
+        given(jira.assignedIssues(APP, "jira-an", Set.of("SUP"), true, List.of(), null))
+                .willReturn(new TrackerAssignedIssues(List.of(listedIssue(KEY, "done")), null));
         Logger logger = (Logger) LoggerFactory.getLogger(MyTicketsServiceImpl.class);
         var events = new ListAppender<ILoggingEvent>();
         events.start();
@@ -378,7 +484,7 @@ class MyTicketsServiceImplTest {
                 assertThat(changed.status()).isEqualTo(new MyTicketStatus("Closed", "done"));
                 assertThat(changed.hasOpenDraft()).isFalse();
             } else {
-                assertThat(service.list(USER, true).issues())
+                assertThat(service.list(USER, true, null, List.of(), null).issues())
                         .extracting(MyTicket::hasOpenDraft)
                         .containsExactly(false);
             }

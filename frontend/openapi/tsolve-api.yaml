@@ -5227,6 +5227,20 @@ paths:
           in: query
           description: Also list issues in the Done status category.
           schema: { type: boolean, default: false }
+        - name: projectId
+          in: query
+          schema: { type: string, format: uuid }
+        - name: statusId
+          in: query
+          style: form
+          explode: true
+          schema:
+            type: array
+            maxItems: 200
+            items: { type: string, pattern: '^[0-9]{1,19}$' }
+        - name: pageToken
+          in: query
+          schema: { type: string, minLength: 1, maxLength: 2000, pattern: '^[\x21-\x7E]+$' }
       responses:
         '200':
           description: The caller's issues.
@@ -5234,6 +5248,25 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/MyTicketsResponse'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+  /api/v1/my-tickets/filters:
+    get:
+      tags: [my-tickets]
+      operationId: listMyTicketFilters
+      summary: Lists own Projects and their Jira statuses (tracker AC-024.19).
+      responses:
+        '200':
+          description: The caller's filter choices.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MyTicketFilters' }
         '401':
           $ref: '#/components/responses/Problem'
         '403':
@@ -5993,13 +6026,33 @@ components:
           description: True when the issue is in Done and the caller has an open Draft for it.
     MyTicketsResponse:
       type: object
-      required: [linked, truncated, issues]
+      required: [linked, nextPageToken, issues]
       properties:
         linked: { type: boolean }
-        truncated: { type: boolean, description: Jira has more than the 100 listed issues. }
+        nextPageToken: { type: [string, 'null'] }
         issues:
           type: array
           items: { $ref: '#/components/schemas/MyTicket' }
+    MyTicketFilters:
+      type: object
+      required: [projects]
+      properties:
+        projects:
+          type: array
+          items:
+            type: object
+            required: [projectId, key, statuses]
+            properties:
+              projectId: { type: string, format: uuid }
+              key: { type: string }
+              statuses:
+                type: array
+                items:
+                  type: object
+                  required: [id, name]
+                  properties:
+                    id: { type: string }
+                    name: { type: string }
     MyTicketTransition:
       type: object
       required: [id, status, blocked]

@@ -38,6 +38,7 @@ export function ReviewPage() {
   return (
     <Tabs
       type="card"
+      classNames={{ header: styles.header, item: styles.tab, body: styles.body }}
       activeKey={activeTab}
       onChange={handleTabChange}
       items={[

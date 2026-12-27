@@ -5,6 +5,7 @@ import { msg } from '@/shared/messages';
 import { renderWithProviders } from '@/test/render';
 import { dashboardFormulas } from '../catalog';
 import { DashboardFigures, type DashboardFiguresProps } from './DashboardFigures';
+import figuresCss from './DashboardFigures.module.css?raw';
 
 const lastSuccessAt = '2026-12-10T19:10:00Z';
 
@@ -302,5 +303,13 @@ describe('DashboardFigures', () => {
     );
     expect(within(card()).getByText('0.0 h')).toBeVisible();
     expect(barWidths()).toEqual(['0%']);
+  });
+
+  // jsdom has no layout, so this reads the style sheet.
+  it('puts the figures in one column on a phone (BUG-691)', () => {
+    const phone = figuresCss.slice(figuresCss.indexOf('@media (max-width: 575px)'));
+    expect(phone).toMatch(
+      /\.primaryGrid,\s*\.secondaryGrid,\s*\.legend,\s*\.rates \{\s*grid-template-columns: minmax\(0, 1fr\);/,
+    );
   });
 });

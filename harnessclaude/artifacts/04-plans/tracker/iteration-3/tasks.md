@@ -459,3 +459,30 @@ cached lists take `hasOpenDraft` from the answer, as they take the status.
 - Test: `frontend/src/features/my-tickets/pages/MyTicketsPage.test.tsx`
 **Dependencies:** Task 58
 **Estimated size:** small
+
+## Task 60: Filters and next parts of My Tickets in the API
+
+**Story:** STORY-024
+**Feature:** my-tickets-filters-api
+**Jira:** KAN-674
+**Description:** AC-024.1, AC-024.2, AC-024.19 to AC-024.21, AC-024.24. `frontend/openapi/tsolve-api.yaml` first, then the
+generated client. `truncated` is removed, so the screen and its mocks change just enough to compile.
+**Files:**
+- Create: `tracker/dto/MyTicketFilters.java`
+- Modify: `frontend/openapi/tsolve-api.yaml`, the generated API, `tracker/client/TicketTrackerClient.java`, `tracker/client/JiraClient.java`, `tracker/dto/TrackerAssignedIssues.java`, `tracker/dto/MyTicketsResponse.java`, `tracker/controller/MyTicketsController.java`, `tracker/service/MyTicketsService.java`, `tracker/service/impl/MyTicketsServiceImpl.java`, `frontend/src/features/my-tickets/mocks/**`
+- Test: `test/tracker/client/JiraClientMyTicketsTest.java`, `test/tracker/service/impl/MyTicketsServiceImplTest.java`, `test/tracker/controller/MyTicketsControllerTest.java`
+**Dependencies:** Task 59
+**Estimated size:** medium
+
+## Task 61: Load more and filters on the My Tickets screen
+
+**Story:** STORY-024
+**Feature:** my-tickets-load-more-screen
+**Jira:** KAN-674
+**Description:** AC-024.13, AC-024.20, AC-024.22, AC-024.23. The list becomes an infinite query of at most 5 parts; a status change
+is written into every loaded part.
+**Files:**
+- Modify: `frontend/src/features/my-tickets/hooks/**`, `frontend/src/features/my-tickets/pages/MyTicketsPage.tsx`, the message catalog
+- Test: `frontend/src/features/my-tickets/pages/MyTicketsPage.test.tsx`
+**Dependencies:** Task 60
+**Estimated size:** medium

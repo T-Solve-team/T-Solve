@@ -26,6 +26,7 @@ import type {
   ChangeMyTicketStatusRequest,
   ChangedMyTicketStatus,
   ListMyTicketsParams,
+  MyTicketFilters,
   MyTicketTransition,
   MyTicketsResponse,
   ProblemResponse,
@@ -56,6 +57,15 @@ export const getListMyTicketsUrl = (params?: ListMyTicketsParams) => {
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {
+    const explodeParameters = ['statusId'];
+
+    if (Array.isArray(value) && explodeParameters.includes(key)) {
+      value.forEach((v) => {
+        normalizedParams.append(key, v === null ? 'null' : String(v));
+      });
+      return;
+    }
+
     if (value !== undefined) {
       normalizedParams.append(key, value === null ? 'null' : String(value));
     }
@@ -180,6 +190,131 @@ export function useListMyTickets<
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
   const queryOptions = getListMyTicketsQueryOptions(params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getListMyTicketFiltersUrl = () => {
+  return `/api/v1/my-tickets/filters`;
+};
+
+/**
+ * @summary Lists own Projects and their Jira statuses (tracker AC-024.19).
+ */
+export const listMyTicketFilters = async (
+  options?: Parameters<typeof http>[1],
+): Promise<MyTicketFilters> => {
+  return http<MyTicketFilters>(getListMyTicketFiltersUrl(), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getListMyTicketFiltersQueryKey = () => {
+  return [`/api/v1/my-tickets/filters`] as const;
+};
+
+export const getListMyTicketFiltersQueryOptions = <
+  TData = Awaited<ReturnType<typeof listMyTicketFilters>>,
+  TError = ErrorType<ProblemResponse>,
+>(options?: {
+  query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyTicketFilters>>, TError, TData>>;
+  request?: SecondParameter<typeof http>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListMyTicketFiltersQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listMyTicketFilters>>> = ({ signal }) =>
+    listMyTicketFilters({ signal, ...requestOptions });
+
+  const customOptions = withBackgroundMarking({ queryKey, queryFn, ...queryOptions });
+
+  return customOptions as UseQueryOptions<
+    Awaited<ReturnType<typeof listMyTicketFilters>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ListMyTicketFiltersQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listMyTicketFilters>>
+>;
+export type ListMyTicketFiltersQueryError = ErrorType<ProblemResponse>;
+
+export function useListMyTicketFilters<
+  TData = Awaited<ReturnType<typeof listMyTicketFilters>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listMyTicketFilters>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listMyTicketFilters>>,
+          TError,
+          Awaited<ReturnType<typeof listMyTicketFilters>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useListMyTicketFilters<
+  TData = Awaited<ReturnType<typeof listMyTicketFilters>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listMyTicketFilters>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listMyTicketFilters>>,
+          TError,
+          Awaited<ReturnType<typeof listMyTicketFilters>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useListMyTicketFilters<
+  TData = Awaited<ReturnType<typeof listMyTicketFilters>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listMyTicketFilters>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Lists own Projects and their Jira statuses (tracker AC-024.19).
+ */
+
+export function useListMyTicketFilters<
+  TData = Awaited<ReturnType<typeof listMyTicketFilters>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listMyTicketFilters>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getListMyTicketFiltersQueryOptions(options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;

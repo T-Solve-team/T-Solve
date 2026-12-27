@@ -1,6 +1,7 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderApp } from '@/test/render';
+import shellCss from './AppShell.module.css?raw';
 
 describe('AppShell', () => {
   it('shows a long page title in full instead of cutting it off (BUG-688)', async () => {
@@ -11,6 +12,12 @@ describe('AppShell', () => {
       { timeout: 5000 },
     );
     expect(title).not.toHaveClass('ant-typography-ellipsis');
+  });
+
+  // jsdom has no layout, so this reads the style sheet.
+  it('keeps a two-line title inside the 72 px header (BUG-689)', () => {
+    const lineHeight = /\.title\.title \{[^}]*line-height: ([\d.]+);/.exec(shellCss)?.[1];
+    expect(2 * 30 * Number(lineHeight)).toBeLessThan(72); // the title is 30 px (theme.ts), 24 px on a phone
   });
 
   it('AC-004.6 opens the same menu in a drawer and closes it when a page is chosen', async () => {

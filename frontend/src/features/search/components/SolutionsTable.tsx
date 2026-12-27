@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import type { ApiError, TicketSummary } from '@/shared/api';
-import type { TableSort } from '@/shared/lib';
+import { formatDate, type TableSort } from '@/shared/lib';
 import { paths } from '@/shared/routing';
 import { cells, DataTable, type DataTableColumn } from '@/shared/ui';
 import { SOLUTION_SCOPE_LABELS } from '../model';
@@ -45,7 +45,7 @@ const COLUMNS: DataTableColumn<TicketSummary>[] = [
     title: 'Review due',
     width: 150,
     sortable: true,
-    render: (_, t) => cells.dateTime(t.reviewDueDate) || '—',
+    render: (_, t) => formatDate(t.reviewDueDate) || '—',
   },
   {
     key: 'updatedAt',

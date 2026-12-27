@@ -203,7 +203,7 @@ describe('SolutionsPage (table without a query)', () => {
       'Department',
       'Pending review',
       '—',
-      '05/10/2026 16:02',
+      '05/10/2026',
       '02/10/2026 16:02',
     ]);
     const zeroHelpfulCells = within(rowOf('Remote desktop over VPN is very slow'))

@@ -29,7 +29,7 @@ export function ReviewTicketDetail({
 }) {
   const validId = UUID_PATTERN.test(ticketId);
   const detail = useGetReviewTicketDetail(ticketId, { query: { enabled: validId } });
-  const { hasRole, isProjectManagerOf } = useSession();
+  const { session, hasRole, isProjectManagerOf } = useSession();
   const navigate = useNavigate();
   const approve = useApproveSelectedTickets();
   const submitting = useRef(false);
@@ -144,6 +144,7 @@ export function ReviewTicketDetail({
           <>
             <ReviewTicketContent
               ticket={ticket}
+              timeZone={session?.timeZone}
               renderSolutionScope={renderSolutionScope}
               aside={
                 canDecide && (
