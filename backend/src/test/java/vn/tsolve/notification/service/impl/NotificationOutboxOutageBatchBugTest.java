@@ -8,11 +8,13 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -143,7 +145,10 @@ class NotificationOutboxOutageBatchBugTest {
         commitAfterNotifying(100, () -> writer);
 
         verify(repository, times(100)).insert(eq(writer), any(), any(), any(), any());
-        verify(outbox, times(100)).queue(any());
+        ArgumentCaptor<List<OutboundEmail>> emails = ArgumentCaptor.captor();
+        verify(outbox).queueAll(emails.capture());
+        assertThat(emails.getValue()).hasSize(100);
+        verify(outbox, never()).queue(any());
         verify(tenant, times(2)).runIn(eq(WORKSPACE), any(Runnable.class));
         verify(transactions, times(2)).getTransaction(any());
         verify(catalog).findById(WORKSPACE);
@@ -213,7 +218,11 @@ class NotificationOutboxOutageBatchBugTest {
         commitAfterNotifying(3, () -> writer);
 
         verify(accounts, times(3)).findActive(writer);
-        verify(outbox, times(2)).queue(any());
+        ArgumentCaptor<List<OutboundEmail>> emails = ArgumentCaptor.captor();
+        verify(outbox).queueAll(emails.capture());
+        assertThat(emails.getValue())
+                .extracting(OutboundEmail::subject)
+                .containsExactly("[SRC-2] Your ticket was rejected", "[SRC-3] Your ticket was rejected");
     }
 
     @Test
@@ -224,7 +233,7 @@ class NotificationOutboxOutageBatchBugTest {
                 .thenReturn(Optional.of(WORKSPACE))
                 .thenReturn(Optional.of(other))
                 .thenReturn(Optional.of(WORKSPACE));
-        when(outbox.queue(any())).thenThrow(new EmailOutboxUnavailableException());
+        doThrow(new EmailOutboxUnavailableException()).when(outbox).queueAll(any());
 
         commitAfterNotifying(3);
 
@@ -239,7 +248,8 @@ class NotificationOutboxOutageBatchBugTest {
         assertThat(stored.getAllValues().getLast().entries())
                 .extracting(entry -> entry.target().key())
                 .containsExactly("SRC-2");
-        verify(outbox).queue(any());
+        verify(outbox).queueAll(any());
+        verify(outbox, never()).queue(any());
         assertThat(output.getAll())
                 .containsOnlyOnce("the email outbox is unavailable")
                 .contains("not queued: 3");
@@ -249,32 +259,34 @@ class NotificationOutboxOutageBatchBugTest {
     void AC_005_6_BUG_226_aBatchMakesOneOutboxAttemptWhenTheOutboxIsDownAndTheNextRequestTriesAgain(
             CapturedOutput output) {
         wire();
-        when(outbox.queue(any())).thenThrow(new EmailOutboxUnavailableException());
+        doThrow(new EmailOutboxUnavailableException()).when(outbox).queueAll(any());
 
         commitAfterNotifying(5);
 
-        verify(outbox, times(1)).queue(any());
+        verify(outbox).queueAll(any());
+        verify(outbox, never()).queue(any());
         verify(repository, times(5)).insert(any(), any(), any(), any(), any());
         assertThat(output.getAll()
                         .lines()
                         .filter(line -> line.contains("the email outbox is unavailable"))
                         .count())
                 .isEqualTo(1);
-        assertThat(output.getAll()).contains("5").doesNotContain(ADDRESS, "Private");
+        assertThat(output.getAll()).contains("not queued: 5").doesNotContain(ADDRESS, "Private");
 
         commitAfterNotifying(2);
 
-        verify(outbox, times(2)).queue(any());
+        verify(outbox, times(2)).queueAll(any());
+        verify(outbox, never()).queue(any());
     }
 
     @Test
     void AC_005_6_BUG_226_aBatchWithAHealthyOutboxQueuesEveryEmail() {
         wire();
-        when(outbox.queue(any())).thenReturn(UUID.randomUUID());
 
         commitAfterNotifying(3);
 
-        verify(outbox, times(3)).queue(any());
+        verify(outbox).queueAll(argThat(emails -> emails.size() == 3));
+        verify(outbox, never()).queue(any());
         verify(events).publishEvent(any(NotificationStored.class));
     }
 }
