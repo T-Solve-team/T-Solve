@@ -197,7 +197,8 @@ the click calls the answer endpoint (24/12), then it shows:
 - SOLVED: issue key, summary, "Thank you. Your issue is closed." and the reopen line (WP18-4).
 - NOT_SOLVED: "Your issue goes to a person on the team." + one-line input (maxLength 500) + "Send"; after send
   "Thanks, your reason was added." The input is shown only while `reasonAllowed`.
-- `recorded=false`: "You already answered: <answer>." · 404: "This link is not valid." · 503: MSG06 with "Try the link again later."
+- `recorded=false`: "You already answered: <answer>.", or with no earlier answer "This link has expired. If you still need
+  help, contact your support team to reopen the issue." (27/12) · 404: "This link is not valid." · 503: MSG06 with "Try the link again later."
 
 `fe-foundation` has no PUBLIC route kind (`roles: Role[] | 'GUEST'`, GUEST redirects a signed-in user). Adding
 `'PUBLIC'` to `FeatureRoute.roles` and its branch in `buildRoutes` is a **proposed shared change** for fe-foundation
