@@ -61,6 +61,16 @@ describe('FeedbackSection', () => {
     ).toBeInTheDocument();
   });
 
+  it.each(['Top 5 tickets', 'Bottom 5 tickets'])(
+    'scrolls the table %s inside its card on a narrow screen (BUG-690)',
+    (name) => {
+      renderWithProviders(section(FEEDBACK, true));
+      const table = screen.getByRole('table', { name });
+      expect(table).toHaveStyle({ width: '680px' });
+      expect(table.parentElement).toHaveStyle({ overflowX: 'auto' });
+    },
+  );
+
   it('AC-005.8 AC-005.9 shows plain ticket titles to an Admin who is not a Project Manager, and MSG04 without feedback', () => {
     const view = renderWithProviders(section(FEEDBACK, false));
     expect(screen.getByText('Restore access to the shared drive')).toBeInTheDocument();

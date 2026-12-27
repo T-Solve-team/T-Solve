@@ -1,6 +1,7 @@
 import { screen, within } from '@testing-library/react';
 import { renderWithProviders } from '@/test/render';
 import { BarList } from './BarList';
+import barListCss from './BarList.module.css?raw';
 
 describe('BarList', () => {
   it('AC-005.6 draws each bar scaled to the largest total and writes its values as text', () => {
@@ -26,5 +27,11 @@ describe('BarList', () => {
       );
     expect(widths(rows[0] as HTMLElement)).toEqual(['75%', '25%']);
     expect(widths(rows[1] as HTMLElement)).toEqual(['25%', '0%']);
+  });
+
+  // jsdom has no layout, so this reads the style sheet.
+  it('puts the parts of a bar in one column on a phone (BUG-690)', () => {
+    const phone = barListCss.slice(barListCss.indexOf('@media (max-width: 575px)'));
+    expect(phone).toMatch(/\.row \{\s*grid-template-columns: minmax\(0, 1fr\);/);
   });
 });
