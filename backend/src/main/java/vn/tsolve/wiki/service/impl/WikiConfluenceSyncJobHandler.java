@@ -30,6 +30,7 @@ import vn.tsolve.wiki.repository.WikiChunkRepository;
 import vn.tsolve.wiki.repository.WikiDocumentRepository;
 import vn.tsolve.wiki.repository.WikiSystemAuditRepository;
 import vn.tsolve.wiki.service.ConfluenceClient;
+import vn.tsolve.wiki.service.ConfluenceClient.Content;
 import vn.tsolve.wiki.service.ConfluenceClient.Page;
 import vn.tsolve.wiki.service.ConfluenceStorageText;
 import vn.tsolve.worker.service.TenantJobHandler;
@@ -122,13 +123,13 @@ public class WikiConfluenceSyncJobHandler implements TenantJobHandler {
         var site = jiraAccount.current().orElseThrow(() -> new ConfluenceException("NO_SITE", 0));
         String token = cipher.decrypt(tenantContext.getObject().requireWorkspaceId(), link.getApiTokenEncrypted());
         var account = new ConfluenceClient.Account(site.siteUrl(), link.getAccountEmail(), token);
-        Map<String, Boolean> restricted = new HashMap<>();
-        Function<String, Boolean> isRestricted =
-                pageId -> restricted.computeIfAbsent(pageId, id -> confluence.isViewRestricted(account, id));
+        Map<Content, Boolean> restricted = new HashMap<>();
+        Function<Content, Boolean> isRestricted =
+                content -> restricted.computeIfAbsent(content, item -> confluence.isViewRestricted(account, item));
         var reads = new ArrayList<PageRead>();
         for (Page page : confluence.pages(account, link.getSpaceKey())) {
-            boolean viewRestricted =
-                    isRestricted.apply(page.id()) || page.ancestorIds().stream().anyMatch(isRestricted::apply);
+            boolean viewRestricted = isRestricted.apply(page.content())
+                    || page.ancestors().stream().anyMatch(isRestricted::apply);
             reads.add(new PageRead(page, storageText.toText(page.storage()), viewRestricted));
         }
         return reads;

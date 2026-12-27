@@ -7,7 +7,12 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
@@ -19,13 +24,16 @@ import vn.tsolve.wiki.exception.ConfluenceException;
 
 /**
  * Reads a Confluence Cloud space with the account stored on a link (AC-009.1): HTTP Basic on
- * {@code https://{site}/wiki/rest/api}, GET only. Never logs; failures carry only an error code and a status.
+ * the REST API v2 of {@code https://{site}/wiki}, GET only. Never logs; failures carry only an error code and a status.
  */
 @Component
 public class ConfluenceClient {
     // shortcut: a sync reads at most 5,000 pages and fails above that (TOO_MANY_PAGES); raise when a Space needs more.
     static final int MAX_PAGES = 5_000;
-    private static final String PAGE_EXPAND = "body.storage,version,history,ancestors";
+    private static final int USERS_PER_REQUEST = 50;
+    /** The v2 path of each content type whose ancestors and restrictions can be read. */
+    private static final Map<String, String> COLLECTIONS =
+            Map.of("page", "pages", "folder", "folders", "whiteboard", "whiteboards", "database", "databases");
 
     private final RestClient.Builder builder;
 
@@ -46,45 +54,123 @@ public class ConfluenceClient {
 
     /** Checks that the account can read the space; throws {@link ConfluenceException} otherwise (AC-009.3). */
     public void readSpace(Account account, String spaceKey) {
-        var uri = UriComponentsBuilder.fromUriString(api(account) + "/space/{key}")
-                .buildAndExpand(spaceKey)
-                .encode()
-                .toUri();
-        get(account, uri, "FORBIDDEN");
+        spaceId(account, spaceKey);
     }
 
-    /** Every current page of the space, with its storage body and ancestors (AC-009.7). */
+    /** Every current page of the space, with its storage body and ancestors (AC-009.7, AC-009.10). */
     public List<Page> pages(Account account, String spaceKey) {
-        var pages = new ArrayList<Page>();
-        URI next = UriComponentsBuilder.fromUriString(api(account) + "/content")
-                .queryParam("spaceKey", spaceKey)
-                .queryParam("type", "page")
-                .queryParam("status", "current")
-                .queryParam("expand", PAGE_EXPAND)
-                .queryParam("limit", 50)
-                .encode()
-                .build()
-                .toUri();
+        var results = new ArrayList<JsonNode>();
+        URI next = uri(
+                account,
+                "/api/v2/spaces/{id}/pages?status=current&body-format=storage&limit=50",
+                spaceId(account, spaceKey));
         while (next != null) {
             JsonNode body = get(account, next, "FORBIDDEN");
-            for (JsonNode result : body.path("results")) {
-                pages.add(page(account, result));
-                if (pages.size() > MAX_PAGES) throw new ConfluenceException("TOO_MANY_PAGES", 0);
-            }
+            body.path("results").forEach(results::add);
+            if (results.size() > MAX_PAGES) throw new ConfluenceException("TOO_MANY_PAGES", 0);
             next = nextLink(account, body.path("_links").path("next"));
         }
-        return pages;
+        Map<String, String> names = displayNames(account, results);
+        Map<String, Content> parents = new HashMap<>();
+        for (JsonNode result : results) parents.put(result.path("id").asText(), parent(result));
+        Map<Content, List<Content>> read = new HashMap<>();
+        return results.stream()
+                .map(result -> page(account, result, names, ancestors(account, result, parents, read)))
+                .toList();
     }
 
-    /** Whether the page itself restricts viewing to named users or groups (AC-009.10). */
-    public boolean isViewRestricted(Account account, String pageId) {
-        var uri = UriComponentsBuilder.fromUriString(api(account) + "/content/{id}/restriction/byOperation/read")
-                .buildAndExpand(pageId)
-                .encode()
-                .toUri();
-        JsonNode restrictions = get(account, uri, "PAGE_UNREADABLE").path("restrictions");
-        return restrictions.path("user").path("size").asInt() > 0
-                || restrictions.path("group").path("size").asInt() > 0;
+    /**
+     * Whether the content itself restricts viewing to named users or groups; a type whose restrictions Confluence does
+     * not offer to read counts as restricted (AC-009.10).
+     */
+    public boolean isViewRestricted(Account account, Content content) {
+        String collection = COLLECTIONS.get(content.type());
+        if (collection == null) return true;
+        String state = get(
+                        account,
+                        uri(account, "/api/v2/" + collection + "/{id}/restriction-state", content.id()),
+                        "PAGE_UNREADABLE")
+                .path("state")
+                .asText();
+        return switch (state) {
+            case "VIEW_RESTRICTED" -> true;
+            case "OPEN", "EDIT_RESTRICTED" -> false;
+            default -> throw new ConfluenceException("PAGE_UNREADABLE", 0);
+        };
+    }
+
+    /** v2 answers an unknown or hidden space key with an empty list, not with 404. */
+    private String spaceId(Account account, String spaceKey) {
+        String id = get(account, uri(account, "/api/v2/spaces?keys={key}", spaceKey), "FORBIDDEN")
+                .path("results")
+                .path(0)
+                .path("id")
+                .asText();
+        if (id.isBlank()) throw new ConfluenceException("FORBIDDEN", 0);
+        return id;
+    }
+
+    /** v2 names authors by account id only and looks names up with a POST, so v1 reads them (AC-009.1). */
+    private Map<String, String> displayNames(Account account, List<JsonNode> results) {
+        List<String> ids = results.stream()
+                .flatMap(result -> Stream.of(
+                        result.path("authorId"), result.path("version").path("authorId")))
+                .map(id -> id.asText(""))
+                .filter(id -> !id.isBlank())
+                .distinct()
+                .toList();
+        var names = new HashMap<String, String>();
+        for (int from = 0; from < ids.size(); from += USERS_PER_REQUEST) {
+            var batch = ids.subList(from, Math.min(from + USERS_PER_REQUEST, ids.size()));
+            String query = String.join("&", Collections.nCopies(batch.size(), "accountId={id}"));
+            get(account, uri(account, "/rest/api/user/bulk?" + query, batch.toArray()), "FORBIDDEN")
+                    .path("results")
+                    .forEach(user -> names.put(
+                            user.path("accountId").asText(),
+                            user.path("displayName").asText("")));
+        }
+        return names;
+    }
+
+    /** Follows the parents among the pages read; only a parent outside them costs a request, once per run. */
+    private List<Content> ancestors(
+            Account account, JsonNode result, Map<String, Content> parents, Map<Content, List<Content>> read) {
+        var ancestors = new LinkedHashSet<Content>();
+        Content parent = parent(result);
+        while (parent != null) {
+            // A page moved while the list was read can close a loop: its real ancestors are unknown.
+            if (!ancestors.add(parent)) throw new ConfluenceException("PAGE_UNREADABLE", 0);
+            if (!COLLECTIONS.containsKey(parent.type())) break; // counts as restricted, whatever is above it
+            if (!parents.containsKey(parent.id())) {
+                ancestors.addAll(read.computeIfAbsent(parent, content -> readAncestors(account, content)));
+                break;
+            }
+            parent = parents.get(parent.id());
+        }
+        return List.copyOf(ancestors);
+    }
+
+    private List<Content> readAncestors(Account account, Content content) {
+        JsonNode results = get(
+                        account,
+                        uri(
+                                account,
+                                "/api/v2/" + COLLECTIONS.get(content.type()) + "/{id}/ancestors?limit=250",
+                                content.id()),
+                        "PAGE_UNREADABLE")
+                .path("results");
+        // shortcut: one answer holds 250 ancestors; a deeper page fails the run instead of losing a restriction.
+        if (!results.isArray() || results.size() >= 250) throw new ConfluenceException("PAGE_UNREADABLE", 0);
+        var ancestors = new ArrayList<Content>();
+        results.forEach(ancestor -> ancestors.add(
+                new Content(ancestor.path("type").asText(), ancestor.path("id").asText())));
+        return ancestors;
+    }
+
+    /** The parent of a page as v2 lists it, or null at the top of the space. */
+    private static Content parent(JsonNode result) {
+        String id = result.path("parentId").asText(null);
+        return id == null ? null : new Content(result.path("parentType").asText(""), id);
     }
 
     private JsonNode get(Account account, URI uri, String refusedCode) {
@@ -112,22 +198,19 @@ public class ConfluenceClient {
         return "UNREACHABLE";
     }
 
-    private static Page page(Account account, JsonNode result) {
-        var ancestors = new ArrayList<String>();
-        result.path("ancestors")
-                .forEach(ancestor -> ancestors.add(ancestor.path("id").asText()));
+    private static Page page(Account account, JsonNode result, Map<String, String> names, List<Content> ancestors) {
         JsonNode version = result.path("version");
-        String author =
-                result.path("history").path("createdBy").path("displayName").asText("");
-        if (author.isBlank()) author = version.path("by").path("displayName").asText("");
+        String author = names.getOrDefault(result.path("authorId").asText(), "");
+        if (author.isBlank())
+            author = names.getOrDefault(version.path("authorId").asText(), "");
         return new Page(
                 result.path("id").asText(),
                 result.path("title").asText(),
                 site(account) + "/wiki" + result.path("_links").path("webui").asText(),
-                modifiedAt(version.path("when").asText()),
+                modifiedAt(version.path("createdAt").asText()),
                 author.isBlank() ? null : author,
                 result.path("body").path("storage").path("value").asText(""),
-                List.copyOf(ancestors));
+                ancestors);
     }
 
     private static Instant modifiedAt(String when) {
@@ -142,12 +225,15 @@ public class ConfluenceClient {
     private static URI nextLink(Account account, JsonNode next) {
         if (next.isMissingNode() || next.isNull() || next.asText().isBlank()) return null;
         String path = next.asText();
-        if (!path.startsWith("/rest/api/")) throw new ConfluenceException("UNREACHABLE", 0);
-        return URI.create(site(account) + "/wiki" + path);
+        if (!path.startsWith("/wiki/api/v2/")) throw new ConfluenceException("UNREACHABLE", 0);
+        return URI.create(site(account) + path);
     }
 
-    private static String api(Account account) {
-        return site(account) + "/wiki/rest/api";
+    private static URI uri(Account account, String path, Object... variables) {
+        return UriComponentsBuilder.fromUriString(site(account) + "/wiki" + path)
+                .encode()
+                .buildAndExpand(variables)
+                .toUri();
     }
 
     private static String site(Account account) {
@@ -163,6 +249,9 @@ public class ConfluenceClient {
         }
     }
 
+    /** A page or another content of the page tree, by its v2 type ({@code page}, {@code folder}, …) and id. */
+    public record Content(String type, String id) {}
+
     /** One page as read: {@code author} is its creator's display name, else its last editor's; null when hidden. */
     public record Page(
             String id,
@@ -171,5 +260,9 @@ public class ConfluenceClient {
             Instant modifiedAt,
             String author,
             String storage,
-            List<String> ancestorIds) {}
+            List<Content> ancestors) {
+        public Content content() {
+            return new Content("page", id);
+        }
+    }
 }

@@ -57,6 +57,7 @@ import vn.tsolve.wiki.repository.WikiDocumentRepository;
 import vn.tsolve.wiki.repository.WikiPermissionRepository;
 import vn.tsolve.wiki.repository.WikiSystemAuditRepository;
 import vn.tsolve.wiki.service.ConfluenceClient;
+import vn.tsolve.wiki.service.ConfluenceClient.Content;
 import vn.tsolve.wiki.service.ConfluenceClient.Page;
 import vn.tsolve.wiki.service.ConfluenceStorageText;
 import vn.tsolve.wiki.service.TextCleaner;
@@ -237,14 +238,16 @@ class WikiConfluenceSyncIT extends WikiReadTestSupport {
 
     @Test
     void marksAPageWithARestrictedAncestorAndDeletesItsPassages_AC_009_10_AC_009_11() {
-        pages(page("101", "Open", MODIFIED, List.of()), page("102", "Child", MODIFIED, List.of("101")));
+        pages(
+                page("101", "Open", MODIFIED, List.of()),
+                page("102", "Child", MODIFIED, List.of(new Content("page", "101"))));
         handler.execute(link);
         UUID child = jdbc.queryForObject(
                 "SELECT wiki_document_id FROM wiki_document WHERE source_page_id = '102'", UUID.class);
         chunk(child, 0, 1, 0);
 
         requeue();
-        when(confluence.isViewRestricted(any(), eq("101"))).thenReturn(true);
+        when(confluence.isViewRestricted(any(), eq(new Content("page", "101")))).thenReturn(true);
         clearInvocations(jobs);
         handler.execute(link);
 
@@ -257,7 +260,7 @@ class WikiConfluenceSyncIT extends WikiReadTestSupport {
         verify(jobs, never()).enqueue(eq("wiki-index"), any());
 
         requeue();
-        when(confluence.isViewRestricted(any(), eq("101"))).thenReturn(false);
+        when(confluence.isViewRestricted(any(), eq(new Content("page", "101")))).thenReturn(false);
         handler.execute(link);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM wiki_document WHERE access_unmapped", Integer.class))
                 .isZero();
@@ -422,7 +425,7 @@ class WikiConfluenceSyncIT extends WikiReadTestSupport {
         when(confluence.pages(any(), eq("SUP"))).thenReturn(List.of(pages));
     }
 
-    private static Page page(String id, String title, Instant modified, List<String> ancestors) {
+    private static Page page(String id, String title, Instant modified, List<Content> ancestors) {
         return new Page(
                 id,
                 title,
