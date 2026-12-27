@@ -304,6 +304,8 @@ export const handlers: HttpHandler[] = [
         at: new Date().toISOString(),
         actorName: user.user.fullName,
         reason: null,
+        previousResolverName: null,
+        resolverName: null,
       });
     }
     return new HttpResponse(null, { status: 204 });

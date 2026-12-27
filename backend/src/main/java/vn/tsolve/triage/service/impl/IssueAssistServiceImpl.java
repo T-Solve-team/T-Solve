@@ -34,6 +34,7 @@ import vn.tsolve.identity.dto.DirectoryAccount;
 import vn.tsolve.identity.service.AccountDirectory;
 import vn.tsolve.identity.service.ProjectRoles;
 import vn.tsolve.tracker.dto.IssueOutcome;
+import vn.tsolve.tracker.dto.IssueTimelineEntry;
 import vn.tsolve.tracker.exception.IssueAssistActionException;
 import vn.tsolve.tracker.service.IssueAssistActions;
 import vn.tsolve.tracker.service.IssueOutcomes;
@@ -188,9 +189,22 @@ public class IssueAssistServiceImpl implements IssueAssistService, IssueAssistLo
                                 mark.getResolverName(), mark.getReason(), mark.getText(), mark.getMarkedAt()))
                         .toList(),
                 outcomes.timeline(issueKey).stream()
-                        .map(entry -> new TimelineEntry(entry.type(), entry.at(), entry.actorName(), entry.reason()))
+                        .map(IssueAssistServiceImpl::timelineEntry)
                         .toList(),
                 new Permissions(canMarkWrong, canDecideDuplicate));
+    }
+
+    private static TimelineEntry timelineEntry(IssueTimelineEntry entry) {
+        if (!"REASSIGNED".equals(entry.type())) {
+            return new TimelineEntry(entry.type(), entry.at(), entry.actorName(), entry.reason());
+        }
+        return new TimelineEntry(
+                entry.type(),
+                entry.at(),
+                entry.actorName(),
+                entry.reason(),
+                entry.previousResolverName(),
+                entry.resolverName());
     }
 
     // AC-009.12: text built from a Ticket restricted to its Project is for that Project's people only.

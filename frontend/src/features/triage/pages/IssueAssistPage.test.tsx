@@ -48,8 +48,22 @@ const detail: IssueAssistDetail = {
     },
   ],
   timeline: [
-    { type: 'HANDED_OVER', at: '2026-12-10T02:16:00Z', actorName: 'Alex Nguyen', reason: null },
-    { type: 'COMMENTED', at: '2026-12-10T02:15:00Z', actorName: null, reason: null },
+    {
+      type: 'HANDED_OVER',
+      at: '2026-12-10T02:16:00Z',
+      actorName: 'Alex Nguyen',
+      reason: null,
+      previousResolverName: null,
+      resolverName: null,
+    },
+    {
+      type: 'COMMENTED',
+      at: '2026-12-10T02:15:00Z',
+      actorName: null,
+      reason: null,
+      previousResolverName: null,
+      resolverName: null,
+    },
   ],
   actions: { canDecideDuplicate: true, canMarkWrong: true },
 };
@@ -181,6 +195,40 @@ describe('Issue Assist', () => {
     expect(router.state.location.search).toBe('');
     expect(await listPane().findByRole('link', { name: /^ITSUP-1001/ })).toBeVisible();
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('AC-009.9 AC-009.10 shows a new unclassified issue as processing in both panes (BUG-686)', async () => {
+    const pending: IssueAssistDetail = {
+      ...detail,
+      createdAt: new Date(Date.now() - 10_000).toISOString(),
+      classification: null,
+      complexReason: null,
+      confidence: null,
+      possibleDuplicateKey: null,
+      outcome: null,
+      resolverName: null,
+      possibleDuplicate: null,
+      suggestedSolution: null,
+      sources: [],
+      restrictedSourceCount: 0,
+      wrongMarks: [],
+      timeline: [],
+      actions: { canDecideDuplicate: false, canMarkWrong: false },
+    };
+    server.use(
+      http.get(LIST, () =>
+        HttpResponse.json<IssueAssistPage>({
+          content: [pending],
+          page: { ...emptyPage.page, totalElements: 1, totalPages: 1 },
+        }),
+      ),
+      http.get(DETAIL, () => HttpResponse.json(pending)),
+    );
+    renderApp(paths.issueAssistDetail(ISSUE));
+    await issueHeading(ISSUE);
+    expect(await listPane().findByText('Processing')).toBeVisible();
+    expect(detailPane().getByText('Processing')).toBeVisible();
+    expect(screen.queryByText('Recorded before Issue Assist')).toBeNull();
   });
 
   it('AC-009.9 shows an issue recorded before Issue Assist without a confidence or outcome', async () => {
@@ -342,6 +390,63 @@ describe('Issue Assist', () => {
     expect(screen.queryByRole('button', { name: 'Reassign' })).not.toBeInTheDocument();
   });
 
+  it('AC-009.10 AC-021.3 names the previous and new Resolvers on reassignment (BUG-677)', async () => {
+    const event = {
+      type: 'REASSIGNED',
+      at: detail.createdAt,
+      actorName: 'Minh',
+      reason: null,
+      previousResolverName: 'Alice',
+      resolverName: '<b>Bob</b>',
+    };
+    server.use(
+      http.get(DETAIL, () =>
+        HttpResponse.json<IssueAssistDetail>({
+          ...detail,
+          timeline: [
+            event,
+            { ...event, previousResolverName: null },
+            { ...event, resolverName: null },
+            { ...event, previousResolverName: null, resolverName: null },
+          ],
+        }),
+      ),
+    );
+    renderApp(paths.issueAssistDetail(ISSUE));
+    await issueHeading(ISSUE);
+    const timeline = detailPane().getByRole('list', { name: 'Timeline' });
+    const [both, to, from, legacy] = within(timeline).getAllByRole('listitem');
+    expect(both).toHaveTextContent('Reassigned from Alice to <b>Bob</b> · Minh');
+    expect(to).toHaveTextContent('Reassigned to <b>Bob</b> · Minh');
+    expect(from).toHaveTextContent('Reassigned from Alice · Minh');
+    expect(legacy).toHaveTextContent('Reassigned · Minh');
+  });
+
+  it('AC-009.10 shows reporter answers and reasons in words on the timeline (BUG-685)', async () => {
+    server.use(
+      http.get(DETAIL, () =>
+        HttpResponse.json<IssueAssistDetail>({
+          ...detail,
+          timeline: ['NOT_SOLVED', 'REPORTER_REASON', 'SOLVED'].map((reason) => ({
+            type: 'ANSWERED',
+            at: detail.createdAt,
+            actorName: 'Reporter',
+            reason,
+            previousResolverName: null,
+            resolverName: null,
+          })),
+        }),
+      ),
+    );
+    renderApp(paths.issueAssistDetail(ISSUE));
+    await issueHeading(ISSUE);
+    const timeline = detailPane().getByRole('list', { name: 'Timeline' });
+    expect(within(timeline).getByText('Not solved')).toBeVisible();
+    expect(within(timeline).getByText('Reason provided')).toBeVisible();
+    expect(within(timeline).getByText('Solved')).toBeVisible();
+    expect(timeline).not.toHaveTextContent(/SOLVED|REPORTER_REASON/);
+  });
+
   it('labels the auto-assigned event (BUG-547)', async () => {
     server.use(
       http.get(DETAIL, () =>
@@ -353,9 +458,18 @@ describe('Issue Assist', () => {
               at: '2026-12-10T02:16:00Z',
               actorName: null,
               reason: '1.25',
+              previousResolverName: null,
+              resolverName: null,
             },
             // A type this build has no label for is shown as it is.
-            { type: 'ESCALATED', at: '2026-12-10T02:17:00Z', actorName: null, reason: null },
+            {
+              type: 'ESCALATED',
+              at: '2026-12-10T02:17:00Z',
+              actorName: null,
+              reason: null,
+              previousResolverName: null,
+              resolverName: null,
+            },
           ],
         }),
       ),
@@ -381,6 +495,8 @@ describe('Issue Assist', () => {
             at,
             actorName: null,
             reason,
+            previousResolverName: null,
+            resolverName: null,
           })),
         }),
       ),
