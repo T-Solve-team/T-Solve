@@ -14,6 +14,7 @@ import type { HttpResponseResolver, RequestHandlerOptions } from 'msw';
 import type {
   ChangeMyTicketStatusRequest,
   ChangedMyTicketStatus,
+  MyTicketFilters,
   MyTicketTransition,
   MyTicketsResponse,
 } from '../model';
@@ -22,7 +23,10 @@ export const getListMyTicketsResponseMock = (
   overrideResponse: Partial<Extract<MyTicketsResponse, object>> = {},
 ): MyTicketsResponse => ({
   linked: faker.datatype.boolean(),
-  truncated: faker.datatype.boolean(),
+  nextPageToken: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    null,
+  ]),
   issues: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
     () => ({
       key: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -40,6 +44,24 @@ export const getListMyTicketsResponseMock = (
       },
       updatedAt: faker.date.past().toISOString().slice(0, 19) + 'Z',
       hasOpenDraft: faker.datatype.boolean(),
+    }),
+  ),
+  ...overrideResponse,
+});
+
+export const getListMyTicketFiltersResponseMock = (
+  overrideResponse: Partial<Extract<MyTicketFilters, object>> = {},
+): MyTicketFilters => ({
+  projects: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
+    () => ({
+      projectId: faker.string.uuid(),
+      key: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      statuses: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
+        () => ({
+          id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+          name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        }),
+      ),
     }),
   ),
   ...overrideResponse,
@@ -83,6 +105,28 @@ export const getListMyTicketsMockHandler = (
             ? await overrideResponse(info)
             : overrideResponse
           : getListMyTicketsResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getListMyTicketFiltersMockHandler = (
+  overrideResponse?:
+    | MyTicketFilters
+    | ((info: Parameters<HttpResponseResolver>[0]) => Promise<MyTicketFilters> | MyTicketFilters),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    '*/api/v1/my-tickets/filters',
+    async (info: Parameters<HttpResponseResolver>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === 'function'
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getListMyTicketFiltersResponseMock(),
         { status: 200 },
       );
     },
@@ -143,6 +187,7 @@ export const getChangeMyTicketStatusMockHandler = (
 };
 export const getMyTicketsMock = () => [
   getListMyTicketsMockHandler(),
+  getListMyTicketFiltersMockHandler(),
   getListMyTicketTransitionsMockHandler(),
   getChangeMyTicketStatusMockHandler(),
 ];
