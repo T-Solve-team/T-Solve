@@ -183,6 +183,40 @@ describe('Issue Assist', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('AC-009.9 AC-009.10 shows a new unclassified issue as processing in both panes (BUG-686)', async () => {
+    const pending: IssueAssistDetail = {
+      ...detail,
+      createdAt: new Date(Date.now() - 10_000).toISOString(),
+      classification: null,
+      complexReason: null,
+      confidence: null,
+      possibleDuplicateKey: null,
+      outcome: null,
+      resolverName: null,
+      possibleDuplicate: null,
+      suggestedSolution: null,
+      sources: [],
+      restrictedSourceCount: 0,
+      wrongMarks: [],
+      timeline: [],
+      actions: { canDecideDuplicate: false, canMarkWrong: false },
+    };
+    server.use(
+      http.get(LIST, () =>
+        HttpResponse.json<IssueAssistPage>({
+          content: [pending],
+          page: { ...emptyPage.page, totalElements: 1, totalPages: 1 },
+        }),
+      ),
+      http.get(DETAIL, () => HttpResponse.json(pending)),
+    );
+    renderApp(paths.issueAssistDetail(ISSUE));
+    await issueHeading(ISSUE);
+    expect(await listPane().findByText('Processing')).toBeVisible();
+    expect(detailPane().getByText('Processing')).toBeVisible();
+    expect(screen.queryByText('Recorded before Issue Assist')).toBeNull();
+  });
+
   it('AC-009.9 shows an issue recorded before Issue Assist without a confidence or outcome', async () => {
     server.use(
       http.get(DETAIL, () =>
@@ -340,6 +374,29 @@ describe('Issue Assist', () => {
     renderApp(paths.issueAssistDetail(ISSUE), { role: 'TICKET_RESOLVER' });
     await screen.findByRole('heading', { name: TITLE }, { timeout: 5000 });
     expect(screen.queryByRole('button', { name: 'Reassign' })).not.toBeInTheDocument();
+  });
+
+  it('AC-009.10 shows reporter answers and reasons in words on the timeline (BUG-685)', async () => {
+    server.use(
+      http.get(DETAIL, () =>
+        HttpResponse.json<IssueAssistDetail>({
+          ...detail,
+          timeline: ['NOT_SOLVED', 'REPORTER_REASON', 'SOLVED'].map((reason) => ({
+            type: 'ANSWERED',
+            at: detail.createdAt,
+            actorName: 'Reporter',
+            reason,
+          })),
+        }),
+      ),
+    );
+    renderApp(paths.issueAssistDetail(ISSUE));
+    await issueHeading(ISSUE);
+    const timeline = detailPane().getByRole('list', { name: 'Timeline' });
+    expect(within(timeline).getByText('Not solved')).toBeVisible();
+    expect(within(timeline).getByText('Reason provided')).toBeVisible();
+    expect(within(timeline).getByText('Solved')).toBeVisible();
+    expect(timeline).not.toHaveTextContent(/SOLVED|REPORTER_REASON/);
   });
 
   it('labels the auto-assigned event (BUG-547)', async () => {

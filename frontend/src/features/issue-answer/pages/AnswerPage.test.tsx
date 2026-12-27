@@ -58,7 +58,14 @@ describe('AnswerPage', () => {
     }
   });
 
-  it('AC-017.3 refuses an empty reason and one over 500 characters, then sends the corrected one', async () => {
+  it('AC-017.3 skips blank reasons and sends only a valid reason up to 500 characters (BUG-671)', async () => {
+    const sent: unknown[] = [];
+    server.use(
+      http.post(`${ANSWER}/reason`, async ({ request }) => {
+        sent.push(await request.json());
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
     const user = userEvent.setup();
     renderApp(`/answer/${MOCK_TOKENS.notSolved}`);
     await user.click(
@@ -66,19 +73,24 @@ describe('AnswerPage', () => {
     );
     const send = await screen.findByRole('button', { name: 'Send' }, { timeout: 5000 });
     await user.click(send);
-    expect(await screen.findByText(msg('MSG01', { field_name: 'Reason' }))).toBeInTheDocument();
-    await user.click(screen.getByRole('textbox', { name: TEXTS.reasonLabel }));
+    const box = screen.getByRole('textbox', { name: TEXTS.reasonLabel });
+    await user.click(box);
+    expect(screen.queryByText(msg('MSG01', { field_name: 'Reason' }))).toBeNull();
+    await user.paste('   ');
+    await user.click(send);
+    expect(screen.queryByText(msg('MSG01', { field_name: 'Reason' }))).toBeNull();
+    await user.clear(box);
     await user.paste('x'.repeat(501));
     await user.click(send);
     expect(
       await screen.findByText(msg('MSG02', { field_name: 'Reason', max_length: 500 })),
     ).toBeInTheDocument();
 
-    const box = screen.getByRole('textbox', { name: TEXTS.reasonLabel });
     await user.clear(box);
-    await user.paste('Still disconnects');
+    await user.paste('  Still disconnects  ');
     await user.click(send);
     expect(await screen.findByText(TEXTS.reasonSent)).toBeInTheDocument();
+    expect(sent).toEqual([{ text: 'Still disconnects' }]);
   });
 
   it("AC-017.3 shows refusals for and sends a signed-out Reporter's one-line Not solved reason", async () => {
