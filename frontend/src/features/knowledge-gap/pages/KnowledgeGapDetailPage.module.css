@@ -26,7 +26,7 @@
   margin: 0;
   overflow-wrap: anywhere;
   font-family: var(--font-heading);
-  font-size: 38px;
+  font-size: var(--ant-font-size-heading-1);
   font-stretch: 74%;
   font-weight: 800;
   line-height: 1.1;
