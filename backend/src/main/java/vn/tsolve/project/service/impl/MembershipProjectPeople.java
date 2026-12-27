@@ -1,13 +1,16 @@
 package vn.tsolve.project.service.impl;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.tsolve.identity.service.ProjectRoles;
+import vn.tsolve.project.dto.OwnProject;
 import vn.tsolve.project.dto.PersonDepartments;
 import vn.tsolve.project.repository.PersonDepartmentsRepository;
+import vn.tsolve.project.repository.ProjectMemberRepository;
 import vn.tsolve.project.service.ProjectPeople;
 
 /**
@@ -19,10 +22,13 @@ import vn.tsolve.project.service.ProjectPeople;
 public class MembershipProjectPeople implements ProjectPeople {
     private final ProjectRoles projectRoles;
     private final PersonDepartmentsRepository personDepartments;
+    private final ProjectMemberRepository members;
 
-    public MembershipProjectPeople(ProjectRoles projectRoles, PersonDepartmentsRepository personDepartments) {
+    public MembershipProjectPeople(
+            ProjectRoles projectRoles, PersonDepartmentsRepository personDepartments, ProjectMemberRepository members) {
         this.projectRoles = projectRoles;
         this.personDepartments = personDepartments;
+        this.members = members;
     }
 
     @Override
@@ -46,5 +52,13 @@ public class MembershipProjectPeople implements ProjectPeople {
             return Optional.empty();
         }
         return personDepartments.findByAccountId(accountId);
+    }
+
+    @Override
+    public List<OwnProject> ownProjects(UUID accountId) {
+        return members.activeProjectsOf(accountId).stream()
+                .filter(project -> projectRoles.isResolver(accountId, project.projectId())
+                        || projectRoles.isProjectManager(accountId, project.projectId()))
+                .toList();
     }
 }

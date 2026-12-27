@@ -8,6 +8,7 @@ export { getImportMock } from './import/import.msw';
 export { getIssueAssistMock } from './issue-assist/issue-assist.msw';
 export { getJiraAppMock } from './jira-app/jira-app.msw';
 export { getKnowledgeGapMock } from './knowledge-gap/knowledge-gap.msw';
+export { getMyTicketsMock } from './my-tickets/my-tickets.msw';
 export { getNotificationMock } from './notification/notification.msw';
 export { getPlatformConsoleMock } from './platform-console/platform-console.msw';
 export { getProfileMock } from './profile/profile.msw';

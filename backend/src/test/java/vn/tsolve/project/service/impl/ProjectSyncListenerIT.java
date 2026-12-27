@@ -37,6 +37,7 @@ import vn.tsolve.notification.dto.NotificationType;
 import vn.tsolve.notification.service.NotificationService;
 import vn.tsolve.platform.service.TenantAuditLog;
 import vn.tsolve.project.repository.PersonDepartmentsRepository;
+import vn.tsolve.project.repository.ProjectMemberRepository;
 import vn.tsolve.project.repository.ProjectSettingsRepository;
 import vn.tsolve.project.repository.ProjectSettingsRepository.ProjectDetailRow;
 import vn.tsolve.project.repository.ProjectSettingsRepository.ProjectSettingsRow;
@@ -104,7 +105,8 @@ class ProjectSyncListenerIT {
         settingsRepository = new ProjectSettingsRepository(routedNamedJdbc);
         PersonDepartmentsRepository personDepartments = new PersonDepartmentsRepository(routedNamedJdbc);
         ProjectRoles projectRoles = new JdbcProjectRoles(routedNamedJdbc);
-        people = new MembershipProjectPeople(projectRoles, personDepartments);
+        people = new MembershipProjectPeople(
+                projectRoles, personDepartments, new ProjectMemberRepository(routedNamedJdbc));
         decider = new DepartmentDecider(categoryId -> Optional.empty(), people);
         auditLog = new TenantAuditLogImpl(tenantContext, routedJdbc, objectMapper, transactionManager);
         notificationService = new RecordingNotificationService(tenantContext);

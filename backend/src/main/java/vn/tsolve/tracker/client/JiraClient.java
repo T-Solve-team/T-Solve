@@ -31,6 +31,7 @@ import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 import vn.tsolve.tracker.dto.CommentRun;
 import vn.tsolve.tracker.dto.JiraAccount;
+import vn.tsolve.tracker.dto.TrackerAssignedIssues;
 import vn.tsolve.tracker.dto.TrackerAssigneeChange;
 import vn.tsolve.tracker.dto.TrackerComment;
 import vn.tsolve.tracker.dto.TrackerCommentMeta;
@@ -38,11 +39,13 @@ import vn.tsolve.tracker.dto.TrackerCreateField;
 import vn.tsolve.tracker.dto.TrackerIssueRecord;
 import vn.tsolve.tracker.dto.TrackerIssueRecordPage;
 import vn.tsolve.tracker.dto.TrackerIssueState;
+import vn.tsolve.tracker.dto.TrackerIssueStatus;
 import vn.tsolve.tracker.dto.TrackerProjectPage;
 import vn.tsolve.tracker.dto.TrackerProjectRef;
 import vn.tsolve.tracker.dto.TrackerRole;
 import vn.tsolve.tracker.dto.TrackerRoleActors;
 import vn.tsolve.tracker.dto.TrackerStatus;
+import vn.tsolve.tracker.dto.TrackerTransition;
 import vn.tsolve.tracker.dto.TrackerUrgencyFields;
 import vn.tsolve.tracker.exception.JiraRejectedException;
 import vn.tsolve.tracker.exception.JiraUnavailableException;
@@ -60,6 +63,8 @@ public class JiraClient implements TicketTrackerClient {
     private static final String ISSUE_STATE =
             "/rest/api/3/issue/{issueKey}?fields=status,priority,assignee,reporter,project";
 
+    private static final String ISSUE_STATUS = "/rest/api/3/issue/{issueKey}?fields=summary,status,assignee,project";
+
     private static final int PAGE_SIZE = 200;
     private static final int COUNTDOWN_PAGE_SIZE = 100;
     private static final int MAX_COUNTDOWN_PAGES = 10;
@@ -69,6 +74,7 @@ public class JiraClient implements TicketTrackerClient {
             "/rest/api/3/issue/{issueKey}/changelog?startAt={startAt}&maxResults=" + COUNTDOWN_PAGE_SIZE;
     private static final String ISSUE_PROPERTY = "/rest/api/3/issue/{issueKey}/properties/{propertyKey}";
     private static final String ISSUE_TRANSITIONS = "/rest/api/3/issue/{issueKey}/transitions";
+    private static final String TRANSITIONS_WITH_FIELDS = ISSUE_TRANSITIONS + "?expand=transitions.fields";
     private static final String ISSUE_BULK_FETCH = "/rest/api/3/issue/bulkfetch";
     private static final String SEARCH_JQL = "/rest/api/3/search/jql";
     private static final int MAX_ASSIGNEE_KEYS = 20;
@@ -79,6 +85,8 @@ public class JiraClient implements TicketTrackerClient {
     private static final String RESOLUTION_SLA = "Time to resolution";
     private static final Pattern CUSTOM_FIELD = Pattern.compile("customfield_[0-9]+");
     private static final int HISTORY_PAGE_SIZE = 100;
+    private static final int MAX_ASSIGNED_ISSUES = 100;
+    private static final List<String> ASSIGNED_FIELDS = List.of("summary", "project", "priority", "status", "updated");
     private static final List<String> HISTORY_FIELDS =
             List.of("created", "resolutiondate", "status", "statuscategorychangedate", "reporter");
     // JQL has no zone in a time literal: it is read in the user's zone, at most 14 hours from UTC.
@@ -578,6 +586,115 @@ public class JiraClient implements TicketTrackerClient {
         String next = optionalText(page.path("nextPageToken"));
         return new TrackerIssueRecordPage(
                 List.copyOf(issues), page.path("isLast").asBoolean(false) ? null : next);
+    }
+
+    @Override
+    public TrackerAssignedIssues assignedIssues(
+            JiraAccount account, String accountId, Collection<String> projectKeys, boolean includeDone) {
+        List<String> projects = matching(projectKeys, PROJECT_KEY);
+        if (projects.isEmpty()
+                || accountId == null
+                || !ACCOUNT_ID.matcher(accountId).matches()) {
+            return new TrackerAssignedIssues(List.of(), false);
+        }
+        RestClient http = http(account);
+        JsonNode page = searchAssigned(http, account, accountId, projects, includeDone);
+        if (page == null) {
+            return new TrackerAssignedIssues(List.of(), false);
+        }
+        List<TrackerAssignedIssues.Issue> issues = new ArrayList<>();
+        for (JsonNode issue : items(page, "issues")) {
+            JsonNode fields = issue.path("fields");
+            JsonNode status = fields.path("status");
+            issues.add(new TrackerAssignedIssues.Issue(
+                    requiredString(issue, "key"),
+                    fields.path("summary").asText(""),
+                    requiredString(fields.path("project"), "key"),
+                    requiredString(fields.path("project"), "name"),
+                    optionalText(fields.path("priority").path("name")),
+                    requiredString(status, "name"),
+                    requiredString(status.path("statusCategory"), "key"),
+                    requiredTimestamp(fields, "updated")));
+        }
+        boolean truncated = !page.path("isLast").asBoolean(false) && optionalText(page.path("nextPageToken")) != null;
+        return new TrackerAssignedIssues(List.copyOf(issues), truncated);
+    }
+
+    private JsonNode searchAssigned(
+            RestClient http, JiraAccount account, String accountId, List<String> projects, boolean includeDone) {
+        try {
+            return searchPage(
+                    http, assignedJql(accountId, projects, includeDone), ASSIGNED_FIELDS, MAX_ASSIGNED_ISSUES, null);
+        } catch (JiraRejectedException e) {
+            if (e.getStatus() != 400) {
+                throw e;
+            }
+            // A project Jira no longer knows makes "project in (...)" fail with 400; drop unknown keys once.
+            List<String> known = projects.stream()
+                    .filter(key -> findProject(account, key).filter(key::equals).isPresent())
+                    .toList();
+            if (known.isEmpty()) {
+                return null;
+            }
+            if (known.size() == projects.size()) {
+                throw e;
+            }
+            return searchPage(
+                    http, assignedJql(accountId, known, includeDone), ASSIGNED_FIELDS, MAX_ASSIGNED_ISSUES, null);
+        }
+    }
+
+    private static String assignedJql(String accountId, List<String> projects, boolean includeDone) {
+        return "assignee = \"" + accountId + "\" AND project in (" + quotedList(projects) + ")"
+                + (includeDone ? "" : " AND statusCategory != Done") + " ORDER BY updated DESC, key DESC";
+    }
+
+    @Override
+    public TrackerIssueStatus issueStatus(JiraAccount account, String issueKey) {
+        JsonNode issue = call(
+                () -> http(account).get().uri(ISSUE_STATUS, issueKey).retrieve().body(JsonNode.class));
+        JsonNode fields = issue == null ? null : issue.get("fields");
+        if (fields == null) {
+            throw new JiraUnavailableException(0);
+        }
+        JsonNode status = fields.path("status");
+        return new TrackerIssueStatus(
+                requiredString(issue, "key"),
+                requiredString(fields.path("project"), "key"),
+                fields.path("summary").asText(""),
+                requiredString(status, "id"),
+                requiredString(status, "name"),
+                requiredString(status.path("statusCategory"), "key"),
+                optionalText(fields.path("assignee").path("accountId")));
+    }
+
+    @Override
+    public List<TrackerTransition> transitions(JiraAccount account, String issueKey) {
+        JsonNode response = call(() -> http(account)
+                .get()
+                .uri(TRANSITIONS_WITH_FIELDS, issueKey)
+                .retrieve()
+                .body(JsonNode.class));
+        List<TrackerTransition> transitions = new ArrayList<>();
+        for (JsonNode transition : items(response, "transitions")) {
+            JsonNode target = transition.path("to");
+            transitions.add(new TrackerTransition(
+                    requiredString(transition, "id"),
+                    requiredString(target, "name"),
+                    requiredString(target.path("statusCategory"), "key"),
+                    needsInput(transition.path("fields"))));
+        }
+        return List.copyOf(transitions);
+    }
+
+    private static boolean needsInput(JsonNode fields) {
+        for (JsonNode field : fields) {
+            if (field.path("required").asBoolean(false)
+                    && !field.path("hasDefaultValue").asBoolean(false)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private JsonNode searchPage(
