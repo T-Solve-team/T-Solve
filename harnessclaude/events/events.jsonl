@@ -4439,4 +4439,11 @@
 {"ts":"2026-12-27T05:51:06.034Z","type":"feature-status","module":"tracker","feature":"my-tickets-done-move","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-27T05:51:06.318Z","type":"feature-status","module":"tracker","feature":"my-tickets-done-move","from":"evaluating","to":"passing"}
 {"ts":"2026-12-27T05:51:06.624Z","type":"feature-status","module":"tracker","feature":"my-tickets-screen","from":"pending","to":"in-progress"}
+{"ts":"2026-12-27T06:18:11.579Z","type":"feature-status","module":"tracker","feature":"my-tickets-open-draft-api","from":null,"to":"pending"}
+{"ts":"2026-12-27T06:18:11.890Z","type":"feature-status","module":"tracker","feature":"my-tickets-write-solution-link","from":null,"to":"pending"}
 {"ts":"2026-12-27T05:47:53.431Z","type":"spec-approved","module":"tracker","specHash":"91b21722712337cf4127ddfd02ffc2910b0df457a292daaea39b394f367c9b29"}
+{"ts":"2026-12-27T06:30:18.299Z","type":"spec-approved","module":"tracker","specHash":"74f0c146292ad48329686c5c848e76bc1ea4367b4071cd4cb4170afe14ff0896"}
+{"ts":"2026-12-27T06:30:40.176Z","type":"feature-status","module":"tracker","feature":"my-tickets-open-draft-api","from":"pending","to":"in-progress"}
+{"ts":"2026-12-27T06:30:40.679Z","type":"feature-status","module":"tracker","feature":"my-tickets-write-solution-link","from":"pending","to":"in-progress"}
+{"ts":"2026-12-27T06:38:29.306Z","type":"feature-status","module":"tracker","feature":"my-tickets-screen","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-27T06:38:29.788Z","type":"feature-status","module":"tracker","feature":"my-tickets-screen","from":"evaluating","to":"passing"}

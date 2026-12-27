@@ -27,7 +27,9 @@ export function useMyTicketStatusChange() {
             ? {
                 ...list,
                 issues: list.issues.map((issue) =>
-                  issue.key === issueKey ? { ...issue, status: result.status } : issue,
+                  issue.key === issueKey
+                    ? { ...issue, status: result.status, hasOpenDraft: result.hasOpenDraft }
+                    : issue,
                 ),
               }
             : list,

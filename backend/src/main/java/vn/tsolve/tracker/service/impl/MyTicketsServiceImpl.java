@@ -3,6 +3,7 @@ package vn.tsolve.tracker.service.impl;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -31,6 +32,7 @@ import vn.tsolve.tracker.exception.MyTicketsException;
 import vn.tsolve.tracker.exception.MyTicketsException.Failure;
 import vn.tsolve.tracker.service.JiraServiceAccount;
 import vn.tsolve.tracker.service.MyTicketsService;
+import vn.tsolve.tracker.service.OwnOpenDrafts;
 import vn.tsolve.tracker.service.OwnStatusChangeListener;
 import vn.tsolve.tracker.service.ResolverJiraAccounts;
 
@@ -51,6 +53,7 @@ public class MyTicketsServiceImpl implements MyTicketsService {
     private final AuditService audit;
     private final CountdownTransactions transactions;
     private final OwnStatusChangeListener listener;
+    private final OwnOpenDrafts drafts;
 
     public MyTicketsServiceImpl(
             ProjectPeople people,
@@ -59,7 +62,8 @@ public class MyTicketsServiceImpl implements MyTicketsService {
             TicketTrackerClient jira,
             AuditService audit,
             CountdownTransactions transactions,
-            OwnStatusChangeListener listener) {
+            OwnStatusChangeListener listener,
+            OwnOpenDrafts drafts) {
         this.people = people;
         this.jiraAccounts = jiraAccounts;
         this.serviceAccount = serviceAccount;
@@ -67,6 +71,7 @@ public class MyTicketsServiceImpl implements MyTicketsService {
         this.audit = audit;
         this.transactions = transactions;
         this.listener = listener;
+        this.drafts = drafts;
     }
 
     @Override
@@ -83,8 +88,13 @@ public class MyTicketsServiceImpl implements MyTicketsService {
         TrackerAssignedIssues found =
                 read(null, () -> jira.assignedIssues(account, accountId.get(), projects.keySet(), includeDone));
         // An issue moved to another Jira project meanwhile is not one of an own Project.
-        List<MyTicket> issues = found.issues().stream()
+        List<TrackerAssignedIssues.Issue> ownIssues = found.issues().stream()
                 .filter(issue -> projects.containsKey(issue.projectKey()))
+                .toList();
+        Set<String> draftKeys = ownIssues.stream().anyMatch(issue -> DONE.equals(issue.statusCategory()))
+                ? openDraftKeys(user.id())
+                : Set.of();
+        List<MyTicket> issues = ownIssues.stream()
                 .map(issue -> new MyTicket(
                         issue.key(),
                         account.siteUrl() + "/browse/" + issue.key(),
@@ -93,7 +103,8 @@ public class MyTicketsServiceImpl implements MyTicketsService {
                         issue.projectName(),
                         issue.priority(),
                         new MyTicketStatus(issue.statusName(), issue.statusCategory()),
-                        issue.updatedAt()))
+                        issue.updatedAt(),
+                        DONE.equals(issue.statusCategory()) && draftKeys.contains(issue.key())))
                 .toList();
         return new MyTicketsResponse(true, found.truncated(), issues);
     }
@@ -120,7 +131,18 @@ public class MyTicketsServiceImpl implements MyTicketsService {
         MyTicketStatus now = statusAfter(own.account(), issueKey, target(selected));
         recordChange(user, own, issueKey, now);
         tellListener(own, issueKey, now);
-        return new ChangedMyTicketStatus(now);
+        boolean hasOpenDraft =
+                DONE.equals(now.category()) && openDraftKeys(user.id()).contains(issueKey);
+        return new ChangedMyTicketStatus(now, hasOpenDraft);
+    }
+
+    private Set<String> openDraftKeys(UUID userId) {
+        try {
+            return drafts.issueKeys(userId);
+        } catch (RuntimeException e) {
+            log.warn("My Tickets: open Drafts not read: {}", e.getClass().getSimpleName());
+            return Set.of();
+        }
     }
 
     private record OwnIssue(UUID projectId, JiraAccount account, TrackerIssueStatus before) {}

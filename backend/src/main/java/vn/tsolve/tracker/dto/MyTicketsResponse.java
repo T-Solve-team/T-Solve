@@ -21,5 +21,6 @@ public record MyTicketsResponse(boolean linked, boolean truncated, List<MyTicket
             String projectName,
             String priority,
             MyTicketStatus status,
-            Instant updatedAt) {}
+            Instant updatedAt,
+            boolean hasOpenDraft) {}
 }

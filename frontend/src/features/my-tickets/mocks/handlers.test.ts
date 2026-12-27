@@ -90,8 +90,40 @@ describe('My Tickets mock handlers', () => {
     ).rejects.toMatchObject({ status: 409, code: 'MSG_NEW_MT_4' });
     const changed = await changeMyTicketStatus('ITSUP-1001', { transitionId: 'start' });
     expect(changed.status).toEqual({ name: 'In Progress', category: 'indeterminate' });
+    expect(changed.hasOpenDraft).toBe(false);
     expect(
       (await listMyTickets()).issues.find((issue) => issue.key === 'ITSUP-1001')?.status,
     ).toEqual(changed.status);
+  });
+
+  it('stores open Drafts per issue and agrees between the list and changes AC-024.15 AC-024.16', async () => {
+    setDevUser('tr');
+    const list = await listMyTickets({ includeDone: true });
+    expect(list.issues.find((issue) => issue.key === 'ITSUP-1026')).toMatchObject({
+      status: { category: 'done' },
+      hasOpenDraft: true,
+    });
+    expect(list.issues.find((issue) => issue.key === 'ITSUP-1027')).toMatchObject({
+      status: { category: 'done' },
+      hasOpenDraft: false,
+    });
+    expect(
+      list.issues
+        .filter((issue) => issue.status.category !== 'done')
+        .every((issue) => !issue.hasOpenDraft),
+    ).toBe(true);
+
+    for (const [transitionId, status, hasOpenDraft] of [
+      ['done', { name: 'Done', category: 'done' }, true],
+      ['start', { name: 'In Progress', category: 'indeterminate' }, false],
+    ] as const) {
+      const changed = await changeMyTicketStatus('ITSUP-1001', { transitionId });
+      expect(changed).toEqual({ status, hasOpenDraft });
+      expect(
+        (await listMyTickets({ includeDone: true })).issues.find(
+          (issue) => issue.key === 'ITSUP-1001',
+        ),
+      ).toMatchObject(changed);
+    }
   });
 });

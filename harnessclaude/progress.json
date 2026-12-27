@@ -854,9 +854,11 @@
         "my-tickets-jira-reads": "passing",
         "my-tickets-api": "passing",
         "my-tickets-done-move": "passing",
-        "my-tickets-screen": "in-progress"
+        "my-tickets-screen": "passing",
+        "my-tickets-open-draft-api": "in-progress",
+        "my-tickets-write-solution-link": "in-progress"
       },
-      "lastUpdated": "2026-12-27T05:51:06.622Z",
+      "lastUpdated": "2026-12-27T06:38:29.785Z",
       "branch": "feat/tracker",
       "repos": [
         "default"

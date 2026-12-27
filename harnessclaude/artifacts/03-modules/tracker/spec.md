@@ -19,6 +19,7 @@ the request belongs to; **discovery** = finding that database from the request (
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-27 | STORY-024 | New AC-024.15 to AC-024.18: an own issue in Done with the user's open Draft shows the link “Write the Solution”, which opens the issue in Jira. The list and the answer to a change say whether there is one (`hasOpenDraft`); new port `OwnOpenDrafts` | Report 3 UC-81* step 7 and section 3.5 have the link; the first version of the story left it out (user, 27/12) |
 | 2026-12-27 | STORY-023 | AC-023.14: when nobody is qualified and the workload ties, the highest skill comes before the default Resolver (KAN-678) | Somebody who solved one similar ticket is below the minimum skill, but still knows more than the default Resolver. User decision 27/12, AA19 |
 | 2026-12-27 | new STORY-024 | New decision TR11 and STORY-024 (AC-024.1 to AC-024.14): the My Tickets screen, where a Ticket Resolver or Project Manager sees the Jira issues assigned to them and changes their status along the Jira workflow; three web endpoints; Out of Scope says that only the assignee changes a status by hand | Report 3 UC-81* and GBR-01 (user, 27/12): two-way status management from T-Solve |
 | 2026-12-27 | STORY-023, TR10 | **Auto-assign by skill, then by urgency and workload (KAN-678).** AC-023.1 to AC-023.6 and AC-023.8 reworded, new AC-023.10 to AC-023.17: only Resolvers with enough skill compete; the urgency of the Issue (the most urgent of its Jira SLA, due date and priority) decides how much their open work counts; open work counts by urgency; when nobody has the skill, the Resolver with the least work gets the Issue instead of the default Resolver | The score knew neither priority nor deadline, and a Project without assignee history sent every Issue to the default Resolver (staging test 27/12: ITS-1053). User decisions 27/12, AA10–AA18 in `04-plans/tracker/auto-assign-decisions.md` |
@@ -327,7 +328,7 @@ the request belongs to; **discovery** = finding that database from the request (
 
 ### STORY-024: See my issues and change their status (My Tickets, UC-81*)
 - As a Ticket Resolver or Project Manager, I want to see the Jira issues assigned to me and change their status in T-Solve, so that I do not open Jira for each change (TR11).
-- Terms: **own Projects** = the Active Projects where the user is a Resolver or a Project Manager; **own issue** = an issue of the Jira project of an own Project whose Jira assignee is the Jira account linked to the user; **transition** = a step of the Jira workflow that Jira offers for the issue now; **blocked transition** = a transition with a required field that has no default value.
+- Terms: **own Projects** = the Active Projects where the user is a Resolver or a Project Manager; **own issue** = an issue of the Jira project of an own Project whose Jira assignee is the Jira account linked to the user; **transition** = a step of the Jira workflow that Jira offers for the issue now; **blocked transition** = a transition with a required field that has no default value; **open Draft** = the user's own Solution Form Draft for the issue, as jira-app STORY-011 defines it (the issue has no ticket and is last recorded in the Done status category).
 - Acceptance:
   - AC-024.1: WHEN a Ticket Resolver or Project Manager opens My Tickets, THE tracker SHALL read from Jira, in one search with the Workspace's Jira App account, their own issues outside the Done status category, last updated first and at most 100, and return for each its key, summary, Project, priority, status and update time.
   - AC-024.2: WHERE the user asks to show done issues, THE tracker SHALL also return the own issues in the Done status category, within the same limit of 100; WHEN Jira has more than 100 matching issues, THE answer SHALL say that the list is cut.
@@ -343,6 +344,10 @@ the request belongs to; **discovery** = finding that database from the request (
   - AC-024.12: WHEN a transition moves an issue into or out of the Done status category, THE system SHALL handle it as the same move made in Jira by the assignee (jira-app AC-005.7 to AC-005.13, AC-019.2, AC-019.6, AC-019.7), because the Jira App gets no event for its own changes; IF that handling fails, THEN THE tracker SHALL still answer that the status changed and log the issue key and the error type.
   - AC-024.13: THE My Tickets screen SHALL be in the menu of Ticket Resolvers and Project Managers, list 20 issues per page with filters by Project and status and a “Show done” switch (off by default), show MSG04 when empty and MSG_NEW_MT_2 when an issue has no transition, and read the list again every 60 seconds while it is visible and when the user selects Refresh.
   - AC-024.14: THE tracker SHALL store no issue, status or transition of this story, and its logs SHALL carry only issue keys, HTTP statuses and error types.
+  - AC-024.15: WHEN the tracker returns the own issues, THE answer SHALL say for each whether the user has an open Draft for it; it SHALL say so only for an issue whose status in Jira is in the Done status category, and never because of another user's Draft.
+  - AC-024.16: WHEN a transition moves an issue into the Done status category, THE answer SHALL say whether the user has an open Draft for it after the handling of AC-024.12.
+  - AC-024.17: WHERE an own issue has an open Draft, THE My Tickets screen SHALL show the link “Write the Solution” on it, also right after the change of AC-024.16; WHEN the user selects the link, THE screen SHALL open the issue in Jira in a new tab, where the user continues the Draft (UC-19).
+  - AC-024.18: IF the open Drafts cannot be read, THEN THE tracker SHALL return the issues, or the changed status, without an open Draft and log the error type.
 
 ## Out of Scope
 - Discovery: finding the tenant database from the request (catalog `tenant_workspace`, by site name or Jira
@@ -393,9 +398,9 @@ Paths are added to `frontend/openapi/tsolve-api.yaml` before code (backend rule 
 | `GET /api/v1/issue-answers/{token}` (200 `{issueKey, summary, answer, confirmable, reasonAllowed}`, records nothing; an unknown token 404 MSG06) | Web answer page `/answer/{token}`, as it opens | none (public; the Workspace from the request's site) | 017 (AC-017.3–017.5) |
 | `POST /api/v1/issue-answers/{token}` (no body; 200 `{issueKey, summary, answer, recorded, reasonAllowed}`; an unknown token 404 MSG06) | Web answer page `/answer/{token}`, when the Reporter confirms | none (public; the Workspace from the request's site) | 017 (AC-017.1–017.5) |
 | `POST /api/v1/issue-answers/{token}/reason` (body `{text}`, at most 500 characters; 204; only for a used NOT_SOLVED token; a second reason, a SOLVED token or an unknown token 409 / 409 / 404 MSG06) | Web answer page (Not solved) | none (public) | 017 (AC-017.3) |
-| `GET /api/v1/my-tickets?includeDone=false` (200 `{linked, truncated, issues: [{key, url, summary, projectId, projectName, priority, status: {name, category}, updatedAt}]}`) | Web, My Tickets | session, Ticket Resolver or Project Manager | 024 (AC-024.1–024.4) |
+| `GET /api/v1/my-tickets?includeDone=false` (200 `{linked, truncated, issues: [{key, url, summary, projectId, projectName, priority, status: {name, category}, updatedAt, hasOpenDraft}]}`) | Web, My Tickets | session, Ticket Resolver or Project Manager | 024 (AC-024.1–024.4, AC-024.15) |
 | `GET /api/v1/my-tickets/{issueKey}/transitions` (200 `[{id, status: {name, category}, blocked}]`) | Web, My Tickets, as the status list opens | session, the assignee | 024 (AC-024.5, AC-024.7) |
-| `POST /api/v1/my-tickets/{issueKey}/transitions` (body `{transitionId}`; 200 `{status: {name, category}}`; 409 MSG_NEW_MT_3, MSG_NEW_MT_4 or MSG_NEW_MT_5; 503 MSG06) | Web, My Tickets | session, the assignee | 024 (AC-024.6–024.12) |
+| `POST /api/v1/my-tickets/{issueKey}/transitions` (body `{transitionId}`; 200 `{status: {name, category}, hasOpenDraft}`; 409 MSG_NEW_MT_3, MSG_NEW_MT_4 or MSG_NEW_MT_5; 503 MSG06) | Web, My Tickets | session, the assignee | 024 (AC-024.6–024.12, AC-024.16) |
 
 Java: `TicketTrackerClientFactory.getClient(TrackerType)` → `TicketTrackerClient` (`getIssue`, `getComments`,
 `addComment`), implemented by `JiraClient` (used by STORY-007 and STORY-012). KAN-127 adds the following read-only
@@ -437,7 +442,8 @@ from `GET /rest/api/3/issue/{issueKey}/comment?orderBy=-created&maxResults=100` 
 
 Change 2026-12-27 (STORY-024): `tracker.service.OwnStatusChangeListener.statusChanged(OwnStatusChange)` is declared by
 tracker and implemented by `jira-app`, which runs its "issue updated" handling for the move (AC-024.12), because
-`jira-app` already depends on tracker.
+`jira-app` already depends on tracker. `tracker.service.OwnOpenDrafts.issueKeys(UUID userId)` → `Set<String>` (AC-024.15,
+AC-024.16) follows the same way: `ticket`, which holds the Drafts, already depends on tracker.
 
 Decisions for this change: `artifacts/04-plans/project-integration/iteration-1/kan-127-decisions.md`, D22-D6,
 D46 and D53. Since KAN-344 (AC-012.9) every `JiraClient` call, these included, uses gateway Bearer authentication
@@ -457,7 +463,7 @@ Declared by tracker as service interfaces it calls; the owners implement them (s
 | `identity` | Find the T-Solve user (and whether active) for a Jira accountId |
 | `project` | The own Projects of a user: public id, name and Jira project key (STORY-024) |
 | `common.audit` | An audit action for a status changed on My Tickets (AC-024.11); the Audit Log screen shows it as a new action type |
-| `jira-app` | Implements `OwnStatusChangeListener` (AC-024.12) |
+| `jira-app` | Implements `OwnStatusChangeListener` (AC-024.12) and `OwnOpenDrafts`, from ticket's `SolutionDraftService.findOpenDrafts(creatorId)` (AC-024.15) |
 | `triage` | The classification, Confidence and Possible duplicate of a suggestion (triage AC-007.1, AC-007.3); `suggest` takes `askedBefore` (triage AC-007.10, 08/12) |
 | `search` | `SolutionRetrieval.nearestJiraTicketsOfProject(projectId, vector, minSimilarity, limit)` (search STORY-016) — the neighbours of STORY-023 |
 | `ai` | `EmbeddingClient` — the bge-m3 vector of the Issue's summary and description (STORY-023) |

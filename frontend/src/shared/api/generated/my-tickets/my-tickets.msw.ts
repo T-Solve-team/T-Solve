@@ -39,6 +39,7 @@ export const getListMyTicketsResponseMock = (
         category: faker.string.alpha({ length: { min: 10, max: 20 } }),
       },
       updatedAt: faker.date.past().toISOString().slice(0, 19) + 'Z',
+      hasOpenDraft: faker.datatype.boolean(),
     }),
   ),
   ...overrideResponse,
@@ -61,6 +62,7 @@ export const getChangeMyTicketStatusResponseMock = (
     name: faker.string.alpha({ length: { min: 10, max: 20 } }),
     category: faker.string.alpha({ length: { min: 10, max: 20 } }),
   },
+  hasOpenDraft: faker.datatype.boolean(),
   ...overrideResponse,
 });
 

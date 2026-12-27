@@ -430,3 +430,32 @@ Resolvers and Project Managers, the five messages, the new action type on the Au
 - Test: `frontend/src/features/my-tickets/**/*.test.tsx`
 **Dependencies:** Task 55
 **Estimated size:** medium
+
+## Task 58: My Tickets says which issues have an open Draft
+
+**Story:** STORY-024
+**Feature:** my-tickets-open-draft-api
+**Jira:** KAN-674
+**Description:** AC-024.15, AC-024.16, AC-024.18. `hasOpenDraft` goes into `frontend/openapi/tsolve-api.yaml` first (`MyTicket`
+and `ChangedMyTicketStatus`, required), then the generated client, the service and the adapter. The Drafts are read only when
+a listed issue, or the changed one, is in Done. The mocks and test data of `my-tickets` get the new field, so that the
+frontend still type-checks.
+**Files:**
+- Create: `tracker/service/OwnOpenDrafts.java`, `jiraapp/service/impl/OwnOpenDraftsAdapter.java`
+- Modify: `frontend/openapi/tsolve-api.yaml`, the generated API, `tracker/dto/MyTicketsResponse.java`, `tracker/dto/ChangedMyTicketStatus.java`, `tracker/service/impl/MyTicketsServiceImpl.java`, `frontend/src/features/my-tickets/mocks/**`
+- Test: `test/tracker/service/impl/MyTicketsServiceImplTest.java`, `test/tracker/controller/MyTicketsControllerTest.java`, `test/jiraapp/service/impl/OwnOpenDraftsAdapterTest.java`
+**Dependencies:** Task 57
+**Estimated size:** small
+
+## Task 59: The link "Write the Solution" on My Tickets
+
+**Story:** STORY-024
+**Feature:** my-tickets-write-solution-link
+**Jira:** KAN-674
+**Description:** AC-024.17. The link stands under the status of the issue and opens its `url` in a new tab. After a change the
+cached lists take `hasOpenDraft` from the answer, as they take the status.
+**Files:**
+- Modify: `frontend/src/features/my-tickets/components/MyTicketStatusCell.tsx`, `frontend/src/features/my-tickets/hooks/useMyTicketStatusChange.ts`
+- Test: `frontend/src/features/my-tickets/pages/MyTicketsPage.test.tsx`
+**Dependencies:** Task 58
+**Estimated size:** small
