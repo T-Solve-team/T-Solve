@@ -75,6 +75,34 @@ class AutomaticCommentTextTest {
     }
 
     @Test
+    void namesNoSourceNumberInASentence_AC_016_1_BUG_670() {
+        String suggestion = """
+            Hãy thử cách giải quyết thứ hai: khởi động lại Outlook.
+            Với lỗi này, tôi đề xuất giải pháp số 1.
+            Giải pháp số 2: Tắt add-in.
+            Giải pháp thứ 3 cần quyền quản trị.
+            Try the second solution, then solution #1.
+            Cách thứ hai: gỡ add-in.
+            Chạy `echo giải pháp số 1`.
+            Dùng giải pháp số hóa hồ sơ.
+            """;
+
+        List<List<CommentRun>> paragraphs = AutomaticCommentText.paragraphs(suggestion, SOLVED_URL, NOT_SOLVED_URL);
+
+        assertThat(paragraphs.subList(1, paragraphs.size() - 2))
+                .extracting(paragraph -> paragraph.getFirst().text())
+                .containsExactly(
+                        "Hãy thử cách giải quyết này: khởi động lại Outlook.",
+                        "Với lỗi này, tôi đề xuất giải pháp này.",
+                        "Tắt add-in.",
+                        "Giải pháp này cần quyền quản trị.",
+                        "Try this solution, then this solution.",
+                        "Cách thứ hai: gỡ add-in.",
+                        "Chạy `echo giải pháp số 1`.",
+                        "Dùng giải pháp số hóa hồ sơ.");
+    }
+
+    @Test
     void keepsTheSignsOfACommand_BUG_638() {
         List<String> lines = List.of(
                 "src/**/target/**",
