@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 import { useGetReviewTicketDetail, type TicketVersionSummary } from '@/shared/api';
 import { formatDateTime } from '@/shared/lib';
 import { paths } from '@/shared/routing';
-import { SectionCard, StatusTag } from '@/shared/ui';
+import { StatusTag } from '@/shared/ui';
 import { VersionCompare } from './VersionCompare';
 import styles from './VersionList.module.css';
 
@@ -48,7 +48,8 @@ export function VersionList({ ticketId }: { ticketId: string }) {
   );
 
   return (
-    <SectionCard title="Versions">
+    <section>
+      <h2 className={styles.title}>Versions</h2>
       <Flex vertical gap="large">
         <ul className={styles.list}>
           {versions.map((item) => {
@@ -80,6 +81,6 @@ export function VersionList({ ticketId }: { ticketId: string }) {
           </div>
         )}
       </Flex>
-    </SectionCard>
+    </section>
   );
 }

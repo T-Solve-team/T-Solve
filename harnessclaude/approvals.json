@@ -1386,8 +1386,8 @@
     }
   },
   "ticket-review": {
-    "specHash": "386a55af91030a16bb6abf15eb86e64d2ed3736f5e8e995dd6b871660374f85b",
-    "approvedAt": "2026-12-26T06:00:06.589Z",
+    "specHash": "38c807e81ce63f6b902f318a7edf2c5f525be18be5697b7e28fc4926f7824109",
+    "approvedAt": "2026-12-27T15:11:42.751Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN the Review Queue loads, THE frontend and mock API SHALL return only Pending review Solution Form tickets in the current Workspace's Projects managed by the signed-in Project Manager, ordered by earliest review due date by default.",
@@ -1427,7 +1427,7 @@
       "AC-006.5": "WHEN a permitted ticket is displayed, THE frontend SHALL show Evidence filename and readable size with safe API-provided references; IF a reference uses an unsafe URL scheme, THEN THE frontend SHALL render no executable link.",
       "AC-006.6": "IF an ordinary reader requests an unpublished ticket they neither authored nor manage, THEN THE mock API SHALL return 404 MSG04 without its Solution or review comment; THE frontend SHALL show the queue navigation only to users permitted to open it.",
       "AC-006.7": "WHILE a Project Manager may decide the ticket shown, Ticket Detail SHALL show its place in their Review Queue (\"3 of 58 waiting for review\", earliest review due date first) with Previous and Next; WHEN a decision made on Ticket Detail succeeds, THE frontend SHALL open the next waiting ticket, else the previous one, else the Review Queue. These moves SHALL replace the page in the browser history, so that Back leads to the list the user came from.",
-      "AC-006.8": "Ticket Detail SHALL show the title, id, status and the actions first, then the Solution, the problem description and the Evidence, with the facts about the ticket and the AI check beside them; the Solution SHALL start in the first screen at 1366 × 768.",
+      "AC-006.8": "Ticket Detail SHALL show the title, id, status and the actions first, then the Solution and the problem description, with the AI check, the Evidence and the facts about the ticket beside them; on a phone or tablet it SHALL show one column in the order AI check, Solution, Evidence, Description, Details; the Solution SHALL start in the first screen at 1366 × 768.",
       "AC-007.1": "WHEN Expired Tickets loads, THE frontend and mock API SHALL list only EXPIRED Solution Form tickets in the current Workspace's Projects managed by the current Project Manager, with Ticket ID, Title, Project, Source, Expired on and previous status; THE frontend SHALL link each ticket to the existing Ticket Detail.",
       "AC-007.2": "WHEN the user changes Department, page or supported sort, THE frontend SHALL preserve list state in the URL and request server-side results; THE frontend SHALL use the existing Department filter convention without adding a Project filter.",
       "AC-007.3": "THE header box, \"Select all N\" and \"Clear\" SHALL work as in AC-001.3; WHEN the user selects across pages or selects all filtered tickets, THE frontend SHALL use the complete eligible UUID set and preserve off-page selections; WHEN the Department changes including browser navigation, THE frontend SHALL clear selection.",
