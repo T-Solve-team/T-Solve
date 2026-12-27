@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { MemoryRouter, Route, Routes } from 'react-router';
@@ -107,7 +107,7 @@ describe('AnswerPage', () => {
     expect(router.state.location.pathname).toBe(`/answer/${MOCK_TOKENS.notSolved}`);
   });
 
-  it('AC-017.4 shows earlier answers, closed-without-answer and error states', async () => {
+  it('AC-017.4 shows earlier answers, an unknown link and a link that expired without an answer (BUG-679)', async () => {
     for (const [token, text] of [
       [MOCK_TOKENS.answered, TEXTS.already('SOLVED')],
       ['unknown-token', TEXTS.invalidLink],
@@ -147,8 +147,11 @@ describe('AnswerPage', () => {
     first.unmount();
 
     openToken(MOCK_TOKENS.answered);
-    expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull());
+    expect(await screen.findByText(TEXTS.expiredLink)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'ITSUP-8' })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText(msg('MSG06'))).toBeNull();
+    expect(screen.queryByRole('textbox')).toBeNull();
   });
 
   it('AC-017.4 keeps the button when Jira is down or another link answered first', async () => {

@@ -100,11 +100,9 @@ function AnswerResult({ view, token }: { view: IssueAnswerView; token: string })
     return (
       <Flex vertical gap="small">
         {heading}
-        {view.answer ? (
-          <Typography.Text>{TEXTS.already(view.answer)}</Typography.Text>
-        ) : (
-          <Alert type="error" showIcon title={msg('MSG06')} />
-        )}
+        <Typography.Text>
+          {view.answer ? TEXTS.already(view.answer) : TEXTS.expiredLink}
+        </Typography.Text>
         {view.reasonAllowed && <ReasonForm token={token} />}
       </Flex>
     );
