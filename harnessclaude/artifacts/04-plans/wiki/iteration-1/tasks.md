@@ -473,7 +473,7 @@ Branch for Tasks 24 to 29: `feat/KAN-509-wiki-confluence-source` (user decision 
 **Dependencies:** identity Task 73
 **Estimated size:** small
 
-## Task 32: Read Confluence with REST API v2 (BUG-684, KAN-697)
+## Task 32: Read Confluence with REST API v2 (BUG-687, KAN-697)
 
 **Story:** STORY-009
 **Feature:** wiki-confluence-v2

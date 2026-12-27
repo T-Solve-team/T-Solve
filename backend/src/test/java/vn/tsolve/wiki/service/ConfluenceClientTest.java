@@ -58,7 +58,7 @@ class ConfluenceClientTest {
 
     @ParameterizedTest
     @ValueSource(strings = {SITE + "/", SITE})
-    void readsTheSpaceWithBasicAuthAndOnlyGetWithoutExposingToken_AC_009_1_BUG_684(String siteUrl) {
+    void readsTheSpaceWithBasicAuthAndOnlyGetWithoutExposingToken_AC_009_1_BUG_687(String siteUrl) {
         var account = new Account(siteUrl, "bot@acme.test", TOKEN);
         assertThat(account.toString()).doesNotContain(TOKEN);
         assertThat(new ConfluenceClient()).isNotNull();
@@ -106,7 +106,7 @@ class ConfluenceClientTest {
     }
 
     @Test
-    void refusesASpaceKeyThatV2DoesNotFind_AC_009_3_BUG_684() {
+    void refusesASpaceKeyThatV2DoesNotFind_AC_009_3_BUG_687() {
         answer(SPACE, "{\"results\":[]}");
 
         assertFails(() -> client.readSpace(ACCOUNT, "SUP"), "FORBIDDEN");
@@ -114,7 +114,7 @@ class ConfluenceClientTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"{}", "{\"next\":null}", "{\"next\":\"   \"}"})
-    void readsEveryPageFollowingNextLinksOnTheBoundSite_AC_009_7_BUG_684(String terminalLinks) {
+    void readsEveryPageFollowingNextLinksOnTheBoundSite_AC_009_7_BUG_687(String terminalLinks) {
         answer(SPACE, SPACE_FOUND);
         answer(FIRST_PAGE, """
                 {"results":[{"id":"101","title":"Reset","parentId":null,"parentType":null,"authorId":"a:1",
@@ -150,7 +150,7 @@ class ConfluenceClientTest {
     }
 
     @Test
-    void looksUpAuthorsInBatches_AC_009_7_BUG_684() {
+    void looksUpAuthorsInBatches_AC_009_7_BUG_687() {
         answer(SPACE, SPACE_FOUND);
         answer(
                 FIRST_PAGE,
@@ -168,7 +168,7 @@ class ConfluenceClientTest {
     }
 
     @Test
-    void readsAllAncestorsAskingOnceForAParentOutsideThePages_AC_009_10_BUG_684() {
+    void readsAllAncestorsAskingOnceForAParentOutsideThePages_AC_009_10_BUG_687() {
         answer(SPACE, SPACE_FOUND);
         answer(
                 FIRST_PAGE,
@@ -199,7 +199,7 @@ class ConfluenceClientTest {
 
     @ParameterizedTest
     @MethodSource("unknownAncestors")
-    void failsWhenTheAncestorsCannotBeKnown_AC_009_10_BUG_684(String[] pages, ResponseCreator ancestors) {
+    void failsWhenTheAncestorsCannotBeKnown_AC_009_10_BUG_687(String[] pages, ResponseCreator ancestors) {
         answer(SPACE, SPACE_FOUND);
         answer(FIRST_PAGE, pages(pages));
         if (ancestors != null) {
@@ -253,7 +253,7 @@ class ConfluenceClientTest {
         "whiteboard, whiteboards, OPEN, false",
         "database, databases, OPEN, false"
     })
-    void readsViewRestrictionsOfEachContentType_AC_009_10_BUG_684(
+    void readsViewRestrictionsOfEachContentType_AC_009_10_BUG_687(
             String type, String collection, String state, boolean expected) {
         answer(API + "/" + collection + "/101/restriction-state", "{\"state\":\"" + state + "\"}");
 
@@ -261,7 +261,7 @@ class ConfluenceClientTest {
     }
 
     @Test
-    void countsATypeWithoutReadableRestrictionsAsRestricted_AC_009_10_BUG_684() {
+    void countsATypeWithoutReadableRestrictionsAsRestricted_AC_009_10_BUG_687() {
         assertThat(client.isViewRestricted(ACCOUNT, new Content("embed", "8"))).isTrue();
         confluence.verify();
     }

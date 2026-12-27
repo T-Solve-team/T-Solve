@@ -225,7 +225,7 @@ class WikiConfluenceServiceImplTest {
     }
 
     @Test
-    void logsTheStatusOfARefusedLinkWithoutTheAccount_AC_009_3_BUG_684(CapturedOutput output) {
+    void logsTheStatusOfARefusedLinkWithoutTheAccount_AC_009_3_BUG_687(CapturedOutput output) {
         doThrow(new ConfluenceException("UNREACHABLE", 410)).when(confluence).readSpace(any(), anyString());
 
         assertThatThrownBy(() -> service.link(
