@@ -82,7 +82,7 @@ describe('OutcomesSection', () => {
     expect(screen.queryByRole('list')).not.toBeInTheDocument();
   });
 
-  it('scrolls the "Show data" table inside its card instead of cutting the dates (BUG-702)', async () => {
+  it('scrolls the "Show data" table inside its card instead of cutting the dates (BUG-704)', async () => {
     renderWithProviders(<OutcomesSection outcomes={OUTCOMES} />);
     await userEvent.click(screen.getByRole('button', { name: 'Show data' }));
     const table = screen.getByRole('table', { name: 'Outcomes per day' });

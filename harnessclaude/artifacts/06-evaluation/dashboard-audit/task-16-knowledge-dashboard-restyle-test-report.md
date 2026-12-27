@@ -23,5 +23,5 @@ None.
 
 ## Notes
 - jsdom prints "Not implemented: getComputedStyle() with pseudo-elements"; no effect on results.
-- jsdom has no layout: the BUG-699, BUG-700 and BUG-702 tests read the table width and the style sheet. Widths were
+- jsdom has no layout: the BUG-702, BUG-703 and BUG-704 tests read the table width and the style sheet. Widths were
   judged from the screenshots and the code. The full-width filters have no test.

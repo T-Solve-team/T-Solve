@@ -15,7 +15,7 @@ type ColumnChartProps = {
   bars: Bar[];
 };
 
-/** A phone scrolls the table inside its card: narrower columns cut the dates and headers (BUG-702). */
+/** A phone scrolls the table inside its card: narrower columns cut the dates and headers (BUG-704). */
 const TABLE_WIDTH = 440;
 
 /** From this many days on, the gaps between the columns would be wider than the columns. */

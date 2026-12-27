@@ -16,7 +16,7 @@ const series = {
   waiting: styles.waiting,
 };
 
-/** A phone scrolls the table inside its card: narrower columns break a date in two (BUG-699). */
+/** A phone scrolls the table inside its card: narrower columns break a date in two (BUG-702). */
 const THRESHOLDS_WIDTH = 440;
 
 const thresholdColumns: DataTableColumn<DashboardThreshold>[] = [

@@ -309,14 +309,14 @@ describe('DashboardFigures', () => {
     expect(barWidths()).toEqual(['0%']);
   });
 
-  it('scrolls the threshold table inside its card instead of breaking a date (BUG-699)', () => {
+  it('scrolls the threshold table inside its card instead of breaking a date (BUG-702)', () => {
     renderFigures();
     const table = screen.getByRole('table', { name: 'Confidence threshold' });
     expect(table).toHaveStyle({ width: '440px' });
     expect(table.parentElement).toHaveStyle({ overflowX: 'auto' });
   });
 
-  it('sets the large figures in the heading font, as StatCard does (BUG-700)', () => {
+  it('sets the large figures in the heading font, as StatCard does (BUG-703)', () => {
     renderFigures();
     for (const value of ['40%', '9.1 h', '6.4 h', '30% faster'])
       expect(screen.getByText(value)).toHaveClass(String(styles.mid));

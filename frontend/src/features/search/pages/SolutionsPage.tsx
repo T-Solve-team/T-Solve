@@ -111,8 +111,8 @@ export function SolutionsPage() {
   );
 
   return (
-    <Flex vertical gap="large">
-      <div className={hasQuery ? styles.top : styles.browse}>
+    <div className={styles.frame}>
+      <div className={styles.toolbar}>
         <SolutionFilters
           projects={filterOptions.data?.projects ?? []}
           departments={filterOptions.data?.departments ?? []}
@@ -128,7 +128,7 @@ export function SolutionsPage() {
         />
       </div>
       {hasQuery ? (
-        <section aria-label="Results" className={styles.results}>
+        <section aria-label="Results">
           <SearchResultList
             query={q}
             results={searchResults.data?.content}
@@ -160,7 +160,7 @@ export function SolutionsPage() {
           emptyAction={clearFilters || undefined}
         />
       )}
-    </Flex>
+    </div>
   );
 }
 

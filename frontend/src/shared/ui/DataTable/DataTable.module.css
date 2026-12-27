@@ -18,3 +18,70 @@
 .table .row:last-child > .cell {
   border-bottom-color: transparent;
 }
+
+/* The `stacked` option: on a phone every row is a block of labelled values and nothing scrolls sideways. */
+@media (max-width: 760px) {
+  .stacked table,
+  .stacked tbody,
+  .stacked tbody > tr:not(.row) > td {
+    display: block;
+  }
+
+  /* antd writes the column total as the table's width. */
+  .stacked table {
+    max-width: 100%;
+  }
+
+  .stacked thead > tr {
+    display: flex;
+    flex-wrap: wrap;
+    background: var(--ant-color-fill-alter);
+    border-bottom: var(--ant-line-width) solid var(--ant-color-text);
+  }
+
+  .stacked thead {
+    display: block;
+  }
+
+  .stacked.table thead > tr > .headerCell {
+    display: none;
+    padding: var(--ant-padding-xs);
+    border: 0;
+  }
+
+  .stacked.table thead > tr > .headerCell[data-sortable] {
+    display: block;
+  }
+
+  .stacked tbody > .row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--ant-margin-xxs) var(--ant-margin-xs);
+    padding: var(--ant-padding-sm);
+    border-bottom: var(--ant-line-width) solid var(--ant-color-border-secondary);
+  }
+
+  .stacked tbody > .row:last-child {
+    border-bottom: 0;
+  }
+
+  .stacked.table tbody > .row > .cell {
+    display: block;
+    padding: 0;
+    border: 0;
+    overflow: visible;
+    white-space: normal;
+  }
+
+  .stacked.table tbody > .row > .cell:first-child {
+    grid-column: 1 / -1;
+    font-weight: 600;
+  }
+
+  .stacked .cell[data-label]::before {
+    display: block;
+    color: var(--ant-color-text-description);
+    content: attr(data-label);
+    font-size: var(--ant-font-size-sm);
+  }
+}
