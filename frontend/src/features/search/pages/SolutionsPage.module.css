@@ -1,9 +1,34 @@
-/* Solutions screen layout (KAN-503): browse (table) and search (KAN-383 top + reading column). */
-.browse {
-  width: 100%;
+/* One frame: search, filters and the list or results share one navy outline, as on Review (KAN-682). */
+.frame {
+  --table-outline: none;
+
+  border: var(--ant-line-width) solid var(--ant-color-text);
+  border-radius: var(--ant-border-radius);
 }
 
-.top,
-.results {
-  max-width: 860px;
+.toolbar {
+  padding: var(--ant-padding);
+  border-bottom: var(--ant-line-width) solid var(--ant-color-text);
+}
+
+/* The pagination is the only list in the frame; the repeated class wins over antd's own margin. */
+.frame.frame.frame ul {
+  margin: 0;
+  padding: var(--ant-padding-xs) var(--ant-padding);
+  border-top: var(--ant-line-width) solid var(--ant-color-text);
+}
+
+@media (max-width: 760px) {
+  .toolbar {
+    padding: var(--ant-padding-sm);
+  }
+
+  .frame.frame.frame ul {
+    justify-content: center;
+    padding-inline: 0;
+  }
+
+  .frame.frame.frame li {
+    margin-inline-end: var(--ant-margin-xxs);
+  }
 }

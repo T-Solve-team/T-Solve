@@ -1,91 +1,99 @@
 .query {
-  align-self: center;
-  max-width: var(--search-box-width, 100%);
+  max-width: 720px;
 }
 
 .filters {
   display: flex;
   flex-wrap: wrap;
-  justify-content: var(--search-filter-alignment, flex-start);
-  gap: var(--ant-margin-xs);
+  align-items: center;
+  gap: var(--ant-margin-xs) var(--ant-margin);
+}
+
+.moreFilters {
+  flex-basis: 100%;
 }
 
 .filter {
   display: flex;
   align-items: center;
-  min-height: calc(var(--ant-control-height) + var(--ant-padding-xxs));
-  max-width: 100%;
-  padding-inline-start: var(--ant-padding-xs);
-  border: var(--ant-line-width) solid var(--ant-color-border);
-  border-radius: 999px;
-  background: var(--ant-color-bg-container);
+  gap: var(--ant-margin-xs);
+  min-width: 0;
+  min-height: var(--ant-control-height);
 }
 
 .filter label {
-  color: var(--ant-color-text-secondary);
-  font-size: var(--ant-font-size-sm);
   white-space: nowrap;
 }
 
-.filter:focus-within {
-  border-color: var(--ant-color-primary);
-  box-shadow: 0 0 0 var(--ant-control-outline-width) var(--ant-control-outline);
-}
-
-.project,
-.department,
-.status,
-.scope,
-.source {
-  min-width: 0;
-}
-
-.project {
-  width: 136px;
-}
-
-.department {
-  width: 148px;
-}
-
-.status {
-  width: 156px;
-}
-
-.scope {
-  width: 156px;
-}
-
-.source {
-  width: 132px;
+.select {
+  width: 200px;
 }
 
 .more {
   color: var(--ant-color-text-secondary);
 }
 
-.mine {
-  gap: var(--ant-margin-xs);
-  padding-inline: var(--ant-padding-sm);
+/* Phones: two filter columns with the label above, so two rows come before the results (BUG-701). */
+@media (max-width: 760px) {
+  .filters {
+    display: grid;
+    /* The wider second column holds "Changes requested" uncut. */
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: var(--ant-margin-xs);
+  }
+
+  .filter {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
+
+  .select {
+    width: 100%;
+  }
+
+  .filter.mine {
+    flex-direction: row;
+    align-items: center;
+    align-self: end;
+    gap: var(--ant-margin-xs);
+  }
+
+  .filters > .more {
+    justify-self: end;
+    align-self: end;
+    padding-inline: 0;
+  }
+
+  .moreFilters {
+    grid-column: 1 / -1;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
 }
 
+/* Results are rows divided by lines inside the page's frame. */
 .card {
   position: relative;
   display: grid;
   justify-items: start;
   gap: var(--ant-margin-xxs);
-  padding: var(--ant-padding) var(--ant-padding-md);
-  border-radius: var(--ant-border-radius-lg);
+  padding: var(--ant-padding);
+  border-bottom: var(--ant-line-width) solid var(--ant-color-border-secondary);
   overflow-wrap: anywhere;
+}
+
+.card:last-of-type {
+  border-bottom: 0;
 }
 
 /* The whole row opens the ticket: the title link is stretched over the card, so the hover is not a false cue. */
 .card:hover {
-  background: var(--ant-color-bg-container);
+  background: var(--ant-color-fill-alter);
 }
 
 .card:focus-within {
   outline: var(--ant-control-outline-width) solid var(--ant-color-primary);
+  outline-offset: calc(-1 * var(--ant-control-outline-width));
 }
 
 .title {
@@ -110,6 +118,7 @@
 /* The excerpt is clamped to two lines by CSS, never cut or rendered as HTML (spec AC-002.14). */
 .excerpt {
   display: -webkit-box;
+  max-width: 760px;
   margin: 0;
   overflow: hidden;
   -webkit-box-orient: vertical;

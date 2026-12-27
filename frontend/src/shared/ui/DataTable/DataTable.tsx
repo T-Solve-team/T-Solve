@@ -1,5 +1,12 @@
 import { Table, type TableColumnType, type TableProps } from 'antd';
-import { cloneElement, isValidElement, type Key, type ReactElement, type ReactNode } from 'react';
+import {
+  cloneElement,
+  isValidElement,
+  type HTMLAttributes,
+  type Key,
+  type ReactElement,
+  type ReactNode,
+} from 'react';
 import type { ApiError } from '@/shared/api';
 import { PAGE_SIZE, type TableSort } from '@/shared/lib';
 import type { MsgCode, MsgParams } from '@/shared/messages';
@@ -37,6 +44,8 @@ type DataTableProps<T> = {
   rowSelection?: TableProps<T>['rowSelection'];
   /** Total width of the columns: wider than the screen → the table scrolls sideways (min 1366 px). */
   scrollX?: number;
+  /** Phones: each row stacks with its column names instead of scrolling sideways. Not for `rowSelection`. */
+  stacked?: boolean;
 };
 
 const ARROW_NAMES: Record<string, string> = { prev: 'Previous page', next: 'Next page' };
@@ -69,6 +78,7 @@ export function DataTable<T extends object>({
   onSortChange,
   rowSelection,
   scrollX,
+  stacked = false,
 }: DataTableProps<T>) {
   if (error) {
     return (
@@ -78,12 +88,21 @@ export function DataTable<T extends object>({
     );
   }
 
-  const antColumns: TableProps<T>['columns'] = columns.map(({ sortable, ...column }) => ({
+  const antColumns: TableProps<T>['columns'] = columns.map(({ sortable, ...column }, index) => ({
     ellipsis: true, // Figma cells are one line, cut with "…"
     ...column,
     sorter: sortable ? true : undefined,
     sortOrder:
       sortable && sort?.field === column.key ? (sort.order === 'asc' ? 'ascend' : 'descend') : null,
+    // What the stacked CSS reads: the label of each value (the first column heads its row), the sort headers.
+    ...(stacked && {
+      onCell: () =>
+        ({
+          'data-label': index > 0 && typeof column.title === 'string' ? column.title : undefined,
+        }) as HTMLAttributes<HTMLElement>,
+      onHeaderCell: () =>
+        ({ 'data-sortable': sortable || undefined }) as HTMLAttributes<HTMLElement>,
+    }),
   }));
 
   const handleChange: TableProps<T>['onChange'] = (_pagination, _filters, sorter, extra) => {
@@ -101,7 +120,7 @@ export function DataTable<T extends object>({
   return (
     <Table<T>
       aria-label={label}
-      className={styles.table}
+      className={stacked ? `${styles.table} ${styles.stacked}` : styles.table}
       classNames={{
         content: styles.rows,
         header: { row: styles.row, cell: styles.headerCell },

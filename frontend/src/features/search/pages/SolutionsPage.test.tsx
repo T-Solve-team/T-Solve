@@ -768,3 +768,37 @@ describe('SolutionsPage (search mode)', () => {
     ]);
   });
 });
+
+describe('Solutions restyle (KAN-682)', () => {
+  const outlined = (label: string) =>
+    screen.getByRole('combobox', { name: label }).closest('.ant-select');
+
+  it('draws every filter as a standard outlined select, not a pill (BUG-699)', async () => {
+    const { user } = await openSolutions();
+    await openMoreFilters(user);
+    for (const label of ['Project', 'Status', 'Department', 'Visible to', 'Source']) {
+      expect(outlined(label)).toHaveClass('ant-select-outlined');
+    }
+  });
+
+  it('leaves the Status filter its own focus ring at full control height (BUG-700)', async () => {
+    await openSolutions('/solutions?status=CHANGES_REQUESTED');
+    expect(outlined('Status')).toHaveClass('ant-select-outlined');
+    expect(outlined('Status')).not.toHaveClass('ant-select-sm');
+    expect(selected('Status')).toBe('Changes requested');
+  });
+
+  it('labels every value of a row for the phone layout (BUG-701)', async () => {
+    await openSolutions();
+    const cells = within(dataRows()[0] as HTMLElement).getAllByRole('cell');
+    expect(cells.map((cell) => cell.getAttribute('data-label'))).toEqual([
+      null,
+      'Project',
+      'Visible to',
+      'Status',
+      'Helpful',
+      'Review due',
+      'Updated',
+    ]);
+  });
+});

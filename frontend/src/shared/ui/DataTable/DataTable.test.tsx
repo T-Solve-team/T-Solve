@@ -101,6 +101,27 @@ describe('DataTable', () => {
     expect(onRetry).toHaveBeenCalledOnce();
   });
 
+  it('names each cell for the stacked phone layout only when asked (BUG-701)', () => {
+    const table = (stacked?: boolean) => (
+      <DataTable<Row>
+        label="Things"
+        columns={COLUMNS}
+        rows={[ROW]}
+        rowKey={(r) => r.id}
+        stacked={stacked}
+      />
+    );
+    const { rerender, queryClient } = renderWithProviders(table(true));
+    // The first column heads its row, so it has no label of its own.
+    expect(screen.getByRole('cell', { name: 'First' })).not.toHaveAttribute('data-label');
+    expect(screen.getByRole('cell', { name: 'Alpha' })).toHaveAttribute('data-label', 'Note');
+    expect(screen.getByRole('columnheader', { name: /Name/ })).toHaveAttribute('data-sortable');
+    expect(screen.getByRole('columnheader', { name: 'Note' })).not.toHaveAttribute('data-sortable');
+
+    rerender(<AppProviders queryClient={queryClient}>{table()}</AppProviders>);
+    expect(screen.getByRole('cell', { name: 'Alpha' })).not.toHaveAttribute('data-label');
+  });
+
   it('says what is empty and offers the next step', () => {
     renderWithProviders(
       <DataTable<Row>
