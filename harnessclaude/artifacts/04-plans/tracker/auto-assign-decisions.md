@@ -31,6 +31,7 @@ AA10 to AA15; AA8 stays.
 | AA16 | Nobody has the skill | A) default Resolver · B) least workload, the default Resolver on a tie | B | Spreads the work, and new Resolvers build up history. |
 | AA17 | A person's past on-time rate | A) use it · B) leave it out | B | Little data, and it punishes those who take the hard Issues. |
 | AA18 | Tests with SLA | — | A Jira Service Management Project (BINH or TEST) | ITS and DP are software Projects, which have no SLA. The Done Issues of BINH hold no SLA cycle, so its SLA goals may need to be set first. |
+| AA19 | Nobody has enough skill and the workload ties (after the staging test, 27/12) | A) the default Resolver · B) the highest skill, then the default Resolver | B | One similar ticket is too little to qualify, but still says more than being the default Resolver. |
 
 Known limits, accepted for now: T-Solve does not know who is absent; the choice is made once, at the hand-over; the
 workload counts only the Issue's own Jira project; the weights and limits are estimates to tune on real Issues.
