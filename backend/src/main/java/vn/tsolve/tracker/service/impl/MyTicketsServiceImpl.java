@@ -4,7 +4,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -76,8 +75,7 @@ public class MyTicketsServiceImpl implements MyTicketsService {
         if (accountId.isEmpty()) {
             return new MyTicketsResponse(false, false, List.of());
         }
-        Map<String, UUID> projects = people.ownProjects(user.id()).stream()
-                .collect(Collectors.toMap(OwnProject::jiraProjectKey, OwnProject::projectId));
+        Map<String, UUID> projects = ownProjects(user);
         if (projects.isEmpty()) {
             return new MyTicketsResponse(true, false, List.of());
         }
@@ -127,18 +125,27 @@ public class MyTicketsServiceImpl implements MyTicketsService {
 
     private record OwnIssue(UUID projectId, JiraAccount account, TrackerIssueStatus before) {}
 
+    private Map<String, UUID> ownProjects(TSolveUser user) {
+        return people.ownProjects(user.id()).stream()
+                .collect(Collectors.toMap(OwnProject::jiraProjectKey, OwnProject::projectId));
+    }
+
     private OwnIssue ownIssue(TSolveUser user, String issueKey) {
         String projectKey = issueKey.substring(0, issueKey.lastIndexOf('-'));
-        UUID projectId = people.ownProjects(user.id()).stream()
-                .filter(project -> project.jiraProjectKey().equals(projectKey))
-                .map(OwnProject::projectId)
-                .findFirst()
-                .orElseThrow(() -> new MyTicketsException(Failure.NOT_OWN_PROJECT, issueKey));
+        Map<String, UUID> projects = ownProjects(user);
+        UUID projectId = projects.get(projectKey);
+        if (projectId == null) {
+            throw new MyTicketsException(Failure.NOT_OWN_PROJECT, issueKey);
+        }
         String accountId = jiraAccounts
                 .jiraAccountId(user.id())
                 .orElseThrow(() -> new MyTicketsException(Failure.NOT_ASSIGNEE, issueKey));
         JiraAccount account = account(issueKey);
         TrackerIssueStatus issue = read(issueKey, () -> jira.issueStatus(account, issueKey));
+        if (!issueKey.equals(issue.key()) || !projectKey.equals(issue.projectKey())) {
+            Failure failure = projects.containsKey(issue.projectKey()) ? Failure.REFUSED : Failure.NOT_OWN_PROJECT;
+            throw new MyTicketsException(failure, issueKey);
+        }
         if (!accountId.equals(issue.assigneeAccountId())) {
             throw new MyTicketsException(Failure.NOT_ASSIGNEE, issueKey);
         }
@@ -150,21 +157,6 @@ public class MyTicketsServiceImpl implements MyTicketsService {
     }
 
     private <T> T read(String issueKey, Supplier<T> request) {
-        return call(issueKey, request, status -> Failure.UNAVAILABLE);
-    }
-
-    // Sent once: after a timeout Jira may have made the move, and the next read of the list tells (AC-024.10).
-    private void make(JiraAccount account, String issueKey, String transitionId) {
-        call(
-                issueKey,
-                () -> {
-                    jira.transition(account, issueKey, transitionId);
-                    return true;
-                },
-                status -> status == 401 ? Failure.UNAVAILABLE : Failure.REFUSED);
-    }
-
-    private static <T> T call(String issueKey, Supplier<T> request, Function<Integer, Failure> rejection) {
         try {
             return request.get();
         } catch (JiraUnavailableException e) {
@@ -172,15 +164,27 @@ public class MyTicketsServiceImpl implements MyTicketsService {
             throw new MyTicketsException(Failure.UNAVAILABLE, issueKey);
         } catch (JiraRejectedException e) {
             log.warn("My Tickets: Jira refused {}: {}", issueKey, e.getStatus());
-            throw new MyTicketsException(rejection.apply(e.getStatus()), issueKey);
+            throw new MyTicketsException(Failure.UNAVAILABLE, issueKey);
+        }
+    }
+
+    // Sent once: after a timeout Jira may have made the move, and the next read of the list tells (AC-024.10).
+    private void make(JiraAccount account, String issueKey, String transitionId) {
+        try {
+            jira.transition(account, issueKey, transitionId);
+        } catch (JiraUnavailableException e) {
+            log.warn("My Tickets: Jira unavailable for {}: {}", issueKey, e.getStatus());
+            throw new MyTicketsException(Failure.UNAVAILABLE, issueKey);
+        } catch (JiraRejectedException e) {
+            log.warn("My Tickets: Jira refused {}: {}", issueKey, e.getStatus());
+            throw new MyTicketsException(e.getStatus() == 401 ? Failure.UNAVAILABLE : Failure.REFUSED, issueKey);
         }
     }
 
     // The move is made: a failed read must not report it as refused.
     private MyTicketStatus statusAfter(JiraAccount account, String issueKey, MyTicketStatus expected) {
         try {
-            TrackerIssueStatus after = jira.issueStatus(account, issueKey);
-            return new MyTicketStatus(after.statusName(), after.statusCategory());
+            return status(jira.issueStatus(account, issueKey));
         } catch (JiraUnavailableException | JiraRejectedException e) {
             log.warn(
                     "Status after the change not read for {}: {}",
@@ -224,5 +228,9 @@ public class MyTicketsServiceImpl implements MyTicketsService {
 
     private static MyTicketStatus target(TrackerTransition transition) {
         return new MyTicketStatus(transition.statusName(), transition.statusCategory());
+    }
+
+    private static MyTicketStatus status(TrackerIssueStatus issue) {
+        return new MyTicketStatus(issue.statusName(), issue.statusCategory());
     }
 }

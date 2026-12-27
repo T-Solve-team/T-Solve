@@ -6,6 +6,9 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withBadRequest;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withForbiddenRequest;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withResourceNotFound;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import java.time.Instant;
@@ -20,6 +23,7 @@ import vn.tsolve.tracker.dto.JiraAccount;
 import vn.tsolve.tracker.dto.TrackerAssignedIssues;
 import vn.tsolve.tracker.dto.TrackerIssueStatus;
 import vn.tsolve.tracker.dto.TrackerTransition;
+import vn.tsolve.tracker.exception.JiraRejectedException;
 import vn.tsolve.tracker.exception.JiraUnavailableException;
 
 /** The Jira reads of My Tickets (STORY-024). */
@@ -132,15 +136,96 @@ class JiraClientMyTicketsTest {
     }
 
     @Test
-    void readsTheStatusAndAssigneeOfAnIssue_AC_024_6() {
-        jira.expect(requestTo(BASE + "/issue/SUP-1?fields=summary,status,assignee"))
+    void dropsUnknownProjectsOnceOnSearch400_AC_024_1() {
+        jira.expect(requestTo(BASE + "/search/jql"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(jsonPath("$.jql")
+                        .value("assignee = \"acc:1\" AND project in (\"SUP\", \"GONE\") AND statusCategory != Done"
+                                + " ORDER BY updated DESC, key DESC"))
+                .andRespond(withBadRequest());
+        jira.expect(requestTo(BASE + "/project/SUP"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(json("{\"key\": \"SUP\"}"));
+        jira.expect(requestTo(BASE + "/project/GONE"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withResourceNotFound());
+        jira.expect(requestTo(BASE + "/search/jql"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(jsonPath("$.jql")
+                        .value("assignee = \"acc:1\" AND project in (\"SUP\") AND statusCategory != Done"
+                                + " ORDER BY updated DESC, key DESC"))
                 .andRespond(json("""
-                        {"fields": {"summary": "VPN drops", "assignee": null,
+                        {"issues": [{"key": "SUP-1", "fields": {
+                            "summary": "VPN drops",
+                            "project": {"key": "SUP", "name": "Support"},
+                            "priority": {"name": "High"},
+                            "status": {"id": "3", "name": "In Progress", "statusCategory": {"key": "indeterminate"}},
+                            "updated": "2026-12-20T18:00:00.000+0700"}}], "isLast": true}
+                        """));
+
+        TrackerAssignedIssues found = client.assignedIssues(ACCOUNT, "acc:1", List.of("SUP", "GONE"), false);
+
+        assertThat(found.issues()).extracting(TrackerAssignedIssues.Issue::key).containsExactly("SUP-1");
+        assertThat(found.truncated()).isFalse();
+        jira.verify();
+    }
+
+    @Test
+    void returnsEmptyWhenNoProjectRemainsAfterSearch400_AC_024_1() {
+        jira.expect(requestTo(BASE + "/search/jql")).andRespond(withBadRequest());
+        jira.expect(requestTo(BASE + "/project/GONE")).andRespond(withResourceNotFound());
+
+        assertThat(client.assignedIssues(ACCOUNT, "acc:1", List.of("GONE"), false))
+                .isEqualTo(new TrackerAssignedIssues(List.of(), false));
+        jira.verify();
+    }
+
+    @Test
+    void keeps400WithoutRetryingWhenNoProjectWasDropped_AC_024_10() {
+        jira.expect(requestTo(BASE + "/search/jql")).andRespond(withBadRequest());
+        jira.expect(requestTo(BASE + "/project/SUP")).andRespond(json("{\"key\": \"SUP\"}"));
+
+        assertThatThrownBy(() -> client.assignedIssues(ACCOUNT, "acc:1", List.of("SUP"), false))
+                .isInstanceOfSatisfying(JiraRejectedException.class, e -> assertThat(e.getStatus())
+                        .isEqualTo(400));
+        jira.verify();
+    }
+
+    @Test
+    void keepsErrorAndNeverLoopsWhenSecondSearchAlsoFails_AC_024_10() {
+        jira.expect(requestTo(BASE + "/search/jql")).andRespond(withBadRequest());
+        jira.expect(requestTo(BASE + "/project/SUP")).andRespond(json("{\"key\": \"SUP\"}"));
+        jira.expect(requestTo(BASE + "/project/GONE")).andRespond(withResourceNotFound());
+        jira.expect(requestTo(BASE + "/search/jql")).andRespond(withBadRequest());
+
+        assertThatThrownBy(() -> client.assignedIssues(ACCOUNT, "acc:1", List.of("SUP", "GONE"), false))
+                .isInstanceOfSatisfying(JiraRejectedException.class, e -> assertThat(e.getStatus())
+                        .isEqualTo(400));
+        jira.verify();
+    }
+
+    @Test
+    void doesNotCheckProjectsOnNon400SearchFailure_AC_024_10() {
+        jira.expect(requestTo(BASE + "/search/jql")).andRespond(withForbiddenRequest());
+
+        assertThatThrownBy(() -> client.assignedIssues(ACCOUNT, "acc:1", List.of("SUP"), false))
+                .isInstanceOfSatisfying(JiraRejectedException.class, e -> assertThat(e.getStatus())
+                        .isEqualTo(403));
+        jira.verify();
+    }
+
+    @Test
+    void readsTheStatusProjectAndAssigneeOfAnIssue_AC_024_6_AC_024_7() {
+        jira.expect(requestTo(BASE + "/issue/SUP-1?fields=summary,status,assignee,project"))
+                .andRespond(json("""
+                        {"key": "OPS-9", "fields": {"summary": "VPN drops", "assignee": null,
+                          "project": {"key": "OPS"},
                           "status": {"id": "3", "name": "Doing", "statusCategory": {"key": "indeterminate"}}}}
                         """));
 
         assertThat(client.issueStatus(ACCOUNT, "SUP-1"))
-                .isEqualTo(new TrackerIssueStatus("VPN drops", "3", "Doing", "indeterminate", null));
+                .isEqualTo(new TrackerIssueStatus("OPS-9", "OPS", "VPN drops", "3", "Doing", "indeterminate", null));
+        jira.verify();
     }
 
     @Test

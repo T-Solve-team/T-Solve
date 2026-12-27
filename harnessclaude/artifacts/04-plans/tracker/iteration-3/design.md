@@ -369,15 +369,18 @@ Known limit: Jira checks workflow conditions for the T-Solve Jira App, not for t
 assignee" can hide a transition the user would see in Jira, and a condition the app meets lets the assignee make a move
 they could not make in Jira. A Workspace that needs the second case closed limits the app's role in its workflow.
 
+Known limit: when Jira makes the move but its answer is lost (edge case 136), T-Solve answers 503 and writes no audit entry
+and runs no Done handling for that move.
+
 Edge cases (rows continue the numbering; last: 131):
 
 | # | Story | Dimension | Scenario | Severity | Expected behavior | Test task |
 |---|-------|-----------|----------|----------|-------------------|-----------|
-| 132 | STORY-024 | Authorization | A user sends the key of a colleague's issue in the same Project | Critical | 409 MSG_NEW_MT_4, no transition | Task 53 |
-| 133 | STORY-024 | Authorization | A key of a Jira project outside the own Projects | Critical | 403 MSG08, no Jira call | Task 53 |
-| 134 | STORY-024 | Input extremes | A malformed key, account id or project key reaches JQL | Critical | Pattern checked first; nothing unquoted in JQL | Tasks 52, 53 |
-| 135 | STORY-024 | Timing | Status or assignee changed in Jira while the list is open | High | Read again before the change: MT_4 or MT_5, list read again | Tasks 53, 55 |
-| 136 | STORY-024 | Error cascades | Jira times out after it accepted the transition | High | 503, never sent twice; the next read shows the real status | Task 53 |
-| 137 | STORY-024 | Error cascades | Status changed, then the second read, the audit or the Done handling fails | High | A failed second read answers with the transition's target status; the rest is logged; never reported as refused | Task 53 |
-| 138 | STORY-024 | Business logic | Done move of an issue that has a Draft or a Ticket, or that T-Solve closed | High | jira-app AC-005.8 and AC-005.13 apply unchanged | Task 54 |
-| 139 | STORY-024 | Scale | A user leaves the tab open all day | Medium | No poll while the tab is hidden | Task 55 |
+| 132 | STORY-024 | Authorization | A user sends the key of a colleague's issue in the same Project | Critical | 409 MSG_NEW_MT_4, no transition | Task 55 |
+| 133 | STORY-024 | Authorization | A key of a Jira project outside the own Projects | Critical | 403 MSG08, no Jira call | Task 55 |
+| 134 | STORY-024 | Input extremes | A malformed key, account id or project key reaches JQL | Critical | Pattern checked first; nothing unquoted in JQL | Tasks 54, 55 |
+| 135 | STORY-024 | Timing | Status or assignee changed in Jira while the list is open | High | Read again before the change: MT_4 or MT_5, list read again | Tasks 55, 57 |
+| 136 | STORY-024 | Error cascades | Jira times out after it accepted the transition | High | 503, never sent twice; the next read shows the real status | Task 55 |
+| 137 | STORY-024 | Error cascades | Status changed, then the second read, the audit or the Done handling fails | High | A failed second read answers with the transition's target status; the rest is logged; never reported as refused | Task 55 |
+| 138 | STORY-024 | Business logic | Done move of an issue that has a Draft or a Ticket, or that T-Solve closed | High | jira-app AC-005.8 and AC-005.13 apply unchanged | Task 56 |
+| 139 | STORY-024 | Scale | A user leaves the tab open all day | Medium | No poll while the tab is hidden | Task 57 |

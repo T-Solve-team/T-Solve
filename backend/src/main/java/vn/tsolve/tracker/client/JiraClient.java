@@ -63,7 +63,7 @@ public class JiraClient implements TicketTrackerClient {
     private static final String ISSUE_STATE =
             "/rest/api/3/issue/{issueKey}?fields=status,priority,assignee,reporter,project";
 
-    private static final String ISSUE_STATUS = "/rest/api/3/issue/{issueKey}?fields=summary,status,assignee";
+    private static final String ISSUE_STATUS = "/rest/api/3/issue/{issueKey}?fields=summary,status,assignee,project";
 
     private static final int PAGE_SIZE = 200;
     private static final int COUNTDOWN_PAGE_SIZE = 100;
@@ -597,9 +597,11 @@ public class JiraClient implements TicketTrackerClient {
                 || !ACCOUNT_ID.matcher(accountId).matches()) {
             return new TrackerAssignedIssues(List.of(), false);
         }
-        String jql = "assignee = \"" + accountId + "\" AND project in (" + quotedList(projects) + ")"
-                + (includeDone ? "" : " AND statusCategory != Done") + " ORDER BY updated DESC, key DESC";
-        JsonNode page = searchPage(http(account), jql, ASSIGNED_FIELDS, MAX_ASSIGNED_ISSUES, null);
+        RestClient http = http(account);
+        JsonNode page = searchAssigned(http, account, accountId, projects, includeDone);
+        if (page == null) {
+            return new TrackerAssignedIssues(List.of(), false);
+        }
         List<TrackerAssignedIssues.Issue> issues = new ArrayList<>();
         for (JsonNode issue : items(page, "issues")) {
             JsonNode fields = issue.path("fields");
@@ -618,6 +620,35 @@ public class JiraClient implements TicketTrackerClient {
         return new TrackerAssignedIssues(List.copyOf(issues), truncated);
     }
 
+    private JsonNode searchAssigned(
+            RestClient http, JiraAccount account, String accountId, List<String> projects, boolean includeDone) {
+        try {
+            return searchPage(
+                    http, assignedJql(accountId, projects, includeDone), ASSIGNED_FIELDS, MAX_ASSIGNED_ISSUES, null);
+        } catch (JiraRejectedException e) {
+            if (e.getStatus() != 400) {
+                throw e;
+            }
+            // A project Jira no longer knows makes "project in (...)" fail with 400; drop unknown keys once.
+            List<String> known = projects.stream()
+                    .filter(key -> findProject(account, key).filter(key::equals).isPresent())
+                    .toList();
+            if (known.isEmpty()) {
+                return null;
+            }
+            if (known.size() == projects.size()) {
+                throw e;
+            }
+            return searchPage(
+                    http, assignedJql(accountId, known, includeDone), ASSIGNED_FIELDS, MAX_ASSIGNED_ISSUES, null);
+        }
+    }
+
+    private static String assignedJql(String accountId, List<String> projects, boolean includeDone) {
+        return "assignee = \"" + accountId + "\" AND project in (" + quotedList(projects) + ")"
+                + (includeDone ? "" : " AND statusCategory != Done") + " ORDER BY updated DESC, key DESC";
+    }
+
     @Override
     public TrackerIssueStatus issueStatus(JiraAccount account, String issueKey) {
         JsonNode issue = call(
@@ -628,6 +659,8 @@ public class JiraClient implements TicketTrackerClient {
         }
         JsonNode status = fields.path("status");
         return new TrackerIssueStatus(
+                requiredString(issue, "key"),
+                requiredString(fields.path("project"), "key"),
                 fields.path("summary").asText(""),
                 requiredString(status, "id"),
                 requiredString(status, "name"),

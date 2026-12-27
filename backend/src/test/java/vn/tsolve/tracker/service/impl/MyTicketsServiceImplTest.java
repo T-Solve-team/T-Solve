@@ -54,11 +54,13 @@ class MyTicketsServiceImplTest {
 
     private static final TSolveUser USER = new TSolveUser(new UUID(24, 1), "an@x.test", "An", Set.of());
     private static final UUID PROJECT = new UUID(24, 2);
+    private static final UUID SECOND_PROJECT = new UUID(24, 3);
     private static final JiraAccount APP = new JiraAccount("https://x.atlassian.net", "cloud-1", "token");
     private static final String KEY = "SUP-7";
     private static final TrackerIssueStatus DOING =
-            new TrackerIssueStatus("VPN", "3", "Doing", "indeterminate", "jira-an");
-    private static final TrackerIssueStatus DONE = new TrackerIssueStatus("VPN", "9", "Closed", "done", "jira-an");
+            new TrackerIssueStatus(KEY, "SUP", "VPN", "3", "Doing", "indeterminate", "jira-an");
+    private static final TrackerIssueStatus DONE =
+            new TrackerIssueStatus(KEY, "SUP", "VPN", "9", "Closed", "done", "jira-an");
     private static final TrackerTransition CLOSE = new TrackerTransition("31", "Closed", "done", false);
     private static final TrackerTransition RESOLVE = new TrackerTransition("41", "Resolved", "done", true);
     private static final TrackerTransition REVIEW = new TrackerTransition("21", "Review", "indeterminate", false);
@@ -148,7 +150,8 @@ class MyTicketsServiceImplTest {
     @Test
     void tellsAMoveOutOfDoneAndNotOneBetweenOpenStatuses_AC_024_12() {
         given(jira.issueStatus(APP, KEY))
-                .willReturn(DOING, new TrackerIssueStatus("VPN", "5", "Review", "indeterminate", "jira-an"));
+                .willReturn(
+                        DOING, new TrackerIssueStatus(KEY, "SUP", "VPN", "5", "Review", "indeterminate", "jira-an"));
         service.changeStatus(USER, KEY, "21");
         verifyNoInteractions(listener);
 
@@ -160,7 +163,7 @@ class MyTicketsServiceImplTest {
     @Test
     void changesNothingForAnIssueOfSomeoneElse_AC_024_7_E132() {
         given(jira.issueStatus(APP, KEY))
-                .willReturn(new TrackerIssueStatus("VPN", "3", "Doing", "indeterminate", "jira-binh"));
+                .willReturn(new TrackerIssueStatus(KEY, "SUP", "VPN", "3", "Doing", "indeterminate", "jira-binh"));
 
         assertFailure(Failure.NOT_ASSIGNEE, "31");
         assertThatThrownBy(() -> service.transitions(USER, KEY)).isInstanceOf(MyTicketsException.class);
@@ -184,6 +187,35 @@ class MyTicketsServiceImplTest {
 
         assertThat(refused.getFailure()).isEqualTo(Failure.NOT_OWN_PROJECT);
         verifyNoInteractions(jira);
+    }
+
+    @Test
+    void refusesAMovedIssueWhoseNewProjectIsNotAnOwnProject_AC_024_7() {
+        given(jira.issueStatus(APP, KEY))
+                .willReturn(
+                        new TrackerIssueStatus("OTHER-9", "OTHER", "VPN", "3", "Doing", "indeterminate", "jira-an"));
+
+        assertFailure(Failure.NOT_OWN_PROJECT, "31");
+        assertThat(catchThrowableOfType(() -> service.transitions(USER, KEY), MyTicketsException.class)
+                        .getFailure())
+                .isEqualTo(Failure.NOT_OWN_PROJECT);
+
+        verify(jira, never()).transition(any(), any(), any());
+    }
+
+    @Test
+    void refusesAMovedIssueInAnotherOwnProjectWithRefusedAndNoMove_AC_024_9() {
+        given(people.ownProjects(USER.id()))
+                .willReturn(List.of(new OwnProject(PROJECT, "SUP"), new OwnProject(SECOND_PROJECT, "OPS")));
+        given(jira.issueStatus(APP, KEY))
+                .willReturn(new TrackerIssueStatus("OPS-9", "OPS", "VPN", "3", "Doing", "indeterminate", "jira-binh"));
+
+        assertFailure(Failure.REFUSED, "31");
+        assertThat(catchThrowableOfType(() -> service.transitions(USER, KEY), MyTicketsException.class)
+                        .getFailure())
+                .isEqualTo(Failure.REFUSED);
+
+        verify(jira, never()).transition(any(), any(), any());
     }
 
     @ParameterizedTest
@@ -239,7 +271,7 @@ class MyTicketsServiceImplTest {
         JiraUnavailableException readFailure = spy(new JiraUnavailableException(503));
         given(readFailure.getMessage()).willReturn(message);
         given(jira.issueStatus(APP, KEY))
-                .willReturn(new TrackerIssueStatus(summary, "3", "Doing", "indeterminate", "jira-an"))
+                .willReturn(new TrackerIssueStatus(KEY, "SUP", summary, "3", "Doing", "indeterminate", "jira-an"))
                 .willThrow(readFailure);
         willThrow(new IllegalStateException(message)).given(audit).recordFor(any(), any(), any(), any(), any(), any());
         willThrow(new IllegalStateException(message)).given(listener).statusChanged(any());
