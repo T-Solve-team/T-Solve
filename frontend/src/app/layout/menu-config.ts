@@ -5,6 +5,7 @@ import {
   DashboardOutlined,
   FileSearchOutlined,
   ImportOutlined,
+  InboxOutlined,
   MessageOutlined,
   QuestionCircleOutlined,
   ReadOutlined,
@@ -21,6 +22,7 @@ export type MenuEntry = { label: string; path: string; icon: ComponentType };
 
 const REVIEW = { label: 'Review', path: paths.review, icon: CheckSquareOutlined };
 const SOLUTIONS = { label: 'Solutions', path: paths.solutions, icon: SearchOutlined };
+const MY_TICKETS = { label: 'My Tickets', path: paths.myTickets, icon: InboxOutlined };
 const KNOWLEDGE_GAPS = {
   label: 'Knowledge gaps',
   path: paths.knowledgeGaps,
@@ -63,10 +65,11 @@ const KNOWLEDGE_CHATBOT = {
  */
 export const MENUS: Record<Role, readonly MenuEntry[]> = {
   EMPLOYEE: [KNOWLEDGE_CHATBOT, WIKI, ISSUE_ASSIST],
-  TICKET_RESOLVER: [SOLUTIONS, KNOWLEDGE_GAPS, ISSUE_ASSIST],
+  TICKET_RESOLVER: [SOLUTIONS, MY_TICKETS, KNOWLEDGE_GAPS, ISSUE_ASSIST],
   PROJECT_MANAGER: [
     REVIEW,
     SOLUTIONS,
+    MY_TICKETS,
     KNOWLEDGE_GAPS,
     IMPORT,
     ISSUE_ASSIST,

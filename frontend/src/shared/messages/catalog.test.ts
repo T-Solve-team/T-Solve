@@ -167,6 +167,8 @@ describe('message catalog', () => {
       'MSG33',
       'MSG69',
       'MSG_NEW_IMPORT_2',
+      'MSG_NEW_MT_4',
+      'MSG_NEW_MT_5',
     ]);
     expect(levels.filter(([, level]) => level !== 'error' && level !== 'success')).toEqual([]);
   });
@@ -373,6 +375,31 @@ describe('message catalog', () => {
     });
   });
 
+  it('AC-024.3 AC-024.8 AC-024.9 AC-024.13 holds the five provisional My Tickets messages with exact Report3 text', () => {
+    expect(MESSAGES.MSG_NEW_MT_1).toEqual({
+      type: 'inline',
+      text: 'Your account is not matched with a {tracker_name} account. Ask your Admin for help.',
+    });
+    expect(MESSAGES.MSG_NEW_MT_2).toEqual({
+      type: 'inline',
+      text: 'No status change is available for this issue.',
+    });
+    expect(MESSAGES.MSG_NEW_MT_3).toEqual({
+      type: 'inline',
+      text: 'This change needs more information. Open the issue in {tracker_name}.',
+    });
+    expect(MESSAGES.MSG_NEW_MT_4).toEqual({
+      type: 'toast',
+      level: 'error',
+      text: '{issue_key} is no longer assigned to you. Its status was not changed.',
+    });
+    expect(MESSAGES.MSG_NEW_MT_5).toEqual({
+      type: 'toast',
+      level: 'error',
+      text: '{tracker_name} did not change the status of {issue_key}. Try again or open the issue in {tracker_name}.',
+    });
+  });
+
   it('AC-006.7 holds no code other than the Report3 web codes and approved provisional codes', () => {
     const expected: string[] = [
       ...webMessages.map(([code]) => code),
@@ -442,6 +469,11 @@ describe('message catalog', () => {
       'MSG_NEW_PI_14',
       // wiki STORY-009 (KAN-509): the Unlink confirmation, provisional until System_Messages numbers it.
       'MSG_NEW_WIKI_1',
+      'MSG_NEW_MT_1',
+      'MSG_NEW_MT_2',
+      'MSG_NEW_MT_3',
+      'MSG_NEW_MT_4',
+      'MSG_NEW_MT_5',
     ];
     expect(Object.keys(MESSAGES).sort()).toEqual(expected.sort());
     expectTypeOf<'MSG20'>().not.toMatchTypeOf<MsgCode>();

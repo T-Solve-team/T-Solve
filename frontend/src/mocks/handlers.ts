@@ -8,6 +8,7 @@ import * as jiraIntegration from '@/features/jira-integration/mocks/handlers';
 import * as knowledgeDashboard from '@/features/knowledge-dashboard/mocks/handlers';
 import * as knowledgeGap from '@/features/knowledge-gap/mocks/handlers';
 import * as myProfile from '@/features/my-profile/mocks/handlers';
+import * as myTickets from '@/features/my-tickets/mocks/handlers';
 import * as notifications from '@/features/notifications/mocks/handlers';
 import * as platformConsole from '@/features/platform-console/mocks/handlers';
 import * as review from '@/features/review/mocks/handlers';
@@ -37,6 +38,7 @@ const generatedHandlers: HttpHandler[] = Object.values(generated).flatMap((tagHa
 export const FEATURE_MOCKS = [
   auth,
   myProfile,
+  myTickets,
   users,
   workspace,
   jiraIntegration,
