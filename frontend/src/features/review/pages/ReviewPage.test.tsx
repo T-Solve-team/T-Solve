@@ -84,7 +84,7 @@ describe('ReviewPage', () => {
     expect(FakeEventSource.instances[1]?.closed).toBe(true);
   });
 
-  it('lets the tab labels wrap on a phone, so that no tab hides behind "..." (BUG-691)', async () => {
+  it('lets the tab labels wrap on a phone, so that no tab hides behind "..." (BUG-693)', async () => {
     FakeEventSource.install();
     trimReviewStore();
     openReview('/review');

@@ -46,3 +46,12 @@
 .series2 {
   background: var(--ant-color-warning);
 }
+
+/* Phone: the fixed columns are wider than the screen, so the parts of a bar go under each other (BUG-690). */
+@media (max-width: 575px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--ant-margin-xxs);
+    padding: var(--ant-padding-xs) 0;
+  }
+}

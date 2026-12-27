@@ -41,10 +41,10 @@ CRITICAL: none.
 
 Informational:
 1. **LOW** `frontend/src/features/review/pages/ReviewHistoryPage.tsx:150-158` — the MSG39 and MSG06 texts are now direct children of the frame with no padding (`Flex vertical` lost its gap, the panel has none), so the text touches the toolbar line and the left border. Fix: wrap them in an element with the toolbar's padding (CSS Module).
-2. **LOW** `docs/bug-log.md:705` — the BUG-691 row has "—" under "Fixed in"; the workbook asks for the PR number in the same PR. Fix: write #892.
+2. **LOW** `docs/bug-log.md:705` — the BUG-693 row has "—" under "Fixed in"; the workbook asks for the PR number in the same PR. Fix: write #892.
 3. **LOW** `frontend/src/features/review/pages/ReviewPage.module.css:14,28-32,51-66` — element selectors (`ul`, `li`, `div:has(> table)`) with repeated classes reach into antd internals (the spirit of guideline U3); an antd upgrade would break the look silently. Fix: for pagination and table scroller, let the FE Lead expose antd `classNames` through `DataTable`.
 4. **LOW** `frontend/src/features/review/pages/ReviewPage.module.css:61-66` — a browser without scroll-driven animations (Firefox by default) applies the end frame of `fade-end` at once, so it shows no fade. The table still scrolls. Read from the CSS, not tried in a browser.
-5. **LOW** `frontend/src/features/review/pages/ReviewPage.test.tsx:87-94` — the BUG-691 test checks only that the class is wired to the tab; it does not check the wrap rule. Accepted (jsdom has no layout).
+5. **LOW** `frontend/src/features/review/pages/ReviewPage.test.tsx:87-94` — the BUG-693 test checks only that the class is wired to the tab; it does not check the wrap rule. Accepted (jsdom has no layout).
 
 ## AC-001.1 flakiness
 Not caused by this diff, as far as the evidence goes. In the whole-folder run it timed out at `ReviewQueuePage.test.tsx:45` (a button still disabled after 5 s; the test took 15.6 s); alone the file passes 7/7 and CI passes. The diff changes nothing that enables or disables a button. It was not run on `main`, so this is inference, not a measurement. The same run also timed out `ExpiredTicketsPage.test.tsx:88` (AC-007.3), which passes alone (7/7).

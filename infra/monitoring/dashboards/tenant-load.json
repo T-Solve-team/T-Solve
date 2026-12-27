@@ -94,11 +94,11 @@
       "gridPos": { "h": 8, "w": 12, "x": 12, "y": 24 },
       "fieldConfig": {
         "defaults": {
-          "mappings": [{ "type": "value", "options": { "0": { "text": "Succeeded", "color": "green" }, "1": { "text": "Failed", "color": "red" } } }]
+          "mappings": [{ "type": "value", "options": { "0": { "text": "Succeeded", "color": "green" }, "1": { "text": "Failed", "color": "red" }, "2": { "text": "Jira not connected", "color": "#808080" } } }]
         },
         "overrides": []
       },
-      "targets": [{ "refId": "A", "expr": "(tsolve_jira_sync_last_failure_timestamp_seconds{workspace=\"$workspace\"} > bool tsolve_jira_sync_last_success_timestamp_seconds{workspace=\"$workspace\"}) or (tsolve_jira_sync_last_success_timestamp_seconds{workspace=\"$workspace\"} * 0) or (tsolve_jira_sync_last_failure_timestamp_seconds{workspace=\"$workspace\"} * 0 + 1)", "legendFormat": "{{sync}}" }]
+      "targets": [{ "refId": "A", "expr": "label_replace((tsolve_jira_connected{workspace=\"$workspace\"} == 0) + 2, \"sync\", \"Jira\", \"\", \"\") or on(workspace) ((tsolve_jira_sync_last_failure_timestamp_seconds{workspace=\"$workspace\"} > bool tsolve_jira_sync_last_success_timestamp_seconds{workspace=\"$workspace\"}) or (tsolve_jira_sync_last_success_timestamp_seconds{workspace=\"$workspace\"} * 0) or (tsolve_jira_sync_last_failure_timestamp_seconds{workspace=\"$workspace\"} * 0 + 1))", "legendFormat": "{{sync}}" }]
     }
   ]
 }

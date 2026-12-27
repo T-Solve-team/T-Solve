@@ -17,6 +17,9 @@ type FeedbackSectionProps = {
   canOpenTickets: boolean;
 };
 
+/** The three figures (380 px) and 300 px for the title: a phone scrolls the table, not the page (BUG-690). */
+const TABLE_WIDTH = 680;
+
 function ticketColumns(canOpenTickets: boolean): DataTableColumn<DashboardRatedTicket>[] {
   return [
     {
@@ -57,6 +60,7 @@ export function FeedbackSection({ feedback, canOpenTickets }: FeedbackSectionPro
             columns={columns}
             rows={feedback.topRated}
             rowKey={(row) => row.ticketId}
+            scrollX={TABLE_WIDTH}
           />
           <Typography.Title level={3}>Bottom 5 tickets</Typography.Title>
           <DataTable
@@ -64,6 +68,7 @@ export function FeedbackSection({ feedback, canOpenTickets }: FeedbackSectionPro
             columns={columns}
             rows={feedback.lowestRated}
             rowKey={(row) => row.ticketId}
+            scrollX={TABLE_WIDTH}
           />
         </Flex>
       )}

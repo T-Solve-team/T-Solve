@@ -42,7 +42,7 @@ td.title {
 }
 
 @media (max-width: 760px) {
-  /* The labels wrap, so all four tabs fit and none hides behind "..." (BUG-691). */
+  /* The labels wrap, so all four tabs fit and none hides behind "..." (BUG-693). */
   .header.header .tab.tab.tab {
     max-width: 96px;
     margin-inline-start: 0;
