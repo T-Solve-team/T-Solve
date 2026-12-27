@@ -25,6 +25,7 @@ export function seedMyTickets(): MyTicket[] {
             ? { name: 'In Progress', category: 'indeterminate' }
             : { name: 'Open', category: 'new' },
       updatedAt: new Date(Date.parse('2026-12-27T10:00:00Z') - index * 60_000).toISOString(),
+      hasOpenDraft: index === 25,
     })),
     ...Array.from({ length: 3 }, (_, index) => ({
       key: `ITNET-${2001 + index}`,
@@ -38,6 +39,7 @@ export function seedMyTickets(): MyTicket[] {
           ? { name: 'In Progress', category: 'indeterminate' }
           : { name: 'Open', category: 'new' },
       updatedAt: '2026-12-26T09:00:00Z',
+      hasOpenDraft: false,
     })),
     {
       key: 'HRHELP-3001',
@@ -48,6 +50,7 @@ export function seedMyTickets(): MyTicket[] {
       priority: 'Low',
       status: { name: 'Open', category: 'new' },
       updatedAt: '2026-12-25T09:00:00Z',
+      hasOpenDraft: false,
     },
   ];
 }

@@ -5979,7 +5979,7 @@ components:
         category: { type: string, description: 'Jira status category key: new, indeterminate or done.' }
     MyTicket:
       type: object
-      required: [key, url, summary, projectId, projectName, priority, status, updatedAt]
+      required: [key, url, summary, projectId, projectName, priority, status, updatedAt, hasOpenDraft]
       properties:
         key: { type: string }
         url: { type: string, format: uri }
@@ -5989,6 +5989,9 @@ components:
         priority: { type: [string, 'null'] }
         status: { $ref: '#/components/schemas/MyTicketStatus' }
         updatedAt: { type: string, format: date-time }
+        hasOpenDraft:
+          type: boolean
+          description: True when the issue is in Done and the caller has an open Draft for it.
     MyTicketsResponse:
       type: object
       required: [linked, truncated, issues]
@@ -6012,9 +6015,12 @@ components:
         transitionId: { type: string, minLength: 1, maxLength: 50 }
     ChangedMyTicketStatus:
       type: object
-      required: [status]
+      required: [status, hasOpenDraft]
       properties:
         status: { $ref: '#/components/schemas/MyTicketStatus' }
+        hasOpenDraft:
+          type: boolean
+          description: True when the issue is in Done and the caller has an open Draft after handling the move.
     AuditAction:
       type: string
       enum:

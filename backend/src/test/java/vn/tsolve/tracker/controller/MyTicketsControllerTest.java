@@ -10,10 +10,13 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
@@ -49,25 +52,42 @@ class MyTicketsControllerTest {
     @MockBean
     private MyTicketsService service;
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
     @WithTSolveUser(roles = Role.TICKET_RESOLVER)
-    void listsForATicketResolver_AC_024_1() throws Exception {
-        given(service.list(any(), eq(false))).willReturn(new MyTicketsResponse(true, false, List.of()));
+    void listsForATicketResolver_AC_024_1_AC_024_15(boolean hasOpenDraft) throws Exception {
+        given(service.list(any(), eq(false)))
+                .willReturn(new MyTicketsResponse(
+                        true,
+                        false,
+                        List.of(new MyTicketsResponse.MyTicket(
+                                "SUP-7",
+                                "https://x.atlassian.net/browse/SUP-7",
+                                "VPN",
+                                new UUID(24, 2),
+                                "Support",
+                                null,
+                                new MyTicketStatus("Closed", "done"),
+                                Instant.EPOCH,
+                                hasOpenDraft))));
 
         mvc.perform(get(LIST))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.linked").value(true));
+                .andExpect(jsonPath("$.linked").value(true))
+                .andExpect(jsonPath("$.issues[0].hasOpenDraft").value(hasOpenDraft));
     }
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
     @WithTSolveUser(roles = Role.PROJECT_MANAGER)
-    void changesTheStatusForAProjectManager_AC_024_6() throws Exception {
+    void changesTheStatusForAProjectManager_AC_024_6_AC_024_16(boolean hasOpenDraft) throws Exception {
         given(service.changeStatus(any(), eq("SUP-7"), eq("31")))
-                .willReturn(new ChangedMyTicketStatus(new MyTicketStatus("Closed", "done")));
+                .willReturn(new ChangedMyTicketStatus(new MyTicketStatus("Closed", "done"), hasOpenDraft));
 
         mvc.perform(change("{\"transitionId\":\"31\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status.name").value("Closed"));
+                .andExpect(jsonPath("$.status.name").value("Closed"))
+                .andExpect(jsonPath("$.hasOpenDraft").value(hasOpenDraft));
     }
 
     @Test

@@ -18,4 +18,6 @@ export interface MyTicket {
   priority: string | null;
   status: MyTicketStatus;
   updatedAt: string;
+  /** True when the issue is in Done and the caller has an open Draft for it. */
+  hasOpenDraft: boolean;
 }

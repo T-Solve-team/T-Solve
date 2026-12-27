@@ -77,7 +77,8 @@ export const handlers: HttpHandler[] = [
       if (transition.blocked)
         return problem(409, 'MSG_NEW_MT_3', { params: { issue_key: issue.key } });
       issue.status = { ...transition.status };
-      return HttpResponse.json({ status: issue.status });
+      issue.hasOpenDraft = issue.status.category === 'done';
+      return HttpResponse.json({ status: issue.status, hasOpenDraft: issue.hasOpenDraft });
     },
   ),
 ];
