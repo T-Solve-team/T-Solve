@@ -1,4 +1,20 @@
-/* Figma "Web/Table": header cells on bg/subtle with Body Strong titles; pagination 16 below the rows. */
+/* Figma "Web/Table": one outline round the rows, a small header on bg/subtle, pagination 16 below the rows. */
 .table {
   width: 100%;
+}
+
+/* A card or a dialog that already has an outline sets --table-outline to none. */
+.table .rows,
+.failed {
+  border-radius: var(--ant-border-radius);
+  box-shadow: var(--table-outline, var(--ant-box-shadow-tertiary));
+}
+
+.table .row > .headerCell {
+  border-bottom-color: var(--ant-color-text);
+  font-size: var(--ant-font-size-sm);
+}
+
+.table .row:last-child > .cell {
+  border-bottom-color: transparent;
 }

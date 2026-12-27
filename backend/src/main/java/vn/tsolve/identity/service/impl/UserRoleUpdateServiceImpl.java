@@ -12,7 +12,6 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -27,6 +26,7 @@ import vn.tsolve.common.security.Role;
 import vn.tsolve.common.security.TSolveUser;
 import vn.tsolve.identity.account.AccountSource;
 import vn.tsolve.identity.account.AccountStatus;
+import vn.tsolve.identity.dto.DepartmentRefResponse;
 import vn.tsolve.identity.dto.UserAccountResponse;
 import vn.tsolve.identity.dto.UserDetailResponse;
 import vn.tsolve.identity.dto.UserHandoverOptionsResponse.SpaceOption;
@@ -77,24 +77,19 @@ public class UserRoleUpdateServiceImpl implements UserRoleUpdateService {
                 throw required("roles", "Roles");
             }
         }
-        UUID previousDepartment =
-                target.department() == null ? null : target.department().departmentId();
-        boolean editDepartment = target.source() == AccountSource.T_SOLVE;
-        UUID departmentId = previousDepartment;
-        Long internalDepartment = null;
-        if (body.has("departmentId")) {
-            JsonNode department = body.get("departmentId");
-            departmentId = department.isTextual() ? uuid(department.textValue()) : null;
-            if ((!department.isNull() && departmentId == null)
-                    || (!editDepartment && !Objects.equals(departmentId, previousDepartment))) {
-                throw required("departmentId", "Department");
+        List<UUID> previousDepartments = target.departments().stream()
+                .map(DepartmentRefResponse::departmentId)
+                .toList();
+        boolean editDepartments = target.source() == AccountSource.T_SOLVE;
+        List<UUID> departmentIds = previousDepartments;
+        if (editDepartments || body.has("departmentIds")) {
+            departmentIds = departmentIds(body.path("departmentIds"));
+            boolean valid = editDepartments
+                    ? write.areActiveDepartments(departmentIds)
+                    : Set.copyOf(departmentIds).equals(Set.copyOf(previousDepartments));
+            if (!valid) {
+                throw required("departmentIds", "Department");
             }
-            if (editDepartment && departmentId != null) {
-                internalDepartment =
-                        write.activeDepartment(departmentId).orElseThrow(() -> required("departmentId", "Department"));
-            }
-        } else if (editDepartment) {
-            throw required("departmentId", "Department");
         }
         List<Space> spaces = write.spaces();
         List<UUID> selected = selectedSpaces(body.path("spaceIds"), roles, spaces, userId);
@@ -150,10 +145,10 @@ public class UserRoleUpdateServiceImpl implements UserRoleUpdateService {
         for (Choice choice : handoverSpaces) {
             write.transferSpace(UUID.fromString(choice.id()), UUID.fromString(choice.recipientId()));
         }
-        write.replaceAssignments(userId, roles, internalDepartment, selected, editDepartment);
+        write.replaceAssignments(userId, roles, departmentIds, selected, editDepartments);
         Map<String, Object> history = new LinkedHashMap<>();
-        history.put("before", assignments(target.roles(), previousDepartment, beforeSpaces));
-        history.put("after", assignments(List.copyOf(roles), departmentId, selected));
+        history.put("before", assignments(target.roles(), previousDepartments, beforeSpaces));
+        history.put("after", assignments(List.copyOf(roles), departmentIds, selected));
         history.put(
                 "spaceHandovers",
                 handoverSpaces.stream()
@@ -165,10 +160,10 @@ public class UserRoleUpdateServiceImpl implements UserRoleUpdateService {
         return detail.getDetail(userId, caller);
     }
 
-    private static Map<String, Object> assignments(List<Role> roles, UUID departmentId, List<UUID> spaces) {
+    private static Map<String, Object> assignments(List<Role> roles, List<UUID> departmentIds, List<UUID> spaces) {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("roles", roles);
-        result.put("departmentId", departmentId);
+        result.put("departmentIds", departmentIds);
         result.put("spaceIds", spaces);
         return result;
     }
@@ -185,6 +180,17 @@ public class UserRoleUpdateServiceImpl implements UserRoleUpdateService {
             }
         }
         return roles;
+    }
+
+    /** Each named once; whether they may be saved depends on the source of the Account (AC-007.13). */
+    private static List<UUID> departmentIds(JsonNode node) {
+        if (!node.isArray()) throw required("departmentIds", "Department");
+        var ids = new LinkedHashSet<UUID>();
+        for (JsonNode value : node) {
+            UUID id = value.isTextual() ? uuid(value.textValue()) : null;
+            if (id == null || !ids.add(id)) throw required("departmentIds", "Department");
+        }
+        return List.copyOf(ids);
     }
 
     private static List<UUID> selectedSpaces(JsonNode node, Set<Role> roles, List<Space> spaces, UUID userId) {

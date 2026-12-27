@@ -1,7 +1,7 @@
 package vn.tsolve.tracker.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.offset;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -13,6 +13,9 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -33,8 +36,13 @@ import vn.tsolve.search.retrieval.service.SolutionRetrieval;
 import vn.tsolve.tracker.client.TicketTrackerClient;
 import vn.tsolve.tracker.dto.JiraAccount;
 import vn.tsolve.tracker.dto.Recommendation;
+import vn.tsolve.tracker.dto.Recommendation.Way;
+import vn.tsolve.tracker.dto.TrackerUrgencyFields;
+import vn.tsolve.tracker.dto.Urgency;
 import vn.tsolve.tracker.entity.SuggestionResult;
+import vn.tsolve.tracker.exception.JiraRejectedException;
 import vn.tsolve.tracker.exception.JiraUnavailableException;
+import vn.tsolve.tracker.service.impl.ResolverRecommender.Candidate;
 
 /** STORY-023: who auto-assign picks, and that it never blocks the hand-over. */
 @ExtendWith({MockitoExtension.class, OutputCaptureExtension.class})
@@ -46,6 +54,9 @@ class ResolverRecommenderTest {
     private static final UUID CHI = UUID.fromString("bbbbbbbb-cccc-dddd-eeee-ffffffffffff");
     private static final JiraAccount ACCOUNT =
             new JiraAccount("https://acme.atlassian.net", "1324a887-45db-1bf4-1e99-ef0ff456d421", "secret-token");
+    private static final Instant NOW = Instant.parse("2026-12-28T02:00:00Z");
+    private static final List<Double> WEIGHTS = List.of(0.0, 0.01, 0.03, 0.2);
+    private static final List<Integer> LIMITS = List.of(4, 8, 24, 40);
     private static final float[] VECTOR = new float[1024];
 
     @Mock
@@ -72,7 +83,7 @@ class ResolverRecommenderTest {
     }
 
     @Test
-    void picksTheResolverWithTheHighestSummedSimilarity_AC_023_1_AC_023_3() {
+    void picksTheResolverWithTheHighestSummedSimilarity_AC_023_1_AC_023_3_AC_023_15() {
         givenCandidates();
         given(embeddings.embed(List.of("VPN drops every hour\nSince Monday"))).willReturn(List.of(VECTOR));
         given(retrieval.nearestJiraTicketsOfProject(PROJECT_ID, VECTOR, 0.5, 20))
@@ -83,81 +94,124 @@ class ResolverRecommenderTest {
                         new SimilarJiraTicket("SUP-4", 0.7)));
         given(jira.assignees(ACCOUNT, List.of("SUP-1", "SUP-2", "SUP-3", "SUP-4")))
                 .willReturn(Map.of("SUP-1", "jira-an", "SUP-2", "jira-an", "SUP-3", "jira-binh", "SUP-4", "jira-gone"));
-        given(jira.openIssueCounts(eq(ACCOUNT), eq("SUP"), any())).willReturn(Map.of("jira-an", 1));
+        givenIssue("Medium");
+        given(jira.openIssues(eq(ACCOUNT), eq("SUP"), any(), any())).willReturn(List.of(open("jira-an", "Medium")));
 
-        Optional<Recommendation> result = recommender(true).recommend(ACCOUNT, row, "SUP");
-
-        // An: 0.9 + 0.8 - 0.1 = 1.6; Binh: 0.95, below the minimum; jira-gone is no candidate.
-        assertThat(result).hasValueSatisfying(recommendation -> {
-            assertThat(recommendation.resolverId()).isEqualTo(AN);
-            assertThat(recommendation.jiraAccountId()).isEqualTo("jira-an");
-            assertThat(recommendation.score()).isCloseTo(1.6, offset(1e-9));
-        });
+        // An knows it with 1.7; Binh has 0.95, below the minimum; jira-gone is no candidate.
+        assertThat(recommender(true).recommend(ACCOUNT, row, "SUP"))
+                .contains(new Recommendation(
+                        AN, "jira-an", Way.SIMILAR_TICKETS, new Urgency(3, Urgency.Source.PRIORITY)));
+        verify(ports, never()).defaultResolver(any());
     }
 
     @Test
-    void breaksTiesByFewerOpenIssuesThenByTheTopSimilarity_AC_023_4() {
-        // Binary-exact similarities, so equal scores are really equal.
-        Map<String, List<Double>> equalScores = Map.of(
-                "jira-an", List.of(0.5, 0.5),
-                "jira-binh", List.of(0.75, 0.25),
-                "jira-chi", List.of(0.875, 0.125));
-        assertThat(ResolverRecommender.best(equalScores, Map.of(), 0.25, 1.0)
-                        .map(ResolverRecommender.Scored::jiraAccountId))
-                .contains("jira-chi");
+    void givesAMediumIssueToTheMoreSkilledAndAHighestOneToTheFree_AC_023_3() {
+        List<Candidate> candidates =
+                List.of(new Candidate("jira-an", 4.8, 0.9, 12, 4), new Candidate("jira-binh", 2.4, 0.9, 0, 0));
 
-        Map<String, List<Double>> loaded =
-                Map.of("jira-an", List.of(0.5, 0.5, 0.25), "jira-chi", List.of(0.875, 0.125));
-        assertThat(ResolverRecommender.best(loaded, Map.of("jira-an", 1), 0.25, 1.0)
-                        .map(ResolverRecommender.Scored::jiraAccountId))
-                .contains("jira-chi");
+        assertThat(bySkill(candidates, 1)).contains("jira-an");
+        assertThat(bySkill(candidates, 3)).contains("jira-an");
+        assertThat(bySkill(candidates, 5)).contains("jira-binh");
+    }
 
-        Map<String, List<Double>> same = Map.of("jira-an", List.of(0.5, 0.5), "jira-binh", List.of(0.5, 0.5));
-        assertThat(ResolverRecommender.best(same, Map.of("jira-an", 0, "jira-binh", 2), 0.0, 1.0)
-                        .map(ResolverRecommender.Scored::jiraAccountId))
+    @Test
+    void countsWorkloadMoreForAHighIssueThanForALowOne_AC_023_3() {
+        List<Candidate> candidates =
+                List.of(new Candidate("jira-an", 3.0, 0.9, 10, 2), new Candidate("jira-binh", 2.0, 0.9, 2, 1));
+
+        // Level 2: 2.9 against 1.98. Level 4: 1.0 against 1.6.
+        assertThat(bySkill(candidates, 2)).contains("jira-an");
+        assertThat(bySkill(candidates, 4)).contains("jira-binh");
+    }
+
+    @Test
+    void neverGivesAnUrgentIssueToAFreeResolverWithLessThanHalfOfTheBestSkill_AC_023_3() {
+        List<Candidate> candidates =
+                List.of(new Candidate("jira-an", 8.0, 0.9, 30, 6), new Candidate("jira-binh", 1.6, 0.9, 0, 0));
+
+        assertThat(bySkill(candidates, 5)).contains("jira-an");
+    }
+
+    @Test
+    void breaksTiesBySkillThenWorkloadThenTheTopSimilarity_AC_023_4() {
+        assertThat(bySkill(
+                        List.of(new Candidate("jira-an", 1.0, 0.9, 3, 1), new Candidate("jira-binh", 1.5, 0.6, 3, 1)),
+                        5))
+                .contains("jira-binh");
+        assertThat(bySkill(
+                        List.of(new Candidate("jira-an", 1.5, 0.9, 3, 1), new Candidate("jira-binh", 1.5, 0.6, 2, 1)),
+                        1))
+                .contains("jira-binh");
+        assertThat(bySkill(
+                        List.of(new Candidate("jira-an", 1.5, 0.6, 3, 1), new Candidate("jira-binh", 1.5, 0.9, 3, 1)),
+                        3))
+                .contains("jira-binh");
+    }
+
+    @Test
+    void reachesTheMinimumSkillDespiteFloatNoise_AC_023_3() {
+        assertThat(bySkill(List.of(Candidate.of("jira-an", List.of(0.3, 0.6, 0.1), 0, 0)), 3))
                 .contains("jira-an");
-    }
-
-    @Test
-    void breaksAFloatNoiseTieByOpenIssues_AC_023_4() {
-        Map<String, List<Double>> similarities = Map.of("jira-an", List.of(0.5, 0.77), "jira-binh", List.of(0.5, 0.57));
-
-        assertThat(ResolverRecommender.best(similarities, Map.of("jira-an", 2, "jira-binh", 0), 0.1, 1.0))
-                .hasValueSatisfying(scored -> {
-                    assertThat(scored.jiraAccountId()).isEqualTo("jira-binh");
-                    assertThat(scored.score()).isEqualTo(1.07);
-                });
-    }
-
-    @Test
-    void reachesTheMinimumDespiteFloatNoise_AC_023_5() {
-        assertThat(ResolverRecommender.best(Map.of("jira-an", List.of(0.5, 0.9)), Map.of("jira-an", 4), 0.1, 1.0))
-                .hasValueSatisfying(scored -> {
-                    assertThat(scored.jiraAccountId()).isEqualTo("jira-an");
-                    assertThat(scored.score()).isEqualTo(1.0);
-                });
-    }
-
-    @Test
-    void recommendsNobodyBelowTheMinimumScore_AC_023_5() {
-        assertThat(ResolverRecommender.best(Map.of("jira-an", List.of(0.6, 0.5)), Map.of("jira-an", 2), 0.1, 1.0))
+        assertThat(bySkill(List.of(Candidate.of("jira-an", List.of(0.99), 0, 0)), 3))
                 .isEmpty();
     }
 
     @Test
-    void recommendsNobodyWithoutNeighboursOrCandidates_AC_023_5() {
-        given(ports.resolvers(PROJECT_ID)).willReturn(Set.of());
-
-        assertThat(recommender(true).recommend(ACCOUNT, row, "SUP")).isEmpty();
-        verifyNoInteractions(embeddings, retrieval, jira);
-
+    void givesAnIssueNobodyKnowsToTheLeastWork_AC_023_14() {
         givenCandidates();
         given(embeddings.embed(any())).willReturn(List.of(VECTOR));
         given(retrieval.nearestJiraTicketsOfProject(any(), any(), anyDouble(), anyInt()))
                 .willReturn(List.of());
+        givenIssue("High");
+        // Two Highest Issues are more work than three Low ones.
+        given(jira.openIssues(eq(ACCOUNT), eq("SUP"), any(), any()))
+                .willReturn(List.of(
+                        open("jira-an", "Highest"),
+                        open("jira-an", "Highest"),
+                        open("jira-binh", "Low"),
+                        open("jira-binh", "Low"),
+                        open("jira-binh", "Low")));
+
+        assertThat(recommender(true).recommend(ACCOUNT, row, "SUP"))
+                .contains(
+                        new Recommendation(BINH, "jira-binh", Way.LEAST_WORK, new Urgency(4, Urgency.Source.PRIORITY)));
+        verify(jira, never()).assignees(any(), any());
+    }
+
+    @Test
+    void breaksALeastWorkTieByDefaultResolverThenOpenIssuesThenTheOldestAccount_AC_023_14() {
+        Candidate an = new Candidate("jira-an", 0, 0, 4, 2);
+        Candidate binh = new Candidate("jira-binh", 0, 0, 4, 1);
+        Candidate chi = new Candidate("jira-chi", 0, 0, 4, 1);
+
+        assertThat(ResolverRecommender.leastWork(List.of(an, binh, chi), "jira-an"::equals))
+                .isEqualTo(an);
+        assertThat(ResolverRecommender.leastWork(List.of(an, binh, chi), id -> false))
+                .isEqualTo(binh);
+        assertThat(ResolverRecommender.leastWork(List.of(chi, binh), id -> false))
+                .isEqualTo(chi);
+    }
+
+    @Test
+    void choosesTheDefaultResolverWhenEverybodyIsFree_AC_023_14() {
+        givenCandidates();
+        given(row.getIssueSummary()).willReturn(" ");
+        given(row.getIssueDescription()).willReturn(null);
+        givenIssue(null);
+        given(jira.openIssues(any(), any(), any(), any())).willReturn(List.of());
+        given(ports.defaultResolver(PROJECT_ID)).willReturn(Optional.of(BINH));
+
+        assertThat(recommender(true).recommend(ACCOUNT, row, "SUP"))
+                .contains(new Recommendation(BINH, "jira-binh", Way.LEAST_WORK, new Urgency(3, Urgency.Source.NONE)));
+        verifyNoInteractions(embeddings, retrieval);
+    }
+
+    @Test
+    void recommendsNobodyWithoutCandidates_AC_023_5() {
+        given(ports.resolvers(PROJECT_ID)).willReturn(Set.of());
 
         assertThat(recommender(true).recommend(ACCOUNT, row, "SUP")).isEmpty();
-        verifyNoInteractions(jira);
+        verifyNoInteractions(embeddings, retrieval, jira);
     }
 
     @Test
@@ -170,15 +224,42 @@ class ResolverRecommenderTest {
     }
 
     @Test
-    void skipsTheOpenIssueReadWhenNoNeighbourBelongsToACandidate_AC_023_5() {
+    void readsTheSlaOfTheIssueAndOfTheOpenOnes_AC_023_2_AC_023_13() {
         givenCandidates();
         given(embeddings.embed(any())).willReturn(List.of(VECTOR));
-        given(retrieval.nearestJiraTicketsOfProject(any(), any(), anyDouble(), anyInt()))
-                .willReturn(List.of(new SimilarJiraTicket("SUP-1", 0.9)));
-        given(jira.assignees(ACCOUNT, List.of("SUP-1"))).willReturn(Map.of());
+        given(jira.resolutionSlaField(ACCOUNT)).willReturn(Optional.of("customfield_10052"));
+        given(jira.urgencyFields(ACCOUNT, "SUP-99", "customfield_10052"))
+                .willReturn(new TrackerUrgencyFields(null, "Low", null, NOW));
+        given(jira.openIssues(eq(ACCOUNT), eq("SUP"), any(), eq("customfield_10052")))
+                .willReturn(
+                        List.of(new TrackerUrgencyFields("jira-an", "Lowest", null, NOW), open("jira-binh", "High")));
 
-        assertThat(recommender(true).recommend(ACCOUNT, row, "SUP")).isEmpty();
-        verify(jira, never()).openIssueCounts(any(), any(), any());
+        // An has one breached Issue (5), Binh one High Issue (4).
+        assertThat(recommender(true).recommend(ACCOUNT, row, "SUP"))
+                .contains(new Recommendation(BINH, "jira-binh", Way.LEAST_WORK, new Urgency(5, Urgency.Source.SLA)));
+    }
+
+    @Test
+    void goesOnWithoutSlaWhenTheFieldsCannotBeRead_AC_023_17(CapturedOutput output) {
+        givenCandidates();
+        given(embeddings.embed(any())).willReturn(List.of(VECTOR));
+        given(jira.resolutionSlaField(ACCOUNT)).willThrow(new JiraRejectedException(403));
+        given(jira.urgencyFields(ACCOUNT, "SUP-99", null))
+                .willReturn(new TrackerUrgencyFields(null, "Highest", null, null));
+        given(jira.openIssues(ACCOUNT, "SUP", Set.of("jira-an", "jira-binh"), null))
+                .willReturn(List.of(open("jira-an", "Low")));
+
+        assertThat(recommender(true).recommend(ACCOUNT, row, "SUP"))
+                .hasValueSatisfying(
+                        recommendation -> assertThat(recommendation.reason()).isEqualTo("LEAST_WORK:5:PRIORITY"));
+        assertThat(output).contains("Auto-assign for SUP-99 without SLA: JiraRejectedException");
+    }
+
+    @Test
+    void refusesWrongWeightsAndLimitsAtTheStart_AC_023_3_AC_023_12() {
+        assertThatIllegalArgumentException().isThrownBy(() -> recommender(true, List.of(0.1), LIMITS));
+        assertThatIllegalArgumentException().isThrownBy(() -> recommender(true, List.of(0.0, 0.1, -0.1, 0.2), LIMITS));
+        assertThatIllegalArgumentException().isThrownBy(() -> recommender(true, WEIGHTS, List.of(8, 4, 24, 40)));
     }
 
     @Test
@@ -195,20 +276,23 @@ class ResolverRecommenderTest {
     void givesNoRecommendationWhenRetrievalOrJiraFails_AC_023_6() {
         givenCandidates();
         given(embeddings.embed(any())).willReturn(List.of(VECTOR));
-        // First call: retrieval fails; second: the assignee read fails; third: the open issue read fails.
+        // One more step works on every call: retrieval, assignees, the Issue, the open Issues.
         given(retrieval.nearestJiraTicketsOfProject(any(), any(), anyDouble(), anyInt()))
                 .willThrow(new IllegalStateException("database"))
                 .willReturn(List.of(new SimilarJiraTicket("SUP-1", 0.9)));
         given(jira.assignees(any(), any()))
                 .willThrow(new JiraUnavailableException(503))
                 .willReturn(Map.of("SUP-1", "jira-an"));
-        given(jira.openIssueCounts(any(), any(), any())).willThrow(new JiraUnavailableException(0));
+        given(jira.urgencyFields(any(), any(), any()))
+                .willThrow(new JiraUnavailableException(503))
+                .willReturn(new TrackerUrgencyFields(null, "High", null, null));
+        given(jira.openIssues(any(), any(), any(), any())).willThrow(new JiraUnavailableException(0));
 
         ResolverRecommender recommender = recommender(true);
-        assertThat(recommender.recommend(ACCOUNT, row, "SUP")).isEmpty();
-        assertThat(recommender.recommend(ACCOUNT, row, "SUP")).isEmpty();
-        assertThat(recommender.recommend(ACCOUNT, row, "SUP")).isEmpty();
-        verify(jira).openIssueCounts(any(), any(), any());
+        for (int call = 0; call < 4; call++) {
+            assertThat(recommender.recommend(ACCOUNT, row, "SUP")).isEmpty();
+        }
+        verify(jira).openIssues(any(), any(), any(), any());
     }
 
     @Test
@@ -221,7 +305,7 @@ class ResolverRecommenderTest {
     @Test
     void returnsNoNeighbourDetailInTheRecommendation_AC_023_9() {
         assertThat(Arrays.stream(Recommendation.class.getRecordComponents()).map(component -> component.getName()))
-                .containsExactly("resolverId", "jiraAccountId", "score");
+                .containsExactly("resolverId", "jiraAccountId", "way", "urgency");
     }
 
     private void givenCandidates() {
@@ -229,9 +313,37 @@ class ResolverRecommenderTest {
         given(ports.jiraAccountId(AN)).willReturn(Optional.of("jira-an"));
         given(ports.jiraAccountId(BINH)).willReturn(Optional.of("jira-binh"));
         given(ports.jiraAccountId(CHI)).willReturn(Optional.empty());
+        lenient().when(ports.workingHours()).thenReturn(Optional.of(new UrgencyScaleTest.DefaultHours()));
+    }
+
+    private void givenIssue(String priority) {
+        given(jira.urgencyFields(ACCOUNT, "SUP-99", null))
+                .willReturn(new TrackerUrgencyFields(null, priority, null, null));
+    }
+
+    private static TrackerUrgencyFields open(String assignee, String priority) {
+        return new TrackerUrgencyFields(assignee, priority, null, null);
+    }
+
+    private static Optional<String> bySkill(List<Candidate> candidates, int level) {
+        return ResolverRecommender.bySkill(candidates, level, 1.0, WEIGHTS).map(Candidate::jiraAccountId);
     }
 
     private ResolverRecommender recommender(boolean enabled) {
-        return new ResolverRecommender(embeddings, retrieval, jira, ports, enabled, 0.5, 1.0, 0.1);
+        return recommender(enabled, WEIGHTS, LIMITS);
+    }
+
+    private ResolverRecommender recommender(boolean enabled, List<Double> weights, List<Integer> limits) {
+        return new ResolverRecommender(
+                embeddings,
+                retrieval,
+                jira,
+                ports,
+                Clock.fixed(NOW, ZoneOffset.UTC),
+                enabled,
+                0.5,
+                1.0,
+                weights,
+                limits);
     }
 }

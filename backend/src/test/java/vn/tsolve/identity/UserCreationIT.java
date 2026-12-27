@@ -176,7 +176,7 @@ class UserCreationIT {
         var input = new java.util.HashMap<String, Object>();
         input.put("email", " " + prefix + suffix + "@" + DOMAIN.toUpperCase(java.util.Locale.ROOT) + " ");
         input.put("roles", roles);
-        input.put("departmentId", dept);
+        input.put("departmentIds", dept == null ? null : List.of(dept));
         input.put("spaceIds", spaces);
         return post("/api/v1/users")
                 .with(csrf())
@@ -202,11 +202,11 @@ class UserCreationIT {
         assertThat(body.get("fullName").isNull()).isTrue();
         assertThat(body.get("lastSignInAt").isNull()).isTrue();
         assertThat(body.get("status").asText()).isEqualTo("ACTIVE");
-        assertThat(body.at("/department/departmentId").asText()).isEqualTo(department.toString());
+        assertThat(body.at("/departments/0/departmentId").asText()).isEqualTo(department.toString());
         assertThat(body.get("roles").toString()).contains("EMPLOYEE", "KNOWLEDGE_MANAGER", "ADMIN");
         JdbcTemplate db = TwoTenantDatabases.tenantA();
         assertThat(db.queryForObject(
-                        "SELECT count(*) FROM app_user WHERE id = ? AND full_name IS NULL AND first_sign_in_at IS NULL AND last_sign_in_at IS NULL AND created_at IS NOT NULL AND department_id IS NOT NULL",
+                        "SELECT count(*) FROM app_user WHERE id = ? AND full_name IS NULL AND first_sign_in_at IS NULL AND last_sign_in_at IS NULL AND created_at IS NOT NULL",
                         Integer.class,
                         id))
                 .isEqualTo(1);
@@ -221,7 +221,7 @@ class UserCreationIT {
                 .isEqualTo(1);
         JsonNode details = mapper.readTree(
                 db.queryForObject("SELECT details::text FROM audit_log_entry WHERE target_id = ?", String.class, id));
-        assertThat(details.get("departmentId").asText()).isEqualTo(department.toString());
+        assertThat(details.at("/departmentIds/0").asText()).isEqualTo(department.toString());
         assertThat(details.get("spaceIds").get(0).asText()).isEqualTo(space.toString());
         assertThat(details.get("roles").toString()).contains("ADMIN", "EMPLOYEE");
         JdbcTemplate beta = TwoTenantDatabases.tenantB();
@@ -264,9 +264,8 @@ class UserCreationIT {
 
         assertThat(account.path("source").asText()).isEqualTo("T_SOLVE");
         assertThat(account.path("deactivationReason").isNull()).isTrue();
-        assertThat(account.get("departmentConflict").booleanValue()).isFalse();
         assertThat(account.get("handoverOpen").booleanValue()).isFalse();
-        assertThat(account.path("department").isNull()).isTrue();
+        assertThat(account.get("departments")).isEmpty();
         assertThat(account.path("roles").toString()).isEqualTo("[\"EMPLOYEE\",\"KNOWLEDGE_MANAGER\",\"ADMIN\"]");
         assertThat(TwoTenantDatabases.tenantA()
                         .queryForObject(
@@ -294,7 +293,7 @@ class UserCreationIT {
         perform(create("inactive", List.of(), department, List.of()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("MSG01"))
-                .andExpect(jsonPath("$.fieldErrors[0].field").value("departmentId"));
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("departmentIds"));
         assertNoAccount("inactive");
     }
 

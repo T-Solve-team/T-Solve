@@ -1,17 +1,32 @@
-/* Figma "Web/Status Tag": pill, 22 high, Small text. Colours come from antd's preset Tag colours. */
-.tag {
+/*
+ * Figma "Web/Status Tag": a drawn label with square corners, 1.5 px outline in the colour of its text, Small text.
+ * Only "needs attention" is filled, so it stands out in a table. The doubled class wins over antd's own rule.
+ */
+.tag.tag {
   margin-inline-end: 0;
-  border-radius: 999px;
+  border-color: currentColor;
+  background: var(--ant-color-bg-container);
+  font-weight: 600;
 }
 
-/*
- * antd's preset text of these two stays under 4.5 : 1 on its own background. antd's own rule counts
- * four classes (tag, preset, variant, not disabled), so ours needs five to win.
- */
-.tag.tag.tag.tag.green {
+.tag.blue {
+  color: var(--ant-color-primary);
+}
+
+.tag.green {
   color: var(--ant-color-success-text);
 }
 
-.tag.tag.tag.tag.orange {
-  color: var(--ant-color-warning-text);
+.tag.yellow {
+  border-color: var(--ant-color-warning);
+  background: var(--ant-color-warning);
+  color: var(--ant-color-text);
+}
+
+.tag.red {
+  color: var(--ant-color-error-text);
+}
+
+.tag.grey {
+  color: var(--ant-color-text-description);
 }

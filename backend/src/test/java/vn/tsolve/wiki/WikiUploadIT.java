@@ -50,6 +50,7 @@ import vn.tsolve.common.exception.BusinessRuleException;
 import vn.tsolve.common.exception.CodedException;
 import vn.tsolve.common.security.Role;
 import vn.tsolve.common.security.TSolveUser;
+import vn.tsolve.identity.UserDepartmentFixtures;
 import vn.tsolve.platform.dto.StoredFile;
 import vn.tsolve.platform.service.FileStorage;
 import vn.tsolve.wiki.dto.WikiDocumentRef;
@@ -317,7 +318,7 @@ class WikiUploadIT extends WikiReadTestSupport {
         assertThat(service.download(user, id).fileName()).isEqualTo("guide.pdf");
         assertThatThrownBy(() -> publish("Other", null))
                 .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
-        jdbc.update("UPDATE app_user SET department_id = NULL WHERE id = ?", user);
+        UserDepartmentFixtures.set(jdbc, user);
         assertUnavailable(id);
         jdbc.update("UPDATE wiki_document SET visibility = 'COMPANY_WIDE' WHERE wiki_document_id = ?", id);
         assertThat(service.download(user, id).contentType()).isEqualTo("application/pdf");

@@ -13,6 +13,7 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 import vn.tsolve.ai.client.EmbeddingClient;
 import vn.tsolve.common.security.Role;
+import vn.tsolve.identity.UserDepartmentFixtures;
 import vn.tsolve.identity.service.ScopeAccessService;
 import vn.tsolve.search.embedding.repository.PgVector;
 import vn.tsolve.search.scope.service.VisibleScope;
@@ -62,11 +63,11 @@ final class IsolationFixtures {
 
     private static UUID account(JdbcTemplate db, long department, String email, String role) {
         UUID id = db.queryForObject(
-                "INSERT INTO app_user(email,full_name,status,created_at,department_id) VALUES (?,?,'ACTIVE',now(),?) RETURNING id",
+                "INSERT INTO app_user(email,full_name,status,created_at) VALUES (?,?,'ACTIVE',now()) RETURNING id",
                 UUID.class,
                 email,
-                email,
-                department);
+                email);
+        UserDepartmentFixtures.setByKey(db, id, department);
         db.update("INSERT INTO user_role(user_id,role,assigned_at) VALUES (?,?,now())", id, role);
         return id;
     }

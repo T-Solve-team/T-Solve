@@ -147,20 +147,18 @@ export function SolutionsPage() {
           />
         </section>
       ) : (
-        <div className={styles.card}>
-          <SolutionsTable
-            rows={solutions.data?.content}
-            total={solutions.data?.page.totalElements ?? 0}
-            isLoading={solutions.isPending}
-            error={solutions.isError ? solutions.error : null}
-            onRetry={() => void solutions.refetch()}
-            page={list.page}
-            onPageChange={list.setPage}
-            sort={sort}
-            onSortChange={list.setSort}
-            emptyAction={clearFilters || undefined}
-          />
-        </div>
+        <SolutionsTable
+          rows={solutions.data?.content}
+          total={solutions.data?.page.totalElements ?? 0}
+          isLoading={solutions.isPending}
+          error={solutions.isError ? solutions.error : null}
+          onRetry={() => void solutions.refetch()}
+          page={list.page}
+          onPageChange={list.setPage}
+          sort={sort}
+          onSortChange={list.setSort}
+          emptyAction={clearFilters || undefined}
+        />
       )}
     </Flex>
   );

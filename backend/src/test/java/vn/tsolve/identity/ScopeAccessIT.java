@@ -136,19 +136,16 @@ class ScopeAccessIT {
     @Test
     void countsOwnDepartmentAndProjectDepartmentsIndependently_AC_011_2() {
         JdbcTemplate db = TwoTenantDatabases.tenantA();
-        db.update("UPDATE app_user SET department_id = NULL WHERE id = ?", PM);
+        UserDepartmentFixtures.set(db, PM);
         scope.runIn(TwoTenantDatabases.ACME, () -> {
             assertThat(service.canAccessDepartment(PM, D1)).isTrue();
             return null;
         });
         db.update("DELETE FROM project_membership WHERE user_id = ?", PM);
-        db.update(
-                "UPDATE app_user SET department_id = (SELECT department_id FROM department WHERE public_id = ?) WHERE"
-                        + " id = ?",
-                D2,
-                PM);
+        UserDepartmentFixtures.set(db, PM, D2, D3);
         scope.runIn(TwoTenantDatabases.ACME, () -> {
             assertThat(service.canAccessDepartment(PM, D2)).isTrue();
+            assertThat(service.canAccessDepartment(PM, D3)).isTrue();
             assertThat(service.canAccessDepartment(PM, D1)).isFalse();
             return null;
         });
@@ -386,12 +383,13 @@ class ScopeAccessIT {
 
     private void user(JdbcTemplate db, UUID id, UUID department, String status, String... roles) {
         db.update(
-                "INSERT INTO app_user(id,email,status,created_at,department_id) VALUES (?,?,?,now(),(SELECT"
-                        + " department_id FROM department WHERE public_id = ?))",
+                "INSERT INTO app_user(id,email,status,created_at) VALUES (?,?,?,now())",
                 id,
                 id + "@scope-fixture.test",
-                status,
-                department);
+                status);
+        if (department != null) {
+            UserDepartmentFixtures.set(db, id, department);
+        }
         for (String role : roles) {
             db.update("INSERT INTO user_role(user_id,role,assigned_at) VALUES (?,?,now())", id, role);
         }

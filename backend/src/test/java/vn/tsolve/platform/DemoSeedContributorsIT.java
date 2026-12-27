@@ -79,8 +79,8 @@ class DemoSeedContributorsIT {
         assertThat(count(db, """
             SELECT count(*) FROM project p LEFT JOIN project_membership m
                 ON m.project_id = p.public_id AND m.role_in_project = 'PROJECT_MANAGER'
-            LEFT JOIN app_user u ON u.id = m.user_id
-            WHERE u.department_id IS DISTINCT FROM p.department_id
+            WHERE NOT EXISTS (SELECT 1 FROM user_department ud
+                WHERE ud.user_id = m.user_id AND ud.department_id = p.department_id)
             """)).isZero();
         assertThat(count(db, """
             SELECT count(*) FROM (SELECT m.user_id FROM project_membership m

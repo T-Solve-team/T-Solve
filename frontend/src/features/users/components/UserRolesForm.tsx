@@ -4,6 +4,7 @@ import { Fragment, useId } from 'react';
 import {
   Role,
   UserAccountSource,
+  useGetJiraMapping,
   useGetUserCreationOptions,
   useGetUserDepartments,
   type UpdateUserRolesRequest,
@@ -28,11 +29,13 @@ export function UserRolesForm({ user }: UserRolesFormProps) {
   const roles: UpdateUserRolesRequest['roles'] = Form.useWatch('roles', form) ?? user.roles;
   const departments = useGetUserDepartments();
   const options = useGetUserCreationOptions();
+  const mapping = useGetJiraMapping();
   const flow = useRoleUpdateFlow(user, (error) => {
     if (!applyApiErrors(form, error)) showMessage(error.code, error.params);
   });
   const derivedHelpId = useId();
   const isJira = user.source === UserAccountSource.JIRA;
+  const rolesSource = mapping.data?.projectRoles.length === 0 ? 'Projects' : 'Jira';
   const isKnowledgeManager = roles.includes(Role.KNOWLEDGE_MANAGER);
   const isBusy = flow.isPending || flow.step !== null;
   const protectsAdmin = user.isCurrentUser && user.roles.includes(Role.ADMIN);
@@ -56,19 +59,21 @@ export function UserRolesForm({ user }: UserRolesFormProps) {
         onFinish={flow.submit}
         initialValues={{
           roles: user.roles,
-          departmentId: user.department?.departmentId ?? null,
+          departmentIds: user.departments.map((department) => department.departmentId),
           spaceIds: user.managedSpaces.map((space) => space.spaceId),
         }}
       >
         <FormField<UpdateUserRolesRequest>
-          name="departmentId"
+          name="departmentIds"
           label="Department"
           extra={isJira ? <FromJiraLabel /> : undefined}
         >
           <Select
+            mode="multiple"
             allowClear
             disabled={isJira}
             virtual={false}
+            optionFilterProp="label"
             options={departments.data.map((department) => ({
               value: department.departmentId,
               label: department.name,
@@ -110,7 +115,7 @@ export function UserRolesForm({ user }: UserRolesFormProps) {
                   >
                     {ROLE_LABELS[value]}
                   </Checkbox>
-                  {isDerived && isJira && <FromJiraLabel id={labelId} />}
+                  {isDerived && isJira && <FromJiraLabel id={labelId} source={rolesSource} />}
                 </Fragment>
               );
             })}

@@ -109,7 +109,8 @@ export const handlers: HttpHandler[] = [
     const countedThrough = hasRun ? runDay.subtract(3, 'day').format('YYYY-MM-DD') : null;
     const countedTo = countedThrough && countedThrough < period.to ? countedThrough : period.to;
     const countedDays = hasRun ? Math.max(0, dayjs(countedTo).diff(period.from, 'day') + 1) : 0;
-    const conversationDays = departmentId ? countedDays : countedDays * 2;
+    // AC-006.13: the Chatbot figure is the whole company's, whatever Department is chosen.
+    const conversationDays = countedDays * 2;
 
     const hasBaseline = hasRun && projects.some(({ projectId }) => projectId === ITSUP);
     const baselineHours = 9.1;

@@ -1,13 +1,54 @@
-/* Figma "Web/Modal Header": optional 22 px icon + H3 title, 12 apart. */
+/*
+ * Figma "Web/Modal": white, 1.5 px outline, the title above a navy line, the buttons at the bottom right.
+ * The doubled class wins over antd's own rule.
+ */
+.container.container {
+  padding: 0;
+  box-shadow: var(--ant-box-shadow-tertiary);
+}
+
+.container .header {
+  margin-bottom: 0;
+  padding: 18px var(--ant-padding-lg) 14px;
+  border-bottom: var(--ant-line-width) solid var(--ant-color-text);
+}
+
+/* A question has no fields under it, so no line either. */
+.container .question {
+  margin-bottom: 0;
+  padding: var(--ant-padding-lg);
+}
+
+.container .body {
+  padding: 18px var(--ant-padding-lg);
+}
+
+.container .footer {
+  margin-top: 0;
+  padding: 0 var(--ant-padding-lg) var(--ant-padding-lg);
+}
+
+/* Optional 22 px icon + title, 12 apart. */
 .title {
   display: flex;
   align-items: center;
   gap: var(--ant-margin-sm);
 }
 
+/* Text style "Section title" 24, in the heading font. The close icon keeps its room on the right. */
+.name {
+  padding-inline-end: var(--ant-padding-lg);
+  font-family: var(--font-heading);
+  font-size: 24px;
+  font-stretch: 74%;
+  font-weight: 800;
+  line-height: 1.1;
+  word-spacing: 0.06em;
+}
+
 .warning {
   font-size: 22px;
-  color: var(--ant-color-warning);
+  color: var(--ant-color-warning-text);
 }
 
 .danger {

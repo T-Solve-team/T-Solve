@@ -13,7 +13,8 @@ public record ProjectSummaryResponse(
         List<String> projectManagers,
         ProjectStatus status,
         ProjectState state,
-        WaitingReasonResponse waitingReason) {
+        WaitingReasonResponse waitingReason,
+        MembersSource membersSource) {
 
     public ProjectSummaryResponse {
         projectManagers = projectManagers == null ? List.of() : List.copyOf(projectManagers);

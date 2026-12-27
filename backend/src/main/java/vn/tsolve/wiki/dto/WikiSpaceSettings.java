@@ -23,7 +23,7 @@ public record WikiSpaceSettings(
             UUID userId,
             String fullName,
             String email,
-            String homeDepartment,
+            List<String> homeDepartments,
             boolean active,
             String grantedBy,
             Instant grantedAt) {}

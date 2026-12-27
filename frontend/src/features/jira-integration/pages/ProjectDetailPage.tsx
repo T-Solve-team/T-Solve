@@ -38,13 +38,14 @@ export function ProjectDetailPage() {
     <Flex vertical gap="middle">
       <ProjectHeader project={project.data} />
       <Tabs
+        type="card"
         activeKey={activeTab}
         onChange={(key) => setSearchParams({ tab: key }, { replace: true })}
         items={[
           {
             key: 'members',
             label: 'Members',
-            children: <MembersTable members={members.data} />,
+            children: <MembersTable project={project.data} members={members.data} />,
           },
           {
             key: 'settings',

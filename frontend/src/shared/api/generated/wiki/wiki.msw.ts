@@ -62,10 +62,10 @@ export const getGetWikiSpaceSettingsResponseMock = (
     userId: faker.string.uuid(),
     fullName: faker.string.alpha({ length: { min: 10, max: 20 } }),
     email: faker.internet.email(),
-    homeDepartment: faker.helpers.arrayElement([
-      faker.string.alpha({ length: { min: 10, max: 20 } }),
-      null,
-    ]),
+    homeDepartments: Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
     active: faker.datatype.boolean(),
     grantedBy: faker.string.alpha({ length: { min: 10, max: 20 } }),
     grantedAt: faker.date.past().toISOString().slice(0, 19) + 'Z',
@@ -107,10 +107,10 @@ export const getListWikiPermissionCandidatesResponseMock = (
     userId: faker.string.uuid(),
     fullName: faker.string.alpha({ length: { min: 10, max: 20 } }),
     email: faker.internet.email(),
-    homeDepartment: faker.helpers.arrayElement([
-      faker.string.alpha({ length: { min: 10, max: 20 } }),
-      null,
-    ]),
+    homeDepartments: Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
   })),
   ...overrideResponse,
 });

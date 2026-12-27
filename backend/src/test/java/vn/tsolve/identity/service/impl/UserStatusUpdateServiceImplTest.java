@@ -93,12 +93,11 @@ class UserStatusUpdateServiceImplTest {
                         "Target",
                         "target@example.test",
                         List.of(roles),
-                        null,
+                        List.of(),
                         status,
                         null,
                         AccountSource.T_SOLVE,
                         null,
-                        false,
                         false)));
     }
 
@@ -142,12 +141,11 @@ class UserStatusUpdateServiceImplTest {
                 "Recipient",
                 "recipient@example.test",
                 List.of(Role.EMPLOYEE, Role.PROJECT_MANAGER, Role.KNOWLEDGE_MANAGER),
-                null,
+                List.of(),
                 AccountStatus.ACTIVE,
                 null,
                 AccountSource.T_SOLVE,
                 null,
-                false,
                 false);
         when(read.spaceHandoverOptions(target))
                 .thenReturn(List.of(new UserHandoverOptionsResponse.SpaceOption(
@@ -172,12 +170,11 @@ class UserStatusUpdateServiceImplTest {
                         "Target",
                         "target@example.test",
                         List.of(Role.EMPLOYEE),
-                        null,
+                        List.of(),
                         AccountStatus.DEACTIVATED,
                         null,
                         AccountSource.JIRA,
                         DeactivationReason.REMOVED_FROM_JIRA,
-                        false,
                         false)));
         failure(body("ACTIVE"), "MSG_NEW_IDENTITY_1");
     }
@@ -368,12 +365,11 @@ class UserStatusUpdateServiceImplTest {
                         "Target",
                         "target@example.test",
                         List.of(Role.EMPLOYEE),
-                        null,
+                        List.of(),
                         AccountStatus.DEACTIVATED,
                         null,
                         AccountSource.T_SOLVE,
                         DeactivationReason.ADMIN,
-                        false,
                         true)));
         when(read.spaceHandoverOptions(target))
                 .thenReturn(List.of(

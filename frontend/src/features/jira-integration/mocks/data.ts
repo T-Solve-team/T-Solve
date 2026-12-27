@@ -1,4 +1,5 @@
 import type {
+  MemberCandidateResponse,
   MyProjectRow,
   ProjectMemberResponse,
   ProjectSettings,
@@ -13,7 +14,8 @@ export const ITNET_ID = '00000000-0000-4000-8000-000000000102';
 export const LEGACY_ID = '00000000-0000-4000-8000-000000000103';
 export const WAIT_ID = '00000000-0000-4000-8000-000000000104';
 
-export const PROJECTS: ProjectSummaryResponse[] = [
+/** Without `membersSource`: it is one value for the whole Workspace (mocks/handlers.ts). */
+export const PROJECTS: Omit<ProjectSummaryResponse, 'membersSource'>[] = [
   {
     id: ITSUP_ID,
     jiraProjectKey: 'ITSUP',
@@ -191,6 +193,23 @@ const LAN = {
   fullName: 'Trần Thị Lan',
   email: 'lan.tran@company.example',
 };
+
+/** People who can be added to a Project; only MAI has no linked Jira account. */
+export const MAI: MemberCandidateResponse = {
+  userId: '10000000-0000-4000-8000-000000000005',
+  fullName: 'Ngô Thị Mai',
+  email: 'mai.ngo@company.example',
+};
+export const TAM: MemberCandidateResponse = {
+  userId: '10000000-0000-4000-8000-000000000007',
+  fullName: 'Võ Thanh Tâm',
+  email: 'tam.vo@company.example',
+};
+export const CANDIDATES: { person: MemberCandidateResponse; isLinked: boolean }[] = [
+  { person: LAN, isLinked: true },
+  { person: MAI, isLinked: false },
+  { person: TAM, isLinked: true },
+];
 
 export function initialMembers(): Record<string, ProjectMemberResponse[]> {
   return {

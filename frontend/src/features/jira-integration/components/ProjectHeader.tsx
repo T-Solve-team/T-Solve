@@ -7,7 +7,7 @@ function renderProjectState(project: ProjectSummaryResponse) {
   if (project.state === 'ACTIVE' || project.state === 'REMOVED') {
     return <StatusTag status={project.state} />;
   }
-  const reason = waitingReasonText(project.waitingReason);
+  const reason = waitingReasonText(project.waitingReason, project.membersSource);
   return (
     <Flex vertical>
       <Typography.Text type="warning">Waiting to complete</Typography.Text>

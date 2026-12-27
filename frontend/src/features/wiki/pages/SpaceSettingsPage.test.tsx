@@ -23,7 +23,7 @@ const lan: WikiSpaceSettings['users'][number] = {
   userId: USER,
   fullName: 'Tran Thi Lan',
   email: 'lan.tran@company.example',
-  homeDepartment: null,
+  homeDepartments: [],
   active: false,
   grantedBy: 'Le Thu Huong',
   grantedAt: DATE,
@@ -59,7 +59,7 @@ const candidates = {
       userId: USER,
       fullName: 'Tran Thi Lan',
       email: 'lan.tran@company.example',
-      homeDepartment: 'HR',
+      homeDepartments: ['HR', 'IT'],
     },
   ],
 };
@@ -107,7 +107,7 @@ describe('SpaceSettingsPage permissions', () => {
     expect(users.getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual([
       'Full name',
       'Email',
-      'Home Department',
+      'Departments',
       'Granted by',
       'Date',
       'Remove',
@@ -230,7 +230,9 @@ describe('SpaceSettingsPage permissions', () => {
     await user.click(await screen.findByRole('option', { name: 'HR' }));
     await user.click(within(grant).getByRole('combobox', { name: 'Users' }));
     await user.click(
-      await screen.findByRole('option', { name: 'Tran Thi Lan (lan.tran@company.example) · HR' }),
+      await screen.findByRole('option', {
+        name: 'Tran Thi Lan (lan.tran@company.example) · HR, IT',
+      }),
     );
     await user.dblClick(within(grant).getByRole('button', { name: 'Save' }));
     await waitFor(() =>
@@ -263,7 +265,7 @@ describe('SpaceSettingsPage permissions', () => {
               userId: '00000000-0000-4000-8000-000000000003',
               fullName: null,
               email: 'new.user@company.example',
-              homeDepartment: null,
+              homeDepartments: [],
             },
             ...candidates.users,
           ],
@@ -276,7 +278,7 @@ describe('SpaceSettingsPage permissions', () => {
       await screen.findByRole('option', { name: 'new.user@company.example' }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('option', { name: 'Tran Thi Lan (lan.tran@company.example) · HR' }),
+      screen.getByRole('option', { name: 'Tran Thi Lan (lan.tran@company.example) · HR, IT' }),
     ).toBeInTheDocument();
   });
 

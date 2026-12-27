@@ -8,6 +8,7 @@
  */
 
 export * from './activateProjectRequest';
+export * from './addProjectMembersRequest';
 export * from './aiFillState';
 export * from './aiFillStateStatus';
 export * from './aiFinding';
@@ -198,6 +199,7 @@ export * from './listDepartmentsParams';
 export * from './listIssueAssistParams';
 export * from './listKnowledgeGapsParams';
 export * from './listKnowledgeGapsStatus';
+export * from './listMemberCandidatesParams';
 export * from './listMyTicketsParams';
 export * from './listNeedsUpdateTicketsParams';
 export * from './listNotificationsParams';
@@ -213,6 +215,8 @@ export * from './logout200';
 export * from './manualEvidence';
 export * from './manualTicketDraft';
 export * from './manualTicketRequest';
+export * from './memberCandidateResponse';
+export * from './membersSource';
 export * from './mergeCandidate';
 export * from './messageRef';
 export * from './messageRefParams';

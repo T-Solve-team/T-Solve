@@ -13,6 +13,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import vn.tsolve.identity.UserDepartmentFixtures;
 import vn.tsolve.ticket.TicketTestDatabase;
 import vn.tsolve.wiki.repository.WikiSearchRepository;
 import vn.tsolve.wiki.service.impl.WikiBrowseServiceImpl;
@@ -62,9 +63,10 @@ abstract class WikiReadTestSupport {
         space = space(department, "Support Wiki");
         spaceId = publicId(space);
         user = jdbc.queryForObject("""
-                INSERT INTO app_user(email, full_name, department_id, status, created_at)
-                VALUES ('reader@example.test', 'Reader Name', ?, 'ACTIVE', now()) RETURNING id
-                """, UUID.class, department);
+                INSERT INTO app_user(email, full_name, status, created_at)
+                VALUES ('reader@example.test', 'Reader Name', 'ACTIVE', now()) RETURNING id
+                """, UUID.class);
+        UserDepartmentFixtures.setByKey(jdbc, user, department);
     }
 
     protected long department(String name) {

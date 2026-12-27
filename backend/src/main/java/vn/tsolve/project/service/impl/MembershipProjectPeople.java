@@ -8,8 +8,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.tsolve.identity.service.ProjectRoles;
 import vn.tsolve.project.dto.OwnProject;
-import vn.tsolve.project.dto.PersonDepartment;
-import vn.tsolve.project.repository.PersonDepartmentRepository;
+import vn.tsolve.project.dto.PersonDepartments;
+import vn.tsolve.project.repository.PersonDepartmentsRepository;
 import vn.tsolve.project.repository.ProjectMemberRepository;
 import vn.tsolve.project.service.ProjectPeople;
 
@@ -21,11 +21,11 @@ import vn.tsolve.project.service.ProjectPeople;
 @Transactional(readOnly = true)
 public class MembershipProjectPeople implements ProjectPeople {
     private final ProjectRoles projectRoles;
-    private final PersonDepartmentRepository personDepartments;
+    private final PersonDepartmentsRepository personDepartments;
     private final ProjectMemberRepository members;
 
     public MembershipProjectPeople(
-            ProjectRoles projectRoles, PersonDepartmentRepository personDepartments, ProjectMemberRepository members) {
+            ProjectRoles projectRoles, PersonDepartmentsRepository personDepartments, ProjectMemberRepository members) {
         this.projectRoles = projectRoles;
         this.personDepartments = personDepartments;
         this.members = members;
@@ -47,7 +47,7 @@ public class MembershipProjectPeople implements ProjectPeople {
     }
 
     @Override
-    public Optional<PersonDepartment> departmentOf(UUID accountId) {
+    public Optional<PersonDepartments> departmentsOf(UUID accountId) {
         if (accountId == null) {
             return Optional.empty();
         }

@@ -1,9 +1,9 @@
 import { delay, http, HttpResponse } from 'msw';
-import { Role, UserAccountStatus } from '@/shared/api';
+import { Role, UserAccountStatus, type DepartmentRef } from '@/shared/api';
 import { MOCK_DELAY_MS, problem } from '@/shared/api/mocks';
 import { isRole } from '@/shared/auth';
 import type { MsgCode, MsgParams } from '@/shared/messages';
-import { DEPARTMENTS, SPACES, WORKSPACE_ID } from './data';
+import { findDepartments, SPACES, WORKSPACE_ID } from './data';
 import {
   applyHandover,
   isProjectHandovers,
@@ -30,6 +30,13 @@ function validSpaces(value: unknown): value is string[] {
     value.every(
       (id: unknown) => typeof id === 'string' && SPACES.some((space) => space.spaceId === id),
     )
+  );
+}
+
+function sameDepartments(left: DepartmentRef[], right: DepartmentRef[]) {
+  return (
+    left.length === right.length &&
+    left.every((item) => right.some((other) => other.departmentId === item.departmentId))
   );
 }
 
@@ -61,16 +68,12 @@ export const rolesHandler = http.put('*/api/v1/users/:userId', async ({ params, 
   )
     return fieldError('roles', 'MSG01', { field_name: 'Roles' });
   const isJira = target.source === 'JIRA';
-  const department = isJira
-    ? target.department
-    : (DEPARTMENTS.find((item) => item.departmentId === body.departmentId) ?? null);
-  if (
-    isJira
-      ? body.departmentId !== undefined &&
-        (body.departmentId ?? null) !== (target.department?.departmentId ?? null)
-      : body.departmentId === undefined || (body.departmentId !== null && !department)
-  )
-    return fieldError('departmentId', 'MSG01', { field_name: 'Department' });
+  const departments =
+    isJira && body.departmentIds === undefined
+      ? target.departments
+      : findDepartments(body.departmentIds);
+  if (!departments || (isJira && !sameDepartments(departments, target.departments)))
+    return fieldError('departmentIds', 'MSG01', { field_name: 'Department' });
   const spaceIds: unknown = body.spaceIds;
   if (
     !validSpaces(spaceIds) ||
@@ -119,7 +122,7 @@ export const rolesHandler = http.put('*/api/v1/users/:userId', async ({ params, 
   // Validate all changes above before committing responsibilities and assignments.
   applyHandover(id, spaceHandovers);
   target.roles = roles;
-  target.department = department;
+  target.departments = departments;
   target.spaceIds = selectedSpaces;
   store.changed.add(id);
   store.assignmentChanges.add(id);

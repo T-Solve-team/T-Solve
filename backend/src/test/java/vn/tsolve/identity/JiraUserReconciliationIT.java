@@ -195,11 +195,7 @@ class JiraUserReconciliationIT {
         var managed = project(support, "MANAGED", "ACTIVE");
         var resolved = project(support, "RESOLVED", "ACTIVE");
         UUID id = account("manual", "T_SOLVE", "ACTIVE", null, "PROJECT_MANAGER", "TICKET_RESOLVER");
-        db.update(
-                "UPDATE app_user SET department_id = (SELECT department_id FROM department WHERE public_id = ?)"
-                        + " WHERE id = ?",
-                support.departmentId(),
-                id);
+        UserDepartmentFixtures.set(db, id, support.departmentId());
         addMember(managed, id, "PROJECT_MANAGER");
         addMember(resolved, id, "MEMBER");
         addLink("previous", id);
@@ -229,7 +225,7 @@ class JiraUserReconciliationIT {
                     .containsEntry("source", "T_SOLVE")
                     .containsEntry("full_name", "manual")
                     .containsEntry("status", "ACTIVE")
-                    .containsEntry("department", support.departmentId());
+                    .containsEntry("departments", support.departmentId().toString());
             assertThat(roles(id)).containsExactlyInAnyOrder("PROJECT_MANAGER", "TICKET_RESOLVER");
             assertThat(members(managed))
                     .containsExactlyInAnyOrderEntriesOf(Map.of(id, "PROJECT_MANAGER", accountId("other"), "MEMBER"));
@@ -249,11 +245,7 @@ class JiraUserReconciliationIT {
         UUID activeId = account("active-jira", "JIRA", "ACTIVE", null, "PROJECT_MANAGER", "TICKET_RESOLVER");
         UUID removedId = account("removed-jira", "JIRA", "DEACTIVATED", "REMOVED_FROM_JIRA", "TICKET_RESOLVER");
         for (UUID id : List.of(activeId, removedId)) {
-            db.update(
-                    "UPDATE app_user SET department_id = (SELECT department_id FROM department WHERE public_id = ?)"
-                            + " WHERE id = ?",
-                    support.departmentId(),
-                    id);
+            UserDepartmentFixtures.set(db, id, support.departmentId());
         }
         addMember(managed, activeId, "PROJECT_MANAGER");
         addMember(resolved, activeId, "MEMBER");
@@ -294,14 +286,14 @@ class JiraUserReconciliationIT {
                     .containsEntry("full_name", "active-jira")
                     .containsEntry("status", "ACTIVE")
                     .containsEntry("deactivation_reason", null)
-                    .containsEntry("department", support.departmentId());
+                    .containsEntry("departments", support.departmentId().toString());
             assertThat(account(removedId))
                     .isEqualTo(beforeRemoved)
                     .containsEntry("source", "JIRA")
                     .containsEntry("full_name", "removed-jira")
                     .containsEntry("status", "DEACTIVATED")
                     .containsEntry("deactivation_reason", "REMOVED_FROM_JIRA")
-                    .containsEntry("department", support.departmentId());
+                    .containsEntry("departments", support.departmentId().toString());
             assertThat(roles(activeId)).containsExactlyInAnyOrder("PROJECT_MANAGER", "TICKET_RESOLVER");
             assertThat(roles(removedId)).containsExactly("TICKET_RESOLVER");
             assertThat(members(managed))
@@ -361,7 +353,7 @@ class JiraUserReconciliationIT {
     }
 
     @Test
-    void setsClearsAndFlagsDepartment_AC_013_7() {
+    void setsOneSeveralOrNoDepartments_AC_013_7() {
         var support = department("Support");
         var ops = department("Operations");
         var groupA = new GroupMapping("first", "First", support);
@@ -373,19 +365,18 @@ class JiraUserReconciliationIT {
                 mapping, List.of(), people, Map.of("first", Set.of("person"), "same", Set.of("person")), Map.of()));
         UUID id = accountId("person");
         assertThat(account(id))
-                .containsEntry("department", support.departmentId())
-                .containsEntry("department_conflict", false);
+                .containsEntry("departments", support.departmentId().toString());
 
         var both = Map.of("first", Set.of("person"), "second", Set.of("person"));
         reconcile(snapshot(mapping, List.of(), people, both, Map.of()));
-        assertThat(account(id)).containsEntry("department", null).containsEntry("department_conflict", true);
+        assertThat(account(id)).containsEntry("departments", ops.departmentId() + "," + support.departmentId());
 
         db.update(
                 "UPDATE department SET status = 'HIDDEN' WHERE public_id IN (?, ?)",
                 support.departmentId(),
                 ops.departmentId());
         reconcile(snapshot(mapping, List.of(), people, both, Map.of()));
-        assertThat(account(id)).containsEntry("department", null).containsEntry("department_conflict", false);
+        assertThat(account(id)).containsEntry("departments", null);
     }
 
     @Test
@@ -606,11 +597,7 @@ class JiraUserReconciliationIT {
         addLink("first", same);
         addLink("third", owner);
         var support = department("Support");
-        db.update(
-                "UPDATE app_user SET department_id = (SELECT department_id FROM department WHERE public_id = ?)"
-                        + " WHERE id = ?",
-                support.departmentId(),
-                same);
+        UserDepartmentFixtures.set(db, same, support.departmentId());
         var project = project(support, "LIVE", "ACTIVE");
         addMember(project, same, "PROJECT_MANAGER");
         addMember(project, owner, "MEMBER");
@@ -844,8 +831,10 @@ class JiraUserReconciliationIT {
 
     private Map<String, Object> account(UUID id) {
         return db.queryForMap("""
-                SELECT u.*, d.public_id AS department FROM app_user u
-                LEFT JOIN department d ON d.department_id = u.department_id WHERE u.id = ?
+                SELECT u.*, (SELECT string_agg(d.public_id::text, ',' ORDER BY d.name) FROM user_department ud
+                             JOIN department d ON d.department_id = ud.department_id
+                             WHERE ud.user_id = u.id) AS departments
+                FROM app_user u WHERE u.id = ?
                 """, id);
     }
 

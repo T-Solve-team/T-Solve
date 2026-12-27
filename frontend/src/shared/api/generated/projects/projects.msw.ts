@@ -12,6 +12,7 @@ import { HttpResponse, http } from 'msw';
 import type { HttpResponseResolver, PathParams, RequestHandlerOptions } from 'msw';
 
 import {
+  MembersSource,
   ProjectRole,
   ProjectState,
   ProjectStatus,
@@ -20,6 +21,8 @@ import {
 } from '../model';
 import type {
   ActivateProjectRequest,
+  AddProjectMembersRequest,
+  MemberCandidateResponse,
   MyProjectRow,
   ProjectMemberResponse,
   ProjectSettings,
@@ -32,6 +35,7 @@ import type {
 export const getListSiteProjectsResponseMock = (
   overrideResponse: Partial<Extract<SiteProjectList, object>> = {},
 ): SiteProjectList => ({
+  membersSource: faker.helpers.arrayElement(Object.values(MembersSource)),
   projects: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
     () => ({
       jiraProjectKey: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -206,6 +210,7 @@ export const getListMyProjectsResponseMock = (): MyProjectRow[] =>
 export const getGetProjectResponseMock = (
   overrideResponse: Partial<Extract<ProjectSummaryResponse, object>> = {},
 ): ProjectSummaryResponse => ({
+  membersSource: faker.helpers.arrayElement(Object.values(MembersSource)),
   id: faker.string.uuid(),
   jiraProjectKey: faker.string.alpha({ length: { min: 10, max: 20 } }),
   jiraProjectName: faker.helpers.arrayElement([
@@ -362,6 +367,40 @@ export const getListProjectMembersResponseMock = (): ProjectMemberResponse[] =>
     email: faker.internet.email(),
     role: faker.helpers.arrayElement(Object.values(ProjectRole)),
     dateAdded: faker.date.past().toISOString().slice(0, 19) + 'Z',
+  }));
+
+export const getAddProjectMembersResponseMock = (): ProjectMemberResponse[] =>
+  Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
+    userId: faker.string.uuid(),
+    fullName: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      null,
+    ]),
+    email: faker.internet.email(),
+    role: faker.helpers.arrayElement(Object.values(ProjectRole)),
+    dateAdded: faker.date.past().toISOString().slice(0, 19) + 'Z',
+  }));
+
+export const getRemoveProjectMemberResponseMock = (): ProjectMemberResponse[] =>
+  Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
+    userId: faker.string.uuid(),
+    fullName: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      null,
+    ]),
+    email: faker.internet.email(),
+    role: faker.helpers.arrayElement(Object.values(ProjectRole)),
+    dateAdded: faker.date.past().toISOString().slice(0, 19) + 'Z',
+  }));
+
+export const getListMemberCandidatesResponseMock = (): MemberCandidateResponse[] =>
+  Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
+    userId: faker.string.uuid(),
+    fullName: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      null,
+    ]),
+    email: faker.internet.email(),
   }));
 
 export const getListSiteProjectsMockHandler = (
@@ -553,6 +592,80 @@ export const getListProjectMembersMockHandler = (
     options,
   );
 };
+
+export const getAddProjectMembersMockHandler = (
+  overrideResponse?:
+    | ProjectMemberResponse[]
+    | ((
+        info: Parameters<HttpResponseResolver<{ projectId: string }, AddProjectMembersRequest>>[0],
+      ) => Promise<ProjectMemberResponse[]> | ProjectMemberResponse[]),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post<{ projectId: string }, AddProjectMembersRequest>(
+    '*/api/v1/projects/:projectId/members',
+    async (
+      info: Parameters<HttpResponseResolver<{ projectId: string }, AddProjectMembersRequest>>[0],
+    ) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === 'function'
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getAddProjectMembersResponseMock(),
+        { status: 201 },
+      );
+    },
+    options,
+  );
+};
+
+export const getRemoveProjectMemberMockHandler = (
+  overrideResponse?:
+    | ProjectMemberResponse[]
+    | ((
+        info: Parameters<HttpResponseResolver<{ projectId: string; userId: string }>>[0],
+      ) => Promise<ProjectMemberResponse[]> | ProjectMemberResponse[]),
+  options?: RequestHandlerOptions,
+) => {
+  return http.delete<{ projectId: string; userId: string }>(
+    '*/api/v1/projects/:projectId/members/:userId',
+    async (info: Parameters<HttpResponseResolver<{ projectId: string; userId: string }>>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === 'function'
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getRemoveProjectMemberResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getListMemberCandidatesMockHandler = (
+  overrideResponse?:
+    | MemberCandidateResponse[]
+    | ((
+        info: Parameters<HttpResponseResolver<{ projectId: string }>>[0],
+      ) => Promise<MemberCandidateResponse[]> | MemberCandidateResponse[]),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get<{ projectId: string }>(
+    '*/api/v1/projects/:projectId/member-candidates',
+    async (info: Parameters<HttpResponseResolver<{ projectId: string }>>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === 'function'
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getListMemberCandidatesResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
 export const getProjectsMock = () => [
   getListSiteProjectsMockHandler(),
   getActivateProjectMockHandler(),
@@ -562,4 +675,7 @@ export const getProjectsMock = () => [
   getGetProjectSettingsMockHandler(),
   getUpdateProjectSettingsMockHandler(),
   getListProjectMembersMockHandler(),
+  getAddProjectMembersMockHandler(),
+  getRemoveProjectMemberMockHandler(),
+  getListMemberCandidatesMockHandler(),
 ];

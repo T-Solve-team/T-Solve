@@ -70,7 +70,13 @@ export function DataTable<T extends object>({
   rowSelection,
   scrollX,
 }: DataTableProps<T>) {
-  if (error) return <ErrorState error={error} onRetry={onRetry} />;
+  if (error) {
+    return (
+      <div className={styles.failed}>
+        <ErrorState error={error} onRetry={onRetry} />
+      </div>
+    );
+  }
 
   const antColumns: TableProps<T>['columns'] = columns.map(({ sortable, ...column }) => ({
     ellipsis: true, // Figma cells are one line, cut with "…"
@@ -96,6 +102,11 @@ export function DataTable<T extends object>({
     <Table<T>
       aria-label={label}
       className={styles.table}
+      classNames={{
+        content: styles.rows,
+        header: { row: styles.row, cell: styles.headerCell },
+        body: { row: styles.row, cell: styles.cell },
+      }}
       columns={antColumns}
       dataSource={rows ? [...rows] : []}
       rowKey={rowKey}

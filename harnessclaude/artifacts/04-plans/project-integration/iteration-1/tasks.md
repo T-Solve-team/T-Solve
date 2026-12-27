@@ -514,3 +514,44 @@ AC id. Backend tasks add their operations to `frontend/openapi/tsolve-api.yaml` 
   `project/service/impl/ProjectAssistSettingsHistory.java`; modify `db.changelog-master.xml`,
   `project/repository/ProjectSettingsRepository.java`, `project/service/impl/ProjectSettingsServiceImpl.java`; tests.
 - **Depends on:** Task 16, dashboard-audit Task 13.
+
+## Task 29: Choose Project members in T-Solve — backend (KAN-675)
+
+- **Story:** STORY-023, STORY-001, STORY-013, STORY-015
+- **Feature:** `project-members-in-tsolve-api`
+- **Covers:** AC-023.1 to AC-023.15; `membersSource` of AC-001.1 and AC-013.1
+- **Description:** `listMemberCandidates`, `addProjectMembers` and `removeProjectMember` over identity's `ProjectMembers`:
+  who may change which role, a removed Project, the audit entries, the default Resolver of a removed member and the
+  synchronisation request after a Project Manager change. Identity's lock is taken before the Project's row lock, as the
+  synchronisation does. `membersSource` on the Project header and on the site list.
+- **Files:** create `project/service/ProjectMemberChangeService.java`, `project/service/impl/ProjectMemberChangeServiceImpl.java`,
+  `project/dto/{AddProjectMembersRequest,MemberCandidateResponse,MembersSource}.java`; modify
+  `project/controller/ProjectMemberController.java`, `project/dto/{ProjectSummaryResponse,SiteProjectList}.java`,
+  `project/service/impl/{ProjectMemberServiceImpl,ProjectSiteServiceImpl}.java`, `frontend/openapi/tsolve-api.yaml`;
+  tests `ProjectMemberChangesIT`, `ProjectMemberChangeServiceImplTest`, `ProjectMemberControllerTest`.
+- **Depends on:** identity Task 71.
+
+## Task 30: Members tab with Add member and Remove (KAN-675)
+
+- **Story:** STORY-023, STORY-015
+- **Feature:** `project-members-in-tsolve-tab`
+- **Covers:** AC-023.16, AC-023.17; `MSG_NEW_PI_11` of AC-015.6
+- **Description:** "Add member" popup (role, search, several people), "Remove" with its question, the messages
+  `MSG_NEW_PI_11` to `MSG_NEW_PI_14`, and the waiting reason that points to the Members tab.
+- **Files:** create `components/{AddMemberModal,RemoveMemberConfirm}.tsx`, `hooks/useMemberChanges.ts`; modify
+  `components/{MembersTable,ProjectHeader,SiteProjectsTable}.tsx`, `components/waitingReasonText.ts`, `mocks/*`,
+  `src/shared/messages/catalog.ts`; test `components/MembersTable.test.tsx`.
+- **Depends on:** Task 29.
+
+## Task 31: Department of a Project whose managers have several (KAN-676)
+
+**Story:** STORY-015
+**Feature:** managers-several-departments
+**Acceptance criteria:** AC-015.2, AC-015.6
+**Description:** Without a mapped category the Project gets the only Department all its Project Managers share; otherwise it
+waits with the new text of `MSG_NEW_PI_9`, naming each Project Manager's Departments.
+**Files:**
+- Modify: `project/service/impl/{DepartmentDecider,ProjectStateResolver}.java`, `project/repository/PersonDepartmentsRepository.java`, `frontend/src/shared/messages/catalog.ts`
+- Test: `DepartmentDeciderTest.java`, `ProjectStateResolverTest.java`, `PersonDepartmentsRepositoryIT.java`
+**Dependencies:** identity Task 73
+**Estimated size:** small

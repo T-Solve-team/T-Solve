@@ -113,15 +113,7 @@ public class UserCreationServiceImpl implements UserCreationService {
             }
             roles.add(parsed);
         }
-        Long department = null;
-        UUID departmentPublicId = null;
-        JsonNode rawDepartment = input.path("departmentId");
-        if (!rawDepartment.isMissingNode() && !rawDepartment.isNull()) {
-            departmentPublicId = uuid(rawDepartment, "departmentId", "Department");
-            department = repository
-                    .activeDepartment(departmentPublicId)
-                    .orElseThrow(() -> required("departmentId", "Department"));
-        }
+        List<UUID> departmentIds = departmentIds(input.path("departmentIds"));
         JsonNode rawSpaces = input.path("spaceIds");
         LinkedHashSet<UUID> spaceIds = new LinkedHashSet<>();
         if (!rawSpaces.isMissingNode() && !rawSpaces.isNull()) {
@@ -149,7 +141,7 @@ public class UserCreationServiceImpl implements UserCreationService {
         }
         // A failed save keeps the claim: the email stays reserved for this Workspace, so a second try succeeds.
         UUID id = UUID.randomUUID();
-        if (!repository.insertAccount(id, email, department)) {
+        if (!repository.insertAccount(id, email, departmentIds)) {
             throw error("email", "MSG11", HttpStatus.CONFLICT, Map.of());
         }
         repository.insertRoles(id, List.copyOf(roles));
@@ -158,10 +150,31 @@ public class UserCreationServiceImpl implements UserCreationService {
         }
         Map<String, Object> details = new HashMap<>();
         details.put("roles", List.copyOf(roles));
-        details.put("departmentId", departmentPublicId);
+        details.put("departmentIds", departmentIds);
         details.put("spaceIds", List.copyOf(spaceIds));
         audit.record(AuditAction.ROLE_CHANGE, "USER", id, details);
         return users.findById(id);
+    }
+
+    /** Optional, each an Active Department named once (AC-005.12). */
+    private List<UUID> departmentIds(JsonNode raw) {
+        if (raw.isMissingNode() || raw.isNull()) {
+            return List.of();
+        }
+        if (!raw.isArray()) {
+            throw required("departmentIds", "Department");
+        }
+        LinkedHashSet<UUID> ids = new LinkedHashSet<>();
+        for (JsonNode id : raw) {
+            if (!ids.add(uuid(id, "departmentIds", "Department"))) {
+                throw required("departmentIds", "Department");
+            }
+        }
+        List<UUID> departmentIds = List.copyOf(ids);
+        if (!repository.areActiveDepartments(departmentIds)) {
+            throw required("departmentIds", "Department");
+        }
+        return departmentIds;
     }
 
     private static UUID uuid(JsonNode value, String field, String label) {

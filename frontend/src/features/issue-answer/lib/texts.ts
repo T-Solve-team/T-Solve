@@ -8,6 +8,8 @@ export const TEXTS = {
   solvedButton: 'Yes, close my issue',
   notSolvedButton: 'Send it to a person',
   invalidLink: 'This link is not valid. Open the link in the T-Solve comment on your issue again.',
+  expiredLink:
+    'This link has expired. If you still need help, contact your support team to reopen the issue.',
   solved: 'Thank you. Your issue is closed.',
   reopen: 'If the problem comes back, contact your support team to reopen the issue.',
   notSolved: 'Your issue goes to a person on the team.',

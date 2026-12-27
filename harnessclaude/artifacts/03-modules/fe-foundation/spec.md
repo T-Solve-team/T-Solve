@@ -10,6 +10,7 @@ owner: BA
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-27 | Interface Contracts | **Several Departments per user (KAN-676).** `departments` of the session lists all of a Project Manager's own Departments; `department` holds one only when they have exactly one. No criterion changed | identity ID21, user decision 27/12 |
 | 2026-12-25 | STORY-012 | **MSG10 also from `state` (KAN-433).** AC-012.3: Login shows MSG10 for `/login?state=MSG10`, as it does MSG09; Interface Contracts follow. No criterion added or removed | The backend now returns a Deactivated user through Keycloak's logout too (identity AC-001.84); system test on staging, 25/12 (Phạm Tùng Dương) |
 | 2026-12-24 | STORY-014 | AC-014.2: the open guide of another Role has a tab too | Independent review of #752: without it no tab could be reached with the keyboard |
 | 2026-12-24 | new STORY-014, STORY-005 | Help inside the app: the user guides by Role, opened from the user menu | Roadmap review of 24/12: the guides were only in the repository, where no customer can read them. User decision 24/12 |
@@ -402,8 +403,8 @@ owner: BA
     properties:
       user:           UserSummary
       roles:          Role[]                 # contains EMPLOYEE for every user
-      department:     DepartmentRef | null   # anyOf [$ref, {type: 'null'}]; only a Project Manager has one
-      departments:    DepartmentRef[]        # PM: [department]; Ticket Resolver: Departments of their Projects; others: []
+      department:     DepartmentRef | null   # anyOf [$ref, {type: 'null'}]; the own Department of a Project Manager with exactly one, else null
+      departments:    DepartmentRef[]        # PM: all own Departments; Ticket Resolver: Departments of their Projects; others: []
       projects:       ProjectMembership[]    # fields unchanged; ids are UUID strings
       managedSpaces:  SpaceRef[]             # Knowledge Manager's Spaces; others: []
       workspaceReady: boolean

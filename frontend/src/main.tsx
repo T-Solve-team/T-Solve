@@ -1,6 +1,7 @@
 import '@fontsource/inter/400.css';
 import '@fontsource/inter/500.css';
 import '@fontsource/inter/600.css';
+import './app/theme/archivo.css';
 // Ant Design's base reset (margins, box-sizing). With the font files above, the only global CSS (guideline 07 U3).
 import 'antd/dist/reset.css';
 import { StrictMode } from 'react';

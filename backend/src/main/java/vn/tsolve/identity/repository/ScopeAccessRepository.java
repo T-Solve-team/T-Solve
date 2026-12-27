@@ -2,7 +2,6 @@ package vn.tsolve.identity.repository;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -20,7 +19,7 @@ public class ScopeAccessRepository {
             """;
 
     private static final String SCOPED_DEPARTMENTS = """
-            SELECT u.department_id WHERE EXISTS (
+            SELECT ud.department_id FROM user_department ud WHERE ud.user_id = u.id AND EXISTS (
                 SELECT 1 FROM user_role r WHERE r.user_id = u.id AND r.role = 'PROJECT_MANAGER')
             UNION
             SELECT p.department_id FROM project_membership m
@@ -71,12 +70,13 @@ public class ScopeAccessRepository {
             WHERE u.id = :accountId AND
             """ + COUNTED_MEMBERSHIP + " ORDER BY lower(p.jira_project_key), p.public_id";
 
-    private static final String MANAGER_DEPARTMENT = """
+    private static final String MANAGER_DEPARTMENTS = """
             SELECT d.public_id, d.name
-            FROM app_user u
-            JOIN department d ON d.department_id = u.department_id AND d.status = 'ACTIVE'
-            WHERE u.id = :accountId AND EXISTS (
-                SELECT 1 FROM user_role r WHERE r.user_id = u.id AND r.role = 'PROJECT_MANAGER')
+            FROM user_department ud
+            JOIN department d ON d.department_id = ud.department_id AND d.status = 'ACTIVE'
+            WHERE ud.user_id = :accountId AND EXISTS (
+                SELECT 1 FROM user_role r WHERE r.user_id = ud.user_id AND r.role = 'PROJECT_MANAGER')
+            ORDER BY lower(d.name), d.department_id
             """;
 
     private final NamedParameterJdbcTemplate jdbc;
@@ -107,15 +107,12 @@ public class ScopeAccessRepository {
                         ProjectRole.valueOf(rs.getString("role_in_project"))));
     }
 
-    /** The Active Department of a Project Manager; empty for everyone else. */
-    public Optional<DepartmentRef> managerDepartment(UUID accountId) {
-        return jdbc
-                .query(
-                        MANAGER_DEPARTMENT,
-                        Map.of("accountId", accountId),
-                        (rs, row) -> new DepartmentRef(rs.getObject("public_id", UUID.class), rs.getString("name")))
-                .stream()
-                .findFirst();
+    /** The own Active Departments of a Project Manager, by name; empty for everyone else. */
+    public List<DepartmentRef> managerDepartments(UUID accountId) {
+        return jdbc.query(
+                MANAGER_DEPARTMENTS,
+                Map.of("accountId", accountId),
+                (rs, row) -> new DepartmentRef(rs.getObject("public_id", UUID.class), rs.getString("name")));
     }
 
     public boolean space(UUID accountId, UUID spaceId) {

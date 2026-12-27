@@ -28,6 +28,7 @@ type PendingSync = {
 export function replaceRow(list: SiteProjectList | undefined, updated: SiteProjectRow) {
   if (!list) return list;
   return {
+    ...list,
     projects: list.projects.map((row) =>
       row.jiraProjectKey === updated.jiraProjectKey ||
       (updated.projectId !== null && row.projectId === updated.projectId)

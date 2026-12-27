@@ -1,4 +1,5 @@
 import { Button, Descriptions, Flex, Select } from 'antd';
+import { useState } from 'react';
 import {
   JiraProjectRoleMappingProjectRole as ProjectRole,
   type ApiError,
@@ -6,7 +7,14 @@ import {
   type JiraMappingOption,
   type JiraMappingOptions,
 } from '@/shared/api';
-import { AppForm, EmptyState, ErrorState, FormField, SectionCard } from '@/shared/ui';
+import {
+  AppForm,
+  ConfirmDialog,
+  EmptyState,
+  ErrorState,
+  FormField,
+  SectionCard,
+} from '@/shared/ui';
 
 const ROLE_LABELS: Record<ProjectRole, string> = {
   PROJECT_MANAGER: 'Project Manager',
@@ -47,6 +55,7 @@ export function JiraMappingForm({
   saving,
   onSave,
 }: JiraMappingFormProps) {
+  const [toConfirm, setToConfirm] = useState<JiraMapping | null>(null);
   const roles = mappingRows(
     mapping.projectRoles.map(({ jiraRoleId: id, jiraRoleName: name, projectRole }) => ({
       id,
@@ -88,7 +97,7 @@ export function JiraMappingForm({
           : [];
       });
 
-    onSave({
+    const next: JiraMapping = {
       projectRoles: roles.flatMap(({ id, name }) => {
         const role = values.projectRoles?.[`jira-${id}`]?.value;
         return role === ProjectRole.PROJECT_MANAGER || role === ProjectRole.RESOLVER
@@ -105,7 +114,10 @@ export function JiraMappingForm({
         jiraCategoryName: name,
         department,
       })),
-    });
+    };
+    // The first role mapping makes Jira the source of every Project's members (AC-012.12).
+    if (mapping.projectRoles.length === 0 && next.projectRoles.length > 0) setToConfirm(next);
+    else onSave(next);
   }
 
   function section(title: string, field: keyof JiraMapping, rows: Row[], choices: Choice[]) {
@@ -155,6 +167,18 @@ export function JiraMappingForm({
           </>
         )}
       </Flex>
+      {toConfirm && (
+        <ConfirmDialog
+          isOpen
+          code="MSG_NEW_IDENTITY_3"
+          okText="Save mapping"
+          onConfirm={() => {
+            onSave(toConfirm);
+            setToConfirm(null);
+          }}
+          onCancel={() => setToConfirm(null)}
+        />
+      )}
     </AppForm>
   );
 }

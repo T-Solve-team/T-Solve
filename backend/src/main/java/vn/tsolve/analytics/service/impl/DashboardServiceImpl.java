@@ -77,17 +77,17 @@ public class DashboardServiceImpl implements DashboardService {
                                 ? Set.of()
                                 : repository.findDepartmentPublicIds(scope.departments())))),
                 issueAssist.read(scope, period, schedule, hasRun),
-                chatbot(scope, period, hasRun),
+                chatbot(period, hasRun),
                 freshness);
     }
 
-    private Chatbot chatbot(DashboardScope scope, DashboardPeriod period, boolean hasRun) {
+    private Chatbot chatbot(DashboardPeriod period, boolean hasRun) {
         LocalDate countedThrough = hasRun ? repository.findCountedThrough().orElse(null) : null;
         if (countedThrough == null || countedThrough.isBefore(period.from())) {
             return new Chatbot(Rate.of(0, 0), countedThrough);
         }
         LocalDate lastDay = countedThrough.isBefore(period.to()) ? countedThrough : period.to();
-        return new Chatbot(repository.findDeflection(scope.departments(), period.from(), lastDay), countedThrough);
+        return new Chatbot(repository.findDeflection(period.from(), lastDay), countedThrough);
     }
 
     private Outcomes outcomes(DashboardPeriod period, List<OutcomeCount> counts, List<TicketStatusCount> statuses) {

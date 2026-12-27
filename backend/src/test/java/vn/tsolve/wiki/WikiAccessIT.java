@@ -34,6 +34,7 @@ import vn.tsolve.common.security.TSolveUser;
 import vn.tsolve.common.session.dto.SpaceRef;
 import vn.tsolve.common.session.lookup.ManagedSpaceLookup;
 import vn.tsolve.common.session.lookup.ViewableSpaceLookup;
+import vn.tsolve.identity.UserDepartmentFixtures;
 import vn.tsolve.ticket.TicketTestDatabase;
 import vn.tsolve.triage.dto.WikiSource;
 import vn.tsolve.triage.service.WikiDocumentAccess;
@@ -210,9 +211,23 @@ class WikiAccessIT {
     }
 
     @Test
+    void grantsTheSpacesOfEveryOwnDepartment_AC_001_2() {
+        long home = department("Home");
+        long homeSpace = space(home, "Home Wiki");
+        UserDepartmentFixtures.setByKey(jdbc, userId, home, targetDepartment);
+
+        assertThat(access.canViewSpace(userId, homeSpace)).isTrue();
+        assertThat(access.canViewSpace(userId, targetSpace)).isTrue();
+
+        UserDepartmentFixtures.setByKey(jdbc, userId, home);
+        assertThat(access.canViewSpace(userId, homeSpace)).isTrue();
+        assertThat(access.canViewSpace(userId, targetSpace)).isFalse();
+    }
+
+    @Test
     void grantsProjectDepartmentViewWithoutPermissionAndRechecksEligibility_AC_001_1_AC_001_2_BUG_249() {
         long home = department("Home");
-        jdbc.update("UPDATE app_user SET department_id = ? WHERE id = ?", home, userId);
+        UserDepartmentFixtures.setByKey(jdbc, userId, home);
         UUID project = jdbc.queryForObject(
                 "INSERT INTO project(department_id, jira_project_key, status) VALUES (?, 'PROJECT', 'INACTIVE') RETURNING public_id",
                 UUID.class,
@@ -494,7 +509,7 @@ class WikiAccessIT {
     void listsAllViewableSpacesOnceByNameUsingPublicIds_AC_001_10() {
         grant("USER_PERMISSION");
         long home = department("Home");
-        jdbc.update("UPDATE app_user SET department_id = ? WHERE id = ?", home, userId);
+        UserDepartmentFixtures.setByKey(jdbc, userId, home);
         long alpha = space(home, "A Wiki");
         grantDepartment(targetSpace, home);
         space(department("Unrelated"), "Unrelated Wiki");
@@ -615,11 +630,10 @@ class WikiAccessIT {
                         targetSpace,
                         userId);
             }
-            case "OWN_DEPARTMENT" ->
-                jdbc.update("UPDATE app_user SET department_id = ? WHERE id = ?", targetDepartment, userId);
+            case "OWN_DEPARTMENT" -> UserDepartmentFixtures.setByKey(jdbc, userId, targetDepartment);
             case "DEPARTMENT_PERMISSION" -> {
                 long home = department("Home");
-                jdbc.update("UPDATE app_user SET department_id = ? WHERE id = ?", home, userId);
+                UserDepartmentFixtures.setByKey(jdbc, userId, home);
                 grantDepartment(targetSpace, home);
             }
             case "USER_PERMISSION" ->

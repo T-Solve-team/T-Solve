@@ -63,9 +63,14 @@
   display: none;
 }
 
-.title {
+/* Doubled: antd sets the font of a Typography title itself. */
+.title.title {
   flex: 1;
   min-width: 0;
+  font-family: var(--font-heading);
+  font-stretch: 74%;
+  font-weight: 800;
+  word-spacing: 0.06em;
 }
 
 /* Focused by script after a page change, never by Tab. */

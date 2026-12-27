@@ -5,7 +5,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import vn.tsolve.project.dto.OwnProject;
-import vn.tsolve.project.dto.PersonDepartment;
+import vn.tsolve.project.dto.PersonDepartments;
 
 /** Project-integration port for a Project's people and their Active Departments (design W2). */
 public interface ProjectPeople {
@@ -19,10 +19,10 @@ public interface ProjectPeople {
     boolean isProjectManager(UUID accountId, UUID projectId);
 
     /**
-     * Full name and Active Department of the account, or empty when no account has the id (AC-015.2, AC-015.6). An
-     * inactive or missing Department yields {@code null} department fields.
+     * Full name and Active Departments of the account, or empty when no account has the id (AC-015.2, AC-015.6). An
+     * inactive Department is left out.
      */
-    Optional<PersonDepartment> departmentOf(UUID accountId);
+    Optional<PersonDepartments> departmentsOf(UUID accountId);
 
     /** The Active Projects where the account is an Active Resolver or Project Manager, by key (tracker STORY-024). */
     List<OwnProject> ownProjects(UUID accountId);

@@ -1,6 +1,6 @@
 --liquibase formatted sql
 
---changeset tracker:096-audit-issue-status-change
+--changeset tracker:097-audit-issue-status-change
 -- Tracker AC-024.11: a Jira status changed on My Tickets is recorded as ISSUE_STATUS_CHANGE. The log is append-only,
 -- so a rollback keeps the entries written meanwhile: its NOT VALID constraint checks new ones only.
 ALTER TABLE audit_log_entry DROP CONSTRAINT ck_audit_log_entry_action;

@@ -11,6 +11,6 @@ export type WikiPermissionCandidatesUsersItem = {
   userId: string;
   fullName: string;
   email: string;
-  /** @nullable */
-  homeDepartment: string | null;
+  /** Names of all the user's own Departments, ordered by name ignoring case. */
+  homeDepartments: string[];
 };

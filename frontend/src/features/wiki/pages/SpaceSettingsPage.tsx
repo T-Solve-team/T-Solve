@@ -48,6 +48,7 @@ export function SpaceSettingsPage() {
         ]}
       />
       <Tabs
+        type="card"
         activeKey={tab}
         onChange={(tab) =>
           setParams((current) => {

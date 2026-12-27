@@ -52,6 +52,7 @@ import vn.tsolve.tracker.dto.Recommendation;
 import vn.tsolve.tracker.dto.TimelineEvent;
 import vn.tsolve.tracker.dto.TimelineEventType;
 import vn.tsolve.tracker.dto.TrackerIssueState;
+import vn.tsolve.tracker.dto.Urgency;
 import vn.tsolve.tracker.entity.SuggestionResult;
 import vn.tsolve.tracker.exception.JiraRejectedException;
 import vn.tsolve.tracker.exception.JiraUnavailableException;
@@ -67,6 +68,8 @@ class IssueHandoverImplTest {
     private static final UUID PROJECT_ID = UUID.fromString("5b0e7a1c-3f2d-4e8b-9c11-2a7d4f6e8b01");
     private static final UUID RESOLVER_A = UUID.fromString("11111111-2222-3333-4444-555555555555");
     private static final UUID RESOLVER_B = UUID.fromString("66666666-7777-8888-9999-aaaaaaaaaaaa");
+    private static final Recommendation RECOMMENDED_B = new Recommendation(
+            RESOLVER_B, "jira-acc-b", Recommendation.Way.SIMILAR_TICKETS, new Urgency(4, Urgency.Source.PRIORITY));
     private static final UUID PM_ID = UUID.fromString("bbbbbbbb-cccc-dddd-eeee-ffffffffffff");
     private static final String ISSUE_KEY = "ITSUP-12";
     private static final String SUMMARY = "VPN drops every hour";
@@ -656,13 +659,13 @@ class IssueHandoverImplTest {
     }
 
     @Test
-    void assignsTheRecommendedResolverBeforeTheDefault_AC_023_3_AC_021_1() {
+    void assignsTheRecommendedResolverBeforeTheDefault_AC_023_15_AC_021_1() {
         givenIssueRow(ISSUE_KEY, SUMMARY);
         given(serviceAccount.current()).willReturn(Optional.of(JIRA_ACCOUNT));
         given(jira.issueState(JIRA_ACCOUNT, ISSUE_KEY))
                 .willReturn(new TrackerIssueState("new", "Medium", null, "rep-1", "ITSUP", "software"));
         given(recommender.recommend(eq(JIRA_ACCOUNT), any(SuggestionResult.class), eq("ITSUP")))
-                .willReturn(Optional.of(new Recommendation(RESOLVER_B, "jira-acc-b", 1.876)));
+                .willReturn(Optional.of(RECOMMENDED_B));
 
         HandoverResult result = service().handOver(ISSUE_KEY, IssueOutcome.HANDED_TO_PERSON, "BELOW_THRESHOLD");
 
@@ -682,7 +685,7 @@ class IssueHandoverImplTest {
                                         null,
                                         RESOLVER_B,
                                         null,
-                                        "1.88",
+                                        "SIMILAR_TICKETS:4:PRIORITY",
                                         null,
                                         "auto-assign:BELOW_THRESHOLD"),
                                 new TimelineEvent(
@@ -736,8 +739,7 @@ class IssueHandoverImplTest {
         given(serviceAccount.current()).willReturn(Optional.of(JIRA_ACCOUNT));
         given(jira.issueState(JIRA_ACCOUNT, ISSUE_KEY))
                 .willReturn(new TrackerIssueState("new", "Medium", null, "rep-1", "ITSUP", "software"));
-        given(recommender.recommend(any(), any(), any()))
-                .willReturn(Optional.of(new Recommendation(RESOLVER_B, "jira-acc-b", 1.2)));
+        given(recommender.recommend(any(), any(), any())).willReturn(Optional.of(RECOMMENDED_B));
         doThrow(new JiraRejectedException(400)).when(jira).assign(JIRA_ACCOUNT, ISSUE_KEY, "jira-acc-b");
         given(ports.projectManagers(PROJECT_ID)).willReturn(Set.of(PM_ID));
 

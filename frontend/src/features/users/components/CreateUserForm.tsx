@@ -66,7 +66,7 @@ export function CreateUserForm() {
     <SectionCard title="Add user">
       <AppForm<CreateUserRequest>
         form={form}
-        initialValues={{ roles: [Role.EMPLOYEE], spaceIds: [] }}
+        initialValues={{ roles: [Role.EMPLOYEE], departmentIds: [], spaceIds: [] }}
         onFinish={submit}
         disabled={create.isPending}
       >
@@ -78,10 +78,12 @@ export function CreateUserForm() {
         >
           <Input autoComplete="email" count={{ show: true, max: 100 }} />
         </FormField>
-        <FormField<CreateUserRequest> name="departmentId" label="Department">
+        <FormField<CreateUserRequest> name="departmentIds" label="Department">
           <Select
+            mode="multiple"
             allowClear
             virtual={false}
+            optionFilterProp="label"
             options={departments.data.map((department) => ({
               value: department.departmentId,
               label: department.name,

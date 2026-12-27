@@ -45,7 +45,7 @@ public class ProjectSyncListener {
     private static final Logger log = LoggerFactory.getLogger(ProjectSyncListener.class);
     private static final String ACTOR_JIRA_SYNC = "Jira sync";
     private static final String OPERATION_DEPARTMENT = "DEPARTMENT";
-    private static final String OPERATION_DEFAULT_RESOLVER_CLEARED = "DEFAULT_RESOLVER_CLEARED";
+    static final String OPERATION_DEFAULT_RESOLVER_CLEARED = "DEFAULT_RESOLVER_CLEARED";
     static final String DEFAULT_RESOLVER_CLEARED_TEXT =
             "The default Resolver was cleared because they are no longer a Resolver of the Project";
 

@@ -351,7 +351,32 @@ for Jira unavailable.
 **Dependencies:** Task 50
 **Estimated size:** small
 
-## Task 52: Jira reads for My Tickets
+## Task 52: Auto-assign by skill, urgency and workload
+
+**Story:** STORY-023
+**Feature:** auto-assign-urgency
+**Jira:** KAN-678
+**Description:** AC-023.1 to AC-023.15 and AC-023.17, as the design section "auto-assign by skill, urgency and workload".
+**Files:**
+- Create: `tracker/service/impl/UrgencyScale.java`, `tracker/dto/TrackerUrgencyFields.java`, `tracker/dto/Urgency.java`
+- Modify: `tracker/service/impl/ResolverRecommender.java`, `tracker/service/impl/IssueHandoverImpl.java`, `tracker/dto/Recommendation.java`, `tracker/client/TicketTrackerClient.java`, `tracker/client/JiraClient.java`, `backend/src/main/java/vn/tsolve/identity/repository/ProjectRolesRepository.java`, `application.yml`, `.env.example`, `infra/compose.staging.yml`
+- Test: `UrgencyScaleTest`, `ResolverRecommenderTest`, `IssueHandoverImplTest`, `JiraClientAutoAssignTest`
+**Dependencies:** Task 49
+**Estimated size:** medium
+
+## Task 53: Show why an Issue was auto-assigned
+
+**Story:** STORY-023
+**Feature:** auto-assign-timeline
+**Jira:** KAN-678
+**Description:** AC-023.16 on the Issue Assist timeline (web).
+**Files:**
+- Modify: `frontend/src/features/triage/lib/issue-assist-labels.ts`, `frontend/src/features/triage/components/IssueAssistDetail.tsx`
+- Test: `frontend/src/features/triage/pages/IssueAssistPage.test.tsx`
+**Dependencies:** Task 52
+**Estimated size:** small
+
+## Task 54: Jira reads for My Tickets
 
 **Story:** STORY-024
 **Feature:** my-tickets-jira-reads
@@ -365,7 +390,7 @@ transitions of an issue with their required fields; `transition` exists and is r
 **Dependencies:** none
 **Estimated size:** small
 
-## Task 53: My Tickets service and endpoints
+## Task 55: My Tickets service and endpoints
 
 **Story:** STORY-024
 **Feature:** my-tickets-api
@@ -376,10 +401,10 @@ A new `AuditAction` value needs a changeset like `095-audit-solution-submitted.s
 - Create: `tracker/controller/MyTicketsController.java`, `tracker/service/MyTicketsService.java`, `tracker/service/impl/MyTicketsServiceImpl.java`, `tracker/service/OwnStatusChangeListener.java`, their DTOs, the audit changeset
 - Modify: `frontend/openapi/tsolve-api.yaml`, `common/audit/AuditAction.java`, `project` (own Projects of a user)
 - Test: `test/tracker/service/impl/MyTicketsServiceImplTest.java`, `test/tracker/controller/MyTicketsControllerTest.java`
-**Dependencies:** Task 52
+**Dependencies:** Task 54
 **Estimated size:** medium
 
-## Task 54: A Done move from My Tickets acts like one made in Jira
+## Task 56: A Done move from My Tickets acts like one made in Jira
 
 **Story:** STORY-024
 **Feature:** my-tickets-done-move
@@ -389,10 +414,10 @@ A new `AuditAction` value needs a changeset like `095-audit-solution-submitted.s
 **Files:**
 - Create: `jiraapp/service/impl/OwnStatusChangeAdapter.java`
 - Test: `test/jiraapp/service/impl/OwnStatusChangeAdapterTest.java`
-**Dependencies:** Task 53
+**Dependencies:** Task 55
 **Estimated size:** small
 
-## Task 55: The My Tickets screen
+## Task 57: The My Tickets screen
 
 **Story:** STORY-024
 **Feature:** my-tickets-screen
@@ -403,5 +428,5 @@ Resolvers and Project Managers, the five messages, the new action type on the Au
 - Create: `frontend/src/features/my-tickets/**`
 - Modify: `frontend/src/app/layout/menu-config.ts`, `frontend/src/shared/routing`, the message catalog, the generated API
 - Test: `frontend/src/features/my-tickets/**/*.test.tsx`
-**Dependencies:** Task 53
+**Dependencies:** Task 55
 **Estimated size:** medium

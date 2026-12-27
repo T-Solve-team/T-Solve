@@ -17,16 +17,9 @@ type ErrorStateProps = {
 /** A data view that failed to load (guideline 05 C9). */
 export function ErrorState({ error, onRetry }: ErrorStateProps) {
   return (
-    <Flex
-      vertical
-      align="center"
-      justify="center"
-      gap="small"
-      className={styles.state}
-      role="alert"
-    >
+    <Flex vertical align="center" justify="center" gap={12} className={styles.state} role="alert">
       <ExclamationCircleOutlined className={styles.errorIcon} aria-hidden />
-      <Typography.Text type="secondary">
+      <Typography.Text type="secondary" className={styles.message}>
         {msg(error?.code ?? 'MSG06', error?.params)}
       </Typography.Text>
       {onRetry && <Button onClick={onRetry}>Try again</Button>}

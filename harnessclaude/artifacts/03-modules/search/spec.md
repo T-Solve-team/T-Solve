@@ -10,6 +10,7 @@ owner: BA
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-27 | STORY-012 | AC-012.1 names every own Department of a Project Manager, as identity AC-011.2 now grants them (KAN-676) | A person in two mapped Jira groups got no Department and lost their access. User decision 27/12 (KAN-676): several Departments, all equal |
 | 2026-12-26 | STORY-001 | **KAN-670.** AC-001.3 reworded: Review due shows the date without a time. No criterion added or removed | The same date on every screen (ticket-review AC-001.10): the API sends it as 00:00, so with a time the ticket reads as already late. User decision 26/12 |
 | 2026-12-24 | STORY-001, STORY-002 | AC-001.1, AC-001.3, AC-001.8 and AC-001.12 reworded: the table keeps Title, Project, Visible to, Status, Helpful, Review due and Updated (No., Department and Source go; both stay as filters and on Ticket Detail). New AC-001.21: Department, Visible to and Source sit behind "More filters". AC-002.12 reworded and new AC-002.18: an empty search names the query and offers the next step. The filter "Solution scope" is now labelled "Visible to" | UI review of 24/12: the table was wider than a 1366 px screen, and an empty result was a dead end. User decision 24/12 |
 | 2026-10-25 | STORY-001..STORY-004 | Initial spec of the web app part: 6.2 Ticket List (UC-27), 6.1 Search (UC-26), 8.1 Give Feedback (UC-28) on MSW mocks; ids are UUID strings | Plan the search module's screens (KAN-147, KAN-145, KAN-148) from the 25/10 baseline (UC list, SRS_Delta §6, Report3 §III 6.1, 6.2, 8.1) and Figma; Hải Anh 25/10: the popup is a component that 5.5 mounts (Q1), UUID ids now without waiting for fe-foundation Task 10 (Q2), no search before a query (Q3), no helpful rate without Feedback (Q4); 24/10: Keyword on Enter, Ticket List sorted by Updated newest first |
@@ -500,7 +501,7 @@ Used by STORY-005 to STORY-015:
   - AC-012.1: WHEN `MembershipVisibleScope.of(user)` is called, THE backend SHALL answer as the user's Departments, by
     internal id, every Department with status `ACTIVE` for which identity's
     `ScopeAccessService.canAccessDepartment(user.id, department.public_id)` is true (a Project Manager's own
-    Department `app_user.department_id`, and the Departments of the Projects the user is a counted member of).
+    Departments, and the Departments of the Projects the user is a counted member of).
   - AC-012.2: THE backend SHALL answer as the user's managed Projects, by internal id, the Projects of
     `ProjectMembershipLookup.findProjects(user.id)` whose `roleInProject` is `PROJECT_MANAGER`.
   - AC-012.3: THE backend SHALL answer as the writer id the user's account id (`TSolveUser.id`), and the Ticket List

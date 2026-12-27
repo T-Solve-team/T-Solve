@@ -17,9 +17,11 @@ type EmptyStateProps = {
 /** Figma "Web/Empty & Loading" Kind=Empty. */
 export function EmptyState({ code = 'MSG04', params, text, action }: EmptyStateProps) {
   return (
-    <Flex vertical align="center" justify="center" gap="small" className={styles.state}>
+    <Flex vertical align="center" justify="center" gap={12} className={styles.state}>
       <InboxOutlined className={styles.emptyIcon} aria-hidden />
-      <Typography.Text type="secondary">{text ?? msg(code, params)}</Typography.Text>
+      <Typography.Text type="secondary" className={styles.message}>
+        {text ?? msg(code, params)}
+      </Typography.Text>
       {action}
     </Flex>
   );

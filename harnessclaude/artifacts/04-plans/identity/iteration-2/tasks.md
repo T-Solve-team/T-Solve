@@ -258,3 +258,49 @@ shows "Administrator (HR)". The saved mapping keeps the plain role name.
 **Dependencies:** none
 **Visible result:** roles with the same name can be told apart on the tab Jira mapping.
 **Estimated size:** small
+
+## Task 71: Project members written by T-Solve — backend (KAN-675)
+
+**Story:** STORY-017
+**Feature:** project-members-port
+**Acceptance criteria:** AC-017.1, AC-017.2, AC-017.3, AC-017.4, AC-017.5, AC-017.6
+**Description:** The port `ProjectMembers` for the Members tab of project-integration: the source of the members, the candidates,
+add and remove under the lock of role updates, the derived Roles of the changed Accounts only, and the pending hand-over
+of a removed Project Manager. Saving a Jira mapping takes the same lock.
+**Files:**
+- Create: `identity/service/ProjectMembers.java`, `service/impl/ProjectMembersImpl.java`, `repository/ProjectMembersRepository.java`, `dto/ProjectMemberCandidate.java`, four exceptions in `identity/exception/`
+- Modify: `identity/repository/JiraMappingRepository.java`
+- Test: `backend/src/test/java/vn/tsolve/project/ProjectMemberChangesIT.java` (named with AC-017.x)
+**Dependencies:** none
+**Visible result:** none on screen until project-integration Task 30.
+**Estimated size:** medium
+
+## Task 72: Say where Project roles come from (KAN-675)
+
+**Story:** STORY-012, STORY-014
+**Feature:** project-roles-source
+**Acceptance criteria:** AC-012.12, AC-014.2
+**Description:** The tab Jira mapping asks with `MSG_NEW_IDENTITY_3` before the first role mapping is saved; User Detail
+labels the Roles Project Manager and Resolver "From Projects" while no Jira project role is mapped.
+**Files:**
+- Modify: `frontend/src/features/users/components/{JiraMappingForm,FromJiraLabel,UserRolesForm}.tsx`, `src/shared/messages/catalog.ts`
+- Test: `JiraMappingPage.test.tsx`, `UserRolesPage.test.tsx`
+**Dependencies:** none
+**Visible result:** the question before the save, and the label on User Detail.
+**Estimated size:** small
+
+## Task 73: Several Departments per user (KAN-676)
+
+**Story:** STORY-004, STORY-005, STORY-007, STORY-013, STORY-014, STORY-015
+**Feature:** several-departments
+**Acceptance criteria:** AC-004.9, AC-004.10, AC-005.9, AC-005.12, AC-007.10, AC-007.13, AC-013.7, AC-013.30
+**Description:** Changeset 096 adds `user_department` and copies the Department every Account has now; the old columns stay,
+unused, until a later changeset drops them. The Jira synchronisation gives a person every Department of their groups. The
+User List, User Detail, Add user and the role form show and take several Departments; the mark "Department conflict" is gone.
+**Files:**
+- Create: `db/changelog/changes/096-identity-user-department.sql`, `identity/repository/UserDepartments.java`
+- Modify: `identity/repository/{JiraUserSync,ScopeAccess,UserCreation,UserDetail,UserList,UserRoleUpdate}Repository.java`, their services, `common/session`, `frontend/openapi/tsolve-api.yaml`, `frontend/src/features/users`
+- Test: `UserDepartmentMigrationIT.java`, `UserListIT.java`, `UserCreationIT.java`, `UserRoleUpdateIT.java`, `JiraUserReconciliationIT.java`, `UserRolesPage.test.tsx`, `UserListPage.test.tsx`
+**Dependencies:** none
+**Visible result:** a user can have several Departments on every user screen.
+**Estimated size:** large

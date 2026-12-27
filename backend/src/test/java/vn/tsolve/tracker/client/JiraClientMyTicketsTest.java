@@ -45,7 +45,7 @@ class JiraClientMyTicketsTest {
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(header("Authorization", "Bearer secret-token"))
                 .andExpect(jsonPath("$.jql")
-                        .value("assignee = \"acc:1\" AND project in (\"SUP\",\"OPS\") AND statusCategory != Done"
+                        .value("assignee = \"acc:1\" AND project in (\"SUP\", \"OPS\") AND statusCategory != Done"
                                 + " ORDER BY updated DESC, key DESC"))
                 .andExpect(jsonPath("$.maxResults").value(100))
                 .andRespond(json("""

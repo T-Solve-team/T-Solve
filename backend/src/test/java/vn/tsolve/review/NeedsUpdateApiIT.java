@@ -64,6 +64,7 @@ import vn.tsolve.common.audit.AuditService;
 import vn.tsolve.common.security.Role;
 import vn.tsolve.common.security.WithTSolveUser;
 import vn.tsolve.identity.TwoTenantDatabases;
+import vn.tsolve.identity.UserDepartmentFixtures;
 import vn.tsolve.identity.signin.port.TenantScope;
 import vn.tsolve.review.dto.ProjectThresholds;
 import vn.tsolve.review.service.NeedsUpdateThresholds;
@@ -759,12 +760,12 @@ class NeedsUpdateApiIT {
     private static void insertUser(
             JdbcTemplate db, UUID id, String email, String fullName, String status, Long departmentId) {
         db.update(
-                "insert into app_user (id, email, full_name, status, department_id, created_at) values (?, ?, ?, ?, ?, now())",
+                "insert into app_user (id, email, full_name, status, created_at) values (?, ?, ?, ?, now())",
                 id,
                 email,
                 fullName,
-                status,
-                departmentId);
+                status);
+        UserDepartmentFixtures.setByKey(db, id, departmentId);
     }
 
     private static void insertRole(JdbcTemplate db, UUID userId, String role) {

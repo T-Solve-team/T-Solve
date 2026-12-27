@@ -38,6 +38,7 @@ import vn.tsolve.common.exception.FieldMessageCodeException;
 import vn.tsolve.common.exception.NotFoundException;
 import vn.tsolve.common.security.Role;
 import vn.tsolve.common.security.TSolveUser;
+import vn.tsolve.identity.UserDepartmentFixtures;
 import vn.tsolve.wiki.dto.GrantWikiPermissionsRequest;
 import vn.tsolve.wiki.dto.WikiPermissionCandidates;
 import vn.tsolve.wiki.dto.WikiSpaceSettings;
@@ -125,6 +126,7 @@ class WikiPermissionIT extends WikiReadTestSupport {
         UUID zed = account("Zed", null);
         grant(List.of(otherDepartmentId, departmentId(alpha)), List.of(zed, recipient));
         jdbc.update("UPDATE app_user SET status = 'DEACTIVATED' WHERE id = ?", recipient);
+        UserDepartmentFixtures.set(jdbc, recipient, otherDepartmentId, departmentId(alpha));
         var settings = service.getSettings(user, spaceId);
         assertThat(settings.spaceId()).isEqualTo(spaceId);
         assertThat(settings.name()).isEqualTo("Support Wiki");
@@ -139,9 +141,9 @@ class WikiPermissionIT extends WikiReadTestSupport {
                 .extracting(WikiSpaceSettings.UserPermission::fullName)
                 .containsExactly("Recipient", "Zed");
         assertThat(settings.users().getFirst().active()).isFalse();
-        assertThat(settings.users().getFirst().homeDepartment()).isEqualTo("Finance");
+        assertThat(settings.users().getFirst().homeDepartments()).containsExactly("Alpha", "Finance");
         assertThat(settings.users().getFirst().email()).isEqualTo(recipient + "@example.test");
-        assertThat(settings.users().getLast().homeDepartment()).isNull();
+        assertThat(settings.users().getLast().homeDepartments()).isEmpty();
         assertThat(settings.users().getFirst().permissionId()).isNotNull();
         assertThat(settings.users().getFirst().grantedBy()).isEqualTo("Reader Name");
         assertThat(settings.users().getFirst().grantedAt()).isNotNull();
@@ -174,9 +176,9 @@ class WikiPermissionIT extends WikiReadTestSupport {
                 .extracting(WikiPermissionCandidates.User::userId)
                 .contains(alpha, user, zed)
                 .doesNotContain(recipient, inactive);
-        assertThat(candidates.users().getFirst().homeDepartment()).isNull();
+        assertThat(candidates.users().getFirst().homeDepartments()).isEmpty();
         // Own-Department View does not count as a stored individual permission.
-        assertThat(candidates.users().get(1).homeDepartment()).isEqualTo("Support");
+        assertThat(candidates.users().get(1).homeDepartments()).containsExactly("Support");
     }
 
     @Test
@@ -395,11 +397,11 @@ class WikiPermissionIT extends WikiReadTestSupport {
     private UUID account(String name, Long homeDepartment) {
         UUID id = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO app_user(id, email, full_name, department_id, status, created_at) VALUES (?, ?, ?, ?, 'ACTIVE', now())",
+                "INSERT INTO app_user(id, email, full_name, status, created_at) VALUES (?, ?, ?, 'ACTIVE', now())",
                 id,
                 id + "@example.test",
-                name,
-                homeDepartment);
+                name);
+        UserDepartmentFixtures.setByKey(jdbc, id, homeDepartment);
         return id;
     }
 

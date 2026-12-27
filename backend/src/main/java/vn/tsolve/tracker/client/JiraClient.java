@@ -3,6 +3,7 @@ package vn.tsolve.tracker.client;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
@@ -11,7 +12,6 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -46,6 +46,7 @@ import vn.tsolve.tracker.dto.TrackerRole;
 import vn.tsolve.tracker.dto.TrackerRoleActors;
 import vn.tsolve.tracker.dto.TrackerStatus;
 import vn.tsolve.tracker.dto.TrackerTransition;
+import vn.tsolve.tracker.dto.TrackerUrgencyFields;
 import vn.tsolve.tracker.exception.JiraRejectedException;
 import vn.tsolve.tracker.exception.JiraUnavailableException;
 
@@ -79,6 +80,10 @@ public class JiraClient implements TicketTrackerClient {
     private static final int MAX_ASSIGNEE_KEYS = 20;
     private static final int OPEN_ISSUE_PAGE_SIZE = 100;
     private static final int MAX_OPEN_ISSUE_PAGES = 5;
+    // The SLA of Jira Service Management that says when an issue must be solved (AC-023.13).
+    private static final String SLA_FIELD_TYPE = "com.atlassian.servicedesk:sd-sla-field";
+    private static final String RESOLUTION_SLA = "Time to resolution";
+    private static final Pattern CUSTOM_FIELD = Pattern.compile("customfield_[0-9]+");
     private static final int HISTORY_PAGE_SIZE = 100;
     private static final int MAX_ASSIGNED_ISSUES = 100;
     private static final List<String> ASSIGNED_FIELDS = List.of("summary", "project", "priority", "status", "updated");
@@ -458,26 +463,61 @@ public class JiraClient implements TicketTrackerClient {
     }
 
     @Override
-    public Map<String, Integer> openIssueCounts(JiraAccount account, String projectKey, Collection<String> accountIds) {
+    public Optional<String> resolutionSlaField(JiraAccount account) {
+        JsonNode fields = call(
+                () -> http(account).get().uri("/rest/api/3/field").retrieve().body(JsonNode.class));
+        if (fields == null || !fields.isArray()) {
+            throw new JiraUnavailableException(0);
+        }
+        for (JsonNode field : fields) {
+            String id = optionalText(field.path("id"));
+            // Jira translates the name into the reader's language and keeps the original beside it.
+            String name = optionalText(field.path("untranslatedName"));
+            if (id != null
+                    && CUSTOM_FIELD.matcher(id).matches()
+                    && SLA_FIELD_TYPE.equals(optionalText(field.path("schema").path("custom")))
+                    && RESOLUTION_SLA.equalsIgnoreCase(name != null ? name : optionalText(field.path("name")))) {
+                return Optional.of(id);
+            }
+        }
+        return Optional.empty();
+    }
+
+    @Override
+    public TrackerUrgencyFields urgencyFields(JiraAccount account, String issueKey, String slaFieldId) {
+        String fields = String.join(",", urgencyFieldNames(slaFieldId));
+        JsonNode issue = call(() -> http(account)
+                .get()
+                .uri("/rest/api/3/issue/{issueKey}?fields={fields}", issueKey, fields)
+                .retrieve()
+                .body(JsonNode.class));
+        if (issue == null || !issue.path("fields").isObject()) {
+            throw new JiraUnavailableException(0);
+        }
+        return urgencyFields(issue.path("fields"), slaFieldId);
+    }
+
+    @Override
+    public List<TrackerUrgencyFields> openIssues(
+            JiraAccount account, String projectKey, Collection<String> accountIds, String slaFieldId) {
         List<String> ids = matching(accountIds, ACCOUNT_ID);
         if (ids.isEmpty()
                 || projectKey == null
                 || !PROJECT_KEY.matcher(projectKey).matches()) {
-            return Map.of();
+            return List.of();
         }
         String jql =
                 "project = \"" + projectKey + "\" AND assignee in (" + quotedList(ids) + ") AND statusCategory != Done";
         RestClient http = http(account);
-        Map<String, Integer> counts = new HashMap<>();
+        List<TrackerUrgencyFields> open = new ArrayList<>();
         String pageToken = null;
-        // ponytail: counts stop at 5 pages (500 issues); enough to rank Resolvers by load.
+        // ponytail: stops at 5 pages (500 issues); enough to rank Resolvers by load.
         for (int pageIndex = 0; pageIndex < MAX_OPEN_ISSUE_PAGES; pageIndex++) {
-            JsonNode page = searchPage(http, jql, List.of("assignee"), OPEN_ISSUE_PAGE_SIZE, pageToken);
+            JsonNode page = searchPage(http, jql, urgencyFieldNames(slaFieldId), OPEN_ISSUE_PAGE_SIZE, pageToken);
             for (JsonNode issue : items(page, "issues")) {
-                String accountId =
-                        optionalText(issue.path("fields").path("assignee").path("accountId"));
-                if (accountId != null) {
-                    counts.merge(accountId, 1, Integer::sum);
+                TrackerUrgencyFields fields = urgencyFields(issue.path("fields"), slaFieldId);
+                if (fields.assigneeAccountId() != null) {
+                    open.add(fields);
                 }
             }
             pageToken = optionalText(page.path("nextPageToken"));
@@ -485,7 +525,42 @@ public class JiraClient implements TicketTrackerClient {
                 break;
             }
         }
-        return counts;
+        return List.copyOf(open);
+    }
+
+    private static List<String> urgencyFieldNames(String slaFieldId) {
+        return slaFieldId == null
+                ? List.of("assignee", "priority", "duedate")
+                : List.of("assignee", "priority", "duedate", slaFieldId);
+    }
+
+    private static TrackerUrgencyFields urgencyFields(JsonNode fields, String slaFieldId) {
+        return new TrackerUrgencyFields(
+                optionalText(fields.path("assignee").path("accountId")),
+                optionalText(fields.path("priority").path("name")),
+                optionalDate(fields.path("duedate")),
+                slaFieldId == null ? null : slaBreachAt(fields.path(slaFieldId)));
+    }
+
+    /** When the running SLA cycle breaches; null while it is paused, completed or missing (AC-023.13). */
+    private static Instant slaBreachAt(JsonNode sla) {
+        JsonNode cycle = sla.path("ongoingCycle");
+        JsonNode breach = cycle.path("breachTime").path("epochMillis");
+        return cycle.path("paused").asBoolean(false) || !breach.canConvertToLong()
+                ? null
+                : Instant.ofEpochMilli(breach.longValue());
+    }
+
+    private static LocalDate optionalDate(JsonNode node) {
+        String text = optionalText(node);
+        if (text == null) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(text);
+        } catch (DateTimeParseException e) {
+            return null;
+        }
     }
 
     @Override

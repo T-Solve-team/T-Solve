@@ -3,7 +3,6 @@ package vn.tsolve.identity.service.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -120,13 +119,11 @@ class JiraUserReconcilerImplTest {
             AccountSource source,
             AccountStatus status,
             DeactivationReason reason,
-            UUID dept,
-            boolean conflict,
+            Set<UUID> departments,
             String jiraId,
             Set<Role> roles,
             Map<UUID, String> memberships) {
-        return new AccountState(
-                id, email, fullName, source, status, reason, dept, conflict, jiraId, roles, memberships);
+        return new AccountState(id, email, fullName, source, status, reason, departments, jiraId, roles, memberships);
     }
 
     @Test
@@ -162,7 +159,7 @@ class JiraUserReconcilerImplTest {
         UUID updatedNameId = UUID.randomUUID();
         UUID updatedSourceId = UUID.randomUUID();
         UUID updatedDeptId = UUID.randomUUID();
-        UUID updatedConflictId = UUID.randomUUID();
+        UUID updatedSeveralId = UUID.randomUUID();
         UUID reactivatedId = UUID.randomUUID();
         UUID removedAdmin1 = UUID.randomUUID();
         UUID lastAdmin = UUID.randomUUID();
@@ -180,8 +177,7 @@ class JiraUserReconcilerImplTest {
                         AccountSource.JIRA,
                         AccountStatus.ACTIVE,
                         null,
-                        DEPT_ACTIVE_1,
-                        false,
+                        Set.of(DEPT_ACTIVE_1),
                         "j-same",
                         Set.of(Role.EMPLOYEE),
                         Map.of()),
@@ -192,8 +188,7 @@ class JiraUserReconcilerImplTest {
                         AccountSource.JIRA,
                         AccountStatus.ACTIVE,
                         null,
-                        null,
-                        false,
+                        Set.of(),
                         "j-name",
                         Set.of(Role.EMPLOYEE),
                         Map.of()),
@@ -204,8 +199,7 @@ class JiraUserReconcilerImplTest {
                         AccountSource.T_SOLVE,
                         AccountStatus.ACTIVE,
                         null,
-                        null,
-                        false,
+                        Set.of(),
                         "j-src",
                         Set.of(Role.EMPLOYEE),
                         Map.of()),
@@ -216,21 +210,19 @@ class JiraUserReconcilerImplTest {
                         AccountSource.JIRA,
                         AccountStatus.ACTIVE,
                         null,
-                        null,
-                        false,
+                        Set.of(),
                         "j-dept",
                         Set.of(Role.EMPLOYEE),
                         Map.of()),
                 state(
-                        updatedConflictId,
-                        "conf@acme.test",
-                        "Conf",
+                        updatedSeveralId,
+                        "several@acme.test",
+                        "Several",
                         AccountSource.JIRA,
                         AccountStatus.ACTIVE,
                         null,
-                        null,
-                        false,
-                        "j-conf",
+                        Set.of(),
+                        "j-several",
                         Set.of(Role.EMPLOYEE),
                         Map.of()),
                 state(
@@ -240,8 +232,7 @@ class JiraUserReconcilerImplTest {
                         AccountSource.JIRA,
                         AccountStatus.DEACTIVATED,
                         DeactivationReason.REMOVED_FROM_JIRA,
-                        null,
-                        false,
+                        Set.of(),
                         "j-react",
                         Set.of(Role.EMPLOYEE),
                         Map.of()),
@@ -252,8 +243,7 @@ class JiraUserReconcilerImplTest {
                         AccountSource.JIRA,
                         AccountStatus.ACTIVE,
                         null,
-                        null,
-                        false,
+                        Set.of(),
                         "j-a1",
                         Set.of(Role.EMPLOYEE, Role.ADMIN),
                         Map.of()),
@@ -264,8 +254,7 @@ class JiraUserReconcilerImplTest {
                         AccountSource.JIRA,
                         AccountStatus.ACTIVE,
                         null,
-                        null,
-                        false,
+                        Set.of(),
                         "j-a2",
                         Set.of(Role.EMPLOYEE, Role.ADMIN),
                         Map.of()),
@@ -276,8 +265,7 @@ class JiraUserReconcilerImplTest {
                         AccountSource.JIRA,
                         AccountStatus.ACTIVE,
                         null,
-                        null,
-                        false,
+                        Set.of(),
                         "j-km",
                         Set.of(Role.EMPLOYEE, Role.KNOWLEDGE_MANAGER),
                         Map.of()),
@@ -288,8 +276,7 @@ class JiraUserReconcilerImplTest {
                         AccountSource.JIRA,
                         AccountStatus.ACTIVE,
                         null,
-                        null,
-                        false,
+                        Set.of(),
                         "j-emp",
                         Set.of(Role.EMPLOYEE),
                         Map.of()),
@@ -300,8 +287,7 @@ class JiraUserReconcilerImplTest {
                         AccountSource.T_SOLVE,
                         AccountStatus.ACTIVE,
                         null,
-                        null,
-                        false,
+                        Set.of(),
                         null,
                         Set.of(Role.EMPLOYEE),
                         Map.of()),
@@ -312,8 +298,7 @@ class JiraUserReconcilerImplTest {
                         AccountSource.JIRA,
                         AccountStatus.DEACTIVATED,
                         DeactivationReason.ADMIN,
-                        null,
-                        false,
+                        Set.of(),
                         "j-dead",
                         Set.of(Role.EMPLOYEE),
                         Map.of()));
@@ -334,15 +319,15 @@ class JiraUserReconcilerImplTest {
                         new User("j-name", "New", "name@acme.test"),
                         new User("j-src", "Src", "src@acme.test"),
                         new User("j-dept", "Dept", "dept@acme.test"),
-                        new User("j-conf", "Conf", "conf@acme.test"),
+                        new User("j-several", "Several", "several@acme.test"),
                         new User("j-react", "React", "react@acme.test"),
                         new User("j-new", longName, "new@acme.test"),
                         new User("j-other-ws", "Other", "other@acme.test"),
                         new User("j-new-fail", "FailLink", "faillink@acme.test")),
                 List.of(new SkippedUser("Bot", SkipReason.NOT_A_PERSON)),
                 Map.of(
-                        "g1", Set.of("j-same", "j-dept", "j-conf"),
-                        "g2", Set.of("j-conf"),
+                        "g1", Set.of("j-same", "j-dept", "j-several"),
+                        "g2", Set.of("j-several"),
                         "g-dead", Set.of("j-name")),
                 Map.of());
 
@@ -380,8 +365,7 @@ class JiraUserReconcilerImplTest {
                             AccountSource.JIRA,
                             AccountStatus.ACTIVE,
                             null,
-                            null,
-                            false,
+                            Set.of(),
                             "j-name",
                             Set.of(Role.EMPLOYEE),
                             Map.of()),
@@ -392,8 +376,7 @@ class JiraUserReconcilerImplTest {
                             AccountSource.JIRA,
                             AccountStatus.ACTIVE,
                             null,
-                            null,
-                            false,
+                            Set.of(),
                             "j-react",
                             Set.of(Role.EMPLOYEE),
                             Map.of()),
@@ -404,8 +387,7 @@ class JiraUserReconcilerImplTest {
                             AccountSource.JIRA,
                             AccountStatus.DEACTIVATED,
                             DeactivationReason.REMOVED_FROM_JIRA,
-                            null,
-                            false,
+                            Set.of(),
                             "j-a1",
                             Set.of(Role.EMPLOYEE, Role.ADMIN),
                             Map.of()),
@@ -417,8 +399,7 @@ class JiraUserReconcilerImplTest {
                             AccountSource.JIRA,
                             AccountStatus.ACTIVE,
                             null,
-                            null,
-                            false,
+                            Set.of(),
                             "j-new",
                             Set.of(Role.EMPLOYEE),
                             Map.of()),
@@ -429,8 +410,7 @@ class JiraUserReconcilerImplTest {
                             AccountSource.T_SOLVE,
                             AccountStatus.ACTIVE,
                             null,
-                            null,
-                            false,
+                            Set.of(),
                             null,
                             Set.of(Role.EMPLOYEE),
                             Map.of()));
@@ -450,12 +430,12 @@ class JiraUserReconcilerImplTest {
                         new SkippedUser("Other", SkipReason.OTHER_WORKSPACE),
                         new SkippedUser("FailLink", SkipReason.IDENTITY_CONFLICT));
 
-        verify(repository, never()).updateJiraFields(eq(unchangedId), anyString(), any(), anyBoolean());
-        verify(repository).updateJiraFields(updatedNameId, "New", null, false);
-        verify(repository).updateJiraFields(updatedSourceId, "Src", null, false);
-        verify(repository).updateJiraFields(updatedDeptId, "Dept", DEPT_ACTIVE_1, false);
-        verify(repository).updateJiraFields(updatedConflictId, "Conf", null, true);
-        verify(repository).updateJiraFields(reactivatedId, "React", null, false);
+        verify(repository, never()).updateJiraFields(eq(unchangedId), anyString(), any());
+        verify(repository).updateJiraFields(updatedNameId, "New", Set.of());
+        verify(repository).updateJiraFields(updatedSourceId, "Src", Set.of());
+        verify(repository).updateJiraFields(updatedDeptId, "Dept", Set.of(DEPT_ACTIVE_1));
+        verify(repository).updateJiraFields(updatedSeveralId, "Several", Set.of(DEPT_ACTIVE_1, DEPT_ACTIVE_2));
+        verify(repository).updateJiraFields(reactivatedId, "React", Set.of());
         verify(handovers).closeForAccount(reactivatedId);
         verify(repository).discardUnlinkedAccount(insertedIds.get(1));
         verify(repository).deactivate(removedAdmin1);
@@ -493,8 +473,7 @@ class JiraUserReconcilerImplTest {
                         AccountSource.JIRA,
                         AccountStatus.ACTIVE,
                         null,
-                        null,
-                        false,
+                        Set.of(),
                         "j-dup",
                         Set.of(Role.EMPLOYEE),
                         Map.of(PROJECT_1, "MEMBER")),
@@ -505,8 +484,7 @@ class JiraUserReconcilerImplTest {
                         AccountSource.JIRA,
                         AccountStatus.ACTIVE,
                         null,
-                        null,
-                        false,
+                        Set.of(),
                         "j-owner-only",
                         Set.of(Role.EMPLOYEE),
                         Map.of()),
@@ -517,8 +495,7 @@ class JiraUserReconcilerImplTest {
                         AccountSource.JIRA,
                         AccountStatus.ACTIVE,
                         null,
-                        null,
-                        false,
+                        Set.of(),
                         "j-owner-a",
                         Set.of(Role.EMPLOYEE),
                         Map.of()),
@@ -529,8 +506,7 @@ class JiraUserReconcilerImplTest {
                         AccountSource.JIRA,
                         AccountStatus.ACTIVE,
                         null,
-                        null,
-                        false,
+                        Set.of(),
                         "j-other-b",
                         Set.of(Role.EMPLOYEE),
                         Map.of()),
@@ -541,8 +517,7 @@ class JiraUserReconcilerImplTest {
                         AccountSource.JIRA,
                         AccountStatus.ACTIVE,
                         null,
-                        null,
-                        false,
+                        Set.of(),
                         "j-old-relink",
                         Set.of(Role.EMPLOYEE),
                         Map.of()),
@@ -553,8 +528,7 @@ class JiraUserReconcilerImplTest {
                         AccountSource.JIRA,
                         AccountStatus.ACTIVE,
                         null,
-                        null,
-                        false,
+                        Set.of(),
                         "j-pm1",
                         Set.of(Role.EMPLOYEE),
                         Map.of()),
@@ -565,8 +539,7 @@ class JiraUserReconcilerImplTest {
                         AccountSource.JIRA,
                         AccountStatus.ACTIVE,
                         null,
-                        null,
-                        false,
+                        Set.of(),
                         "j-pm2",
                         Set.of(Role.EMPLOYEE),
                         Map.of()));

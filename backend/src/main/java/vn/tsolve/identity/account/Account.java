@@ -43,9 +43,6 @@ public class Account {
     @Column(name = "deactivation_reason", length = 17)
     private DeactivationReason deactivationReason;
 
-    @Column(name = "department_conflict", nullable = false)
-    private boolean departmentConflict;
-
     @Column(name = "first_sign_in_at")
     private Instant firstSignInAt;
 

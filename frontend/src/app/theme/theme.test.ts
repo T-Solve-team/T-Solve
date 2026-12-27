@@ -17,14 +17,20 @@ function contrast(text: string, background: string): number {
 }
 
 describe('theme', () => {
-  // Guideline 07 §2: WCAG AA for normal text. The earlier Figma colours reached only 3.0 to 3.8.
+  // Guideline 07 §2: WCAG AA for normal text.
   it.each<[keyof Tokens, keyof Tokens]>([
     ['colorText', 'colorBgContainer'],
     ['colorTextSecondary', 'colorBgContainer'],
     ['colorTextSecondary', 'colorPrimaryBg'],
+    ['colorTextDescription', 'colorBgContainer'],
+    ['colorTextDescription', 'colorFillAlter'],
+    ['colorTextDescription', 'colorPrimaryBg'],
+    ['colorText', 'colorWarning'],
     ['colorTextSecondary', 'colorFillAlter'],
     ['colorTextPlaceholder', 'colorBgContainer'],
     ['colorPrimary', 'colorBgContainer'],
+    ['colorSuccessText', 'colorBgContainer'],
+    ['colorErrorText', 'colorBgContainer'],
     ['colorPrimary', 'colorPrimaryBg'],
     ['colorLinkHover', 'colorBgContainer'],
     ['colorTextLightSolid', 'colorPrimary'],
@@ -37,5 +43,16 @@ describe('theme', () => {
   ])('keeps %s readable on %s', (text, background) => {
     const token = theme.token ?? {};
     expect(contrast(String(token[text]), String(token[background]))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('KAN-671 keeps a toast and a closed tab readable', () => {
+    const { Message, Tabs } = theme.components ?? {};
+    for (const [text, background] of [
+      [Message?.colorText, Message?.contentBg],
+      [Message?.colorTextHeading, Message?.contentBg],
+      [Tabs?.itemColor, Tabs?.cardBg],
+    ]) {
+      expect(contrast(String(text), String(background))).toBeGreaterThanOrEqual(4.5);
+    }
   });
 });

@@ -1,6 +1,5 @@
 package vn.tsolve.identity.repository;
 
-import java.sql.Types;
 import java.util.Collection;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -33,8 +32,7 @@ public class JiraUserSyncRepository {
             AccountSource source,
             AccountStatus status,
             DeactivationReason reason,
-            UUID departmentId,
-            boolean departmentConflict,
+            Set<UUID> departmentIds,
             String jiraAccountId,
             Set<Role> roles,
             Map<UUID, String> memberships) {
@@ -46,8 +44,7 @@ public class JiraUserSyncRepository {
             values.put("deactivationReason", reason == null ? null : reason.name());
             values.put("fullName", fullName);
             values.put("roles", roles.stream().sorted().map(Role::name).toList());
-            values.put("departmentId", departmentId);
-            values.put("departmentConflict", departmentConflict);
+            values.put("departmentIds", departmentIds.stream().sorted().toList());
             values.put("memberships", memberships);
             values.put("jiraAccountId", jiraAccountId);
             return values;
@@ -70,10 +67,11 @@ public class JiraUserSyncRepository {
         });
         return jdbc.query("""
                 SELECT u.id, u.email, u.full_name, u.source, u.status, u.deactivation_reason,
-                       d.public_id AS department, u.department_conflict, l.tracker_account_id,
+                       ARRAY(SELECT d.public_id FROM user_department ud
+                             JOIN department d ON d.department_id = ud.department_id
+                             WHERE ud.user_id = u.id) AS departments, l.tracker_account_id,
                        ARRAY(SELECT r.role FROM user_role r WHERE r.user_id = u.id) AS roles
                 FROM app_user u
-                LEFT JOIN department d ON d.department_id = u.department_id
                 LEFT JOIN jira_account_links l ON l.account_id = u.id
                 ORDER BY u.id
                 """, Map.of(), (row, index) -> {
@@ -90,8 +88,7 @@ public class JiraUserSyncRepository {
                     AccountSource.valueOf(row.getString("source")),
                     AccountStatus.valueOf(row.getString("status")),
                     reason == null ? null : DeactivationReason.valueOf(reason),
-                    row.getObject("department", UUID.class),
-                    row.getBoolean("department_conflict"),
+                    Set.of((UUID[]) row.getArray("departments").getArray()),
                     row.getString("tracker_account_id"),
                     Set.copyOf(roles),
                     Map.copyOf(memberships.getOrDefault(id, Map.of())));
@@ -109,20 +106,15 @@ public class JiraUserSyncRepository {
         jdbc.update("DELETE FROM app_user WHERE id = :id", Map.of("id", id));
     }
 
-    public void updateJiraFields(UUID id, String name, UUID departmentId, boolean conflict) {
-        jdbc.update(
-                """
-                UPDATE app_user SET source = 'JIRA', full_name = :name, department_conflict = :conflict,
-                    department_id = (SELECT department_id FROM department WHERE public_id = :department),
+    public void updateJiraFields(UUID id, String name, Set<UUID> departmentIds) {
+        jdbc.update("""
+                UPDATE app_user SET source = 'JIRA', full_name = :name,
                     status = CASE WHEN deactivation_reason = 'REMOVED_FROM_JIRA' THEN 'ACTIVE' ELSE status END,
                     deactivation_reason = CASE WHEN deactivation_reason = 'REMOVED_FROM_JIRA'
                                                THEN NULL ELSE deactivation_reason END
                 WHERE id = :id
-                """,
-                new MapSqlParameterSource("id", id)
-                        .addValue("name", name)
-                        .addValue("department", departmentId, Types.OTHER)
-                        .addValue("conflict", conflict));
+                """, new MapSqlParameterSource("id", id).addValue("name", name));
+        UserDepartments.replace(jdbc, id, departmentIds);
     }
 
     public void deactivate(UUID id) {

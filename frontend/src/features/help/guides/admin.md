@@ -138,7 +138,7 @@ Screenshot: Jira mapping, roles, groups and categories mapped
 
 **If something goes wrong**
 
-- A person whose groups map to several departments gets the mark **Department conflict** and no department. Correct the groups or the mapping.
+- A person whose groups map to several departments belongs to all of them. If one is wrong, correct the groups or the mapping.
 - “Something went wrong. Please try again later.” T-Solve may not reach Jira. [Check the connection](#check-the-jira-connection).
 
 ## Synchronise people from Jira
@@ -172,7 +172,7 @@ Admins.
 
 1. Open **User List**. Enter part of a name or email in **Search**.
 2. Choose **Role**, **Department** or **Status** to narrow the list.
-3. Check the marks beside a name, such as **Department conflict**, **Hand-over open**, **Removed from Jira** or **Added by hand**.
+3. Check the marks beside a name, such as **Hand-over open**, **Removed from Jira** or **Added by hand**.
 4. Select a user to open **User Detail**.
 
 **Result**

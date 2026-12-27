@@ -21,6 +21,7 @@ import vn.tsolve.tracker.dto.TrackerRole;
 import vn.tsolve.tracker.dto.TrackerRoleActors;
 import vn.tsolve.tracker.dto.TrackerStatus;
 import vn.tsolve.tracker.dto.TrackerTransition;
+import vn.tsolve.tracker.dto.TrackerUrgencyFields;
 
 /**
  * Calls to the ticket tracker as the Workspace's service account. Failures are {@code JiraUnavailableException} (retry
@@ -149,11 +150,18 @@ public interface TicketTrackerClient {
      */
     Map<String, String> assignees(JiraAccount account, Collection<String> issueKeys);
 
+    /** Id of the Jira Service Management SLA field "Time to resolution"; empty when the site has none (AC-023.17). */
+    Optional<String> resolutionSlaField(JiraAccount account);
+
+    /** What decides the urgency of one issue; {@code slaFieldId} is null to read no SLA (AC-023.10). */
+    TrackerUrgencyFields urgencyFields(JiraAccount account, String issueKey, String slaFieldId);
+
     /**
-     * Number of open issues (status category not Done) of a Jira project assigned to each given accountId, read in one
-     * paged search of at most five pages; no call is made without a valid project key or accountId (AC-023.2).
+     * The open issues (status category not Done) of a Jira project assigned to the given accountIds, read in one paged
+     * search of at most five pages; no call is made without a valid project key or accountId (AC-023.2).
      */
-    Map<String, Integer> openIssueCounts(JiraAccount account, String projectKey, Collection<String> accountIds);
+    List<TrackerUrgencyFields> openIssues(
+            JiraAccount account, String projectKey, Collection<String> accountIds, String slaFieldId);
 
     /**
      * One page (100 issues) of the project's issues created, resolved or moved to another status category since

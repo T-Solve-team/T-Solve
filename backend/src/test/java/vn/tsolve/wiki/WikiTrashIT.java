@@ -52,6 +52,7 @@ import vn.tsolve.common.exception.BusinessRuleException;
 import vn.tsolve.common.exception.NotFoundException;
 import vn.tsolve.common.security.Role;
 import vn.tsolve.common.security.TSolveUser;
+import vn.tsolve.identity.UserDepartmentFixtures;
 import vn.tsolve.platform.service.FileStorage;
 import vn.tsolve.wiki.dto.WikiDocumentSummary;
 import vn.tsolve.wiki.dto.WikiRestoreResult;
@@ -170,9 +171,10 @@ class WikiTrashIT extends WikiReadTestSupport {
         UUID folder = folder(space, null, "Guides", 1);
         UUID nested = document(space, folder, "Nested", "DEPARTMENT", "INDEXED", "Text");
         UUID owner = jdbc.queryForObject("""
-                INSERT INTO app_user(email, full_name, department_id, status, created_at)
-                VALUES ('owner@example.test', 'Original Owner', ?, 'ACTIVE', now()) RETURNING id
-                """, UUID.class, department);
+                INSERT INTO app_user(email, full_name, status, created_at)
+                VALUES ('owner@example.test', 'Original Owner', 'ACTIVE', now()) RETURNING id
+                """, UUID.class);
+        UserDepartmentFixtures.setByKey(jdbc, owner, department);
         jdbc.update("UPDATE wiki_document SET owner_id = ? WHERE wiki_document_id IN (?, ?)", owner, root, nested);
         service.trash(user, root);
         service.trash(user, nested);
@@ -288,7 +290,7 @@ class WikiTrashIT extends WikiReadTestSupport {
         assertMissing(() -> service.restore(user, deleted));
         assertMissing(() -> service.deletePermanently(user, deleted));
         assertThatThrownBy(() -> service.listTrash(user, spaceId)).isInstanceOf(AccessDeniedException.class);
-        jdbc.update("UPDATE app_user SET department_id = NULL WHERE id = ?", user);
+        UserDepartmentFixtures.set(jdbc, user);
         assertMissing(() -> service.trash(user, published));
         assertThat(status(published)).isEqualTo("PUBLISHED");
         assertThat(auditCount(published)).isZero();

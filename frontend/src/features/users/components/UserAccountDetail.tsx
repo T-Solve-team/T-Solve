@@ -72,7 +72,7 @@ export function UserAccountDetail({ userId }: UserAccountDetailProps) {
         key={[
           user.id,
           ...user.roles,
-          user.department?.departmentId,
+          ...user.departments.map((department) => department.departmentId),
           ...user.managedSpaces.map((space) => space.spaceId),
         ].join(':')}
         user={user}

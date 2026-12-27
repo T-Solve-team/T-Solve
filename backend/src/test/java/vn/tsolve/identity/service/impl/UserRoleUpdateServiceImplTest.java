@@ -70,6 +70,7 @@ class UserRoleUpdateServiceImplTest {
     void setup() {
         when(scope.currentWorkspaceId()).thenReturn(UUID.randomUUID());
         when(write.lockTarget(target)).thenReturn(true);
+        when(write.areActiveDepartments(any())).thenReturn(true);
         account(List.of(Role.EMPLOYEE));
         when(read.spaceHandoverOptions(target)).thenReturn(List.of());
         when(write.soleManagedSpaces(eq(target), any())).thenAnswer(call -> {
@@ -88,12 +89,11 @@ class UserRoleUpdateServiceImplTest {
                         "Target",
                         "target@example.test",
                         roles,
-                        null,
+                        List.of(),
                         AccountStatus.ACTIVE,
                         null,
                         AccountSource.T_SOLVE,
                         null,
-                        false,
                         false)));
     }
 
@@ -104,12 +104,11 @@ class UserRoleUpdateServiceImplTest {
                         "Target",
                         "target@example.test",
                         List.of(Role.EMPLOYEE),
-                        new DepartmentRefResponse(departmentId, "Support"),
+                        List.of(new DepartmentRefResponse(departmentId, "Support")),
                         AccountStatus.ACTIVE,
                         null,
                         AccountSource.JIRA,
                         null,
-                        false,
                         false)));
     }
 
@@ -150,8 +149,14 @@ class UserRoleUpdateServiceImplTest {
         ObjectNode body = mapper.createObjectNode();
         var array = body.putArray("roles");
         for (Role role : roles) array.add(role.name());
-        body.putNull("departmentId");
+        body.putArray("departmentIds");
         body.putArray("spaceIds");
+        return body;
+    }
+
+    private ObjectNode body(List<UUID> departments, Role... roles) {
+        ObjectNode body = body(roles);
+        departments.forEach(id -> body.withArray("departmentIds").add(id.toString()));
         return body;
     }
 
@@ -161,12 +166,11 @@ class UserRoleUpdateServiceImplTest {
                 "Recipient",
                 "recipient@example.test",
                 List.of(Role.EMPLOYEE, role),
-                new DepartmentRefResponse(departmentId, "Support"),
+                List.of(new DepartmentRefResponse(departmentId, "Support")),
                 AccountStatus.ACTIVE,
                 null,
                 AccountSource.T_SOLVE,
                 null,
-                false,
                 false);
     }
 
@@ -185,8 +189,8 @@ class UserRoleUpdateServiceImplTest {
     @ValueSource(
             strings = {
                 "[]",
-                "{\"roles\":[],\"departmentId\":null,\"spaceIds\":[],\"projectHandovers\":[{\"projectId\":3,\"recipientId\":\"x\"}]}",
-                "{\"roles\":[],\"departmentId\":null,\"spaceIds\":[],\"spaceHandovers\":null}"
+                "{\"roles\":[],\"departmentIds\":[],\"spaceIds\":[],\"projectHandovers\":[{\"projectId\":3,\"recipientId\":\"x\"}]}",
+                "{\"roles\":[],\"departmentIds\":[],\"spaceIds\":[],\"spaceHandovers\":null}"
             })
     void rejectsMalformedBodyOrHandoverShape_AC_007_12(String body) throws Exception {
         failure(body, "MSG06", null, Map.of());
@@ -199,8 +203,8 @@ class UserRoleUpdateServiceImplTest {
                 "{\"roles\":\"ADMIN\"}",
                 "{\"roles\":[\"INVALID\"]}",
                 "{\"roles\":[123]}",
-                "{\"roles\":[\"PROJECT_MANAGER\"],\"departmentId\":null}",
-                "{\"roles\":[\"TICKET_RESOLVER\"],\"departmentId\":null,\"spaceIds\":[]}"
+                "{\"roles\":[\"PROJECT_MANAGER\"],\"departmentIds\":[]}",
+                "{\"roles\":[\"TICKET_RESOLVER\"],\"departmentIds\":[],\"spaceIds\":[]}"
             })
     void rejectsInvalidRolesBeforeDepartment_AC_007_13(String body) throws Exception {
         failure(body, "MSG01", "roles", Map.of("field_name", "Roles"));
@@ -210,19 +214,22 @@ class UserRoleUpdateServiceImplTest {
     @ValueSource(
             strings = {
                 "{\"roles\":[]}",
-                "{\"roles\":[],\"departmentId\":\"not-a-uuid\",\"spaceIds\":[]}",
-                "{\"roles\":[],\"departmentId\":42,\"spaceIds\":[]}",
+                "{\"roles\":[],\"departmentIds\":[\"not-a-uuid\"],\"spaceIds\":[]}",
+                "{\"roles\":[],\"departmentIds\":null,\"spaceIds\":[]}",
+                "{\"roles\":[],\"departmentIds\":[null],\"spaceIds\":[]}",
+                "{\"roles\":[],\"departmentIds\":42,\"spaceIds\":[]}",
+                "duplicateDepartment",
                 "unknownDepartment"
             })
     void rejectsInvalidDepartmentBeforeSpaces_AC_007_13(String scenario) throws Exception {
         String payload = scenario;
         if ("unknownDepartment".equals(scenario)) {
-            ObjectNode node = body();
-            node.put("departmentId", departmentId.toString());
-            when(write.activeDepartment(departmentId)).thenReturn(Optional.empty());
-            payload = node.toString();
+            when(write.areActiveDepartments(List.of(departmentId))).thenReturn(false);
+            payload = body(List.of(departmentId)).toString();
+        } else if ("duplicateDepartment".equals(scenario)) {
+            payload = body(List.of(departmentId, departmentId)).toString();
         }
-        failure(payload, "MSG01", "departmentId", Map.of("field_name", "Department"));
+        failure(payload, "MSG01", "departmentIds", Map.of("field_name", "Department"));
     }
 
     @ParameterizedTest
@@ -239,11 +246,11 @@ class UserRoleUpdateServiceImplTest {
     void rejectsInvalidSpaces_AC_007_14(String scenario) throws Exception {
         String payload;
         switch (scenario) {
-            case "missingSpaces" -> payload = "{\"roles\":[],\"departmentId\":null}";
+            case "missingSpaces" -> payload = "{\"roles\":[],\"departmentIds\":[]}";
             case "kmWithoutSpaces" ->
-                payload = "{\"roles\":[\"KNOWLEDGE_MANAGER\"],\"departmentId\":null,\"spaceIds\":[]}";
+                payload = "{\"roles\":[\"KNOWLEDGE_MANAGER\"],\"departmentIds\":[],\"spaceIds\":[]}";
             case "nonTextualSpace" ->
-                payload = "{\"roles\":[\"KNOWLEDGE_MANAGER\"],\"departmentId\":null,\"spaceIds\":[123]}";
+                payload = "{\"roles\":[\"KNOWLEDGE_MANAGER\"],\"departmentIds\":[],\"spaceIds\":[123]}";
             case "unknownSpace" -> {
                 ObjectNode node = body(Role.KNOWLEDGE_MANAGER);
                 node.withArray("spaceIds").add(spaceId.toString());
@@ -293,7 +300,7 @@ class UserRoleUpdateServiceImplTest {
         switch (scenario) {
             case "unrelatedProject" ->
                 payload =
-                        "{\"roles\":[],\"departmentId\":null,\"spaceIds\":[],\"projectHandovers\":[{\"projectId\":\"x\",\"recipientId\":\"y\"}]}";
+                        "{\"roles\":[],\"departmentIds\":[],\"spaceIds\":[],\"projectHandovers\":[{\"projectId\":\"x\",\"recipientId\":\"y\"}]}";
             case "missingSpaceChoice" -> {
                 when(read.spaceHandoverOptions(target))
                         .thenReturn(List.of(spaceOption(spaceId, List.of(recipient(Role.KNOWLEDGE_MANAGER)))));
@@ -348,7 +355,7 @@ class UserRoleUpdateServiceImplTest {
         account(List.of(Role.EMPLOYEE, Role.ADMIN));
         when(write.activeAdminCount()).thenReturn(1L);
         failure(
-                "{\"roles\":[],\"departmentId\":null,\"spaceIds\":[],\"spaceHandovers\":1}",
+                "{\"roles\":[],\"departmentIds\":[],\"spaceIds\":[],\"spaceHandovers\":1}",
                 "MSG56",
                 null,
                 Map.of(),
@@ -373,7 +380,7 @@ class UserRoleUpdateServiceImplTest {
         ObjectNode body = body(Role.KNOWLEDGE_MANAGER);
         body.withArray("spaceIds").add(spaceId.toString());
         service.update(target, body, caller);
-        verify(write).replaceAssignments(eq(target), any(), eq(null), eq(List.of(spaceId)), eq(true));
+        verify(write).replaceAssignments(eq(target), any(), eq(List.of()), eq(List.of(spaceId)), eq(true));
     }
 
     @Test
@@ -421,16 +428,15 @@ class UserRoleUpdateServiceImplTest {
                         "Target",
                         "target@example.test",
                         List.of(Role.EMPLOYEE, Role.ADMIN),
-                        null,
+                        List.of(),
                         AccountStatus.DEACTIVATED,
                         null,
                         AccountSource.T_SOLVE,
                         DeactivationReason.ADMIN,
-                        false,
                         false)));
         when(write.activeAdminCount()).thenReturn(1L);
         service.update(target, body(), caller);
-        verify(write).replaceAssignments(eq(target), any(), eq(null), eq(List.of()), eq(true));
+        verify(write).replaceAssignments(eq(target), any(), eq(List.of()), eq(List.of()), eq(true));
     }
 
     @Test
@@ -452,13 +458,12 @@ class UserRoleUpdateServiceImplTest {
     }
 
     @Test
-    void storesNonPmDepartmentAsSentAndDeduplicatesRoles_AC_007_10() {
-        when(write.activeDepartment(departmentId)).thenReturn(Optional.of(12L));
-        ObjectNode body = body(Role.EMPLOYEE, Role.ADMIN, Role.ADMIN);
-        body.put("departmentId", departmentId.toString());
+    void storesSeveralDepartmentsAsSentAndDeduplicatesRoles_AC_007_10() {
+        List<UUID> departments = List.of(departmentId, UUID.randomUUID());
+        ObjectNode body = body(departments, Role.EMPLOYEE, Role.ADMIN, Role.ADMIN);
         service.update(target, body, caller);
         ArgumentCaptor<Collection<Role>> roles = ArgumentCaptor.captor();
-        verify(write).replaceAssignments(eq(target), roles.capture(), eq(12L), eq(List.of()), eq(true));
+        verify(write).replaceAssignments(eq(target), roles.capture(), eq(departments), eq(List.of()), eq(true));
         assertThat(roles.getValue()).containsExactlyInAnyOrder(Role.EMPLOYEE, Role.ADMIN);
     }
 
@@ -469,22 +474,21 @@ class UserRoleUpdateServiceImplTest {
         ObjectNode node = mapper.createObjectNode();
         node.putArray("roles");
         if (sendSameDepartment) {
-            node.put("departmentId", departmentId.toString());
+            node.putArray("departmentIds").add(departmentId.toString());
         }
         node.putArray("spaceIds");
 
         service.update(target, node, caller);
 
-        verify(write, never()).activeDepartment(any());
-        verify(write).replaceAssignments(eq(target), any(), eq(null), eq(List.of()), eq(false));
+        verify(write, never()).areActiveDepartments(any());
+        verify(write).replaceAssignments(eq(target), any(), eq(List.of(departmentId)), eq(List.of()), eq(false));
     }
 
     @Test
     void rejectsChangingDepartmentOfJiraAccount_AC_007_13() throws Exception {
         jiraAccount();
-        ObjectNode node = body();
-        node.put("departmentId", UUID.randomUUID().toString());
-        failure(node.toString(), "MSG01", "departmentId", Map.of("field_name", "Department"));
+        ObjectNode node = body(List.of(departmentId, UUID.randomUUID()));
+        failure(node.toString(), "MSG01", "departmentIds", Map.of("field_name", "Department"));
     }
 
     @Test
@@ -519,12 +523,11 @@ class UserRoleUpdateServiceImplTest {
                         "Target",
                         "target@example.test",
                         List.of(Role.EMPLOYEE),
-                        null,
+                        List.of(),
                         AccountStatus.ACTIVE,
                         null,
                         AccountSource.T_SOLVE,
                         null,
-                        false,
                         false),
                 false,
                 List.of(),
@@ -542,11 +545,11 @@ class UserRoleUpdateServiceImplTest {
         Map<?, ?> after = (Map<?, ?>) event.get("after");
         assertThat(before.get("roles"))
                 .isEqualTo(List.of(Role.EMPLOYEE, Role.PROJECT_MANAGER, Role.KNOWLEDGE_MANAGER, Role.TICKET_RESOLVER));
-        assertThat(before.get("departmentId")).isNull();
+        assertThat(before.get("departmentIds")).isEqualTo(List.of());
         assertThat(before.get("spaceIds")).isEqualTo(List.of(spaceId));
         assertThat((List<?>) after.get("roles"))
                 .isEqualTo(List.of(Role.EMPLOYEE, Role.TICKET_RESOLVER, Role.PROJECT_MANAGER));
-        assertThat(after.get("departmentId")).isNull();
+        assertThat(after.get("departmentIds")).isEqualTo(List.of());
         assertThat(after.get("spaceIds")).isEqualTo(List.of());
         assertThat((Collection<?>) event.get("projectHandovers")).isEmpty();
         assertThat((Collection<?>) event.get("removedProjectIds")).isEmpty();
@@ -571,7 +574,7 @@ class UserRoleUpdateServiceImplTest {
         doReturn(List.of()).when(write).soleManagedSpaces(eq(target), any());
         service.update(target, body(), caller);
         verify(write).soleManagedSpaces(target, List.of(spaceId));
-        verify(write).replaceAssignments(eq(target), any(), eq(null), eq(List.of()), eq(true));
+        verify(write).replaceAssignments(eq(target), any(), eq(List.of()), eq(List.of()), eq(true));
         verify(write, never()).transferSpace(any(), any());
     }
 }

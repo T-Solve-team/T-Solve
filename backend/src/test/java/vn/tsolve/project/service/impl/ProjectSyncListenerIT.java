@@ -29,13 +29,14 @@ import vn.tsolve.common.audit.impl.TenantAuditLogImpl;
 import vn.tsolve.common.event.JiraSyncFinished;
 import vn.tsolve.common.tenant.TenantContext;
 import vn.tsolve.identity.TwoTenantDatabases;
+import vn.tsolve.identity.UserDepartmentFixtures;
 import vn.tsolve.identity.service.ProjectRoles;
 import vn.tsolve.notification.dto.NotificationTarget;
 import vn.tsolve.notification.dto.NotificationTargetType;
 import vn.tsolve.notification.dto.NotificationType;
 import vn.tsolve.notification.service.NotificationService;
 import vn.tsolve.platform.service.TenantAuditLog;
-import vn.tsolve.project.repository.PersonDepartmentRepository;
+import vn.tsolve.project.repository.PersonDepartmentsRepository;
 import vn.tsolve.project.repository.ProjectMemberRepository;
 import vn.tsolve.project.repository.ProjectSettingsRepository;
 import vn.tsolve.project.repository.ProjectSettingsRepository.ProjectDetailRow;
@@ -102,7 +103,7 @@ class ProjectSyncListenerIT {
         routedNamedJdbc = new NamedParameterJdbcTemplate(routedJdbc);
 
         settingsRepository = new ProjectSettingsRepository(routedNamedJdbc);
-        PersonDepartmentRepository personDepartments = new PersonDepartmentRepository(routedNamedJdbc);
+        PersonDepartmentsRepository personDepartments = new PersonDepartmentsRepository(routedNamedJdbc);
         ProjectRoles projectRoles = new JdbcProjectRoles(routedNamedJdbc);
         people = new MembershipProjectPeople(
                 projectRoles, personDepartments, new ProjectMemberRepository(routedNamedJdbc));
@@ -346,12 +347,11 @@ class ProjectSyncListenerIT {
                 deptB,
                 "PSL Sup " + suffix);
         db.update(
-                "INSERT INTO app_user(id, email, full_name, status, department_id, created_at)"
-                        + " SELECT ?, ?, 'PSL Manager', 'ACTIVE', department_id, now()"
-                        + " FROM department WHERE public_id = ?",
+                "INSERT INTO app_user(id, email, full_name, status, created_at)"
+                        + " VALUES (?, ?, 'PSL Manager', 'ACTIVE', now())",
                 pmId,
-                pmId + "@psl-fixture.test",
-                deptA);
+                pmId + "@psl-fixture.test");
+        UserDepartmentFixtures.set(db, pmId, deptA);
         db.update(
                 "INSERT INTO app_user(id, email, full_name, status, created_at)"
                         + " VALUES (?, ?, 'PSL Former Resolver', 'ACTIVE', now())",

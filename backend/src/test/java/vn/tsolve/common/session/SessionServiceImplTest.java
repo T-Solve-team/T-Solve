@@ -9,7 +9,6 @@ import java.time.DayOfWeek;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -106,7 +105,7 @@ class SessionServiceImplTest {
         when(projectProvider.getIfAvailable()).thenReturn(projectLookup);
         when(spaceProvider.getIfAvailable()).thenReturn(spaceLookup);
         when(workspaceProvider.getIfAvailable()).thenReturn(workspaceLookup);
-        when(departmentLookup.findDepartment(USER_ID)).thenReturn(Optional.empty());
+        when(departmentLookup.findDepartments(USER_ID)).thenReturn(List.of());
         when(projectLookup.findProjects(USER_ID)).thenReturn(List.of());
         when(spaceLookup.findManagedSpaces(USER_ID)).thenReturn(List.of());
         when(workspaceLookup.isCompanyInformationEntered()).thenReturn(false);
@@ -122,7 +121,7 @@ class SessionServiceImplTest {
         allLookupsPresent();
         var projects = List.of(projectIn(D1, "KAN"));
         var spaces = List.of(new SpaceRef(UUID.randomUUID(), "Engineering wiki"));
-        when(departmentLookup.findDepartment(USER_ID)).thenReturn(Optional.of(D1));
+        when(departmentLookup.findDepartments(USER_ID)).thenReturn(List.of(D1));
         when(projectLookup.findProjects(USER_ID)).thenReturn(projects);
         when(spaceLookup.findManagedSpaces(USER_ID)).thenReturn(spaces);
         when(workspaceLookup.isCompanyInformationEntered()).thenReturn(true);
@@ -137,7 +136,7 @@ class SessionServiceImplTest {
         assertThat(me.projects()).isEqualTo(projects);
         assertThat(me.managedSpaces()).isEqualTo(spaces);
         assertThat(me.workspaceReady()).isTrue();
-        verify(departmentLookup).findDepartment(USER_ID);
+        verify(departmentLookup).findDepartments(USER_ID);
         verify(projectLookup).findProjects(USER_ID);
         verify(spaceLookup).findManagedSpaces(USER_ID);
         verify(workspaceLookup).isCompanyInformationEntered();
@@ -147,24 +146,25 @@ class SessionServiceImplTest {
         var renamed = new DepartmentRef(D1.departmentId(), "Engineering (renamed)");
         return Stream.of(
                 Arguments.of(
-                        Optional.of(D1),
+                        List.of(D1),
                         List.of(projectIn(D1, "A"), projectIn(D2, "B"), projectIn(D2, "C"), projectIn(D3, "D")),
                         D1,
                         List.of(D1, D2, D3)),
+                Arguments.of(List.of(D1), List.of(projectIn(renamed, "A"), projectIn(D2, "B")), D1, List.of(D1, D2)),
+                Arguments.of(List.of(), List.of(projectIn(D2, "B"), projectIn(D3, "D")), null, List.of(D2, D3)),
                 Arguments.of(
-                        Optional.of(D1), List.of(projectIn(renamed, "A"), projectIn(D2, "B")), D1, List.of(D1, D2)),
-                Arguments.of(Optional.empty(), List.of(projectIn(D2, "B"), projectIn(D3, "D")), null, List.of(D2, D3)));
+                        List.of(D3, D1), List.of(projectIn(D2, "B"), projectIn(D1, "A")), null, List.of(D3, D1, D2)));
     }
 
     @ParameterizedTest
     @MethodSource("departmentCases")
     void deduplicatesAndOrdersDepartments_AC_003_3_edge15(
-            Optional<DepartmentRef> department,
+            List<DepartmentRef> own,
             List<ProjectMembership> projects,
             DepartmentRef expectedDepartment,
             List<DepartmentRef> expectedDepartments) {
         allLookupsPresent();
-        when(departmentLookup.findDepartment(USER_ID)).thenReturn(department);
+        when(departmentLookup.findDepartments(USER_ID)).thenReturn(own);
         when(projectLookup.findProjects(USER_ID)).thenReturn(projects);
 
         CurrentUserResponse me = service.getMe();

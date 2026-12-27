@@ -60,6 +60,7 @@ export const dashboardMessages = {
     `The last update of these figures failed; the figures shown are from ${asOf}.`,
   MSG_NEW_DASHBOARD_4: 'These figures are computed every night and are not available yet.',
   countedThrough: (day: string) => `Counted through ${day} · the last 3 days are not counted yet.`,
+  wholeCompany: 'Whole company',
   projectScope: (scope: DashboardProjectScope) =>
     scope === 'Departments'
       ? 'Figures count all Departments available to you.'

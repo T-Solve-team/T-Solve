@@ -66,8 +66,7 @@ class ProjectHandoverServiceImplTest {
                 AccountSource.JIRA,
                 status,
                 null,
-                null,
-                false,
+                Set.of(),
                 null,
                 Set.of(Role.EMPLOYEE),
                 memberships);

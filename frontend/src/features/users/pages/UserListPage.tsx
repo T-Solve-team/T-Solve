@@ -15,7 +15,6 @@ import { UserListToolbar } from '../components/UserListToolbar';
 import { UserMarks } from '../components/UserMarks';
 import { UserListTabs } from '../components/UserListTabs';
 import { useUsers } from '../hooks/useUsers';
-import styles from './UserListPage.module.css';
 
 const COLUMNS: DataTableColumn<UserAccount>[] = [
   {
@@ -37,7 +36,8 @@ const COLUMNS: DataTableColumn<UserAccount>[] = [
     key: 'department',
     title: 'Department',
     width: 120,
-    render: (_, user) => cells.text(user.department?.name),
+    render: (_, user) =>
+      cells.text(user.departments.map((department) => department.name).join(', ')),
   },
   {
     key: 'roles',
@@ -102,29 +102,27 @@ export function UserListPage() {
         {departments.isError && (
           <ErrorState error={departments.error} onRetry={() => void departments.refetch()} />
         )}
-        <div className={styles.table}>
-          {users.isPending ? (
-            <LoadingState />
-          ) : (
-            <DataTable<UserAccount>
-              label="Workspace users"
-              columns={COLUMNS}
-              rows={users.data?.content}
-              loading={users.isFetching}
-              rowKey={(user) => user.id}
-              error={users.isError ? users.error : null}
-              onRetry={() => void users.refetch()}
-              pagination={{
-                page: list.page,
-                total: users.data?.page.totalElements ?? 0,
-                onChange: list.setPage,
-              }}
-              sort={list.sort}
-              onSortChange={list.setSort}
-              scrollX={1005}
-            />
-          )}
-        </div>
+        {users.isPending ? (
+          <LoadingState />
+        ) : (
+          <DataTable<UserAccount>
+            label="Workspace users"
+            columns={COLUMNS}
+            rows={users.data?.content}
+            loading={users.isFetching}
+            rowKey={(user) => user.id}
+            error={users.isError ? users.error : null}
+            onRetry={() => void users.refetch()}
+            pagination={{
+              page: list.page,
+              total: users.data?.page.totalElements ?? 0,
+              onChange: list.setPage,
+            }}
+            sort={list.sort}
+            onSortChange={list.setSort}
+            scrollX={1005}
+          />
+        )}
       </Flex>
     </UserListTabs>
   );

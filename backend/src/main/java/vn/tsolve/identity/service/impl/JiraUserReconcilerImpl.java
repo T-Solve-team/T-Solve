@@ -201,15 +201,12 @@ public class JiraUserReconcilerImpl implements JiraUserReconciler {
         if (length > Account.FULL_NAME_MAX) {
             name = name.substring(0, name.offsetByCodePoints(0, Account.FULL_NAME_MAX));
         }
-        UUID department = departments.size() == 1 ? departments.iterator().next() : null;
-        boolean conflict = departments.size() > 1;
         if (previous == null
                 || previous.source() != AccountSource.JIRA
                 || !Objects.equals(previous.fullName(), name)
-                || !Objects.equals(previous.departmentId(), department)
-                || previous.departmentConflict() != conflict
+                || !previous.departmentIds().equals(departments)
                 || previous.reason() == DeactivationReason.REMOVED_FROM_JIRA) {
-            repository.updateJiraFields(id, name, department, conflict);
+            repository.updateJiraFields(id, name, departments);
             if (previous != null && previous.reason() == DeactivationReason.REMOVED_FROM_JIRA) {
                 handovers.closeForAccount(id);
             }

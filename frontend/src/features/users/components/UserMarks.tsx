@@ -2,13 +2,12 @@ import { Flex, Typography } from 'antd';
 import { UserAccountDeactivationReason, UserAccountSource, type UserAccount } from '@/shared/api';
 
 type UserMarksProps = {
-  user: Pick<UserAccount, 'source' | 'departmentConflict' | 'handoverOpen' | 'deactivationReason'>;
+  user: Pick<UserAccount, 'source' | 'handoverOpen' | 'deactivationReason'>;
 };
 
 /** STORY-014 marks (AC-014.3, AC-014.4) shown beside an Account in the User List and User Detail. */
 export function UserMarks({ user }: UserMarksProps) {
   const marks = [
-    user.departmentConflict && 'Department conflict',
     user.handoverOpen && 'Hand-over open',
     user.deactivationReason === UserAccountDeactivationReason.REMOVED_FROM_JIRA &&
       'Removed from Jira',

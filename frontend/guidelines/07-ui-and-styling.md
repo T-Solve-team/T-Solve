@@ -24,26 +24,34 @@ variable (`--ant-color-primary`, `--ant-color-border`, …), so CSS Modules use 
 
 | Figma style | antd token | Value |
 |---|---|---|
-| brand/primary · brand/primary-hover · brand/primary-bg | `colorPrimary` (and `colorPrimaryBorder`, the keyboard focus outline) · `colorPrimaryHover` · `colorPrimaryBg` | #4260E8 · #3550D0 · #EEF1FF |
-| info · info-bg · info-border | `colorInfo` · `colorInfoBg` · `colorInfoBorder` | #4260E8 · #EEF1FF · #BBC9FF |
-| success · success-bg · success-border | `colorSuccess` · `colorSuccessBg` · `colorSuccessBorder` | #52C41A · #F6FFED · #B7EB8F; as text `colorSuccessText` #237804 |
-| warning · warning-bg · warning-border | `colorWarning` · `colorWarningBg` · `colorWarningBorder` | #FAAD14 · #FFFBE6 · #FFE58F; as text `colorWarningText` #AD4E00 |
-| error · error-hover · error-bg · error-border | `colorError` · `colorErrorHover` · `colorErrorBg` · `colorErrorBorder` | #D4282B · #B81F22 · #FFF2F0 · #FFCCC7; as text on error-bg `colorErrorText` #C62326 |
-| text/primary · text/secondary · text/inverse | `colorText` · `colorTextSecondary` · `colorTextLightSolid` | #060606 · #63678F (also `colorTextTertiary`, `colorTextDescription`; placeholder #70749A) · #FFFFFF |
-| border · border/secondary | `colorBorder` · `colorBorderSecondary` | #D0D5DD · #F0F0F0 |
-| bg/container · bg/subtle | `colorBgContainer` · `colorFillAlter` | #FFFFFF · #FAFAFA |
+| brand/primary · brand/primary-hover · brand/primary-bg | `colorPrimary` (and `colorPrimaryBorder`, the keyboard focus outline) · `colorPrimaryHover` · `colorPrimaryBg` (selected row or item) | #2F4FE0 · #1F37B0 · #E6EBFF |
+| info · info-bg · info-border | `colorInfo` · `colorInfoBg` · `colorInfoBorder` | #2F4FE0 · #EEF1FF · #2F4FE0 |
+| success · success-bg · success-border | `colorSuccess` (also `colorSuccessText`) · `colorSuccessBg` · `colorSuccessBorder` | #1F7A4A · #EEF7F1 · #1F7A4A |
+| warning · warning-bg · warning-border | `colorWarning` · `colorWarningBg` · `colorWarningBorder` | #F2C230 · #FFF6D6 · #0E1630; as text `colorWarningText` #5C4300 |
+| error · error-hover · error-bg · error-border | `colorError` (also `colorErrorText`) · `colorErrorHover` · `colorErrorBg` · `colorErrorBorder` | #C4282D · #A31F24 · #FDF1F1 · #C4282D |
+| text/primary · text/secondary · text/label · text/inverse | `colorText` · `colorTextSecondary` · `colorTextDescription` (also `colorTextTertiary`) · `colorTextLightSolid` | #0E1630 · #3C4566 · #5D6585 (placeholder #646B87) · #FFFFFF |
+| border · border/secondary | `colorBorder` (controls) · `colorBorderSecondary` (lines between rows, also `colorBorderDisabled`) | #0E1630 · #C9CFE3 |
+| bg/container and bg/layout · bg/subtle | `colorBgContainer`, `colorBgLayout` · `colorFillAlter` | #FFFFFF · #F4F6FD |
 | Body (Inter 14/22) · Small (12/20) | `fontFamily`, `fontSize` · `fontSizeSM` | Inter 14 · 12 |
-| H1 24/32 · H2 20/28 · H3 16/24 (Semi Bold) | `fontSizeHeading1` · `fontSizeHeading2` · `fontSizeHeading3` | 24 · 20 · 16 |
-| Number (30/38) | `StatCard` value size | 30 |
-| shadow/card · shadow/popup | `boxShadowTertiary` · `boxShadowSecondary` | per Figma |
-| focus-ring (#4260E826, spread 2) | `controlOutline` · `controlOutlineWidth` | primary at 15 % · 2 |
+| H1 30/36 (Archivo) · H2 20/28 · H3 16/24 (Inter Semi Bold) | `fontSizeHeading1` · `fontSizeHeading2` · `fontSizeHeading3` | 30 · 20 · 16 |
+| Section title (Archivo 24) · Number (Archivo 40) | `SectionCard` and popup title · `StatCard` value | 24 · 40 |
+| corners | `borderRadius`, `borderRadiusLG` · `borderRadiusSM`, `borderRadiusXS` | 4 · 2 |
+| lines | `lineWidth` | 1.5 |
+| controls | `controlHeight` · `controlHeightSM` · `controlHeightLG` | 44 · 32 · 48 |
+| shadow/card · shadow/popup | `boxShadowTertiary` · `boxShadowSecondary` | the 1.5 px navy outline of a card, not a shadow · per theme |
+| focus-ring (spread 2) | `controlOutline` · `controlOutlineWidth` | primary at 22 % · 2 |
 
-**Contrast (24/12):** every text colour above keeps at least 4.5 : 1 on the backgrounds it is used on (WCAG AA). The
-earlier Figma values (#5577FF, #8E92BC, #FF4D4F) reached 3.0 to 3.8; the Figma styles must follow this table. Use the
-`…-text` tokens for coloured text, never `--ant-color-success` or `--ant-color-warning`.
+These are the values of the "Service manual" style at working density (platform-console C17, FE-48). Red marks only
+errors and destructive actions; yellow marks what needs attention.
 
-Not taken from Figma (placeholder values there): `text/disabled`, `bg/disabled`, `bg/hover`, `bg/layout`,
-`bg/tooltip` → **antd defaults** (decision log). Font: Inter, self-hosted with `@fontsource/inter`.
+**Contrast (24/12):** every text colour above keeps at least 4.5 : 1 on the backgrounds it is used on (WCAG AA;
+`theme.test.ts`). `--ant-color-warning` is a fill, never a text colour: use `…-warning-text`. Text on a success, primary or
+error fill is `--ant-color-text-light-solid`; text on the yellow fill is `--ant-color-text`.
+
+Not taken from Figma: `text/disabled`, `bg/disabled`, `bg/hover`, `bg/tooltip` → **antd defaults** (decision log). Fonts
+are self-hosted: Inter with `@fontsource/inter`, Archivo (headings, with its Vietnamese letters) in
+`src/app/theme/archivo.css`. In a CSS Module the heading font is `var(--font-heading)`; Archivo is only for page, ticket,
+section and dialog titles and for short figures and labels.
 
 Heading tokens are mapped so that `<Typography.Title level={1}>` **is** Figma H1 — one heading scale, no
 custom font sizes.
@@ -56,13 +64,13 @@ Each "Web/…" component maps to exactly one thing in code. Props mirror the Fig
 | Figma component | Code | Notes |
 |---|---|---|
 | Web/Button (Primary/Default/Text/Link/Danger × states) | antd `Button` (`type`, `danger`, `loading`, `disabled`) | no wrapper; states come from antd |
-| Web/Checkbox · Web/Tooltip · Web/Tabs · Web/Pagination · Web/Alert · Web/Descriptions | antd `Checkbox` · `Tooltip` · `Tabs` (`items`) · (inside `DataTable`) · `Alert` · `Descriptions` | tokens only |
+| Web/Checkbox · Web/Tooltip · Web/Tabs · Web/Pagination · Web/Alert · Web/Descriptions | antd `Checkbox` · `Tooltip` · `Tabs` (`items`; `type="card"` for the tabs of a page, none inside a card or a popup) · (inside `DataTable`) · `Alert` · `Descriptions` | tokens only |
 | Web/Toast (Success/Error/Info) | `showMessage(code)` from `@/shared/messages` | never antd `message` directly |
 | Web/Form Field (Input/TextArea/Select/Date range/Search × states) | `FormField` + antd inputs | see [09](09-forms-and-validation.md) |
 | Web/Status Tag | `StatusTag` (`status`: API value, e.g. `"PENDING_REVIEW"`) | colours and labels defined only in `STATUS_TAGS` |
 | Web/Table (Header Cell, Cell Kind=Text/Link/Tag/Checkbox) + Web/Pagination | `DataTable` (`label`, `columns` with `key` + `sortable`, `rows`, `rowKey`, `loading`, `error`/`onRetry`, `emptyCode` or `emptyText`, `emptyAction`, `pagination`, `sort`/`onSortChange`, `rowSelection`, `scrollX`) + `cells.text/link/tag/dateTime` | 20 rows/page, "Total N items", server sort, one-line cells with "…" |
 | Web/Empty & Loading | `EmptyState` (`code`, default MSG04; `text` when no code fits; `action` for the next step) · `LoadingState` · `ErrorState` (`error`, `onRetry`) | |
-| Web/Card (Kind=Section / Stat) | `SectionCard` (`title`, `children`) · `StatCard` (`label`, `value`) | |
+| Web/Card (Kind=Section / Stat) | `SectionCard` (`title`, `extra`, `children`) · `StatCard` (`label`, `value`) | |
 | Web/Modal Kind=Confirm / Danger confirm | `ConfirmDialog` (`isOpen`, `code`, `params`, `isDanger`, `okText` (required: the action itself, never "OK"), `isConfirming`, `onConfirm`, `onCancel`) | centred, 520 wide |
 | Web/Modal Header (Form / Danger) + content + Web/Modal Footer | `FormModal` (`isOpen`, `title`, `kind`, `width`, `form`, `okText`, `isOkDanger`, `isSubmitting`, `onSubmit`, `onCancel`) | centred; form cleared when closed |
 | Web/Upload (Idle/Dragging/File listed/File error) | `EvidenceUpload` · `CsvUpload` — **not built yet** (FE Lead, before the first screen that needs them) | limits and MSG34/MSG72/MSG27/MSG28 built in |
@@ -70,12 +78,25 @@ Each "Web/…" component maps to exactly one thing in code. Props mirror the Fig
 | Icons (Ant Design Icons) | `@ant-design/icons`, same names (`Icon/Inbox` → `InboxOutlined`) | |
 | *(part of every form, no own component)* | `AppForm` | antd `Form` with our defaults ([09](09-forms-and-validation.md)) |
 
-**StatusTag values** (exactly these 15 — the Figma variants Deferred, Running and Succeeded are retired):
-Pending review · Changes requested · Published · Rejected · Unpublished · Expired · Active · Deactivated ·
-Removed · Connected · Not connected · Completed · Failed · Valid · Error.
+**StatusTag colours** (KAN-671): a colour is a meaning, so a new status takes the colour of its group. White with a 1.5 px
+outline; only yellow is filled.
 
-Table look (Figma "Web/Table"): cell padding 12 × 8, header on bg/subtle with Body Strong (Inter Medium)
-titles, no tint on the sorted column — set once as `Table` component tokens in `theme.ts`.
+| Colour | Meaning | Statuses |
+|---|---|---|
+| Blue | waiting or in progress | Pending review · Open · Drafting… · AI drafted · Indexing · Confluence |
+| Green | done or working | Published · Active · Connected · Completed · Valid · Closed · Indexed · Simple |
+| Yellow | needs attention | Changes requested · Needs update · Needs Solution · Overdue · Reopened · Not opened · No longer at the source · Complex |
+| Red | failed or refused | Rejected · Failed · Error · Not connected · Index failed · AI could not draft |
+| Grey | not in use | Draft · Expired · Unpublished · Deactivated · Removed · Deleted · In trash |
+
+Popup look (Figma "Web/Modal"): 1.5 px navy outline, the name in the "Section title" style above a navy line. The question of
+a `ConfirmDialog` is a sentence, so it stays in Inter and has no line. Toasts are white on navy; an `Alert` keeps the tint and
+icon of its kind and a navy outline. `EmptyState`, `LoadingState` and `ErrorState` are 240 high with a 16 px message.
+What antd takes as a prop and not as a token (loading ring, tab weight) is in `app/theme/component-config.tsx`.
+
+Table look (Figma "Web/Table"): one 1.5 px navy outline round the rows, cell padding 12, header on bg/subtle with Small
+Semi Bold titles, no tint on the sorted column. `DataTable` draws the outline itself, so a page puts no card around it;
+inside a `SectionCard` the outline of the card is enough and the table has none.
 
 **`/dev/kit` page** (dev builds only, any signed-in role): every kit component in every variant on one page. Use it to compare
 with the Figma section side by side and to find what already exists.
@@ -101,8 +122,8 @@ pagination, MSG texts, upload limits). Using the raw one silently skips the rule
 ### U3 — Custom CSS only in a CSS Module next to its component, using token variables.
 
 ```css
-/* features/review/pages/ReviewQueuePage.module.css */
-.card {
+/* features/wiki/pages/WikiHomePage.module.css */
+.explorer {
   padding: var(--ant-padding-lg);
   border-radius: var(--ant-border-radius-lg);
   background: var(--ant-color-bg-container);
@@ -111,15 +132,15 @@ pagination, MSG texts, upload limits). Using the raw one silently skips the rule
 ```
 
 ```tsx
-import styles from './ReviewQueuePage.module.css';
-<div className={styles.card}>…</div>
+import styles from './WikiHomePage.module.css';
+<div className={styles.explorer}>…</div>
 ```
 
 - ❌ No hex/rgb colours, no pixel font sizes — use `var(--ant-…)`. (One exception in the kit: the Figma
-  text style "Number" 30/38 in `StatCard`, which has no antd token.)
+  text styles "Section title" 24 and "Number" 40 in `shared/ui/Cards` and `shared/ui/ModalTitle`, which have no antd token.)
 - ❌ No `style={{…}}` except for values computed at runtime (e.g. a chart width).
-- ❌ No global CSS (the exceptions: antd's `reset.css` and the `@fontsource/inter` font files, imported once
-  in `main.tsx`), no
+- ❌ No global CSS (the exceptions: antd's `reset.css`, the `@fontsource/inter` font files and
+  `app/theme/archivo.css`, imported once in `main.tsx`), no
   `:global(.ant-…)` overrides, no `!important`. antd 6 changed many internal DOM
   structures; selectors on `.ant-*` internals break on upgrades. If a kit component needs a tweak, the
   FE Lead adds it in `shared/ui` (antd's `classNames`/`styles` props).

@@ -15,8 +15,8 @@ import type { SpaceHandover } from './spaceHandover';
  */
 export interface UpdateUserRolesRequest {
   roles: Role[];
-  /** @nullable */
-  departmentId?: string | null;
+  /** Required for an Account added by hand; for a Jira Account only its current Departments are accepted. */
+  departmentIds?: string[];
   spaceIds: string[];
   projectHandovers?: ProjectHandover[];
   spaceHandovers?: SpaceHandover[];

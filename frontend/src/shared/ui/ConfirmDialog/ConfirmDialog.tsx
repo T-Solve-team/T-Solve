@@ -1,6 +1,6 @@
 import { Modal } from 'antd';
 import { msg, type MsgCode, type MsgParams } from '@/shared/messages';
-import { ModalTitle } from '../ModalTitle';
+import { ModalTitle, questionClassNames } from '../ModalTitle';
 
 type ConfirmDialogProps = {
   isOpen: boolean;
@@ -32,7 +32,12 @@ export function ConfirmDialog({
     <Modal
       open={isOpen}
       centered
-      title={<ModalTitle kind={isDanger ? 'danger' : 'confirm'}>{msg(code, params)}</ModalTitle>}
+      classNames={questionClassNames}
+      title={
+        <ModalTitle kind={isDanger ? 'danger' : 'confirm'} isQuestion>
+          {msg(code, params)}
+        </ModalTitle>
+      }
       closable={false}
       okText={okText}
       cancelText="Cancel"
