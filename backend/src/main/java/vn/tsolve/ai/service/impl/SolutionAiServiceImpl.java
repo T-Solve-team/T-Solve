@@ -260,7 +260,6 @@ public class SolutionAiServiceImpl implements SolutionAiService {
                     if (answer[i] == null || answer[i].isEmpty()) {
                         throw new AiRewriteUnavailableException();
                     }
-                    answer[i] = RewriteCheck.keepMeaning(originals[i], answer[i]);
                 }
             }
             SolutionSections rewritten = new SolutionSections(answer[0], answer[1], answer[2], answer[3], answer[4]);
