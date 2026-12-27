@@ -384,3 +384,21 @@ Edge cases (rows continue the numbering; last: 131):
 | 137 | STORY-024 | Error cascades | Status changed, then the second read, the audit or the Done handling fails | High | A failed second read answers with the transition's target status; the rest is logged; never reported as refused | Task 55 |
 | 138 | STORY-024 | Business logic | Done move of an issue that has a Draft or a Ticket, or that T-Solve closed | High | jira-app AC-005.8 and AC-005.13 apply unchanged | Task 56 |
 | 139 | STORY-024 | Scale | A user leaves the tab open all day | Medium | No poll while the tab is hidden | Task 57 |
+
+### Change 2026-12-27: the link “Write the Solution” (AC-024.15 to AC-024.18)
+
+| Decision | Chosen | Alternatives | Rationale |
+|----------|--------|--------------|-----------|
+| Which Drafts count | `SolutionDraftService.findOpenDrafts(creatorId)`, as the Draft reminder does | A new query for the listed keys | One meaning of "open Draft"; a user has few of them |
+| How tracker reads them | Port `OwnOpenDrafts` in tracker, implemented in `jira-app` beside `OwnStatusChangeAdapter` | tracker calls `ticket` | `ticket` already depends on tracker, so a direct call makes a cycle |
+| When the link appears after a change | `hasOpenDraft` in the answer to the change, read after the Done handling, which creates the Draft before it returns | Wait for the next read of the list | Report 3 shows the link at once, and the screen does not read the list again after a change |
+| Done or not | The status Jira shows now, and the Done state recorded with the Draft | The recorded state only | An issue reopened in Jira while T-Solve missed the event shows no link |
+
+No table, changeset or message: the link text is a fixed label from Report 3, section 3.5.
+
+| # | Story | Dimension | Scenario | Severity | Expected behavior | Test task |
+|---|-------|-----------|----------|----------|-------------------|-----------|
+| 140 | STORY-024 | Authorization | A colleague has a Draft for an issue now assigned to the user | High | No link: only the user's own Drafts are read | Task 58 |
+| 141 | STORY-024 | State | The Solution was submitted, so the issue has a ticket | Medium | No link | Task 58 |
+| 142 | STORY-024 | Timing | The issue left Done, the Draft is kept (jira-app AC-005.9) | Medium | No link until it is in Done again | Tasks 58, 59 |
+| 143 | STORY-024 | Error cascades | Reading the Drafts fails | High | The list and the changed status are still answered, without the link | Task 58 |
