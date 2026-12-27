@@ -1,6 +1,7 @@
 import { Button, Flex, Typography } from 'antd';
 import { isUnauthorizedError, useResendFirstAdminInvitation } from '@/shared/api';
 import { msg, showMessage } from '@/shared/messages';
+import styles from './WorkspaceTable.module.css';
 
 /**
  * "Resend invitation" of a Workspace whose Admin has not signed in yet (STORY-009). The answer is shown next to the
@@ -34,7 +35,9 @@ export function ResendInvitationButton({ workspaceId }: { workspaceId: string })
         Resend invitation
       </Button>
       {resend.data && (
-        <Typography.Text type="success">Invitation sent to {resend.data.email}.</Typography.Text>
+        <Typography.Text type="success" className={styles.invitationConfirmation}>
+          Invitation sent to {resend.data.email}.
+        </Typography.Text>
       )}
       {refused && <Typography.Text type="secondary">{msg('MSG140')}</Typography.Text>}
     </Flex>
