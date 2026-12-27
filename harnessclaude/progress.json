@@ -329,9 +329,9 @@
         "wiki-several-departments": "passing",
         "wiki-confluence-v2": "evaluating",
         "wiki-confluence-tree": "evaluating",
-        "wiki-confluence-page-selection": "pending"
+        "wiki-confluence-page-selection": "evaluating"
       },
-      "lastUpdated": "2026-12-27T08:32:49.809Z",
+      "lastUpdated": "2026-12-27T11:23:42.079Z",
       "branch": "feat/wiki",
       "repos": [
         "default"
