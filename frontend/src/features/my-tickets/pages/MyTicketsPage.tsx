@@ -1,5 +1,5 @@
 import { Button, Flex, Select, Switch } from 'antd';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import type { MyTicket } from '@/shared/api';
 import { PAGE_SIZE } from '@/shared/lib';
 import { useListSearchParams } from '@/shared/routing';
@@ -48,11 +48,19 @@ export function MyTicketsPage() {
   const includeDone = getFilter('done') === 'true';
   const tickets = useMyTickets(includeDone);
   const issues = tickets.data?.linked ? tickets.data.issues : [];
-  const projects = [
-    ...new Map(issues.map((issue) => [issue.projectId, issue.projectName])).entries(),
-  ];
-  const requestedProject = getFilter('project') ?? '';
-  const project = projects.some(([id]) => id === requestedProject) ? requestedProject : '';
+  const [knownProjects, setKnownProjects] = useState<Readonly<Record<string, string>>>({});
+  const projectMap = new Map(issues.map((issue) => [issue.projectId, issue.projectName]));
+  const hasNewProjectName = [...projectMap.entries()].some(
+    ([id, name]) => knownProjects[id] !== name,
+  );
+  if (hasNewProjectName) {
+    setKnownProjects((previous) => ({ ...previous, ...Object.fromEntries(projectMap) }));
+  }
+  const project = getFilter('project') ?? '';
+  const projects = [...projectMap.entries()];
+  if (project && !projectMap.has(project)) {
+    projects.push([project, knownProjects[project] ?? 'Selected Project']);
+  }
   const status = getFilter('status') ?? '';
   const statuses = [
     ...new Set([...issues.map((issue) => issue.status.name), ...(status ? [status] : [])]),

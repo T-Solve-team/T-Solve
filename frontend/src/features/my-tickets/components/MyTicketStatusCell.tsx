@@ -1,13 +1,14 @@
 import { DownOutlined } from '@ant-design/icons';
 import { useQueryClient } from '@tanstack/react-query';
 import { Button, Dropdown, Flex, Typography, type MenuProps } from 'antd';
-import { useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import {
+  getListMyTicketsQueryKey,
   getListMyTicketTransitionsQueryKey,
   useListMyTicketTransitions,
   type MyTicket,
 } from '@/shared/api';
-import { msg } from '@/shared/messages';
+import { msg, showMessage } from '@/shared/messages';
 import { useMyTicketStatusChange } from '../hooks/useMyTicketStatusChange';
 
 type MyTicketStatusCellProps = {
@@ -17,11 +18,56 @@ type MyTicketStatusCellProps = {
 export function MyTicketStatusCell({ issue }: MyTicketStatusCellProps) {
   const [open, setOpen] = useState(false);
   const submitting = useRef(false);
+  const returnFocusAfterSettle = useRef(false);
+  const handledError = useRef<unknown>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const menuId = useId();
   const queryClient = useQueryClient();
   const transitions = useListMyTicketTransitions(issue.key, {
-    query: { enabled: open, staleTime: 0, gcTime: 0 },
+    query: {
+      enabled: open,
+      staleTime: 0,
+      gcTime: 0,
+      refetchOnWindowFocus: false,
+      refetchOnReconnect: false,
+    },
   });
   const changeStatus = useMyTicketStatusChange();
+
+  const isNotAssignedError =
+    transitions.isError &&
+    transitions.error.status === 409 &&
+    transitions.error.code === 'MSG_NEW_MT_4';
+  const dropdownOpen = open && !isNotAssignedError;
+  const menuReady = dropdownOpen && !transitions.isPending && !transitions.isFetching;
+
+  useEffect(() => {
+    if (!open || !transitions.isError || handledError.current === transitions.error) return;
+    const { status, code, params } = transitions.error;
+    if (status !== 409 || (code !== 'MSG_NEW_MT_4' && code !== 'MSG_NEW_MT_5')) return;
+    handledError.current = transitions.error;
+    if (code === 'MSG_NEW_MT_4') {
+      showMessage(code, { issue_key: issue.key, ...params });
+    }
+    void queryClient.invalidateQueries({ queryKey: getListMyTicketsQueryKey() });
+  }, [open, transitions.isError, transitions.error, issue.key, queryClient]);
+
+  useEffect(() => {
+    if (!menuReady) return;
+    const menu = document.getElementById(menuId);
+    if (!menu) return;
+    const firstEnabled = menu.querySelector<HTMLElement>(
+      '[role="menuitem"]:not([aria-disabled="true"])',
+    );
+    (firstEnabled ?? menu).focus();
+  }, [menuReady, menuId]);
+
+  useEffect(() => {
+    if (!changeStatus.isPending && returnFocusAfterSettle.current) {
+      returnFocusAfterSettle.current = false;
+      buttonRef.current?.focus();
+    }
+  }, [changeStatus.isPending]);
 
   function handleOpenChange(nextOpen: boolean) {
     if (submitting.current) return;
@@ -41,7 +87,7 @@ export function MyTicketStatusCell({ issue }: MyTicketStatusCellProps) {
     items = [
       {
         key: 'error',
-        label: msg(transitions.error.code, transitions.error.params),
+        label: msg(transitions.error.code, { issue_key: issue.key, ...transitions.error.params }),
         disabled: true,
       },
     ];
@@ -53,7 +99,7 @@ export function MyTicketStatusCell({ issue }: MyTicketStatusCellProps) {
       disabled: transition.blocked,
       label: transition.blocked ? (
         <Flex vertical>
-          <span>{transition.status.name}</span>
+          <div>{transition.status.name}</div>
           <Typography.Text type="secondary">{msg('MSG_NEW_MT_3')}</Typography.Text>
         </Flex>
       ) : (
@@ -80,6 +126,7 @@ export function MyTicketStatusCell({ issue }: MyTicketStatusCellProps) {
     const transition = transitions.data?.find((item) => item.id === key);
     if (!transition || transition.blocked || transitions.isFetching || submitting.current) return;
     submitting.current = true;
+    returnFocusAfterSettle.current = true;
     setOpen(false);
     changeStatus.mutate(
       { issueKey: issue.key, data: { transitionId: key } },
@@ -91,16 +138,23 @@ export function MyTicketStatusCell({ issue }: MyTicketStatusCellProps) {
     );
   };
 
+  const handleMenuKeyDown: MenuProps['onKeyDown'] = (event) => {
+    if (event.key === 'Escape') {
+      handleOpenChange(false);
+      buttonRef.current?.focus();
+    }
+  };
+
   return (
     <Dropdown
       trigger={['click']}
-      open={open}
+      open={dropdownOpen}
       onOpenChange={handleOpenChange}
-      menu={{ items, onClick: handleSelect }}
-      autoFocus
+      menu={{ id: menuId, items, onClick: handleSelect, onKeyDown: handleMenuKeyDown }}
       destroyOnHidden
     >
       <Button
+        ref={buttonRef}
         aria-label={`Change status of ${issue.key}: ${issue.status.name}`}
         disabled={changeStatus.isPending}
         loading={changeStatus.isPending}

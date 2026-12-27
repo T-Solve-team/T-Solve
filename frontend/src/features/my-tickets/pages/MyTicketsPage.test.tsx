@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { server } from '@/mocks/server';
@@ -136,7 +136,7 @@ describe('MyTicketsPage', () => {
     expect(screen.getByText('Total 1 item')).toBeInTheDocument();
   });
 
-  it('AC-024.13 ignores an unknown Project and keeps a selected status with no matches as an option', async () => {
+  it('AC-024.13 keeps an unknown Project as Selected Project and keeps a selected status with no matches as an option', async () => {
     const user = userEvent.setup();
     const { queryClient } = renderApp('/my-tickets?project=unknown&status=Waiting', {
       role: 'TICKET_RESOLVER',
@@ -147,10 +147,37 @@ describe('MyTicketsPage', () => {
       ).toBe('success'),
     );
     expect(await screen.findByText(msg('MSG04'), {}, { timeout: 5000 })).toBeInTheDocument();
-    expect(screen.getByText('All Projects')).toBeInTheDocument();
+    expect(screen.getByText('Selected Project')).toBeInTheDocument();
+    expect(screen.queryByText('unknown')).not.toBeInTheDocument();
     await user.click(screen.getByRole('combobox', { name: 'Status' }));
     expect(await screen.findByRole('option', { name: 'Waiting' })).toBeInTheDocument();
     await user.click(screen.getByRole('option', { name: 'All statuses' }));
+    expect(screen.getByText(msg('MSG04'))).toBeInTheDocument();
+    await user.click(screen.getByRole('combobox', { name: 'Project' }));
+    await user.click(await screen.findByRole('option', { name: 'All Projects' }));
+    expect(await screen.findByRole('link', { name: 'ITSUP-1001' })).toBeInTheDocument();
+  });
+
+  it('AC-024.13 keeps a Project filter with no issues left, shows its last known name, and shows MSG04', async () => {
+    const user = userEvent.setup();
+    const { router } = renderApp('/my-tickets', { role: 'PROJECT_MANAGER' });
+    await findTable();
+    await user.click(screen.getByRole('combobox', { name: 'Project' }));
+    await user.click(await screen.findByRole('option', { name: 'IT Network' }));
+    expect(await screen.findByRole('link', { name: 'ITNET-2001' })).toBeInTheDocument();
+    myTicketsStore.issues = myTicketsStore.issues.filter(
+      (issue) => issue.projectId !== PROJECT_IDS.itnet,
+    );
+    await user.click(screen.getByRole('button', { name: /Refresh/ }));
+    expect(await screen.findByText(msg('MSG04'))).toBeInTheDocument();
+    expect(router.state.location.search).toBe(`?project=${PROJECT_IDS.itnet}`);
+    expect(
+      screen.getByRole('combobox', { name: 'Project' }).closest('.ant-select-content'),
+    ).toHaveTextContent('IT Network');
+    expect(screen.queryByText(PROJECT_IDS.itnet)).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'ITSUP-1001' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('combobox', { name: 'Project' }));
+    await user.click(await screen.findByRole('option', { name: 'All Projects' }));
     expect(await screen.findByRole('link', { name: 'ITSUP-1001' })).toBeInTheDocument();
   });
 
@@ -267,12 +294,158 @@ describe('MyTicketsPage', () => {
     );
     release?.();
     await screen.findByRole('menuitem', { name: 'In Progress' });
+    expect(button).toHaveClass('ant-dropdown-open');
     await user.click(button);
     await waitFor(() => expect(button).not.toHaveClass('ant-dropdown-open'));
     await user.click(button);
     expect(await screen.findByRole('menuitem', { name: msg('MSG_NEW_MT_2') })).toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: 'In Progress' })).not.toBeInTheDocument();
     expect(calls).toBe(2);
+  });
+
+  it('AC-024.13 moves keyboard focus into the status menu when transitions load, returns it on Escape and selection, and never steals focus after closing', async () => {
+    const user = userEvent.setup();
+    // jsdom has no layout geometry, so @rc-component/menu's isVisible() skips menuitems on arrow keys unless they report a box.
+    const zeroRect: DOMRect = {
+      x: 0,
+      y: 0,
+      width: 0,
+      height: 0,
+      top: 0,
+      right: 0,
+      bottom: 0,
+      left: 0,
+      toJSON: () => ({}),
+    };
+    const itemRect: DOMRect = { ...zeroRect, width: 120, height: 32, right: 120, bottom: 32 };
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        return this.getAttribute('role') === 'menuitem' ? itemRect : zeroRect;
+      });
+    let releaseFirst: (() => void) | undefined;
+    const firstPending = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    let releaseClosed: (() => void) | undefined;
+    const closedPending = new Promise<void>((resolve) => {
+      releaseClosed = resolve;
+    });
+    onTestFinished(() => {
+      rectSpy.mockRestore();
+      releaseFirst?.();
+      releaseClosed?.();
+    });
+    let itsup1Calls = 0;
+    server.use(
+      http.get('*/api/v1/my-tickets/ITSUP-1001/transitions', async () => {
+        itsup1Calls += 1;
+        if (itsup1Calls === 1) await firstPending;
+        if (itsup1Calls === 2) await closedPending;
+        return HttpResponse.json([
+          {
+            id: 'start',
+            status: { name: 'In Progress', category: 'indeterminate' },
+            blocked: false,
+          },
+          { id: 'done', status: { name: 'Done', category: 'done' }, blocked: false },
+        ]);
+      }),
+    );
+    renderApp('/my-tickets', { role: 'TICKET_RESOLVER' });
+    await findTable();
+
+    // 1. Delayed load: focus moves to first enabled item, arrows move, Escape returns focus.
+    const button = screen.getByRole('button', { name: 'Change status of ITSUP-1001: Open' });
+    act(() => button.focus());
+    await user.keyboard('{Enter}');
+    expect(await screen.findByRole('menuitem', { name: 'Loading ...' })).toBeInTheDocument();
+    releaseFirst?.();
+    const inProgress = await screen.findByRole('menuitem', { name: 'In Progress' });
+    await waitFor(() => expect(inProgress).toHaveFocus());
+    fireEvent.keyDown(inProgress, { key: 'ArrowDown', code: 'ArrowDown', keyCode: 40, which: 40 });
+    const doneOption = screen.getByRole('menuitem', { name: 'Done' });
+    await waitFor(() => expect(doneOption).toHaveFocus());
+    fireEvent.keyDown(doneOption, { key: 'Escape', code: 'Escape', keyCode: 27, which: 27 });
+    await waitFor(() => expect(button).not.toHaveClass('ant-dropdown-open'));
+    expect(button).toHaveFocus();
+
+    // 2. Closing while loading: arriving transitions must not steal focus.
+    await user.keyboard('{Enter}');
+    expect(await screen.findByRole('menuitem', { name: 'Loading ...' })).toBeInTheDocument();
+    fireEvent.keyDown(button, { key: 'Escape', code: 'Escape', keyCode: 27, which: 27 });
+    await waitFor(() => expect(button).not.toHaveClass('ant-dropdown-open'));
+    const showDone = screen.getByRole('switch', { name: 'Show done' });
+    act(() => showDone.focus());
+    releaseClosed?.();
+    await waitFor(() => expect(itsup1Calls).toBe(2));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(showDone).toHaveFocus();
+
+    // 3. No enabled item: focus moves to the menu itself and Escape returns focus to the button.
+    const emptyButton = screen.getByRole('button', { name: 'Change status of ITSUP-1002: Open' });
+    act(() => emptyButton.focus());
+    await user.keyboard('{Enter}');
+    const emptyItem = await screen.findByRole('menuitem', { name: msg('MSG_NEW_MT_2') });
+    const emptyMenu = emptyItem.closest<HTMLElement>('[role="menu"]');
+    expect(emptyMenu).not.toBeNull();
+    await waitFor(() => expect(emptyMenu).toHaveFocus());
+    if (emptyMenu) {
+      fireEvent.keyDown(emptyMenu, { key: 'Escape', code: 'Escape', keyCode: 27, which: 27 });
+    }
+    await waitFor(() => expect(emptyButton).not.toHaveClass('ant-dropdown-open'));
+    expect(emptyButton).toHaveFocus();
+
+    // 4. Selecting with Enter returns focus to the status button after the mutation settles.
+    act(() => button.focus());
+    await user.keyboard('{Enter}');
+    const firstOption = await screen.findByRole('menuitem', { name: 'In Progress' });
+    await waitFor(() => expect(firstOption).toHaveFocus());
+    fireEvent.keyDown(firstOption, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13 });
+    const updatedButton = await screen.findByRole('button', {
+      name: 'Change status of ITSUP-1001: In Progress',
+    });
+    await waitFor(() => expect(updatedButton).toBeEnabled());
+    await waitFor(() => expect(updatedButton).toHaveFocus());
+  });
+
+  it('AC-024.7 AC-024.9 reloads the list once on 409 MSG_NEW_MT_5 and MSG_NEW_MT_4 when opening transitions and keeps the message visible', async () => {
+    const user = userEvent.setup();
+    const requests = recordRequests();
+    server.use(
+      http.get('*/api/v1/my-tickets/ITSUP-1001/transitions', () =>
+        problem(409, 'MSG_NEW_MT_5', { params: { issue_key: 'ITSUP-1001' } }),
+      ),
+    );
+    const { queryClient } = renderApp('/my-tickets', { role: 'TICKET_RESOLVER' });
+    await findTable();
+
+    const beforeMt5 = requests.lists.length;
+    await openStatus(user, 'ITSUP-1001');
+    expect(
+      await screen.findByRole('menuitem', {
+        name: msg('MSG_NEW_MT_5', { issue_key: 'ITSUP-1001' }),
+      }),
+    ).toHaveAttribute('aria-disabled', 'true');
+    await waitFor(() => expect(requests.lists).toHaveLength(beforeMt5 + 1));
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(requests.lists).toHaveLength(beforeMt5 + 1);
+    await user.keyboard('{Escape}');
+
+    myTicketsStore.issues = myTicketsStore.issues.filter((issue) => issue.key !== 'ITSUP-1002');
+    const beforeMt4 = requests.lists.length;
+    await openStatus(user, 'ITSUP-1002');
+    await waitFor(() => expect(requests.lists).toHaveLength(beforeMt4 + 1));
+    await waitFor(() =>
+      expect(screen.queryByRole('link', { name: 'ITSUP-1002' })).not.toBeInTheDocument(),
+    );
+    expect(
+      await screen.findByText(msg('MSG_NEW_MT_4', { issue_key: 'ITSUP-1002' })),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(requests.lists).toHaveLength(beforeMt4 + 1);
   });
 
   it('AC-024.10 shows the transition lookup error in a disabled menu item', async () => {
@@ -328,6 +501,64 @@ describe('MyTicketsPage', () => {
       name: 'In Review',
       category: 'indeterminate',
     });
+  });
+
+  it('AC-024.13 reloads the other list when its first load is cancelled by a status change without refetching cached lists', async () => {
+    const user = userEvent.setup();
+    const requests = recordRequests();
+    let releasePost: (() => void) | undefined;
+    const postPending = new Promise<void>((resolve) => {
+      releasePost = resolve;
+    });
+    let releaseFirstDone: (() => void) | undefined;
+    const firstDonePending = new Promise<void>((resolve) => {
+      releaseFirstDone = resolve;
+    });
+    onTestFinished(() => {
+      releasePost?.();
+      releaseFirstDone?.();
+    });
+    let doneLoads = 0;
+    server.use(
+      http.get(LIST, async ({ request }) => {
+        if (new URL(request.url).searchParams.get('includeDone') === 'true') {
+          doneLoads += 1;
+          if (doneLoads === 1) await firstDonePending;
+        }
+        return undefined;
+      }),
+      http.post(TRANSITIONS, async () => {
+        await postPending;
+        return HttpResponse.json({ status: { name: 'In Progress', category: 'indeterminate' } });
+      }),
+    );
+    const { queryClient } = renderApp('/my-tickets', { role: 'TICKET_RESOLVER' });
+    await findTable();
+    const initialOpenLoads = requests.lists.filter(
+      (url) => url.searchParams.get('includeDone') === 'false',
+    ).length;
+
+    await openStatus(user);
+    await user.click(await screen.findByRole('menuitem', { name: 'In Progress' }));
+    await waitFor(() => expect(requests.posts).toHaveLength(1));
+
+    await user.click(screen.getByRole('switch', { name: 'Show done' }));
+    await waitFor(() => expect(doneLoads).toBe(1));
+
+    releasePost?.();
+    expect(await screen.findByText(msg('MSG05'))).toBeInTheDocument();
+    expect(await screen.findByText('Total 28 items')).toBeInTheDocument();
+    releaseFirstDone?.();
+    await waitFor(() => expect(queryClient.isFetching() + queryClient.isMutating()).toBe(0));
+
+    expect(doneLoads).toBe(2);
+    expect(
+      requests.lists.filter((url) => url.searchParams.get('includeDone') === 'false'),
+    ).toHaveLength(initialOpenLoads);
+    expect(
+      queryClient.getQueryData<MyTicketsResponse>(getListMyTicketsQueryKey({ includeDone: false }))
+        ?.issues[0]?.status,
+    ).toEqual({ name: 'In Progress', category: 'indeterminate' });
   });
 
   it.each([

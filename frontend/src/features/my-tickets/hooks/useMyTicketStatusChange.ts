@@ -15,6 +15,12 @@ export function useMyTicketStatusChange() {
       meta: { handlesOwnErrors: true },
       onSuccess: async (result, { issueKey }) => {
         const queryKey = getListMyTicketsQueryKey();
+        const loadingWithoutData = new Set(
+          queryClient
+            .getQueryCache()
+            .findAll({ queryKey, fetchStatus: 'fetching' })
+            .filter((query) => query.state.data === undefined),
+        );
         await queryClient.cancelQueries({ queryKey });
         queryClient.setQueriesData<MyTicketsResponse>({ queryKey }, (list) =>
           list
@@ -26,6 +32,13 @@ export function useMyTicketStatusChange() {
               }
             : list,
         );
+        if (loadingWithoutData.size > 0) {
+          void queryClient.refetchQueries({
+            queryKey,
+            type: 'active',
+            predicate: (query) => loadingWithoutData.has(query) && query.state.data === undefined,
+          });
+        }
         // Jira's search index lags; keep the returned status until the next poll or Refresh.
         showMessage('MSG05');
       },
