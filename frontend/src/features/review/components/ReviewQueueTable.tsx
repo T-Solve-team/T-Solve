@@ -1,12 +1,15 @@
 import { Flex } from 'antd';
 import type { ApiError, ReviewQueueItem } from '@/shared/api';
+import { useSession } from '@/shared/auth';
 import type { TableSort } from '@/shared/lib';
 import { paths } from '@/shared/routing';
 import { cells, DataTable, type DataTableColumn } from '@/shared/ui';
+import { ReviewDueDate } from './ReviewDueDate';
 import { VersionTag } from './VersionTag';
+import pageStyles from '../pages/ReviewPage.module.css';
 
 /** The columns a Project Manager decides by; the rest is on Ticket Detail (AC-001.7). Sort keys are the API field names. */
-const COLUMNS: DataTableColumn<ReviewQueueItem>[] = [
+const columns = (timeZone: string | undefined): DataTableColumn<ReviewQueueItem>[] => [
   {
     key: 'sourceTicketId',
     title: 'Ticket ID',
@@ -31,6 +34,7 @@ const COLUMNS: DataTableColumn<ReviewQueueItem>[] = [
     width: 280,
     ellipsis: false,
     sortable: true,
+    className: pageStyles.title,
     render: (_, t) => t.title,
   },
   {
@@ -38,7 +42,7 @@ const COLUMNS: DataTableColumn<ReviewQueueItem>[] = [
     title: 'Review due',
     width: 150,
     sortable: true,
-    render: (_, t) => cells.dateTime(t.reviewDueDate),
+    render: (_, t) => <ReviewDueDate value={t.reviewDueDate} timeZone={timeZone} />,
   },
   {
     key: 'project',
@@ -87,10 +91,11 @@ export function ReviewQueueTable({
   onSelectionChange,
   isDisabled = false,
 }: ReviewQueueTableProps) {
+  const { session } = useSession();
   return (
     <DataTable<ReviewQueueItem>
       label="Review Queue tickets"
-      columns={COLUMNS}
+      columns={columns(session?.timeZone)}
       rows={rows}
       rowKey={(t) => t.ticketId}
       loading={isLoading}

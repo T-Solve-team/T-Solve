@@ -382,7 +382,7 @@ describe('message catalog', () => {
     });
   });
 
-  it('AC-024.3 AC-024.8 AC-024.9 AC-024.13 holds the five provisional My Tickets messages with exact Report3 text', () => {
+  it('AC-024.3 AC-024.8 AC-024.9 AC-024.13 AC-024.23 holds the six provisional My Tickets messages with exact Report3 text', () => {
     expect(MESSAGES.MSG_NEW_MT_1).toEqual({
       type: 'inline',
       text: 'Your account is not matched with a {tracker_name} account. Ask your Admin for help.',
@@ -405,6 +405,13 @@ describe('message catalog', () => {
       level: 'error',
       text: '{tracker_name} did not change the status of {issue_key}. Try again or open the issue in {tracker_name}.',
     });
+    expect(MESSAGES.MSG_NEW_MT_6).toEqual({
+      type: 'inline',
+      text: 'Showing your {count} most recently updated issues. Use the filters or open {tracker_name} to see the others.',
+    });
+    expect(msg('MSG_NEW_MT_6', { count: 500 })).toBe(
+      'Showing your 500 most recently updated issues. Use the filters or open Jira to see the others.',
+    );
   });
 
   it('AC-006.7 holds no code other than the Report3 web codes and approved provisional codes', () => {
@@ -482,6 +489,7 @@ describe('message catalog', () => {
       'MSG_NEW_MT_3',
       'MSG_NEW_MT_4',
       'MSG_NEW_MT_5',
+      'MSG_NEW_MT_6',
     ];
     expect(Object.keys(MESSAGES).sort()).toEqual(expected.sort());
     expectTypeOf<'MSG20'>().not.toMatchTypeOf<MsgCode>();

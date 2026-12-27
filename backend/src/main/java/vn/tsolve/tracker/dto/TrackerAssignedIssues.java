@@ -6,9 +6,9 @@ import java.util.List;
 /**
  * Issues assigned to one Jira account, last updated first (AC-024.1).
  *
- * @param truncated Jira has more matching issues than were read (AC-024.2)
+ * @param nextPageToken null on the last page (AC-024.2)
  */
-public record TrackerAssignedIssues(List<Issue> issues, boolean truncated) {
+public record TrackerAssignedIssues(List<Issue> issues, String nextPageToken) {
 
     /** {@code priority} is null when the project does not use priorities. */
     public record Issue(

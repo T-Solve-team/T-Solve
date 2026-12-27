@@ -1,11 +1,14 @@
-import { Button, Flex, Select, Switch } from 'antd';
+import { useQueryClient } from '@tanstack/react-query';
+import { Button, Flex, Select, Switch, Typography } from 'antd';
 import { useEffect, useState } from 'react';
-import type { MyTicket } from '@/shared/api';
+import { useSearchParams } from 'react-router';
+import { getListMyTicketsQueryKey, useListMyTicketFilters, type MyTicket } from '@/shared/api';
 import { PAGE_SIZE } from '@/shared/lib';
+import { msg } from '@/shared/messages';
 import { useListSearchParams } from '@/shared/routing';
-import { cells, DataTable, type DataTableColumn } from '@/shared/ui';
+import { cells, DataTable, ErrorState, type DataTableColumn } from '@/shared/ui';
 import { MyTicketStatusCell } from '../components/MyTicketStatusCell';
-import { useMyTickets } from '../hooks/useMyTickets';
+import { MAX_MY_TICKETS_PARTS, useMyTickets } from '../hooks/useMyTickets';
 import styles from './MyTicketsPage.module.css';
 
 const COLUMNS: DataTableColumn<MyTicket>[] = [
@@ -45,9 +48,31 @@ export function MyTicketsPage() {
     getFilter,
     setFilter,
   } = useListSearchParams({ field: 'updatedAt', order: 'desc' });
+  const [, setSearchParams] = useSearchParams();
+  const queryClient = useQueryClient();
   const includeDone = getFilter('done') === 'true';
-  const tickets = useMyTickets(includeDone);
-  const issues = tickets.data?.linked ? tickets.data.issues : [];
+  const project = getFilter('project') ?? '';
+  const status = getFilter('status') ?? '';
+  const filters = useListMyTicketFilters();
+  const projects = filters.isError ? [] : (filters.data?.projects ?? []);
+  const selectedProject = projects.find((choice) => choice.projectId === project);
+  const availableStatuses = (selectedProject ? [selectedProject] : projects).flatMap(
+    (choice) => choice.statuses,
+  );
+  const statuses = [...new Set(availableStatuses.map((choice) => choice.name))].sort();
+  const statusIds = [
+    ...new Set(
+      availableStatuses.filter((choice) => choice.name === status).map((choice) => choice.id),
+    ),
+  ];
+  const waitingForFilters = Boolean(project || status) && filters.isPending;
+  const params = {
+    includeDone,
+    ...(selectedProject ? { projectId: selectedProject.projectId } : {}),
+    ...(statusIds.length ? { statusId: statusIds } : {}),
+  };
+  const tickets = useMyTickets(params, !waitingForFilters);
+  const issues = tickets.data?.pages[0]?.linked ? tickets.issues : [];
   const [knownProjects, setKnownProjects] = useState<Readonly<Record<string, string>>>({});
   const projectMap = new Map(issues.map((issue) => [issue.projectId, issue.projectName]));
   const hasNewProjectName = [...projectMap.entries()].some(
@@ -56,24 +81,67 @@ export function MyTicketsPage() {
   if (hasNewProjectName) {
     setKnownProjects((previous) => ({ ...previous, ...Object.fromEntries(projectMap) }));
   }
-  const project = getFilter('project') ?? '';
-  const projects = [...projectMap.entries()];
-  if (project && !projectMap.has(project)) {
-    projects.push([project, knownProjects[project] ?? 'Selected Project']);
-  }
-  const status = getFilter('status') ?? '';
-  const statuses = [
-    ...new Set([...issues.map((issue) => issue.status.name), ...(status ? [status] : [])]),
-  ];
-  const filtered = issues.filter(
-    (issue) =>
-      (!project || issue.projectId === project) && (!status || issue.status.name === status),
-  );
-  const page = Math.min(requestedPage, Math.max(1, Math.ceil(filtered.length / PAGE_SIZE)));
+  const unknownProject = filters.isSuccess && Boolean(project) && !selectedProject;
+  const unknownStatus = filters.isSuccess && Boolean(status) && !statuses.includes(status);
+  const page = Math.min(requestedPage, Math.max(1, Math.ceil(issues.length / PAGE_SIZE)));
+
+  useEffect(() => {
+    if (!unknownProject && !unknownStatus) return;
+    setSearchParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        if (unknownProject) next.delete('project');
+        if (unknownStatus) next.delete('status');
+        next.delete('page');
+        return next;
+      },
+      { replace: true },
+    );
+  }, [unknownProject, unknownStatus, setSearchParams]);
 
   useEffect(() => {
     if (tickets.data && requestedPage !== page) setPage(page);
   }, [tickets.data, requestedPage, page, setPage]);
+
+  function changeFilters(nextProject: string, nextStatus: string, nextDone = includeDone) {
+    const choices = projects.filter((choice) => !nextProject || choice.projectId === nextProject);
+    const ids = [
+      ...new Set(
+        choices
+          .flatMap((choice) => choice.statuses)
+          .filter((choice) => choice.name === nextStatus)
+          .map((choice) => choice.id),
+      ),
+    ];
+    const keptStatus = ids.length ? nextStatus : '';
+    queryClient.removeQueries({
+      queryKey: getListMyTicketsQueryKey({
+        includeDone: nextDone,
+        ...(nextProject ? { projectId: nextProject } : {}),
+        ...(ids.length ? { statusId: ids } : {}),
+      }),
+      exact: true,
+    });
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      for (const [name, value] of Object.entries({
+        project: nextProject,
+        status: keptStatus,
+        done: nextDone ? 'true' : '',
+      })) {
+        if (value) next.set(name, value);
+        else next.delete(name);
+      }
+      next.delete('page');
+      return next;
+    });
+  }
+
+  const tableError = tickets.isError && !tickets.isFetchNextPageError ? tickets.error : null;
+  const atLimit =
+    tickets.data &&
+    tickets.data.pages.length >= MAX_MY_TICKETS_PARTS &&
+    Boolean(tickets.data.pages.at(-1)?.nextPageToken);
 
   return (
     <Flex vertical gap="large">
@@ -84,11 +152,16 @@ export function MyTicketsPage() {
             id="my-tickets-project"
             className={styles.filter}
             virtual={false}
-            value={project}
-            onChange={(value) => setFilter('project', value || null)}
+            value={selectedProject?.projectId ?? ''}
+            loading={filters.isPending}
+            disabled={filters.isPending || filters.isError}
+            onChange={(value) => changeFilters(value, status)}
             options={[
               { value: '', label: 'All Projects' },
-              ...projects.map(([value, label]) => ({ value, label })),
+              ...projects.map((choice) => ({
+                value: choice.projectId,
+                label: knownProjects[choice.projectId] ?? choice.key,
+              })),
             ]}
           />
         </Flex>
@@ -98,8 +171,10 @@ export function MyTicketsPage() {
             id="my-tickets-status"
             className={styles.filter}
             virtual={false}
-            value={status}
-            onChange={(value) => setFilter('status', value || null)}
+            value={statuses.includes(status) ? status : ''}
+            loading={filters.isPending}
+            disabled={filters.isPending || filters.isError}
+            onChange={(value) => changeFilters(project, value)}
             options={[
               { value: '', label: 'All statuses' },
               ...statuses.map((value) => ({ value, label: value })),
@@ -111,26 +186,58 @@ export function MyTicketsPage() {
             id="my-tickets-done"
             aria-label="Show done"
             checked={includeDone}
-            onChange={(checked) => setFilter('done', checked ? 'true' : null)}
+            onChange={(checked) => {
+              if (filters.isError) {
+                queryClient.removeQueries({
+                  queryKey: getListMyTicketsQueryKey({ includeDone: checked }),
+                  exact: true,
+                });
+                setFilter('done', checked ? 'true' : null);
+              } else {
+                changeFilters(project, status, checked);
+              }
+            }}
           />
           <label htmlFor="my-tickets-done">Show done</label>
         </Flex>
-        <Button loading={tickets.isFetching} onClick={() => void tickets.refetch()}>
+        <Button
+          loading={tickets.isFetching && !tickets.isFetchingNextPage}
+          disabled={waitingForFilters}
+          onClick={() => void tickets.refetch()}
+        >
           Refresh
         </Button>
       </Flex>
+      {filters.isError && (
+        <ErrorState error={filters.error} onRetry={() => void filters.refetch()} />
+      )}
       <DataTable<MyTicket>
         label="My Tickets"
         columns={COLUMNS}
-        rows={filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)}
+        rows={issues.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)}
         rowKey={(issue) => issue.key}
-        loading={tickets.isPending}
-        error={tickets.isError ? tickets.error : null}
+        loading={tickets.isPending || waitingForFilters}
+        error={tableError}
         onRetry={() => void tickets.refetch()}
-        emptyCode={tickets.data?.linked === false ? 'MSG_NEW_MT_1' : 'MSG04'}
-        pagination={{ page, total: filtered.length, onChange: setPage }}
+        emptyCode={tickets.data?.pages[0]?.linked === false ? 'MSG_NEW_MT_1' : 'MSG04'}
+        pagination={{ page, total: issues.length, onChange: setPage }}
         scrollX={970}
       />
+      {!tableError &&
+        !waitingForFilters &&
+        (atLimit ? (
+          <Typography.Text type="secondary">
+            {msg('MSG_NEW_MT_6', { count: issues.length })}
+          </Typography.Text>
+        ) : tickets.hasNextPage ? (
+          <Button
+            loading={tickets.isFetchingNextPage}
+            disabled={tickets.isFetching && !tickets.isFetchingNextPage}
+            onClick={() => void tickets.fetchNextPage()}
+          >
+            Load more
+          </Button>
+        ) : null)}
     </Flex>
   );
 }

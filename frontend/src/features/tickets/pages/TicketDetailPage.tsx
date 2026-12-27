@@ -16,12 +16,16 @@ export function TicketDetailPage() {
   const { ticketId = '' } = useParams();
   return (
     <Flex vertical gap="large">
-      <ReplacedByNotice key={`replaced-by-${ticketId}`} ticketId={ticketId} />
-      <NeedsUpdateWarning key={`needs-update-${ticketId}`} ticketId={ticketId} />
-      <ResubmitVersionButton key={`resubmit-${ticketId}`} ticketId={ticketId} />
       <ReviewTicketDetail
         key={`detail-${ticketId}`}
         ticketId={ticketId}
+        notices={
+          <>
+            <ReplacedByNotice key={`replaced-by-${ticketId}`} ticketId={ticketId} />
+            <NeedsUpdateWarning key={`needs-update-${ticketId}`} ticketId={ticketId} />
+            <ResubmitVersionButton key={`resubmit-${ticketId}`} ticketId={ticketId} />
+          </>
+        }
         actions={
           <>
             <TicketPublicationActions ticketId={ticketId} />

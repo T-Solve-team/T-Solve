@@ -1,7 +1,83 @@
+/* One frame: the open tab, the toolbar, the table and the pagination share one navy outline (KAN-680). */
+
+/* The line under the tab cards is the top of the frame, so the panel draws the other three sides only. */
+.header.header {
+  margin: 0;
+}
+
+.body {
+  --table-outline: none;
+
+  border: var(--ant-line-width) solid var(--ant-color-text);
+  border-top: 0;
+  border-radius: 0 0 var(--ant-border-radius) var(--ant-border-radius);
+}
+
+/* The pagination is the only list in the panel; the repeated class wins over antd's own margin. */
+.body.body.body ul {
+  margin: 0;
+  padding: var(--ant-padding-xs) var(--ant-padding);
+  border-top: var(--ant-line-width) solid var(--ant-color-text);
+}
+
+td.title {
+  font-weight: 500;
+}
+
+/* A History filter error stands where the table would: the toolbar's padding. */
+.filterError {
+  padding: 13px 16px;
+}
+
+/* Card design: Archivo 800, 15 px figures (no antd token for that size). */
 .count {
   margin-inline-start: var(--ant-margin-xxs);
-  padding-inline: var(--ant-padding-xs);
-  border-radius: 999px;
-  background: var(--ant-color-fill-secondary);
-  font-size: var(--ant-font-size-sm);
+  font-family: var(--font-heading);
+  font-size: 15px;
+  font-weight: 800;
+}
+
+[aria-selected='true'] .count {
+  color: var(--ant-color-primary);
+}
+
+@media (max-width: 760px) {
+  /* The labels wrap, so all four tabs fit and none hides behind "..." (BUG-693). */
+  .header.header .tab.tab.tab {
+    max-width: 96px;
+    margin-inline-start: 0;
+    margin-inline-end: var(--ant-margin-xxs);
+    padding-inline: var(--ant-padding-xxs);
+    justify-content: center;
+    text-align: center;
+    white-space: normal;
+  }
+
+  /* No side padding: the total, three pages and both arrows then fit on one line. */
+  .body.body.body ul {
+    padding-inline: 0;
+  }
+
+  .body.body.body li {
+    margin-inline-end: var(--ant-margin-xxs);
+  }
+
+  /* The table scrolls in its frame: a fade on the right says there is more, and goes at the end. */
+  .body div:has(> table) {
+    mask-image: linear-gradient(to right, black calc(100% - 32px), transparent);
+    mask-repeat: no-repeat;
+    mask-size: 100% 100%;
+    animation: fade-end linear both;
+    animation-timeline: scroll(self inline);
+  }
+}
+
+@keyframes fade-end {
+  90% {
+    mask-size: 100% 100%;
+  }
+
+  100% {
+    mask-size: calc(100% + 32px) 100%;
+  }
 }

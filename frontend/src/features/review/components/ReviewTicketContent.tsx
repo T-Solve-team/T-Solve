@@ -1,9 +1,11 @@
 import { Descriptions, Flex, Typography } from 'antd';
 import type { ReactNode } from 'react';
 import type { ReviewTicketDetail, SolutionScope } from '@/shared/api';
-import { formatDate, formatDateTime, TICKET_SOURCE_LABELS } from '@/shared/lib';
+import { formatDate, TICKET_SOURCE_LABELS } from '@/shared/lib';
 import { msg } from '@/shared/messages';
-import { SectionCard, StatusTag } from '@/shared/ui';
+import { StatusTag } from '@/shared/ui';
+import { DetailSection } from './DetailSection';
+import { ReviewDueDate } from './ReviewDueDate';
 import styles from './ReviewTicketDetail.module.css';
 import { VersionTag } from './VersionTag';
 
@@ -40,15 +42,18 @@ function sourceReference(value: string | null | undefined): string | undefined {
 }
 
 /**
- * Ticket Detail's content (AC-006.1): the Solution first, because it is what people come for, then the problem and the
- * Evidence. The facts about the ticket stand beside them, or below on a small screen.
+ * Ticket Detail's content (AC-006.1): the Solution first, because it is what people come for, then the problem. The AI
+ * check, the Evidence and the facts about the ticket stand beside them; a small screen has one column.
  */
 export function ReviewTicketContent({
   ticket,
   renderSolutionScope,
   aside,
+  timeZone,
 }: {
   ticket: ReviewTicketDetail;
+  /** The Workspace's zone, which decides "Due today" (AC-001.9). */
+  timeZone?: string;
   renderSolutionScope?: (scope: SolutionScope) => ReactNode;
   /** Shown above the facts, e.g. the AI check. */
   aside?: ReactNode;
@@ -56,12 +61,21 @@ export function ReviewTicketContent({
   const sourceHref = sourceReference(ticket.sourceLink);
   const isUpdate = ticket.source === 'UPDATE' && ticket.version !== undefined;
   const replaced = ticket.versions?.find((v) => v.ticketId === ticket.replacesTicketId);
+  const solutionParts: [string, string | null][] = [
+    ['Symptoms', ticket.solution.symptoms],
+    ['Root cause', ticket.solution.rootCause],
+    ['Resolution steps', ticket.solution.resolutionSteps],
+    ['Workaround', ticket.solution.workaround],
+    ['Scope', ticket.solution.scope],
+  ];
   return (
     <Flex vertical gap="large" className={styles.content}>
       <Flex vertical gap="small">
-        <Typography.Title level={2}>{ticket.title}</Typography.Title>
+        <Typography.Title level={2} className={styles.title}>
+          {ticket.title}
+        </Typography.Title>
         <Flex align="center" gap="small" wrap>
-          <Typography.Text strong>{ticket.sourceTicketId}</Typography.Text>
+          <span className={styles.ticketId}>{ticket.sourceTicketId}</span>
           <StatusTag status={ticket.status} />
           {isUpdate && ticket.version !== undefined && (
             <VersionTag
@@ -85,49 +99,41 @@ export function ReviewTicketContent({
       </Flex>
       <div className={styles.layout}>
         <Flex vertical gap="large" className={styles.main}>
-          <SectionCard title="Solution">
+          <DetailSection title="Solution" className={styles.solution}>
             {ticket.lastReviewComment && (
               <div className={styles.comment}>
                 <Typography.Title level={3}>Review comment</Typography.Title>
                 <p className={styles.text}>{ticket.lastReviewComment}</p>
               </div>
             )}
-            <Descriptions
-              layout="vertical"
-              column={1}
-              colon={false}
-              items={[
-                { key: 'symptoms', label: 'Symptoms', children: ticket.solution.symptoms ?? '—' },
-                { key: 'rootCause', label: 'Root cause', children: ticket.solution.rootCause },
-                {
-                  key: 'resolutionSteps',
-                  label: 'Resolution steps',
-                  children: ticket.solution.resolutionSteps,
-                },
-                {
-                  key: 'workaround',
-                  label: 'Workaround',
-                  children: ticket.solution.workaround ?? '—',
-                },
-                { key: 'scope', label: 'Scope', children: ticket.solution.scope ?? '—' },
-              ].map((item) => ({
-                ...item,
-                children: <span className={styles.text}>{item.children}</span>,
-              }))}
-            />
-          </SectionCard>
-          <SectionCard title="Description">
+            <ol className={styles.parts}>
+              {solutionParts.map(([name, value], index) => (
+                <li key={name} className={`${styles.part} ${value ? '' : styles.emptyPart}`}>
+                  <span aria-hidden className={styles.number}>
+                    {index + 1}
+                  </span>
+                  <div>
+                    <h3 className={styles.partName}>{name}</h3>
+                    <p className={styles.partText}>{value || '—'}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </DetailSection>
+          <DetailSection title="Description" className={styles.description}>
             <p className={styles.text}>{ticket.description}</p>
-          </SectionCard>
-          <SectionCard title="Evidence">
-            <EvidenceList evidence={ticket.evidence} />
-          </SectionCard>
+          </DetailSection>
         </Flex>
         <Flex vertical gap="large" className={styles.side}>
-          {aside}
-          <SectionCard title="Details">
+          {aside && <div className={styles.aiCheck}>{aside}</div>}
+          <DetailSection title="Evidence" className={styles.evidenceSection}>
+            <EvidenceList evidence={ticket.evidence} />
+          </DetailSection>
+          <DetailSection title="Details" className={styles.details}>
             <Descriptions
               column={1}
+              colon={false}
+              classNames={{ label: styles.detailName }}
               items={[
                 { key: 'project', label: 'Project', children: ticket.project.name },
                 {
@@ -155,7 +161,11 @@ export function ReviewTicketContent({
                       {
                         key: 'due',
                         label: 'Review due date',
-                        children: ticket.reviewDueDate ? formatDateTime(ticket.reviewDueDate) : '—',
+                        children: ticket.reviewDueDate ? (
+                          <ReviewDueDate value={ticket.reviewDueDate} timeZone={timeZone} />
+                        ) : (
+                          '—'
+                        ),
                       },
                     ]
                   : []),
@@ -178,7 +188,7 @@ export function ReviewTicketContent({
                 },
               ]}
             />
-          </SectionCard>
+          </DetailSection>
         </Flex>
       </div>
     </Flex>

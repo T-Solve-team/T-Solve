@@ -7,6 +7,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.util.List;
+import java.util.UUID;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -21,8 +22,10 @@ import vn.tsolve.common.security.Roles;
 import vn.tsolve.common.security.TSolveUser;
 import vn.tsolve.tracker.dto.ChangeMyTicketStatusRequest;
 import vn.tsolve.tracker.dto.ChangedMyTicketStatus;
+import vn.tsolve.tracker.dto.MyTicketFilters;
 import vn.tsolve.tracker.dto.MyTicketTransition;
 import vn.tsolve.tracker.dto.MyTicketsResponse;
+import vn.tsolve.tracker.dto.ValidMyTicketStatusIds;
 import vn.tsolve.tracker.service.MyTicketsService;
 
 @RestController
@@ -42,12 +45,27 @@ public class MyTicketsController {
     @GetMapping
     @PreAuthorize(RESOLVER_OR_MANAGER)
     @Operation(operationId = "listMyTickets", summary = "Lists the Jira issues assigned to the caller")
+    @ApiResponse(responseCode = "400", description = "MSG06: invalid filters or page token")
     @ApiResponse(responseCode = "401", description = "MSG07")
     @ApiResponse(responseCode = "403", description = "MSG08")
     @ApiResponse(responseCode = "503", description = "MSG06: Jira unavailable")
     public MyTicketsResponse listMyTickets(
-            @RequestParam(defaultValue = "false") boolean includeDone, @AuthenticationPrincipal TSolveUser user) {
-        return service.list(user, includeDone);
+            @RequestParam(defaultValue = "false") boolean includeDone,
+            @RequestParam(required = false) UUID projectId,
+            @RequestParam(name = "statusId", required = false) @ValidMyTicketStatusIds List<String> statusIds,
+            @RequestParam(required = false) @Pattern(regexp = "^[\\x21-\\x7E]{1,2000}$") String pageToken,
+            @AuthenticationPrincipal TSolveUser user) {
+        return service.list(user, includeDone, projectId, statusIds == null ? List.of() : statusIds, pageToken);
+    }
+
+    @GetMapping("/filters")
+    @PreAuthorize(RESOLVER_OR_MANAGER)
+    @Operation(operationId = "listMyTicketFilters", summary = "Lists own Projects and their Jira statuses")
+    @ApiResponse(responseCode = "401", description = "MSG07")
+    @ApiResponse(responseCode = "403", description = "MSG08")
+    @ApiResponse(responseCode = "503", description = "MSG06: Jira unavailable")
+    public MyTicketFilters listMyTicketFilters(@AuthenticationPrincipal TSolveUser user) {
+        return service.filters(user);
     }
 
     @GetMapping("/{issueKey}/transitions")

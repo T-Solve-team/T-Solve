@@ -1225,8 +1225,8 @@
     }
   },
   "tracker": {
-    "specHash": "74f0c146292ad48329686c5c848e76bc1ea4367b4071cd4cb4170afe14ff0896",
-    "approvedAt": "2026-12-27T06:30:18.291Z",
+    "specHash": "32aa7ef55cefde50e920b8b644f4c9ea051bb39bbd99372568f46aa77e7a86c6",
+    "approvedAt": "2026-12-27T06:56:05.800Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a request to the Jira App API carries a FIT whose signature verifies against Atlassian's JWKS, whose issuer is , whose audience equals the configured app id, which is within its / window, and which has a , THE tracker SHALL pass the request to its handler with the cloudId and the principal (if any).",
@@ -1359,8 +1359,8 @@
       "AC-023.15": "WHEN a candidate is chosen by AC-023.3 or AC-023.14, THE tracker SHALL set the Jira assignee to them, record them as the Resolver, add the timeline event AUTO_ASSIGNED and tell the Resolver as in AC-021.1. The event SHALL hold the candidate, the way of the choice ( or ), the urgency level and what gave that level (, ,  or none).",
       "AC-023.16": "THE Issue Assist timeline SHALL show an AUTO_ASSIGNED event as \"Auto-assigned: solved similar tickets\" or \"Auto-assigned: least work\"; an event recorded before this change keeps its text \"Auto-assigned by similar tickets\".",
       "AC-023.17": "IF the list of Jira fields cannot be read or has no \"Time to resolution\" SLA field, THEN THE tracker SHALL go on without SLA, using the due date and the priority.",
-      "AC-024.1": "WHEN a Ticket Resolver or Project Manager opens My Tickets, THE tracker SHALL read from Jira, in one search with the Workspace's Jira App account, their own issues outside the Done status category, last updated first and at most 100, and return for each its key, summary, Project, priority, status and update time.",
-      "AC-024.2": "WHERE the user asks to show done issues, THE tracker SHALL also return the own issues in the Done status category, within the same limit of 100; WHEN Jira has more than 100 matching issues, THE answer SHALL say that the list is cut.",
+      "AC-024.1": "WHEN a Ticket Resolver or Project Manager opens My Tickets, THE tracker SHALL read from Jira, in one search with the Workspace's Jira App account, their own issues outside the Done status category, last updated first, the first 100 of them, and return for each its key, summary, Project, priority, status and update time.",
+      "AC-024.2": "WHERE the user asks to show done issues, THE tracker SHALL also return the own issues in the Done status category, within the same 100 per answer; WHEN Jira has more matching issues, THE answer SHALL carry the token of the next 100.",
       "AC-024.3": "IF no Jira account is linked to the user, THEN THE tracker SHALL call Jira for nothing and return an empty list marked as not linked, and the screen SHALL show MSG_NEW_MT_1.",
       "AC-024.4": "IF the user has neither the role Ticket Resolver nor Project Manager, THEN THE tracker SHALL respond 403 with MSG08; IF they have no own Project, THEN THE tracker SHALL return an empty list without calling Jira.",
       "AC-024.5": "WHEN the user opens the status list of an own issue, THE tracker SHALL return the transitions Jira offers for it now, each with its id, the name and category of its target status, and whether it is blocked; THE tracker SHALL derive no transition itself.",
@@ -1371,17 +1371,23 @@
       "AC-024.10": "IF Jira cannot be reached, answers 429 or 5xx, or the Workspace has no Jira App account, THEN THE tracker SHALL respond 503 with MSG06, SHALL not send a transition a second time, and the screen SHALL show no status of its own.",
       "AC-024.11": "WHEN a transition succeeds, THE tracker SHALL write one audit log entry with the user, the issue key, the old status and the new status.",
       "AC-024.12": "WHEN a transition moves an issue into or out of the Done status category, THE system SHALL handle it as the same move made in Jira by the assignee (jira-app AC-005.7 to AC-005.13, AC-019.2, AC-019.6, AC-019.7), because the Jira App gets no event for its own changes; IF that handling fails, THEN THE tracker SHALL still answer that the status changed and log the issue key and the error type.",
-      "AC-024.13": "THE My Tickets screen SHALL be in the menu of Ticket Resolvers and Project Managers, list 20 issues per page with filters by Project and status and a “Show done” switch (off by default), show MSG04 when empty and MSG_NEW_MT_2 when an issue has no transition, and read the list again every 60 seconds while it is visible and when the user selects Refresh.",
+      "AC-024.13": "THE My Tickets screen SHALL be in the menu of Ticket Resolvers and Project Managers, list 20 issues per page with filters by Project and status and a “Show done” switch (off by default), show MSG04 when empty and MSG_NEW_MT_2 when an issue has no transition, and read every part of the list it shows again every 60 seconds while it is visible and when the user selects Refresh.",
       "AC-024.14": "THE tracker SHALL store no issue, status or transition of this story, and its logs SHALL carry only issue keys, HTTP statuses and error types.",
       "AC-024.15": "WHEN the tracker returns the own issues, THE answer SHALL say for each whether the user has an open Draft for it; it SHALL say so only for an issue whose status in Jira is in the Done status category, and never because of another user's Draft.",
       "AC-024.16": "WHEN a transition moves an issue into the Done status category, THE answer SHALL say whether the user has an open Draft for it after the handling of AC-024.12.",
       "AC-024.17": "WHERE an own issue has an open Draft, THE My Tickets screen SHALL show the link “Write the Solution” on it, also right after the change of AC-024.16; WHEN the user selects the link, THE screen SHALL open the issue in Jira in a new tab, where the user continues the Draft (UC-19).",
-      "AC-024.18": "IF the open Drafts cannot be read, THEN THE tracker SHALL return the issues, or the changed status, without an open Draft and log the error type."
+      "AC-024.18": "IF the open Drafts cannot be read, THEN THE tracker SHALL return the issues, or the changed status, without an open Draft and log the error type.",
+      "AC-024.19": "WHEN the user opens My Tickets, THE tracker SHALL return the choices of the filters: every own Project with its Jira project key, and for each the statuses of its Jira project (id and name), read from Jira; IF the statuses of a Project cannot be read, THEN THE tracker SHALL return that Project without statuses; IF no Jira account is linked to the user or they have no own Project, THEN THE tracker SHALL return no choice without calling Jira.",
+      "AC-024.20": "WHEN the user selects a Project or a status, THE tracker SHALL search Jira for the own issues of that Project and in that status only, so that a filter finds issues beyond the first 100; THE screen SHALL offer the statuses of the selected Project, or of all own Projects when none is selected, each name once, and SHALL start again at the first page.",
+      "AC-024.21": "IF the selected Project is not an own Project, THEN THE tracker SHALL respond 403 with MSG08 without calling Jira; IF a status id or the token is malformed, THEN THE tracker SHALL respond 400 with MSG06 without calling Jira.",
+      "AC-024.22": "WHEN the answer carries a next token and the screen holds fewer than 500 issues, THE screen SHALL show the button “Load more”; WHEN the user selects it, THE screen SHALL add the next 100 issues below the ones it holds and list no issue twice; IF that read fails, THEN THE screen SHALL keep the issues it holds, show MSG06 and let the user try again.",
+      "AC-024.23": "WHEN the screen holds 500 issues and Jira has more, THE screen SHALL show MSG_NEW_MT_6 instead of the button.",
+      "AC-024.24": "THE tracker SHALL return only own issues, whatever token the request carries: an issue of another assignee or of another Jira project is left out."
     }
   },
   "ticket-review": {
-    "specHash": "386a55af91030a16bb6abf15eb86e64d2ed3736f5e8e995dd6b871660374f85b",
-    "approvedAt": "2026-12-26T06:00:06.589Z",
+    "specHash": "38c807e81ce63f6b902f318a7edf2c5f525be18be5697b7e28fc4926f7824109",
+    "approvedAt": "2026-12-27T15:11:42.751Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN the Review Queue loads, THE frontend and mock API SHALL return only Pending review Solution Form tickets in the current Workspace's Projects managed by the signed-in Project Manager, ordered by earliest review due date by default.",
@@ -1421,7 +1427,7 @@
       "AC-006.5": "WHEN a permitted ticket is displayed, THE frontend SHALL show Evidence filename and readable size with safe API-provided references; IF a reference uses an unsafe URL scheme, THEN THE frontend SHALL render no executable link.",
       "AC-006.6": "IF an ordinary reader requests an unpublished ticket they neither authored nor manage, THEN THE mock API SHALL return 404 MSG04 without its Solution or review comment; THE frontend SHALL show the queue navigation only to users permitted to open it.",
       "AC-006.7": "WHILE a Project Manager may decide the ticket shown, Ticket Detail SHALL show its place in their Review Queue (\"3 of 58 waiting for review\", earliest review due date first) with Previous and Next; WHEN a decision made on Ticket Detail succeeds, THE frontend SHALL open the next waiting ticket, else the previous one, else the Review Queue. These moves SHALL replace the page in the browser history, so that Back leads to the list the user came from.",
-      "AC-006.8": "Ticket Detail SHALL show the title, id, status and the actions first, then the Solution, the problem description and the Evidence, with the facts about the ticket and the AI check beside them; the Solution SHALL start in the first screen at 1366 × 768.",
+      "AC-006.8": "Ticket Detail SHALL show the title, id, status and the actions first, then the Solution and the problem description, with the AI check, the Evidence and the facts about the ticket beside them; on a phone or tablet it SHALL show one column in the order AI check, Solution, Evidence, Description, Details; the Solution SHALL start in the first screen at 1366 × 768.",
       "AC-007.1": "WHEN Expired Tickets loads, THE frontend and mock API SHALL list only EXPIRED Solution Form tickets in the current Workspace's Projects managed by the current Project Manager, with Ticket ID, Title, Project, Source, Expired on and previous status; THE frontend SHALL link each ticket to the existing Ticket Detail.",
       "AC-007.2": "WHEN the user changes Department, page or supported sort, THE frontend SHALL preserve list state in the URL and request server-side results; THE frontend SHALL use the existing Department filter convention without adding a Project filter.",
       "AC-007.3": "THE header box, \"Select all N\" and \"Clear\" SHALL work as in AC-001.3; WHEN the user selects across pages or selects all filtered tickets, THE frontend SHALL use the complete eligible UUID set and preserve off-page selections; WHEN the Department changes including browser navigation, THE frontend SHALL clear selection.",

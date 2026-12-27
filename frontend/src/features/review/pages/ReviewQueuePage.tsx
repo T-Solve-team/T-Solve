@@ -102,7 +102,7 @@ function ReviewQueueContent({ departmentId }: { departmentId: string | undefined
   }
 
   return (
-    <Flex vertical gap="large">
+    <Flex vertical>
       <ReviewQueueToolbar
         departments={session?.departments ?? []}
         departmentId={departmentId}

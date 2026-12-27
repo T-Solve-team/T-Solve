@@ -142,7 +142,7 @@ describe('VersionList and VersionCompare', () => {
     renderApp(`/tickets/${V3_ID}`, { role: 'PROJECT_MANAGER' });
 
     const versionsHeading = await screen.findByText('Versions', {}, TIMEOUT);
-    const card = versionsHeading.closest('.ant-card');
+    const card = versionsHeading.closest('section');
     expect(card).toBeInstanceOf(HTMLElement);
     if (!(card instanceof HTMLElement)) return;
 

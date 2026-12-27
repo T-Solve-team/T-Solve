@@ -1,8 +1,43 @@
-/* Figma 7.1: Department select 240 wide; the count sits on the buttons' baseline. */
+/* The toolbar of a Review tab: the top part of the frame, at least 72 high (KAN-680). */
+.toolbar {
+  box-sizing: border-box;
+  min-height: 72px;
+  padding: 13px var(--ant-padding);
+  border-bottom: var(--ant-line-width) solid var(--ant-color-text);
+}
+
 .department {
   width: 240px;
 }
 
-.count {
-  padding-bottom: var(--ant-padding-xxs);
+/* Narrower than the Department, so that the three filters of History share one row at 1366 px. */
+.decision {
+  width: 200px;
+}
+
+.actions {
+  display: flex;
+  gap: var(--ant-margin);
+}
+
+@media (max-width: 760px) {
+  .department {
+    width: 200px;
+  }
+
+  /* The decision buttons fill the width in equal columns. */
+  .actions {
+    display: grid;
+    grid-auto-columns: 1fr;
+    grid-auto-flow: column;
+    gap: var(--ant-margin-xs);
+    width: 100%;
+  }
+
+  .actions.actions > button {
+    height: auto;
+    min-height: var(--ant-control-height);
+    padding-inline: var(--ant-padding-xxs);
+    white-space: normal;
+  }
 }

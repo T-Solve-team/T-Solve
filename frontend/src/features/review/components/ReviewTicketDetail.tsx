@@ -1,19 +1,21 @@
 import { Button, Flex } from 'antd';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useGetReviewTicketDetail, type SolutionScope } from '@/shared/api';
 import { useSession } from '@/shared/auth';
 import { showMessage } from '@/shared/messages';
 import { paths } from '@/shared/routing';
-import { EmptyState, ErrorState, LoadingState, SectionCard } from '@/shared/ui';
+import { EmptyState, ErrorState, LoadingState } from '@/shared/ui';
 import { useQueueNeighbours } from '../hooks/useQueueNeighbours';
 import { useApproveSelectedTickets } from '../hooks/useReviewDecisions';
 import { AiReviewPanel } from './AiReviewPanel';
 import { ApproveDialog } from './ApproveDialog';
 import { BackLink } from './BackLink';
+import { DetailSection } from './DetailSection';
 import { RejectTicketModal } from './RejectTicketModal';
 import { RequestChangesModal } from './RequestChangesModal';
 import { ReviewTicketContent } from './ReviewTicketContent';
+import styles from './ReviewTicketDetail.module.css';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -21,15 +23,18 @@ export function ReviewTicketDetail({
   ticketId,
   renderSolutionScope,
   actions,
+  notices,
 }: {
   ticketId: string;
+  /** Banners about the ticket, shown under the decision bar. */
+  notices?: ReactNode;
   /** The other features' buttons for this ticket; they stand beside the decisions. */
   actions?: ReactNode;
   renderSolutionScope?: (scope: SolutionScope) => ReactNode;
 }) {
   const validId = UUID_PATTERN.test(ticketId);
   const detail = useGetReviewTicketDetail(ticketId, { query: { enabled: validId } });
-  const { hasRole, isProjectManagerOf } = useSession();
+  const { session, hasRole, isProjectManagerOf } = useSession();
   const navigate = useNavigate();
   const approve = useApproveSelectedTickets();
   const submitting = useRef(false);
@@ -75,9 +80,31 @@ export function ReviewTicketDetail({
     );
   }
 
+  /** A control that takes the focus must scroll to below the sticky bar, whose height changes with its wrapping. */
+  const clearTheBar = useCallback((bar: HTMLDivElement) => {
+    const page = document.documentElement;
+    const observer = new ResizeObserver(() => {
+      page.style.scrollPaddingTop = `${bar.offsetHeight}px`;
+    });
+    observer.observe(bar);
+    return () => {
+      observer.disconnect();
+      page.style.scrollPaddingTop = '';
+    };
+  }, []);
+
+  // No wrapper: the bar stays stuck as long as its parent is on screen, so the parent is the whole page.
   return (
-    <Flex vertical gap="large">
-      <Flex justify="space-between" align="center" gap="middle" wrap>
+    <>
+      <Flex
+        ref={clearTheBar}
+        data-decision-bar
+        className={styles.bar}
+        justify="space-between"
+        align="center"
+        gap="middle"
+        wrap
+      >
         <Flex align="center" gap="middle" wrap>
           <BackLink fallback={canDecide ? paths.reviewTab('queue') : paths.solutions} />
           {neighbours && (
@@ -103,14 +130,16 @@ export function ReviewTicketDetail({
         <Flex gap="small" wrap>
           {actions}
           {canDecide && (
-            <>
+            <div className={styles.decisions}>
               <Button
+                className={styles.decisionButton}
                 disabled={!canSubmit || approve.isPending || dialog !== null}
                 onClick={() => setDialog('changes')}
               >
                 Request Changes
               </Button>
               <Button
+                className={styles.decisionButton}
                 danger
                 disabled={!canSubmit || approve.isPending || dialog !== null}
                 onClick={() => setDialog('reject')}
@@ -118,6 +147,7 @@ export function ReviewTicketDetail({
                 Reject
               </Button>
               <Button
+                className={styles.decisionButton}
                 aria-label="Approve"
                 aria-busy={approve.isPending}
                 type="primary"
@@ -127,10 +157,11 @@ export function ReviewTicketDetail({
               >
                 Approve
               </Button>
-            </>
+            </div>
           )}
         </Flex>
       </Flex>
+      {notices}
       {detail.error?.status === 403 ? (
         <EmptyState code="MSG08" />
       ) : !validId || detail.error?.status === 404 ? (
@@ -144,12 +175,13 @@ export function ReviewTicketDetail({
           <>
             <ReviewTicketContent
               ticket={ticket}
+              timeZone={session?.timeZone}
               renderSolutionScope={renderSolutionScope}
               aside={
                 canDecide && (
-                  <SectionCard title="AI check">
+                  <DetailSection title="AI check">
                     <AiReviewPanel ticketId={ticketId} />
-                  </SectionCard>
+                  </DetailSection>
                 )
               }
             />
@@ -185,6 +217,6 @@ export function ReviewTicketDetail({
           onSent={finishDecision}
         />
       )}
-    </Flex>
+    </>
   );
 }

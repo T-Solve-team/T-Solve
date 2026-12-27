@@ -51,6 +51,7 @@ import vn.tsolve.worker.config.JobRunrRuntime;
 import vn.tsolve.worker.config.WorkerConfiguration;
 import vn.tsolve.worker.dto.EmailOutboxDispatchRequest;
 import vn.tsolve.worker.dto.OutboundEmail;
+import vn.tsolve.worker.exception.EmailOutboxUnavailableException;
 import vn.tsolve.worker.exception.InvalidOutboundEmailException;
 import vn.tsolve.worker.repository.EmailOutboxRepository;
 import vn.tsolve.worker.service.EmailOutboxService;
@@ -63,6 +64,55 @@ import vn.tsolve.worker.support.FixedWorkerTenantService;
 class EmailOutboxIT {
     private static final UUID WORKSPACE = UUID.randomUUID();
     private static final Instant NOW = Instant.parse("2026-11-14T00:00:00Z");
+
+    @Test
+    void storesEveryBatchEmailPendingInTheWorkspace_BUG_654() throws Exception {
+        var dataSource = jobs();
+        var jdbc = new JdbcTemplate(dataSource);
+        var tenants =
+                new FixedWorkerTenantService(Set.of(WORKSPACE), Set.of(), new ThreadLocalTenantContext(id -> true));
+        var service = new EmailOutboxServiceImpl(new EmailOutboxRepository(dataSource), tenants, clock);
+        var emails = List.of(
+                new OutboundEmail("writer@example.test", "First", "One", null),
+                new OutboundEmail("other@example.test", "Second", "Two", "<p>Two</p>"));
+
+        tenants.runIn(WORKSPACE, () -> service.queueAll(emails));
+
+        var rows = jdbc.queryForList("select * from email_outbox order by subject");
+        assertThat(rows).hasSize(emails.size());
+        for (int i = 0; i < emails.size(); i++) {
+            var email = emails.get(i);
+            assertThat(rows.get(i))
+                    .containsEntry("workspace_id", WORKSPACE)
+                    .containsEntry("status", "PENDING")
+                    .containsEntry("attempt_count", 0)
+                    .containsEntry("recipient", email.recipient())
+                    .containsEntry("subject", email.subject())
+                    .containsEntry("body_text", email.bodyText())
+                    .containsEntry("body_html", email.bodyHtml())
+                    .containsEntry("created_at", Timestamp.from(NOW))
+                    .containsEntry("next_attempt_at", Timestamp.from(NOW));
+        }
+    }
+
+    @Test
+    void rollsBackTheBatchWhenOneRowFails_BUG_654() throws Exception {
+        var dataSource = jobs();
+        var jdbc = new JdbcTemplate(dataSource);
+        var tenants =
+                new FixedWorkerTenantService(Set.of(WORKSPACE), Set.of(), new ThreadLocalTenantContext(id -> true));
+        var service = new EmailOutboxServiceImpl(new EmailOutboxRepository(dataSource), tenants, clock);
+        // PostgreSQL rejects a zero byte in text after both emails pass validation.
+        var emails = List.of(
+                new OutboundEmail("writer@example.test", "First", "One", null),
+                new OutboundEmail("other@example.test", "Second", "Two\0", null));
+
+        tenants.runIn(WORKSPACE, () -> assertThatThrownBy(() -> service.queueAll(emails))
+                .isInstanceOf(EmailOutboxUnavailableException.class));
+
+        assertThat(jdbc.queryForObject("select count(*) from email_outbox", Integer.class))
+                .isZero();
+    }
 
     @Test
     @DisplayName("AC-004.13 AC-004.9 AC-004.12 deliver the suspension notice and hold ordinary mail")

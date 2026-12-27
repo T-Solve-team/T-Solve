@@ -8,9 +8,9 @@ import java.util.UUID;
  * The Jira issues assigned to the caller (STORY-024).
  *
  * @param linked false when no Jira account is linked to the caller (AC-024.3)
- * @param truncated only the 100 last updated issues are listed (AC-024.2)
+ * @param nextPageToken null on the last page (AC-024.2)
  */
-public record MyTicketsResponse(boolean linked, boolean truncated, List<MyTicket> issues) {
+public record MyTicketsResponse(boolean linked, String nextPageToken, List<MyTicket> issues) {
 
     /** {@code url} opens the issue in Jira; {@code priority} is null when the Jira project has none. */
     public record MyTicket(

@@ -1,3 +1,16 @@
+/* The section title of Ticket Detail: "Section title" 24 with a line below. */
+.title {
+  margin: 0 0 var(--ant-margin);
+  padding-block-end: var(--ant-padding-xs);
+  border-block-end: var(--ant-line-width) solid var(--ant-color-border);
+  font-family: var(--font-heading);
+  font-size: 24px;
+  font-stretch: 74%;
+  font-weight: 800;
+  line-height: 1.1;
+  word-spacing: 0.06em;
+}
+
 .list {
   list-style: none;
   margin: 0;

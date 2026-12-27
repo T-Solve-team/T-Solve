@@ -10,7 +10,7 @@ import type { MyTicket } from './myTicket';
 
 export interface MyTicketsResponse {
   linked: boolean;
-  /** Jira has more than the 100 listed issues. */
-  truncated: boolean;
+  /** @nullable */
+  nextPageToken: string | null;
   issues: MyTicket[];
 }

@@ -8,6 +8,8 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import javax.sql.DataSource;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -15,29 +17,43 @@ import org.springframework.transaction.support.TransactionTemplate;
 import vn.tsolve.worker.dto.OutboundEmail;
 
 public class EmailOutboxRepository {
+    private static final String INSERT = """
+            insert into email_outbox (email_outbox_id, workspace_id, recipient, subject, body_text, body_html,
+                                      status, attempt_count, next_attempt_at, created_at)
+            values (:id, :workspace, :recipient, :subject, :text, :html, 'PENDING', 0, :now, :now)
+            """;
+
+    private final NamedParameterJdbcTemplate inserts;
     private final JdbcClient jdbc;
     private final TransactionTemplate transactions;
 
     public EmailOutboxRepository(DataSource jobsDataSource) {
-        jdbc = JdbcClient.create(jobsDataSource);
+        inserts = new NamedParameterJdbcTemplate(jobsDataSource);
+        jdbc = JdbcClient.create(inserts);
         transactions = new TransactionTemplate(new DataSourceTransactionManager(jobsDataSource));
         transactions.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
     public void insert(UUID id, UUID workspace, OutboundEmail email, Instant now) {
-        jdbc.sql("""
-                insert into email_outbox (email_outbox_id, workspace_id, recipient, subject, body_text, body_html,
-                                          status, attempt_count, next_attempt_at, created_at)
-                values (:id, :workspace, :recipient, :subject, :text, :html, 'PENDING', 0, :now, :now)
-                """)
-                .param("id", id)
-                .param("workspace", workspace, Types.OTHER)
-                .param("recipient", email.recipient())
-                .param("subject", email.subject())
-                .param("text", email.bodyText())
-                .param("html", email.bodyHtml(), Types.VARCHAR)
-                .param("now", Timestamp.from(now))
-                .update();
+        inserts.update(INSERT, parameters(id, workspace, email, now));
+    }
+
+    public void insertAll(UUID workspace, List<OutboundEmail> emails, Instant now) {
+        var batch = emails.stream()
+                .map(email -> parameters(UUID.randomUUID(), workspace, email, now))
+                .toArray(MapSqlParameterSource[]::new);
+        transactions.executeWithoutResult(ignored -> inserts.batchUpdate(INSERT, batch));
+    }
+
+    private static MapSqlParameterSource parameters(UUID id, UUID workspace, OutboundEmail email, Instant now) {
+        return new MapSqlParameterSource()
+                .addValue("id", id)
+                .addValue("workspace", workspace, Types.OTHER)
+                .addValue("recipient", email.recipient())
+                .addValue("subject", email.subject())
+                .addValue("text", email.bodyText())
+                .addValue("html", email.bodyHtml(), Types.VARCHAR)
+                .addValue("now", Timestamp.from(now));
     }
 
     /** The callback decides each locked row; the entire batch commits before it is returned for SMTP. */
