@@ -24,6 +24,11 @@ td.title {
   font-weight: 500;
 }
 
+/* A History filter error stands where the table would: the toolbar's padding. */
+.filterError {
+  padding: 13px 16px;
+}
+
 /* Card design: Archivo 800, 15 px figures (no antd token for that size). */
 .count {
   margin-inline-start: var(--ant-margin-xxs);

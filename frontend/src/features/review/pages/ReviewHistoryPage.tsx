@@ -148,11 +148,16 @@ export function ReviewHistoryPage() {
         {!range.valid && <Button onClick={() => setDates(null, null)}>Clear date range</Button>}
       </Flex>
       {!range.valid ? (
-        <Typography.Text id="history-date-error" role="alert" type="danger">
+        <Typography.Text
+          id="history-date-error"
+          className={pageStyles.filterError}
+          role="alert"
+          type="danger"
+        >
           {msg('MSG39')}
         </Typography.Text>
       ) : !filtersValid ? (
-        <Typography.Text role="alert" type="danger">
+        <Typography.Text className={pageStyles.filterError} role="alert" type="danger">
           {msg('MSG06')}
         </Typography.Text>
       ) : history.isPending ? (
