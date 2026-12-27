@@ -8,7 +8,7 @@
   display: inline-block;
   padding: 0 var(--ant-padding-xs);
   border: 1px solid var(--ant-color-info-border);
-  border-radius: 999px;
+  border-radius: var(--ant-border-radius-sm);
   font-size: var(--ant-font-size-sm);
   line-height: var(--ant-line-height-sm);
   background: var(--ant-color-info-bg);
@@ -17,4 +17,5 @@
 
 .link {
   font-size: var(--ant-font-size-sm);
+  color: var(--ant-color-text-description);
 }

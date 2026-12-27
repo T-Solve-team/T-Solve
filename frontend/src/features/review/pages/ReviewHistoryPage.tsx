@@ -10,6 +10,7 @@ import { cells, DataTable, LoadingState, type DataTableColumn } from '@/shared/u
 import { DECISION_LABELS, historyDateRange, isReviewDecision } from '../hooks/history-filters';
 import { useReviewHistory } from '../hooks/useReviewHistory';
 import toolbarStyles from '../components/ReviewQueueToolbar.module.css';
+import pageStyles from './ReviewPage.module.css';
 
 const COLUMNS: DataTableColumn<ReviewHistoryItem>[] = [
   {
@@ -24,6 +25,7 @@ const COLUMNS: DataTableColumn<ReviewHistoryItem>[] = [
     title: 'Title',
     width: 190,
     ellipsis: false,
+    className: pageStyles.title,
     render: (_, entry) => cells.link(paths.ticketDetail(entry.ticketId), entry.title),
   },
   {
@@ -93,9 +95,9 @@ export function ReviewHistoryPage() {
     });
   }
   return (
-    <Flex vertical gap="large">
-      <Flex align="start" gap="middle" wrap>
-        <Flex vertical gap="small">
+    <Flex vertical>
+      <Flex className={toolbarStyles.toolbar} align="center" gap="middle" wrap>
+        <Flex align="center" gap="small">
           <label htmlFor="history-department">Department</label>
           <Select
             id="history-department"
@@ -112,11 +114,11 @@ export function ReviewHistoryPage() {
             onChange={(value) => list.setFilter('departmentId', value || null)}
           />
         </Flex>
-        <Flex vertical gap="small">
+        <Flex align="center" gap="small">
           <label htmlFor="history-decision">Decision</label>
           <Select
             id="history-decision"
-            className={toolbarStyles.department}
+            className={toolbarStyles.decision}
             virtual={false}
             value={rawDecision ?? ''}
             options={[
@@ -126,7 +128,7 @@ export function ReviewHistoryPage() {
             onChange={(value) => list.setFilter('decision', value || null)}
           />
         </Flex>
-        <Flex vertical gap="small">
+        <Flex align="center" gap="small" wrap>
           <label htmlFor="history-from">Date range</label>
           <DatePicker.RangePicker
             id={{ start: 'history-from', end: 'history-to' }}

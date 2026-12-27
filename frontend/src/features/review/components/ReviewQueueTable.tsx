@@ -4,6 +4,7 @@ import type { TableSort } from '@/shared/lib';
 import { paths } from '@/shared/routing';
 import { cells, DataTable, type DataTableColumn } from '@/shared/ui';
 import { VersionTag } from './VersionTag';
+import pageStyles from '../pages/ReviewPage.module.css';
 
 /** The columns a Project Manager decides by; the rest is on Ticket Detail (AC-001.7). Sort keys are the API field names. */
 const COLUMNS: DataTableColumn<ReviewQueueItem>[] = [
@@ -31,6 +32,7 @@ const COLUMNS: DataTableColumn<ReviewQueueItem>[] = [
     width: 280,
     ellipsis: false,
     sortable: true,
+    className: pageStyles.title,
     render: (_, t) => t.title,
   },
   {

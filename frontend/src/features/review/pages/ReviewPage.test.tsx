@@ -7,6 +7,7 @@ import { msg } from '@/shared/messages';
 import { renderApp } from '@/test/render';
 import { FakeEventSource } from '../mocks/fake-event-source';
 import { trimReviewStore } from '../test-utils';
+import styles from './ReviewPage.module.css';
 
 const clients = new Set<ReturnType<typeof renderApp>['queryClient']>();
 
@@ -81,6 +82,15 @@ describe('ReviewPage', () => {
     });
     expect(await screen.findByRole('link', { name: 'EXP-323' })).toBeInTheDocument();
     expect(FakeEventSource.instances[1]?.closed).toBe(true);
+  });
+
+  it('lets the tab labels wrap on a phone, so that no tab hides behind "..." (BUG-691)', async () => {
+    FakeEventSource.install();
+    trimReviewStore();
+    openReview('/review');
+    const tab = await screen.findByRole('tab', { name: /^History/ }, { timeout: 5000 });
+    // jsdom has no layout: pin the class that carries the phone rule; screenshots check the layout.
+    expect(tab.parentElement).toHaveClass(styles.tab ?? 'missing');
   });
 
   it('AC-019.4 counts the waiting work on the tabs, leaves a zero or failed count out, and counts again after a decision', async () => {
