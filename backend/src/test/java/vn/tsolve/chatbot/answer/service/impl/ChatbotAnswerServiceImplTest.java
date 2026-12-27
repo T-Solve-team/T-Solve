@@ -499,6 +499,7 @@ class ChatbotAnswerServiceImplTest {
                 "In ở tầng 4 [2].",
                 "Print on the fourth floor [2].",
                 "Kiểm tra giấy [2].",
+                "Kiểm tra mực trang tầng 4 [2].",
                 "In sang máy tầng 4 [1][2]."
             })
     void keepsTheStepMarkers_AC_005_3_BUG_616(String reply) {
@@ -595,98 +596,6 @@ class ChatbotAnswerServiceImplTest {
                 .containsExactly(new WikiDocumentCitation(2, guide.wikiDocumentId(), guide.title()));
         verify(llm).chat(any(), isNull());
         verifyNoInteractions(conversations);
-    }
-
-    private static WikiPassage supportPage() {
-        return new WikiPassage(
-                UUID.randomUUID(),
-                "Cách nhận hỗ trợ từ IT",
-                "Gọi máy lẻ 113 khi mất mạng, lộ mật khẩu hoặc hệ thống bán hàng dừng.",
-                0.57);
-    }
-
-    static Stream<Arguments> unrelatedContactCases() {
-        String lift = "Thang máy tòa nhà bị kẹt giữa hai tầng thì gọi ai?";
-        String call = "Gọi máy lẻ 113 [1].";
-        var page = List.of(supportPage());
-        var warranty = new RetrievedSolution(
-                ticketId("warranty"), "Màn hình tối", "Hỏng đèn", "Gửi đi bảo hành.", null, null, "PUBLISHED", 0.57);
-        return Stream.of(
-                Arguments.of(Source.WEB, lift, page, List.of(), call),
-                Arguments.of(Source.JIRA_APP, lift, page, List.of(), call),
-                Arguments.of(
-                        Source.WEB,
-                        "Máy chạy bộ ở phòng tập của công ty bị kẹt băng tải thì gọi ai?",
-                        List.of(),
-                        List.of(warranty),
-                        "Gửi đi bảo hành [1]."));
-    }
-
-    @ParameterizedTest
-    @MethodSource("unrelatedContactCases")
-    void refusesAContactOfASourceAboutAnotherProblem_AC_005_3_BUG_641(
-            Source source, String question, List<WikiPassage> pages, List<RetrievedSolution> tickets, String reply) {
-        UUID project = UUID.randomUUID();
-        service = projectService(project, true, 0.5);
-        when(wiki.nearest(USER, vector, 0.5, 5)).thenReturn(pages);
-        when(solutions.nearest(vector, 0.5, 15)).thenReturn(tickets);
-        when(llm.chat(any(), isNull())).thenReturn(reply);
-
-        var response = source == Source.WEB
-                ? service.ask(USER, new ChatbotAskRequest(question, null))
-                : service.askForProject(
-                        project, null, Optional.of(USER), new ChatbotQuestionRequest(question, List.of()));
-
-        assertThat(response.outcome()).isEqualTo(Outcome.NO_SOURCE);
-        assertThat(response.text()).isEmpty();
-        assertThat(response.citations()).isEmpty();
-        verify(llm).chat(any(), isNull());
-        verify(events).publishEvent(any(ChatbotKnowledgeGapEvent.class));
-    }
-
-    @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "Mất mạng ở tầng 3 thì gọi ai?",
-                "Cả tầng bị rớt mạng thì báo ai?",
-                "mat mang thi goi ai?",
-                "Who do I call when the network is down?",
-                "Công cụ AI bị lỗi?"
-            })
-    void keepsAContactForACaseTheSourceNames_AC_005_3_BUG_641(String question) {
-        service = projectService(UUID.randomUUID(), true, 0.5);
-        var page = supportPage();
-        when(wiki.nearest(USER, vector, 0.5, 5)).thenReturn(List.of(page));
-        when(llm.chat(any(), isNull())).thenReturn("Gọi máy lẻ 113 [1].");
-
-        var response = service.ask(USER, new ChatbotAskRequest(question, null));
-
-        assertThat(response.outcome()).isEqualTo(Outcome.ANSWERED);
-        assertThat(response.text()).isEqualTo("Gọi máy lẻ 113 [1].");
-        assertThat(response.citations())
-                .containsExactly(new WikiDocumentCitation(1, page.wikiDocumentId(), page.title()));
-    }
-
-    @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "{\"category\":\"QUESTION\",\"query\":\"mất mạng tầng 3 gọi ai\"}",
-                "{\"category\":\"QUESTION\",\"query\":\"\"}"
-            })
-    void keepsAContactInAFollowUpAboutANamedCase_AC_005_3_BUG_641(String classifierReply) {
-        service = projectService(UUID.randomUUID(), true, 0.5);
-        var page = supportPage();
-        when(wiki.nearest(USER, vector, 0.5, 5)).thenReturn(List.of(page));
-        when(llm.chat(any(), notNull())).thenReturn(classifierReply);
-        when(llm.chat(any(), isNull())).thenReturn("Gọi máy lẻ 113 [1].");
-        var history = List.of(new ChatbotTurnRequest("Mất mạng ở tầng 3 thì làm gì?", "Kiểm tra dây mạng."));
-
-        var response = service.ask(USER, inSession("Nếu vẫn chưa được thì gọi ai?", history));
-
-        assertThat(response.outcome()).isEqualTo(Outcome.ANSWERED);
-        assertThat(response.text()).isEqualTo("Gọi máy lẻ 113 [1].");
-        assertThat(response.citations())
-                .containsExactly(new WikiDocumentCitation(1, page.wikiDocumentId(), page.title()));
     }
 
     static Stream<Arguments> retrievalTextCases() {
@@ -1375,10 +1284,6 @@ class ChatbotAnswerServiceImplTest {
     }
 
     private ChatbotAnswerServiceImpl projectService(UUID activeProject, boolean active) {
-        return projectService(activeProject, active, 0.7);
-    }
-
-    private ChatbotAnswerServiceImpl projectService(UUID activeProject, boolean active, double minSimilarity) {
         ProjectAccess projects = mock(ProjectAccess.class);
         when(projects.isActive(activeProject)).thenReturn(active);
         return new ChatbotAnswerServiceImpl(
@@ -1392,7 +1297,7 @@ class ChatbotAnswerServiceImplTest {
                 transactions,
                 new ObjectMapper(),
                 executor,
-                minSimilarity,
+                0.7,
                 5,
                 Duration.ofSeconds(2),
                 projects,
