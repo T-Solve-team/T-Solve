@@ -2,12 +2,13 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { server } from '@/mocks/server';
-import type { ProjectSettings } from '@/shared/api';
+import { getGetProjectSettingsQueryKey, type ProjectSettings } from '@/shared/api';
 import { problem } from '@/shared/api/mocks';
 import { msg } from '@/shared/messages';
 import { paths } from '@/shared/routing';
 import { renderApp } from '@/test/render';
-import { ITNET_ID, ITSUP_ID } from '../mocks/data';
+import { initialProjectSettings, ITNET_ID, ITSUP_ID } from '../mocks/data';
+import { setMembersSource } from '../mocks/handlers';
 
 const LAN = '00000000-0000-4000-8000-000000000002';
 
@@ -150,6 +151,43 @@ describe('ProjectSettingsTab', () => {
       'None',
       'Trần Thị Lan',
     ]);
+  });
+
+  it('AC-023.14 clears the removed default Resolver without losing other edits (BUG-680)', async () => {
+    const user = userEvent.setup();
+    const saves = recordSaves();
+    setMembersSource('T_SOLVE');
+    // Only the first read has a default Resolver. Removal clears it on the server.
+    server.use(
+      http.get(
+        '*/api/v1/projects/:projectId/settings',
+        () => HttpResponse.json({ ...initialProjectSettings()[ITSUP_ID], defaultResolverId: LAN }),
+        { once: true },
+      ),
+    );
+    const { queryClient } = renderApp(`${paths.projectDetail(ITSUP_ID)}?tab=settings`, {
+      role: 'PROJECT_MANAGER',
+    });
+    expect(await screen.findByText('Trần Thị Lan', {}, { timeout: 5000 })).toBeInTheDocument();
+    await user.click(screen.getByRole('switch', { name: 'Automatic closing' }));
+
+    await user.click(screen.getByRole('tab', { name: 'Members' }));
+    await user.click(await screen.findByRole('button', { name: 'Remove Trần Thị Lan' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    await user.click(dialog.getByRole('button', { name: 'Remove' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    await user.click(screen.getByRole('tab', { name: 'Settings' }));
+    expect(await screen.findByText('None')).toBeVisible();
+    await waitFor(() =>
+      expect(queryClient.getQueryData(getGetProjectSettingsQueryKey(ITSUP_ID))).toMatchObject({
+        defaultResolverId: null,
+      }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(saves[0]).toMatchObject({ defaultResolverId: null, autoClose: { enabled: true } }),
+    );
   });
 
   it('AC-018.8 saves the full settings, shows MSG05 and keeps the stored values', async () => {

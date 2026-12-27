@@ -20,6 +20,21 @@ import styles from './IssueAssist.module.css';
 import { ReassignResolverDialog } from './ReassignResolverDialog';
 import { WrongMarkDialog } from './WrongMarkDialog';
 
+const ANSWER_LABELS: ReadonlyMap<string, string> = new Map([
+  ['SOLVED', 'Solved'],
+  ['NOT_SOLVED', 'Not solved'],
+  ['REPORTER_REASON', 'Reason provided'],
+]);
+
+// Pending and historical issues have the same empty fields until classification finishes.
+const PROCESSING_WINDOW_MS = 5 * 60_000;
+
+export function UnclassifiedIssueLabel({ createdAt }: { createdAt: string }) {
+  const [openedAt] = useState(Date.now);
+  const age = openedAt - Date.parse(createdAt);
+  return age >= 0 && age < PROCESSING_WINDOW_MS ? 'Processing' : BEFORE_ISSUE_ASSIST;
+}
+
 function jiraUrl(value: string | null) {
   if (!value) return null;
   try {
@@ -109,7 +124,7 @@ export function IssueAssistDetail({ issueKey }: { issueKey: string }) {
           ) : issue.classification ? (
             '—'
           ) : (
-            BEFORE_ISSUE_ASSIST
+            <UnclassifiedIssueLabel createdAt={issue.createdAt} />
           )}
           {issue.resolverName && <span> · {issue.resolverName}</span>}
           {canReassign && (
@@ -218,7 +233,7 @@ export function IssueAssistDetail({ issueKey }: { issueKey: string }) {
         {timeline.length ? (
           <ol className={styles.timeline} aria-labelledby="issue-assist-timeline">
             {timeline.map((entry, index) => {
-              const { label, reason } = timelineText(entry.type, entry.reason);
+              const { label, reason } = timelineText(entry);
               return (
                 <li key={`${entry.at}:${index}`}>
                   <span>{label}</span>
@@ -227,7 +242,11 @@ export function IssueAssistDetail({ issueKey }: { issueKey: string }) {
                     {' '}
                     · {formatDateTime(entry.at)}
                   </time>
-                  {reason && <p className={styles.literal}>{reason}</p>}
+                  {reason && (
+                    <p className={styles.literal}>
+                      {entry.type === 'ANSWERED' ? (ANSWER_LABELS.get(reason) ?? reason) : reason}
+                    </p>
+                  )}
                 </li>
               );
             })}

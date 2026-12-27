@@ -7,7 +7,7 @@ import { formatDateTime } from '@/shared/lib';
 import { paths } from '@/shared/routing';
 import { EmptyState, ErrorState, LoadingState, StatusTag } from '@/shared/ui';
 import styles from '../components/IssueAssist.module.css';
-import { IssueAssistDetail } from '../components/IssueAssistDetail';
+import { IssueAssistDetail, UnclassifiedIssueLabel } from '../components/IssueAssistDetail';
 import { IssueAssistFilters } from '../components/IssueAssistFilters';
 import {
   issueAssistProjects,
@@ -15,7 +15,7 @@ import {
   updateIssueAssistFilters,
 } from '../hooks/issue-assist-filters';
 import { useIssueAssistList } from '../hooks/useIssueAssist';
-import { BEFORE_ISSUE_ASSIST, OUTCOME_LABELS, percentage } from '../lib/issue-assist-labels';
+import { OUTCOME_LABELS, percentage } from '../lib/issue-assist-labels';
 
 function IssueRow({ issue, search }: { issue: IssueAssistSummary; search: string }) {
   const {
@@ -28,7 +28,7 @@ function IssueRow({ issue, search }: { issue: IssueAssistSummary; search: string
     confidence,
     possibleDuplicateKey,
   } = issue;
-  const isLegacy = !outcome && !classification && confidence === null && !possibleDuplicateKey;
+  const hasNoResult = !outcome && !classification && confidence === null && !possibleDuplicateKey;
   return (
     <NavLink
       className={styles.row}
@@ -49,7 +49,11 @@ function IssueRow({ issue, search }: { issue: IssueAssistSummary; search: string
         )}
       </div>
       <div className={styles.rowMeta}>
-        {isLegacy && <span className={styles.muted}>{BEFORE_ISSUE_ASSIST}</span>}
+        {hasNoResult && (
+          <span className={styles.muted}>
+            <UnclassifiedIssueLabel createdAt={createdAt} />
+          </span>
+        )}
         {classification && <StatusTag status={classification} />}
         {confidence !== null && <span className={styles.muted}>{percentage(confidence)}</span>}
         {possibleDuplicateKey && (

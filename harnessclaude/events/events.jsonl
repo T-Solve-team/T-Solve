@@ -4473,3 +4473,4 @@
 {"ts":"2026-12-26T06:00:06.661Z","type":"spec-approved","module":"search","specHash":"a058b4efcaf234ecc70c646ebe47beba3545a44155aa358c87d791ef3fea5e0b"}
 {"ts":"2026-12-27T10:07:33.720Z","type":"quick-opened","what":"KAN-679: restyle the notification bell unread count as a navy label","files":["frontend/src/features/notifications/components/NotificationBell.tsx","frontend/src/features/notifications/components/NotificationBell.module.css"]}
 {"ts":"2026-12-27T10:21:22.473Z","type":"quick-closed","what":"KAN-679: restyle the notification bell unread count as a navy label","files":["frontend/src/features/notifications/components/NotificationBell.tsx","frontend/src/features/notifications/components/NotificationBell.module.css"]}
+{"ts":"2026-12-27T08:31:00.348Z","type":"spec-approved","module":"ai","specHash":"e5773db8699eb1c019620dbba016b146223581cfc116d7742a71bb940964ea3a"}

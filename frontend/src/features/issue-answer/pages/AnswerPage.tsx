@@ -19,7 +19,7 @@ import { AppForm, FormField, LoadingState, SectionCard } from '@/shared/ui';
 import { REASON_MAX, TEXTS } from '../lib/texts';
 import styles from './AnswerPage.module.css';
 
-type ReasonValues = { text: string };
+type ReasonValues = { text?: string };
 
 export default function AnswerPage() {
   const { token = '' } = useParams();
@@ -133,8 +133,10 @@ function ReasonForm({ token }: { token: string }) {
   if (reason.isSuccess) return <Typography.Text>{TEXTS.reasonSent}</Typography.Text>;
 
   function send({ text }: ReasonValues) {
+    const trimmed = text?.trim();
+    if (!trimmed) return;
     reason.mutate(
-      { token, data: { text: text.trim() } },
+      { token, data: { text: trimmed } },
       {
         onError: (error) => {
           if (!applyApiErrors(form, error)) showMessage(error.code, error.params);
@@ -148,7 +150,7 @@ function ReasonForm({ token }: { token: string }) {
       <FormField<ReasonValues>
         name="text"
         label={TEXTS.reasonLabel}
-        rules={[rules.required('Reason'), rules.maxLength('Reason', REASON_MAX)]}
+        rules={[rules.maxLength('Reason', REASON_MAX)]}
       >
         <Input count={{ show: true, max: REASON_MAX }} />
       </FormField>

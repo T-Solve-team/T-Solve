@@ -15,6 +15,7 @@ import { msg, showMessage } from '@/shared/messages';
 import { paths } from '@/shared/routing';
 import { AppForm, EmptyState, ErrorState, FormField, LoadingState, SectionCard } from '@/shared/ui';
 import { useAddUser } from '../hooks/useUserMutations';
+import { onMultiSelectKeyDown } from './multi-select-keyboard';
 
 /** AC-005.4: Project Manager and Ticket Resolver come from the Jira sync, not from this form. */
 const MANUAL_ROLES = ROLES.filter(
@@ -81,6 +82,7 @@ export function CreateUserForm() {
         <FormField<CreateUserRequest> name="departmentIds" label="Department">
           <Select
             mode="multiple"
+            onInputKeyDown={onMultiSelectKeyDown}
             allowClear
             virtual={false}
             optionFilterProp="label"
@@ -112,6 +114,7 @@ export function CreateUserForm() {
           >
             <Select
               mode="multiple"
+              onInputKeyDown={onMultiSelectKeyDown}
               virtual={false}
               optionFilterProp="label"
               options={options.data.spaces.map((space) => ({

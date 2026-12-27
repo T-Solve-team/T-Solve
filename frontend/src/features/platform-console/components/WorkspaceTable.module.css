@@ -7,3 +7,9 @@
 .action {
   padding-inline: 0;
 }
+
+.invitationConfirmation {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
