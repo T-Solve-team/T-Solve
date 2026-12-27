@@ -448,6 +448,64 @@ describe('MyTicketsPage', () => {
     expect(requests.lists).toHaveLength(beforeMt4 + 1);
   });
 
+  it('AC-024.7 opens the statuses again with a new read after MSG_NEW_MT_4 when the issue stays in the list', async () => {
+    const user = userEvent.setup();
+    const requests = recordRequests();
+    let refused = true;
+    server.use(
+      http.get('*/api/v1/my-tickets/ITSUP-1001/transitions', () =>
+        refused
+          ? problem(409, 'MSG_NEW_MT_4', { params: { issue_key: 'ITSUP-1001' } })
+          : HttpResponse.json([
+              {
+                id: 'start',
+                status: { name: 'In Progress', category: 'indeterminate' },
+                blocked: false,
+              },
+            ]),
+      ),
+    );
+    const { queryClient } = renderApp('/my-tickets', { role: 'TICKET_RESOLVER' });
+    await findTable();
+    const button = screen.getByRole('button', { name: 'Change status of ITSUP-1001: Open' });
+    await user.click(button);
+    await screen.findByText(msg('MSG_NEW_MT_4', { issue_key: 'ITSUP-1001' }));
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    refused = false;
+    await user.click(screen.getByRole('button', { name: /Refresh/ }));
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(requests.transitions).toHaveLength(1);
+    expect(button).not.toHaveClass('ant-dropdown-open');
+    await user.click(button);
+    expect(await screen.findByRole('menuitem', { name: 'In Progress' })).toBeInTheDocument();
+    expect(requests.transitions).toHaveLength(2);
+  });
+
+  it('AC-024.13 leaves the focus where the user is when a status change finishes', async () => {
+    const user = userEvent.setup();
+    let release: (() => void) | undefined;
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    onTestFinished(() => release?.());
+    server.use(
+      http.post(TRANSITIONS, async () => {
+        await pending;
+        return HttpResponse.json({ status: { name: 'In Review', category: 'indeterminate' } });
+      }),
+    );
+    renderApp('/my-tickets', { role: 'TICKET_RESOLVER' });
+    await findTable();
+    await openStatus(user);
+    await user.click(await screen.findByRole('menuitem', { name: 'In Progress' }));
+    const filter = screen.getByRole('combobox', { name: 'Project' });
+    await user.click(filter);
+    expect(filter).toHaveFocus();
+    release?.();
+    await screen.findByRole('button', { name: 'Change status of ITSUP-1001: In Review' });
+    expect(filter).toHaveFocus();
+  });
+
   it('AC-024.10 shows the transition lookup error in a disabled menu item', async () => {
     server.use(http.get(TRANSITIONS, () => problem(503, 'MSG06')));
     const user = userEvent.setup();

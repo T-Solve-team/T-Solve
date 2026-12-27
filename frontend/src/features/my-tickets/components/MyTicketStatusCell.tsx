@@ -38,11 +38,12 @@ export function MyTicketStatusCell({ issue }: MyTicketStatusCellProps) {
     transitions.isError &&
     transitions.error.status === 409 &&
     transitions.error.code === 'MSG_NEW_MT_4';
-  const dropdownOpen = open && !isNotAssignedError;
-  const menuReady = dropdownOpen && !transitions.isPending && !transitions.isFetching;
+  // Close for real, so that the next click opens the list again with a new read.
+  if (open && isNotAssignedError) setOpen(false);
+  const menuReady = open && !transitions.isPending && !transitions.isFetching;
 
   useEffect(() => {
-    if (!open || !transitions.isError || handledError.current === transitions.error) return;
+    if (!transitions.isError || handledError.current === transitions.error) return;
     const { status, code, params } = transitions.error;
     if (status !== 409 || (code !== 'MSG_NEW_MT_4' && code !== 'MSG_NEW_MT_5')) return;
     handledError.current = transitions.error;
@@ -50,7 +51,7 @@ export function MyTicketStatusCell({ issue }: MyTicketStatusCellProps) {
       showMessage(code, { issue_key: issue.key, ...params });
     }
     void queryClient.invalidateQueries({ queryKey: getListMyTicketsQueryKey() });
-  }, [open, transitions.isError, transitions.error, issue.key, queryClient]);
+  }, [transitions.isError, transitions.error, issue.key, queryClient]);
 
   useEffect(() => {
     if (!menuReady) return;
@@ -65,9 +66,12 @@ export function MyTicketStatusCell({ issue }: MyTicketStatusCellProps) {
   useEffect(() => {
     if (!changeStatus.isPending && returnFocusAfterSettle.current) {
       returnFocusAfterSettle.current = false;
-      buttonRef.current?.focus();
+      const active = document.activeElement;
+      const isFocusElsewhere =
+        active && active !== document.body && !document.getElementById(menuId)?.contains(active);
+      if (!isFocusElsewhere) buttonRef.current?.focus();
     }
-  }, [changeStatus.isPending]);
+  }, [changeStatus.isPending, menuId]);
 
   function handleOpenChange(nextOpen: boolean) {
     if (submitting.current) return;
@@ -148,7 +152,7 @@ export function MyTicketStatusCell({ issue }: MyTicketStatusCellProps) {
   return (
     <Dropdown
       trigger={['click']}
-      open={dropdownOpen}
+      open={open}
       onOpenChange={handleOpenChange}
       menu={{ id: menuId, items, onClick: handleSelect, onKeyDown: handleMenuKeyDown }}
       destroyOnHidden
