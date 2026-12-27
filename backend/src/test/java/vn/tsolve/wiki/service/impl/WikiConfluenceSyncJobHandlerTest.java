@@ -50,6 +50,7 @@ import vn.tsolve.wiki.repository.WikiChunkRepository;
 import vn.tsolve.wiki.repository.WikiDocumentRepository;
 import vn.tsolve.wiki.repository.WikiSystemAuditRepository;
 import vn.tsolve.wiki.service.ConfluenceClient;
+import vn.tsolve.wiki.service.ConfluenceClient.Content;
 import vn.tsolve.wiki.service.ConfluenceClient.Page;
 import vn.tsolve.wiki.service.ConfluenceStorageText;
 import vn.tsolve.wiki.service.TextCleaner;
@@ -130,11 +131,12 @@ class WikiConfluenceSyncJobHandlerTest {
     @Test
     void createsPagesAndIndexesOnlyThoseWithoutViewRestrictions_AC_009_7_AC_009_10_AC_009_11_AC_009_16() {
         pages(
-                page("1", "t".repeat(201), "<p>Three small words</p>", List.of("root")),
-                page("2", "Own restriction", "<p></p>", List.of("root")),
-                page("3", "Under restriction", "<p>x</p>", List.of("hidden")));
-        when(confluence.isViewRestricted(account, "2")).thenReturn(true);
-        when(confluence.isViewRestricted(account, "hidden")).thenReturn(true);
+                page("1", "t".repeat(201), "<p>Three small words</p>", List.of(new Content("page", "root"))),
+                page("2", "Own restriction", "<p></p>", List.of(new Content("page", "root"))),
+                page("3", "Under restriction", "<p>x</p>", List.of(new Content("folder", "hidden"))));
+        when(confluence.isViewRestricted(account, new Content("page", "2"))).thenReturn(true);
+        when(confluence.isViewRestricted(account, new Content("folder", "hidden")))
+                .thenReturn(true);
 
         handler.execute(linkId);
 
@@ -146,7 +148,7 @@ class WikiConfluenceSyncJobHandlerTest {
                         org.assertj.core.groups.Tuple.tuple("t".repeat(200), 3, false),
                         org.assertj.core.groups.Tuple.tuple("Own restriction", 0, true),
                         org.assertj.core.groups.Tuple.tuple("Under restriction", 1, true));
-        verify(confluence).isViewRestricted(account, "root");
+        verify(confluence).isViewRestricted(account, new Content("page", "root"));
         verify(jobs).enqueue("wiki-index", saved.getAllValues().getFirst().getId());
         verify(jobs).enqueue(anyString(), any());
         assertThat(link.getLastSyncResult()).isEqualTo(SyncResult.SUCCEEDED);
@@ -176,7 +178,7 @@ class WikiConfluenceSyncJobHandlerTest {
         var document = stored("1", notAtSource);
         document.markAccessUnmapped(unmapped, OLD);
         pages(new Page("1", "New title", "u", modified ? NEW : OLD, "Editor", "<p>New text</p>", List.of()));
-        when(confluence.isViewRestricted(account, "1")).thenReturn(restricted);
+        when(confluence.isViewRestricted(account, new Content("page", "1"))).thenReturn(restricted);
 
         handler.execute(linkId);
 
@@ -258,7 +260,7 @@ class WikiConfluenceSyncJobHandlerTest {
         when(confluence.pages(account, "SUP")).thenReturn(List.of(pages));
     }
 
-    private static Page page(String id, String title, String storage, List<String> ancestors) {
+    private static Page page(String id, String title, String storage, List<Content> ancestors) {
         return new Page(id, title, "u", NEW, "Editor", storage, ancestors);
     }
 

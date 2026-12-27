@@ -87,7 +87,7 @@ public class WikiConfluenceServiceImpl implements WikiConfluenceService {
         long space = requireManager(userId, spaceId);
         String key = request.spaceKey().strip();
         requireLinkable(space, key);
-        confluence.readSpace(account(request.email(), request.apiToken()), key);
+        readSpace(space, key, request.email(), request.apiToken());
         try {
             transaction.executeWithoutResult(status -> {
                 access.lockActiveSpace(spaceId).orElseThrow(WikiConfluenceServiceImpl::spaceNotFound);
@@ -118,7 +118,7 @@ public class WikiConfluenceServiceImpl implements WikiConfluenceService {
         String key = links.findBySpaceId(space)
                 .orElseThrow(WikiConfluenceServiceImpl::spaceNotFound)
                 .getSpaceKey();
-        confluence.readSpace(account(request.email(), request.apiToken()), key);
+        readSpace(space, key, request.email(), request.apiToken());
         transaction.executeWithoutResult(status -> {
             var link = links.lockBySpaceId(space).orElseThrow(WikiConfluenceServiceImpl::spaceNotFound);
             link.replaceCredential(request.email().strip(), encrypt(request.apiToken()), Instant.now());
@@ -193,6 +193,21 @@ public class WikiConfluenceServiceImpl implements WikiConfluenceService {
     private void requireLinkable(long space, String key) {
         if (links.findBySpaceId(space).isPresent() || links.existsBySpaceKey(key) || links.spaceHoldsContent(space)) {
             throw conflict();
+        }
+    }
+
+    private void readSpace(long space, String key, String email, String apiToken) {
+        try {
+            confluence.readSpace(account(email, apiToken), key);
+        } catch (ConfluenceException failure) {
+            // AC-009.3: no email and no token; the key is typed by the user, so control characters are taken out.
+            log.warn(
+                    "Confluence refused the account space={} spaceKey={} status={} error={}",
+                    space,
+                    key.replaceAll("\\p{Cntrl}", "_"),
+                    failure.getHttpStatus(),
+                    failure.getErrorCode());
+            throw failure;
         }
     }
 

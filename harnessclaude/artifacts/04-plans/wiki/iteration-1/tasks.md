@@ -472,3 +472,17 @@ Branch for Tasks 24 to 29: `feat/KAN-509-wiki-confluence-source` (user decision 
 - Test: `WikiAccessIT.java`, `WikiPermissionIT.java`, `SpaceSettingsPage.test.tsx`
 **Dependencies:** identity Task 73
 **Estimated size:** small
+
+## Task 32: Read Confluence with REST API v2 (BUG-687, KAN-697)
+
+**Story:** STORY-009
+**Feature:** wiki-confluence-v2
+**Branch:** `fix/KAN-697-wiki-confluence-v2-api`
+**Dependencies:** none
+**Acceptance criteria:** AC-009.1, AC-009.3, AC-009.7, AC-009.10 (2026-12-27)
+**Description:** `ConfluenceClient` reads the space, pages, ancestors and view restrictions with v2 and author names with v1 `user/bulk`. Ancestors carry their content type; an unreadable ancestor or restriction fails the run. A refused link or credential is logged at WARN with the HTTP status.
+**Files:**
+- Modify: `wiki/service/ConfluenceClient.java`, `wiki/service/impl/{WikiConfluenceServiceImpl,WikiConfluenceSyncJobHandler}.java`
+- Test: `ConfluenceClientTest.java`, `WikiConfluenceServiceImplTest.java`, `WikiConfluenceSyncJobHandlerTest.java`, `WikiConfluenceSyncIT.java`
+**Estimated size:** medium
+**Verification:** backend `mvn verify`; link a real space on staging.

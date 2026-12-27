@@ -15,7 +15,10 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -32,15 +35,17 @@ import org.springframework.test.web.client.ResponseCreator;
 import org.springframework.web.client.RestClient;
 import vn.tsolve.wiki.exception.ConfluenceException;
 import vn.tsolve.wiki.service.ConfluenceClient.Account;
+import vn.tsolve.wiki.service.ConfluenceClient.Content;
+import vn.tsolve.wiki.service.ConfluenceClient.Page;
 
 class ConfluenceClientTest {
     private static final String SITE = "https://acme.atlassian.net";
-    private static final String API = SITE + "/wiki/rest/api";
+    private static final String API = SITE + "/wiki/api/v2";
     private static final String TOKEN = "secret-token-value";
     private static final Account ACCOUNT = new Account(SITE + "/", "bot@acme.test", TOKEN);
-    private static final String FIRST_PAGE = API
-            + "/content?spaceKey=SUP&type=page&status=current"
-            + "&expand=body.storage,version,history,ancestors&limit=50";
+    private static final String SPACE = API + "/spaces?keys=SUP";
+    private static final String SPACE_FOUND = "{\"results\":[{\"id\":\"77\",\"key\":\"SUP\"}]}";
+    private static final String FIRST_PAGE = API + "/spaces/77/pages?status=current&body-format=storage&limit=50";
     private MockRestServiceServer confluence;
     private ConfluenceClient client;
 
@@ -53,16 +58,16 @@ class ConfluenceClientTest {
 
     @ParameterizedTest
     @ValueSource(strings = {SITE + "/", SITE})
-    void readsTheSpaceWithBasicAuthAndOnlyGetWithoutExposingToken_AC_009_1(String siteUrl) {
+    void readsTheSpaceWithBasicAuthAndOnlyGetWithoutExposingToken_AC_009_1_BUG_687(String siteUrl) {
         var account = new Account(siteUrl, "bot@acme.test", TOKEN);
         assertThat(account.toString()).doesNotContain(TOKEN);
         assertThat(new ConfluenceClient()).isNotNull();
         String basic = Base64.getEncoder().encodeToString(("bot@acme.test:" + TOKEN).getBytes(StandardCharsets.UTF_8));
         confluence
-                .expect(requestTo(API + "/space/SUP"))
+                .expect(requestTo(SPACE))
                 .andExpect(method(HttpMethod.GET))
                 .andExpect(header(HttpHeaders.AUTHORIZATION, "Basic " + basic))
-                .andRespond(withSuccess("{\"key\":\"SUP\"}", MediaType.APPLICATION_JSON));
+                .andRespond(withSuccess(SPACE_FOUND, MediaType.APPLICATION_JSON));
 
         client.readSpace(account, "SUP");
 
@@ -70,9 +75,9 @@ class ConfluenceClientTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"401, UNAUTHORIZED", "403, FORBIDDEN", "404, FORBIDDEN", "500, UNREACHABLE"})
+    @CsvSource({"401, UNAUTHORIZED", "403, FORBIDDEN", "404, FORBIDDEN", "410, UNREACHABLE", "500, UNREACHABLE"})
     void mapsARefusedSpaceToMsg50_AC_009_3(int status, String code) {
-        confluence.expect(requestTo(API + "/space/SUP")).andRespond(withStatus(HttpStatus.valueOf(status)));
+        confluence.expect(requestTo(SPACE)).andRespond(withStatus(HttpStatus.valueOf(status)));
 
         assertThatThrownBy(() -> client.readSpace(ACCOUNT, "SUP"))
                 .isInstanceOfSatisfying(ConfluenceException.class, failure -> {
@@ -85,7 +90,7 @@ class ConfluenceClientTest {
     @ParameterizedTest
     @MethodSource("unreachableSpaceResponses")
     void mapsATimeoutOrEmptyBodyToUnreachableWithoutTheToken_AC_009_3(ResponseCreator response) {
-        confluence.expect(requestTo(API + "/space/SUP")).andRespond(response);
+        confluence.expect(requestTo(SPACE)).andRespond(response);
 
         assertThatThrownBy(() -> client.readSpace(ACCOUNT, "SUP"))
                 .isInstanceOfSatisfying(ConfluenceException.class, failure -> {
@@ -100,86 +105,199 @@ class ConfluenceClientTest {
         return Stream.of(Arguments.of(withException(new SocketTimeoutException())), Arguments.of(withSuccess()));
     }
 
+    @Test
+    void refusesASpaceKeyThatV2DoesNotFind_AC_009_3_BUG_687() {
+        answer(SPACE, "{\"results\":[]}");
+
+        assertFails(() -> client.readSpace(ACCOUNT, "SUP"), "FORBIDDEN");
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"{}", "{\"next\":null}", "{\"next\":\"   \"}"})
-    void readsEveryPageFollowingNextLinksOnTheBoundSite_AC_009_7(String terminalLinks) {
-        confluence.expect(requestTo(FIRST_PAGE)).andRespond(withSuccess("""
-                        {"results":[{"id":"101","title":"Reset","body":{"storage":{"value":"<p>Body</p>"}},
-                          "version":{"when":"2026-12-01T10:00:00.000Z","by":{"displayName":"Editor"}},
-                          "history":{"createdBy":{"displayName":"Author"}},
-                          "ancestors":[{"id":"1"},{"id":"2"}],"_links":{"webui":"/spaces/SUP/pages/101"}}],
-                         "_links":{"base":"https://evil.example/wiki",
-                           "next":"/rest/api/content?spaceKey=SUP&type=page&start=50"}}
-                        """, MediaType.APPLICATION_JSON));
-        confluence
-                .expect(requestTo(API + "/content?spaceKey=SUP&type=page&start=50"))
-                .andRespond(withSuccess("""
-                        {"results":[{"id":"102","title":"Other","body":{"storage":{"value":""}},
-                          "version":{"when":"2026-12-02T10:00:00.000Z","by":{"displayName":"Editor"}},
-                          "ancestors":[],"_links":{"webui":"/spaces/SUP/pages/102"}}],"_links":%s}
-                        """.formatted(terminalLinks), MediaType.APPLICATION_JSON));
+    void readsEveryPageFollowingNextLinksOnTheBoundSite_AC_009_7_BUG_687(String terminalLinks) {
+        answer(SPACE, SPACE_FOUND);
+        answer(FIRST_PAGE, """
+                {"results":[{"id":"101","title":"Reset","parentId":null,"parentType":null,"authorId":"a:1",
+                  "body":{"storage":{"value":"<p>Body</p>"}},
+                  "version":{"createdAt":"2026-12-01T10:00:00.000Z","authorId":"a:2"},
+                  "_links":{"webui":"/spaces/SUP/pages/101"}}],
+                 "_links":{"base":"https://evil.example/wiki","next":"/wiki/api/v2/spaces/77/pages?cursor=abc%3D"}}
+                """);
+        answer(API + "/spaces/77/pages?cursor=abc%3D", """
+                {"results":[{"id":"102","title":"Other","authorId":"a:3","body":{"storage":{"value":""}},
+                  "version":{"createdAt":"2026-12-02T10:00:00.000Z","authorId":"a:2"},
+                  "_links":{"webui":"/spaces/SUP/pages/102"}},
+                 {"id":"103","title":"Hidden","authorId":"a:3","version":{"createdAt":"2026-12-02T10:00:00.000Z",
+                  "authorId":"a:3"},"_links":{"webui":"/spaces/SUP/pages/103"}}],"_links":%s}
+                """.formatted(terminalLinks));
+        answer(SITE + "/wiki/rest/api/user/bulk?accountId=a%3A1&accountId=a%3A2&accountId=a%3A3", """
+                {"results":[{"accountId":"a:1","displayName":"Author"},{"accountId":"a:2","displayName":"Editor"},
+                  {"accountId":"a:3","displayName":null}]}
+                """);
 
         var pages = client.pages(ACCOUNT, "SUP");
 
         confluence.verify();
-        assertThat(pages).hasSize(2);
-        var first = pages.get(0);
-        assertThat(first.id()).isEqualTo("101");
+        assertThat(pages).hasSize(3);
+        var first = pages.getFirst();
+        assertThat(first.content()).isEqualTo(new Content("page", "101"));
         assertThat(first.title()).isEqualTo("Reset");
         assertThat(first.url()).isEqualTo(SITE + "/wiki/spaces/SUP/pages/101");
         assertThat(first.modifiedAt()).isEqualTo(Instant.parse("2026-12-01T10:00:00Z"));
-        assertThat(first.author()).isEqualTo("Author");
         assertThat(first.storage()).isEqualTo("<p>Body</p>");
-        assertThat(first.ancestorIds()).isEqualTo(List.of("1", "2"));
-        assertThat(pages.get(1).author()).isEqualTo("Editor");
+        assertThat(first.ancestors()).isEmpty();
+        assertThat(pages).extracting(Page::author).containsExactly("Author", "Editor", null);
+    }
+
+    @Test
+    void looksUpAuthorsInBatches_AC_009_7_BUG_687() {
+        answer(SPACE, SPACE_FOUND);
+        answer(
+                FIRST_PAGE,
+                pages(IntStream.range(0, 51)
+                        .mapToObj(i -> page(String.valueOf(i), "\"authorId\":\"u" + i + "\""))
+                        .toArray(String[]::new)));
+        String first = IntStream.range(0, 50).mapToObj(i -> "accountId=u" + i).collect(Collectors.joining("&"));
+        answer(SITE + "/wiki/rest/api/user/bulk?" + first, "{\"results\":[]}");
+        answer(
+                SITE + "/wiki/rest/api/user/bulk?accountId=u50",
+                "{\"results\":[{\"accountId\":\"u50\",\"displayName\":\"Last\"}]}");
+
+        assertThat(client.pages(ACCOUNT, "SUP").getLast().author()).isEqualTo("Last");
+        confluence.verify();
+    }
+
+    @Test
+    void readsAllAncestorsAskingOnceForAParentOutsideThePages_AC_009_10_BUG_687() {
+        answer(SPACE, SPACE_FOUND);
+        answer(
+                FIRST_PAGE,
+                pages(
+                        page("1", "\"parentId\":null"),
+                        page("2", parent("1", "page")),
+                        page("3", parent("2", "page")),
+                        page("4", parent("9", "folder")),
+                        page("5", parent("4", "page")),
+                        page("6", parent("8", "embed"))));
+        answer(API + "/folders/9/ancestors?limit=250", "{\"results\":[{\"id\":\"7\",\"type\":\"whiteboard\"}]}");
+
+        var pages = client.pages(ACCOUNT, "SUP");
+
+        confluence.verify();
+        var folder = new Content("folder", "9");
+        var board = new Content("whiteboard", "7");
+        assertThat(pages)
+                .extracting(Page::ancestors)
+                .containsExactly(
+                        List.of(),
+                        List.of(new Content("page", "1")),
+                        List.of(new Content("page", "2"), new Content("page", "1")),
+                        List.of(folder, board),
+                        List.of(new Content("page", "4"), folder, board),
+                        List.of(new Content("embed", "8")));
+    }
+
+    @ParameterizedTest
+    @MethodSource("unknownAncestors")
+    void failsWhenTheAncestorsCannotBeKnown_AC_009_10_BUG_687(String[] pages, ResponseCreator ancestors) {
+        answer(SPACE, SPACE_FOUND);
+        answer(FIRST_PAGE, pages(pages));
+        if (ancestors != null) {
+            confluence.expect(requestTo(API + "/folders/9/ancestors?limit=250")).andRespond(ancestors);
+        }
+
+        assertFails(() -> client.pages(ACCOUNT, "SUP"), "PAGE_UNREADABLE");
+    }
+
+    private static Stream<Arguments> unknownAncestors() {
+        String[] inFolder = {page("1", parent("9", "folder"))};
+        String[] loop = {page("1", parent("2", "page")), page("2", parent("1", "page"))};
+        String tooDeep = "{\"results\":["
+                + String.join(",", Collections.nCopies(250, "{\"id\":\"7\",\"type\":\"folder\"}")) + "]}";
+        return Stream.of(
+                Arguments.of(inFolder, withStatus(HttpStatus.NOT_FOUND)),
+                Arguments.of(inFolder, withSuccess("{}", MediaType.APPLICATION_JSON)),
+                Arguments.of(inFolder, withSuccess(tooDeep, MediaType.APPLICATION_JSON)),
+                Arguments.of(loop, null));
     }
 
     @ParameterizedTest
     @MethodSource("invalidPageResponses")
     void mapsInvalidPageResponsesToErrorCode_AC_009_1_AC_009_14(String body, String expectedErrorCode) {
-        confluence.expect(requestTo(FIRST_PAGE)).andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
+        answer(SPACE, SPACE_FOUND);
+        answer(FIRST_PAGE, body);
 
-        assertThatThrownBy(() -> client.pages(ACCOUNT, "SUP"))
-                .isInstanceOfSatisfying(ConfluenceException.class, failure -> assertThat(failure.getErrorCode())
-                        .isEqualTo(expectedErrorCode));
+        assertFails(() -> client.pages(ACCOUNT, "SUP"), expectedErrorCode);
     }
 
     private static Stream<Arguments> invalidPageResponses() {
-        String page = "{\"id\":\"1\",\"title\":\"t\",\"version\":{\"when\":\"2026-12-01T10:00:00Z\"},"
-                + "\"_links\":{\"webui\":\"/p\"}}";
-        String tooMany = "{\"results\":[" + String.join(",", Collections.nCopies(ConfluenceClient.MAX_PAGES + 1, page))
-                + "],\"_links\":{}}";
         return Stream.of(
                 Arguments.of(
-                        "{\"results\":[],\"_links\":{\"next\":\"https://evil.example/rest/api/content\"}}",
+                        "{\"results\":[],\"_links\":{\"next\":\"https://evil.example/wiki/api/v2/spaces\"}}",
                         "UNREACHABLE"),
                 Arguments.of(
-                        "{\"results\":[{\"id\":\"1\",\"version\":{\"when\":\"yesterday\"}}],\"_links\":{}}",
+                        "{\"results\":[{\"id\":\"1\",\"version\":{\"createdAt\":\"yesterday\"}}],\"_links\":{}}",
                         "UNREACHABLE"),
-                Arguments.of(tooMany, "TOO_MANY_PAGES"));
+                Arguments.of(
+                        pages(Collections.nCopies(ConfluenceClient.MAX_PAGES + 1, page("1", "\"parentId\":null"))
+                                .toArray(String[]::new)),
+                        "TOO_MANY_PAGES"));
     }
 
     @ParameterizedTest
-    @CsvSource({"1, 0, true", "0, 1, true", "0, 0, false"})
-    void readsViewRestrictionsOfAPage_AC_009_10(int userSize, int groupSize, boolean expected) {
-        confluence
-                .expect(requestTo(API + "/content/101/restriction/byOperation/read"))
-                .andRespond(withSuccess(
-                        "{\"restrictions\":{\"user\":{\"results\":[],\"size\":" + userSize
-                                + "},\"group\":{\"results\":[],\"size\":" + groupSize + "}}}",
-                        MediaType.APPLICATION_JSON));
+    @CsvSource({
+        "page, pages, VIEW_RESTRICTED, true",
+        "page, pages, EDIT_RESTRICTED, false",
+        "page, pages, OPEN, false",
+        "folder, folders, VIEW_RESTRICTED, true",
+        "whiteboard, whiteboards, OPEN, false",
+        "database, databases, OPEN, false"
+    })
+    void readsViewRestrictionsOfEachContentType_AC_009_10_BUG_687(
+            String type, String collection, String state, boolean expected) {
+        answer(API + "/" + collection + "/101/restriction-state", "{\"state\":\"" + state + "\"}");
 
-        assertThat(client.isViewRestricted(ACCOUNT, "101")).isEqualTo(expected);
+        assertThat(client.isViewRestricted(ACCOUNT, new Content(type, "101"))).isEqualTo(expected);
     }
 
     @Test
-    void mapsAnUnreadablePageToPageUnreadable_AC_009_14() {
-        confluence
-                .expect(requestTo(API + "/content/101/restriction/byOperation/read"))
-                .andRespond(withStatus(HttpStatus.FORBIDDEN));
+    void countsATypeWithoutReadableRestrictionsAsRestricted_AC_009_10_BUG_687() {
+        assertThat(client.isViewRestricted(ACCOUNT, new Content("embed", "8"))).isTrue();
+        confluence.verify();
+    }
 
-        assertThatThrownBy(() -> client.isViewRestricted(ACCOUNT, "101"))
+    @ParameterizedTest
+    @MethodSource("unreadableRestrictions")
+    void mapsAnUnreadablePageToPageUnreadable_AC_009_10_AC_009_14(ResponseCreator response) {
+        confluence.expect(requestTo(API + "/pages/101/restriction-state")).andRespond(response);
+
+        assertFails(() -> client.isViewRestricted(ACCOUNT, new Content("page", "101")), "PAGE_UNREADABLE");
+    }
+
+    private static Stream<ResponseCreator> unreadableRestrictions() {
+        return Stream.of(withStatus(HttpStatus.FORBIDDEN), withSuccess("{}", MediaType.APPLICATION_JSON));
+    }
+
+    private void answer(String url, String body) {
+        confluence.expect(requestTo(url)).andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
+    }
+
+    private static void assertFails(ThrowingCallable call, String errorCode) {
+        assertThatThrownBy(call)
                 .isInstanceOfSatisfying(ConfluenceException.class, failure -> assertThat(failure.getErrorCode())
-                        .isEqualTo("PAGE_UNREADABLE"));
+                        .isEqualTo(errorCode));
+    }
+
+    private static String pages(String... pages) {
+        return "{\"results\":[" + String.join(",", pages) + "],\"_links\":{}}";
+    }
+
+    private static String page(String id, String fields) {
+        return "{\"id\":\"" + id + "\",\"title\":\"t\",\"version\":{\"createdAt\":\"2026-12-01T10:00:00Z\"},"
+                + "\"_links\":{\"webui\":\"/p\"}," + fields + "}";
+    }
+
+    private static String parent(String id, String type) {
+        return "\"parentId\":\"" + id + "\",\"parentType\":\"" + type + "\"";
     }
 }
