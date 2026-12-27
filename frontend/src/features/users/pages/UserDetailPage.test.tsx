@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { server } from '@/mocks/server';
@@ -8,6 +8,51 @@ import { msg } from '@/shared/messages';
 import { renderApp } from '@/test/render';
 import { IT_SPACE_ID } from '../mocks/data';
 import { store } from '../mocks/state';
+
+it.each([
+  ['AC-005.5', '/users/new'],
+  ['AC-007.10', '/users/10000000-0000-4000-8000-000000000003'],
+])('%s Enter selects and Tab leaves Department and Spaces unchanged (BUG-683)', async (_, path) => {
+  const user = userEvent.setup();
+  renderApp(path, { role: 'ADMIN' });
+  const department = await screen.findByRole('combobox', { name: 'Department' }, { timeout: 5000 });
+  const form = department.closest('form');
+  if (!form) throw new Error('Missing user form');
+  const fields = within(form);
+  const manager = fields.getByRole('checkbox', { name: 'Knowledge Manager' });
+
+  async function chooseAndTab(input: HTMLElement, search: string, label: string) {
+    await user.type(input, search);
+    await screen.findByRole('option', { name: label });
+    fireEvent.keyDown(input, { key: 'Enter', keyCode: 13 });
+    expect(fields.getByText(label)).toBeVisible();
+    expect(input).toHaveAttribute('aria-expanded', 'true');
+    // React derives the option list's event.which from keyCode, which jsdom leaves at zero.
+    input.addEventListener(
+      'keydown',
+      (event) => Object.defineProperty(event, 'keyCode', { value: 9 }),
+      { once: true },
+    );
+    await user.tab();
+    await waitFor(() => expect(input).toHaveAttribute('aria-expanded', 'false'));
+    expect(fields.getByText(label)).toBeVisible();
+  }
+
+  await chooseAndTab(department, 'HR', 'HR');
+  expect(manager).toHaveFocus();
+  if (path === '/users/new') {
+    expect(fields.queryByText('IT')).not.toBeInTheDocument();
+    await user.click(manager);
+  } else {
+    expect(fields.getByText('IT')).toBeVisible();
+  }
+
+  const spaces = fields.getByRole('combobox', { name: 'Spaces' });
+  await chooseAndTab(spaces, 'hand', 'Engineering Handbook');
+  expect(fields.getByRole('button', { name: 'Cancel' })).toHaveFocus();
+  if (path === '/users/new') expect(fields.queryByText('IT Knowledge')).not.toBeInTheDocument();
+  else expect(fields.getByText('IT Knowledge')).toBeVisible();
+});
 
 describe('UserDetailPage creation', () => {
   beforeAll(async () => {

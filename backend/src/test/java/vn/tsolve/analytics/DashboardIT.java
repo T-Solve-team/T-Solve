@@ -155,6 +155,44 @@ class DashboardIT {
     }
 
     @Test
+    void adminCountsTheTicketsOfAProjectWithoutADepartment_AC_004_6_BUG_681() {
+        UUID noDepartment = insertProject(beta, "NODEP", "ACTIVE");
+        jdbc.update("update project set department_id = null where public_id = ?", noDepartment);
+        insertTicket(activeProject, "PUBLISHED");
+        insertTicket(noDepartment, "PENDING_REVIEW");
+        UUID rated = insertTicket(noDepartment, "PUBLISHED");
+        jdbc.update("""
+                insert into ticket_feedback (ticket_feedback_id, ticket_id, user_id, rating, channel, created_at,
+                    updated_at)
+                values (?, ?, ?, 'HELPFUL', 'WEB', '2026-11-05T03:00:00Z', '2026-11-05T03:00:00Z')
+                """, UUID.randomUUID(), rated, manager);
+        var admin = user(manager, Role.ADMIN);
+        var onlyAlpha = new DepartmentCoverage(alpha, "Alpha", 1, 1, 1.0);
+
+        var all = service.dashboard(admin, null, null, null, null);
+        assertThat(all.outcomes().approved()).isEqualTo(3);
+        assertThat(all.outcomes().pendingReview()).isEqualTo(1);
+        assertThat(all.coverage().publishedTickets()).isEqualTo(2);
+        assertThat(all.coverage().allTickets()).isEqualTo(3);
+        assertThat(all.coverage().perDepartment()).containsExactly(onlyAlpha);
+        assertThat(all.feedback().helpful()).isEqualTo(1);
+
+        var project = service.dashboard(admin, null, null, null, noDepartment.toString());
+        assertThat(project.coverage().allTickets()).isEqualTo(2);
+        assertThat(project.coverage().perDepartment()).isEmpty();
+
+        // a Department filter and a Project Manager still count their own Department only
+        var filtered = service.dashboard(admin, null, null, alpha.toString(), null);
+        var managed = service.dashboard(user(manager, Role.PROJECT_MANAGER), null, null, null, null);
+        assertThat(List.of(filtered, managed)).allSatisfy(result -> {
+            assertThat(result.coverage().allTickets()).isEqualTo(1);
+            assertThat(result.coverage().perDepartment()).containsExactly(onlyAlpha);
+            assertThat(result.outcomes().pendingReview()).isZero();
+            assertThat(result.feedback().helpful()).isZero();
+        });
+    }
+
+    @Test
     void managerOptionsIncludeOwnInactiveDepartmentAndAllItsProjects_AC_004_13() {
         UUID inactiveInInactive = insertProject(inactive, "ARCHIVED", "DEACTIVATED");
         var result = service.dashboard(user(insertUser(inactive), Role.PROJECT_MANAGER), null, null, null, null);
@@ -234,6 +272,16 @@ class DashboardIT {
                 id,
                 id + "@example.test");
         UserDepartmentFixtures.set(jdbc, id, department);
+        return id;
+    }
+
+    private UUID insertTicket(UUID projectId, String status) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                insert into ticket (ticket_id, public_id, source_ticket_id, project_id, source, status, title,
+                    symptoms, root_cause, resolution_steps, scope, created_at)
+                values (?, ?, ?, ?, 'MANUAL', ?, 'Title', 'Symptom', 'Cause', 'Fix', 'Scope', '2026-11-05T03:00:00Z')
+                """, id, UUID.randomUUID(), id.toString(), projectId, status);
         return id;
     }
 

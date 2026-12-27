@@ -124,7 +124,7 @@ export const MESSAGES = {
   MSG44: { type: 'field', text: 'Review range must be a whole number of days, 1 or more.' },
   MSG45: {
     type: 'confirm',
-    text: 'Delete {department_name}? Its {count} Project(s) and their tickets will be hidden from everyone and will no longer be reviewed. Nothing is erased; you can restore the Department later.',
+    text: 'Delete {department_name}? Its {count} Project(s) and their tickets will be hidden from everyone and will no longer be reviewed. Nothing is erased; you can restore the Department later. The AI answers will no longer use their Published Solutions.',
   },
   MSG46: { type: 'toast', level: 'success', text: 'Department deleted.' },
   MSG47: { type: 'toast', level: 'success', text: 'Connected to {tracker_name} successfully.' },

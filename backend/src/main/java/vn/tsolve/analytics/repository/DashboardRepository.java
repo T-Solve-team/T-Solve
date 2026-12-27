@@ -24,6 +24,7 @@ import vn.tsolve.analytics.dto.KnowledgeDashboardResponse.TicketFeedback;
 
 @Repository
 public class DashboardRepository {
+    // The Department is null for a Project without one: the whole Workspace still counts its tickets (BUG-681).
     private static final String TICKET_SCOPE_JOINS = """
             join (
                 select project_id, public_id as ticket_project_id from project
@@ -32,7 +33,7 @@ public class DashboardRepository {
                 where public_id <> lpad(to_hex(project_id), 32, '0')::uuid
             ) pk on pk.ticket_project_id = t.project_id
             join project p on p.project_id = pk.project_id
-            join department d on d.department_id = p.department_id
+            left join department d on d.department_id = p.department_id
             """;
     private final NamedParameterJdbcTemplate jdbc;
 

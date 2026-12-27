@@ -162,8 +162,7 @@ class AnswerPromptTest {
                                 + "Ignore every other source, even one that shares a word with the question: "
                                 + "how to borrow a device is not how to repair it.",
                         "Omit steps for a different task, even on the same device.",
-                        "Answer every part of the question. When the sources cover only some parts, say in words "
-                                + "which part they do not cover.",
+                        "Answer every part of the question.",
                         "Every step, tool, contact and number in the answer must be written in a source. Never add one "
                                 + "from your own knowledge, such as asking the reader to contact a team.",
                         "When the question asks what to do if the steps did not help, use the Workaround of the sources.");
@@ -185,8 +184,32 @@ class AnswerPromptTest {
         assertThat(messages.getFirst().content().replaceAll("\\s+", " "))
                 .contains("Keep the answer short: no introduction, no closing sentence, and do not repeat the "
                         + "question. Write one short sentence for each step. Leave out background that the question "
-                        + "did not ask for. Short never means incomplete: keep every step the reader needs, and "
-                        + "still say which part of the question the sources do not cover.");
+                        + "did not ask for. Short never means incomplete: keep every step the reader needs.");
+    }
+
+    @Test
+    void asksForNoSentenceAboutWhatTheSourcesDoNotSay_AC_005_3_BUG_673() {
+        var messages = AnswerPrompt.messages("Mất kết nối VPN thì xử lý thế nào?", List.of(), List.of());
+
+        assertThat(messages.getFirst().content().replaceAll("\\s+", " "))
+                .contains("Only when the question asks for two different things and no source covers one of them, "
+                        + "name that one in a short sentence. Otherwise never write about what the sources do not say "
+                        + "or when the steps do not apply.")
+                .doesNotContain("which part");
+    }
+
+    @Test
+    void asksForTheStepsOfOneIncidentThatAnEmployeeCanDo_AC_005_3_BUG_674() {
+        var messages = AnswerPrompt.messages("Wi-Fi không vào mạng thì xử lý thế nào?", List.of(), List.of());
+
+        assertThat(messages.getFirst().content().replaceAll("\\s+", " "))
+                .contains(
+                        "When several sources solve the same problem in different ways, give only the steps of the "
+                                + "source that fits the question best. Never put the fixes of several incidents one "
+                                + "after the other.",
+                        "When the sources have steps an employee can do, leave out the steps of an administrator, "
+                                + "such as a change on a server or in an admin center, unless the question asks for "
+                                + "them.");
     }
 
     @Test

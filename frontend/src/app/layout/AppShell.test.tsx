@@ -3,6 +3,16 @@ import userEvent from '@testing-library/user-event';
 import { renderApp } from '@/test/render';
 
 describe('AppShell', () => {
+  it('shows a long page title in full instead of cutting it off (BUG-688)', async () => {
+    renderApp('/dashboard', { role: 'ADMIN' });
+    const title = await screen.findByRole(
+      'heading',
+      { level: 1, name: 'Knowledge Dashboard' },
+      { timeout: 5000 },
+    );
+    expect(title).not.toHaveClass('ant-typography-ellipsis');
+  });
+
   it('AC-004.6 opens the same menu in a drawer and closes it when a page is chosen', async () => {
     const user = userEvent.setup();
     const { router } = renderApp('/wiki', { role: 'EMPLOYEE' });

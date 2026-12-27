@@ -118,6 +118,13 @@ describe('SiteProjectsTable (Admin Jira Integration)', () => {
     );
   });
 
+  it('AC-013.7 shows Deactivate without an ellipsis in the Action cell (BUG-682)', async () => {
+    renderApp(paths.jiraIntegration, { role: 'ADMIN' });
+    const row = await findRow('ITSUP');
+    const button = within(row).getByRole('button', { name: 'Deactivate' });
+    expect(button.closest('td')).not.toHaveClass('ant-table-cell-ellipsis');
+  });
+
   it('AC-015.6 shows MSG_NEW_PI_9 and MSG_NEW_PI_10 waiting reasons and handles null name/category safely', async () => {
     const rows: SiteProjectRow[] = [
       {

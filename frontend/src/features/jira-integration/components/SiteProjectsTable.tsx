@@ -91,7 +91,8 @@ export function SiteProjectsTable() {
     {
       key: 'action',
       title: 'Action',
-      width: 120,
+      width: 140,
+      ellipsis: false,
       render: (_, row) => {
         if (syncingKeys.includes(row.jiraProjectKey)) return null;
         if (row.state === 'NOT_IN_TSOLVE' || row.state === 'REMOVED') {
@@ -130,7 +131,7 @@ export function SiteProjectsTable() {
         columns={columns}
         rows={query.data.projects}
         rowKey={(row) => row.jiraProjectKey}
-        scrollX={1060}
+        scrollX={1080}
       />
       <DeactivateConfirm
         project={toDeactivate}

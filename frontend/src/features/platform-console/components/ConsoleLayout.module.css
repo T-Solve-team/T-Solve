@@ -1,4 +1,4 @@
-/* Same frame as the Workspace app shell: Sider 252, content padding 24 (guideline 07 §5). */
+/* The Console's own frame: Sider 252, content padding 24 (guideline 07 §5). */
 .shell {
   min-height: 100vh;
 }
@@ -17,6 +17,24 @@
   color: var(--ant-color-primary);
   font-size: var(--ant-font-size-heading-3);
   font-weight: 600;
+}
+
+/* Same focus ring as the app menu (AppShell.module.css): on the item, repeated to outweigh antd. */
+.item.item.item.item:focus-visible,
+.item.item.item.item:has(:focus-visible) {
+  outline: var(--ant-line-width-focus) solid var(--ant-color-primary);
+  outline-offset: calc(-1 * var(--ant-line-width-focus));
+}
+
+.item.item.item.item a:focus-visible {
+  outline: none;
+}
+
+/* White, inside a blue margin: a blue ring would not show on the solid blue item. */
+.item.item.item.item.selectedItem:focus-visible,
+.item.item.item.item.selectedItem:has(:focus-visible) {
+  outline-color: var(--ant-color-text-light-solid);
+  outline-offset: calc(-1 * var(--ant-line-width-focus) - 2px);
 }
 
 .signOut {

@@ -2,8 +2,8 @@
 .page {
   display: grid;
   grid-template-columns: 268px minmax(0, 1fr);
-  /* App shell: header 64 + content bottom padding 24 (app/layout/AppShell.module.css). */
-  height: calc(100vh - 88px);
+  /* App shell: header 72 + content padding 24 top, 32 bottom (app/layout/AppShell.module.css). */
+  height: calc(100vh - 128px);
   min-height: 480px;
   overflow: hidden;
   border: 1px solid var(--ant-color-border-secondary);
