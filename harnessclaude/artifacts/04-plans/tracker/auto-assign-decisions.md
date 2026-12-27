@@ -14,3 +14,23 @@ Spec: `artifacts/03-modules/tracker/spec.md` STORY-023, decision TR10. Picked by
 | AA7 | On/off | A) one config flag `TRACKER_AUTO_ASSIGN_ENABLED`, default off · B) a per-Project setting in Project Detail | A | B needs a `project-integration` change and a screen; add it when a Workspace asks for per-Project control. |
 | AA8 | When anything fails (embedding, retrieval, Jira read) | A) fall back to the default Resolver, log only the issue key and error type · B) fail the hand-over so it retries | A | Auto-assign is an improvement, never a blocker: the issue must still reach a person. |
 | AA9 | What is recorded | Timeline event `AUTO_ASSIGNED` with the Resolver and the score; no ticket ids or titles | — | Restricted Solutions (KAN-537/538) must not leak through the reason. |
+
+## Urgency and workload (2026-12-27, KAN-678)
+
+Decided with the user (Đặng Tấn Bình) on 27/12, after the staging test of ITS-1053 and ITS-1054. AA5 (score) is replaced by
+AA10 to AA15; AA8 stays.
+
+| # | Question | Options | Chosen | Why |
+|---|----------|---------|--------|-----|
+| AA10 | Order of the criteria | A) skill first, then urgency and workload · B) one score of everything | A | An urgent Issue must not go to a free person who does not know the problem. |
+| AA11 | Where urgency comes from | A) SLA only · B) SLA, else priority · C) the most urgent of SLA, due date and priority | C | With B a Highest Issue with a far SLA would count as not urgent. Many Projects have no SLA. |
+| AA12 | SLA | A) T-Solve computes it · B) read the Jira Service Management SLA | B | The customer's own agreement; T-Solve only reads it. |
+| AA13 | Remaining time | A) percent of the SLA · B) clock hours · C) Working hours of the Workspace | C | A new Issue always has about 100% left; clock hours count nights and weekends. |
+| AA14 | Who competes | A) everyone above the minimum skill · B) also at least half of the best skill | B | With A, 2 similar tickets would beat 10 on an urgent Issue only because the person is free. |
+| AA15 | Workload | A) number of open Issues · B) sum of their urgency levels | B | Two Highest Issues are more work at once than three Low ones. |
+| AA16 | Nobody has the skill | A) default Resolver · B) least workload, the default Resolver on a tie | B | Spreads the work, and new Resolvers build up history. |
+| AA17 | A person's past on-time rate | A) use it · B) leave it out | B | Little data, and it punishes those who take the hard Issues. |
+| AA18 | Tests with SLA | — | A Jira Service Management Project (BINH or TEST) | ITS and DP are software Projects, which have no SLA. The Done Issues of BINH hold no SLA cycle, so its SLA goals may need to be set first. |
+
+Known limits, accepted for now: T-Solve does not know who is absent; the choice is made once, at the hand-over; the
+workload counts only the Issue's own Jira project; the weights and limits are estimates to tune on real Issues.

@@ -1,5 +1,7 @@
 package vn.tsolve.identity.repository;
 
+import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -24,9 +26,12 @@ public class ProjectRolesRepository {
         this.jdbc = jdbc;
     }
 
+    /** In the order the Accounts were added to T-Solve (tracker AC-023.14). */
     public Set<UUID> findAccounts(UUID projectId, ProjectRole role) {
-        return Set.copyOf(jdbc.queryForList(
-                "SELECT m.user_id " + ACTIVE_ROLE, Map.of("projectId", projectId, "role", role.name()), UUID.class));
+        return Collections.unmodifiableSet(new LinkedHashSet<>(jdbc.queryForList(
+                "SELECT m.user_id " + ACTIVE_ROLE + " ORDER BY u.created_at, u.id",
+                Map.of("projectId", projectId, "role", role.name()),
+                UUID.class)));
     }
 
     public boolean hasRole(UUID accountId, UUID projectId, ProjectRole role) {

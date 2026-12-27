@@ -3,7 +3,6 @@ package vn.tsolve.tracker.service.impl;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -166,7 +165,7 @@ public class IssueHandoverImpl implements IssueHandover {
             return new HandoverResult(HandoverResult.Status.KEPT_ASSIGNEE, linkedResolver, reason);
         }
 
-        // No assignee: the Resolver who solved the most similar tickets, before the default Resolver (AC-023.1).
+        // No assignee: the Resolver auto-assign chooses, before the default Resolver (AC-023.1).
         Optional<Recommendation> recommended = recommender.recommend(account.get(), row, projectKey(state, issueKey));
         if (recommended.isPresent()) {
             return autoAssign(account.get(), row, outcome, normalizedCause, recommended.get(), notice);
@@ -253,7 +252,7 @@ public class IssueHandoverImpl implements IssueHandover {
                 null,
                 chosen,
                 null,
-                String.format(Locale.ROOT, "%.2f", recommended.score()),
+                recommended.reason(),
                 null,
                 "auto-assign:" + cause);
         recorder.record(issueKey, outcome, chosen, List.of(autoAssigned, handedOverEvent(now, chosen, null, cause)));

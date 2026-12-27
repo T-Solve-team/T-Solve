@@ -848,9 +848,11 @@
         "auto-assign-handover": "passing",
         "issue-history": "evaluating",
         "jira-done-events": "passing",
-        "closed-issue-no-answer": "evaluating"
+        "closed-issue-no-answer": "evaluating",
+        "auto-assign-urgency": "in-progress",
+        "auto-assign-timeline": "in-progress"
       },
-      "lastUpdated": "2026-12-26T06:00:47.955Z",
+      "lastUpdated": "2026-12-27T04:36:18.758Z",
       "branch": "feat/tracker",
       "repos": [
         "default"
