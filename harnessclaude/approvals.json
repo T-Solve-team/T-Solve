@@ -1225,8 +1225,8 @@
     }
   },
   "tracker": {
-    "specHash": "951ec254bfd5a00e6888d2b2b2bf1c5a0f0fa3a70d810d0ba622eedac7cc881c",
-    "approvedAt": "2026-12-27T04:33:36.586Z",
+    "specHash": "a7b1c4b311187ae8a20b394968f7f9882a906dc32ff1b90882215af4c9a75297",
+    "approvedAt": "2026-12-27T05:23:50.164Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a request to the Jira App API carries a FIT whose signature verifies against Atlassian's JWKS, whose issuer is , whose audience equals the configured app id, which is within its / window, and which has a , THE tracker SHALL pass the request to its handler with the cloudId and the principal (if any).",
@@ -1355,7 +1355,7 @@
       "AC-023.11": "THE tracker SHALL give the priority Highest the level 5, High 4, Medium 3, Low 2 and Lowest 1, ignoring letter case; a missing priority or any other name gives no level.",
       "AC-023.12": "WHEN an Issue has a deadline, THE tracker SHALL count the Working hours of the Workspace (TR4) from now to the deadline and give the level 5 below 4 hours or when the deadline has passed, 4 below 8 hours, 3 below 24 hours, 2 below 40 hours, and 1 from 40 hours on (limits configurable). The deadline of a Jira due date is the end of that day in the Workspace's time zone.",
       "AC-023.13": "WHERE the Issue carries the Jira Service Management SLA \"Time to resolution\" with a running cycle, THE tracker SHALL use the breach time that Jira gives as the deadline of the SLA; a paused, completed or missing cycle gives no level. T-Solve SHALL compute no SLA of its own.",
-      "AC-023.14": "IF there are candidates but none is qualified, THEN THE tracker SHALL choose the candidate with the lowest workload; on a tie the Project's default Resolver when they are among the tied, else the one with the fewest open Issues, else the one who was added to T-Solve first.",
+      "AC-023.14": "IF there are candidates but none is qualified, THEN THE tracker SHALL choose the candidate with the lowest workload; on a tie the one with the highest skill, else the Project's default Resolver when they are among the tied, else the one with the fewest open Issues, else the one who was added to T-Solve first.",
       "AC-023.15": "WHEN a candidate is chosen by AC-023.3 or AC-023.14, THE tracker SHALL set the Jira assignee to them, record them as the Resolver, add the timeline event AUTO_ASSIGNED and tell the Resolver as in AC-021.1. The event SHALL hold the candidate, the way of the choice ( or ), the urgency level and what gave that level (, ,  or none).",
       "AC-023.16": "THE Issue Assist timeline SHALL show an AUTO_ASSIGNED event as \"Auto-assigned: solved similar tickets\" or \"Auto-assigned: least work\"; an event recorded before this change keeps its text \"Auto-assigned by similar tickets\".",
       "AC-023.17": "IF the list of Jira fields cannot be read or has no \"Time to resolution\" SLA field, THEN THE tracker SHALL go on without SLA, using the due date and the priority."

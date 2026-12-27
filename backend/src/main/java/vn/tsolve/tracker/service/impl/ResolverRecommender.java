@@ -265,6 +265,8 @@ class ResolverRecommender {
     static Candidate leastWork(List<Candidate> candidates, Predicate<String> isDefaultResolver) {
         return candidates.stream()
                 .min(Comparator.comparingInt(Candidate::workload)
+                        .thenComparing(
+                                Comparator.comparingDouble(Candidate::skill).reversed())
                         .thenComparing(candidate -> !isDefaultResolver.test(candidate.jiraAccountId()))
                         .thenComparingInt(Candidate::openIssues))
                 .orElseThrow();
