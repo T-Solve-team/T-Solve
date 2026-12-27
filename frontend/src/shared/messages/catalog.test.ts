@@ -343,6 +343,29 @@ describe('message catalog', () => {
     });
   });
 
+  it('AC-015.6 AC-023.8 AC-023.11 AC-023.17 AC-012.12 holds the messages of members chosen in T-Solve (KAN-675)', () => {
+    expect(entry('MSG_NEW_PI_11')).toEqual({
+      type: 'inline',
+      text: 'No Project Manager. Add one on the Members tab of this Project.',
+    });
+    expect(entry('MSG_NEW_PI_12')).toEqual({
+      type: 'inline',
+      text: 'This is the only Project Manager of {project_key}. Add another one first.',
+    });
+    expect(entry('MSG_NEW_PI_13')).toEqual({
+      type: 'inline',
+      text: 'Members now come from Jira. Change them in Jira.',
+    });
+    expect(entry('MSG_NEW_PI_14')).toEqual({
+      type: 'confirm',
+      text: 'Remove {user_name} as Project Manager of {project_key}?',
+    });
+    expect(entry('MSG_NEW_IDENTITY_3')).toEqual({
+      type: 'confirm',
+      text: 'Members added in T-Solve will be replaced by the members from Jira. Continue?',
+    });
+  });
+
   it('AC-009.20 holds MSG_NEW_WIKI_1, the Confluence Unlink confirmation', () => {
     expect(entry('MSG_NEW_WIKI_1')).toEqual({
       type: 'confirm',
@@ -371,6 +394,7 @@ describe('message catalog', () => {
       'MSG_NEW_IMPORT_4',
       'MSG_NEW_IDENTITY_1',
       'MSG_NEW_IDENTITY_2',
+      'MSG_NEW_IDENTITY_3',
       // ticket-review STORY-015: AI check.
       'MSG_NEW_AI_REVIEW_1',
       'MSG_NEW_AI_REVIEW_2',
@@ -412,6 +436,10 @@ describe('message catalog', () => {
       'MSG_NEW_PI_8',
       'MSG_NEW_PI_9',
       'MSG_NEW_PI_10',
+      'MSG_NEW_PI_11',
+      'MSG_NEW_PI_12',
+      'MSG_NEW_PI_13',
+      'MSG_NEW_PI_14',
       // wiki STORY-009 (KAN-509): the Unlink confirmation, provisional until System_Messages numbers it.
       'MSG_NEW_WIKI_1',
     ];

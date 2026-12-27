@@ -1,12 +1,15 @@
-import type { WaitingReason } from '@/shared/api';
+import type { MembersSource, WaitingReason } from '@/shared/api';
 import { msg } from '@/shared/messages';
 
-/** Formats a Waiting to complete reason using MSG_NEW_PI_8..10 (AC-015.6). */
-export function waitingReasonText(reason: WaitingReason | null | undefined): string | null {
+/** Formats a Waiting to complete reason using MSG_NEW_PI_8..11 (AC-015.6). */
+export function waitingReasonText(
+  reason: WaitingReason | null | undefined,
+  membersSource: MembersSource = 'JIRA',
+): string | null {
   if (!reason) return null;
   switch (reason.code) {
     case 'NO_PROJECT_MANAGER':
-      return msg('MSG_NEW_PI_8');
+      return msg(membersSource === 'T_SOLVE' ? 'MSG_NEW_PI_11' : 'MSG_NEW_PI_8');
     case 'PROJECT_MANAGERS_IN_SEVERAL_DEPARTMENTS': {
       const people = reason.people
         .map((person) => {

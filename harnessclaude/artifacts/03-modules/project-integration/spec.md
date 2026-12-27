@@ -19,6 +19,7 @@ Issue Assist redesign (WP-07, Jira KAN-506, 06/12/2026): the Admin activates the
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-27 | new STORY-023; STORY-001; P1, P16–P18 | **Members chosen in T-Solve while no Jira role is mapped (KAN-675).** New STORY-023 (AC-023.1 to AC-023.17): an Admin adds and removes Project Managers and Resolvers on Project Detail, a Project Manager of the Project adds and removes Resolvers. AC-001.1, AC-001.7 and AC-015.6 reworded. Decision P1 now holds only while a Jira project role is mapped. Functional 2, Out of Scope and Interface Contracts follow | Jira's Free plan refuses to change the role members of a team-managed project (checked 27/12), so its Projects could get nobody. User decisions 27/12: one source at a time; both roles |
 | 2026-12-08 | STORY-018, STORY-022; P6, P14, P15 | P14: Project Detail shows triage's accuracy by threshold (new AC-018.11, AC-018.12). P15, AC-018.7, AC-018.9: the review deadline counts working days (ticket-review D-R8). AC-018.1 names the environment variables behind the defaults. New AC-022.8, AC-022.9: `AssistSettingsHistory` for dashboard-audit. P6: a Project's Solutions follow its Department. The KAN-128/129 and KAN-127 Requirements headings say "retired, history only". Required from other modules and Proposed shared changes follow (identity, tracker, triage now provide what was proposed) | Cross-check of the Issue Assist specs (`02-discovery/issue-assist-spec-conflicts.md` A3, A4, A8, B1, B6, B7, D3, N2; fixes F3, F4, F8, F-B). Recommended options taken (user, 08/12: fix them all) |
 | 2026-12-06 | STORY-015 | **Platform asks, WP-11 (KAN-518 / KAN-528).** New AC-015.9 to AC-015.11: the projects sync metrics `tsolve_jira_sync_last_success_timestamp_seconds{workspace, sync="projects"}` and `tsolve_jira_sync_last_failure_timestamp_seconds{workspace, sync="projects"}`, read from a stored per-Workspace record of the last Department pass, which AC-015.10 writes; a failed read of one Workspace leaves out only its series. Non-Functional 6, the Persistence contract (new table) and "Required from other modules" (`platform`) follow. Decisions: Q4 = two gauges, Q5 = read from stored data, Q6 = the label `sync` is allowed in platform AC-016.7, Q7 = the "projects sync" is the Department pass of AC-015.1; `TENANT_METRICS_INTERVAL_MINUTES` added to Non-Functional 6 | Platform design "Ports owed by other modules" (WP-11); Hiếu, 2026-12-06 (answers Q4, Q5, Q7) |
 | 2026-12-06 | STORY-001, STORY-013..022; retired STORY-002..012 | **Issue Assist redesign, WP-07 (KAN-506).** Decisions P1–P15. Reworded STORY-001 (AC-001.1 to AC-001.7: every Project Manager of the Project or an Admin; members read-only "From Jira"). New STORY-013 (the Jira site's projects for the Admin), STORY-014 (Activate, with an immediate Jira sync), STORY-015 (Department from the Jira category, else the Project Managers' shared Department; "Waiting to complete"), STORY-016 (Deactivate), STORY-017 (My Projects for a Project Manager), STORY-018 to STORY-021 (Settings tab: Issue Assist, threshold, review deadline, automatic closing, default Resolver, Needs update thresholds), STORY-022 (ports `AssistSettings`, `AutoCloseSettings`, `ProjectResolvers`, `NeedsUpdateThresholds`). Retired: STORY-002, 003, 011 (members by hand) and STORY-004 to 010, 012 (the Project Manager's Add projects flow). Requirements, Out of Scope, Interface Contracts and Proposed shared changes follow | Brief stories 18–21, 76, 77; handoff WP-07; identity ID1–ID3, ID14 (WP-09); user decisions 06/12 (P1–P15) |
@@ -44,7 +45,7 @@ modules" tables of triage (`AssistSettings`), tracker (`AutoCloseSettings`, `Pro
 
 | Id | Topic | Decision |
 |----|-------|----------|
-| P1 | Members | A Project's Project Managers and Resolvers come from the Jira synchronisation (identity ID2, AC-013.8). Project Detail shows them read-only, labelled "From Jira". Adding and removing members by hand and the "From Jira" suggestion tab end (STORY-002, STORY-003, STORY-011 retired). |
+| P1 | Members | WHILE at least one Jira project role is mapped, a Project's Project Managers and Resolvers come from the Jira synchronisation (identity ID2, AC-013.8) and Project Detail shows them read-only, labelled "From Jira". WHILE none is mapped, they are chosen on Project Detail (P16, STORY-023; decision 27/12). The "From Jira" suggestion tab stays retired (STORY-011). |
 | P2 | Who opens Project Detail | Every Project Manager of the Project (identity `ProjectRoles`, several per Project, ID3) and every Admin opens it and changes its settings. |
 | P3 | How a Project enters T-Solve | The Admin activates a Jira project on Jira Integration (brief story 76). The Project Manager's "Add projects" flow, its connection test and the Department of the caller end (STORY-004 to STORY-010 and STORY-012 retired). |
 | P4 | Discovery | The Jira projects are read from Jira through the tracker each time the Admin opens Jira Integration; no job and no stored "discovered" row. |
@@ -59,6 +60,9 @@ modules" tables of triage (`AssistSettings`), tracker (`AutoCloseSettings`, `Pro
 | P13 | Default Resolver | Optional; chosen among the Project's Resolvers. WHEN a synchronisation run leaves it no longer a Resolver, it is cleared and the Project Managers are told — the hand-over part of WP-07; a Project Manager change itself is handed over by identity (STORY-016). |
 | P14 | Accuracy per threshold (brief story 22) | Project Detail shows triage's accuracy by threshold (triage STORY-010) beside the confidence threshold (AC-018.11, AC-018.12; decision 08/12). |
 | P15 | Review deadline | Editable on the Settings tab (the "Add projects" popup that set it is retired); whole working days of the Workspace's Working hours, at least 1 (ticket-review D-R8, decision 08/12); a change applies to Solutions that enter the review queue afterwards. |
+| P16 | One source at a time (27/12) | The members of every Project of a Workspace have one source: Jira WHILE a Jira project role is mapped, T-Solve WHILE none is. Mapping the first role replaces the members chosen in T-Solve at the next run; removing the last mapping keeps the members as they are and makes them editable. |
+| P17 | Who chooses (27/12) | An Admin adds and removes Project Managers and Resolvers; a Project Manager of the Project adds and removes only its Resolvers. |
+| P18 | Who can be chosen (27/12) | Any Active Account that is not yet a member. A Resolver must also have a linked Jira account, because T-Solve assigns the Issue in Jira. The Workspace Roles Project Manager and Resolver follow the membership at once (identity ID4). |
 
 ## Requirements
 
@@ -67,7 +71,7 @@ The blocks below for KAN-128/129 and KAN-127 describe stories retired on 06/12 (
 history until their code is removed.
 
 1. The Admin sees every project of the Workspace's Jira site with its state in T-Solve and activates or deactivates it (P3, P4, P8).
-2. A Project's Project Managers and Resolvers come from the Jira synchronisation; its Department comes from its Jira category or its Project Managers (P1, P6). Nobody sets them by hand in T-Solve.
+2. A Project's Project Managers and Resolvers come from the Jira synchronisation, or are chosen on Project Detail while no Jira project role is mapped (P1, P16–P18); its Department comes from its Jira category or its Project Managers and is never set by hand (P6).
 3. A Project with no Project Manager or no Department waits, with the reason and the fix in Jira, and Issue Assist is off for it (P7).
 4. A Project Manager of the Project, or an Admin, sets on Project Detail: Issue Assist on or off, the confidence threshold, automatic closing (on or off, X, Y), the default Resolver, the four Needs update thresholds and the review deadline (P2, P9–P15).
 5. The other modules read these settings only through the ports `AssistSettings`, `AutoCloseSettings`, `ProjectResolvers` and `NeedsUpdateThresholds` (STORY-022).
@@ -130,13 +134,13 @@ These are known limits of the current dependencies, not defects of this story.
 ### STORY-001: View a Project and its members
 - As a Project Manager of a Project, or an Admin, I want to see the Project and who works on it, so that I know its state and who Issue Assist hands Issues to.
 - Acceptance:
-  - AC-001.1: WHEN a Project Manager of the Project or an Admin requests `GET /api/v1/projects/{projectId}`, THE backend SHALL answer 200 with the Project id, Jira project key, Jira project name, Department name (or null), the full names of its Project Managers, the status (`ACTIVE` or `REMOVED`) and its state (STORY-015).
+  - AC-001.1: WHEN a Project Manager of the Project or an Admin requests `GET /api/v1/projects/{projectId}`, THE backend SHALL answer 200 with the Project id, Jira project key, Jira project name, Department name (or null), the full names of its Project Managers, the status (`ACTIVE` or `REMOVED`), its state (STORY-015), and `membersSource`: `JIRA` WHILE a Jira project role is mapped, else `T_SOLVE` (P16).
   - AC-001.2: WHEN a Project Manager of the Project or an Admin requests `GET /api/v1/projects/{projectId}/members`, THE backend SHALL answer 200 with every member of the Project — user id, full name, email, role in the Project (`PROJECT_MANAGER` or `MEMBER`) and date added — the Project Managers first, then the other members, each group by full name, ascending, ignoring letter case, members without a full name last.
   - AC-001.3: IF the caller is neither a Project Manager of the Project (identity `ProjectRoles.isProjectManager`) nor an Active Admin, THEN THE backend SHALL answer 403 to every `/api/v1/projects/{projectId}…` endpoint of this spec and return no Project data.
   - AC-001.4: IF a caller with the `PROJECT_MANAGER` or `ADMIN` role gives a `projectId` no Project has, THEN THE backend SHALL answer 404 to every `/api/v1/projects/{projectId}…` endpoint of this spec.
   - AC-001.5: WHEN a Project Manager of the Project or an Admin opens Project Detail, THE web app SHALL show the header (Jira project key and name, Department, Project Managers, state) and two tabs, Members (Full name, Email, Role, Added on, with "Added on" as a date in the app time zone) and Settings (STORY-018).
   - AC-001.6: IF the backend answers 403, THEN THE web app SHALL show MSG08 in place of the screen; IF it answers 404, THEN THE web app SHALL show MSG04; IF it fails otherwise, THEN THE web app SHALL show MSG06.
-  - AC-001.7: THE Members tab SHALL be read-only and labelled "From Jira": no Add member button, no Remove button and no member suggestions (P1).
+  - AC-001.7: WHILE `membersSource` is `JIRA`, THE Members tab SHALL be read-only and labelled "From Jira": no Add member button and no Remove button (P1). THE Members tab SHALL show no member suggestions from Jira roles.
 
 ### STORY-013: The Jira site's projects for the Admin (brief story 76)
 - As an Admin, I want every project of our Jira site listed with its state in T-Solve, so that I know which ones to activate without typing keys.
@@ -174,7 +178,7 @@ These are known limits of the current dependencies, not defects of this story.
   - AC-015.3: WHEN the decided Department differs from the stored one, THE backend SHALL store it and record one `TRACKER_CONFIGURATION_CHANGE` audit entry with the actor "Jira sync" and the Department before and after; WHEN it is the same, THE backend SHALL change nothing.
   - AC-015.4: IF the tracker answers `DENIED` or `UNAVAILABLE` in AC-015.1, THEN THE backend SHALL keep every stored Department, log the failure with the Workspace id only, and decide again after the next run.
   - AC-015.5: THE state of an `ACTIVE` Project SHALL be `ACTIVE` WHILE it has at least one Project Manager (identity AC-015.2) and a Department, and `WAITING_TO_COMPLETE` otherwise; it SHALL be computed when read and never stored.
-  - AC-015.6: WHILE a Project is `WAITING_TO_COMPLETE`, THE backend SHALL return one reason with it — `NO_PROJECT_MANAGER`, `PROJECT_MANAGERS_IN_SEVERAL_DEPARTMENTS` (with each Project Manager's full name and Department) or `PROJECT_MANAGER_WITHOUT_DEPARTMENT` (with that person's full name) — checked in that order, and THE web app SHALL show it as `MSG_NEW_PI_8`, `MSG_NEW_PI_9` or `MSG_NEW_PI_10`.
+  - AC-015.6: WHILE a Project is `WAITING_TO_COMPLETE`, THE backend SHALL return one reason with it — `NO_PROJECT_MANAGER`, `PROJECT_MANAGERS_IN_SEVERAL_DEPARTMENTS` (with each Project Manager's full name and Department) or `PROJECT_MANAGER_WITHOUT_DEPARTMENT` (with that person's full name) — checked in that order, and THE web app SHALL show it as `MSG_NEW_PI_8` (`MSG_NEW_PI_11` WHILE `membersSource` is `T_SOLVE`), `MSG_NEW_PI_9` or `MSG_NEW_PI_10`.
   - AC-015.7: WHILE a Project is `WAITING_TO_COMPLETE` or `REMOVED`, THE port `AssistSettings` SHALL answer Assist off for it (STORY-022).
   - AC-015.8: THE listener of AC-015.1 SHALL read and write only the database of the run's Workspace.
   - AC-015.9: THE backend SHALL publish for every Workspace the gauges `tsolve_jira_sync_last_success_timestamp_seconds{workspace, sync="projects"}` (end time of the last pass of AC-015.1 that decided every Department, Unix seconds) and `tsolve_jira_sync_last_failure_timestamp_seconds{workspace, sync="projects"}` (end time of the last pass that ended as AC-015.4), read from the stored record of AC-015.10 and refreshed every `TENANT_METRICS_INTERVAL_MINUTES` (default 15); a Workspace with no pass of that result SHALL have no such series, and no label other than `workspace` and `sync` SHALL be used (platform AC-016.7) (platform WP-11)
@@ -253,6 +257,29 @@ These are known limits of the current dependencies, not defects of this story.
   - AC-022.8: THE module SHALL offer the Spring bean `AssistSettingsHistory` with `Optional<Instant> firstEnabledAt(UUID projectId)` and `List<ThresholdChange> thresholdChanges(UUID projectId, Instant from, Instant to)`, `ThresholdChange(Instant at, BigDecimal oldValue, BigDecimal newValue)` (null = Workspace default), oldest first (dashboard-audit AC-006.6, AC-006.8).
   - AC-022.9: WHEN an activation (AC-014.1, AC-014.2) or a `PUT …/settings` (AC-018.2) commits a change of `assistEnabled` from off to on for the first time, or of `confidenceThreshold`, THE backend SHALL store the time, and for a threshold the old and new value, in the same transaction; a Project already `ACTIVE` with Issue Assist on when this change is deployed SHALL get the time of that database change as `firstEnabledAt`, so its MTTR baseline starts there.
 
+### STORY-023: Choose a Project's members in T-Solve (KAN-675)
+- As an Admin or a Project Manager of a company whose Jira roles cannot be mapped, I want to choose who manages and
+  who resolves a Project in T-Solve, so that Issues reach a Resolver without a paid Jira plan.
+- Sources: decisions P1, P16, P17, P18 (user, 27/12/2026); the retired STORY-002 and STORY-003 (KAN-128, KAN-129).
+- Acceptance:
+  - AC-023.1: WHEN a Project Manager of the Project or an Admin requests `GET /api/v1/projects/{projectId}/member-candidates?role={role}&q={text}`, THE backend SHALL answer 200 with at most 20 Accounts — user id, full name, email — that are Active and not members of the Project and whose full name or email contains `q` (trimmed) literally, ignoring letter case, by full name ascending ignoring letter case, Accounts without a full name last; WHERE `q` is missing or blank, THE backend SHALL apply no text filter.
+  - AC-023.2: WHERE `role` is `MEMBER`, THE backend SHALL list only Accounts with a linked Jira account.
+  - AC-023.3: IF `role` is missing or neither `PROJECT_MANAGER` nor `MEMBER`, or `q` is longer than 100 characters after trimming, THEN THE backend SHALL answer 400 and return no candidate.
+  - AC-023.4: WHEN a permitted caller posts `POST /api/v1/projects/{projectId}/members` with `{"role": …, "userIds": […]}` of 1 to 50 distinct ids that are all candidates for that role, THE backend SHALL add each as a member with that role and the database time, give each the Workspace Role of AC-023.9, and answer 201 with the member list of AC-001.2.
+  - AC-023.5: IF `role` is missing or unknown, or `userIds` is missing, empty, longer than 50 or contains a duplicate or a null, THEN THE backend SHALL answer 400 and add nobody.
+  - AC-023.6: IF any id is not a candidate for the role (AC-023.1, AC-023.2), THEN THE backend SHALL answer 409 MSG06, add nobody and record no audit entry.
+  - AC-023.7: WHEN a permitted caller sends `DELETE /api/v1/projects/{projectId}/members/{userId}` for a member, THE backend SHALL delete that membership, keep every ticket and Solution of the person, update the Workspace Role as AC-023.9 says, and answer 200 with the member list of AC-001.2; IF the person is not a member, THEN 409 MSG06 and no change.
+  - AC-023.8: IF the member to remove is the only Active Project Manager of the Project, THEN THE backend SHALL answer 409 `MSG_NEW_PI_12` and change nothing.
+  - AC-023.9: WHEN members are added or removed, THE backend SHALL, in the same transaction, give each of these Accounts the Role PROJECT_MANAGER exactly WHILE it is a Project Manager of a Project and TICKET_RESOLVER exactly WHILE it is a Resolver of a Project, and change no other Role (identity ID4).
+  - AC-023.10: IF the caller is a Project Manager of the Project and not an Admin, THEN THE backend SHALL answer 403 MSG08 to an add, a removal or a candidate search for the role `PROJECT_MANAGER` and change nothing.
+  - AC-023.11: IF a Jira project role is mapped, THEN THE backend SHALL answer 409 `MSG_NEW_PI_13` to every add and removal and change nothing; a mapping saved at the same time SHALL not leave a member added after it.
+  - AC-023.12: IF the Project is `REMOVED`, THEN THE backend SHALL answer 409 MSG06 to every add and removal and change nothing.
+  - AC-023.13: WHEN members are added or removed, THE backend SHALL record one `PROJECT_MEMBER_CHANGE` audit entry in the same transaction, with the target the Project and the details `{"added": [ids], "role": …}` or `{"removed": [id], "role": …}`.
+  - AC-023.14: WHEN the removed member is the Project's default Resolver, THE backend SHALL clear the default Resolver in the same transaction, record one `TRACKER_CONFIGURATION_CHANGE` audit entry, and after the commit notify every Project Manager of the Project as AC-020.3 does; IF the notification fails, THEN the removal SHALL stay.
+  - AC-023.15: WHEN a Project Manager is added or removed, THE backend SHALL ask identity for a synchronisation run after the commit (AC-014.4), so that the Department of STORY-015 is decided again; IF that fails, THEN the change SHALL stay and the next scheduled run decides it.
+  - AC-023.16: WHILE `membersSource` is `T_SOLVE` and the Project is `ACTIVE`, THE Members tab SHALL show "Add member" and, on each row the caller may remove (P17), "Remove". "Add member" SHALL open a popup with the role (an Admin chooses Resolver or Project Manager; a Project Manager gets Resolver only), a search box and the candidates of AC-023.1, refreshed 300 ms after the last keystroke, where one or more can be selected; WHILE none is selected or an add is running, its Add button SHALL be disabled; IF there is no candidate, THEN it SHALL show MSG04.
+  - AC-023.17: WHEN "Remove" is clicked, THE web app SHALL ask with MSG55 for a Resolver and `MSG_NEW_PI_14` for a Project Manager before sending the request. WHEN an add or a removal succeeds, THE web app SHALL show MSG05 and the returned members; IF it fails, THEN it SHALL show the message of the returned code, keep the popup and its selection, and leave the member list unchanged.
+
 ## Retired ids
 
 These acceptance-criterion ids are retired and never reused. Issue Assist redesign, WP-07 (Changelog 2026-12-06):
@@ -265,7 +292,8 @@ Add projects flow, decision P3). The texts are in git history (commit before thi
 ## Out of Scope
 
 Issue Assist redesign (WP-07):
-- Setting a Project's Project Managers, Resolvers or Department by hand in T-Solve; they come from Jira (P1, P6).
+- Setting a Project's Department by hand (P6); choosing members in T-Solve while a Jira project role is mapped (P16).
+- Changing a member's role in one step: remove the person, then add them with the other role (KAN-675).
 - Writing anything back to Jira (ADR-0005), including project roles or categories.
 - A stored "discovered" list or a job that looks for new Jira projects (P4); emailing the Admin about new projects.
 - Suggestion accuracy at each threshold (brief story 22; P14).
@@ -306,18 +334,21 @@ REST, tag `projects`; `projectId` is `project.public_id`, user ids are `app_user
 
 | Method and path | operationId | Role | Success |
 |-----------------|-------------|------|---------|
-| `GET /api/v1/projects/site` | `listSiteProjects` | Admin | 200 `SiteProjectList { projects: SiteProjectRow[] }` |
+| `GET /api/v1/projects/site` | `listSiteProjects` | Admin | 200 `SiteProjectList { projects: SiteProjectRow[], membersSource: JIRA|T_SOLVE }` |
 | `POST /api/v1/projects/activations` body `{ jiraProjectKey }` | `activateProject` | Admin | 201 new / 200 reactivated `SiteProjectRow` |
 | `POST /api/v1/projects/{projectId}/deactivation` | `deactivateProject` | Admin | 200 `SiteProjectRow` |
 | `GET /api/v1/projects` | `listMyProjects` | Project Manager | 200 `MyProjectRow[]` |
 | `GET /api/v1/projects/{projectId}` | `getProject` | Project Manager of the Project, Admin | 200 `ProjectSummary` |
 | `GET /api/v1/projects/{projectId}/members` | `listProjectMembers` | Project Manager of the Project, Admin | 200 `ProjectMemberResponse[]` (unchanged) |
+| `GET /api/v1/projects/{projectId}/member-candidates` query `role`, `q?` | `listMemberCandidates` | Project Manager of the Project (role `MEMBER`), Admin | 200 `MemberCandidateResponse[]` (STORY-023) |
+| `POST /api/v1/projects/{projectId}/members` body `AddProjectMembersRequest { role, userIds }` | `addProjectMembers` | Project Manager of the Project (role `MEMBER`), Admin | 201 `ProjectMemberResponse[]` (STORY-023) |
+| `DELETE /api/v1/projects/{projectId}/members/{userId}` | `removeProjectMember` | Project Manager of the Project (a Resolver), Admin | 200 `ProjectMemberResponse[]` (STORY-023) |
 | `GET /api/v1/projects/{projectId}/settings` | `getProjectSettings` | Project Manager of the Project, Admin | 200 `ProjectSettings` |
 | `PUT /api/v1/projects/{projectId}/settings` | `updateProjectSettings` | Project Manager of the Project, Admin | 200 `ProjectSettings` |
 
 - `SiteProjectRow { jiraProjectKey, name?, categoryName?, state: NOT_IN_TSOLVE|ACTIVE|WAITING_TO_COMPLETE|REMOVED, notInJira: boolean, projectId?, departmentName?, projectManagers: string[], waitingReason?: { code: NO_PROJECT_MANAGER|PROJECT_MANAGERS_IN_SEVERAL_DEPARTMENTS|PROJECT_MANAGER_WITHOUT_DEPARTMENT, people: { fullName, departmentName? }[] } }`
 - `MyProjectRow { projectId, jiraProjectKey, departmentName?, projectManagers: string[], resolverCount, status, state, waitingReason? }`
-- `ProjectSummary { id, jiraProjectKey, jiraProjectName?, departmentName?, projectManagers: string[], status, state, waitingReason? }`
+- `ProjectSummary { id, jiraProjectKey, jiraProjectName?, departmentName?, projectManagers: string[], status, state, waitingReason?, membersSource: JIRA|T_SOLVE }`
 - `ProjectSettings { assistEnabled: boolean, confidenceThreshold?: number, autoClose: { enabled: boolean, reminderHours: integer, closeHours: integer }, defaultResolverId?: uuid, needsUpdate: { helpfulRate?: number, minRatings?: integer, wrongMarks?: integer, wrongDays?: integer }, reviewRange: integer, defaults: { confidenceThreshold: number, helpfulRate: number, minRatings: integer, wrongMarks: integer, wrongDays: integer } }` — `defaults` is read-only and ignored on `PUT`.
 
 Java ports (package `vn.tsolve.project.service`, STORY-022) — the names the consumers declared:
@@ -343,6 +374,10 @@ Messages (provisional codes until the catalog owner numbers them):
 | `MSG_NEW_PI_8` | No Project Manager. In Jira, add a person to the project’s role mapped to Project Manager. |
 | `MSG_NEW_PI_9` | Its Project Managers belong to different Departments: `{people}`. In Jira, give the project a category mapped to a Department. |
 | `MSG_NEW_PI_10` | `{user_name}` has no Department. In Jira, add `{user_name}` to a group mapped to a Department, or give the project a mapped category. |
+| `MSG_NEW_PI_11` | No Project Manager. Add one on the Members tab of this Project. |
+| `MSG_NEW_PI_12` | This is the only Project Manager of `{project_key}`. Add another one first. |
+| `MSG_NEW_PI_13` | Members now come from Jira. Change them in Jira. |
+| `MSG_NEW_PI_14` | Remove `{user_name}` as Project Manager of `{project_key}`? |
 
 Persistence (the design names the changeset): `project.department_id` becomes nullable; new columns on `project`:
 `assist_enabled` (boolean, default true), `confidence_threshold` (numeric(3,2), null), `auto_close_enabled` (boolean,
@@ -360,6 +395,7 @@ no Project data, no email and no Jira response.
 | Owner | Interface | Use |
 |-------|-----------|-----|
 | identity | `ProjectRoles` (AC-015.1, AC-015.2) | Project Managers and Resolvers of a Project; access to Project Detail (AC-001.3) |
+| identity | `ProjectMembers` (AC-017.1 to AC-017.6) | Candidates, adding and removing members, the source of the members (STORY-023) |
 | identity | `ProjectCategoryDepartments.departmentOf` (AC-015.4) | Department of a Jira category (AC-015.2) |
 | identity | Department of an Account (identity ID5, `AccountDirectory` or the Account row) | Department of the Project Managers (AC-015.2) |
 | identity | `JiraSync.requestRun()` — the "Sync now" of AC-013.2 as a Java call (identity AC-015.9) | Activate (AC-014.4) |

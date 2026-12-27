@@ -45,6 +45,7 @@ import vn.tsolve.common.security.SecurityConfig;
 import vn.tsolve.common.security.TSolveUser;
 import vn.tsolve.common.security.WithTSolveUser;
 import vn.tsolve.project.dto.ActivateProjectRequest;
+import vn.tsolve.project.dto.MembersSource;
 import vn.tsolve.project.dto.ProjectActivationResult;
 import vn.tsolve.project.dto.SiteProjectList;
 import vn.tsolve.project.dto.SiteProjectRow;
@@ -173,24 +174,35 @@ class ProjectSiteControllerTest {
     @WithTSolveUser(roles = Role.ADMIN)
     void returnsSiteProjectsWithStateAndWaitingReason_AC_013_1_AC_013_2_AC_013_3() throws Exception {
         when(service.listSiteProjects())
-                .thenReturn(new SiteProjectList(List.of(
-                        new SiteProjectRow(
-                                "ARC",
-                                null,
-                                null,
-                                State.WAITING_TO_COMPLETE,
-                                true,
-                                PROJECT_ID,
-                                null,
-                                List.of("Alice Nguyen"),
-                                new WaitingReasonResponse(
-                                        WaitingReasonCode.PROJECT_MANAGER_WITHOUT_DEPARTMENT,
-                                        List.of(new WaitingReasonResponse.Person("Alice Nguyen", null)))),
-                        new SiteProjectRow(
-                                "OPS", "Operations", null, State.NOT_IN_TSOLVE, false, null, null, List.of(), null))));
+                .thenReturn(new SiteProjectList(
+                        List.of(
+                                new SiteProjectRow(
+                                        "ARC",
+                                        null,
+                                        null,
+                                        State.WAITING_TO_COMPLETE,
+                                        true,
+                                        PROJECT_ID,
+                                        null,
+                                        List.of("Alice Nguyen"),
+                                        new WaitingReasonResponse(
+                                                WaitingReasonCode.PROJECT_MANAGER_WITHOUT_DEPARTMENT,
+                                                List.of(new WaitingReasonResponse.Person("Alice Nguyen", null)))),
+                                new SiteProjectRow(
+                                        "OPS",
+                                        "Operations",
+                                        null,
+                                        State.NOT_IN_TSOLVE,
+                                        false,
+                                        null,
+                                        null,
+                                        List.of(),
+                                        null)),
+                        MembersSource.T_SOLVE));
 
         mvc.perform(get("/api/v1/projects/site"))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.membersSource").value("T_SOLVE"))
                 .andExpect(jsonPath("$.projects.length()").value(2))
                 .andExpect(jsonPath("$.projects[0].jiraProjectKey").value("ARC"))
                 .andExpect(jsonPath("$.projects[0].notInJira").value(true))

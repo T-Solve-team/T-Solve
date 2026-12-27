@@ -28,8 +28,9 @@ public class JiraMappingRepository {
     }
 
     public void lockReplacement() {
-        // This also serializes the first write, when there are no rows to lock.
-        jdbc.query("SELECT pg_advisory_xact_lock(539, 45)", Map.of(), (rs, row) -> true);
+        // The lock of UserRoleUpdateRepository.serializeUpdates: a member added in T-Solve and the first role mapping
+        // never pass each other (AC-017.3). It also serializes the first write, when there are no rows to lock.
+        jdbc.query("SELECT pg_advisory_xact_lock(110, 7)", Map.of(), (rs, row) -> true);
     }
 
     public JiraMappingResponse read(boolean activeDepartmentsOnly) {

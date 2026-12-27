@@ -45,7 +45,7 @@ export function ProjectDetailPage() {
           {
             key: 'members',
             label: 'Members',
-            children: <MembersTable members={members.data} />,
+            children: <MembersTable project={project.data} members={members.data} />,
           },
           {
             key: 'settings',
