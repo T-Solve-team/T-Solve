@@ -17,12 +17,12 @@ import static org.mockito.Mockito.when;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
@@ -46,20 +46,26 @@ import org.springframework.transaction.support.SimpleTransactionStatus;
 import vn.tsolve.common.audit.AuditAction;
 import vn.tsolve.common.audit.AuditService;
 import vn.tsolve.common.exception.BusinessRuleException;
+import vn.tsolve.common.exception.InvalidFieldsException;
 import vn.tsolve.common.exception.NotFoundException;
 import vn.tsolve.common.tenant.TenantContext;
 import vn.tsolve.tracker.dto.JiraAccount;
 import vn.tsolve.tracker.service.JiraServiceAccount;
 import vn.tsolve.wiki.config.WikiConfluenceSyncProperties;
+import vn.tsolve.wiki.dto.ChooseWikiConfluencePagesRequest;
 import vn.tsolve.wiki.dto.LinkWikiConfluenceRequest;
 import vn.tsolve.wiki.dto.ReplaceWikiConfluenceCredentialRequest;
 import vn.tsolve.wiki.dto.WikiConfluenceLink;
+import vn.tsolve.wiki.dto.WikiConfluencePageMark;
+import vn.tsolve.wiki.dto.WikiConfluencePages;
 import vn.tsolve.wiki.entity.SpaceConfluenceLink;
 import vn.tsolve.wiki.exception.ConfluenceException;
 import vn.tsolve.wiki.repository.AccessRepository;
 import vn.tsolve.wiki.repository.SpaceConfluenceLinkRepository;
 import vn.tsolve.wiki.repository.WikiPermissionRepository;
 import vn.tsolve.wiki.service.ConfluenceClient;
+import vn.tsolve.wiki.service.ConfluenceClient.Content;
+import vn.tsolve.wiki.service.ConfluenceClient.TreeItem;
 import vn.tsolve.worker.service.TenantJobService;
 import vn.tsolve.worker.service.WebJobQueue;
 import vn.tsolve.workspace.crypto.TokenCipher;
@@ -105,7 +111,7 @@ class WikiConfluenceServiceImplTest {
     private final UUID manager = UUID.randomUUID();
     private final UUID spaceId = UUID.randomUUID();
     private final WikiConfluenceLink view =
-            new WikiConfluenceLink("SUP", "bot@acme.test", Instant.EPOCH, "Manager", null, null, null);
+            new WikiConfluenceLink("SUP", "bot@acme.test", Instant.EPOCH, "Manager", true, null, null, null);
     private WikiConfluenceServiceImpl service;
 
     @BeforeEach
@@ -139,7 +145,7 @@ class WikiConfluenceServiceImplTest {
     }
 
     @Test
-    void storesTheLinkWithTheTokenEncryptedAndAudits_AC_009_2_AC_009_16() {
+    void storesTheLinkWithTheTokenEncryptedAuditsAndQueuesNothing_AC_009_2_AC_009_16() {
         var answer = service.link(manager, spaceId, new LinkWikiConfluenceRequest(" SUP ", "bot@acme.test", TOKEN));
 
         assertThat(answer).isEqualTo(view);
@@ -151,6 +157,8 @@ class WikiConfluenceServiceImplTest {
         assertThat(cipher.decrypt(WORKSPACE, saved.getValue().getApiTokenEncrypted()))
                 .isEqualTo(TOKEN);
         assertThat(saved.getValue().getLinkedBy()).isEqualTo(manager);
+        assertThat(saved.getValue().hasPageSelection()).isFalse();
+        verifyNoInteractions(jobs, web);
         verify(audit)
                 .record(
                         AuditAction.KNOWLEDGE_SOURCE_CHANGE,
@@ -252,6 +260,8 @@ class WikiConfluenceServiceImplTest {
                 t -> t.service.link(t.manager, t.spaceId, request()),
                 t -> t.service.unlink(t.manager, t.spaceId),
                 t -> t.service.replaceCredential(t.manager, t.spaceId, credential()),
+                t -> t.service.listPages(t.manager, t.spaceId),
+                t -> t.service.choosePages(t.manager, t.spaceId, choice(true)),
                 t -> t.service.requestSync(t.manager, t.spaceId));
     }
 
@@ -289,7 +299,7 @@ class WikiConfluenceServiceImplTest {
 
     @ParameterizedTest
     @MethodSource("operationsOnAnUnlinkedSpace")
-    void answersMsg04ForAnUnlinkedSpace_AC_009_6_AC_009_15_AC_009_22(
+    void answersMsg04ForAnUnlinkedSpace_AC_009_6_AC_009_15_AC_009_22_AC_009_26_AC_009_29(
             Consumer<WikiConfluenceServiceImplTest> operation) {
         assertThatThrownBy(() -> operation.accept(this))
                 .isInstanceOfSatisfying(NotFoundException.class, failure -> assertThat(failure.getCode())
@@ -302,6 +312,8 @@ class WikiConfluenceServiceImplTest {
         return Stream.of(
                 t -> t.service.replaceCredential(t.manager, t.spaceId, credential()),
                 t -> t.service.unlink(t.manager, t.spaceId),
+                t -> t.service.listPages(t.manager, t.spaceId),
+                t -> t.service.choosePages(t.manager, t.spaceId, choice(true)),
                 t -> t.service.requestSync(t.manager, t.spaceId));
     }
 
@@ -325,12 +337,11 @@ class WikiConfluenceServiceImplTest {
 
     @ParameterizedTest
     @MethodSource("queueingRequests")
-    void queuesOneSynchronisationAfterLinkingOrOnSyncNow_AC_009_2_AC_009_5(
-            int readsBeforeTheLinkExists, Consumer<WikiConfluenceServiceImplTest> operation) {
+    void queuesOneSynchronisationAfterChoosingPagesOrOnSyncNow_AC_009_5_AC_009_27(
+            Consumer<WikiConfluenceServiceImplTest> operation) {
         var link = queuedLink();
-        var reads = new AtomicInteger();
-        when(links.findBySpaceId(7L))
-                .thenAnswer(call -> Optional.of(link).filter(l -> reads.getAndIncrement() >= readsBeforeTheLinkExists));
+        when(links.findBySpaceId(7L)).thenReturn(Optional.of(link));
+        lenient().when(links.lockBySpaceId(7L)).thenReturn(Optional.of(link));
         when(links.reserve(eq(7L), any(), any())).thenReturn(1);
 
         operation.accept(this);
@@ -342,22 +353,93 @@ class WikiConfluenceServiceImplTest {
         assertThat(Duration.between(stale.getValue(), now.getValue())).isEqualTo(Duration.ofMinutes(120));
     }
 
-    private static Stream<Arguments> queueingRequests() {
-        // Linking reads the link twice (both times absent) before the queued row exists.
-        Consumer<WikiConfluenceServiceImplTest> link = t -> t.service.link(t.manager, t.spaceId, request());
-        Consumer<WikiConfluenceServiceImplTest> syncNow = t -> t.service.requestSync(t.manager, t.spaceId);
-        return Stream.of(Arguments.of(2, link), Arguments.of(0, syncNow));
+    private static Stream<Consumer<WikiConfluenceServiceImplTest>> queueingRequests() {
+        return Stream.of(
+                t -> t.service.choosePages(t.manager, t.spaceId, choice(true)),
+                t -> t.service.requestSync(t.manager, t.spaceId));
     }
 
     @Test
-    void keepsTheLinkWhenTheFirstSynchronisationCannotBeQueued_AC_009_2() {
+    void keepsTheSelectionWhenItsSynchronisationCannotBeQueued_AC_009_27() {
         var stored = queuedLink();
-        when(links.findBySpaceId(7L)).thenReturn(Optional.empty(), Optional.empty(), Optional.of(stored));
+        when(links.lockBySpaceId(7L)).thenReturn(Optional.of(stored));
+        when(links.findBySpaceId(7L)).thenReturn(Optional.of(stored));
         when(links.reserve(eq(7L), any(), any())).thenReturn(1);
         when(jobs.enqueueFromRequest(any(), any())).thenThrow(new IllegalStateException("down"));
 
-        assertThat(service.link(manager, spaceId, request())).isEqualTo(view);
+        service.choosePages(manager, spaceId, choice(true));
+
+        verify(stored).choosePages(eq(true), eq(Map.of()), any());
         verify(links).release(stored.getId());
+    }
+
+    @Test
+    void savesTheMarksAndAudits_AC_009_16_AC_009_27() {
+        var link = link();
+        when(links.lockBySpaceId(7L)).thenReturn(Optional.of(link));
+
+        service.choosePages(
+                manager,
+                spaceId,
+                choice(false, new WikiConfluencePageMark("1", true), new WikiConfluencePageMark("2", false)));
+
+        assertThat(link.getDefaultSelected()).isFalse();
+        assertThat(link.getPageMarks()).isEqualTo(Map.of("1", true, "2", false));
+        verify(audit)
+                .record(
+                        AuditAction.KNOWLEDGE_SOURCE_CHANGE,
+                        "WIKI_SPACE",
+                        spaceId,
+                        Map.of("operation", "SELECTION", "source", "CONFLUENCE", "spaceKey", "SUP"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("invalidChoices")
+    void refusesAnInvalidOrEmptySelection_AC_009_29(ChooseWikiConfluencePagesRequest request, String code) {
+        assertThatThrownBy(() -> service.choosePages(manager, spaceId, request))
+                .isInstanceOfSatisfying(InvalidFieldsException.class, failure -> {
+                    assertThat(failure.getCode()).isEqualTo(code);
+                    assertThat(failure.getErrors().getFirst().field()).isEqualTo("marks");
+                });
+        verifyNoInteractions(links, audit);
+    }
+
+    private static Stream<Arguments> invalidChoices() {
+        return Stream.of(
+                Arguments.of(choice(false), "MSG01"),
+                Arguments.of(choice(false, new WikiConfluencePageMark("1", false)), "MSG01"),
+                Arguments.of(choice(true, new WikiConfluencePageMark(" ", true)), "MSG01"),
+                Arguments.of(choice(true, new WikiConfluencePageMark("1", null)), "MSG01"),
+                Arguments.of(choice(true, (WikiConfluencePageMark) null), "MSG01"),
+                Arguments.of(choice(true, new WikiConfluencePageMark("1".repeat(65), true)), "MSG02"),
+                Arguments.of(
+                        choice(true, new WikiConfluencePageMark("1", true), new WikiConfluencePageMark("1", false)),
+                        "MSG02"));
+    }
+
+    @Test
+    void readsTheTreeWithTheStoredAccountAndTicksAllBeforeAChoice_AC_009_26() {
+        var link = link();
+        when(links.findBySpaceId(7L)).thenReturn(Optional.of(link));
+        when(confluence.tree(new ConfluenceClient.Account(SITE, "bot@acme.test", TOKEN), "SUP"))
+                .thenReturn(List.of(new TreeItem(new Content("page", "2", "Guide"), "1")));
+
+        var pages = service.listPages(manager, spaceId);
+
+        assertThat(pages)
+                .isEqualTo(new WikiConfluencePages(
+                        true, List.of(), List.of(new WikiConfluencePages.Item("2", "1", "page", "Guide"))));
+        link.choosePages(false, Map.of("2", true), Instant.now());
+        assertThat(service.listPages(manager, spaceId).defaultSelected()).isFalse();
+        assertThat(service.listPages(manager, spaceId).marks()).containsExactly(new WikiConfluencePageMark("2", true));
+    }
+
+    @Test
+    void refusesSyncNowBeforePagesAreChosen_AC_009_6() {
+        when(links.findBySpaceId(7L)).thenReturn(Optional.of(link()));
+
+        assertConflict(() -> service.requestSync(manager, spaceId));
+        verifyNoInteractions(jobs);
     }
 
     @Test
@@ -426,7 +508,13 @@ class WikiConfluenceServiceImplTest {
     private static SpaceConfluenceLink queuedLink() {
         var link = mock(SpaceConfluenceLink.class);
         lenient().when(link.getId()).thenReturn(UUID.randomUUID());
+        lenient().when(link.hasPageSelection()).thenReturn(true);
+        lenient().when(link.getSpaceKey()).thenReturn("SUP");
         return link;
+    }
+
+    private static ChooseWikiConfluencePagesRequest choice(boolean defaultSelected, WikiConfluencePageMark... marks) {
+        return new ChooseWikiConfluencePagesRequest(defaultSelected, Arrays.asList(marks));
     }
 
     private static LinkWikiConfluenceRequest request() {

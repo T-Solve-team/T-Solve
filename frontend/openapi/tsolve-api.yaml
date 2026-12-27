@@ -129,7 +129,7 @@ paths:
       summary: Link an empty managed Space to one Confluence space (STORY-009).
       description: >
         Checks that the account can read the Confluence space on the Workspace's Atlassian site, stores the link with the
-        API token encrypted, and queues a first synchronisation. 400 MSG01 or MSG02 on a field; 409 MSG06 when the Space
+        API token encrypted. Nothing is synchronised until the pages are chosen. 400 MSG01 or MSG02 on a field; 409 MSG06 when the Space
         is not empty or already linked, or another Space is linked to that Confluence space; 502 MSG50 when no site is
         bound, Confluence does not answer, rejects the account or the space cannot be read. The token is never returned.
       parameters:
@@ -173,6 +173,53 @@ paths:
           $ref: '#/components/responses/Problem'
         '404':
           $ref: '#/components/responses/Problem'
+  /api/v1/wiki/spaces/{spaceId}/confluence-pages:
+    get:
+      tags: [wiki]
+      operationId: listWikiConfluencePages
+      summary: Read the current Confluence page tree of a linked Space and the saved selection (AC-009.26).
+      description: 404 MSG04 when the Space is not linked; 502 MSG50 when Confluence cannot be read.
+      parameters:
+        - { name: spaceId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: The page tree without page bodies.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WikiConfluencePages' }
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '502':
+          $ref: '#/components/responses/Problem'
+    put:
+      tags: [wiki]
+      operationId: chooseWikiConfluencePages
+      summary: Save the Confluence pages to synchronise and queue one synchronisation (AC-009.27).
+      description: >
+        Replaces the saved selection. A stored page that is no longer selected is deleted by that synchronisation.
+        400 MSG01 or MSG02 on a field, MSG01 on marks when nothing is selected; 404 MSG04 when the Space is not linked.
+      parameters:
+        - { name: spaceId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ChooseWikiConfluencePagesRequest' }
+      responses:
+        '204':
+          description: Saved; no response body.
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
   /api/v1/wiki/spaces/{spaceId}/confluence-sync:
     post:
       tags: [wiki]
@@ -180,7 +227,7 @@ paths:
       summary: Queue one synchronisation of a linked Space ("Sync now", AC-009.5).
       description: >
         Answers 202 and queues no second synchronisation when one is already queued or running (AC-009.6). 404 MSG04
-        when the Space is not linked.
+        when the Space is not linked; 409 MSG06 when no page selection is saved.
       parameters:
         - { name: spaceId, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
@@ -191,6 +238,8 @@ paths:
         '403':
           $ref: '#/components/responses/Problem'
         '404':
+          $ref: '#/components/responses/Problem'
+        '409':
           $ref: '#/components/responses/Problem'
   /api/v1/wiki/spaces/{spaceId}/confluence-link/credential:
     put:
@@ -5478,12 +5527,13 @@ components:
             - type: 'null'
     WikiConfluenceLink:
       type: object
-      required: [spaceKey, email, linkedAt, linkedBy, lastSyncAt, lastSyncResult, lastSyncErrorCode]
+      required: [spaceKey, email, linkedAt, linkedBy, pagesChosen, lastSyncAt, lastSyncResult, lastSyncErrorCode]
       properties:
         spaceKey: { type: string }
         email: { type: string, description: The Confluence account email; the API token is never returned. }
         linkedAt: { type: string, format: date-time }
         linkedBy: { type: string, description: Full name of the Knowledge Manager who linked the Space. }
+        pagesChosen: { type: boolean, description: False until a page selection is saved; nothing is synchronised before. }
         lastSyncAt: { type: [string, 'null'], format: date-time }
         lastSyncResult: { type: [string, 'null'], enum: [SUCCEEDED, FAILED, null] }
         lastSyncErrorCode:
@@ -5491,6 +5541,40 @@ components:
           description: >
             For a failed synchronisation only: NO_SITE, UNAUTHORIZED, FORBIDDEN, UNREACHABLE, PAGE_UNREADABLE or
             TOO_MANY_PAGES.
+    WikiConfluencePages:
+      type: object
+      required: [defaultSelected, marks, items]
+      properties:
+        defaultSelected: { type: boolean, description: The choice for a content without a mark on it or above it. }
+        marks:
+          type: array
+          items: { $ref: '#/components/schemas/WikiConfluencePageMark' }
+        items:
+          type: array
+          items:
+            type: object
+            required: [contentId, parentId, type, title]
+            properties:
+              contentId: { type: string }
+              parentId: { type: [string, 'null'], description: Null at the top of the Confluence space. }
+              type: { type: string, enum: [page, folder, whiteboard, database, embed] }
+              title: { type: string }
+    WikiConfluencePageMark:
+      type: object
+      description: Counts for the content and everything below it, unless a nearer mark says otherwise (AC-009.28).
+      required: [contentId, selected]
+      properties:
+        contentId: { type: string, maxLength: 64 }
+        selected: { type: boolean }
+    ChooseWikiConfluencePagesRequest:
+      type: object
+      required: [defaultSelected, marks]
+      properties:
+        defaultSelected: { type: boolean }
+        marks:
+          type: array
+          maxItems: 5000
+          items: { $ref: '#/components/schemas/WikiConfluencePageMark' }
     LinkWikiConfluenceRequest:
       type: object
       required: [spaceKey, email, apiToken]

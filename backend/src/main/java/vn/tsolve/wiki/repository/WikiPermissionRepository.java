@@ -68,6 +68,7 @@ public class WikiPermissionRepository {
                 .query(
                         """
                         SELECT l.space_key, l.account_email, l.linked_at, actor.full_name AS linked_by,
+                               l.default_selected IS NOT NULL AS pages_chosen,
                                l.last_sync_at, l.last_sync_result, l.last_sync_error_code
                         FROM wiki_confluence_link l JOIN app_user actor ON actor.id = l.linked_by
                         WHERE l.space_id = :spaceId
@@ -78,6 +79,7 @@ public class WikiPermissionRepository {
                                 row.getString("account_email"),
                                 instant(row.getTimestamp("linked_at")),
                                 row.getString("linked_by"),
+                                row.getBoolean("pages_chosen"),
                                 instant(row.getTimestamp("last_sync_at")),
                                 row.getString("last_sync_result"),
                                 row.getString("last_sync_error_code")))

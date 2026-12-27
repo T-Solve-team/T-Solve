@@ -51,6 +51,8 @@ import vn.tsolve.common.tenant.TenantContext;
 import vn.tsolve.tracker.dto.JiraAccount;
 import vn.tsolve.tracker.service.JiraServiceAccount;
 import vn.tsolve.wiki.config.WikiConfluenceSyncProperties;
+import vn.tsolve.wiki.dto.ChooseWikiConfluencePagesRequest;
+import vn.tsolve.wiki.dto.WikiConfluencePageMark;
 import vn.tsolve.wiki.dto.WikiFolder;
 import vn.tsolve.wiki.exception.ConfluenceException;
 import vn.tsolve.wiki.repository.AccessRepository;
@@ -121,8 +123,8 @@ class WikiConfluenceSyncIT extends WikiReadTestSupport {
                 context.getBean(PlatformTransactionManager.class));
         link = jdbc.queryForObject("""
                 INSERT INTO wiki_confluence_link(space_id, space_key, account_email, api_token_encrypted, linked_by,
-                    linked_at, sync_state, created_at, updated_at)
-                VALUES (?, 'SUP', 'bot@acme.test', ?, ?, now(), 'QUEUED', now(), now())
+                    linked_at, sync_state, default_selected, created_at, updated_at)
+                VALUES (?, 'SUP', 'bot@acme.test', ?, ?, now(), 'QUEUED', TRUE, now(), now())
                 RETURNING wiki_confluence_link_id
                 """, UUID.class, space, CIPHER.encrypt(WORKSPACE, "secret-token"), user);
     }
@@ -447,6 +449,9 @@ class WikiConfluenceSyncIT extends WikiReadTestSupport {
                     linked_at, created_at, updated_at)
                 VALUES (?, 'OPS', 'bot@acme.test', 'v1:x', ?, now(), now(), now())
                 """, other, user);
+        // Without a saved page selection there is nothing to synchronise yet.
+        assertThat(links.findSyncableSpaces()).containsExactly(space);
+        jdbc.update("UPDATE wiki_confluence_link SET default_selected = FALSE WHERE space_id = ?", other);
         assertThat(links.findSyncableSpaces()).containsExactlyInAnyOrder(space, other);
 
         jdbc.update("UPDATE department SET status = 'DELETED' WHERE department_id = ?", department);
@@ -486,19 +491,7 @@ class WikiConfluenceSyncIT extends WikiReadTestSupport {
                 audit,
                 provider(jobs),
                 context.getBean(PlatformTransactionManager.class));
-        var service = new WikiConfluenceServiceImpl(
-                context.getBean(AccessRepository.class),
-                links,
-                mock(WikiPermissionRepository.class),
-                confluence,
-                mock(JiraServiceAccount.class),
-                CIPHER,
-                provider(mock(TenantContext.class)),
-                mock(AuditService.class),
-                context.getBean(PlatformTransactionManager.class),
-                provider(jobs),
-                provider(mock(WebJobQueue.class)),
-                new WikiConfluenceSyncProperties(15));
+        var service = service();
         var threads = Executors.newFixedThreadPool(2);
         try {
             var run = threads.submit(() -> sync.execute(link));
@@ -516,6 +509,87 @@ class WikiConfluenceSyncIT extends WikiReadTestSupport {
                 .isZero();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM wiki_confluence_link", Integer.class))
                 .isZero();
+    }
+
+    private WikiConfluenceServiceImpl service() {
+        return new WikiConfluenceServiceImpl(
+                context.getBean(AccessRepository.class),
+                links,
+                mock(WikiPermissionRepository.class),
+                confluence,
+                mock(JiraServiceAccount.class),
+                CIPHER,
+                provider(mock(TenantContext.class)),
+                mock(AuditService.class),
+                context.getBean(PlatformTransactionManager.class),
+                provider(jobs),
+                provider(mock(WebJobQueue.class)),
+                new WikiConfluenceSyncProperties(15));
+    }
+
+    @Test
+    void synchronisesOnlyTheChosenPagesAndDeletesTheUntickedOnes_AC_009_7_AC_009_9_AC_009_27_AC_009_28() {
+        manager();
+        var parent = new Content("page", "1", "Parent");
+        pages(
+                page("1", "Parent", MODIFIED, List.of()),
+                page("2", "Child", MODIFIED, List.of(parent)),
+                page("3", "New child", MODIFIED, List.of(parent)),
+                page("4", "Other", MODIFIED, List.of()));
+        handler.execute(link);
+        assertThat(pageIds()).containsExactly("1", "2", "3", "4");
+
+        choose(false, new WikiConfluencePageMark("1", true), new WikiConfluencePageMark("2", false));
+        handler.execute(link);
+        assertThat(pageIds()).containsExactly("1", "3");
+
+        choose(true, new WikiConfluencePageMark("1", false), new WikiConfluencePageMark("2", true));
+        handler.execute(link);
+        assertThat(pageIds()).containsExactly("2", "4");
+        // The unticked parent stays as the folder of its ticked child, with no document of its own (AC-009.23).
+        assertThat(folderOf("2")).isEqualTo("1");
+    }
+
+    @Test
+    void storesNothingAndRunsAgainWhenTheSelectionChangesDuringTheRun_AC_009_27() {
+        manager();
+        when(confluence.pages(any(), eq("SUP"))).thenAnswer(call -> {
+            choose(false, new WikiConfluencePageMark("2", true));
+            return List.of(page("1", "One", MODIFIED, List.of()), page("2", "Two", MODIFIED, List.of()));
+        });
+        handler.execute(link);
+
+        assertThat(pageIds()).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT sync_state FROM wiki_confluence_link", String.class))
+                .isEqualTo("QUEUED");
+        verify(jobs).enqueue(WikiConfluenceSyncJobHandler.TYPE, link);
+
+        handler.execute(link);
+        assertThat(pageIds()).containsExactly("2");
+    }
+
+    @Test
+    void runsAgainWhenARunFailsAfterTheSelectionChanged_AC_009_27() {
+        manager();
+        when(confluence.pages(any(), eq("SUP"))).thenAnswer(call -> {
+            choose(false, new WikiConfluencePageMark("2", true));
+            throw new ConfluenceException("UNREACHABLE", 0);
+        });
+
+        handler.execute(link);
+
+        verify(jobs).enqueue(WikiConfluenceSyncJobHandler.TYPE, link);
+        assertThat(jdbc.queryForMap("SELECT sync_state, last_sync_result FROM wiki_confluence_link"))
+                .containsEntry("sync_state", "QUEUED")
+                .containsEntry("last_sync_result", "FAILED");
+    }
+
+    private void choose(boolean defaultSelected, WikiConfluencePageMark... marks) {
+        service().choosePages(user, spaceId, new ChooseWikiConfluencePagesRequest(defaultSelected, List.of(marks)));
+    }
+
+    private static List<String> pageIds() {
+        return jdbc.queryForList("SELECT source_page_id FROM wiki_document ORDER BY source_page_id", String.class);
     }
 
     /** Lets the write phase go on once the unlink waits on a row lock, or after 5 seconds without one. */

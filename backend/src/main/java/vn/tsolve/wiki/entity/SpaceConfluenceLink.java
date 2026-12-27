@@ -9,7 +9,13 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Stream;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 /** The Confluence space a Wiki Space reads its pages from (STORY-009). The token is stored encrypted only. */
 @Entity
@@ -37,6 +43,15 @@ public class SpaceConfluenceLink {
 
     @Column(name = "linked_at", nullable = false)
     private Instant linkedAt;
+
+    /** Null until the Knowledge Manager saves a selection: nothing is synchronised before (AC-009.5). */
+    @Column(name = "default_selected")
+    private Boolean defaultSelected;
+
+    /** By Confluence content id; a mark counts for the content and everything below it (AC-009.28). */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "page_marks", nullable = false, columnDefinition = "jsonb")
+    private Map<String, Boolean> pageMarks = Map.of();
 
     @Enumerated(EnumType.STRING)
     @Column(name = "sync_state", nullable = false, length = 20)
@@ -82,6 +97,36 @@ public class SpaceConfluenceLink {
         this.updatedAt = now;
     }
 
+    public void choosePages(boolean defaultSelected, Map<String, Boolean> pageMarks, Instant now) {
+        this.defaultSelected = defaultSelected;
+        this.pageMarks = Map.copyOf(pageMarks);
+        this.updatedAt = now;
+    }
+
+    public boolean hasPageSelection() {
+        return defaultSelected != null;
+    }
+
+    /** AC-009.28: the content's own mark, else its nearest marked ancestor's, else the default. */
+    public boolean isSelected(String contentId, List<String> ancestorIdsNearestFirst) {
+        return Stream.concat(Stream.of(contentId), ancestorIdsNearestFirst.stream())
+                .map(pageMarks::get)
+                .filter(Objects::nonNull)
+                .findFirst()
+                .orElse(Boolean.TRUE.equals(defaultSelected));
+    }
+
+    public boolean hasSameSelection(SpaceConfluenceLink other) {
+        return Objects.equals(defaultSelected, other.defaultSelected) && pageMarks.equals(other.pageMarks);
+    }
+
+    /** AC-009.27: the selection changed during a run, so one more follows. */
+    public void requeueSync(Instant now) {
+        this.syncState = SyncState.QUEUED;
+        this.syncReservedAt = now;
+        this.updatedAt = now;
+    }
+
     public void finishSync(SyncResult result, String errorCode, Instant now) {
         this.syncState = SyncState.IDLE;
         this.syncReservedAt = null;
@@ -117,6 +162,14 @@ public class SpaceConfluenceLink {
 
     public Instant getLinkedAt() {
         return linkedAt;
+    }
+
+    public Boolean getDefaultSelected() {
+        return defaultSelected;
+    }
+
+    public Map<String, Boolean> getPageMarks() {
+        return pageMarks;
     }
 
     public SyncState getSyncState() {

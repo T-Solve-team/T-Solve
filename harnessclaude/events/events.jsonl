@@ -4457,6 +4457,8 @@
 {"ts":"2026-12-27T07:39:16.774Z","type":"feature-status","module":"wiki","feature":"wiki-confluence-tree","from":"pending","to":"in-progress"}
 {"ts":"2026-12-27T08:32:49.775Z","type":"commit-recorded","module":"wiki","repo":"default","sha":"692c2958a966dfd218d011cf704a5a5b76514726"}
 {"ts":"2026-12-27T08:32:49.810Z","type":"feature-status","module":"wiki","feature":"wiki-confluence-tree","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-27T08:36:05.808Z","type":"feature-status","module":"wiki","feature":"wiki-confluence-page-selection","from":"pending","to":"in-progress"}
+{"ts":"2026-12-27T11:23:42.080Z","type":"feature-status","module":"wiki","feature":"wiki-confluence-page-selection","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-27T06:54:06.299Z","type":"feature-status","module":"tracker","feature":"my-tickets-open-draft-api","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-27T06:54:06.651Z","type":"feature-status","module":"tracker","feature":"my-tickets-open-draft-api","from":"evaluating","to":"passing"}
 {"ts":"2026-12-27T06:54:07.000Z","type":"feature-status","module":"tracker","feature":"my-tickets-write-solution-link","from":"in-progress","to":"evaluating"}

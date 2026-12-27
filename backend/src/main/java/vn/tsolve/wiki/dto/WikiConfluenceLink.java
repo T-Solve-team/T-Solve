@@ -8,6 +8,7 @@ public record WikiConfluenceLink(
         String email,
         Instant linkedAt,
         String linkedBy,
+        boolean pagesChosen,
         Instant lastSyncAt,
         String lastSyncResult,
         String lastSyncErrorCode) {}

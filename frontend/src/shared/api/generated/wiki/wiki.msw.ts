@@ -13,6 +13,7 @@ import type { HttpResponseResolver, RequestHandlerOptions } from 'msw';
 
 import { WikiDocumentType, WikiIndexStatus } from '../model';
 import type {
+  ChooseWikiConfluencePagesRequest,
   CreateWikiFolderRequest,
   ExtractWikiUploadsBody,
   GrantWikiPermissionsRequest,
@@ -21,6 +22,7 @@ import type {
   ReplaceWikiConfluenceCredentialRequest,
   UpdateWikiFolderRequest,
   WikiConfluenceLink,
+  WikiConfluencePages,
   WikiDocumentDetail,
   WikiDocumentRef,
   WikiDocumentSummary,
@@ -76,6 +78,7 @@ export const getGetWikiSpaceSettingsResponseMock = (
       email: faker.string.alpha({ length: { min: 10, max: 20 } }),
       linkedAt: faker.date.past().toISOString().slice(0, 19) + 'Z',
       linkedBy: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      pagesChosen: faker.datatype.boolean(),
       lastSyncAt: faker.helpers.arrayElement([
         faker.date.past().toISOString().slice(0, 19) + 'Z',
         null,
@@ -122,6 +125,7 @@ export const getLinkWikiSpaceToConfluenceResponseMock = (
   email: faker.string.alpha({ length: { min: 10, max: 20 } }),
   linkedAt: faker.date.past().toISOString().slice(0, 19) + 'Z',
   linkedBy: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  pagesChosen: faker.datatype.boolean(),
   lastSyncAt: faker.helpers.arrayElement([
     faker.date.past().toISOString().slice(0, 19) + 'Z',
     null,
@@ -137,6 +141,32 @@ export const getLinkWikiSpaceToConfluenceResponseMock = (
   ...overrideResponse,
 });
 
+export const getListWikiConfluencePagesResponseMock = (
+  overrideResponse: Partial<Extract<WikiConfluencePages, object>> = {},
+): WikiConfluencePages => ({
+  defaultSelected: faker.datatype.boolean(),
+  marks: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
+    contentId: faker.string.alpha({ length: { min: 10, max: 64 } }),
+    selected: faker.datatype.boolean(),
+  })),
+  items: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
+    contentId: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    parentId: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      null,
+    ]),
+    type: faker.helpers.arrayElement([
+      'page',
+      'folder',
+      'whiteboard',
+      'database',
+      'embed',
+    ] as const),
+    title: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  })),
+  ...overrideResponse,
+});
+
 export const getReplaceWikiConfluenceCredentialResponseMock = (
   overrideResponse: Partial<Extract<WikiConfluenceLink, object>> = {},
 ): WikiConfluenceLink => ({
@@ -144,6 +174,7 @@ export const getReplaceWikiConfluenceCredentialResponseMock = (
   email: faker.string.alpha({ length: { min: 10, max: 20 } }),
   linkedAt: faker.date.past().toISOString().slice(0, 19) + 'Z',
   linkedBy: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  pagesChosen: faker.datatype.boolean(),
   lastSyncAt: faker.helpers.arrayElement([
     faker.date.past().toISOString().slice(0, 19) + 'Z',
     null,
@@ -463,6 +494,57 @@ export const getUnlinkWikiSpaceFromConfluenceMockHandler = (
   return http.delete<{ spaceId: string }>(
     '*/api/v1/wiki/spaces/:spaceId/confluence-link',
     async (info: Parameters<HttpResponseResolver<{ spaceId: string }>>[0]) => {
+      if (typeof overrideResponse === 'function') {
+        await overrideResponse(info);
+      }
+
+      return new HttpResponse(null, { status: 204 });
+    },
+    options,
+  );
+};
+
+export const getListWikiConfluencePagesMockHandler = (
+  overrideResponse?:
+    | WikiConfluencePages
+    | ((
+        info: Parameters<HttpResponseResolver<{ spaceId: string }>>[0],
+      ) => Promise<WikiConfluencePages> | WikiConfluencePages),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get<{ spaceId: string }>(
+    '*/api/v1/wiki/spaces/:spaceId/confluence-pages',
+    async (info: Parameters<HttpResponseResolver<{ spaceId: string }>>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === 'function'
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getListWikiConfluencePagesResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getChooseWikiConfluencePagesMockHandler = (
+  overrideResponse?:
+    | void
+    | ((
+        info: Parameters<
+          HttpResponseResolver<{ spaceId: string }, ChooseWikiConfluencePagesRequest>
+        >[0],
+      ) => Promise<void> | void),
+  options?: RequestHandlerOptions,
+) => {
+  return http.put<{ spaceId: string }, ChooseWikiConfluencePagesRequest>(
+    '*/api/v1/wiki/spaces/:spaceId/confluence-pages',
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ spaceId: string }, ChooseWikiConfluencePagesRequest>
+      >[0],
+    ) => {
       if (typeof overrideResponse === 'function') {
         await overrideResponse(info);
       }
@@ -923,6 +1005,8 @@ export const getWikiMock = () => [
   getGrantWikiPermissionsMockHandler(),
   getLinkWikiSpaceToConfluenceMockHandler(),
   getUnlinkWikiSpaceFromConfluenceMockHandler(),
+  getListWikiConfluencePagesMockHandler(),
+  getChooseWikiConfluencePagesMockHandler(),
   getSyncWikiSpaceFromConfluenceMockHandler(),
   getReplaceWikiConfluenceCredentialMockHandler(),
   getRevokeWikiPermissionMockHandler(),

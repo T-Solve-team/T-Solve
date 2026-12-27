@@ -111,8 +111,12 @@ public class WikiConfluenceSyncJobHandler implements TenantJobHandler {
             fail(link, "UNREACHABLE", 0, failure);
             return;
         }
-        List<UUID> toIndex = transaction.execute(status -> write(linkId, source));
-        for (UUID document : toIndex == null ? List.<UUID>of() : toIndex) {
+        List<UUID> toIndex = transaction.execute(status -> write(link, source));
+        if (toIndex == null) {
+            runAgain(linkId);
+            return;
+        }
+        for (UUID document : toIndex) {
             try {
                 jobs.getObject().enqueue("wiki-index", document);
             } catch (RuntimeException failure) {
@@ -121,6 +125,19 @@ public class WikiConfluenceSyncJobHandler implements TenantJobHandler {
                         document,
                         failure.getClass().getSimpleName());
             }
+        }
+    }
+
+    /** AC-009.27: the row is QUEUED again; without a worker to take it, the next recurring run does (AC-009.5). */
+    private void runAgain(UUID linkId) {
+        try {
+            jobs.getObject().enqueue(TYPE, linkId);
+        } catch (RuntimeException failure) {
+            transaction.execute(status -> links.release(linkId));
+            log.warn(
+                    "Could not queue the Confluence sync again link={} ({})",
+                    linkId,
+                    failure.getClass().getSimpleName());
         }
     }
 
@@ -134,6 +151,8 @@ public class WikiConfluenceSyncJobHandler implements TenantJobHandler {
         var pages = new ArrayList<PageRead>();
         var tree = new LinkedHashMap<String, FolderRead>();
         for (Page page : confluence.pages(account, link.getSpaceKey())) {
+            if (!link.isSelected(
+                    page.id(), page.ancestors().stream().map(Content::id).toList())) continue;
             String parentId = null;
             int level = 0;
             boolean viewRestricted = false;
@@ -148,11 +167,16 @@ public class WikiConfluenceSyncJobHandler implements TenantJobHandler {
         return new SourceRead(pages, List.copyOf(tree.values()));
     }
 
-    private List<UUID> write(UUID linkId, SourceRead source) {
-        var locked = links.lockById(linkId);
+    /** Answers the documents to index, or null when the selection changed since {@code claimed} was read. */
+    private List<UUID> write(SpaceConfluenceLink claimed, SourceRead source) {
+        var locked = links.lockById(claimed.getId());
         if (locked.isEmpty()) return List.of();
         var link = locked.get();
         Instant now = Instant.now();
+        if (!link.hasSameSelection(claimed)) {
+            link.requeueSync(now);
+            return null;
+        }
         Map<String, Folder> goneFolders = folders.findBySpaceId(link.getSpaceId()).stream()
                 .collect(Collectors.toMap(Folder::getSourceContentId, Function.identity()));
         Map<String, UUID> folderIds = writeFolders(link, source.folders(), goneFolders, now);
@@ -268,8 +292,15 @@ public class WikiConfluenceSyncJobHandler implements TenantJobHandler {
                 link.getSpaceKey(),
                 httpStatus,
                 failure.getClass().getSimpleName());
-        transaction.executeWithoutResult(status -> links.lockById(link.getId())
-                .ifPresent(locked -> locked.finishSync(SyncResult.FAILED, errorCode, Instant.now())));
+        Boolean again = transaction.execute(status -> {
+            var locked = links.lockById(link.getId());
+            if (locked.isEmpty()) return false;
+            locked.get().finishSync(SyncResult.FAILED, errorCode, Instant.now());
+            if (locked.get().hasSameSelection(link)) return false;
+            locked.get().requeueSync(Instant.now());
+            return true;
+        });
+        if (Boolean.TRUE.equals(again)) runAgain(link.getId());
     }
 
     private static String cut(String title) {
