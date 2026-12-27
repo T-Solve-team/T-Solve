@@ -134,7 +134,9 @@ public class DashboardServiceImpl implements DashboardService {
     }
 
     private Coverage coverage(List<TicketStatusCount> counts) {
+        // Tickets of a Project without a Department count in the totals only (BUG-681).
         var byDepartment = counts.stream()
+                .filter(row -> row.departmentId() != null)
                 .collect(Collectors.groupingBy(
                         TicketStatusCount::departmentId, LinkedHashMap::new, Collectors.toList()));
         var perDepartment = byDepartment.values().stream()
@@ -146,11 +148,8 @@ public class DashboardServiceImpl implements DashboardService {
                             department.departmentId(), department.name(), published, all, share(published, all));
                 })
                 .toList();
-        long published = perDepartment.stream()
-                .mapToLong(DepartmentCoverage::publishedTickets)
-                .sum();
-        long all =
-                perDepartment.stream().mapToLong(DepartmentCoverage::allTickets).sum();
+        long published = countStatus(counts, "PUBLISHED");
+        long all = counts.stream().mapToLong(TicketStatusCount::count).sum();
         return new Coverage(published, all, share(published, all), perDepartment);
     }
 
