@@ -34,7 +34,7 @@ export const WRONG_MARK_LABELS: Record<IssueAssistWrongMarkReason, string> = {
   OTHER: 'Other',
 };
 
-export const TIMELINE_LABELS: ReadonlyMap<string, string> = new Map([
+const TIMELINE_LABELS: ReadonlyMap<string, string> = new Map([
   ['COMMENTED', 'Suggestion posted'],
   ['ANSWERED', 'Reporter answered'],
   ['CLOSED', 'Issue closed'],
@@ -49,6 +49,21 @@ export const TIMELINE_LABELS: ReadonlyMap<string, string> = new Map([
   ['ACTION_FAILED', 'Action failed'],
   ['REOPENED', 'Reopened'],
 ]);
+
+/** The way in an AUTO_ASSIGNED reason such as `LEAST_WORK:5:SLA`; older events hold a score there. */
+const AUTO_ASSIGN_LABELS: ReadonlyMap<string, string> = new Map([
+  ['SIMILAR_TICKETS', 'Auto-assigned: solved similar tickets'],
+  ['LEAST_WORK', 'Auto-assigned: least work'],
+]);
+
+/** What a timeline entry says; the reason is null when the label already says it. */
+export function timelineText(type: string, reason: string | null) {
+  const autoAssigned =
+    type === 'AUTO_ASSIGNED' && AUTO_ASSIGN_LABELS.get(reason?.split(':')[0] ?? '');
+  return autoAssigned
+    ? { label: autoAssigned, reason: null }
+    : { label: TIMELINE_LABELS.get(type) ?? type, reason };
+}
 
 export const BEFORE_ISSUE_ASSIST = 'Recorded before Issue Assist';
 

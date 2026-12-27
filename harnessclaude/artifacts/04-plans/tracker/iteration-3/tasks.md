@@ -350,3 +350,28 @@ NO_SUGGESTION anyway. `IssueHandoverImpl` does not change: a reopen or a "Not so
 for Jira unavailable.
 **Dependencies:** Task 50
 **Estimated size:** small
+
+## Task 52: Auto-assign by skill, urgency and workload
+
+**Story:** STORY-023
+**Feature:** auto-assign-urgency
+**Jira:** KAN-678
+**Description:** AC-023.1 to AC-023.15 and AC-023.17, as the design section "auto-assign by skill, urgency and workload".
+**Files:**
+- Create: `tracker/service/impl/UrgencyScale.java`, `tracker/dto/TrackerUrgencyFields.java`, `tracker/dto/Urgency.java`
+- Modify: `tracker/service/impl/ResolverRecommender.java`, `tracker/service/impl/IssueHandoverImpl.java`, `tracker/dto/Recommendation.java`, `tracker/client/TicketTrackerClient.java`, `tracker/client/JiraClient.java`, `backend/src/main/java/vn/tsolve/identity/repository/ProjectRolesRepository.java`, `application.yml`, `.env.example`, `infra/compose.staging.yml`
+- Test: `UrgencyScaleTest`, `ResolverRecommenderTest`, `IssueHandoverImplTest`, `JiraClientAutoAssignTest`
+**Dependencies:** Task 49
+**Estimated size:** medium
+
+## Task 53: Show why an Issue was auto-assigned
+
+**Story:** STORY-023
+**Feature:** auto-assign-timeline
+**Jira:** KAN-678
+**Description:** AC-023.16 on the Issue Assist timeline (web).
+**Files:**
+- Modify: `frontend/src/features/triage/lib/issue-assist-labels.ts`, `frontend/src/features/triage/components/IssueAssistDetail.tsx`
+- Test: `frontend/src/features/triage/pages/IssueAssistPage.test.tsx`
+**Dependencies:** Task 52
+**Estimated size:** small

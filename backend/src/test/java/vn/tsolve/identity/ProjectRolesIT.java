@@ -129,6 +129,21 @@ class ProjectRolesIT {
         });
     }
 
+    /** The tracker gives an Issue nobody knows to the oldest Account when all else is equal. */
+    @Test
+    void listsResolversInTheOrderTheyWereAdded_tracker_AC_023_14() {
+        JdbcTemplate db = TwoTenantDatabases.tenantA();
+        UUID oldest = new UUID(539, 399);
+        account(db, oldest, "ACTIVE");
+        membership(db, oldest, PROJECT, "MEMBER");
+        db.update("UPDATE app_user SET created_at = created_at - interval '1 day' WHERE id = ?", oldest);
+
+        scope.runIn(TwoTenantDatabases.ACME, () -> {
+            assertThat(roles.resolvers(PROJECT)).containsExactly(oldest, RESOLVER);
+            return null;
+        });
+    }
+
     @Test
     void handlesNullUnknownAndUnbound_AC_015_3() {
         UUID unknown = UUID.randomUUID();

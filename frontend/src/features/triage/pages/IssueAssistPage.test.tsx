@@ -370,6 +370,30 @@ describe('Issue Assist', () => {
     expect(unknown).toHaveTextContent('ESCALATED');
   });
 
+  it('AC-023.16 says why an issue was auto-assigned, without the code', async () => {
+    const at = '2026-12-28T02:16:00Z';
+    server.use(
+      http.get(DETAIL, () =>
+        HttpResponse.json<IssueAssistDetail>({
+          ...detail,
+          timeline: ['SIMILAR_TICKETS:3:PRIORITY', 'LEAST_WORK:5:SLA'].map((reason) => ({
+            type: 'AUTO_ASSIGNED',
+            at,
+            actorName: null,
+            reason,
+          })),
+        }),
+      ),
+    );
+    renderApp(paths.issueAssistDetail(ISSUE), { role: 'TICKET_RESOLVER' });
+    expect(await issueHeading(ISSUE)).toBeVisible();
+    const timeline = detailPane().getByRole('list', { name: 'Timeline' });
+    const [similar, least] = within(timeline).getAllByRole('listitem');
+    expect(similar).toHaveTextContent('Auto-assigned: solved similar tickets');
+    expect(least).toHaveTextContent('Auto-assigned: least work');
+    expect(timeline).not.toHaveTextContent(/SIMILAR_TICKETS|LEAST_WORK/);
+  });
+
   it('AC-008.7 validates Other, keeps the popup on a refused submit, reloads the wrong mark after 201, and hides the action', async () => {
     const refusal = { field_name: 'Details', max_length: 500 };
     server.use(
