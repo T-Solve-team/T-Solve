@@ -313,6 +313,7 @@ class WikiConfluenceServiceImplTest {
         service.unlink(manager, spaceId);
 
         verify(links).deleteDocumentsOfSpace(7L);
+        verify(links).deleteFoldersOfSpace(7L);
         verify(links).delete(link);
         verify(audit)
                 .record(

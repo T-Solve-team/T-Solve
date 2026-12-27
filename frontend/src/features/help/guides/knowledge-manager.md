@@ -179,12 +179,11 @@ Knowledge Managers of a linked Space.
 
 **Result**
 
-Synchronisation adds new pages and updates changed pages. You can [open a page at its source](employee.md#read-or-download-a-document).
+Synchronisation adds new pages, updates changed pages and deletes pages that are no longer in Confluence. Folders follow the Confluence page tree. Only Knowledge Managers see the folders of restricted pages. You can [open a page at its source](employee.md#read-or-download-a-document).
 
 **If something goes wrong**
 
 - **Failed** beside **Last synchronisation** shows an error code. For “UNAUTHORIZED”, replace the token.
-- “No longer at the source” marks a stored page that synchronisation could no longer find.
 - “Import from Confluence failed: UNAUTHORIZED.” Check the credentials before trying again.
 
 ## Unlink Confluence

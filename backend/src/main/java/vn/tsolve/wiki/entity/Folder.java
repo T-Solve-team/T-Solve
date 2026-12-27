@@ -7,6 +7,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.UUID;
 
 @Entity
@@ -23,7 +24,7 @@ public class Folder {
     @Column(name = "parent_id")
     private UUID parentId;
 
-    @Column(name = "name", nullable = false, length = 100)
+    @Column(name = "name", nullable = false, length = 200)
     private String name;
 
     @Column(name = "level", nullable = false)
@@ -38,6 +39,12 @@ public class Folder {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    @Column(name = "source_content_id", length = 64)
+    private String sourceContentId;
+
+    @Column(name = "access_unmapped", nullable = false)
+    private boolean accessUnmapped;
+
     protected Folder() {}
 
     public Folder(long spaceId, UUID parentId, String name, short level, UUID createdBy, Instant now) {
@@ -48,6 +55,32 @@ public class Folder {
         this.createdBy = createdBy;
         this.createdAt = now;
         this.updatedAt = now;
+    }
+
+    /** A page with pages below it, or another content of the Confluence page tree (AC-009.23). */
+    public static Folder fromConfluence(
+            long spaceId,
+            String contentId,
+            UUID parentId,
+            String name,
+            short level,
+            boolean accessUnmapped,
+            UUID createdBy,
+            Instant now) {
+        var folder = new Folder(spaceId, parentId, name, level, createdBy, now);
+        folder.sourceContentId = contentId;
+        folder.accessUnmapped = accessUnmapped;
+        return folder;
+    }
+
+    /** AC-009.25: the folder follows its content; an unchanged one keeps its update time. */
+    public void updateFromConfluence(UUID parentId, String name, short level, boolean accessUnmapped, Instant now) {
+        if (Objects.equals(this.parentId, parentId)
+                && this.name.equals(name)
+                && this.level == level
+                && this.accessUnmapped == accessUnmapped) return;
+        edit(name, parentId, level, now);
+        this.accessUnmapped = accessUnmapped;
     }
 
     public UUID getId() {
@@ -80,6 +113,14 @@ public class Folder {
 
     public short getLevel() {
         return level;
+    }
+
+    public String getSourceContentId() {
+        return sourceContentId;
+    }
+
+    public boolean isAccessUnmapped() {
+        return accessUnmapped;
     }
 
     public UUID getCreatedBy() {

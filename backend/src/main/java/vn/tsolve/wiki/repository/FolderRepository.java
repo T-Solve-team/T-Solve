@@ -1,14 +1,23 @@
 package vn.tsolve.wiki.repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import vn.tsolve.wiki.entity.Folder;
 
 public interface FolderRepository extends JpaRepository<Folder, UUID> {
     long countByParentId(UUID parentId);
+
+    List<Folder> findBySpaceId(long spaceId);
+
+    /** One statement, so parents and their sub-folders can go together. */
+    @Modifying
+    @Query("delete from Folder f where f.id in :ids")
+    void deleteByIds(@Param("ids") Collection<UUID> ids);
 
     @Query(value = """
             WITH RECURSIVE subtree AS (

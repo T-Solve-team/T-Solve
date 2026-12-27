@@ -42,7 +42,6 @@ export const STATUS_TAGS = {
   INDEX_FAILED: { label: 'Index failed', color: 'red' },
   // Wiki document from a linked Confluence space (wiki AC-009.19).
   CONFLUENCE: { label: 'Confluence', color: 'blue' },
-  NOT_AT_SOURCE: { label: 'No longer at the source', color: 'yellow' },
   // Knowledge gap (knowledge-gap AC-010.2)
   OPEN: { label: 'Open', color: 'blue' },
   CLOSED: { label: 'Closed', color: 'green' },

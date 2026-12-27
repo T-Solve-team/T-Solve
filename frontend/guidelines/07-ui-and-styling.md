@@ -85,7 +85,7 @@ outline; only yellow is filled.
 |---|---|---|
 | Blue | waiting or in progress | Pending review · Open · Drafting… · AI drafted · Indexing · Confluence |
 | Green | done or working | Published · Active · Connected · Completed · Valid · Closed · Indexed · Simple |
-| Yellow | needs attention | Changes requested · Needs update · Needs Solution · Overdue · Reopened · Not opened · No longer at the source · Complex |
+| Yellow | needs attention | Changes requested · Needs update · Needs Solution · Overdue · Reopened · Not opened · Complex |
 | Red | failed or refused | Rejected · Failed · Error · Not connected · Index failed · AI could not draft |
 | Grey | not in use | Draft · Expired · Unpublished · Deactivated · Removed · Deleted · In trash |
 

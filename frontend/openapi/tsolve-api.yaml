@@ -5591,10 +5591,10 @@ components:
         folderId: { type: string, format: uuid }
         parentId: { type: [string, 'null'], format: uuid }
         name: { type: string }
-        level: { type: integer, minimum: 1, maximum: 3 }
+        level: { type: integer, minimum: 1, description: At most 3 unless the Space is linked to Confluence. }
     WikiDocumentSummary:
       type: object
-      required: [documentId, title, spaceId, spaceName, folderId, folderName, visibility, documentType, owner, updatedAt, indexStatus, source, sourceUrl, notAtSource]
+      required: [documentId, title, spaceId, spaceName, folderId, folderName, visibility, documentType, owner, updatedAt, indexStatus, source, sourceUrl]
       properties:
         documentId: { type: string, format: uuid }
         title: { type: string }
@@ -5612,7 +5612,6 @@ components:
           description: Why the last indexing run failed, when indexStatus is FAILED; the worker retries on its own.
         source: { type: string, enum: [UPLOAD, CONFLUENCE], description: Where the document comes from (AC-009.18). }
         sourceUrl: { type: [string, 'null'], description: The page at Confluence; null for an upload. }
-        notAtSource: { type: boolean, description: The last synchronisation no longer found the page; always false for an upload. }
     WikiIndexStatus:
       type: string
       description: Search and Chatbot indexing of the document; the worker sets INDEXED or FAILED after upload.

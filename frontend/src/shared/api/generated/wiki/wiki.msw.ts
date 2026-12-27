@@ -192,7 +192,6 @@ export const getListCompanyWideDocumentsResponseMock = (): WikiDocumentSummary[]
       faker.string.alpha({ length: { min: 10, max: 20 } }),
       null,
     ]),
-    notAtSource: faker.datatype.boolean(),
   }));
 
 export const getCreateWikiFolderResponseMock = (
@@ -201,7 +200,7 @@ export const getCreateWikiFolderResponseMock = (
   folderId: faker.string.uuid(),
   parentId: faker.helpers.arrayElement([faker.string.uuid(), null]),
   name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  level: faker.number.int({ min: 1, max: 3 }),
+  level: faker.number.int({ min: 1 }),
   ...overrideResponse,
 });
 
@@ -210,7 +209,7 @@ export const getListWikiFoldersResponseMock = (): WikiFolder[] =>
     folderId: faker.string.uuid(),
     parentId: faker.helpers.arrayElement([faker.string.uuid(), null]),
     name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    level: faker.number.int({ min: 1, max: 3 }),
+    level: faker.number.int({ min: 1 }),
   }));
 
 export const getUpdateWikiFolderResponseMock = (
@@ -219,7 +218,7 @@ export const getUpdateWikiFolderResponseMock = (
   folderId: faker.string.uuid(),
   parentId: faker.helpers.arrayElement([faker.string.uuid(), null]),
   name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  level: faker.number.int({ min: 1, max: 3 }),
+  level: faker.number.int({ min: 1 }),
   ...overrideResponse,
 });
 
@@ -254,7 +253,6 @@ export const getListWikiDocumentsResponseMock = (): WikiDocumentSummary[] =>
       faker.string.alpha({ length: { min: 10, max: 20 } }),
       null,
     ]),
-    notAtSource: faker.datatype.boolean(),
   }));
 
 export const getExtractWikiUploadsResponseMock = (): WikiUploadPreview[] =>
@@ -298,7 +296,6 @@ export const getSearchWikiDocumentsResponseMock = (): WikiDocumentSummary[] =>
       faker.string.alpha({ length: { min: 10, max: 20 } }),
       null,
     ]),
-    notAtSource: faker.datatype.boolean(),
   }));
 
 export const getGetWikiDocumentResponseMock = (): WikiDocumentDetail => ({
@@ -326,7 +323,6 @@ export const getGetWikiDocumentResponseMock = (): WikiDocumentDetail => ({
       faker.string.alpha({ length: { min: 10, max: 20 } }),
       null,
     ]),
-    notAtSource: faker.datatype.boolean(),
   },
   ...{
     content: faker.string.alpha({ length: { min: 10, max: 20 } }),
