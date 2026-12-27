@@ -1095,8 +1095,9 @@ describe('MyTicketsPage', () => {
     renderApp('/my-tickets', { role: 'TICKET_RESOLVER' });
     await findTable();
     await user.click(await screen.findByRole('button', { name: /Load more/ }));
-    expect(await screen.findByText(msg('MSG07'))).toBeInTheDocument();
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent(msg('MSG07'));
     expect(screen.queryByText(msg('MSG06'))).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'OK' }));
+    await user.click(within(dialog).getByRole('button', { name: 'OK' }));
   });
 });
