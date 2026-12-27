@@ -331,6 +331,7 @@ public class ChatbotAnswerServiceImpl implements ChatbotAnswerService {
         // Check the final reply only. A valid marker on an unsupported step is not a reason to ask for more markers.
         if (!noAnswer && cited.answers()) {
             text = StepSources.recite(text, kept);
+            text = StepSources.dropUnrelatedSteps(question, retrievalText, text, kept);
             cited = Citations.of(text, kept);
             cited = checkContacts(question, text, kept, cited);
         }
