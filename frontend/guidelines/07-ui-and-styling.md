@@ -34,7 +34,7 @@ variable (`--ant-color-primary`, `--ant-color-border`, …), so CSS Modules use 
 | bg/container and bg/layout · bg/subtle | `colorBgContainer`, `colorBgLayout` · `colorFillAlter` | #FFFFFF · #F4F6FD |
 | Body (Inter 14/22) · Small (12/20) | `fontFamily`, `fontSize` · `fontSizeSM` | Inter 14 · 12 |
 | H1 30/36 (Archivo) · H2 20/28 · H3 16/24 (Inter Semi Bold) | `fontSizeHeading1` · `fontSizeHeading2` · `fontSizeHeading3` | 30 · 20 · 16 |
-| Section title (Archivo 24) · Number (Archivo 40) | `SectionCard` title · `StatCard` value | 24 · 40 |
+| Section title (Archivo 24) · Number (Archivo 40) | `SectionCard` and popup title · `StatCard` value | 24 · 40 |
 | corners | `borderRadius`, `borderRadiusLG` · `borderRadiusSM`, `borderRadiusXS` | 4 · 2 |
 | lines | `lineWidth` | 1.5 |
 | controls | `controlHeight` · `controlHeightSM` · `controlHeightLG` | 44 · 32 · 48 |
@@ -64,7 +64,7 @@ Each "Web/…" component maps to exactly one thing in code. Props mirror the Fig
 | Figma component | Code | Notes |
 |---|---|---|
 | Web/Button (Primary/Default/Text/Link/Danger × states) | antd `Button` (`type`, `danger`, `loading`, `disabled`) | no wrapper; states come from antd |
-| Web/Checkbox · Web/Tooltip · Web/Tabs · Web/Pagination · Web/Alert · Web/Descriptions | antd `Checkbox` · `Tooltip` · `Tabs` (`items`) · (inside `DataTable`) · `Alert` · `Descriptions` | tokens only |
+| Web/Checkbox · Web/Tooltip · Web/Tabs · Web/Pagination · Web/Alert · Web/Descriptions | antd `Checkbox` · `Tooltip` · `Tabs` (`items`; `type="card"` for the tabs of a page, none inside a card or a popup) · (inside `DataTable`) · `Alert` · `Descriptions` | tokens only |
 | Web/Toast (Success/Error/Info) | `showMessage(code)` from `@/shared/messages` | never antd `message` directly |
 | Web/Form Field (Input/TextArea/Select/Date range/Search × states) | `FormField` + antd inputs | see [09](09-forms-and-validation.md) |
 | Web/Status Tag | `StatusTag` (`status`: API value, e.g. `"PENDING_REVIEW"`) | colours and labels defined only in `STATUS_TAGS` |
@@ -88,6 +88,11 @@ outline; only yellow is filled.
 | Yellow | needs attention | Changes requested · Needs update · Needs Solution · Overdue · Reopened · Not opened · No longer at the source · Complex |
 | Red | failed or refused | Rejected · Failed · Error · Not connected · Index failed · AI could not draft |
 | Grey | not in use | Draft · Expired · Unpublished · Deactivated · Removed · Deleted · In trash |
+
+Popup look (Figma "Web/Modal"): 1.5 px navy outline, the name in the "Section title" style above a navy line. The question of
+a `ConfirmDialog` is a sentence, so it stays in Inter and has no line. Toasts are white on navy; an `Alert` keeps the tint and
+icon of its kind and a navy outline. `EmptyState`, `LoadingState` and `ErrorState` are 240 high with a 16 px message.
+What antd takes as a prop and not as a token (loading ring, tab weight) is in `app/theme/component-config.tsx`.
 
 Table look (Figma "Web/Table"): one 1.5 px navy outline round the rows, cell padding 12, header on bg/subtle with Small
 Semi Bold titles, no tint on the sorted column. `DataTable` draws the outline itself, so a page puts no card around it;
@@ -132,7 +137,7 @@ import styles from './WikiHomePage.module.css';
 ```
 
 - ❌ No hex/rgb colours, no pixel font sizes — use `var(--ant-…)`. (One exception in the kit: the Figma
-  text styles "Section title" 24 and "Number" 40 in `shared/ui/Cards`, which have no antd token.)
+  text styles "Section title" 24 and "Number" 40 in `shared/ui/Cards` and `shared/ui/ModalTitle`, which have no antd token.)
 - ❌ No `style={{…}}` except for values computed at runtime (e.g. a chart width).
 - ❌ No global CSS (the exceptions: antd's `reset.css`, the `@fontsource/inter` font files and
   `app/theme/archivo.css`, imported once in `main.tsx`), no

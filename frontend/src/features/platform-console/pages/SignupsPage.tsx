@@ -219,6 +219,7 @@ export function SignupsPage() {
     <Flex vertical gap="large">
       <Typography.Title level={1}>Sign-ups</Typography.Title>
       <Tabs
+        type="card"
         activeKey={view}
         onChange={(key) => setParams(key === 'HISTORY' ? { view: key } : {})}
         items={[

@@ -2,6 +2,7 @@ import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
 import { App as AntApp, ConfigProvider } from 'antd';
 import { useState, type ReactNode } from 'react';
 import { MessageHost } from '@/shared/messages';
+import { componentConfig } from '../theme/component-config';
 import { theme } from '../theme/theme';
 import { createAppQueryClient } from './global-errors';
 
@@ -15,7 +16,7 @@ type AppProvidersProps = {
 export function AppProviders({ children, queryClient }: AppProvidersProps) {
   const [client] = useState(() => queryClient ?? createAppQueryClient());
   return (
-    <ConfigProvider theme={theme}>
+    <ConfigProvider theme={theme} {...componentConfig}>
       <AntApp>
         <MessageHost />
         <QueryClientProvider client={client}>{children}</QueryClientProvider>

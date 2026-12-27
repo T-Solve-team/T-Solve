@@ -1,7 +1,7 @@
 import { Modal, type FormInstance } from 'antd';
 import { useRef, type ReactNode } from 'react';
 import { AppForm } from '../AppForm';
-import { ModalTitle, type ModalKind } from '../ModalTitle';
+import { modalClassNames, ModalTitle, type ModalKind } from '../ModalTitle';
 
 type FormModalProps<T> = {
   isOpen: boolean;
@@ -62,6 +62,7 @@ export function FormModal<T>({
     <Modal
       open={isOpen}
       centered
+      classNames={modalClassNames}
       title={<ModalTitle kind={kind}>{title}</ModalTitle>}
       width={width}
       closable={kind === 'form'}
