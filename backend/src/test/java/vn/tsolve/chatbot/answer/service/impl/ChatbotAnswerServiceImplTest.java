@@ -474,6 +474,42 @@ class ChatbotAnswerServiceImplTest {
                         new AnswerSource(3, "WIKI", document, 0.9, true));
     }
 
+    @Test
+    void citesTheSourceThatStatesTheStep_AC_005_3_BUG_616() {
+        withPrinterSolutions();
+        when(llm.chat(any(), isNull())).thenReturn("In sang máy tầng 4 [2].");
+
+        var history = List.of(new ChatbotTurnRequest("Máy in ra trang trắng", "Thay mực [1]."));
+        var response = service.ask(USER, inSession("Nếu vẫn chưa được thì sao?", history));
+
+        assertThat(response.text()).isEqualTo("In sang máy tầng 4 [1].");
+        assertThat(response.citations()).extracting(ChatbotCitation::number).containsExactly(1);
+        ArgumentCaptor<ChatbotAnswer> saved = ArgumentCaptor.forClass(ChatbotAnswer.class);
+        verify(answers).save(saved.capture());
+        assertThat(saved.getValue().getSources())
+                .containsExactly(
+                        new AnswerSource(1, "TICKET", ticketId("blank"), 0.9, true),
+                        new AnswerSource(2, "TICKET", ticketId("general"), 0.88, false));
+        verify(llm).chat(any(), isNull());
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "In ở tầng 4 [2].",
+                "Print on the fourth floor [2].",
+                "Kiểm tra giấy [2].",
+                "In sang máy tầng 4 [1][2]."
+            })
+    void keepsTheStepMarkers_AC_005_3_BUG_616(String reply) {
+        withPrinterSolutions();
+        when(llm.chat(any(), isNull())).thenReturn(reply);
+
+        var response = service.ask(USER, followUp());
+
+        assertThat(response.text()).isEqualTo(reply);
+    }
+
     @ParameterizedTest
     @CsvSource({
         "false, Nếu vẫn chưa được thì sao?",
@@ -1311,6 +1347,21 @@ class ChatbotAnswerServiceImplTest {
     private void withSolution() {
         when(embeddings.embed(any())).thenReturn(List.of(vector));
         when(solutions.nearest(any(), anyDouble(), anyInt())).thenReturn(List.of(solution("private-source", 0.9)));
+    }
+
+    private void withPrinterSolutions() {
+        var blank = new RetrievedSolution(
+                ticketId("blank"),
+                "In ra trang trắng",
+                "Hết mực",
+                "Kiểm tra giấy. Thay mực.",
+                "In sang máy tầng 4",
+                null,
+                "PUBLISHED",
+                0.9);
+        var general = new RetrievedSolution(
+                ticketId("general"), "Máy in tầng 5", "Kẹt giấy", "Kiểm tra giấy.", null, null, "PUBLISHED", 0.88);
+        when(solutions.nearest(vector, 0.7, 15)).thenReturn(List.of(blank, general));
     }
 
     private static RetrievedSolution solution(String symptoms, double similarity) {
