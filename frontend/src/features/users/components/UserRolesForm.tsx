@@ -17,6 +17,7 @@ import { AppForm, EmptyState, ErrorState, FormField, LoadingState, SectionCard }
 import { useRoleUpdateFlow } from '../hooks/useRoleUpdateFlow';
 import { FromJiraLabel } from './FromJiraLabel';
 import { HandOverResponsibilitiesModal } from './HandOverResponsibilitiesModal';
+import { onMultiSelectKeyDown } from './multi-select-keyboard';
 
 type UserRolesFormProps = { user: UserDetail };
 
@@ -70,6 +71,7 @@ export function UserRolesForm({ user }: UserRolesFormProps) {
         >
           <Select
             mode="multiple"
+            onInputKeyDown={onMultiSelectKeyDown}
             allowClear
             disabled={isJira}
             virtual={false}
@@ -129,6 +131,7 @@ export function UserRolesForm({ user }: UserRolesFormProps) {
           >
             <Select
               mode="multiple"
+              onInputKeyDown={onMultiSelectKeyDown}
               virtual={false}
               optionFilterProp="label"
               options={options.data.spaces.map((space) => ({
