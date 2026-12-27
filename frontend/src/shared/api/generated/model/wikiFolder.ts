@@ -13,8 +13,8 @@ export interface WikiFolder {
   parentId: string | null;
   name: string;
   /**
+   * At most 3 unless the Space is linked to Confluence.
    * @minimum 1
-   * @maximum 3
    */
   level: number;
 }

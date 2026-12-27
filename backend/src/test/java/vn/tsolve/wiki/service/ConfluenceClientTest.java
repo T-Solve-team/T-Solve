@@ -140,7 +140,7 @@ class ConfluenceClientTest {
         confluence.verify();
         assertThat(pages).hasSize(3);
         var first = pages.getFirst();
-        assertThat(first.content()).isEqualTo(new Content("page", "101"));
+        assertThat(first.content()).isEqualTo(new Content("page", "101", "Reset"));
         assertThat(first.title()).isEqualTo("Reset");
         assertThat(first.url()).isEqualTo(SITE + "/wiki/spaces/SUP/pages/101");
         assertThat(first.modifiedAt()).isEqualTo(Instant.parse("2026-12-01T10:00:00Z"));
@@ -168,7 +168,7 @@ class ConfluenceClientTest {
     }
 
     @Test
-    void readsAllAncestorsAskingOnceForAParentOutsideThePages_AC_009_10_BUG_687() {
+    void readsAllAncestorsAskingOnceForAParentOutsideThePages_AC_009_10_AC_009_23_BUG_687() {
         answer(SPACE, SPACE_FOUND);
         answer(
                 FIRST_PAGE,
@@ -179,31 +179,33 @@ class ConfluenceClientTest {
                         page("4", parent("9", "folder")),
                         page("5", parent("4", "page")),
                         page("6", parent("8", "embed"))));
-        answer(API + "/folders/9/ancestors?limit=250", "{\"results\":[{\"id\":\"7\",\"type\":\"whiteboard\"}]}");
+        answer(API + "/folders/9", content("9", parent("7", "whiteboard")));
+        answer(API + "/whiteboards/7", content("7", "\"parentId\":null"));
+        answer(API + "/embeds/8", content("8", "\"parentId\":null"));
 
         var pages = client.pages(ACCOUNT, "SUP");
 
         confluence.verify();
-        var folder = new Content("folder", "9");
-        var board = new Content("whiteboard", "7");
+        var folder = new Content("folder", "9", "t");
+        var board = new Content("whiteboard", "7", "t");
         assertThat(pages)
                 .extracting(Page::ancestors)
                 .containsExactly(
                         List.of(),
-                        List.of(new Content("page", "1")),
-                        List.of(new Content("page", "2"), new Content("page", "1")),
+                        List.of(new Content("page", "1", "t")),
+                        List.of(new Content("page", "2", "t"), new Content("page", "1", "t")),
                         List.of(folder, board),
-                        List.of(new Content("page", "4"), folder, board),
-                        List.of(new Content("embed", "8")));
+                        List.of(new Content("page", "4", "t"), folder, board),
+                        List.of(new Content("embed", "8", "t")));
     }
 
     @ParameterizedTest
     @MethodSource("unknownAncestors")
-    void failsWhenTheAncestorsCannotBeKnown_AC_009_10_BUG_687(String[] pages, ResponseCreator ancestors) {
+    void failsWhenTheAncestorsCannotBeKnown_AC_009_10_AC_009_25_BUG_687(String[] pages, ResponseCreator ancestors) {
         answer(SPACE, SPACE_FOUND);
         answer(FIRST_PAGE, pages(pages));
         if (ancestors != null) {
-            confluence.expect(requestTo(API + "/folders/9/ancestors?limit=250")).andRespond(ancestors);
+            confluence.expect(requestTo(API + "/folders/9")).andRespond(ancestors);
         }
 
         assertFails(() -> client.pages(ACCOUNT, "SUP"), "PAGE_UNREADABLE");
@@ -212,12 +214,10 @@ class ConfluenceClientTest {
     private static Stream<Arguments> unknownAncestors() {
         String[] inFolder = {page("1", parent("9", "folder"))};
         String[] loop = {page("1", parent("2", "page")), page("2", parent("1", "page"))};
-        String tooDeep = "{\"results\":["
-                + String.join(",", Collections.nCopies(250, "{\"id\":\"7\",\"type\":\"folder\"}")) + "]}";
         return Stream.of(
                 Arguments.of(inFolder, withStatus(HttpStatus.NOT_FOUND)),
                 Arguments.of(inFolder, withSuccess("{}", MediaType.APPLICATION_JSON)),
-                Arguments.of(inFolder, withSuccess(tooDeep, MediaType.APPLICATION_JSON)),
+                Arguments.of(new String[] {page("1", parent("9", "unknown"))}, null),
                 Arguments.of(loop, null));
     }
 
@@ -257,12 +257,14 @@ class ConfluenceClientTest {
             String type, String collection, String state, boolean expected) {
         answer(API + "/" + collection + "/101/restriction-state", "{\"state\":\"" + state + "\"}");
 
-        assertThat(client.isViewRestricted(ACCOUNT, new Content(type, "101"))).isEqualTo(expected);
+        assertThat(client.isViewRestricted(ACCOUNT, new Content(type, "101", "t")))
+                .isEqualTo(expected);
     }
 
     @Test
     void countsATypeWithoutReadableRestrictionsAsRestricted_AC_009_10_BUG_687() {
-        assertThat(client.isViewRestricted(ACCOUNT, new Content("embed", "8"))).isTrue();
+        assertThat(client.isViewRestricted(ACCOUNT, new Content("embed", "8", "t")))
+                .isTrue();
         confluence.verify();
     }
 
@@ -271,7 +273,7 @@ class ConfluenceClientTest {
     void mapsAnUnreadablePageToPageUnreadable_AC_009_10_AC_009_14(ResponseCreator response) {
         confluence.expect(requestTo(API + "/pages/101/restriction-state")).andRespond(response);
 
-        assertFails(() -> client.isViewRestricted(ACCOUNT, new Content("page", "101")), "PAGE_UNREADABLE");
+        assertFails(() -> client.isViewRestricted(ACCOUNT, new Content("page", "101", "t")), "PAGE_UNREADABLE");
     }
 
     private static Stream<ResponseCreator> unreadableRestrictions() {
@@ -295,6 +297,10 @@ class ConfluenceClientTest {
     private static String page(String id, String fields) {
         return "{\"id\":\"" + id + "\",\"title\":\"t\",\"version\":{\"createdAt\":\"2026-12-01T10:00:00Z\"},"
                 + "\"_links\":{\"webui\":\"/p\"}," + fields + "}";
+    }
+
+    private static String content(String id, String fields) {
+        return "{\"id\":\"" + id + "\",\"title\":\"t\"," + fields + "}";
     }
 
     private static String parent(String id, String type) {

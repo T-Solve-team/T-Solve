@@ -538,16 +538,14 @@ class WikiAccessIT {
     }
 
     @Test
-    void leavesPagesGoneFromConfluenceOrWithUnmappedAccessOutOfEveryAiSource_AC_009_9_AC_009_11() {
+    void leavesPagesWithUnmappedAccessOutOfEveryAiSource_AC_009_11() {
         grant("USER_PERMISSION");
         UUID kept = document(targetSpace, "Kept", "COMPANY_WIDE", "INDEXED");
-        UUID gone = document(targetSpace, "Gone", "COMPANY_WIDE", "INDEXED");
         UUID unmapped = document(targetSpace, "Unmapped", "COMPANY_WIDE", "INDEXED");
-        for (UUID id : List.of(kept, gone, unmapped)) {
+        for (UUID id : List.of(kept, unmapped)) {
             confluence(id);
             chunk(id, 0, "Passage", 1, 0);
         }
-        jdbc.update("UPDATE wiki_document SET not_at_source = true WHERE wiki_document_id = ?", gone);
         jdbc.update("UPDATE wiki_document SET access_unmapped = true WHERE wiki_document_id = ?", unmapped);
 
         assertThat(chatbot.nearest(user, vector(1, 0), 0.5, 10))
@@ -562,14 +560,10 @@ class WikiAccessIT {
         assertThat(triage.nearest(vector(1, 0), 0.5, 10))
                 .extracting(WikiSource::documentId)
                 .containsExactly(kept.toString());
-        assertThat(chatbot.unavailable(user, Set.of(kept, gone, unmapped))).containsExactlyInAnyOrder(gone, unmapped);
-        assertThat(documents.available(
-                        userId.toString(), List.of(kept.toString(), gone.toString(), unmapped.toString())))
+        assertThat(chatbot.unavailable(user, Set.of(kept, unmapped))).containsExactly(unmapped);
+        assertThat(documents.available(userId.toString(), List.of(kept.toString(), unmapped.toString())))
                 .containsExactly(kept.toString());
         assertThat(access.findViewableTitle(userId, kept)).contains("Kept");
-        assertThat(access.findViewableTitle(userId, gone)).isEmpty();
-        // A page gone from Confluence stays readable in the Wiki itself (AC-009.9).
-        assertThat(access.findAvailableDocuments(userId, List.of(gone))).containsExactly(gone);
     }
 
     @Test

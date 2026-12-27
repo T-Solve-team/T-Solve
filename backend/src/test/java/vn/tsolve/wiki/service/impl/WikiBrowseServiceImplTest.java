@@ -43,7 +43,7 @@ class WikiBrowseServiceImplTest {
     void validatesSpaceBeforeListingFolders_AC_002_3() {
         var folders = List.of(new WikiFolder(UUID.randomUUID(), null, "Guides", 1));
         when(repository.findSpace(user, space)).thenReturn(Optional.of(new SpaceAccess(42, true)));
-        when(repository.listFolders(42)).thenReturn(folders);
+        when(repository.listFolders(user, 42)).thenReturn(folders);
         assertThat(service.listFolders(user, space)).isEqualTo(folders);
     }
 
@@ -51,7 +51,7 @@ class WikiBrowseServiceImplTest {
     void requestsRootOrValidatedFolder_AC_002_4() {
         UUID folder = UUID.randomUUID();
         when(repository.findSpace(user, space)).thenReturn(Optional.of(new SpaceAccess(42, true)));
-        when(repository.isFolderInSpace(42, folder)).thenReturn(true);
+        when(repository.isViewableFolder(user, 42, folder)).thenReturn(true);
         service.listDocuments(user, space, null);
         service.listDocuments(user, space, folder);
         verify(repository).listDocuments(user, 42, null);
@@ -63,7 +63,7 @@ class WikiBrowseServiceImplTest {
         when(repository.findSpace(user, space)).thenReturn(Optional.of(new SpaceAccess(42, false)));
         assertThatThrownBy(() -> service.listFolders(user, space)).isInstanceOf(AccessDeniedException.class);
         assertThatThrownBy(() -> service.listDocuments(user, space, null)).isInstanceOf(AccessDeniedException.class);
-        verify(repository, never()).listFolders(42);
+        verify(repository, never()).listFolders(user, 42);
         verify(repository, never()).listDocuments(user, 42, null);
     }
 
@@ -103,8 +103,7 @@ class WikiBrowseServiceImplTest {
                 IndexStatus.INDEXED,
                 null,
                 WikiDocumentSource.UPLOAD,
-                null,
-                false);
+                null);
         when(repository.findDocument(user, id)).thenReturn(Optional.of(detail));
         assertThat(service.getDocument(user, id)).isEqualTo(detail);
     }

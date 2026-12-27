@@ -40,11 +40,13 @@ import vn.tsolve.common.audit.AuditAction;
 import vn.tsolve.common.tenant.TenantContext;
 import vn.tsolve.tracker.dto.JiraAccount;
 import vn.tsolve.tracker.service.JiraServiceAccount;
+import vn.tsolve.wiki.entity.Folder;
 import vn.tsolve.wiki.entity.SpaceConfluenceLink;
 import vn.tsolve.wiki.entity.SpaceConfluenceLink.SyncResult;
 import vn.tsolve.wiki.entity.WikiDocument;
 import vn.tsolve.wiki.entity.WikiDocumentSource;
 import vn.tsolve.wiki.exception.ConfluenceException;
+import vn.tsolve.wiki.repository.FolderRepository;
 import vn.tsolve.wiki.repository.SpaceConfluenceLinkRepository;
 import vn.tsolve.wiki.repository.WikiChunkRepository;
 import vn.tsolve.wiki.repository.WikiDocumentRepository;
@@ -66,6 +68,7 @@ class WikiConfluenceSyncJobHandlerTest {
 
     private final SpaceConfluenceLinkRepository links = mock(SpaceConfluenceLinkRepository.class);
     private final WikiDocumentRepository documents = mock(WikiDocumentRepository.class);
+    private final FolderRepository folders = mock(FolderRepository.class);
     private final WikiChunkRepository chunks = mock(WikiChunkRepository.class);
     private final ConfluenceClient confluence = mock(ConfluenceClient.class);
     private final JiraServiceAccount jiraAccount = mock(JiraServiceAccount.class);
@@ -97,6 +100,7 @@ class WikiConfluenceSyncJobHandlerTest {
         handler = new WikiConfluenceSyncJobHandler(
                 links,
                 documents,
+                folders,
                 chunks,
                 confluence,
                 new ConfluenceStorageText(new TextCleaner()),
@@ -116,6 +120,11 @@ class WikiConfluenceSyncJobHandlerTest {
             ReflectionTestUtils.setField(document, "id", UUID.randomUUID());
             return document;
         });
+        when(folders.save(any())).thenAnswer(call -> {
+            Folder folder = call.getArgument(0);
+            ReflectionTestUtils.setField(folder, "id", UUID.randomUUID());
+            return folder;
+        });
     }
 
     @Test
@@ -131,11 +140,12 @@ class WikiConfluenceSyncJobHandlerTest {
     @Test
     void createsPagesAndIndexesOnlyThoseWithoutViewRestrictions_AC_009_7_AC_009_10_AC_009_11_AC_009_16() {
         pages(
-                page("1", "t".repeat(201), "<p>Three small words</p>", List.of(new Content("page", "root"))),
-                page("2", "Own restriction", "<p></p>", List.of(new Content("page", "root"))),
-                page("3", "Under restriction", "<p>x</p>", List.of(new Content("folder", "hidden"))));
-        when(confluence.isViewRestricted(account, new Content("page", "2"))).thenReturn(true);
-        when(confluence.isViewRestricted(account, new Content("folder", "hidden")))
+                page("1", "t".repeat(201), "<p>Three small words</p>", List.of(new Content("page", "root", "root"))),
+                page("2", "Own restriction", "<p></p>", List.of(new Content("page", "root", "root"))),
+                page("3", "Under restriction", "<p>x</p>", List.of(new Content("folder", "hidden", "hidden"))));
+        when(confluence.isViewRestricted(account, new Content("page", "2", "Own restriction")))
+                .thenReturn(true);
+        when(confluence.isViewRestricted(account, new Content("folder", "hidden", "hidden")))
                 .thenReturn(true);
 
         handler.execute(linkId);
@@ -148,7 +158,7 @@ class WikiConfluenceSyncJobHandlerTest {
                         org.assertj.core.groups.Tuple.tuple("t".repeat(200), 3, false),
                         org.assertj.core.groups.Tuple.tuple("Own restriction", 0, true),
                         org.assertj.core.groups.Tuple.tuple("Under restriction", 1, true));
-        verify(confluence).isViewRestricted(account, new Content("page", "root"));
+        verify(confluence).isViewRestricted(account, new Content("page", "root", "root"));
         verify(jobs).enqueue("wiki-index", saved.getAllValues().getFirst().getId());
         verify(jobs).enqueue(anyString(), any());
         assertThat(link.getLastSyncResult()).isEqualTo(SyncResult.SUCCEEDED);
@@ -158,7 +168,7 @@ class WikiConfluenceSyncJobHandlerTest {
 
     @ParameterizedTest
     @CsvSource({
-        // modified, notAtSource, unmapped, restricted, updated, queued, dropped, newlyUnmapped
+        // modified, moved, unmapped, restricted, updated, queued, dropped, newlyUnmapped
         "false, false, false, false, 0, 0, 0, 0",
         "true,  false, false, false, 1, 1, 0, 0",
         "false, true,  false, false, 1, 0, 0, 0",
@@ -166,24 +176,26 @@ class WikiConfluenceSyncJobHandlerTest {
         "false, false, true,  false, 0, 1, 0, 0",
         "true,  false, true,  true,  1, 0, 0, 0"
     })
-    void updatesAStoredPageByWhatChanged_AC_009_8_AC_009_9_AC_009_10_AC_009_11(
+    void updatesAStoredPageByWhatChanged_AC_009_8_AC_009_10_AC_009_11(
             boolean modified,
-            boolean notAtSource,
+            boolean moved,
             boolean unmapped,
             boolean restricted,
             int updated,
             int queued,
             int dropped,
             int newlyUnmapped) {
-        var document = stored("1", notAtSource);
+        var document = stored("1");
+        if (moved) document.moveTo(UUID.randomUUID(), OLD);
         document.markAccessUnmapped(unmapped, OLD);
         pages(new Page("1", "New title", "u", modified ? NEW : OLD, "Editor", "<p>New text</p>", List.of()));
-        when(confluence.isViewRestricted(account, new Content("page", "1"))).thenReturn(restricted);
+        when(confluence.isViewRestricted(account, new Content("page", "1", "New title")))
+                .thenReturn(restricted);
 
         handler.execute(linkId);
 
         assertThat(document.getTitle()).isEqualTo(modified ? "New title" : "Old title");
-        assertThat(document.isNotAtSource()).isFalse();
+        assertThat(document.getFolderId()).isNull();
         assertThat(document.isAccessUnmapped()).isEqualTo(restricted);
         verify(documents, never()).save(any());
         verify(chunks, times(dropped)).deleteByDocumentId(document.getId());
@@ -192,18 +204,26 @@ class WikiConfluenceSyncJobHandlerTest {
     }
 
     @Test
-    void marksPagesGoneFromConfluenceOnlyOnce_AC_009_9() {
-        var gone = stored("1", false);
-        var alreadyGone = stored("2", true);
-        when(documents.findBySpaceIdAndSource(7L, WikiDocumentSource.CONFLUENCE))
-                .thenReturn(List.of(gone, alreadyGone));
+    void deletesThePagesGoneFromConfluence_AC_009_9_AC_009_16() {
+        var gone = stored("1");
         pages();
 
         handler.execute(linkId);
 
-        assertThat(gone.isNotAtSource()).isTrue();
+        verify(documents).deleteByIds(List.of(gone.getId()));
         verifyAudit(0, 0, 1, 0);
         verifyNoInteractions(jobs);
+    }
+
+    @Test
+    void namesAContentWithoutATitleUntitled_AC_009_23() {
+        pages(page("1", "Guide", "<p>x</p>", List.of(new Content("embed", "8", ""))));
+
+        handler.execute(linkId);
+
+        var saved = ArgumentCaptor.forClass(Folder.class);
+        verify(folders).save(saved.capture());
+        assertThat(saved.getValue().getName()).isEqualTo("Untitled");
     }
 
     @Test
@@ -264,18 +284,17 @@ class WikiConfluenceSyncJobHandlerTest {
         return new Page(id, title, "u", NEW, "Editor", storage, ancestors);
     }
 
-    private WikiDocument stored(String pageId, boolean notAtSource) {
+    private WikiDocument stored(String pageId) {
         var document = WikiDocument.fromConfluence(7L, pageId, "Old title", "u", OLD, "Editor", "Old text", 2, OLD);
         ReflectionTestUtils.setField(document, "id", UUID.randomUUID());
-        document.markNotAtSource(notAtSource, OLD);
         when(documents.findBySpaceIdAndSource(7L, WikiDocumentSource.CONFLUENCE))
                 .thenReturn(List.of(document));
         return document;
     }
 
     /** One audit entry with these counts, or none when the run changed nothing. */
-    private void verifyAudit(int created, int updated, int notAtSource, int accessUnmapped) {
-        verify(audit, times(created + updated + notAtSource + accessUnmapped > 0 ? 1 : 0))
+    private void verifyAudit(int created, int updated, int deleted, int accessUnmapped) {
+        verify(audit, times(created + updated + deleted + accessUnmapped > 0 ? 1 : 0))
                 .record(
                         AuditAction.KNOWLEDGE_SOURCE_CHANGE,
                         "WIKI_SPACE",
@@ -286,7 +305,7 @@ class WikiConfluenceSyncJobHandlerTest {
                                 "spaceKey", "SUP",
                                 "created", created,
                                 "updated", updated,
-                                "notAtSource", notAtSource,
+                                "deleted", deleted,
                                 "accessUnmapped", accessUnmapped));
     }
 }

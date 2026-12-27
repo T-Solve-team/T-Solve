@@ -12,6 +12,7 @@ import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
@@ -31,9 +32,8 @@ public class ConfluenceClient {
     // shortcut: a sync reads at most 5,000 pages and fails above that (TOO_MANY_PAGES); raise when a Space needs more.
     static final int MAX_PAGES = 5_000;
     private static final int USERS_PER_REQUEST = 50;
-    /** The v2 path of each content type whose ancestors and restrictions can be read. */
-    private static final Map<String, String> COLLECTIONS =
-            Map.of("page", "pages", "folder", "folders", "whiteboard", "whiteboards", "database", "databases");
+    /** The content types of the page tree; the v2 path of each is its plural. */
+    private static final Set<String> TYPES = Set.of("page", "folder", "whiteboard", "database", "embed");
 
     private final RestClient.Builder builder;
 
@@ -71,11 +71,10 @@ public class ConfluenceClient {
             next = nextLink(account, body.path("_links").path("next"));
         }
         Map<String, String> names = displayNames(account, results);
-        Map<String, Content> parents = new HashMap<>();
-        for (JsonNode result : results) parents.put(result.path("id").asText(), parent(result));
-        Map<Content, List<Content>> read = new HashMap<>();
+        Map<String, JsonNode> contents = new HashMap<>();
+        for (JsonNode result : results) contents.put(result.path("id").asText(), result);
         return results.stream()
-                .map(result -> page(account, result, names, ancestors(account, result, parents, read)))
+                .map(result -> page(account, result, names, ancestors(account, result, contents)))
                 .toList();
     }
 
@@ -84,11 +83,10 @@ public class ConfluenceClient {
      * not offer to read counts as restricted (AC-009.10).
      */
     public boolean isViewRestricted(Account account, Content content) {
-        String collection = COLLECTIONS.get(content.type());
-        if (collection == null) return true;
+        if (!TYPES.contains(content.type()) || "embed".equals(content.type())) return true;
         String state = get(
                         account,
-                        uri(account, "/api/v2/" + collection + "/{id}/restriction-state", content.id()),
+                        uri(account, "/api/v2/" + content.type() + "s/{id}/restriction-state", content.id()),
                         "PAGE_UNREADABLE")
                 .path("state")
                 .asText();
@@ -132,45 +130,33 @@ public class ConfluenceClient {
         return names;
     }
 
-    /** Follows the parents among the pages read; only a parent outside them costs a request, once per run. */
-    private List<Content> ancestors(
-            Account account, JsonNode result, Map<String, Content> parents, Map<Content, List<Content>> read) {
+    /** Nearest first. Only a content outside the pages read costs a request, once per run. */
+    private List<Content> ancestors(Account account, JsonNode result, Map<String, JsonNode> contents) {
         var ancestors = new LinkedHashSet<Content>();
-        Content parent = parent(result);
-        while (parent != null) {
-            // A page moved while the list was read can close a loop: its real ancestors are unknown.
-            if (!ancestors.add(parent)) throw new ConfluenceException("PAGE_UNREADABLE", 0);
-            if (!COLLECTIONS.containsKey(parent.type())) break; // counts as restricted, whatever is above it
-            if (!parents.containsKey(parent.id())) {
-                ancestors.addAll(read.computeIfAbsent(parent, content -> readAncestors(account, content)));
-                break;
+        JsonNode content = result;
+        while (content.path("parentId").asText(null) != null) {
+            String id = content.path("parentId").asText();
+            String type = content.path("parentType").asText("");
+            JsonNode parent = contents.get(id);
+            if (parent == null) {
+                parent = content(account, type, id);
+                contents.put(id, parent);
             }
-            parent = parents.get(parent.id());
+            // A page moved while the list was read can close a loop: its real ancestors are unknown.
+            if (!ancestors.add(new Content(type, id, parent.path("title").asText(""))))
+                throw new ConfluenceException("PAGE_UNREADABLE", 0);
+            content = parent;
         }
         return List.copyOf(ancestors);
     }
 
-    private List<Content> readAncestors(Account account, Content content) {
-        JsonNode results = get(
-                        account,
-                        uri(
-                                account,
-                                "/api/v2/" + COLLECTIONS.get(content.type()) + "/{id}/ancestors?limit=250",
-                                content.id()),
-                        "PAGE_UNREADABLE")
-                .path("results");
-        // shortcut: one answer holds 250 ancestors; a deeper page fails the run instead of losing a restriction.
-        if (!results.isArray() || results.size() >= 250) throw new ConfluenceException("PAGE_UNREADABLE", 0);
-        var ancestors = new ArrayList<Content>();
-        results.forEach(ancestor -> ancestors.add(
-                new Content(ancestor.path("type").asText(), ancestor.path("id").asText())));
-        return ancestors;
-    }
-
-    /** The parent of a page as v2 lists it, or null at the top of the space. */
-    private static Content parent(JsonNode result) {
-        String id = result.path("parentId").asText(null);
-        return id == null ? null : new Content(result.path("parentType").asText(""), id);
+    /** A content above a page that is not one of the pages read: its title and its own parent (AC-009.25). */
+    private JsonNode content(Account account, String type, String id) {
+        if (!TYPES.contains(type)) throw new ConfluenceException("PAGE_UNREADABLE", 0);
+        JsonNode content = get(account, uri(account, "/api/v2/" + type + "s/{id}", id), "PAGE_UNREADABLE");
+        // Without this an unexpected answer would look like a content at the top of the space.
+        if (!id.equals(content.path("id").asText())) throw new ConfluenceException("PAGE_UNREADABLE", 0);
+        return content;
     }
 
     private JsonNode get(Account account, URI uri, String refusedCode) {
@@ -250,9 +236,9 @@ public class ConfluenceClient {
     }
 
     /** A page or another content of the page tree, by its v2 type ({@code page}, {@code folder}, …) and id. */
-    public record Content(String type, String id) {}
+    public record Content(String type, String id, String title) {}
 
-    /** One page as read: {@code author} is its creator's display name, else its last editor's; null when hidden. */
+    /** One page as read, its ancestors nearest first: {@code author} is its creator's display name, else its last editor's; null when hidden. */
     public record Page(
             String id,
             String title,
@@ -262,7 +248,7 @@ public class ConfluenceClient {
             String storage,
             List<Content> ancestors) {
         public Content content() {
-            return new Content("page", id);
+            return new Content("page", id, title);
         }
     }
 }

@@ -33,7 +33,6 @@ const document: WikiDocumentDetail = {
   indexStatus: 'INDEXED',
   source: 'UPLOAD',
   sourceUrl: null,
-  notAtSource: false,
 };
 
 describe('WikiDocumentPage', () => {
@@ -293,7 +292,6 @@ describe('WikiDocumentPage for a Confluence document', () => {
         content: 'Page text from Confluence',
         source: 'CONFLUENCE',
         sourceUrl: 'https://acme.atlassian.net/wiki/pages/1',
-        notAtSource: false,
       }),
     );
     renderApp(paths.wikiDocument(ID));
@@ -301,29 +299,11 @@ describe('WikiDocumentPage for a Confluence document', () => {
       await screen.findByText('Page text from Confluence', {}, { timeout: 5000 }),
     ).toBeInTheDocument();
     expect(screen.getByText('Confluence')).toBeInTheDocument();
-    expect(screen.queryByText('No longer at the source')).not.toBeInTheDocument();
     const open = screen.getByRole('link', { name: 'Open in Confluence' });
     expect(open).toHaveAttribute('href', 'https://acme.atlassian.net/wiki/pages/1');
     expect(open).toHaveAttribute('target', '_blank');
     expect(open).toHaveAttribute('rel', 'noopener noreferrer');
     expect(screen.queryByRole('link', { name: 'Download' })).not.toBeInTheDocument();
     expect(screen.getByText('Page Author')).toBeInTheDocument();
-  });
-
-  it('AC-009.19 warns No longer at the source while notAtSource', async () => {
-    server.use(
-      getGetWikiDocumentMockHandler({
-        ...document,
-        fileName: null,
-        fileSize: null,
-        source: 'CONFLUENCE',
-        sourceUrl: 'https://acme.atlassian.net/wiki/pages/1',
-        notAtSource: true,
-      }),
-    );
-    renderApp(paths.wikiDocument(ID));
-    expect(
-      await screen.findByText('No longer at the source', {}, { timeout: 5000 }),
-    ).toBeInTheDocument();
   });
 });

@@ -76,8 +76,7 @@ class WikiDocumentControllerTest {
                         IndexStatus.PENDING,
                         null,
                         WikiDocumentSource.UPLOAD,
-                        null,
-                        false)));
+                        null)));
         mvc.perform(get("/api/v1/wiki/documents/search").param("q", "guide"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].documentId").value(id.toString()))
@@ -137,8 +136,7 @@ class WikiDocumentControllerTest {
                         IndexStatus.INDEXED,
                         null,
                         WikiDocumentSource.UPLOAD,
-                        null,
-                        false));
+                        null));
         mvc.perform(get("/api/v1/wiki/documents/{id}", id))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.documentId").value(id.toString()))

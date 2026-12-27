@@ -13,13 +13,11 @@ class WikiConfluenceSchemaIT extends WikiReadTestSupport {
         var id = document(space, null, "Guide", "DEPARTMENT", "INDEXED", "Text");
 
         var row = jdbc.queryForMap(
-                "SELECT source, source_page_id, not_at_source, access_unmapped FROM wiki_document"
-                        + " WHERE wiki_document_id = ?",
+                "SELECT source, source_page_id, access_unmapped FROM wiki_document" + " WHERE wiki_document_id = ?",
                 id);
 
         assertThat(row.get("source")).isEqualTo("UPLOAD");
         assertThat(row.get("source_page_id")).isNull();
-        assertThat(row.get("not_at_source")).isEqualTo(false);
         assertThat(row.get("access_unmapped")).isEqualTo(false);
     }
 
@@ -60,6 +58,26 @@ class WikiConfluenceSchemaIT extends WikiReadTestSupport {
         assertThat(jdbc.queryForObject(
                         "SELECT sync_state FROM wiki_confluence_link WHERE space_id = ?", String.class, space))
                 .isEqualTo("IDLE");
+    }
+
+    @Test
+    void keepsThreeLevelsAndUniqueNamesForFoldersOfTSolveOnly_AC_009_23() {
+        var guides = folder(space, null, "Guides", 1);
+
+        assertThatThrownBy(() -> folder(space, guides, "Deep", 4)).isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> folder(space, null, "guides", 1)).isInstanceOf(DataIntegrityViolationException.class);
+
+        confluenceFolder("1", 4);
+        confluenceFolder("2", 4);
+        assertThatThrownBy(() -> confluenceFolder("1", 4)).isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> confluenceFolder("3", 0)).isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    private void confluenceFolder(String contentId, int level) {
+        jdbc.update("""
+                INSERT INTO folder(space_id, name, level, source_content_id, created_by, created_at, updated_at)
+                VALUES (?, 'Twin', ?, ?, ?, now(), now())
+                """, space, level, contentId, user);
     }
 
     private UUID confluencePage(long spaceId, String pageId) {

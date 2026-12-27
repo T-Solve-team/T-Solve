@@ -28,13 +28,17 @@ public class WikiSearchRepository {
             w.wiki_document_id, w.title, s.public_id AS space_public_id, s.name AS space_name,
             w.folder_id, f.name AS folder_name, w.visibility, w.document_type,
             COALESCE(o.full_name, w.source_author) AS owner, w.updated_at,
-            w.index_status, w.index_error, w.source, w.source_url, w.not_at_source
+            w.index_status, w.index_error, w.source, w.source_url
             """;
     private static final String DOCUMENT_JOINS = """
             FROM wiki_document w JOIN space s ON s.space_id = w.space_id
             LEFT JOIN app_user o ON o.id = w.owner_id
             LEFT JOIN folder f ON f.folder_id = w.folder_id
             """;
+    /** A folder of a restricted Confluence content carries its title: only Knowledge Managers see it (AC-009.24). */
+    private static final String VIEWABLE_FOLDERS = "FROM folder f JOIN space s ON s.space_id = f.space_id "
+            + "WHERE f.space_id = :spaceId AND (f.access_unmapped = false OR (" + AccessSql.MANAGES_SPACE + ")) ";
+
     private final NamedParameterJdbcTemplate jdbc;
 
     public WikiSearchRepository(NamedParameterJdbcTemplate jdbc) {
@@ -105,10 +109,10 @@ public class WikiSearchRepository {
                 (row, index) -> summary(row));
     }
 
-    public List<WikiFolder> listFolders(long spaceId) {
+    public List<WikiFolder> listFolders(UUID userId, long spaceId) {
         return jdbc.query(
-                "SELECT folder_id, parent_id, name, level FROM folder WHERE space_id = :spaceId ORDER BY name, folder_id",
-                Map.of("spaceId", spaceId),
+                "SELECT f.folder_id, f.parent_id, f.name, f.level " + VIEWABLE_FOLDERS + "ORDER BY f.name, f.folder_id",
+                Map.of("userId", userId, "spaceId", spaceId),
                 (row, index) -> new WikiFolder(
                         row.getObject("folder_id", UUID.class),
                         row.getObject("parent_id", UUID.class),
@@ -116,11 +120,11 @@ public class WikiSearchRepository {
                         row.getInt("level")));
     }
 
-    public boolean isFolderInSpace(long spaceId, UUID folderId) {
-        return Boolean.TRUE.equals(
-                jdbc.queryForObject("""
-                SELECT EXISTS (SELECT 1 FROM folder WHERE space_id = :spaceId AND folder_id = :folderId)
-                """, Map.of("spaceId", spaceId, "folderId", folderId), Boolean.class));
+    public boolean isViewableFolder(UUID userId, long spaceId, UUID folderId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS (SELECT 1 " + VIEWABLE_FOLDERS + "AND f.folder_id = :folderId)",
+                Map.of("userId", userId, "spaceId", spaceId, "folderId", folderId),
+                Boolean.class));
     }
 
     public List<WikiDocumentSummary> listDocuments(UUID userId, long spaceId, UUID folderId) {
@@ -174,8 +178,7 @@ public class WikiSearchRepository {
                                     item.indexStatus(),
                                     item.indexError(),
                                     item.source(),
-                                    item.sourceUrl(),
-                                    item.notAtSource());
+                                    item.sourceUrl());
                         })
                 .stream()
                 .findFirst();
@@ -222,8 +225,7 @@ public class WikiSearchRepository {
                 IndexStatus.valueOf(row.getString("index_status")),
                 row.getString("index_error"),
                 WikiDocumentSource.valueOf(row.getString("source")),
-                row.getString("source_url"),
-                row.getBoolean("not_at_source"));
+                row.getString("source_url"));
     }
 
     public record SpaceAccess(long spaceId, boolean viewable) {}

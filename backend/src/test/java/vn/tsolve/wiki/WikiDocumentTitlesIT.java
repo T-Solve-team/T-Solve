@@ -91,8 +91,6 @@ class WikiDocumentTitlesIT extends WikiReadTestSupport {
 
     @Test
     void answersEmptyForTrashedOrUnknownDocuments_AC_001_13() {
-        // STORY-009 (not_at_source / AC-009.9) is not in the schema yet; findViewableTitle reuses
-        // AccessSql.VIEWABLE_DOCUMENT so it will inherit that predicate when STORY-009 lands.
         UUID trashed = document(space, null, "Trashed Guide", "COMPANY_WIDE", "INDEXED", "Body");
         jdbc.update(
                 "UPDATE wiki_document SET status = 'DELETED', deleted_by = ?, deleted_at = now()"

@@ -35,13 +35,13 @@ public class WikiBrowseServiceImpl implements WikiBrowseService {
 
     @Override
     public List<WikiFolder> listFolders(UUID userId, UUID spaceId) {
-        return repository.listFolders(requireViewableSpace(userId, spaceId));
+        return repository.listFolders(userId, requireViewableSpace(userId, spaceId));
     }
 
     @Override
     public List<WikiDocumentSummary> listDocuments(UUID userId, UUID spaceId, UUID folderId) {
         long internalId = requireViewableSpace(userId, spaceId);
-        if (folderId != null && !repository.isFolderInSpace(internalId, folderId)) {
+        if (folderId != null && !repository.isViewableFolder(userId, internalId, folderId)) {
             throw new NotFoundException("MSG04", Map.of());
         }
         return repository.listDocuments(userId, internalId, folderId);

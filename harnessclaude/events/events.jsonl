@@ -4451,6 +4451,12 @@
 {"ts":"2026-12-27T06:30:40.679Z","type":"feature-status","module":"tracker","feature":"my-tickets-write-solution-link","from":"pending","to":"in-progress"}
 {"ts":"2026-12-27T06:38:29.306Z","type":"feature-status","module":"tracker","feature":"my-tickets-screen","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-27T06:38:29.788Z","type":"feature-status","module":"tracker","feature":"my-tickets-screen","from":"evaluating","to":"passing"}
+{"ts":"2026-12-27T07:37:10.306Z","type":"spec-approved","module":"wiki","specHash":"7344984a38be2af34378427a249d8751ba659fad65b8381e524ffd9747f90841"}
+{"ts":"2026-12-27T07:39:16.715Z","type":"feature-status","module":"wiki","feature":"wiki-confluence-tree","from":null,"to":"pending"}
+{"ts":"2026-12-27T07:39:16.745Z","type":"feature-status","module":"wiki","feature":"wiki-confluence-page-selection","from":null,"to":"pending"}
+{"ts":"2026-12-27T07:39:16.774Z","type":"feature-status","module":"wiki","feature":"wiki-confluence-tree","from":"pending","to":"in-progress"}
+{"ts":"2026-12-27T08:32:49.775Z","type":"commit-recorded","module":"wiki","repo":"default","sha":"692c2958a966dfd218d011cf704a5a5b76514726"}
+{"ts":"2026-12-27T08:32:49.810Z","type":"feature-status","module":"wiki","feature":"wiki-confluence-tree","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-27T06:54:06.299Z","type":"feature-status","module":"tracker","feature":"my-tickets-open-draft-api","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-27T06:54:06.651Z","type":"feature-status","module":"tracker","feature":"my-tickets-open-draft-api","from":"evaluating","to":"passing"}
 {"ts":"2026-12-27T06:54:07.000Z","type":"feature-status","module":"tracker","feature":"my-tickets-write-solution-link","from":"in-progress","to":"evaluating"}

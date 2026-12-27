@@ -84,9 +84,6 @@ public class WikiDocument {
     @Column(name = "source_author", length = 255)
     private String sourceAuthor;
 
-    @Column(name = "not_at_source", nullable = false)
-    private boolean notAtSource;
-
     @Column(name = "access_unmapped", nullable = false)
     private boolean accessUnmapped;
 
@@ -136,7 +133,7 @@ public class WikiDocument {
         this.updatedAt = now;
     }
 
-    /** A page of a linked Confluence space (AC-009.7): top level, Department, type OTHER, no Owner or file. */
+    /** A page of a linked Confluence space (AC-009.7): Department, type OTHER, no Owner or file. */
     public static WikiDocument fromConfluence(
             long spaceId,
             String pageId,
@@ -180,8 +177,9 @@ public class WikiDocument {
         this.updatedAt = now;
     }
 
-    public void markNotAtSource(boolean notAtSource, Instant now) {
-        this.notAtSource = notAtSource;
+    /** AC-009.8: the page has another place in the Confluence page tree; its text stays indexed. */
+    public void moveTo(UUID folderId, Instant now) {
+        this.folderId = folderId;
         this.updatedAt = now;
     }
 
@@ -283,10 +281,6 @@ public class WikiDocument {
 
     public String getSourceAuthor() {
         return sourceAuthor;
-    }
-
-    public boolean isNotAtSource() {
-        return notAtSource;
     }
 
     public boolean isAccessUnmapped() {

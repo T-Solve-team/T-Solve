@@ -1,6 +1,7 @@
 package vn.tsolve.wiki;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -45,12 +46,15 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
 import org.springframework.transaction.support.TransactionTemplate;
 import vn.tsolve.common.audit.AuditAction;
 import vn.tsolve.common.audit.AuditService;
+import vn.tsolve.common.exception.NotFoundException;
 import vn.tsolve.common.tenant.TenantContext;
 import vn.tsolve.tracker.dto.JiraAccount;
 import vn.tsolve.tracker.service.JiraServiceAccount;
 import vn.tsolve.wiki.config.WikiConfluenceSyncProperties;
+import vn.tsolve.wiki.dto.WikiFolder;
 import vn.tsolve.wiki.exception.ConfluenceException;
 import vn.tsolve.wiki.repository.AccessRepository;
+import vn.tsolve.wiki.repository.FolderRepository;
 import vn.tsolve.wiki.repository.SpaceConfluenceLinkRepository;
 import vn.tsolve.wiki.repository.WikiChunkRepository;
 import vn.tsolve.wiki.repository.WikiDocumentRepository;
@@ -105,6 +109,7 @@ class WikiConfluenceSyncIT extends WikiReadTestSupport {
         handler = new WikiConfluenceSyncJobHandler(
                 links,
                 context.getBean(WikiDocumentRepository.class),
+                context.getBean(FolderRepository.class),
                 context.getBean(WikiChunkRepository.class),
                 confluence,
                 new ConfluenceStorageText(new TextCleaner()),
@@ -123,7 +128,7 @@ class WikiConfluenceSyncIT extends WikiReadTestSupport {
     }
 
     @Test
-    void storesNewPagesAsTopLevelDepartmentDocumentsAndQueuesTheirIndexing_AC_009_7_AC_009_13_AC_009_16() {
+    void storesNewPagesAsDepartmentDocumentsAndQueuesTheirIndexing_AC_009_7_AC_009_13_AC_009_16() {
         pages(page("101", "Reset a password", MODIFIED, List.of()));
 
         handler.execute(link);
@@ -161,7 +166,7 @@ class WikiConfluenceSyncIT extends WikiReadTestSupport {
                                 "spaceKey", "SUP",
                                 "created", 1,
                                 "updated", 0,
-                                "notAtSource", 0,
+                                "deleted", 0,
                                 "accessUnmapped", 0));
         assertThat(jdbc.queryForMap("SELECT actor_id, actor_email FROM audit_log_entry WHERE target_id = ?", spaceId))
                 .containsEntry("actor_id", null)
@@ -218,36 +223,151 @@ class WikiConfluenceSyncIT extends WikiReadTestSupport {
     }
 
     @Test
-    void marksAPageGoneFromTheSourceAndClearsTheMarkWhenItReturns_AC_009_9() {
-        pages(page("101", "Page", MODIFIED, List.of()));
+    void deletesAPageGoneFromTheSourceAndStoresItAgainWhenItReturns_AC_009_9_AC_009_16() {
+        pages(page("101", "Page", MODIFIED, List.of()), page("102", "Kept", MODIFIED, List.of()));
+        handler.execute(link);
+        UUID gone = documentId("101");
+        chunk(gone, 0, 1, 0);
+
+        requeue();
+        pages(page("102", "Kept", MODIFIED, List.of()));
+        handler.execute(link);
+        assertThat(jdbc.queryForList("SELECT source_page_id FROM wiki_document", String.class))
+                .containsExactly("102");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM wiki_chunk", Integer.class))
+                .isZero();
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM audit_log_entry WHERE CAST(details AS text) LIKE '%\"deleted\": 1%'"
+                                + " OR CAST(details AS text) LIKE '%\"deleted\":1%'",
+                        Integer.class))
+                .isEqualTo(1);
+
+        requeue();
+        pages(page("101", "Page", MODIFIED, List.of()), page("102", "Kept", MODIFIED, List.of()));
+        handler.execute(link);
+        assertThat(documentId("101")).isNotEqualTo(gone);
+    }
+
+    @Test
+    void buildsTheFoldersOfThePageTreeAtAnyDepth_AC_009_7_AC_009_23() {
+        var root = new Content("page", "1", "Handbook");
+        var section = new Content("folder", "2", "Section");
+        var third = new Content("page", "3", "Third");
+        var fourth = new Content("page", "4", "x".repeat(250));
+        pages(
+                page("5", "Leaf", MODIFIED, List.of(fourth, third, section, root)),
+                page("4", "x".repeat(250), MODIFIED, List.of(third, section, root)),
+                page("3", "Third", MODIFIED, List.of(section, root)),
+                page("1", "Handbook", MODIFIED, List.of()),
+                page("6", "Alone", MODIFIED, List.of()));
+
+        handler.execute(link);
+
+        assertThat(jdbc.queryForList(
+                        "SELECT source_content_id || ':' || level FROM folder ORDER BY level", String.class))
+                .containsExactly("1:1", "2:2", "3:3", "4:4");
+        assertThat(folderOf("5")).isEqualTo("4");
+        assertThat(folderOf("4")).isEqualTo("4");
+        assertThat(folderOf("3")).isEqualTo("3");
+        assertThat(folderOf("1")).isEqualTo("1");
+        assertThat(folderOf("6")).isNull();
+        assertThat(jdbc.queryForObject(
+                        "SELECT p.source_content_id FROM folder f JOIN folder p ON p.folder_id = f.parent_id"
+                                + " WHERE f.source_content_id = '3'",
+                        String.class))
+                .isEqualTo("2");
+        assertThat(jdbc.queryForObject("SELECT length(name) FROM folder WHERE level = 4", Integer.class))
+                .isEqualTo(200);
+    }
+
+    @Test
+    void movesAndRenamesFoldersAndDeletesEmptyOnesWithoutIndexingAgain_AC_009_8_AC_009_25() {
+        var a = new Content("page", "1", "A");
+        var b = new Content("folder", "2", "B");
+        var c = new Content("folder", "3", "C");
+        pages(page("1", "A", MODIFIED, List.of()), page("4", "Leaf", MODIFIED, List.of(c, b, a)));
+        handler.execute(link);
+        UUID kept = jdbc.queryForObject("SELECT folder_id FROM folder WHERE source_content_id = '3'", UUID.class);
+        clearInvocations(jobs);
+
+        requeue();
+        var renamed = new Content("folder", "3", "C renamed");
+        pages(page("1", "A", MODIFIED, List.of()), page("4", "Leaf", MODIFIED, List.of(renamed)));
+        handler.execute(link);
+
+        assertThat(jdbc.queryForMap("SELECT folder_id, name, level, parent_id FROM folder"))
+                .containsEntry("folder_id", kept)
+                .containsEntry("name", "C renamed")
+                .containsEntry("level", 1)
+                .containsEntry("parent_id", null);
+        assertThat(folderOf("1")).isNull();
+        assertThat(folderOf("4")).isEqualTo("3");
+        verify(jobs, never()).enqueue(any(), any());
+    }
+
+    @Test
+    void storesEqualNamesUnderOneParentAndSwappedTitles_AC_009_23() {
+        pages(
+                page("1", "Same", MODIFIED, List.of(new Content("folder", "8", "Twin"))),
+                page("2", "Other", MODIFIED, List.of(new Content("folder", "9", "Twin"))),
+                page("3", "First", MODIFIED, List.of()),
+                page("4", "Second", MODIFIED, List.of()));
         handler.execute(link);
 
         requeue();
-        pages();
+        pages(
+                page("3", "Second", MODIFIED.plusSeconds(1), List.of()),
+                page("4", "First", MODIFIED.plusSeconds(1), List.of()));
         handler.execute(link);
-        assertThat(jdbc.queryForMap("SELECT not_at_source, status FROM wiki_document"))
-                .containsEntry("not_at_source", true)
-                .containsEntry("status", "PUBLISHED");
 
-        requeue();
-        pages(page("101", "Page", MODIFIED, List.of()));
+        assertThat(jdbc.queryForObject("SELECT last_sync_result FROM wiki_confluence_link", String.class))
+                .isEqualTo("SUCCEEDED");
+        assertThat(jdbc.queryForList("SELECT title FROM wiki_document ORDER BY source_page_id", String.class))
+                .containsExactly("Second", "First");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM folder", Integer.class))
+                .isZero();
+    }
+
+    @Test
+    void showsTheFoldersOfARestrictedBranchToKnowledgeManagersOnly_AC_009_24_AC_002_3_AC_002_6() {
+        var secret = new Content("page", "1", "Secret plan");
+        var below = new Content("folder", "2", "Below");
+        var open = new Content("folder", "3", "Open");
+        when(confluence.isViewRestricted(any(), eq(secret))).thenReturn(true);
+        pages(
+                page("1", "Secret plan", MODIFIED, List.of()),
+                page("4", "Leaf", MODIFIED, List.of(below, secret)),
+                page("5", "Public", MODIFIED, List.of(open)));
         handler.execute(link);
-        assertThat(jdbc.queryForObject("SELECT not_at_source FROM wiki_document", Boolean.class))
-                .isFalse();
+        UUID hidden = jdbc.queryForObject("SELECT folder_id FROM folder WHERE source_content_id = '2'", UUID.class);
+
+        assertThat(browse.listFolders(user, spaceId))
+                .extracting(WikiFolder::name)
+                .containsExactly("Open");
+        assertThatThrownBy(() -> browse.listDocuments(user, spaceId, hidden))
+                .isInstanceOfSatisfying(NotFoundException.class, error -> assertThat(error.getCode())
+                        .isEqualTo("MSG04"));
+
+        manager();
+        assertThat(browse.listFolders(user, spaceId))
+                .extracting(WikiFolder::name)
+                .containsExactly("Below", "Open", "Secret plan");
+        assertThat(browse.listDocuments(user, spaceId, hidden)).hasSize(1);
     }
 
     @Test
     void marksAPageWithARestrictedAncestorAndDeletesItsPassages_AC_009_10_AC_009_11() {
         pages(
                 page("101", "Open", MODIFIED, List.of()),
-                page("102", "Child", MODIFIED, List.of(new Content("page", "101"))));
+                page("102", "Child", MODIFIED, List.of(new Content("page", "101", "Open"))));
         handler.execute(link);
         UUID child = jdbc.queryForObject(
                 "SELECT wiki_document_id FROM wiki_document WHERE source_page_id = '102'", UUID.class);
         chunk(child, 0, 1, 0);
 
         requeue();
-        when(confluence.isViewRestricted(any(), eq(new Content("page", "101")))).thenReturn(true);
+        when(confluence.isViewRestricted(any(), eq(new Content("page", "101", "Open"))))
+                .thenReturn(true);
         clearInvocations(jobs);
         handler.execute(link);
 
@@ -260,7 +380,8 @@ class WikiConfluenceSyncIT extends WikiReadTestSupport {
         verify(jobs, never()).enqueue(eq("wiki-index"), any());
 
         requeue();
-        when(confluence.isViewRestricted(any(), eq(new Content("page", "101")))).thenReturn(false);
+        when(confluence.isViewRestricted(any(), eq(new Content("page", "101", "Open"))))
+                .thenReturn(false);
         handler.execute(link);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM wiki_document WHERE access_unmapped", Integer.class))
                 .isZero();
@@ -276,9 +397,8 @@ class WikiConfluenceSyncIT extends WikiReadTestSupport {
 
         handler.execute(link);
 
-        assertThat(jdbc.queryForMap("SELECT title, not_at_source FROM wiki_document"))
-                .containsEntry("title", "Page")
-                .containsEntry("not_at_source", false);
+        assertThat(jdbc.queryForObject("SELECT title FROM wiki_document", String.class))
+                .isEqualTo("Page");
         assertThat(jdbc.queryForMap(
                         "SELECT sync_state, last_sync_result, last_sync_error_code FROM wiki_confluence_link"))
                 .containsEntry("sync_state", "IDLE")
@@ -341,7 +461,7 @@ class WikiConfluenceSyncIT extends WikiReadTestSupport {
     @Test
     void anUnlinkDuringTheWritePhaseLeavesNoPageBehind_BUG_531_AC_009_15() throws Exception {
         manager();
-        pages(page("101", "Written while unlinking", MODIFIED, List.of()));
+        pages(page("101", "Written while unlinking", MODIFIED, List.of(new Content("folder", "7", "Folder"))));
         var inWrite = new CountDownLatch(1);
         var stored = context.getBean(WikiDocumentRepository.class);
         // Holds the write phase after it locked the link row and before it inserts the page.
@@ -356,6 +476,7 @@ class WikiConfluenceSyncIT extends WikiReadTestSupport {
         var sync = new WikiConfluenceSyncJobHandler(
                 links,
                 documents,
+                context.getBean(FolderRepository.class),
                 context.getBean(WikiChunkRepository.class),
                 confluence,
                 new ConfluenceStorageText(new TextCleaner()),
@@ -391,6 +512,8 @@ class WikiConfluenceSyncIT extends WikiReadTestSupport {
 
         assertThat(jdbc.queryForObject("SELECT count(*) FROM wiki_document WHERE space_id = ?", Integer.class, space))
                 .isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM folder", Integer.class))
+                .isZero();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM wiki_confluence_link", Integer.class))
                 .isZero();
     }
@@ -415,6 +538,19 @@ class WikiConfluenceSyncIT extends WikiReadTestSupport {
         var tenant = mock(TenantContext.class);
         when(tenant.requireWorkspaceId()).thenReturn(WORKSPACE);
         return tenant;
+    }
+
+    private static UUID documentId(String pageId) {
+        return jdbc.queryForObject(
+                "SELECT wiki_document_id FROM wiki_document WHERE source_page_id = ?", UUID.class, pageId);
+    }
+
+    /** The Confluence id of the folder that holds the page, or null at the top level. */
+    private static String folderOf(String pageId) {
+        return jdbc.queryForObject("""
+                SELECT f.source_content_id FROM wiki_document w LEFT JOIN folder f ON f.folder_id = w.folder_id
+                WHERE w.source_page_id = ?
+                """, String.class, pageId);
     }
 
     private void requeue() {

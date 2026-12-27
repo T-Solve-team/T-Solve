@@ -313,3 +313,20 @@ frontend/src/features/wiki/components/ConfluenceLinkPanel.tsx (+ test); pages Sp
 | C11 | Data | Same Confluence key linked to a second Space; Space not empty | 409 MSG06 | AC-009.3, AC-009.4 IT | Medium |
 | C12 | Write | Upload, folder, trash or publish on a linked Space | 409 MSG06 from the guard | AC-009.12 IT per endpoint | High |
 | C13 | Migration | Existing documents | `source = 'UPLOAD'`, flags false; nothing re-indexed | changeset IT | High |
+
+## Confluence page tree and page selection (STORY-009, KAN-698, KAN-699)
+
+Spec: AC-009.23 to AC-009.31 · Decisions C10 to C14: `confluence-source-decisions.md` · Tasks 33 and 34. Where this section differs from "Confluence source" above, this section holds (`notAtSource` no longer exists).
+
+| Topic | Chosen | Alternatives | Rationale |
+|-------|--------|--------------|-----------|
+| Where the tree is stored | The existing `folder` table with `source_content_id` and `access_unmapped` | A separate tree table | Folder list, document list and web app work unchanged |
+| Reading titles and parents above a page | `GET /wiki/api/v2/{type}/{id}` once per content that is not among the pages read, walking up `parentId` | `/{id}/ancestors` | `ancestors` answers ids and types only; the single read has title and parent for all five types |
+| Level | Check `level <= 3` only when `source_content_id` is null | Drop the check | Other Spaces keep three levels in the database (Non-Functional 3) |
+| Equal names | The unique folder name and unique published title apply to T-Solve's own folders and uploads only | Add a suffix | Identity is the Confluence id; titles cut to 200, or swapped between two pages in one run, would break the index |
+| Write order in one transaction | Folders top-down, documents, delete documents, delete folders | | `parent_id` and `folder_id` are `ON DELETE RESTRICT` |
+| Folder author | The Knowledge Manager who linked the Space (`linked_by`) | Nullable `created_by` | No schema change |
+
+Edge cases: a page restricted above its folder hides the whole branch from other users (AC-009.24, Critical); a failed read keeps folders and documents (AC-009.25, High); a page that becomes a parent moves into its own new folder without being indexed again (AC-009.8, Medium); a content without a title is a folder named "Untitled" (Low).
+
+Decided in planning: the changeset deletes the documents marked `not_at_source` and drops the column in one step, because without the column they would count as live pages.
