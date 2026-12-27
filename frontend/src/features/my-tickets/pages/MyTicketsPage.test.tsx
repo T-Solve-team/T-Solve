@@ -1,8 +1,13 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { InfiniteData } from '@tanstack/react-query';
 import { http, HttpResponse } from 'msw';
 import { server } from '@/mocks/server';
-import { getListMyTicketsQueryKey, type MyTicketsResponse } from '@/shared/api';
+import {
+  getListMyTicketFiltersQueryKey,
+  getListMyTicketsQueryKey,
+  type MyTicketsResponse,
+} from '@/shared/api';
 import { getListMyTicketsMockHandler } from '@/shared/api/generated/my-tickets/my-tickets.msw';
 import { problem } from '@/shared/api/mocks';
 import { formatDateTime } from '@/shared/lib';
@@ -13,15 +18,31 @@ import { myTicketsStore } from '../mocks/state';
 
 const LIST = '*/api/v1/my-tickets';
 const TRANSITIONS = '*/api/v1/my-tickets/:issueKey/transitions';
-const EMPTY: MyTicketsResponse = { linked: true, truncated: false, issues: [] };
+const EMPTY: MyTicketsResponse = { linked: true, nextPageToken: null, issues: [] };
+const FILTERS = '*/api/v1/my-tickets/filters';
+
+function seedMany(count: number) {
+  const first = myTicketsStore.issues[0];
+  if (!first) throw new Error('Missing seeded issue');
+  myTicketsStore.issues = Array.from({ length: count }, (_, index) => ({
+    ...first,
+    key: `ITSUP-${1001 + index}`,
+    url: `https://company.atlassian.net/browse/ITSUP-${1001 + index}`,
+    summary: `Support request ${1001 + index}`,
+  }));
+}
 
 function recordRequests() {
   const lists: URL[] = [];
+  const listBackground: (string | null)[] = [];
   const transitions: string[] = [];
   const posts: Request[] = [];
   const record = ({ request }: { request: Request }) => {
     const url = new URL(request.url);
-    if (request.method === 'GET' && url.pathname === '/api/v1/my-tickets') lists.push(url);
+    if (request.method === 'GET' && url.pathname === '/api/v1/my-tickets') {
+      lists.push(url);
+      listBackground.push(request.headers.get('X-TSolve-Background'));
+    }
     if (url.pathname.endsWith('/transitions')) {
       if (request.method === 'GET') transitions.push(url.pathname);
       if (request.method === 'POST') posts.push(request.clone());
@@ -31,7 +52,7 @@ function recordRequests() {
   onTestFinished(() => {
     server.events.removeListener('request:start', record);
   });
-  return { lists, transitions, posts };
+  return { lists, listBackground, transitions, posts };
 }
 
 async function findTable() {
@@ -112,7 +133,7 @@ describe('MyTicketsPage', () => {
     },
   );
 
-  it('AC-024.13 filters by Project id and status in the browser, resets paging, and restores URL filters', async () => {
+  it('AC-024.20 sends Project and status ids to Jira, resets paging, and restores URL filters', async () => {
     const user = userEvent.setup();
     const requests = recordRequests();
     const { router, unmount } = renderApp('/my-tickets?page=2', { role: 'PROJECT_MANAGER' });
@@ -124,9 +145,11 @@ describe('MyTicketsPage', () => {
     expect(router.state.location.search).toBe(`?project=${PROJECT_IDS.itnet}`);
     await user.click(screen.getByRole('combobox', { name: 'Status' }));
     await user.click(await screen.findByRole('option', { name: 'In Progress' }));
-    expect(screen.getByText('Total 1 item')).toBeInTheDocument();
+    expect(await screen.findByText('Total 1 item')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'ITNET-2002' })).toBeInTheDocument();
-    expect(requests.lists).toHaveLength(1);
+    expect(requests.lists.at(-1)?.searchParams.get('projectId')).toBe(PROJECT_IDS.itnet);
+    expect(requests.lists.at(-1)?.searchParams.getAll('statusId')).toEqual(['103']);
+    expect(requests.lists.at(-1)?.searchParams.has('pageToken')).toBe(false);
     const url = `/my-tickets${router.state.location.search}`;
     unmount();
     renderApp(url, { role: 'PROJECT_MANAGER' });
@@ -136,26 +159,17 @@ describe('MyTicketsPage', () => {
     expect(screen.getByText('Total 1 item')).toBeInTheDocument();
   });
 
-  it('AC-024.13 keeps an unknown Project as Selected Project and keeps a selected status with no matches as an option', async () => {
-    const user = userEvent.setup();
-    const { queryClient } = renderApp('/my-tickets?project=unknown&status=Waiting', {
+  it('AC-024.20 removes unknown URL filters with replace and reads without them', async () => {
+    const requests = recordRequests();
+    const { router } = renderApp('/my-tickets?project=unknown&status=Waiting', {
       role: 'TICKET_RESOLVER',
     });
-    await waitFor(() =>
-      expect(
-        queryClient.getQueryState(getListMyTicketsQueryKey({ includeDone: false }))?.status,
-      ).toBe('success'),
-    );
-    expect(await screen.findByText(msg('MSG04'), {}, { timeout: 5000 })).toBeInTheDocument();
-    expect(screen.getByText('Selected Project')).toBeInTheDocument();
-    expect(screen.queryByText('unknown')).not.toBeInTheDocument();
-    await user.click(screen.getByRole('combobox', { name: 'Status' }));
-    expect(await screen.findByRole('option', { name: 'Waiting' })).toBeInTheDocument();
-    await user.click(screen.getByRole('option', { name: 'All statuses' }));
-    expect(screen.getByText(msg('MSG04'))).toBeInTheDocument();
-    await user.click(screen.getByRole('combobox', { name: 'Project' }));
-    await user.click(await screen.findByRole('option', { name: 'All Projects' }));
-    expect(await screen.findByRole('link', { name: 'ITSUP-1001' })).toBeInTheDocument();
+    await findTable();
+    await waitFor(() => expect(router.state.location.search).toBe(''));
+    expect(router.state.historyAction).toBe('REPLACE');
+    expect(requests.lists).toHaveLength(1);
+    expect(requests.lists[0]?.searchParams.has('projectId')).toBe(false);
+    expect(requests.lists[0]?.searchParams.has('statusId')).toBe(false);
   });
 
   it('AC-024.13 keeps a Project filter with no issues left, shows its last known name, and shows MSG04', async () => {
@@ -277,8 +291,8 @@ describe('MyTicketsPage', () => {
       expect(requests.posts).toHaveLength(1);
       expect(
         queryClient
-          .getQueryData<MyTicketsResponse>(otherKey)
-          ?.issues.find((item) => item.key === 'ITSUP-1001'),
+          .getQueryData<InfiniteData<MyTicketsResponse>>(otherKey)
+          ?.pages[0]?.issues.find((item) => item.key === 'ITSUP-1001'),
       ).toMatchObject({
         status: { category: leavingDone ? 'indeterminate' : 'done' },
         hasOpenDraft: !leavingDone,
@@ -617,7 +631,7 @@ describe('MyTicketsPage', () => {
     const { queryClient } = renderApp('/my-tickets', { role: 'TICKET_RESOLVER' });
     await findTable();
     const key = getListMyTicketsQueryKey({ includeDone: true });
-    const current = queryClient.getQueryData<MyTicketsResponse>(
+    const current = queryClient.getQueryData<InfiniteData<MyTicketsResponse>>(
       getListMyTicketsQueryKey({ includeDone: false }),
     );
     queryClient.setQueryData(key, current);
@@ -637,7 +651,9 @@ describe('MyTicketsPage', () => {
     expect(await screen.findByText(msg('MSG05'))).toBeInTheDocument();
     await waitFor(() => expect(queryClient.isMutating()).toBe(0));
     expect(requests.lists).toHaveLength(before);
-    expect(queryClient.getQueryData<MyTicketsResponse>(key)?.issues[0]?.status).toEqual({
+    expect(
+      queryClient.getQueryData<InfiniteData<MyTicketsResponse>>(key)?.pages[0]?.issues[0]?.status,
+    ).toEqual({
       name: 'In Review',
       category: 'indeterminate',
     });
@@ -696,8 +712,9 @@ describe('MyTicketsPage', () => {
       requests.lists.filter((url) => url.searchParams.get('includeDone') === 'false'),
     ).toHaveLength(initialOpenLoads);
     expect(
-      queryClient.getQueryData<MyTicketsResponse>(getListMyTicketsQueryKey({ includeDone: false }))
-        ?.issues[0]?.status,
+      queryClient.getQueryData<InfiniteData<MyTicketsResponse>>(
+        getListMyTicketsQueryKey({ includeDone: false }),
+      )?.pages[0]?.issues[0]?.status,
     ).toEqual({ name: 'In Progress', category: 'indeterminate' });
   });
 
@@ -763,5 +780,323 @@ describe('MyTicketsPage', () => {
     expect(screen.getByRole('button', { name: /Refresh/ })).toHaveClass('ant-btn-loading');
     release?.();
     await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+  });
+
+  it('AC-024.19 AC-024.20 waits for URL filter choices, groups all ids of a name, and offers each name once sorted', async () => {
+    const user = userEvent.setup();
+    const requests = recordRequests();
+    let release: (() => void) | undefined;
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    onTestFinished(() => release?.());
+    server.use(
+      http.get(FILTERS, async () => {
+        await pending;
+        return HttpResponse.json({
+          projects: myTicketsStore.filters.projects.filter(
+            (project) =>
+              project.projectId === PROJECT_IDS.itsup || project.projectId === PROJECT_IDS.itnet,
+          ),
+        });
+      }),
+    );
+    renderApp('/my-tickets?status=Open', { role: 'PROJECT_MANAGER' });
+    await screen.findByRole('combobox', { name: 'Status' });
+    expect(requests.lists).toHaveLength(0);
+    release?.();
+    await findTable();
+    expect(requests.lists).toHaveLength(1);
+    expect(requests.lists[0]?.searchParams.getAll('statusId')).toEqual(['1', '101']);
+    await user.click(screen.getByRole('combobox', { name: 'Status' }));
+    expect((await screen.findAllByRole('option')).map((option) => option.textContent)).toEqual([
+      'All statuses',
+      'Done',
+      'In Progress',
+      'Open',
+    ]);
+  });
+
+  it('AC-024.19 AC-024.20 offers own Projects with no issues by key and drops a status absent from the new Project', async () => {
+    const user = userEvent.setup();
+    const requests = recordRequests();
+    const network = myTicketsStore.filters.projects.find(
+      (project) => project.projectId === PROJECT_IDS.itnet,
+    );
+    if (!network) throw new Error('Missing network Project');
+    network.statuses.push({ id: '111', name: 'Waiting' });
+    myTicketsStore.issues = myTicketsStore.issues.filter(
+      (issue) => issue.projectId !== PROJECT_IDS.itnet,
+    );
+    const { router } = renderApp('/my-tickets?status=Waiting', { role: 'PROJECT_MANAGER' });
+    await screen.findByText(msg('MSG04'));
+    await user.click(screen.getByRole('combobox', { name: 'Project' }));
+    expect(await screen.findByRole('option', { name: 'ITNET' })).toBeInTheDocument();
+    await user.click(screen.getByRole('option', { name: 'ITSUP' }));
+    await findTable();
+    expect(router.state.location.search).toBe(`?project=${PROJECT_IDS.itsup}`);
+    expect(requests.lists.at(-1)?.searchParams.has('statusId')).toBe(false);
+    await user.click(screen.getByRole('combobox', { name: 'Status' }));
+    expect(await screen.findByRole('option', { name: 'Open' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'Waiting' })).not.toBeInTheDocument();
+  });
+
+  it('AC-024.19 reads without filters and disables both choices on failure, with a retry above the table', async () => {
+    const user = userEvent.setup();
+    const requests = recordRequests();
+    let failing = true;
+    server.use(http.get(FILTERS, () => (failing ? problem(503, 'MSG06') : undefined)));
+    renderApp(`/my-tickets?project=${PROJECT_IDS.itnet}&status=Open`, { role: 'PROJECT_MANAGER' });
+    await findTable();
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(msg('MSG06'));
+    expect(screen.getByRole('combobox', { name: 'Project' })).toBeDisabled();
+    expect(screen.getByRole('combobox', { name: 'Status' })).toBeDisabled();
+    expect(requests.lists[0]?.searchParams.has('projectId')).toBe(false);
+    expect(requests.lists[0]?.searchParams.has('statusId')).toBe(false);
+    failing = false;
+    await user.click(screen.getByRole('button', { name: /Try again/ }));
+    expect(await screen.findByRole('link', { name: 'ITNET-2001' })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Project' })).toBeEnabled();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('AC-024.22 adds the next 100 only on Load more and keeps page 1', async () => {
+    seedMany(220);
+    const user = userEvent.setup();
+    const requests = recordRequests();
+    const { router, queryClient } = renderApp('/my-tickets', { role: 'TICKET_RESOLVER' });
+    await findTable();
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(screen.getByText('Total 100 items')).toBeInTheDocument();
+    expect(requests.lists).toHaveLength(1);
+    await user.click(await screen.findByRole('button', { name: /Load more/ }));
+    expect(await screen.findByText('Total 200 items')).toBeInTheDocument();
+    expect(requests.lists).toHaveLength(2);
+    expect(requests.lists[1]?.searchParams.get('pageToken')).toBe('offset-100');
+    expect(router.state.location.search).toBe('');
+    await user.click(screen.getByTitle('Next 5 Pages'));
+    await user.click(screen.getByTitle('6'));
+    expect(await screen.findByRole('link', { name: 'ITSUP-1101' })).toBeInTheDocument();
+  });
+
+  it('AC-024.22 lists a repeated issue once and keeps its first occurrence (E146)', async () => {
+    seedMany(199);
+    const first = myTicketsStore.issues[0];
+    if (!first) throw new Error('Missing first issue');
+    server.use(
+      http.get(LIST, ({ request }) =>
+        HttpResponse.json({
+          linked: true,
+          nextPageToken: new URL(request.url).searchParams.has('pageToken') ? null : 'next',
+          issues: new URL(request.url).searchParams.has('pageToken')
+            ? [
+                { ...first, status: { name: 'Changed', category: 'new' } },
+                ...myTicketsStore.issues.slice(100),
+              ]
+            : myTicketsStore.issues.slice(0, 100),
+        }),
+      ),
+    );
+    const user = userEvent.setup();
+    renderApp('/my-tickets', { role: 'TICKET_RESOLVER' });
+    await findTable();
+    await user.click(await screen.findByRole('button', { name: /Load more/ }));
+    expect(await screen.findByText('Total 199 items')).toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: 'ITSUP-1001' })).toHaveLength(1);
+    expect(
+      screen.getByRole('button', { name: 'Change status of ITSUP-1001: Open' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Load more/ })).not.toBeInTheDocument();
+  });
+
+  it('AC-024.22 keeps rows and shows MSG06 once after Load more fails, then permits retry (E148)', async () => {
+    seedMany(200);
+    const user = userEvent.setup();
+    let failing = true;
+    let release: (() => void) | undefined;
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    onTestFinished(() => release?.());
+    server.use(
+      http.get(LIST, async ({ request }) => {
+        if (new URL(request.url).searchParams.has('pageToken') && failing) {
+          await pending;
+          return problem(503, 'MSG06');
+        }
+        return undefined;
+      }),
+    );
+    renderApp('/my-tickets', { role: 'TICKET_RESOLVER' });
+    await findTable();
+    await user.click(await screen.findByRole('button', { name: /Load more/ }));
+    expect(screen.getByRole('button', { name: /Load more/ })).toHaveClass('ant-btn-loading');
+    release?.();
+    expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
+    expect(screen.getAllByText(msg('MSG06'))).toHaveLength(1);
+    expect(screen.getByRole('link', { name: 'ITSUP-1001' })).toBeInTheDocument();
+    expect(screen.getByText('Total 100 items')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /Load more/ })).not.toHaveClass('ant-btn-loading'),
+    );
+    failing = false;
+    await user.click(screen.getByRole('button', { name: /Load more/ }));
+    expect(await screen.findByText('Total 200 items')).toBeInTheDocument();
+  });
+
+  it('AC-024.20 restarts at the first part and page 1 after a filter or Show done change (E149)', async () => {
+    seedMany(220);
+    const user = userEvent.setup();
+    const requests = recordRequests();
+    const { router } = renderApp('/my-tickets', { role: 'TICKET_RESOLVER' });
+    await findTable();
+    await user.click(await screen.findByRole('button', { name: /Load more/ }));
+    await screen.findByText('Total 200 items');
+    await user.click(screen.getByTitle('Next 5 Pages'));
+    await user.click(screen.getByTitle('6'));
+    await user.click(screen.getByRole('combobox', { name: 'Status' }));
+    await user.click(await screen.findByRole('option', { name: 'Open' }));
+    expect(await screen.findByText('Total 100 items')).toBeInTheDocument();
+    expect(router.state.location.search).toBe('?status=Open');
+    expect(requests.lists.at(-1)?.searchParams.has('pageToken')).toBe(false);
+    await user.click(screen.getByRole('button', { name: /Load more/ }));
+    await screen.findByText('Total 200 items');
+    await user.click(screen.getByRole('switch', { name: 'Show done' }));
+    expect(await screen.findByText('Total 100 items')).toBeInTheDocument();
+    expect(requests.lists.at(-1)?.searchParams.has('pageToken')).toBe(false);
+    expect(requests.lists.at(-1)?.searchParams.get('includeDone')).toBe('true');
+  });
+
+  it('AC-024.23 stops after five parts and shows MSG_NEW_MT_6 with the held count (E150)', async () => {
+    seedMany(550);
+    const user = userEvent.setup();
+    const requests = recordRequests();
+    renderApp('/my-tickets', { role: 'TICKET_RESOLVER' });
+    await findTable();
+    for (let part = 2; part <= 5; part += 1) {
+      await user.click(await screen.findByRole('button', { name: /Load more/ }));
+      await screen.findByText(`Total ${part * 100} items`);
+    }
+    expect(await screen.findByText(msg('MSG_NEW_MT_6', { count: 500 }))).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Load more/ })).not.toBeInTheDocument();
+    expect(requests.lists).toHaveLength(5);
+  });
+
+  it('AC-024.13 Refresh reads every loaded part in order using fresh tokens', async () => {
+    seedMany(250);
+    const user = userEvent.setup();
+    const requests = recordRequests();
+    const { queryClient } = renderApp('/my-tickets', { role: 'TICKET_RESOLVER' });
+    await findTable();
+    await user.click(await screen.findByRole('button', { name: /Load more/ }));
+    await screen.findByText('Total 200 items');
+    await user.click(screen.getByRole('button', { name: /Load more/ }));
+    await screen.findByText('Total 250 items');
+    expect(requests.listBackground).toEqual([null, null, null]);
+    server.use(
+      http.get(LIST, ({ request }) => {
+        const token = new URL(request.url).searchParams.get('pageToken');
+        const offset = token === 'fresh-100' ? 100 : token === 'fresh-200' ? 200 : 0;
+        return HttpResponse.json({
+          linked: true,
+          nextPageToken: offset === 200 ? null : `fresh-${offset + 100}`,
+          issues: myTicketsStore.issues.slice(offset, offset + 100),
+        });
+      }),
+    );
+    const before = requests.lists.length;
+    await user.click(screen.getByRole('button', { name: /Refresh/ }));
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(requests.lists.slice(before).map((url) => url.searchParams.get('pageToken'))).toEqual([
+      null,
+      'fresh-100',
+      'fresh-200',
+    ]);
+    expect(requests.listBackground.slice(before)).toEqual(['1', '1', '1']);
+    expect(screen.getByText('Total 250 items')).toBeInTheDocument();
+  });
+
+  it('AC-024.6 AC-024.17 writes a changed issue in the second part of every cached list and keeps the filter choices', async () => {
+    seedMany(200);
+    myTicketsStore.transitions['ITSUP-1101'] = myTicketsStore.transitions['ITSUP-1001'] ?? [];
+    const user = userEvent.setup();
+    const requests = recordRequests();
+    const { queryClient } = renderApp('/my-tickets?status=Open', { role: 'TICKET_RESOLVER' });
+    await findTable();
+    await user.click(await screen.findByRole('button', { name: /Load more/ }));
+    await screen.findByText('Total 200 items');
+    const key = getListMyTicketsQueryKey({ includeDone: false, statusId: ['1'] });
+    const otherKey = getListMyTicketsQueryKey({ includeDone: true });
+    queryClient.setQueryData(otherKey, queryClient.getQueryData(key));
+    const filters = queryClient.getQueryData(getListMyTicketFiltersQueryKey());
+    await user.click(screen.getByTitle('Next 5 Pages'));
+    await user.click(screen.getByTitle('6'));
+    await openStatus(user, 'ITSUP-1101');
+    const before = requests.lists.length;
+    await user.click(await screen.findByRole('menuitem', { name: 'Done' }));
+    expect(
+      await screen.findByRole('link', { name: 'Write the Solution for ITSUP-1101' }),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+    expect(requests.lists).toHaveLength(before);
+    for (const cacheKey of [key, otherKey]) {
+      expect(
+        queryClient.getQueryData<InfiniteData<MyTicketsResponse>>(cacheKey)?.pages[1]?.issues[0],
+      ).toMatchObject({ key: 'ITSUP-1101', status: { category: 'done' }, hasOpenDraft: true });
+    }
+    expect(queryClient.getQueryData(getListMyTicketFiltersQueryKey())).toEqual(filters);
+    expect(screen.getByText('Total 200 items')).toBeInTheDocument();
+  });
+
+  it('AC-024.22 lets Load more run again after a status change cancels it', async () => {
+    seedMany(220);
+    const user = userEvent.setup();
+    let release: (() => void) | undefined;
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    onTestFinished(() => release?.());
+    let partCalls = 0;
+    server.use(
+      http.get(LIST, async ({ request }) => {
+        if (new URL(request.url).searchParams.has('pageToken')) {
+          partCalls += 1;
+          if (partCalls === 1) await pending;
+        }
+        return undefined;
+      }),
+    );
+    const { queryClient } = renderApp('/my-tickets', { role: 'TICKET_RESOLVER' });
+    await findTable();
+    await user.click(await screen.findByRole('button', { name: /Load more/ }));
+    await waitFor(() => expect(partCalls).toBe(1));
+    await openStatus(user);
+    await user.click(await screen.findByRole('menuitem', { name: 'In Progress' }));
+    await screen.findByText(msg('MSG05'));
+    await waitFor(() => expect(queryClient.isFetching() + queryClient.isMutating()).toBe(0));
+    expect(screen.getByRole('button', { name: /Load more/ })).not.toHaveClass('ant-btn-loading');
+    expect(screen.getByRole('button', { name: /Load more/ })).toBeEnabled();
+    expect(screen.queryByText(msg('MSG06'))).not.toBeInTheDocument();
+    release?.();
+    await user.click(screen.getByRole('button', { name: /Load more/ }));
+    expect(await screen.findByText('Total 200 items')).toBeInTheDocument();
+    expect(partCalls).toBe(2);
+  });
+
+  it('AC-024.22 leaves 401 from Load more to the session handler without a MSG06 toast', async () => {
+    seedMany(200);
+    const user = userEvent.setup();
+    server.use(
+      http.get(LIST, ({ request }) =>
+        new URL(request.url).searchParams.has('pageToken') ? problem(401, 'MSG07') : undefined,
+      ),
+    );
+    renderApp('/my-tickets', { role: 'TICKET_RESOLVER' });
+    await findTable();
+    await user.click(await screen.findByRole('button', { name: /Load more/ }));
+    expect(await screen.findByText(msg('MSG07'))).toBeInTheDocument();
+    expect(screen.queryByText(msg('MSG06'))).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'OK' }));
   });
 });

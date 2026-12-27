@@ -515,6 +515,10 @@ export const MESSAGES = {
     level: 'error',
     text: '{tracker_name} did not change the status of {issue_key}. Try again or open the issue in {tracker_name}.',
   },
+  MSG_NEW_MT_6: {
+    type: 'inline',
+    text: 'Showing your {count} most recently updated issues. Use the filters or open {tracker_name} to see the others.',
+  },
 } as const satisfies Record<string, MessageDefinition>;
 
 export type MsgCode = keyof typeof MESSAGES;
