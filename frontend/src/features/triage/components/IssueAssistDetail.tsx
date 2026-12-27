@@ -233,7 +233,7 @@ export function IssueAssistDetail({ issueKey }: { issueKey: string }) {
         {timeline.length ? (
           <ol className={styles.timeline} aria-labelledby="issue-assist-timeline">
             {timeline.map((entry, index) => {
-              const { label, reason } = timelineText(entry.type, entry.reason);
+              const { label, reason } = timelineText(entry);
               return (
                 <li key={`${entry.at}:${index}`}>
                   <span>{label}</span>
