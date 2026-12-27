@@ -86,7 +86,9 @@ public class JiraClient implements TicketTrackerClient {
     private static final Pattern CUSTOM_FIELD = Pattern.compile("customfield_[0-9]+");
     private static final int HISTORY_PAGE_SIZE = 100;
     private static final int MAX_ASSIGNED_ISSUES = 100;
-    private static final List<String> ASSIGNED_FIELDS = List.of("summary", "project", "priority", "status", "updated");
+    private static final List<String> ASSIGNED_FIELDS =
+            List.of("summary", "project", "priority", "status", "updated", "assignee");
+    private static final Pattern STATUS_ID = Pattern.compile("[0-9]{1,19}");
     private static final List<String> HISTORY_FIELDS =
             List.of("created", "resolutiondate", "status", "statuscategorychangedate", "reporter");
     // JQL has no zone in a time literal: it is read in the user's zone, at most 14 hours from UTC.
@@ -590,21 +592,31 @@ public class JiraClient implements TicketTrackerClient {
 
     @Override
     public TrackerAssignedIssues assignedIssues(
-            JiraAccount account, String accountId, Collection<String> projectKeys, boolean includeDone) {
+            JiraAccount account,
+            String accountId,
+            Collection<String> projectKeys,
+            boolean includeDone,
+            Collection<String> statusIds,
+            String pageToken) {
         List<String> projects = matching(projectKeys, PROJECT_KEY);
+        List<String> statuses = matching(statusIds, STATUS_ID);
         if (projects.isEmpty()
                 || accountId == null
                 || !ACCOUNT_ID.matcher(accountId).matches()) {
-            return new TrackerAssignedIssues(List.of(), false);
+            return new TrackerAssignedIssues(List.of(), null);
         }
         RestClient http = http(account);
-        JsonNode page = searchAssigned(http, account, accountId, projects, includeDone);
+        JsonNode page = searchAssigned(http, account, accountId, projects, includeDone, statuses, pageToken);
         if (page == null) {
-            return new TrackerAssignedIssues(List.of(), false);
+            return new TrackerAssignedIssues(List.of(), null);
         }
         List<TrackerAssignedIssues.Issue> issues = new ArrayList<>();
         for (JsonNode issue : items(page, "issues")) {
             JsonNode fields = issue.path("fields");
+            if (!accountId.equals(optionalText(fields.path("assignee").path("accountId")))
+                    || !projects.contains(optionalText(fields.path("project").path("key")))) {
+                continue;
+            }
             JsonNode status = fields.path("status");
             issues.add(new TrackerAssignedIssues.Issue(
                     requiredString(issue, "key"),
@@ -616,15 +628,25 @@ public class JiraClient implements TicketTrackerClient {
                     requiredString(status.path("statusCategory"), "key"),
                     requiredTimestamp(fields, "updated")));
         }
-        boolean truncated = !page.path("isLast").asBoolean(false) && optionalText(page.path("nextPageToken")) != null;
-        return new TrackerAssignedIssues(List.copyOf(issues), truncated);
+        String next = page.path("isLast").asBoolean(false) ? null : optionalText(page.path("nextPageToken"));
+        return new TrackerAssignedIssues(List.copyOf(issues), next);
     }
 
     private JsonNode searchAssigned(
-            RestClient http, JiraAccount account, String accountId, List<String> projects, boolean includeDone) {
+            RestClient http,
+            JiraAccount account,
+            String accountId,
+            List<String> projects,
+            boolean includeDone,
+            List<String> statusIds,
+            String pageToken) {
         try {
             return searchPage(
-                    http, assignedJql(accountId, projects, includeDone), ASSIGNED_FIELDS, MAX_ASSIGNED_ISSUES, null);
+                    http,
+                    assignedJql(accountId, projects, includeDone, statusIds),
+                    ASSIGNED_FIELDS,
+                    MAX_ASSIGNED_ISSUES,
+                    pageToken);
         } catch (JiraRejectedException e) {
             if (e.getStatus() != 400) {
                 throw e;
@@ -640,13 +662,20 @@ public class JiraClient implements TicketTrackerClient {
                 throw e;
             }
             return searchPage(
-                    http, assignedJql(accountId, known, includeDone), ASSIGNED_FIELDS, MAX_ASSIGNED_ISSUES, null);
+                    http,
+                    assignedJql(accountId, known, includeDone, statusIds),
+                    ASSIGNED_FIELDS,
+                    MAX_ASSIGNED_ISSUES,
+                    pageToken);
         }
     }
 
-    private static String assignedJql(String accountId, List<String> projects, boolean includeDone) {
+    private static String assignedJql(
+            String accountId, List<String> projects, boolean includeDone, List<String> statusIds) {
         return "assignee = \"" + accountId + "\" AND project in (" + quotedList(projects) + ")"
-                + (includeDone ? "" : " AND statusCategory != Done") + " ORDER BY updated DESC, key DESC";
+                + (includeDone ? "" : " AND statusCategory != Done")
+                + (statusIds.isEmpty() ? "" : " AND status in (" + String.join(", ", statusIds) + ")")
+                + " ORDER BY updated DESC, key DESC";
     }
 
     @Override

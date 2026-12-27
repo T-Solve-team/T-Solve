@@ -1,5 +1,6 @@
 package vn.tsolve.tracker.service.impl;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -18,6 +19,7 @@ import vn.tsolve.project.service.ProjectPeople;
 import vn.tsolve.tracker.client.TicketTrackerClient;
 import vn.tsolve.tracker.dto.ChangedMyTicketStatus;
 import vn.tsolve.tracker.dto.JiraAccount;
+import vn.tsolve.tracker.dto.MyTicketFilters;
 import vn.tsolve.tracker.dto.MyTicketStatus;
 import vn.tsolve.tracker.dto.MyTicketTransition;
 import vn.tsolve.tracker.dto.MyTicketsResponse;
@@ -75,21 +77,33 @@ public class MyTicketsServiceImpl implements MyTicketsService {
     }
 
     @Override
-    public MyTicketsResponse list(TSolveUser user, boolean includeDone) {
+    public MyTicketsResponse list(
+            TSolveUser user, boolean includeDone, UUID projectId, List<String> statusIds, String pageToken) {
         Optional<String> accountId = jiraAccounts.jiraAccountId(user.id());
         if (accountId.isEmpty()) {
-            return new MyTicketsResponse(false, false, List.of());
+            return new MyTicketsResponse(false, null, List.of());
         }
         Map<String, UUID> projects = ownProjects(user);
         if (projects.isEmpty()) {
-            return new MyTicketsResponse(true, false, List.of());
+            return new MyTicketsResponse(true, null, List.of());
         }
+        if (projectId != null) {
+            String key = projects.entrySet().stream()
+                    .filter(entry -> projectId.equals(entry.getValue()))
+                    .map(Map.Entry::getKey)
+                    .findFirst()
+                    .orElseThrow(() -> new MyTicketsException(Failure.NOT_OWN_PROJECT, null));
+            projects = Map.of(key, projectId);
+        }
+        Map<String, UUID> selectedProjects = projects;
         JiraAccount account = account(null);
-        TrackerAssignedIssues found =
-                read(null, () -> jira.assignedIssues(account, accountId.get(), projects.keySet(), includeDone));
+        TrackerAssignedIssues found = read(
+                null,
+                () -> jira.assignedIssues(
+                        account, accountId.get(), selectedProjects.keySet(), includeDone, statusIds, pageToken));
         // An issue moved to another Jira project meanwhile is not one of an own Project.
         List<TrackerAssignedIssues.Issue> ownIssues = found.issues().stream()
-                .filter(issue -> projects.containsKey(issue.projectKey()))
+                .filter(issue -> selectedProjects.containsKey(issue.projectKey()))
                 .toList();
         Set<String> draftKeys = ownIssues.stream().anyMatch(issue -> DONE.equals(issue.statusCategory()))
                 ? openDraftKeys(user.id())
@@ -99,14 +113,55 @@ public class MyTicketsServiceImpl implements MyTicketsService {
                         issue.key(),
                         account.siteUrl() + "/browse/" + issue.key(),
                         issue.summary(),
-                        projects.get(issue.projectKey()),
+                        selectedProjects.get(issue.projectKey()),
                         issue.projectName(),
                         issue.priority(),
                         new MyTicketStatus(issue.statusName(), issue.statusCategory()),
                         issue.updatedAt(),
                         DONE.equals(issue.statusCategory()) && draftKeys.contains(issue.key())))
                 .toList();
-        return new MyTicketsResponse(true, found.truncated(), issues);
+        return new MyTicketsResponse(true, found.nextPageToken(), issues);
+    }
+
+    @Override
+    public MyTicketFilters filters(TSolveUser user) {
+        if (jiraAccounts.jiraAccountId(user.id()).isEmpty()) {
+            return new MyTicketFilters(List.of());
+        }
+        List<OwnProject> projects = people.ownProjects(user.id());
+        if (projects.isEmpty()) {
+            return new MyTicketFilters(List.of());
+        }
+        JiraAccount account = account(null);
+        return new MyTicketFilters(projects.stream()
+                .map(project -> new MyTicketFilters.Project(
+                        project.projectId(),
+                        project.jiraProjectKey(),
+                        filterStatuses(account, project.jiraProjectKey())))
+                .toList());
+    }
+
+    private List<MyTicketFilters.Status> filterStatuses(JiraAccount account, String projectKey) {
+        try {
+            Map<String, MyTicketFilters.Status> statuses = new LinkedHashMap<>();
+            jira.projectStatuses(account, projectKey)
+                    .forEach(status ->
+                            statuses.putIfAbsent(status.id(), new MyTicketFilters.Status(status.id(), status.name())));
+            return List.copyOf(statuses.values());
+        } catch (JiraUnavailableException e) {
+            log.warn(
+                    "My Tickets: statuses not read for {}: {} {}",
+                    projectKey,
+                    e.getStatus(),
+                    e.getClass().getSimpleName());
+        } catch (JiraRejectedException e) {
+            log.warn(
+                    "My Tickets: statuses not read for {}: {} {}",
+                    projectKey,
+                    e.getStatus(),
+                    e.getClass().getSimpleName());
+        }
+        return List.of();
     }
 
     @Override

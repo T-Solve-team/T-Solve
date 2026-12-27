@@ -856,10 +856,12 @@
         "my-tickets-api": "passing",
         "my-tickets-done-move": "passing",
         "my-tickets-screen": "passing",
-        "my-tickets-open-draft-api": "in-progress",
-        "my-tickets-write-solution-link": "in-progress"
+        "my-tickets-open-draft-api": "passing",
+        "my-tickets-write-solution-link": "passing",
+        "my-tickets-filters-api": "in-progress",
+        "my-tickets-load-more-screen": "in-progress"
       },
-      "lastUpdated": "2026-12-27T06:38:29.785Z",
+      "lastUpdated": "2026-12-27T06:56:06.418Z",
       "branch": "feat/tracker",
       "repos": [
         "default"

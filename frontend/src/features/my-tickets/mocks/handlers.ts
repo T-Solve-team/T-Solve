@@ -27,21 +27,46 @@ function ownIssue(user: CurrentUser, issueKey: string) {
 }
 
 export const handlers: HttpHandler[] = [
+  http.get('*/api/v1/my-tickets/filters', async () => {
+    const user = await actor();
+    if (user instanceof HttpResponse) return user;
+    return HttpResponse.json({
+      projects: myTicketsStore.linked
+        ? myTicketsStore.filters.projects.filter((choice) =>
+            user.projects.some((project) => project.projectId === choice.projectId),
+          )
+        : [],
+    });
+  }),
   http.get('*/api/v1/my-tickets', async ({ request }) => {
     const user = await actor();
     if (user instanceof HttpResponse) return user;
-    const includeDone = new URL(request.url).searchParams.get('includeDone') === 'true';
+    const params = new URL(request.url).searchParams;
+    const includeDone = params.get('includeDone') === 'true';
+    const projectId = params.get('projectId');
+    const statusIds = params.getAll('statusId');
+    const offset = Number(params.get('pageToken')?.replace('offset-', '') ?? 0);
     const projects = new Set(user.projects.map((project) => project.projectId));
+    if (myTicketsStore.linked && projects.size && projectId && !projects.has(projectId))
+      return problem(403, 'MSG08');
     const issues = myTicketsStore.linked
       ? myTicketsStore.issues.filter(
           (issue) =>
-            projects.has(issue.projectId) && (includeDone || issue.status.category !== 'done'),
+            projects.has(issue.projectId) &&
+            (!projectId || issue.projectId === projectId) &&
+            (includeDone || issue.status.category !== 'done') &&
+            (!statusIds.length ||
+              myTicketsStore.filters.projects
+                .find((choice) => choice.projectId === issue.projectId)
+                ?.statuses.some(
+                  (choice) => statusIds.includes(choice.id) && choice.name === issue.status.name,
+                )),
         )
       : [];
     return HttpResponse.json({
       linked: myTicketsStore.linked,
-      truncated: issues.length > 100,
-      issues: issues.slice(0, 100),
+      nextPageToken: issues.length > offset + 100 ? `offset-${offset + 100}` : null,
+      issues: issues.slice(offset, offset + 100),
     });
   }),
   http.get<{ issueKey: string }>(

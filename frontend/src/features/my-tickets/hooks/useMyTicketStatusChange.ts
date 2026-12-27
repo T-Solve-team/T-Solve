@@ -1,4 +1,4 @@
-import { useQueryClient } from '@tanstack/react-query';
+import { useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import {
   getListMyTicketsQueryKey,
   isUnauthorizedError,
@@ -22,15 +22,18 @@ export function useMyTicketStatusChange() {
             .filter((query) => query.state.data === undefined),
         );
         await queryClient.cancelQueries({ queryKey });
-        queryClient.setQueriesData<MyTicketsResponse>({ queryKey }, (list) =>
+        queryClient.setQueriesData<InfiniteData<MyTicketsResponse>>({ queryKey }, (list) =>
           list
             ? {
                 ...list,
-                issues: list.issues.map((issue) =>
-                  issue.key === issueKey
-                    ? { ...issue, status: result.status, hasOpenDraft: result.hasOpenDraft }
-                    : issue,
-                ),
+                pages: list.pages.map((part) => ({
+                  ...part,
+                  issues: part.issues.map((issue) =>
+                    issue.key === issueKey
+                      ? { ...issue, status: result.status, hasOpenDraft: result.hasOpenDraft }
+                      : issue,
+                  ),
+                })),
               }
             : list,
         );

@@ -1,10 +1,44 @@
-import type { MyTicket, MyTicketTransition } from '@/shared/api';
+import type { MyTicket, MyTicketFilters, MyTicketTransition } from '@/shared/api';
 
 export const PROJECT_IDS = {
   itsup: '00000000-0000-4000-8000-000000000101',
   itnet: '00000000-0000-4000-8000-000000000102',
   hrhelp: '00000000-0000-4000-8000-000000000201',
 } as const;
+
+export function seedMyTicketFilters(): MyTicketFilters {
+  return {
+    projects: [
+      {
+        projectId: PROJECT_IDS.itsup,
+        key: 'ITSUP',
+        statuses: [
+          { id: '1', name: 'Open' },
+          { id: '3', name: 'In Progress' },
+          { id: '9', name: 'Done' },
+        ],
+      },
+      {
+        projectId: PROJECT_IDS.itnet,
+        key: 'ITNET',
+        statuses: [
+          { id: '101', name: 'Open' },
+          { id: '103', name: 'In Progress' },
+          { id: '109', name: 'Done' },
+        ],
+      },
+      {
+        projectId: PROJECT_IDS.hrhelp,
+        key: 'HRHELP',
+        statuses: [
+          { id: '201', name: 'Open' },
+          { id: '203', name: 'In Progress' },
+          { id: '209', name: 'Done' },
+        ],
+      },
+    ],
+  };
+}
 
 export function seedMyTickets(): MyTicket[] {
   return [

@@ -4451,6 +4451,15 @@
 {"ts":"2026-12-27T06:30:40.679Z","type":"feature-status","module":"tracker","feature":"my-tickets-write-solution-link","from":"pending","to":"in-progress"}
 {"ts":"2026-12-27T06:38:29.306Z","type":"feature-status","module":"tracker","feature":"my-tickets-screen","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-27T06:38:29.788Z","type":"feature-status","module":"tracker","feature":"my-tickets-screen","from":"evaluating","to":"passing"}
+{"ts":"2026-12-27T06:54:06.299Z","type":"feature-status","module":"tracker","feature":"my-tickets-open-draft-api","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-27T06:54:06.651Z","type":"feature-status","module":"tracker","feature":"my-tickets-open-draft-api","from":"evaluating","to":"passing"}
+{"ts":"2026-12-27T06:54:07.000Z","type":"feature-status","module":"tracker","feature":"my-tickets-write-solution-link","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-27T06:54:07.413Z","type":"feature-status","module":"tracker","feature":"my-tickets-write-solution-link","from":"evaluating","to":"passing"}
+{"ts":"2026-12-27T06:54:07.882Z","type":"feature-status","module":"tracker","feature":"my-tickets-filters-api","from":null,"to":"pending"}
+{"ts":"2026-12-27T06:54:08.273Z","type":"feature-status","module":"tracker","feature":"my-tickets-load-more-screen","from":null,"to":"pending"}
+{"ts":"2026-12-27T06:56:05.804Z","type":"spec-approved","module":"tracker","specHash":"32aa7ef55cefde50e920b8b644f4c9ea051bb39bbd99372568f46aa77e7a86c6"}
+{"ts":"2026-12-27T06:56:06.127Z","type":"feature-status","module":"tracker","feature":"my-tickets-filters-api","from":"pending","to":"in-progress"}
+{"ts":"2026-12-27T06:56:06.420Z","type":"feature-status","module":"tracker","feature":"my-tickets-load-more-screen","from":"pending","to":"in-progress"}
 {"ts":"2026-12-21T12:16:02.392Z","type":"quick-opened","what":"KAN-593: CI skips Maven prefix lookups and rebalances IT parts","files":[".github/workflows/ci.yml"]}
 {"ts":"2026-12-21T12:19:54.610Z","type":"quick-closed","what":"KAN-593: CI skips Maven prefix lookups and rebalances IT parts","files":[".github/workflows/ci.yml"]}
 {"ts":"2026-12-21T12:33:54.364Z","type":"quick-opened","what":"KAN-593: CI runs ITs in two parallel JVMs per part","files":[".github/workflows/ci.yml"]}

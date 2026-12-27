@@ -1,7 +1,12 @@
 import { http, HttpResponse } from 'msw';
 import { MOCK_USERS } from '@/mocks/session';
 import { server } from '@/mocks/server';
-import { changeMyTicketStatus, listMyTickets, listMyTicketTransitions } from '@/shared/api';
+import {
+  changeMyTicketStatus,
+  listMyTicketFilters,
+  listMyTickets,
+  listMyTicketTransitions,
+} from '@/shared/api';
 import { setDevUser } from '@/shared/auth';
 import { myTicketsStore } from './state';
 
@@ -32,7 +37,7 @@ describe('My Tickets mock handlers', () => {
     ).toBe(true);
   });
 
-  it('AC-024.13 enforces session and role checks on all three endpoints', async () => {
+  it('AC-024.13 enforces session and role checks on all four endpoints', async () => {
     for (const [user, status, code] of [
       [null, 401, 'MSG07'],
       ['employee', 403, 'MSG08'],
@@ -41,6 +46,7 @@ describe('My Tickets mock handlers', () => {
     ] as const) {
       setDevUser(user);
       await expect(listMyTickets()).rejects.toMatchObject({ status, code });
+      await expect(listMyTicketFilters()).rejects.toMatchObject({ status, code });
       await expect(listMyTicketTransitions('ITSUP-1001')).rejects.toMatchObject({ status, code });
       await expect(
         changeMyTicketStatus('ITSUP-1001', { transitionId: 'start' }),
@@ -59,12 +65,14 @@ describe('My Tickets mock handlers', () => {
   it('AC-024.3 returns unlinked and no issues, or an empty linked list without Projects', async () => {
     setDevUser('tr');
     myTicketsStore.linked = false;
-    expect(await listMyTickets()).toEqual({ linked: false, truncated: false, issues: [] });
+    expect(await listMyTickets()).toEqual({ linked: false, nextPageToken: null, issues: [] });
+    expect(await listMyTicketFilters()).toEqual({ projects: [] });
     myTicketsStore.linked = true;
     server.use(
       http.get('*/api/v1/me', () => HttpResponse.json({ ...MOCK_USERS.tr, projects: [] })),
     );
-    expect(await listMyTickets()).toEqual({ linked: true, truncated: false, issues: [] });
+    expect(await listMyTickets()).toEqual({ linked: true, nextPageToken: null, issues: [] });
+    expect(await listMyTicketFilters()).toEqual({ projects: [] });
   });
 
   it('AC-024.8 AC-024.9 AC-024.13 serves empty and blocked transitions, rejects conflicts and saves a selected status', async () => {
