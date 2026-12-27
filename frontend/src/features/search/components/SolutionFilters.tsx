@@ -103,9 +103,7 @@ export function SolutionFilters({
           <label htmlFor="solutions-project">Project</label>
           <Select<string>
             id="solutions-project"
-            className={styles.project}
-            size="small"
-            variant="borderless"
+            className={styles.select}
             value={projectId ?? ALL}
             onChange={(value) => onChange('projectId', fromOption(value))}
             options={[
@@ -118,9 +116,7 @@ export function SolutionFilters({
           <label htmlFor="solutions-status">Status</label>
           <Select<string>
             id="solutions-status"
-            className={styles.status}
-            size="small"
-            variant="borderless"
+            className={styles.select}
             value={status ?? ALL}
             onChange={(value) => onChange('status', fromOption(value))}
             options={hasQuery ? SEARCH_STATUS_OPTIONS : STATUS_OPTIONS}
@@ -147,14 +143,12 @@ export function SolutionFilters({
           {moreCount > 0 ? `More filters (${moreCount})` : 'More filters'}
         </Button>
         {showMore && (
-          <>
+          <div className={`${styles.filters} ${styles.moreFilters}`}>
             <div className={styles.filter}>
               <label htmlFor="solutions-department">Department</label>
               <Select<string>
                 id="solutions-department"
-                className={styles.department}
-                size="small"
-                variant="borderless"
+                className={styles.select}
                 value={departmentId ?? ALL}
                 onChange={(value) => onChange('departmentId', fromOption(value))}
                 options={[
@@ -167,9 +161,7 @@ export function SolutionFilters({
               <label htmlFor="solutions-scope">Visible to</label>
               <Select<string>
                 id="solutions-scope"
-                className={styles.scope}
-                size="small"
-                variant="borderless"
+                className={styles.select}
                 value={scope ?? ALL}
                 onChange={(value) => onChange('scope', fromOption(value))}
                 options={SCOPE_OPTIONS}
@@ -179,15 +171,13 @@ export function SolutionFilters({
               <label htmlFor="solutions-source">Source</label>
               <Select<string>
                 id="solutions-source"
-                className={styles.source}
-                size="small"
-                variant="borderless"
+                className={styles.select}
                 value={source ?? ALL}
                 onChange={(value) => onChange('source', fromOption(value))}
                 options={SOURCE_OPTIONS}
               />
             </div>
-          </>
+          </div>
         )}
       </div>
     </Flex>

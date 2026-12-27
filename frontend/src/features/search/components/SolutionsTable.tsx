@@ -98,6 +98,7 @@ export function SolutionsTable({
       onSortChange={onSortChange}
       emptyAction={emptyAction}
       scrollX={TABLE_WIDTH}
+      stacked
     />
   );
 }

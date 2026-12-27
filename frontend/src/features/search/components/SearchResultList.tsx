@@ -1,4 +1,4 @@
-import { Flex, Pagination } from 'antd';
+import { Pagination } from 'antd';
 import type { ReactNode } from 'react';
 import type { ApiError, TicketSearchResult } from '@/shared/api';
 import { PAGE_SIZE } from '@/shared/lib';
@@ -36,7 +36,7 @@ export function SearchResultList({
     return <EmptyState code="MSG_NEW_SEARCH_1" params={{ query }} action={emptyAction} />;
   }
   return (
-    <Flex vertical gap="middle">
+    <>
       {results.map((result) => (
         <SearchResultCard key={result.ticketId} result={result} />
       ))}
@@ -49,6 +49,6 @@ export function SearchResultList({
         showSizeChanger={false}
         showTotal={formatTotal}
       />
-    </Flex>
+    </>
   );
 }
