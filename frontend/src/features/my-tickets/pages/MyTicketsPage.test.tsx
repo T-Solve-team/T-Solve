@@ -207,6 +207,85 @@ describe('MyTicketsPage', () => {
     expect(screen.getByText('Total 3 items')).toBeInTheDocument();
   });
 
+  it('AC-024.17 links to Jira only on a Done issue with an open Draft', async () => {
+    renderApp('/my-tickets?done=true&page=2', { role: 'TICKET_RESOLVER' });
+    const link = await screen.findByRole(
+      'link',
+      { name: 'Write the Solution for ITSUP-1026' },
+      { timeout: 5000 },
+    );
+    expect(link).toHaveTextContent('Write the Solution');
+    expect(link).toHaveAttribute('href', 'https://company.atlassian.net/browse/ITSUP-1026');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noreferrer');
+    const withoutDraft = screen.getByRole('row', { name: /ITSUP-1027/ });
+    expect(
+      within(withoutDraft).getByRole('button', { name: 'Change status of ITSUP-1027: Done' }),
+    ).toBeInTheDocument();
+    expect(
+      within(withoutDraft).queryByRole('link', { name: /Write the Solution/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it.each([false, true])(
+    'AC-024.16 AC-024.17 updates the link immediately with no list request when leaving Done is %s',
+    async (leavingDone) => {
+      const user = userEvent.setup();
+      const requests = recordRequests();
+      const issue = myTicketsStore.issues.find((item) => item.key === 'ITSUP-1001');
+      if (!issue) throw new Error('Missing seeded issue ITSUP-1001');
+      if (leavingDone) {
+        issue.status = { name: 'Done', category: 'done' };
+        issue.hasOpenDraft = true;
+      }
+      const { queryClient } = renderApp(leavingDone ? '/my-tickets?done=true' : '/my-tickets', {
+        role: 'TICKET_RESOLVER',
+      });
+      await findTable();
+      const row = screen.getByRole('row', { name: /ITSUP-1001/ });
+      const initialLink = within(row).queryByRole('link', {
+        name: 'Write the Solution for ITSUP-1001',
+      });
+      if (leavingDone) expect(initialLink).toBeInTheDocument();
+      else expect(initialLink).not.toBeInTheDocument();
+
+      const otherKey = getListMyTicketsQueryKey({ includeDone: !leavingDone });
+      queryClient.setQueryData(
+        otherKey,
+        queryClient.getQueryData(getListMyTicketsQueryKey({ includeDone: leavingDone })),
+      );
+      const before = requests.lists.length;
+      await user.click(
+        within(row).getByRole('button', {
+          name: `Change status of ITSUP-1001: ${leavingDone ? 'Done' : 'Open'}`,
+        }),
+      );
+      await user.click(
+        await screen.findByRole('menuitem', { name: leavingDone ? 'In Progress' : 'Done' }),
+      );
+      // Wait for the updated row, since jsdom never finishes antd's menu leave animation.
+      expect(
+        await within(row).findByRole('button', {
+          name: `Change status of ITSUP-1001: ${leavingDone ? 'In Progress' : 'Done'}`,
+        }),
+      ).toBeInTheDocument();
+      await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+      const link = within(row).queryByRole('link', { name: 'Write the Solution for ITSUP-1001' });
+      if (leavingDone) expect(link).not.toBeInTheDocument();
+      else expect(link).toBeInTheDocument();
+      expect(requests.lists).toHaveLength(before);
+      expect(requests.posts).toHaveLength(1);
+      expect(
+        queryClient
+          .getQueryData<MyTicketsResponse>(otherKey)
+          ?.issues.find((item) => item.key === 'ITSUP-1001'),
+      ).toMatchObject({
+        status: { category: leavingDone ? 'indeterminate' : 'done' },
+        hasOpenDraft: !leavingDone,
+      });
+    },
+  );
+
   it.each([
     [true, 'MSG04'],
     [false, 'MSG_NEW_MT_1'],
@@ -529,7 +608,10 @@ describe('MyTicketsPage', () => {
     server.use(
       http.post(TRANSITIONS, async () => {
         await pending;
-        return HttpResponse.json({ status: { name: 'In Review', category: 'indeterminate' } });
+        return HttpResponse.json({
+          status: { name: 'In Review', category: 'indeterminate' },
+          hasOpenDraft: false,
+        });
       }),
     );
     const { queryClient } = renderApp('/my-tickets', { role: 'TICKET_RESOLVER' });

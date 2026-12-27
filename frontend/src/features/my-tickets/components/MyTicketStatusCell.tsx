@@ -150,21 +150,33 @@ export function MyTicketStatusCell({ issue }: MyTicketStatusCellProps) {
   };
 
   return (
-    <Dropdown
-      trigger={['click']}
-      open={open}
-      onOpenChange={handleOpenChange}
-      menu={{ id: menuId, items, onClick: handleSelect, onKeyDown: handleMenuKeyDown }}
-      destroyOnHidden
-    >
-      <Button
-        ref={buttonRef}
-        aria-label={`Change status of ${issue.key}: ${issue.status.name}`}
-        disabled={changeStatus.isPending}
-        loading={changeStatus.isPending}
+    <Flex vertical align="start" gap="small">
+      <Dropdown
+        trigger={['click']}
+        open={open}
+        onOpenChange={handleOpenChange}
+        menu={{ id: menuId, items, onClick: handleSelect, onKeyDown: handleMenuKeyDown }}
+        destroyOnHidden
       >
-        {issue.status.name} <DownOutlined />
-      </Button>
-    </Dropdown>
+        <Button
+          ref={buttonRef}
+          aria-label={`Change status of ${issue.key}: ${issue.status.name}`}
+          disabled={changeStatus.isPending}
+          loading={changeStatus.isPending}
+        >
+          {issue.status.name} <DownOutlined />
+        </Button>
+      </Dropdown>
+      {issue.hasOpenDraft && (
+        <Typography.Link
+          href={issue.url}
+          target="_blank"
+          rel="noreferrer"
+          aria-label={`Write the Solution for ${issue.key}`}
+        >
+          Write the Solution
+        </Typography.Link>
+      )}
+    </Flex>
   );
 }
