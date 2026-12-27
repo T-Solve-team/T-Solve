@@ -40,7 +40,6 @@ const document: WikiDocumentSummary = {
   indexStatus: 'INDEXED',
   source: 'UPLOAD',
   sourceUrl: null,
-  notAtSource: false,
 };
 const handbook: WikiDocumentSummary = {
   ...document,
@@ -697,7 +696,6 @@ describe('WikiHomePage with a Confluence-linked Space', () => {
     owner: 'Page Author',
     source: 'CONFLUENCE',
     sourceUrl: 'https://acme.atlassian.net/wiki/pages/1',
-    notAtSource: true,
   };
 
   it('AC-009.20 hides Upload documents, New folder and the folder actions of a linked Space', async () => {
@@ -732,6 +730,22 @@ describe('WikiHomePage with a Confluence-linked Space', () => {
     expect(screen.queryByRole('button', { name: 'Actions for Guides' })).not.toBeInTheDocument();
   });
 
+  it('AC-009.23 shows the Confluence page tree deeper than three levels', async () => {
+    const id = (level: number) => `00000000-0000-4000-8000-0000000000e${level}`;
+    server.use(
+      getListWikiFoldersMockHandler(
+        [1, 2, 3, 4, 5].map((level) => ({
+          folderId: id(level),
+          parentId: level === 1 ? null : id(level - 1),
+          name: `Level ${level}`,
+          level,
+        })),
+      ),
+    );
+    await openHome();
+    expect(await screen.findByText('Level 5')).toBeInTheDocument();
+  });
+
   it('AC-009.19 tags a Confluence document in the list and previews its text with Open in Confluence and no Download', async () => {
     server.use(
       getListWikiDocumentsMockHandler([page]),
@@ -745,7 +759,6 @@ describe('WikiHomePage with a Confluence-linked Space', () => {
     await openHome();
     const row = screen.getByRole('link', { name: page.title });
     expect(within(row).getByText('Confluence')).toBeInTheDocument();
-    expect(within(row).getByText('No longer at the source')).toBeInTheDocument();
     const preview = screen.getByRole('complementary', { name: 'Preview' });
     expect(await within(preview).findByText('Page text from Confluence')).toBeInTheDocument();
     const open = within(preview).getByRole('link', { name: 'Open in Confluence' });

@@ -64,8 +64,7 @@ class WikiBrowseIT extends WikiReadTestSupport {
                         IndexStatus.PENDING,
                         null,
                         WikiDocumentSource.UPLOAD,
-                        null,
-                        false));
+                        null));
     }
 
     @ParameterizedTest
@@ -123,8 +122,7 @@ class WikiBrowseIT extends WikiReadTestSupport {
                         IndexStatus.PENDING,
                         null,
                         WikiDocumentSource.UPLOAD,
-                        null,
-                        false));
+                        null));
     }
 
     @Test

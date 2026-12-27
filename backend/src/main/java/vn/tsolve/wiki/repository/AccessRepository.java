@@ -200,8 +200,8 @@ public interface AccessRepository extends Repository<WikiDocument, UUID> {
                 AND (w.visibility = 'COMPANY_WIDE' OR (
                 """ + VIEWABLE_SPACE + "))";
 
-        /** What the AI features may use: never a page gone from Confluence or one with unmapped access (AC-009.9, AC-009.11). */
-        public static final String AI_SOURCE = " AND w.not_at_source = false AND w.access_unmapped = false ";
+        /** What the AI features may use: never a Confluence page with unmapped access (AC-009.11). */
+        public static final String AI_SOURCE = " AND w.access_unmapped = false ";
 
         private static final String BEST_PASSAGES = """
                 SELECT passages.* FROM (
@@ -210,7 +210,7 @@ public interface AccessRepository extends Repository<WikiDocument, UUID> {
                         1 - (c.embedding <=> CAST(:vector AS vector)) AS similarity
                     FROM wiki_document w JOIN space s ON s.space_id = w.space_id
                     JOIN wiki_chunk c ON c.wiki_document_id = w.wiki_document_id
-                    WHERE w.index_status = 'INDEXED' AND w.not_at_source = false AND w.access_unmapped = false AND
+                    WHERE w.index_status = 'INDEXED' AND w.access_unmapped = false AND
                 """;
 
         private static final String OF_TYPES = " AND w.document_type IN (:types) ";

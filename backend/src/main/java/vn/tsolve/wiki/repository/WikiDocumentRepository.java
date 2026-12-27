@@ -1,6 +1,7 @@
 package vn.tsolve.wiki.repository;
 
 import jakarta.persistence.LockModeType;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -14,6 +15,11 @@ import vn.tsolve.wiki.entity.WikiDocumentSource;
 
 public interface WikiDocumentRepository extends JpaRepository<WikiDocument, UUID> {
     List<WikiDocument> findBySpaceIdAndSource(long spaceId, WikiDocumentSource source);
+
+    /** AC-009.9: no trash; the passages go by cascade. */
+    @Modifying
+    @Query("delete from WikiDocument d where d.id in :ids")
+    void deleteByIds(@Param("ids") Collection<UUID> ids);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select d from WikiDocument d where d.id = :documentId")

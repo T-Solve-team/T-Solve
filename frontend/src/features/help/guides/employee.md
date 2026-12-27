@@ -201,7 +201,6 @@ You can read the document in T-Solve. The Confluence link opens in a new tab.
 **If something goes wrong**
 
 - “This document is no longer available.” Return to **Wiki** to find another document.
-- “No longer at the source” warns that a Confluence page is missing from its source.
 
 ## Track an issue you reported
 

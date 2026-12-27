@@ -25,5 +25,4 @@ public record WikiDocumentDetail(
         IndexStatus indexStatus,
         String indexError,
         WikiDocumentSource source,
-        String sourceUrl,
-        boolean notAtSource) {}
+        String sourceUrl) {}

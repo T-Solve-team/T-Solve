@@ -21,49 +21,52 @@ export function FolderTree({ folders, folderId, onSelect, managedSpaceId }: Fold
     (key) => !collapsed.has(key),
   );
   const activeFolder = folders.find((folder) => folder.folderId === action?.folderId);
-  // ponytail: re-filters all folders per node (O(n²)); fine for dozens, group by parentId if trees grow.
+  // A Confluence page tree can hold thousands of folders, so they are grouped once.
+  const byParent = new Map<string | null, WikiFolder[]>();
+  for (const folder of [...folders].sort((a, b) => a.name.localeCompare(b.name))) {
+    const siblings = byParent.get(folder.parentId);
+    if (siblings) siblings.push(folder);
+    else byParent.set(folder.parentId, [folder]);
+  }
   function children(parentId: string | null): TreeDataNode[] {
-    return folders
-      .filter((folder) => folder.parentId === parentId)
-      .sort((a, b) => a.name.localeCompare(b.name))
-      .map((folder) => ({
-        key: folder.folderId,
-        title: (
-          <span className={styles.folderTitle}>
-            <span className={styles.folderName} title={folder.name}>
-              {folder.name}
-            </span>
-            {managedSpaceId && (
-              // Menu clicks bubble through the portal; keep them from selecting the folder.
-              <span onClick={(event) => event.stopPropagation()}>
-                <Dropdown
-                  trigger={['click']}
-                  menu={{
-                    items: [
-                      { key: 'edit', label: 'Rename' },
-                      { key: 'move', label: 'Move' },
-                      { key: 'delete', label: 'Delete', danger: true },
-                    ],
-                    onClick: ({ key }) =>
-                      setAction({
-                        kind: key === 'delete' ? 'delete' : 'edit',
-                        folderId: folder.folderId,
-                      }),
-                  }}
-                >
-                  <Button
-                    type="text"
-                    size="small"
-                    icon={<MoreOutlined />}
-                    aria-label={`Actions for ${folder.name}`}
-                  />
-                </Dropdown>
-              </span>
-            )}
+    return (byParent.get(parentId) ?? []).map((folder) => ({
+      key: folder.folderId,
+      title: (
+        <span className={styles.folderTitle}>
+          <span className={styles.folderName} title={folder.name}>
+            {folder.name}
           </span>
-        ),
-        children: children(folder.folderId),
-      }));
+          {managedSpaceId && (
+            // Menu clicks bubble through the portal; keep them from selecting the folder.
+            <span onClick={(event) => event.stopPropagation()}>
+              <Dropdown
+                trigger={['click']}
+                menu={{
+                  items: [
+                    { key: 'edit', label: 'Rename' },
+                    { key: 'move', label: 'Move' },
+                    { key: 'delete', label: 'Delete', danger: true },
+                  ],
+                  onClick: ({ key }) =>
+                    setAction({
+                      kind: key === 'delete' ? 'delete' : 'edit',
+                      folderId: folder.folderId,
+                    }),
+                }}
+              >
+                <Button
+                  type="text"
+                  size="small"
+                  icon={<MoreOutlined />}
+                  aria-label={`Actions for ${folder.name}`}
+                />
+              </Dropdown>
+            </span>
+          )}
+        </span>
+      ),
+      children: children(folder.folderId),
+    }));
   }
 
   return (

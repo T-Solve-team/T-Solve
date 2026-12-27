@@ -54,8 +54,7 @@ class WikiSearchIT extends WikiReadTestSupport {
                         IndexStatus.INDEXED,
                         null,
                         WikiDocumentSource.UPLOAD,
-                        null,
-                        false));
+                        null));
         assertThat(search(false, 0.9).search(user, "repair"))
                 .extracting(WikiDocumentSummary::documentId)
                 .containsExactly(both, keyword);

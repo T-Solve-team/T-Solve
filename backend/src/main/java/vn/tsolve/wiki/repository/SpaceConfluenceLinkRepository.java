@@ -40,6 +40,10 @@ public interface SpaceConfluenceLinkRepository extends JpaRepository<SpaceConflu
     @Query(value = "DELETE FROM wiki_document WHERE space_id = :spaceId", nativeQuery = true)
     void deleteDocumentsOfSpace(@Param("spaceId") long spaceId);
 
+    @Modifying
+    @Query(value = "DELETE FROM folder WHERE space_id = :spaceId", nativeQuery = true)
+    void deleteFoldersOfSpace(@Param("spaceId") long spaceId);
+
     /** AC-009.5: linked Spaces whose Space and Department are Active. */
     @Query(
             value = "SELECT l.space_id FROM wiki_confluence_link l JOIN space s ON s.space_id = l.space_id WHERE "

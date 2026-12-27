@@ -136,6 +136,7 @@ public class WikiConfluenceServiceImpl implements WikiConfluenceService {
             var link = links.lockBySpaceId(space).orElseThrow(WikiConfluenceServiceImpl::spaceNotFound);
             access.lockActiveSpace(spaceId).orElseThrow(WikiConfluenceServiceImpl::spaceNotFound);
             links.deleteDocumentsOfSpace(space);
+            links.deleteFoldersOfSpace(space);
             links.delete(link);
             record(spaceId, "UNLINK", link.getSpaceKey());
         });

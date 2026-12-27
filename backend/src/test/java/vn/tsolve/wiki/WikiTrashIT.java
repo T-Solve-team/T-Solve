@@ -473,23 +473,20 @@ class WikiTrashIT extends WikiReadTestSupport {
         UUID upload = document(space, null, "Upload", "COMPANY_WIDE", "INDEXED", "Text");
         UUID page = document(space, null, "Page", "COMPANY_WIDE", "INDEXED", "Page text");
         confluence(page);
-        jdbc.update("UPDATE wiki_document SET not_at_source = true WHERE wiki_document_id = ?", page);
 
         assertThat(browse.listDocuments(user, spaceId, null))
                 .extracting(
                         WikiDocumentSummary::title,
                         WikiDocumentSummary::owner,
                         WikiDocumentSummary::source,
-                        WikiDocumentSummary::sourceUrl,
-                        WikiDocumentSummary::notAtSource)
+                        WikiDocumentSummary::sourceUrl)
                 .containsExactly(
                         tuple(
                                 "Page",
                                 "Page Author",
                                 WikiDocumentSource.CONFLUENCE,
-                                "https://acme.atlassian.net/wiki/pages/1",
-                                true),
-                        tuple("Upload", "Reader Name", WikiDocumentSource.UPLOAD, null, false));
+                                "https://acme.atlassian.net/wiki/pages/1"),
+                        tuple("Upload", "Reader Name", WikiDocumentSource.UPLOAD, null));
         var detail = repository.findDocument(user, page).orElseThrow();
         assertThat(detail.fileName()).isNull();
         assertThat(detail.fileSize()).isNull();

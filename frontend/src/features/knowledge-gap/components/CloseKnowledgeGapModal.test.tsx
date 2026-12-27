@@ -143,7 +143,6 @@ function wikiDocument(title: string, spaceName: string): WikiDocumentSummary {
     indexStatus: WikiIndexStatus.INDEXED,
     source: 'UPLOAD',
     sourceUrl: null,
-    notAtSource: false,
   };
 }
 

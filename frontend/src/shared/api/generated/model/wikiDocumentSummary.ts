@@ -38,6 +38,4 @@ export interface WikiDocumentSummary {
    * @nullable
    */
   sourceUrl: string | null;
-  /** The last synchronisation no longer found the page; always false for an upload. */
-  notAtSource: boolean;
 }
