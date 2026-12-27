@@ -453,3 +453,5 @@ Master registry of all artifacts in this workspace.
 | — | session-log | platform-console | passing | artifacts/05-implementation/platform-console/task-25-company-setup-api.md |
 | — | review | ticket-review | pass | artifacts/06-evaluation/ticket-review/quick-kan-680-review-screen-restyle-review.md |
 | — | test-report | ticket-review | pass | artifacts/06-evaluation/ticket-review/quick-kan-680-review-screen-restyle-test-report.md |
+| — | review | ticket-review | pass | artifacts/06-evaluation/ticket-review/quick-kan-670-review-due-today-tag-review.md |
+| — | test-report | ticket-review | pass | artifacts/06-evaluation/ticket-review/quick-kan-670-review-due-today-tag-test-report.md |

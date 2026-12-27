@@ -136,7 +136,8 @@ describe('ReviewQueuePage', () => {
       const rows = within(table).getAllByRole('row').slice(1); // without the header row
       expect(rows).toHaveLength(20);
       expect(rows[0]).toHaveTextContent('ITSUP-1031');
-      expect(rows[0]).toHaveTextContent('04/10/2026 18:35'); // review due date in Vietnam time
+      expect(rows[0]).toHaveTextContent('04/10/2026'); // review due date in Vietnam time
+      expect(rows[0]).not.toHaveTextContent('18:35'); // AC-001.10: no time
       expect(screen.getByText('Total 58 items')).toBeInTheDocument();
       expect(queueUrls.length).toBeGreaterThan(0);
       expect(queueUrls.some((url) => url.searchParams.has('departmentId'))).toBe(false);

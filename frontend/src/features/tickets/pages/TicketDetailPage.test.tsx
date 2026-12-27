@@ -3,7 +3,7 @@ import { http, HttpResponse } from 'msw';
 import { server } from '@/mocks/server';
 import type { ReviewTicketDetail } from '@/shared/api';
 import { problem } from '@/shared/api/mocks';
-import { formatDate, formatDateTime } from '@/shared/lib';
+import { formatDate } from '@/shared/lib';
 import { msg } from '@/shared/messages';
 import { renderApp } from '@/test/render';
 
@@ -53,7 +53,7 @@ describe('TicketDetailPage', () => {
       expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
       expect(screen.getByText('Visible to').closest('tr')).toHaveTextContent('Whole company');
       expect(screen.queryByText('Review due date')).not.toBeInTheDocument();
-      expect(screen.queryByText(formatDateTime(reviewDueDate))).not.toBeInTheDocument();
+      expect(screen.queryByText(formatDate(reviewDueDate))).not.toBeInTheDocument();
       cleanup();
     }
   });
@@ -75,7 +75,7 @@ describe('TicketDetailPage', () => {
       sourceLink: null,
     });
     expect(await screen.findByText('Review due date', {}, { timeout: 5000 })).toBeInTheDocument();
-    expect(screen.getByText(formatDateTime(reviewDueDate))).toBeInTheDocument();
+    expect(screen.getByText(formatDate(reviewDueDate))).toBeInTheDocument();
     for (const label of ['Department', 'Resolved date', 'Source link']) {
       expect(screen.getByText(label).closest('tr')).toHaveTextContent('—');
     }
