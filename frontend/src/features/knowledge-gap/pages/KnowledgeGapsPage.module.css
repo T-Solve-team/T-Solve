@@ -1,0 +1,44 @@
+/* One frame: the toolbar, the table and the pagination share one navy outline, as on the Review screen. */
+.frame {
+  --table-outline: none;
+
+  border: var(--ant-line-width) solid var(--ant-color-text);
+  border-radius: var(--ant-border-radius);
+}
+
+/* The pagination is the only list in the frame; the repeated class wins over antd's own margin. */
+.frame.frame.frame ul {
+  margin: 0;
+  padding: var(--ant-padding-xs) var(--ant-padding);
+  border-top: var(--ant-line-width) solid var(--ant-color-text);
+}
+
+@media (max-width: 760px) {
+  /* No side padding: the total, three pages and both arrows then fit on one line. */
+  .frame.frame.frame ul {
+    padding-inline: 0;
+  }
+
+  .frame.frame.frame li {
+    margin-inline-end: var(--ant-margin-xxs);
+  }
+
+  /* The table scrolls in its frame: a fade on the right says there is more, and goes at the end. */
+  .frame div:has(> table) {
+    mask-image: linear-gradient(to right, black calc(100% - 32px), transparent);
+    mask-repeat: no-repeat;
+    mask-size: 100% 100%;
+    animation: fade-end linear both;
+    animation-timeline: scroll(self inline);
+  }
+}
+
+@keyframes fade-end {
+  90% {
+    mask-size: 100% 100%;
+  }
+
+  100% {
+    mask-size: calc(100% + 32px) 100%;
+  }
+}

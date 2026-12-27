@@ -13,6 +13,8 @@ import { renderApp, renderWithProviders } from '@/test/render';
 import { GAP_IDS, LINK_IDS } from '../mocks/data';
 import { knowledgeGapStore } from '../mocks/state';
 import { KnowledgeGapDetailPage } from './KnowledgeGapDetailPage';
+import styles from './KnowledgeGapDetailPage.module.css';
+import css from './KnowledgeGapDetailPage.module.css?raw';
 
 function seededGap(id: string) {
   const gap = knowledgeGapStore.gaps.find((item) => item.id === id);
@@ -422,5 +424,24 @@ describe('KnowledgeGapDetailPage', () => {
       within(details).getByRole('link', { name: 'VPN disconnects every 10 minutes on home Wi-Fi' }),
     ).toHaveAttribute('href', paths.ticketDetail(LINK_IDS.companySolution));
     expect(screen.queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
+  });
+
+  it('writes the name of the gap in the heading font (BUG-697)', async () => {
+    await openDetail(GAP_IDS.itOverdue, 'PROJECT_MANAGER');
+    // jsdom applies no CSS Module: pin the class and the rule it carries.
+    const name = seededGap(GAP_IDS.itOverdue).title;
+    expect(screen.getByRole('heading', { level: 2, name })).toHaveClass(styles.title ?? 'missing');
+    expect(css).toMatch(/\.title\.title \{[^}]*font-family: var\(--font-heading\)/);
+  });
+
+  it('puts the back link and the buttons in one bar, as Ticket Detail does (BUG-698)', async () => {
+    await openDetail(GAP_IDS.itOverdue, 'PROJECT_MANAGER');
+    const bar = screen
+      .getByRole('link', { name: 'Back to Knowledge gaps' })
+      .closest<HTMLElement>(`.${styles.bar ?? 'missing'}`);
+    if (!bar) throw new Error('Expected the back link in the bar');
+    for (const name of ['Assign', 'Write Solution', 'Rename', 'Close']) {
+      expect(within(bar).getByRole('button', { name })).toBeInTheDocument();
+    }
   });
 });

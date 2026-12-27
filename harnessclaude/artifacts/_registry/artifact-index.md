@@ -70,6 +70,8 @@ Master registry of all artifacts in this workspace.
 | — | design | knowledge-gap | draft | artifacts/04-plans/knowledge-gap/design.md |
 | — | design | knowledge-gap | draft | artifacts/04-plans/knowledge-gap/iteration-1/design.md |
 | — | tasks | knowledge-gap | draft | artifacts/04-plans/knowledge-gap/iteration-1/tasks.md |
+| — | review | knowledge-gap | pass | artifacts/06-evaluation/knowledge-gap/KAN-693-knowledge-gap-screens-review.md |
+| — | test-report | knowledge-gap | pass | artifacts/06-evaluation/knowledge-gap/KAN-693-knowledge-gap-screens-test-report.md |
 | — | spec | worker | draft | artifacts/03-modules/worker/spec.md |
 | — | design | worker | draft | artifacts/04-plans/worker/design.md |
 | — | design | worker | draft | artifacts/04-plans/worker/iteration-1/design.md |

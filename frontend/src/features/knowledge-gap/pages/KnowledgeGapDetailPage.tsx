@@ -1,6 +1,7 @@
 /** Knowledge gap detail — knowledge-gap STORY-010 (AC-003.5, AC-010.4–AC-010.9). */
+import { ArrowLeftOutlined } from '@ant-design/icons';
 import { Alert, Button, Descriptions, Flex, Typography, type DescriptionsProps } from 'antd';
-import { useState, type ReactNode } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import {
   KnowledgeGapStatus,
@@ -145,6 +146,38 @@ function ExampleItem({ example }: { example: KnowledgeGapExample }) {
   );
 }
 
+/** The sticky bar of Ticket Detail: the way back on the left, the actions on the right. */
+function TopBar({ children }: { children?: ReactNode }) {
+  /** A control that takes the focus must scroll to below the sticky bar, whose height changes with its wrapping. */
+  const clearTheBar = useCallback((bar: HTMLDivElement) => {
+    const page = document.documentElement;
+    const observer = new ResizeObserver(() => {
+      page.style.scrollPaddingTop = `${bar.offsetHeight}px`;
+    });
+    observer.observe(bar);
+    return () => {
+      observer.disconnect();
+      page.style.scrollPaddingTop = '';
+    };
+  }, []);
+
+  return (
+    <Flex
+      ref={clearTheBar}
+      className={styles.bar}
+      justify="space-between"
+      align="center"
+      gap="middle"
+      wrap
+    >
+      <Link to={paths.knowledgeGaps}>
+        <ArrowLeftOutlined aria-hidden /> Back to Knowledge gaps
+      </Link>
+      {children}
+    </Flex>
+  );
+}
+
 function KnowledgeGapDetailContent({ gap }: { gap: KnowledgeGapDetail }) {
   const { session, hasAnyRole } = useSession();
   const [isAssignOpen, setAssignOpen] = useState(false);
@@ -178,12 +211,9 @@ function KnowledgeGapDetailContent({ gap }: { gap: KnowledgeGapDetail }) {
 
   return (
     <Flex vertical gap="large" className={styles.content}>
-      <Flex justify="space-between" align="start" gap="middle" wrap>
-        <Typography.Title level={2} className={styles.title}>
-          {gap.title}
-        </Typography.Title>
+      <TopBar>
         {hasActions && (
-          <Flex gap="small" wrap>
+          <div className={styles.actions}>
             {canAssign && (
               <Button type="primary" onClick={() => setAssignOpen(true)}>
                 Assign
@@ -199,9 +229,12 @@ function KnowledgeGapDetailContent({ gap }: { gap: KnowledgeGapDetail }) {
                 Close
               </Button>
             )}
-          </Flex>
+          </div>
         )}
-      </Flex>
+      </TopBar>
+      <Typography.Title level={2} className={styles.title}>
+        {gap.title}
+      </Typography.Title>
       {writesInJira && (
         <Alert
           type="info"
@@ -261,24 +294,24 @@ export function KnowledgeGapDetailPage() {
   const { gapId = '' } = useParams();
   const detail = useKnowledgeGapDetail(gapId);
 
+  if (gapId && detail.data && !detail.isError) {
+    return <KnowledgeGapDetailContent gap={detail.data} />;
+  }
+
   let content: ReactNode;
   if (!gapId) {
     content = <EmptyState code="MSG04" />;
   } else if (detail.isPending) {
     content = <LoadingState />;
+  } else if (detail.error?.status === 404) {
+    content = <EmptyState code="MSG04" />;
   } else if (detail.isError) {
-    if (detail.error.status === 404) {
-      content = <EmptyState code="MSG04" />;
-    } else {
-      content = <ErrorState error={detail.error} onRetry={() => void detail.refetch()} />;
-    }
-  } else {
-    content = <KnowledgeGapDetailContent gap={detail.data} />;
+    content = <ErrorState error={detail.error} onRetry={() => void detail.refetch()} />;
   }
 
   return (
     <Flex vertical gap="large">
-      <Link to={paths.knowledgeGaps}>Back to Knowledge gaps</Link>
+      <TopBar />
       {content}
     </Flex>
   );

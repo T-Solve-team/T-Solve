@@ -1,5 +1,4 @@
 /** Knowledge gaps — knowledge-gap STORY-010 (AC-010.2, AC-010.3, AC-010.8, AC-010.9). */
-import { Flex } from 'antd';
 import { useCallback, useEffect } from 'react';
 import { useSearchParams } from 'react-router';
 import { ListKnowledgeGapsStatus, type KnowledgeGapDepartment } from '@/shared/api';
@@ -8,6 +7,7 @@ import { ErrorState, LoadingState } from '@/shared/ui';
 import { KnowledgeGapFilters } from '../components/KnowledgeGapFilters';
 import { KnowledgeGapsTable } from '../components/KnowledgeGapsTable';
 import { useKnowledgeGapDepartments, useKnowledgeGaps } from '../hooks/useKnowledgeGaps';
+import styles from './KnowledgeGapsPage.module.css';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const NO_DEPARTMENT = 'none';
@@ -100,7 +100,7 @@ export function KnowledgeGapsPage() {
   }
 
   return (
-    <Flex vertical gap="large">
+    <div className={styles.frame}>
       <KnowledgeGapFilters
         status={status}
         assignedToMe={assignedToMe}
@@ -128,7 +128,7 @@ export function KnowledgeGapsPage() {
           onPageChange={handlePageChange}
         />
       )}
-    </Flex>
+    </div>
   );
 }
 
