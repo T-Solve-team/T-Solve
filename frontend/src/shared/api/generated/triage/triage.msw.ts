@@ -281,6 +281,14 @@ export const getGetIssueAssistResponseMock = (): IssueAssistDetail => ({
           faker.string.alpha({ length: { min: 10, max: 20 } }),
           null,
         ]),
+        previousResolverName: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          null,
+        ]),
+        resolverName: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          null,
+        ]),
       }),
     ),
     actions: {

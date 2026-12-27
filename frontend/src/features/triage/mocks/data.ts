@@ -200,12 +200,21 @@ export const MOCK_ISSUE_ASSIST: MockIssueAssist[] = MOCK_SUGGESTION_RESULTS.map(
       possibleDuplicate: isDuplicate ? POSSIBLE_DUPLICATE : null,
       timeline: isDuplicate
         ? [
-            { type: 'COMMENTED', at: '2026-11-01T10:01:00Z', actorName: null, reason: null },
+            {
+              type: 'COMMENTED',
+              at: '2026-11-01T10:01:00Z',
+              actorName: null,
+              reason: null,
+              previousResolverName: null,
+              resolverName: null,
+            },
             {
               type: 'HANDED_OVER',
               at: '2026-11-01T10:02:00Z',
               actorName: 'Phạm Quốc Bảo',
               reason: null,
+              previousResolverName: null,
+              resolverName: null,
             },
           ]
         : [],

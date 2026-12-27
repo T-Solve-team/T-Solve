@@ -4451,3 +4451,4 @@
 {"ts":"2026-12-27T06:30:40.679Z","type":"feature-status","module":"tracker","feature":"my-tickets-write-solution-link","from":"pending","to":"in-progress"}
 {"ts":"2026-12-27T06:38:29.306Z","type":"feature-status","module":"tracker","feature":"my-tickets-screen","from":"in-progress","to":"evaluating"}
 {"ts":"2026-12-27T06:38:29.788Z","type":"feature-status","module":"tracker","feature":"my-tickets-screen","from":"evaluating","to":"passing"}
+{"ts":"2026-12-27T08:31:00.348Z","type":"spec-approved","module":"ai","specHash":"e5773db8699eb1c019620dbba016b146223581cfc116d7742a71bb940964ea3a"}

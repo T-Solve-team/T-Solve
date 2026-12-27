@@ -3,6 +3,7 @@ package vn.tsolve.triage.service.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -213,6 +214,21 @@ class IssueAssistServiceImplTest {
         assertThat(detail.timeline())
                 .containsExactly(new IssueAssistDetail.TimelineEntry("COMMENTED", CREATED, "T-Solve", null));
         assertThat(detail.actions()).isEqualTo(new IssueAssistDetail.Permissions(false, false));
+    }
+
+    @Test
+    void showsBothResolversOnlyForReassignments_AC_021_3_BUG_677() {
+        detailRow("[]");
+        when(outcomes.timeline(KEY))
+                .thenReturn(List.of(
+                        new IssueTimelineEntry("HANDED_OVER", CREATED, "T-Solve", null, "Alice", null, null),
+                        new IssueTimelineEntry("REASSIGNED", CREATED, "Minh", null, "Bob", "Alice", null)));
+
+        var detail = service(email -> Set.of(KEY)).detail(EMPLOYEE, KEY);
+
+        assertThat(detail.timeline())
+                .extracting("actorName", "previousResolverName", "resolverName")
+                .containsExactly(tuple("T-Solve", null, null), tuple("Minh", "Alice", "Bob"));
     }
 
     @Test

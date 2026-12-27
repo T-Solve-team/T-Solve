@@ -2,6 +2,7 @@ import type {
   IssueAssistClassification,
   IssueAssistOutcome,
   IssueAssistSummaryComplexReason,
+  IssueAssistTimelineEntry,
   IssueAssistWrongMarkReason,
 } from '@/shared/api';
 
@@ -57,12 +58,20 @@ const AUTO_ASSIGN_LABELS: ReadonlyMap<string, string> = new Map([
 ]);
 
 /** What a timeline entry says; the reason is null when the label already says it. */
-export function timelineText(type: string, reason: string | null) {
+export function timelineText(entry: IssueAssistTimelineEntry) {
+  const { type, reason } = entry;
   const autoAssigned =
     type === 'AUTO_ASSIGNED' && AUTO_ASSIGN_LABELS.get(reason?.split(':')[0] ?? '');
-  return autoAssigned
-    ? { label: autoAssigned, reason: null }
-    : { label: TIMELINE_LABELS.get(type) ?? type, reason };
+  if (autoAssigned) return { label: autoAssigned, reason: null };
+
+  let label = TIMELINE_LABELS.get(type) ?? type;
+  if (type === 'REASSIGNED') {
+    const previous = entry.previousResolverName?.trim();
+    const next = entry.resolverName?.trim();
+    if (previous) label += ` from ${previous}`;
+    if (next) label += ` to ${next}`;
+  }
+  return { label, reason };
 }
 
 export const BEFORE_ISSUE_ASSIST = 'Recorded before Issue Assist';

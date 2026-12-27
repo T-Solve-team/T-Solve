@@ -1529,8 +1529,8 @@
     }
   },
   "ai": {
-    "specHash": "216054acd68204fb4cb4f54e19f82ad5d15113dff931bbf9577f61b94cd3e62c",
-    "approvedAt": "2026-12-26T05:29:55.227Z",
+    "specHash": "e5773db8699eb1c019620dbba016b146223581cfc116d7742a71bb940964ea3a",
+    "approvedAt": "2026-12-27T08:31:00.343Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a caller asks  for a chat completion with a list of messages (each with the role ,  or  and its text), THE ai module SHALL send them in one  with the model ,  and , and SHALL return the text of the answer's message.",
@@ -1554,6 +1554,7 @@
       "AC-004.3": "THE  operation SHALL never throw because of an AI failure; its only failure result is the fallback draft of AC-004.2.",
       "AC-004.4": "WHEN the description and the comments together are longer than 12,000 characters, THE ai module SHALL send the summary, the description cut to 12,000 characters and then, newest first, only the comments that still fit in 12,000 characters in all.",
       "AC-004.5": "IF the issue has no description, or has no comment, THEN THE fallback draft SHALL leave Symptoms, or Resolution steps, empty.",
+      "AC-004.6": "IF a comment of the issue was written by T-Solve's own Jira account (the Automatic comment with the suggestion, or its reminder), THEN THE draft SHALL ignore that comment, both in the LLM call of AC-004.1 and as the last comment of AC-004.2, so that Root cause and Resolution steps stay empty when nothing else in the issue gives them.",
       "AC-005.1": "WHEN a caller asks  to rewrite a Solution, THE ai module SHALL send its filled sections to the LLM with the instruction to keep the meaning and the five-section template, and SHALL return the rewritten five sections.",
       "AC-005.2": "WHEN a section of the Solution given is empty, THE rewritten Solution SHALL have that section empty.",
       "AC-005.3": "IF the LLM call fails, or the answer leaves empty a section that was filled in the Solution given, or the rewritten sections together are longer than 10,000 characters, THEN THE ai module SHALL throw , which reaches the client as  with   when the caller does not catch it.",

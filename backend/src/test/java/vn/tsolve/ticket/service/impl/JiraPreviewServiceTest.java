@@ -31,6 +31,7 @@ import vn.tsolve.common.exception.NotFoundException;
 import vn.tsolve.ticket.dto.FillSolutionRequest;
 import vn.tsolve.ticket.dto.ImportPreviewResponse;
 import vn.tsolve.ticket.dto.ImportPreviewRowSummary;
+import vn.tsolve.ticket.dto.IssueCommentResponse;
 import vn.tsolve.ticket.entity.ImportPreview;
 import vn.tsolve.ticket.entity.ImportPreviewRow;
 import vn.tsolve.ticket.entity.ImportType;
@@ -183,7 +184,8 @@ class JiraPreviewServiceTest {
         assertThat(response.workaround()).isEqualTo("Temporary");
         assertThat(response.scope()).isEqualTo("All users");
         assertThat(response.status()).isEqualTo(PreviewRowStatus.VALID);
-        assertThat(response.comments()).containsExactly(COMMENT);
+        assertThat(response.comments())
+                .containsExactly(new IssueCommentResponse(COMMENT.author(), COMMENT.created(), COMMENT.body()));
         assertThat(response.sourceUrl()).isEqualTo(row.getSourceUrl());
     }
 
@@ -344,7 +346,8 @@ class JiraPreviewServiceTest {
         assertThat(response.resolvedDate()).isEqualTo("2026-11-03");
         assertThat(response.symptoms()).isNull();
         assertThat(response.sourceUrl()).isEqualTo("https://example.atlassian.net/browse/JIRA-1");
-        assertThat(response.comments()).containsExactly(COMMENT);
+        assertThat(response.comments())
+                .containsExactly(new IssueCommentResponse(COMMENT.author(), COMMENT.created(), COMMENT.body()));
     }
 
     @Test

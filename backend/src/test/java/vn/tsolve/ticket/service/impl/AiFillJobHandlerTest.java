@@ -214,6 +214,26 @@ class AiFillJobHandlerTest {
     }
 
     @Test
+    void leavesOutTheAutomaticComments_AC_004_6_BUG_676() {
+        running(
+                issue(1, new IssueComment("T-Solve", NOW, "T-Solve suggestion: restart", true)),
+                issue(
+                        2,
+                        new IssueComment("Lan", NOW, "Replaced the cable"),
+                        new IssueComment("T-Solve", NOW.plusSeconds(1), "Reminder", true)));
+        aiAnswers(FAILED, FAILED);
+
+        handler.execute(RUN);
+
+        ArgumentCaptor<List<IssueContent>> sent = ArgumentCaptor.captor();
+        verify(ai).draftBatch(sent.capture(), any());
+        assertThat(sent.getValue())
+                .containsExactly(
+                        new IssueContent("Title 1", "Text 1", List.of()),
+                        new IssueContent("Title 2", "Text 2", List.of("Replaced the cable")));
+    }
+
+    @Test
     void storesADraftWithItsFindings_AC_018_5() {
         running(issue(1));
         aiAnswers(drafted(
