@@ -63,6 +63,14 @@ describe('Delete Department on 2.3', () => {
     expect(within(popup).getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
   });
 
+  it('AC-020.2 warns that the AI answers will no longer use the Published Solutions (BUG-672)', async () => {
+    const user = userEvent.setup();
+    openIt();
+    expect(await openPopup(user)).toHaveTextContent(
+      'The AI answers will no longer use their Published Solutions.',
+    );
+  });
+
   it('AC-020.3 Cancel closes the popup and sends nothing', async () => {
     const requests = recordDeletes();
     const user = userEvent.setup();
