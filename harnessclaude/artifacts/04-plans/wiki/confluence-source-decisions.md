@@ -33,3 +33,15 @@ for the PO's review in the pull request. Changing one changes only the criteria 
 | C7 | Document type of a page? | AI suggestion with no confirmation · always `OTHER` | Always `OTHER`, plain splitter (AC-004.14) | Typed chunking (AC-007.4) sends the original file to docling-serve, and a page has none; an unconfirmed AI type breaks requirement 8 | AC-009.7 |
 | C8 | A page deleted at the source? | Keep in AI with a mark · keep readable but out of AI | Keep it readable and listed with the "No longer at the source" tag; out of the Chatbot, AI Solution Suggestion and `WikiDocumentAccess` | Readers are not misled (brief story 82) and AI never cites a page the source withdrew | AC-009.9 |
 | C9 | Body format? | Confluence storage XHTML to plain text · export to docling | Storage format to plain text (headings and list items on their own lines, tables as `header: cell` pairs), then AC-008.2 and AC-008.3 | No new service call; matches the cleaning already specified | AC-009.7 |
+
+## Change 2026-12-27: page tree and page selection
+
+User decisions 27/12. C5 and C8 above are replaced by C10 and C12.
+
+| # | Question | Options | Choice | Why | Criteria |
+|---|----------|---------|--------|-----|----------|
+| C10 | Folders from the page tree? (replaces C5) | No folders · cut at three levels · full depth | Full depth for a linked Space; other Spaces keep three levels | Cutting the tree would invent a structure the source does not have | AC-009.23, AC-009.25 |
+| C11 | Folder of a restricted page? | Shown to all · Knowledge Managers only | Knowledge Managers only | The folder name is the page title | AC-009.24 |
+| C12 | A page deleted at the source? (replaces C8) | Keep with a mark · delete | Delete with its passages. Accepted: a page the account can no longer read is deleted too, and a page that comes back gets a new T-Solve link | Outdated text should not stay readable; same result as unticking a page | AC-009.9 |
+| C13 | Which pages are synchronised? | Whole space · chosen pages | Chosen in a checkbox tree; a ticked parent includes later pages; a new link waits for the choice; existing links keep all | Lets the Knowledge Manager leave pages out | AC-009.2, AC-009.26 to AC-009.31 |
+| C14 | A page that is unticked after it was synchronised? | Keep · delete | Delete with its passages; the Confluence page does not change | AI must not use it any more | AC-009.9, AC-009.30 |

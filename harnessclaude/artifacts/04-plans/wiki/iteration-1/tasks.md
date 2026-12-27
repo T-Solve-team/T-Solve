@@ -486,3 +486,32 @@ Branch for Tasks 24 to 29: `feat/KAN-509-wiki-confluence-source` (user decision 
 - Test: `ConfluenceClientTest.java`, `WikiConfluenceServiceImplTest.java`, `WikiConfluenceSyncJobHandlerTest.java`, `WikiConfluenceSyncIT.java`
 **Estimated size:** medium
 **Verification:** backend `mvn verify`; link a real space on staging.
+
+## Task 33: Confluence page tree as folders (KAN-698)
+
+**Story:** STORY-009, STORY-002
+**Feature:** wiki-confluence-tree
+**Branch:** `feat/KAN-698-wiki-confluence-tree`
+**Dependencies:** Task 32
+**Acceptance criteria:** AC-002.3, AC-002.6, AC-009.7 to AC-009.9, AC-009.15, AC-009.16, AC-009.18, AC-009.19, AC-009.23 to AC-009.25, AC-009.31 (the documents marked `notAtSource`)
+**Description:** The synchronisation reads the title and parent of every content above a page, stores them as folders of any depth, hides restricted folders, moves documents, and deletes the documents and folders that are gone. `notAtSource` disappears from the database, the API and the web app. Until Task 34, every page counts as selected.
+**Files:**
+- Create: `backend/src/main/resources/db/changelog/changes/098-wiki-confluence-folders.sql`
+- Modify: `wiki/service/ConfluenceClient.java`, `wiki/service/impl/{WikiConfluenceSyncJobHandler,WikiConfluenceServiceImpl,WikiBrowseServiceImpl}.java`, `wiki/entity/{Folder,WikiDocument}.java`, `wiki/repository/{Folder,WikiDocument,WikiSearch,Access}Repository.java`, `wiki/dto/{WikiDocumentSummary,WikiDocumentDetail}.java`, `frontend/openapi/tsolve-api.yaml`, `frontend/src/features/wiki/components/{FolderTree,ConfluenceSource}.tsx`, help guides, status tags
+- Test: `WikiConfluenceSyncIT.java`, `WikiConfluenceSchemaIT.java`, `WikiConfluenceSyncJobHandlerTest.java`, `ConfluenceClientTest.java`, `WikiBrowseIT.java`, `WikiConfluenceLinkIT.java`, `WikiHomePage.test.tsx`
+**Estimated size:** large
+**Verification:** changed backend test classes locally, full suite in CI; frontend checks.
+
+## Task 34: Choose the Confluence pages to synchronise (KAN-699)
+
+**Story:** STORY-009
+**Feature:** wiki-confluence-page-selection
+**Branch:** `feat/KAN-699-wiki-confluence-page-selection`
+**Dependencies:** Task 33
+**Acceptance criteria:** AC-009.2, AC-009.5, AC-009.6, AC-009.7, AC-009.9, AC-009.13, AC-009.16, AC-009.17, AC-009.20, AC-009.26 to AC-009.31
+**Description:** The link stores `defaultSelected` and the marks; two endpoints read the page tree and save the choice; the synchronisation keeps the selected pages only; 11.5 gets the "Choose pages" tree.
+**Files:**
+- Create: a changeset, the request and answer DTOs, `frontend/src/features/wiki/components/ConfluencePagesModal.tsx` (+ test)
+- Modify: `WikiConfluenceController.java`, `WikiConfluenceService(Impl).java`, `WikiConfluenceSyncJobHandler.java`, `SpaceConfluenceLink.java`, `ConfluenceLinkPanel.tsx`, `tsolve-api.yaml`
+**Estimated size:** large
+**Verification:** as Task 33.

@@ -327,15 +327,17 @@
         "wiki-confluence-ui": "passing",
         "wiki-chatbot-more-passages": "evaluating",
         "wiki-several-departments": "passing",
-        "wiki-confluence-v2": "evaluating"
+        "wiki-confluence-v2": "evaluating",
+        "wiki-confluence-tree": "evaluating",
+        "wiki-confluence-page-selection": "pending"
       },
-      "lastUpdated": "2026-12-27T06:44:35.060Z",
+      "lastUpdated": "2026-12-27T08:32:49.809Z",
       "branch": "feat/wiki",
       "repos": [
         "default"
       ],
       "lastCommit": {
-        "default": "dd4c45fa26ceef08f22803650c33a46a0c36597b"
+        "default": "692c2958a966dfd218d011cf704a5a5b76514726"
       }
     },
     "ticket-repository": {
