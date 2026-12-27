@@ -78,3 +78,10 @@ about the proposed KAN-153 commit. Do not begin another feature or push/merge/op
 - Earlier complete-suite evidence remains 965/965 on the identical frontend tree. No frontend source,
   test assertion, timeout, dependency or approved spec changed during resolution.
 - Unrelated registry/research/proposal/Graphify work remains outside this merge commit.
+
+### Hand-off — KAN-683 knowledge dashboard restyle (task 16) — 2026-12-28
+- done: Knowledge Dashboard restyle (KAN-683); review and test report pass (37/37 tests); BUG-699, BUG-700, BUG-702 fixed.
+- open: FE Lead review, merge.
+- next: Jira KAN-683 to Done after merge.
+- branch: feature/KAN-683-dashboard-audit-knowledge-dashboard
+- PR: #899
