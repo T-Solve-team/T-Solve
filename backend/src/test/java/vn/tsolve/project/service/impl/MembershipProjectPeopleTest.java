@@ -16,8 +16,10 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import vn.tsolve.common.session.dto.DepartmentRef;
 import vn.tsolve.identity.service.ProjectRoles;
+import vn.tsolve.project.dto.OwnProject;
 import vn.tsolve.project.dto.PersonDepartments;
 import vn.tsolve.project.repository.PersonDepartmentsRepository;
+import vn.tsolve.project.repository.ProjectMemberRepository;
 
 @ExtendWith(MockitoExtension.class)
 class MembershipProjectPeopleTest {
@@ -31,11 +33,14 @@ class MembershipProjectPeopleTest {
     @Mock
     private PersonDepartmentsRepository personDepartments;
 
+    @Mock
+    private ProjectMemberRepository members;
+
     private MembershipProjectPeople people;
 
     @BeforeEach
     void setUp() {
-        people = new MembershipProjectPeople(projectRoles, personDepartments);
+        people = new MembershipProjectPeople(projectRoles, personDepartments, members);
     }
 
     @Test
@@ -62,6 +67,18 @@ class MembershipProjectPeopleTest {
 
         assertThat(people.isProjectManager(ACCOUNT, PROJECT)).isTrue();
         verify(projectRoles).isProjectManager(ACCOUNT, PROJECT);
+    }
+
+    @Test
+    void keepsTheProjectsWhereTheAccountIsResolverOrProjectManager_AC_024_1() {
+        OwnProject resolved = new OwnProject(new UUID(1, 1), "AAA");
+        OwnProject managed = new OwnProject(new UUID(1, 2), "BBB");
+        OwnProject other = new OwnProject(new UUID(1, 3), "CCC");
+        given(members.activeProjectsOf(ACCOUNT)).willReturn(List.of(resolved, managed, other));
+        given(projectRoles.isResolver(ACCOUNT, resolved.projectId())).willReturn(true);
+        given(projectRoles.isProjectManager(ACCOUNT, managed.projectId())).willReturn(true);
+
+        assertThat(people.ownProjects(ACCOUNT)).containsExactly(resolved, managed);
     }
 
     @Test

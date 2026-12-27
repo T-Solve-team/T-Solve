@@ -7,6 +7,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
+import vn.tsolve.project.dto.OwnProject;
 import vn.tsolve.project.dto.ProjectMemberResponse;
 import vn.tsolve.project.entity.ProjectStatus;
 
@@ -36,6 +37,19 @@ public class ProjectMemberRepository {
                                 ProjectStatus.valueOf(rs.getString("status"))))
                 .stream()
                 .findFirst();
+    }
+
+    /** Active Projects the account has a membership of; the caller checks the role. */
+    public List<OwnProject> activeProjectsOf(UUID accountId) {
+        return jdbc.query(
+                """
+                SELECT p.public_id, p.jira_project_key
+                FROM project_membership m JOIN project p ON p.public_id = m.project_id
+                WHERE m.user_id = :account AND p.status = 'ACTIVE'
+                ORDER BY p.jira_project_key
+                """,
+                Map.of("account", accountId),
+                (rs, row) -> new OwnProject(rs.getObject("public_id", UUID.class), rs.getString("jira_project_key")));
     }
 
     public List<ProjectMemberResponse> members(UUID projectId) {

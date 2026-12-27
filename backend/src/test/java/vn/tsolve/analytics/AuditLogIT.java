@@ -86,6 +86,15 @@ class AuditLogIT {
     }
 
     @Test
+    void showsTheIssueAndBothStatusesOfAChangeOnMyTickets_AC_024_11() {
+        assertThat(insertAndReadSummary(
+                        "ISSUE_STATUS_CHANGE",
+                        "PROJECT",
+                        "{\"issueKey\":\"SUP-7\",\"from\":\"Doing\",\"to\":\"Closed\"}"))
+                .isEqualTo("SUP-7: Doing to Closed.");
+    }
+
+    @Test
     void matchesActorLiterallyAndIgnoresBlank_AC_003_3() {
         UUID literal = insert("PM%_\\name@example.test", "APPROVE", "2026-01-01T00:00:00Z");
         insert("pmXXname@example.test", "APPROVE", "2026-01-01T00:00:00Z");

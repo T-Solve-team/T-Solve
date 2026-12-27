@@ -850,7 +850,11 @@
         "jira-done-events": "passing",
         "closed-issue-no-answer": "evaluating",
         "auto-assign-urgency": "in-progress",
-        "auto-assign-timeline": "in-progress"
+        "auto-assign-timeline": "in-progress",
+        "my-tickets-jira-reads": "in-progress",
+        "my-tickets-api": "in-progress",
+        "my-tickets-done-move": "in-progress",
+        "my-tickets-screen": "pending"
       },
       "lastUpdated": "2026-12-27T04:36:18.758Z",
       "branch": "feat/tracker",

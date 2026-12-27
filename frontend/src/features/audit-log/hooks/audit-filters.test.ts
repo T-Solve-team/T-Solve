@@ -24,6 +24,11 @@ describe('audit filters', () => {
     expect(ACTION_LABELS.SOLUTION_SUBMITTED).toBe('Solution submitted');
   });
 
+  it('tracker AC-024.11 labels an issue status change and accepts it as an action filter', () => {
+    expect(isAuditAction('ISSUE_STATUS_CHANGE')).toBe(true);
+    expect(ACTION_LABELS.ISSUE_STATUS_CHANGE).toBe('Issue status change');
+  });
+
   it('AC-001.14 AC-001.15 AC-001.16 leaves absent dates open, includes both whole Vietnam days and rejects an invalid pair by Vietnam today', () => {
     expect(dateRange(null, null)).toEqual({ valid: true });
     expect(dateRange('2026-10-01', '2026-10-01', '2026-10-31')).toEqual({

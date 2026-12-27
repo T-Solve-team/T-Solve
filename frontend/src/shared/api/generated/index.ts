@@ -8,6 +8,7 @@ export * from './import/import';
 export * from './issue-assist/issue-assist';
 export * from './jira-app/jira-app';
 export * from './knowledge-gap/knowledge-gap';
+export * from './my-tickets/my-tickets';
 export * from './notification/notification';
 export * from './platform-console/platform-console';
 export * from './profile/profile';

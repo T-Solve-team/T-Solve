@@ -5213,6 +5213,101 @@ paths:
           $ref: '#/components/responses/Problem'
         '503':
           $ref: '#/components/responses/Problem'
+  /api/v1/my-tickets:
+    get:
+      tags: [my-tickets]
+      operationId: listMyTickets
+      summary: Lists the Jira issues assigned to the caller (tracker AC-024.1 to AC-024.4).
+      description: >
+        Signed-in Ticket Resolver or Project Manager. Read live from Jira, last updated first, at most 100 issues of
+        the caller's Active Projects. `linked` is false when no Jira account is linked to the caller. 503 MSG06 when
+        Jira is unavailable.
+      parameters:
+        - name: includeDone
+          in: query
+          description: Also list issues in the Done status category.
+          schema: { type: boolean, default: false }
+      responses:
+        '200':
+          description: The caller's issues.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyTicketsResponse'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+  /api/v1/my-tickets/{issueKey}/transitions:
+    parameters:
+      - name: issueKey
+        in: path
+        required: true
+        description: The Jira issue key, e.g. ITSUP-1031.
+        schema:
+          type: string
+          maxLength: 50
+          pattern: '^[A-Z][A-Z0-9_]+-[0-9]+$'
+    get:
+      tags: [my-tickets]
+      operationId: listMyTicketTransitions
+      summary: Lists the statuses the Jira workflow allows for an issue now (tracker AC-024.5).
+      description: >
+        A blocked transition needs fields that can only be filled in Jira. Malformed issueKey = 400 MSG06; an issue
+        outside the caller's Projects = 403 MSG08; not assigned to the caller = 409 MSG_NEW_MT_4; Jira unavailable =
+        503 MSG06.
+      responses:
+        '200':
+          description: The transitions Jira offers.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MyTicketTransition'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+    post:
+      tags: [my-tickets]
+      operationId: changeMyTicketStatus
+      summary: Moves an issue assigned to the caller in Jira (tracker AC-024.6 to AC-024.12).
+      description: >
+        Missing transitionId = 400 MSG01; an issue outside the caller's Projects = 403 MSG08; 409 = the transition
+        needs fields (MSG_NEW_MT_3), the issue is not assigned to the caller (MSG_NEW_MT_4) or Jira refuses it
+        (MSG_NEW_MT_5); Jira unavailable = 503 MSG06, and the change may still have been made.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeMyTicketStatusRequest'
+      responses:
+        '200':
+          description: The status Jira shows after the change.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChangedMyTicketStatus'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
 components:
   securitySchemes:
     forgeInvocationToken:
@@ -5876,6 +5971,50 @@ components:
                   to:
                     type: [string, 'null']
                     description: The id of the status after the change.
+    MyTicketStatus:
+      type: object
+      required: [name, category]
+      properties:
+        name: { type: string }
+        category: { type: string, description: 'Jira status category key: new, indeterminate or done.' }
+    MyTicket:
+      type: object
+      required: [key, url, summary, projectId, projectName, priority, status, updatedAt]
+      properties:
+        key: { type: string }
+        url: { type: string, format: uri }
+        summary: { type: string }
+        projectId: { type: string, format: uuid }
+        projectName: { type: string }
+        priority: { type: [string, 'null'] }
+        status: { $ref: '#/components/schemas/MyTicketStatus' }
+        updatedAt: { type: string, format: date-time }
+    MyTicketsResponse:
+      type: object
+      required: [linked, truncated, issues]
+      properties:
+        linked: { type: boolean }
+        truncated: { type: boolean, description: Jira has more than the 100 listed issues. }
+        issues:
+          type: array
+          items: { $ref: '#/components/schemas/MyTicket' }
+    MyTicketTransition:
+      type: object
+      required: [id, status, blocked]
+      properties:
+        id: { type: string }
+        status: { $ref: '#/components/schemas/MyTicketStatus' }
+        blocked: { type: boolean }
+    ChangeMyTicketStatusRequest:
+      type: object
+      required: [transitionId]
+      properties:
+        transitionId: { type: string, minLength: 1, maxLength: 50 }
+    ChangedMyTicketStatus:
+      type: object
+      required: [status]
+      properties:
+        status: { $ref: '#/components/schemas/MyTicketStatus' }
     AuditAction:
       type: string
       enum:
@@ -5897,6 +6036,7 @@ components:
           SOLUTION_VERSION_CHANGE,
           UPDATE_ASSIGNED,
           SOLUTION_SUBMITTED,
+          ISSUE_STATUS_CHANGE,
           WORKSPACE_RESTORED,
         ]
     AuditEntry:

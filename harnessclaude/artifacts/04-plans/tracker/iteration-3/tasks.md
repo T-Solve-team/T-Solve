@@ -375,3 +375,58 @@ for Jira unavailable.
 - Test: `frontend/src/features/triage/pages/IssueAssistPage.test.tsx`
 **Dependencies:** Task 52
 **Estimated size:** small
+
+## Task 54: Jira reads for My Tickets
+
+**Story:** STORY-024
+**Feature:** my-tickets-jira-reads
+**Jira:** KAN-674
+**Description:** AC-024.1, AC-024.2, AC-024.5, AC-024.10. `TicketTrackerClient` gains the assigned-issue search and the
+transitions of an issue with their required fields; `transition` exists and is reused.
+**Files:**
+- Modify: `tracker/client/TicketTrackerClient.java`, `tracker/client/JiraClient.java`
+- Create: `tracker/dto/TrackerAssignedIssues.java`, `tracker/dto/TrackerIssueStatus.java`, `tracker/dto/TrackerTransition.java`
+- Test: `test/tracker/client/JiraClientMyTicketsTest.java`
+**Dependencies:** none
+**Estimated size:** small
+
+## Task 55: My Tickets service and endpoints
+
+**Story:** STORY-024
+**Feature:** my-tickets-api
+**Jira:** KAN-674
+**Description:** AC-024.1 to AC-024.11, AC-024.14. The three endpoints go into `frontend/openapi/tsolve-api.yaml` first.
+A new `AuditAction` value needs a changeset like `095-audit-solution-submitted.sql`.
+**Files:**
+- Create: `tracker/controller/MyTicketsController.java`, `tracker/service/MyTicketsService.java`, `tracker/service/impl/MyTicketsServiceImpl.java`, `tracker/service/OwnStatusChangeListener.java`, their DTOs, the audit changeset
+- Modify: `frontend/openapi/tsolve-api.yaml`, `common/audit/AuditAction.java`, `project` (own Projects of a user)
+- Test: `test/tracker/service/impl/MyTicketsServiceImplTest.java`, `test/tracker/controller/MyTicketsControllerTest.java`
+**Dependencies:** Task 54
+**Estimated size:** medium
+
+## Task 56: A Done move from My Tickets acts like one made in Jira
+
+**Story:** STORY-024
+**Feature:** my-tickets-done-move
+**Jira:** KAN-674
+**Description:** AC-024.12. `OwnStatusChangeAdapter` implements `OwnStatusChangeListener` and hands the move to
+`IssueUpdatedService.receive` as the event Jira would send, so `IssueUpdatedServiceImpl` does not change.
+**Files:**
+- Create: `jiraapp/service/impl/OwnStatusChangeAdapter.java`
+- Test: `test/jiraapp/service/impl/OwnStatusChangeAdapterTest.java`
+**Dependencies:** Task 55
+**Estimated size:** small
+
+## Task 57: The My Tickets screen
+
+**Story:** STORY-024
+**Feature:** my-tickets-screen
+**Jira:** KAN-674
+**Description:** AC-024.3, AC-024.8, AC-024.9, AC-024.13. Feature `my-tickets`, route `/my-tickets`, menu item for Ticket
+Resolvers and Project Managers, the five messages, the new action type on the Audit Log.
+**Files:**
+- Create: `frontend/src/features/my-tickets/**`
+- Modify: `frontend/src/app/layout/menu-config.ts`, `frontend/src/shared/routing`, the message catalog, the generated API
+- Test: `frontend/src/features/my-tickets/**/*.test.tsx`
+**Dependencies:** Task 55
+**Estimated size:** medium
