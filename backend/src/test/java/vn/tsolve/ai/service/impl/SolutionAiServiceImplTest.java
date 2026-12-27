@@ -403,6 +403,32 @@ class SolutionAiServiceImplTest {
     }
 
     @Test
+    void restoresOnlyTheSectionWithADroppedSentence_AC_005_1_BUG_635() {
+        String symptoms = "Máy tính không nhận USB. Đèn báo nhấp nháy liên tục.";
+        var given = new SolutionSections(
+                symptoms,
+                "The cable is loose. The screen goes black.",
+                "cắm lại dây rồi bật máy",
+                "click retry and wait",
+                "may tinh de ban");
+        var client = new StubLlmClient("""
+                {"symptoms":"Máy không nhận USB.",
+                 "rootCause":"The cable has come loose. The screen turns black.",
+                 "resolutionSteps":"Cắm lại dây, sau đó bật máy.",
+                 "workaround":"Select “Retry” — then wait…",
+                 "scopeOfApplicability":"Máy tính để bàn."}
+                """);
+
+        assertThat(service(client).rewrite(given))
+                .isEqualTo(new SolutionSections(
+                        symptoms,
+                        "The cable has come loose. The screen turns black.",
+                        "Cắm lại dây, sau đó bật máy.",
+                        "Select “Retry” — then wait…",
+                        "May tinh de ban."));
+    }
+
+    @Test
     void showsHowToKeepVietnameseActionsInOrder_AC_005_1_BUG_635() {
         StubLlmClient client = new StubLlmClient(VALID_ANSWER);
         String steps = "cam nut vao usb bo thu, cho den trang, rut ra, cam laptop, bam nut";
