@@ -273,6 +273,46 @@ class JiraRestIssueSourceTest {
     }
 
     @Test
+    void marksTheCommentsOfTheServiceAccountAndReadsItsIdOnce_AC_001_2_BUG_676() {
+        String ours = comment("T-Solve", "2026-10-02T09:00:00.000+0700", "T-Solve suggestion: restart")
+                .replace("{\"displayName\"", "{\"accountId\":\"self-1\",\"displayName\"");
+        String theirs = comment("T-Solve", "2026-10-02T09:30:00.000+0700", "Replaced the cable")
+                .replace("{\"displayName\"", "{\"accountId\":\"user-2\",\"displayName\"");
+        searchReturns("{\"issues\":["
+                + issue(
+                        "KAN-7",
+                        "2026-10-02T10:15:30.000+0700",
+                        null,
+                        "{\"comments\":[" + ours + "," + theirs + "],\"total\":2}")
+                + "],\"isLast\":true}");
+        jira.expect(requestTo(GATEWAY + "/rest/api/3/myself"))
+                .andExpect(header("Authorization", "Bearer " + TOKEN))
+                .andRespond(json("{\"accountId\":\"self-1\"}"));
+
+        assertThat(firstPage().issues().get(0).comments())
+                .extracting(IssueComment::body, IssueComment::automatic)
+                .containsExactly(tuple("T-Solve suggestion: restart", true), tuple("Replaced the cable", false));
+    }
+
+    @Test
+    void readsTheCommentsWhenTheTokenMayNotReadItsOwnAccount_AC_001_2_BUG_676() {
+        String comment = comment("Lan", "2026-10-02T09:00:00.000+0700", "Replaced the cable")
+                .replace("{\"displayName\"", "{\"accountId\":\"user-2\",\"displayName\"");
+        searchReturns("{\"issues\":["
+                + issue(
+                        "KAN-7",
+                        "2026-10-02T10:15:30.000+0700",
+                        null,
+                        "{\"comments\":[" + comment + "," + comment + "],\"total\":2}")
+                + "],\"isLast\":true}");
+        jira.expect(requestTo(GATEWAY + "/rest/api/3/myself")).andRespond(withStatus(HttpStatus.UNAUTHORIZED));
+
+        assertThat(firstPage().issues().get(0).comments())
+                .extracting(IssueComment::automatic)
+                .containsExactly(false, false);
+    }
+
+    @Test
     void stopsAskingForCommentsAtAnEmptyPage_AC_001_2() {
         searchReturns("{\"issues\":["
                 + issue("KAN-7", "2026-10-02T10:15:30.000+0700", null, "{\"comments\":[],\"total\":3}")

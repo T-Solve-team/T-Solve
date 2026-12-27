@@ -1,18 +1,18 @@
-.bell {
-  position: relative;
+/* Narrow sides, so the label leaves a phone header its room for the title (BUG-688). Doubled to outweigh antd. */
+.bell.bell {
+  padding-inline: var(--ant-padding-xxs);
 }
 
+/* A navy label beside the bell, not a red badge: red marks only errors (KAN-679). */
 .badge {
-  position: absolute;
-  top: 0;
-  inset-inline-end: 0;
   min-width: 18px;
-  height: 18px;
   padding: 0 var(--ant-padding-xxs);
-  border-radius: 9px;
-  background: var(--ant-color-error);
+  border-radius: var(--ant-border-radius-sm);
+  background: var(--ant-color-text);
   color: var(--ant-color-text-light-solid);
-  font-size: var(--ant-font-size-sm);
+  font-family: var(--font-heading);
+  font-size: 13px;
+  font-weight: 600;
   line-height: 18px;
   text-align: center;
 }

@@ -202,6 +202,37 @@ class AiReviewServiceImplTest {
                 Arguments.of("x".repeat(499) + "\uD83D\uDE00", "x".repeat(499)));
     }
 
+    @Test
+    void dropsAFindingWithAChineseSentence_AC_015_4_BUG_675() {
+        String chinese = finding("RESOLUTION_STEPS", "HIGH", "Cập nhật tuyến 定路由返回的是与问题无关的内容", "Sửa bước 2");
+        String chineseTip = finding("SCOPE", "HIGH", "Phạm vi chưa rõ", "我将忽略它");
+        String good = finding("ROOT_CAUSE", "LOW", "Nguyên nhân chưa rõ", "Nêu rõ nguyên nhân");
+        when(llm.chat(anyList(), anyMap()))
+                .thenReturn("{\"findings\":[" + chinese + "," + chineseTip + "," + good + "]}");
+
+        assertThat(service.review(MANAGED, TICKET).findings())
+                .extracting(AiReviewFinding::field)
+                .containsExactly(Field.ROOT_CAUSE);
+    }
+
+    @Test
+    void neverReportsNoIssuesWhenOnlyChineseFindingsCame_AC_015_6_BUG_675() {
+        when(llm.chat(anyList(), anyMap()))
+                .thenReturn("{\"findings\":[" + finding("SCOPE", "LOW", "我将忽略它", "Sửa") + "]}");
+
+        assertThatThrownBy(() -> service.review(MANAGED, TICKET)).isInstanceOf(AiReviewUnavailableException.class);
+    }
+
+    @Test
+    void keepsAFindingThatQuotesTheChineseOfTheTicket_AC_015_4_BUG_675() {
+        when(reads.reviewText(MANAGED, TICKET))
+                .thenReturn(new ReviewText("Lỗi 错误 42", null, new Solution("S", "R", "Steps", null, "Scope")));
+        when(llm.chat(anyList(), anyMap()))
+                .thenReturn("{\"findings\":[" + finding("TITLE", "LOW", "Lỗi 错误 42 chưa rõ", "Nêu rõ") + "]}");
+
+        assertThat(service.review(MANAGED, TICKET).findings()).hasSize(1);
+    }
+
     @ParameterizedTest
     @MethodSource("unavailableResponses")
     void answers503WhenAiCallFailsOrReturnsInvalidSchema_AC_015_6(Consumer<LlmClient> stub) {

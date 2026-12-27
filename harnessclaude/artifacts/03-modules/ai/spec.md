@@ -24,6 +24,7 @@ owner: BA
 | 2026-12-23 | STORY-001 | AC-001.1: every chat call, a batch call included, also sends `"think": false` | KAN-377: a hybrid model such as Qwen3 otherwise writes a thinking block before the answer, which uses up the chat time limit (part of BUG-335). Module owner Trần Hải Anh to be told |
 | 2026-12-26 | STORY-003, STORY-009 | AC-009.8: an embedding call of the Wiki indexing job also waits up to `AI_BATCH_PERMIT_WAIT` and shares the slot limit of the batches. AC-003.5 names it. Every other embedding call keeps `AI_PERMIT_WAIT` | BUG-656 (KAN-649): five long documents published together failed after 1 s without a free slot and waited for the retry of the job, up to 162 s. Decided by the module owner Trần Hải Anh 26/12 |
 | 2026-12-26 | STORY-003, STORY-009 | New AC-009.9: an embedding or LLM call of the suggestion job waits up to `AI_BATCH_PERMIT_WAIT` for a free slot, outside the slot limit of the batches. AC-003.5 names it | BUG-632 (KAN-667): the worker runs 4 jobs at a time for 2 slots, so a suggestion job without a slot failed after 1 s and started again only after the retry delay of the job runner. Decided by the module owner Trần Hải Anh 26/12 |
+| 2026-12-27 | STORY-004 | New AC-004.6: the draft ignores the comments that T-Solve's own Jira account wrote, in the LLM call and in the fallback draft | BUG-676 (KAN-701): AI fill took a suggestion that nobody had confirmed as the root cause and the resolution steps. Decided by the module owner Trần Hải Anh 27/12 |
 
 ## Sources
 
@@ -109,6 +110,7 @@ and the `tracker` outcomes (TR8, `IssueOutcomes`).
   - AC-004.3: THE `draft` operation SHALL never throw because of an AI failure; its only failure result is the fallback draft of AC-004.2.
   - AC-004.4: WHEN the description and the comments together are longer than 12,000 characters, THE ai module SHALL send the summary, the description cut to 12,000 characters and then, newest first, only the comments that still fit in 12,000 characters in all.
   - AC-004.5: IF the issue has no description, or has no comment, THEN THE fallback draft SHALL leave Symptoms, or Resolution steps, empty.
+  - AC-004.6: IF a comment of the issue was written by T-Solve's own Jira account (the Automatic comment with the suggestion, or its reminder), THEN THE draft SHALL ignore that comment, both in the LLM call of AC-004.1 and as the last comment of AC-004.2, so that Root cause and Resolution steps stay empty when nothing else in the issue gives them.
 
 ### STORY-005: AI rewrite of a Solution (UC-19 Step 6)
 - As a Ticket Resolver, I want AI to rewrite my Solution more clearly so that it is easy for others to judge and

@@ -26,16 +26,20 @@ final class AnswerPrompt {
             even one that shares a word with the question: how to borrow a device is not how to repair it.
             Write one answer merging the steps to take, in order.
             Omit steps for a different task, even on the same device.
-            Answer every part of the question. When the sources cover only some parts, say in words which part
-            they do not cover.
+            When several sources solve the same problem in different ways, give only the steps of the source that
+            fits the question best. Never put the fixes of several incidents one after the other.
+            The reader is an employee. When the sources have steps an employee can do, leave out the steps of an
+            administrator, such as a change on a server or in an admin center, unless the question asks for them.
+            Answer every part of the question. Only when the question asks for two different things and no source
+            covers one of them, name that one in a short sentence. Otherwise never write about what the sources
+            do not say or when the steps do not apply.
             Every step, tool, contact and number in the answer must be written in a source. Never add one from
             your own knowledge, such as asking the reader to contact a team.
             Use a contact or number only for cases its source explicitly names.
             When the question asks what to do if the steps did not help, use the Workaround of the sources.
             Keep the answer short: no introduction, no closing sentence, and do not repeat the question. Write one
             short sentence for each step. Leave out background that the question did not ask for. Short never means
-            incomplete: keep every step the reader needs, and still say which part of the question the sources do
-            not cover.
+            incomplete: keep every step the reader needs.
             Never go through the sources one by one or describe a source or ticket.
             Cite every source you use as [n], one number per pair of brackets: write [1][2], never [1,2] or [n=1].
             Put [n] right after each step or sentence, with the number of the source that states it, and never

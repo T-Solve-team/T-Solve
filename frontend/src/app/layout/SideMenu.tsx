@@ -2,6 +2,7 @@ import { Menu } from 'antd';
 import { Link, useLocation } from 'react-router';
 import type { Role } from '@/shared/auth';
 import { menuFor, selectedMenuPath } from './menu-config';
+import styles from './AppShell.module.css';
 
 type SideMenuProps = {
   roles: readonly Role[];
@@ -20,9 +21,11 @@ export function SideMenu({ roles, onSelect }: SideMenuProps) {
       mode="inline"
       onClick={onSelect}
       aria-label="Main menu"
+      classNames={{ root: styles.menu, item: styles.item }}
       selectedKeys={selected ? [selected] : []}
       items={entries.map(({ label, path, icon: Icon }) => ({
         key: path,
+        className: path === selected ? styles.selectedItem : undefined,
         icon: <Icon />,
         label: <Link to={path}>{label}</Link>,
       }))}

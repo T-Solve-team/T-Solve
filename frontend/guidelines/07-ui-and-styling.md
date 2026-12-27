@@ -165,7 +165,7 @@ stack (`@media (max-width: 760px)`). There is no separate mobile design.
 
 ## 5. App shell and menus
 
-`AppShell` (Figma "Web/App Shell") = left side menu (252 px: logo + product name, then 220 px
+`AppShell` (Figma "Web/App Shell") = left side menu (224 px: logo + product name, then full-width
 "Web/Menu Item" entries) + top bar (page title as H1, user menu with **My Profile** and **Log out**) +
 content area. One shell for all roles; the menu items come
 from `app/layout/menu-config.ts`, pre-filled with the menu of each role (UI design v3 decisions, D4):

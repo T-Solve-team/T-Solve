@@ -85,10 +85,10 @@ export const theme: ThemeConfig = {
     controlOutlineWidth: 2,
   },
   components: {
-    // Web/App Shell: Sider 252 + Header 64
+    // Web/App Shell: Sider 224 + Header 72
     Layout: {
-      headerHeight: 64,
-      headerPadding: '0 24px',
+      headerHeight: 72,
+      headerPadding: '0 28px',
       headerBg: 'transparent',
       siderBg: '#FFFFFF',
     },
@@ -96,17 +96,18 @@ export const theme: ThemeConfig = {
     Select: { optionHeight: 32, optionPadding: '5px 12px' },
     // Drawn, not raised: no shadow under a button
     Button: { fontWeight: 600, primaryShadow: 'none', defaultShadow: 'none', dangerShadow: 'none' },
-    // Web/Menu Item: 220 × 40, radius 4, 4 px apart; selected = brand/primary-bg + brand/primary
+    // Web/Menu Item: full width × 44, square, no gap; selected = solid brand/primary with white text
     Menu: {
-      itemHeight: 40,
-      itemBorderRadius: 4,
+      itemHeight: 44,
+      itemBorderRadius: 0,
       itemMarginInline: 0,
-      itemMarginBlock: 2,
+      itemMarginBlock: 0,
       itemPaddingInline: 16,
       iconMarginInlineEnd: 10,
       itemColor: TEXT_SECONDARY,
-      itemSelectedBg: PRIMARY_BG,
-      itemSelectedColor: PRIMARY,
+      itemHoverBg: PLATE,
+      itemSelectedBg: PRIMARY,
+      itemSelectedColor: '#FFFFFF',
       activeBarBorderWidth: 0,
     },
     // Web/Table/Header Cell + Cell: padding 12, header on bg/subtle with Semi Bold titles and no lines between them;

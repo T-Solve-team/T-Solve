@@ -14,4 +14,8 @@ export interface IssueAssistTimelineEntry {
   actorName: string | null;
   /** @nullable */
   reason: string | null;
+  /** @nullable */
+  previousResolverName: string | null;
+  /** @nullable */
+  resolverName: string | null;
 }

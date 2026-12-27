@@ -4457,3 +4457,26 @@
 {"ts":"2026-12-27T07:39:16.774Z","type":"feature-status","module":"wiki","feature":"wiki-confluence-tree","from":"pending","to":"in-progress"}
 {"ts":"2026-12-27T08:32:49.775Z","type":"commit-recorded","module":"wiki","repo":"default","sha":"692c2958a966dfd218d011cf704a5a5b76514726"}
 {"ts":"2026-12-27T08:32:49.810Z","type":"feature-status","module":"wiki","feature":"wiki-confluence-tree","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-21T12:16:02.392Z","type":"quick-opened","what":"KAN-593: CI skips Maven prefix lookups and rebalances IT parts","files":[".github/workflows/ci.yml"]}
+{"ts":"2026-12-21T12:19:54.610Z","type":"quick-closed","what":"KAN-593: CI skips Maven prefix lookups and rebalances IT parts","files":[".github/workflows/ci.yml"]}
+{"ts":"2026-12-21T12:33:54.364Z","type":"quick-opened","what":"KAN-593: CI runs ITs in two parallel JVMs per part","files":[".github/workflows/ci.yml"]}
+{"ts":"2026-12-21T12:34:27.723Z","type":"quick-closed","what":"KAN-593: CI runs ITs in two parallel JVMs per part","files":[".github/workflows/ci.yml"]}
+{"ts":"2026-12-21T13:05:44.309Z","type":"quick-opened","what":"KAN-594 BUG-533: ReviewDecisionApiIT uses an unmanaged project id that cannot match a numeric project id","files":["backend/src/test/java/vn/tsolve/review/ReviewDecisionApiIT.java","docs/bug-log.md"]}
+{"ts":"2026-12-21T13:22:20.630Z","type":"quick-closed","what":"KAN-594 BUG-533: ReviewDecisionApiIT uses an unmanaged project id that cannot match a numeric project id","files":["backend/src/test/java/vn/tsolve/review/ReviewDecisionApiIT.java","docs/bug-log.md"]}
+{"ts":"2026-12-21T13:35:38.825Z","type":"quick-opened","what":"KAN-594: renumber BUG-533 to BUG-538 after main took BUG-533","files":["backend/src/test/java/vn/tsolve/review/ReviewDecisionApiIT.java","docs/bug-log.md"]}
+{"ts":"2026-12-21T13:38:06.600Z","type":"quick-closed","what":"KAN-594: renumber BUG-533 to BUG-538 after main took BUG-533","files":["backend/src/test/java/vn/tsolve/review/ReviewDecisionApiIT.java","docs/bug-log.md"]}
+{"ts":"2026-12-23T13:33:08.631Z","type":"quick-opened","what":"BUG-438 KAN-604: build fake-google with javac, no Maven; CI check and backend filter","files":["infra/keycloak/fake-google/Dockerfile","infra/keycloak/fake-google/extension/pom.xml",".github/workflows/ci.yml","docs/bug-log.md"]}
+{"ts":"2026-12-23T14:01:50.433Z","type":"quick-opened","what":"KAN-606 BUG-558: MockSignedInCallerIT checks its seeded accounts, not a fixed count","files":["backend/src/test/java/vn/tsolve/identity/mock/MockSignedInCallerIT.java","docs/bug-log.md"]}
+{"ts":"2026-12-23T14:18:56.163Z","type":"quick-closed","what":"KAN-606 BUG-558: MockSignedInCallerIT checks its seeded accounts, not a fixed count","files":["backend/src/test/java/vn/tsolve/identity/mock/MockSignedInCallerIT.java","docs/bug-log.md"]}
+{"ts":"2026-12-23T14:40:42.877Z","type":"quick-opened","what":"KAN-593: CI caches Maven files saved by the unit part only","files":[".github/workflows/ci.yml"]}
+{"ts":"2026-12-23T14:41:20.241Z","type":"quick-closed","what":"KAN-593: CI caches Maven files saved by the unit part only","files":[".github/workflows/ci.yml"]}
+{"ts":"2026-12-23T15:17:22.042Z","type":"quick-opened","what":"KAN-593 BUG-559: bug-log row for the Spotless formatter download failure","files":["docs/bug-log.md"]}
+{"ts":"2026-12-23T15:17:40.705Z","type":"quick-closed","what":"KAN-593 BUG-559: bug-log row for the Spotless formatter download failure","files":["docs/bug-log.md"]}
+{"ts":"2026-12-23T15:20:52.727Z","type":"quick-opened","what":"KAN-593: resolve the bug-log merge conflict on PR 685","files":["docs/bug-log.md"]}
+{"ts":"2026-12-23T15:21:04.128Z","type":"quick-closed","what":"KAN-593: resolve the bug-log merge conflict on PR 685","files":["docs/bug-log.md"]}
+{"ts":"2026-12-26T05:19:23.164Z","type":"spec-approved","module":"platform-console","specHash":"14ae4a878a55735af722cbb1b0e019512df74d83c396db85730b07142c48ea3b"}
+{"ts":"2026-12-26T06:00:06.592Z","type":"spec-approved","module":"ticket-review","specHash":"386a55af91030a16bb6abf15eb86e64d2ed3736f5e8e995dd6b871660374f85b"}
+{"ts":"2026-12-26T06:00:06.661Z","type":"spec-approved","module":"search","specHash":"a058b4efcaf234ecc70c646ebe47beba3545a44155aa358c87d791ef3fea5e0b"}
+{"ts":"2026-12-27T10:07:33.720Z","type":"quick-opened","what":"KAN-679: restyle the notification bell unread count as a navy label","files":["frontend/src/features/notifications/components/NotificationBell.tsx","frontend/src/features/notifications/components/NotificationBell.module.css"]}
+{"ts":"2026-12-27T10:21:22.473Z","type":"quick-closed","what":"KAN-679: restyle the notification bell unread count as a navy label","files":["frontend/src/features/notifications/components/NotificationBell.tsx","frontend/src/features/notifications/components/NotificationBell.module.css"]}
+{"ts":"2026-12-27T08:31:00.348Z","type":"spec-approved","module":"ai","specHash":"e5773db8699eb1c019620dbba016b146223581cfc116d7742a71bb940964ea3a"}
