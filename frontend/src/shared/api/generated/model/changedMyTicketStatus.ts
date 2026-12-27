@@ -10,4 +10,6 @@ import type { MyTicketStatus } from './myTicketStatus';
 
 export interface ChangedMyTicketStatus {
   status: MyTicketStatus;
+  /** True when the issue is in Done and the caller has an open Draft after handling the move. */
+  hasOpenDraft: boolean;
 }

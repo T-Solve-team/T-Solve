@@ -32,6 +32,7 @@ const SCREENS: readonly Row[] = [
   ['5.5', 'Ticket Detail', '/tickets/:ticketId', ['TICKET_RESOLVER', 'PROJECT_MANAGER']],
   ['-', 'Update Solution', '/tickets/:ticketId/edit', ['TICKET_RESOLVER', 'PROJECT_MANAGER']],
   ['6.1', 'Solutions', '/solutions', ['TICKET_RESOLVER', 'PROJECT_MANAGER']],
+  ['-', 'My Tickets', '/my-tickets', ['TICKET_RESOLVER', 'PROJECT_MANAGER']],
   ['6.1', 'Solutions', '/search', ['TICKET_RESOLVER', 'PROJECT_MANAGER']],
   ['6.2', 'Solutions', '/tickets', ['TICKET_RESOLVER', 'PROJECT_MANAGER']],
   ['-', 'Review', '/review', ['PROJECT_MANAGER']],
@@ -92,7 +93,7 @@ const sortedRoles = (roles: FeatureRoute['roles']) =>
   typeof roles === 'string' ? roles : [...roles].sort();
 
 describe('route map', () => {
-  it('AC-005.1 AC-012.9 AC-002.5 AC-004.5 AC-005.4 registers the exact paths, titles and roles, hides /triage-history, and includes triage, wiki and chatbot routes', () => {
+  it('AC-005.1 AC-012.9 AC-002.5 AC-004.5 AC-005.4 AC-024.13 registers the exact paths, titles and roles, hides /triage-history, and includes triage, wiki and chatbot routes', () => {
     expect(featureRoutes.map((route) => [route.title, route.path])).toEqual(
       expect.arrayContaining(SCREENS.map(([, title, path]) => [title, path])),
     );

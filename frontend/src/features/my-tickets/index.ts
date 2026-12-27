@@ -1,0 +1,1 @@
+export { myTicketsRoutes } from './routes';

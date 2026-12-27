@@ -1225,8 +1225,8 @@
     }
   },
   "tracker": {
-    "specHash": "91b21722712337cf4127ddfd02ffc2910b0df457a292daaea39b394f367c9b29",
-    "approvedAt": "2026-12-27T05:47:53.428Z",
+    "specHash": "74f0c146292ad48329686c5c848e76bc1ea4367b4071cd4cb4170afe14ff0896",
+    "approvedAt": "2026-12-27T06:30:18.291Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a request to the Jira App API carries a FIT whose signature verifies against Atlassian's JWKS, whose issuer is , whose audience equals the configured app id, which is within its / window, and which has a , THE tracker SHALL pass the request to its handler with the cloudId and the principal (if any).",
@@ -1372,7 +1372,11 @@
       "AC-024.11": "WHEN a transition succeeds, THE tracker SHALL write one audit log entry with the user, the issue key, the old status and the new status.",
       "AC-024.12": "WHEN a transition moves an issue into or out of the Done status category, THE system SHALL handle it as the same move made in Jira by the assignee (jira-app AC-005.7 to AC-005.13, AC-019.2, AC-019.6, AC-019.7), because the Jira App gets no event for its own changes; IF that handling fails, THEN THE tracker SHALL still answer that the status changed and log the issue key and the error type.",
       "AC-024.13": "THE My Tickets screen SHALL be in the menu of Ticket Resolvers and Project Managers, list 20 issues per page with filters by Project and status and a “Show done” switch (off by default), show MSG04 when empty and MSG_NEW_MT_2 when an issue has no transition, and read the list again every 60 seconds while it is visible and when the user selects Refresh.",
-      "AC-024.14": "THE tracker SHALL store no issue, status or transition of this story, and its logs SHALL carry only issue keys, HTTP statuses and error types."
+      "AC-024.14": "THE tracker SHALL store no issue, status or transition of this story, and its logs SHALL carry only issue keys, HTTP statuses and error types.",
+      "AC-024.15": "WHEN the tracker returns the own issues, THE answer SHALL say for each whether the user has an open Draft for it; it SHALL say so only for an issue whose status in Jira is in the Done status category, and never because of another user's Draft.",
+      "AC-024.16": "WHEN a transition moves an issue into the Done status category, THE answer SHALL say whether the user has an open Draft for it after the handling of AC-024.12.",
+      "AC-024.17": "WHERE an own issue has an open Draft, THE My Tickets screen SHALL show the link “Write the Solution” on it, also right after the change of AC-024.16; WHEN the user selects the link, THE screen SHALL open the issue in Jira in a new tab, where the user continues the Draft (UC-19).",
+      "AC-024.18": "IF the open Drafts cannot be read, THEN THE tracker SHALL return the issues, or the changed status, without an open Draft and log the error type."
     }
   },
   "ticket-review": {

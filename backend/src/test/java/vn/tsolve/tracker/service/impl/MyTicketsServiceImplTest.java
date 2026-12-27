@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -26,6 +27,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 import vn.tsolve.common.audit.AuditAction;
 import vn.tsolve.common.audit.AuditService;
@@ -47,6 +49,7 @@ import vn.tsolve.tracker.exception.JiraUnavailableException;
 import vn.tsolve.tracker.exception.MyTicketsException;
 import vn.tsolve.tracker.exception.MyTicketsException.Failure;
 import vn.tsolve.tracker.service.JiraServiceAccount;
+import vn.tsolve.tracker.service.OwnOpenDrafts;
 import vn.tsolve.tracker.service.OwnStatusChangeListener;
 import vn.tsolve.tracker.service.ResolverJiraAccounts;
 
@@ -71,8 +74,9 @@ class MyTicketsServiceImplTest {
     private final TicketTrackerClient jira = mock(TicketTrackerClient.class);
     private final AuditService audit = mock(AuditService.class);
     private final OwnStatusChangeListener listener = mock(OwnStatusChangeListener.class);
-    private final MyTicketsServiceImpl service =
-            new MyTicketsServiceImpl(people, links, serviceAccount, jira, audit, new CountdownTransactions(), listener);
+    private final OwnOpenDrafts drafts = mock(OwnOpenDrafts.class);
+    private final MyTicketsServiceImpl service = new MyTicketsServiceImpl(
+            people, links, serviceAccount, jira, audit, new CountdownTransactions(), listener, drafts);
 
     @BeforeEach
     void anAssigneeOfAnIssueInAnOwnProject() {
@@ -107,7 +111,8 @@ class MyTicketsServiceImplTest {
                                 "Support",
                                 "High",
                                 new MyTicketStatus("Doing", "indeterminate"),
-                                updated))));
+                                updated,
+                                false))));
     }
 
     @Test
@@ -297,5 +302,101 @@ class MyTicketsServiceImplTest {
         assertThat(catchThrowableOfType(() -> service.changeStatus(USER, KEY, transitionId), MyTicketsException.class)
                         .getFailure())
                 .isEqualTo(expected);
+    }
+
+    @Test
+    void marksOnlyDoneIssuesWithAnOpenDraftFromOneRead_AC_024_15_E142() {
+        given(jira.assignedIssues(APP, "jira-an", Set.of("SUP"), true))
+                .willReturn(new TrackerAssignedIssues(
+                        List.of(listedIssue(KEY, "done"), listedIssue("SUP-8", "done"), listedIssue("SUP-9", "new")),
+                        false));
+        given(drafts.issueKeys(USER.id())).willReturn(Set.of(KEY, "SUP-9"));
+
+        assertThat(service.list(USER, true).issues())
+                .extracting(MyTicket::hasOpenDraft)
+                .containsExactly(true, false, false);
+        verify(drafts, times(1)).issueKeys(USER.id());
+    }
+
+    @Test
+    void readsNoDraftsWhenNoListedIssueIsDone_AC_024_15_E142() {
+        given(jira.assignedIssues(APP, "jira-an", Set.of("SUP"), true))
+                .willReturn(new TrackerAssignedIssues(
+                        List.of(
+                                listedIssue(KEY, "indeterminate"),
+                                new TrackerAssignedIssues.Issue(
+                                        "OTHER-1", "Moved", "OTHER", "Other", null, "Closed", "done", Instant.EPOCH)),
+                        false));
+
+        assertThat(service.list(USER, true).issues())
+                .extracting(MyTicket::hasOpenDraft)
+                .containsExactly(false);
+        verifyNoInteractions(drafts);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void readsTheOpenDraftAfterTheDoneMoveListener_AC_024_16(boolean hasDraft) {
+        given(drafts.issueKeys(USER.id())).willReturn(hasDraft ? Set.of(KEY) : Set.of());
+
+        var changed = service.changeStatus(USER, KEY, "31");
+
+        assertThat(changed.status()).isEqualTo(new MyTicketStatus("Closed", "done"));
+        assertThat(changed.hasOpenDraft()).isEqualTo(hasDraft);
+        var order = inOrder(listener, drafts);
+        order.verify(listener).statusChanged(new OwnStatusChange("cloud-1", KEY, "VPN", "jira-an", "3", "done"));
+        order.verify(drafts).issueKeys(USER.id());
+        order.verifyNoMoreInteractions();
+    }
+
+    @Test
+    void readsNoDraftsForTheReturnedStatusOutsideDone_AC_024_16_E142() {
+        // Jira's returned status takes precedence over the selected transition's target.
+        given(jira.issueStatus(APP, KEY)).willReturn(DONE, DOING);
+
+        var changed = service.changeStatus(USER, KEY, "31");
+
+        assertThat(changed.status()).isEqualTo(new MyTicketStatus("Doing", "indeterminate"));
+        assertThat(changed.hasOpenDraft()).isFalse();
+        verifyNoInteractions(drafts);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void stillAnswersWhenDraftsFailAndLogsOnlyTheErrorType_AC_024_18_E143(boolean changeStatus) {
+        String privateMessage = "Private payroll VPN incident " + USER.email() + " jira-an";
+        given(drafts.issueKeys(USER.id())).willThrow(new IllegalStateException(privateMessage));
+        given(jira.assignedIssues(APP, "jira-an", Set.of("SUP"), true))
+                .willReturn(new TrackerAssignedIssues(List.of(listedIssue(KEY, "done")), false));
+        Logger logger = (Logger) LoggerFactory.getLogger(MyTicketsServiceImpl.class);
+        var events = new ListAppender<ILoggingEvent>();
+        events.start();
+        logger.addAppender(events);
+        try {
+            if (changeStatus) {
+                var changed = service.changeStatus(USER, KEY, "31");
+                assertThat(changed.status()).isEqualTo(new MyTicketStatus("Closed", "done"));
+                assertThat(changed.hasOpenDraft()).isFalse();
+            } else {
+                assertThat(service.list(USER, true).issues())
+                        .extracting(MyTicket::hasOpenDraft)
+                        .containsExactly(false);
+            }
+            assertThat(events.list).singleElement().satisfies(event -> {
+                assertThat(event.getLevel()).isEqualTo(ch.qos.logback.classic.Level.WARN);
+                assertThat(event.getFormattedMessage())
+                        .contains("IllegalStateException")
+                        .doesNotContain(privateMessage, USER.email(), "jira-an", KEY);
+                assertThat(event.getArgumentArray()).containsExactly("IllegalStateException");
+                assertThat(event.getThrowableProxy()).isNull();
+            });
+        } finally {
+            logger.detachAppender(events);
+            events.stop();
+        }
+    }
+
+    private static TrackerAssignedIssues.Issue listedIssue(String key, String category) {
+        return new TrackerAssignedIssues.Issue(key, "VPN", "SUP", "Support", null, "Status", category, Instant.EPOCH);
     }
 }

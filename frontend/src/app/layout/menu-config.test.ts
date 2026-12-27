@@ -3,12 +3,18 @@ import { menuFor, MENUS, selectedMenuPath } from './menu-config';
 const labels = (entries: readonly { label: string }[]) => entries.map((entry) => entry.label);
 
 describe('MENUS', () => {
-  it('AC-004.1 has the menu of each role in the order of the UI decisions (brief §3)', () => {
+  it('AC-004.1 AC-024.13 has the menu of each role in the order of the UI decisions (brief §3)', () => {
     expect(labels(MENUS.EMPLOYEE)).toEqual(['Knowledge Chatbot', 'Wiki', 'Issue Assist']);
-    expect(labels(MENUS.TICKET_RESOLVER)).toEqual(['Solutions', 'Knowledge gaps', 'Issue Assist']);
+    expect(labels(MENUS.TICKET_RESOLVER)).toEqual([
+      'Solutions',
+      'My Tickets',
+      'Knowledge gaps',
+      'Issue Assist',
+    ]);
     expect(labels(MENUS.PROJECT_MANAGER)).toEqual([
       'Review',
       'Solutions',
+      'My Tickets',
       'Knowledge gaps',
       'Import',
       'Issue Assist',
@@ -35,6 +41,7 @@ describe('menuFor', () => {
     expect(labels(menuFor(['EMPLOYEE', 'PROJECT_MANAGER', 'KNOWLEDGE_MANAGER']))).toEqual([
       'Review',
       'Solutions',
+      'My Tickets',
       'Knowledge gaps',
       'Import',
       'Issue Assist',
@@ -50,6 +57,7 @@ describe('menuFor', () => {
       'Knowledge Dashboard',
       'Audit Log',
       'Solutions',
+      'My Tickets',
       'Knowledge gaps',
       'Issue Assist',
       'Knowledge Chatbot',

@@ -492,6 +492,29 @@ export const MESSAGES = {
     type: 'confirm',
     text: 'Remove {user_name} as Project Manager of {project_key}?',
   },
+  /** Provisional keys (tracker STORY-024) until System_Messages numbers them. */
+  MSG_NEW_MT_1: {
+    type: 'inline',
+    text: 'Your account is not matched with a {tracker_name} account. Ask your Admin for help.',
+  },
+  MSG_NEW_MT_2: {
+    type: 'inline',
+    text: 'No status change is available for this issue.',
+  },
+  MSG_NEW_MT_3: {
+    type: 'inline',
+    text: 'This change needs more information. Open the issue in {tracker_name}.',
+  },
+  MSG_NEW_MT_4: {
+    type: 'toast',
+    level: 'error',
+    text: '{issue_key} is no longer assigned to you. Its status was not changed.',
+  },
+  MSG_NEW_MT_5: {
+    type: 'toast',
+    level: 'error',
+    text: '{tracker_name} did not change the status of {issue_key}. Try again or open the issue in {tracker_name}.',
+  },
 } as const satisfies Record<string, MessageDefinition>;
 
 export type MsgCode = keyof typeof MESSAGES;
