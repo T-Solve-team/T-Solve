@@ -9,6 +9,7 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -59,23 +60,48 @@ public class ConfluenceClient {
 
     /** Every current page of the space, with its storage body and ancestors (AC-009.7, AC-009.10). */
     public List<Page> pages(Account account, String spaceKey) {
+        List<JsonNode> results = list(account, spaceKey, "body-format=storage&limit=50");
+        Map<String, String> names = displayNames(account, results);
+        Map<String, JsonNode> contents = byId(results);
+        return results.stream()
+                .map(result -> page(account, result, names, ancestors(account, result, contents)))
+                .toList();
+    }
+
+    /** Every current page and every content above one, without bodies (AC-009.26). */
+    public List<TreeItem> tree(Account account, String spaceKey) {
+        List<JsonNode> results = list(account, spaceKey, "limit=250");
+        Map<String, JsonNode> contents = byId(results);
+        var items = new LinkedHashMap<String, TreeItem>();
+        for (JsonNode result : results) {
+            var branch = new ArrayList<Content>();
+            branch.add(new Content(
+                    "page", result.path("id").asText(), result.path("title").asText("")));
+            branch.addAll(ancestors(account, result, contents));
+            for (int i = 0; i < branch.size(); i++) {
+                String parentId = i + 1 < branch.size() ? branch.get(i + 1).id() : null;
+                items.putIfAbsent(branch.get(i).id(), new TreeItem(branch.get(i), parentId));
+            }
+        }
+        return List.copyOf(items.values());
+    }
+
+    private static Map<String, JsonNode> byId(List<JsonNode> results) {
+        var contents = new HashMap<String, JsonNode>();
+        for (JsonNode result : results) contents.put(result.path("id").asText(), result);
+        return contents;
+    }
+
+    private List<JsonNode> list(Account account, String spaceKey, String parameters) {
         var results = new ArrayList<JsonNode>();
-        URI next = uri(
-                account,
-                "/api/v2/spaces/{id}/pages?status=current&body-format=storage&limit=50",
-                spaceId(account, spaceKey));
+        URI next = uri(account, "/api/v2/spaces/{id}/pages?status=current&" + parameters, spaceId(account, spaceKey));
         while (next != null) {
             JsonNode body = get(account, next, "FORBIDDEN");
             body.path("results").forEach(results::add);
             if (results.size() > MAX_PAGES) throw new ConfluenceException("TOO_MANY_PAGES", 0);
             next = nextLink(account, body.path("_links").path("next"));
         }
-        Map<String, String> names = displayNames(account, results);
-        Map<String, JsonNode> contents = new HashMap<>();
-        for (JsonNode result : results) contents.put(result.path("id").asText(), result);
-        return results.stream()
-                .map(result -> page(account, result, names, ancestors(account, result, contents)))
-                .toList();
+        return results;
     }
 
     /**
@@ -237,6 +263,9 @@ public class ConfluenceClient {
 
     /** A page or another content of the page tree, by its v2 type ({@code page}, {@code folder}, …) and id. */
     public record Content(String type, String id, String title) {}
+
+    /** {@code parentId} is null at the top of the space. */
+    public record TreeItem(Content content, String parentId) {}
 
     /** One page as read, its ancestors nearest first: {@code author} is its creator's display name, else its last editor's; null when hidden. */
     public record Page(

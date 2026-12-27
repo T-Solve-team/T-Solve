@@ -37,6 +37,7 @@ import vn.tsolve.wiki.exception.ConfluenceException;
 import vn.tsolve.wiki.service.ConfluenceClient.Account;
 import vn.tsolve.wiki.service.ConfluenceClient.Content;
 import vn.tsolve.wiki.service.ConfluenceClient.Page;
+import vn.tsolve.wiki.service.ConfluenceClient.TreeItem;
 
 class ConfluenceClientTest {
     private static final String SITE = "https://acme.atlassian.net";
@@ -197,6 +198,28 @@ class ConfluenceClientTest {
                         List.of(folder, board),
                         List.of(new Content("page", "4", "t"), folder, board),
                         List.of(new Content("embed", "8", "t")));
+    }
+
+    @Test
+    void readsTheTreeWithoutBodiesOrAuthors_AC_009_26() {
+        answer(SPACE, SPACE_FOUND);
+        answer(
+                API + "/spaces/77/pages?status=current&limit=250",
+                pages(
+                        page("1", "\"parentId\":null"),
+                        page("2", parent("9", "folder")),
+                        page("3", parent("9", "folder"))));
+        answer(API + "/folders/9", content("9", parent("1", "page")));
+
+        var tree = client.tree(ACCOUNT, "SUP");
+
+        confluence.verify();
+        assertThat(tree)
+                .containsExactly(
+                        new TreeItem(new Content("page", "1", "t"), null),
+                        new TreeItem(new Content("page", "2", "t"), "9"),
+                        new TreeItem(new Content("folder", "9", "t"), "1"),
+                        new TreeItem(new Content("page", "3", "t"), "9"));
     }
 
     @ParameterizedTest

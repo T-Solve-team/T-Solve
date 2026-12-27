@@ -12,12 +12,12 @@ import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import vn.tsolve.identity.TwoTenantDatabases;
 
-/** AC-009.31: changeset 098 on a company database that already holds synchronised pages. */
+/** AC-009.31: changesets 098 and 099 on a company database that already holds synchronised pages. */
 class WikiConfluenceFoldersMigrationIT {
     private static final String CHANGESET = "098-wiki-confluence-folders";
 
     @Test
-    void deletesOnlyThePagesMarkedNotAtSourceWithTheirPassages_AC_009_31() throws Exception {
+    void keepsLinkedSpacesWithAllPagesExceptThoseMarkedNotAtSource_AC_009_31() throws Exception {
         var dataSource = TwoTenantDatabases.emptyDatabase("wiki_confluence_folders");
         var jdbc = new JdbcTemplate(dataSource);
         try (var connection = dataSource.getConnection();
@@ -37,14 +37,25 @@ class WikiConfluenceFoldersMigrationIT {
                     "INSERT INTO space(department_id, name) VALUES (?, 'Wiki') RETURNING space_id",
                     Long.class,
                     department);
+            jdbc.update("INSERT INTO app_user(email, full_name, status, created_at)"
+                    + " VALUES ('km@acme.test', 'Manager', 'ACTIVE', now())");
             page(jdbc, space, "Kept", false);
             page(jdbc, space, "Gone", true);
+            jdbc.update("""
+                    INSERT INTO wiki_confluence_link(space_id, space_key, account_email, api_token_encrypted, linked_by,
+                        linked_at, created_at, updated_at)
+                    SELECT ?, 'SUP', 'bot@acme.test', 'v1:x', id, now(), now(), now() FROM app_user
+                    """, space);
 
             liquibase.update(new Contexts(), new LabelExpression());
         }
 
         assertThat(jdbc.queryForList("SELECT title FROM wiki_document", String.class))
                 .containsExactly("Kept");
+        assertThat(jdbc.queryForMap(
+                        "SELECT default_selected, CAST(page_marks AS text) AS marks FROM wiki_confluence_link"))
+                .containsEntry("default_selected", true)
+                .containsEntry("marks", "{}");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM wiki_chunk", Integer.class))
                 .isEqualTo(1);
     }

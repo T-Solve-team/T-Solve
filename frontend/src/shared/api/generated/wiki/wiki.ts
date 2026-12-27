@@ -23,6 +23,7 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  ChooseWikiConfluencePagesRequest,
   CreateWikiFolderRequest,
   ExtractWikiUploadsBody,
   GrantWikiPermissionsRequest,
@@ -35,6 +36,7 @@ import type {
   SearchWikiDocumentsParams,
   UpdateWikiFolderRequest,
   WikiConfluenceLink,
+  WikiConfluencePages,
   WikiDocumentDetail,
   WikiDocumentRef,
   WikiDocumentSummary,
@@ -466,7 +468,7 @@ export const getLinkWikiSpaceToConfluenceUrl = (spaceId: string) => {
 };
 
 /**
- * Checks that the account can read the Confluence space on the Workspace's Atlassian site, stores the link with the API token encrypted, and queues a first synchronisation. 400 MSG01 or MSG02 on a field; 409 MSG06 when the Space is not empty or already linked, or another Space is linked to that Confluence space; 502 MSG50 when no site is bound, Confluence does not answer, rejects the account or the space cannot be read. The token is never returned.
+ * Checks that the account can read the Confluence space on the Workspace's Atlassian site, stores the link with the API token encrypted. Nothing is synchronised until the pages are chosen. 400 MSG01 or MSG02 on a field; 409 MSG06 when the Space is not empty or already linked, or another Space is linked to that Confluence space; 502 MSG50 when no site is bound, Confluence does not answer, rejects the account or the space cannot be read. The token is never returned.
  * @summary Link an empty managed Space to one Confluence space (STORY-009).
  */
 export const linkWikiSpaceToConfluence = async (
@@ -663,12 +665,267 @@ export const useUnlinkWikiSpaceFromConfluence = <
 > => {
   return useMutation(getUnlinkWikiSpaceFromConfluenceMutationOptions(options), queryClient);
 };
+export const getListWikiConfluencePagesUrl = (spaceId: string) => {
+  return `/api/v1/wiki/spaces/${spaceId}/confluence-pages`;
+};
+
+/**
+ * 404 MSG04 when the Space is not linked; 502 MSG50 when Confluence cannot be read.
+ * @summary Read the current Confluence page tree of a linked Space and the saved selection (AC-009.26).
+ */
+export const listWikiConfluencePages = async (
+  spaceId: string,
+  options?: Parameters<typeof http>[1],
+): Promise<WikiConfluencePages> => {
+  return http<WikiConfluencePages>(getListWikiConfluencePagesUrl(spaceId), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getListWikiConfluencePagesQueryKey = (spaceId: string) => {
+  return [`/api/v1/wiki/spaces/${spaceId}/confluence-pages`] as const;
+};
+
+export const getListWikiConfluencePagesQueryOptions = <
+  TData = Awaited<ReturnType<typeof listWikiConfluencePages>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  spaceId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listWikiConfluencePages>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListWikiConfluencePagesQueryKey(spaceId);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listWikiConfluencePages>>> = ({
+    signal,
+  }) => listWikiConfluencePages(spaceId, { signal, ...requestOptions });
+
+  const customOptions = withBackgroundMarking({
+    queryKey,
+    queryFn,
+    enabled: spaceId !== null && spaceId !== undefined,
+    ...queryOptions,
+  });
+
+  return customOptions as UseQueryOptions<
+    Awaited<ReturnType<typeof listWikiConfluencePages>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ListWikiConfluencePagesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listWikiConfluencePages>>
+>;
+export type ListWikiConfluencePagesQueryError = ErrorType<ProblemResponse>;
+
+export function useListWikiConfluencePages<
+  TData = Awaited<ReturnType<typeof listWikiConfluencePages>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  spaceId: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listWikiConfluencePages>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listWikiConfluencePages>>,
+          TError,
+          Awaited<ReturnType<typeof listWikiConfluencePages>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useListWikiConfluencePages<
+  TData = Awaited<ReturnType<typeof listWikiConfluencePages>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  spaceId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listWikiConfluencePages>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listWikiConfluencePages>>,
+          TError,
+          Awaited<ReturnType<typeof listWikiConfluencePages>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useListWikiConfluencePages<
+  TData = Awaited<ReturnType<typeof listWikiConfluencePages>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  spaceId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listWikiConfluencePages>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Read the current Confluence page tree of a linked Space and the saved selection (AC-009.26).
+ */
+
+export function useListWikiConfluencePages<
+  TData = Awaited<ReturnType<typeof listWikiConfluencePages>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  spaceId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listWikiConfluencePages>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getListWikiConfluencePagesQueryOptions(spaceId, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getChooseWikiConfluencePagesUrl = (spaceId: string) => {
+  return `/api/v1/wiki/spaces/${spaceId}/confluence-pages`;
+};
+
+/**
+ * Replaces the saved selection. A stored page that is no longer selected is deleted by that synchronisation. 400 MSG01 or MSG02 on a field, MSG01 on marks when nothing is selected; 404 MSG04 when the Space is not linked.
+ * @summary Save the Confluence pages to synchronise and queue one synchronisation (AC-009.27).
+ */
+export const chooseWikiConfluencePages = async (
+  spaceId: string,
+  chooseWikiConfluencePagesRequest: ChooseWikiConfluencePagesRequest,
+  options?: Parameters<typeof http>[1],
+): Promise<void> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit['headers']>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return http<void>(getChooseWikiConfluencePagesUrl(spaceId), {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(chooseWikiConfluencePagesRequest),
+  });
+};
+
+export const getChooseWikiConfluencePagesMutationKey = () => ['chooseWikiConfluencePages'] as const;
+
+export const getChooseWikiConfluencePagesMutationOptions = <
+  TError = ErrorType<ProblemResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof chooseWikiConfluencePages>>,
+    TError,
+    ChooseWikiConfluencePagesMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof http>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof chooseWikiConfluencePages>>,
+  TError,
+  ChooseWikiConfluencePagesMutationVariables,
+  TContext
+> => {
+  const mutationKey = getChooseWikiConfluencePagesMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof chooseWikiConfluencePages>>,
+    ChooseWikiConfluencePagesMutationVariables
+  > = (props) => {
+    const { spaceId, data } = props ?? {};
+
+    return chooseWikiConfluencePages(spaceId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ChooseWikiConfluencePagesMutationResult = NonNullable<
+  Awaited<ReturnType<typeof chooseWikiConfluencePages>>
+>;
+export type ChooseWikiConfluencePagesMutationBody = ChooseWikiConfluencePagesRequest;
+export type ChooseWikiConfluencePagesMutationError = ErrorType<ProblemResponse>;
+export type ChooseWikiConfluencePagesMutationVariables = {
+  spaceId: string;
+  data: ChooseWikiConfluencePagesRequest;
+};
+
+/**
+ * @summary Save the Confluence pages to synchronise and queue one synchronisation (AC-009.27).
+ */
+export const useChooseWikiConfluencePages = <
+  TError = ErrorType<ProblemResponse>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof chooseWikiConfluencePages>>,
+      TError,
+      ChooseWikiConfluencePagesMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof chooseWikiConfluencePages>>,
+  TError,
+  ChooseWikiConfluencePagesMutationVariables,
+  TContext
+> => {
+  return useMutation(getChooseWikiConfluencePagesMutationOptions(options), queryClient);
+};
 export const getSyncWikiSpaceFromConfluenceUrl = (spaceId: string) => {
   return `/api/v1/wiki/spaces/${spaceId}/confluence-sync`;
 };
 
 /**
- * Answers 202 and queues no second synchronisation when one is already queued or running (AC-009.6). 404 MSG04 when the Space is not linked.
+ * Answers 202 and queues no second synchronisation when one is already queued or running (AC-009.6). 404 MSG04 when the Space is not linked; 409 MSG06 when no page selection is saved.
  * @summary Queue one synchronisation of a linked Space ("Sync now", AC-009.5).
  */
 export const syncWikiSpaceFromConfluence = async (

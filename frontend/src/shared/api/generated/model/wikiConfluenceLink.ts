@@ -15,6 +15,8 @@ export interface WikiConfluenceLink {
   linkedAt: string;
   /** Full name of the Knowledge Manager who linked the Space. */
   linkedBy: string;
+  /** False until a page selection is saved; nothing is synchronised before. */
+  pagesChosen: boolean;
   /** @nullable */
   lastSyncAt: string | null;
   /** @nullable */

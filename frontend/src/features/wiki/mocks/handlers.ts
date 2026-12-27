@@ -10,7 +10,9 @@ import {
   type WikiPublishMetadata,
   type WikiUploadPreview,
   type WikiTrashItem,
+  type ChooseWikiConfluencePagesRequest,
   type WikiConfluenceLink,
+  type WikiConfluencePages,
   type WikiSpaceSettings,
   type WikiPermissionCandidates,
   type GrantWikiPermissionsRequest,
@@ -123,6 +125,14 @@ const trashState = new Map<string, Pick<WikiTrashItem, 'deletedBy' | 'deletedAt'
 const permissionState = new Map<string, Pick<WikiSpaceSettings, 'departments' | 'users'>>();
 /** Confluence links by Space id (wiki STORY-009); the token is never kept, as the API never returns it. */
 const confluenceState = new Map<string, WikiConfluenceLink>();
+/** The saved page selection by Space id, over one fixed page tree. */
+const confluenceSelection = new Map<string, ChooseWikiConfluencePagesRequest>();
+const confluenceItems: WikiConfluencePages['items'] = [
+  { contentId: '1', parentId: null, type: 'page', title: 'Handbook' },
+  { contentId: '2', parentId: '1', type: 'folder', title: 'Guides' },
+  { contentId: '3', parentId: '2', type: 'page', title: 'VPN guide' },
+  { contentId: '4', parentId: '1', type: 'page', title: 'Onboarding' },
+];
 const permissionDepartments = [
   { departmentId: '00000000-0000-4000-8000-0000000000d1', name: 'IT' },
   { departmentId: '00000000-0000-4000-8000-0000000000d2', name: 'HR' },
@@ -396,6 +406,7 @@ export const handlers: HttpHandler[] = [
       email: body.email,
       linkedAt: new Date().toISOString(),
       linkedBy: me.user.fullName,
+      pagesChosen: false,
       lastSyncAt: null,
       lastSyncResult: null,
       lastSyncErrorCode: null,
@@ -418,6 +429,26 @@ export const handlers: HttpHandler[] = [
       return HttpResponse.json(replaced);
     },
   ),
+  http.get('*/api/v1/wiki/spaces/:spaceId/confluence-pages', async ({ params }) => {
+    await delay(MOCK_DELAY_MS);
+    const spaceId = String(params.spaceId);
+    const error = await managerError(spaceId);
+    if (error) return error;
+    if (!confluenceState.has(spaceId)) return problem(404, 'MSG04');
+    const selection = confluenceSelection.get(spaceId) ?? { defaultSelected: true, marks: [] };
+    return HttpResponse.json({ ...selection, items: confluenceItems });
+  }),
+  http.put('*/api/v1/wiki/spaces/:spaceId/confluence-pages', async ({ params, request }) => {
+    await delay(MOCK_DELAY_MS);
+    const spaceId = String(params.spaceId);
+    const error = await managerError(spaceId);
+    if (error) return error;
+    const link = confluenceState.get(spaceId);
+    if (!link) return problem(404, 'MSG04');
+    confluenceSelection.set(spaceId, (await request.json()) as ChooseWikiConfluencePagesRequest);
+    confluenceState.set(spaceId, { ...link, pagesChosen: true });
+    return new HttpResponse(null, { status: 204 });
+  }),
   http.post('*/api/v1/wiki/spaces/:spaceId/confluence-sync', async ({ params }) => {
     await delay(MOCK_DELAY_MS);
     const spaceId = String(params.spaceId);
@@ -425,6 +456,7 @@ export const handlers: HttpHandler[] = [
     if (error) return error;
     const link = confluenceState.get(spaceId);
     if (!link) return problem(404, 'MSG04');
+    if (!link.pagesChosen) return problem(409, 'MSG06');
     // No Confluence here: the mock run finishes at once with nothing to store.
     confluenceState.set(spaceId, {
       ...link,
@@ -440,6 +472,7 @@ export const handlers: HttpHandler[] = [
     const error = await managerError(spaceId);
     if (error) return error;
     if (!confluenceState.delete(spaceId)) return problem(404, 'MSG04');
+    confluenceSelection.delete(spaceId);
     documents = documents.filter((document) => document.spaceId !== spaceId);
     return new HttpResponse(null, { status: 204 });
   }),
@@ -833,6 +866,7 @@ export const handlers: HttpHandler[] = [
 
 export function resetMockData(): void {
   confluenceState.clear();
+  confluenceSelection.clear();
   permissionState.clear();
   permissionState.set(IT, {
     departments: [],

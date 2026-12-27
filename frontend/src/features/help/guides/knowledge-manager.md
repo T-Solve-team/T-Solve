@@ -150,11 +150,12 @@ Knowledge Managers with an empty Space and an account that can read the Confluen
 2. Open **Space Settings** and select **Confluence**.
 3. Enter **Space key**, **Email** and **API token**. Use **Manage API tokens** to open the token page.
 4. Check **Permissions** before linking. Everyone who can view this Space can read pages without Confluence viewing restrictions.
-5. Select **Link to Confluence**.
+5. Select **Link to Confluence**. **Choose pages** opens.
+6. Tick the pages to synchronise, or **All pages**. Ticking a page also ticks everything below it. Select **Save**.
 
 **Result**
 
-T-Solve queues the first synchronisation. Pages appear at **Top level**. The linked Space becomes read-only for documents and folders.
+T-Solve queues the first synchronisation when you save the pages. The folders follow the Confluence page tree. The linked Space becomes read-only for documents and folders.
 Only its Knowledge Managers can read pages with viewing restrictions in T-Solve.
 
 Screenshot: Space Settings, Confluence showing the empty link form and access warning
@@ -162,6 +163,7 @@ Screenshot: Space Settings, Confluence showing the empty link form and access wa
 **If something goes wrong**
 
 - “Not linked.” If the form is missing, check the folders, documents and **Trash**.
+- “No page is synchronised until you choose pages.” Select **Choose pages** and save a selection.
 - “The Space key field is required.” Enter the Confluence space key.
 - “Import from Confluence failed: UNAUTHORIZED.” Check the account and token.
 
@@ -175,11 +177,13 @@ Knowledge Managers of a linked Space.
 2. Check **Space key**, **Email**, **Linked** and **Last synchronisation**.
 3. To change credentials, select **Replace API token**. Check **Email** and enter the new **API token**.
    **Warning. Saving replaces the stored credentials.** Select **Save** to replace them.
-4. Select **Sync now** to request a refresh. Check **Last synchronisation** again for the result.
+4. To change the synchronised pages, select **Choose pages**, change the ticks and select **Save**.
+   **Warning. Pages you untick are permanently deleted from T-Solve.** They stay in Confluence.
+5. Select **Sync now** to request a refresh. Check **Last synchronisation** again for the result.
 
 **Result**
 
-Synchronisation adds new pages, updates changed pages and deletes pages that are no longer in Confluence. Folders follow the Confluence page tree. Only Knowledge Managers see the folders of restricted pages. You can [open a page at its source](employee.md#read-or-download-a-document).
+Synchronisation adds new pages, updates changed pages and deletes pages that are no longer in Confluence or no longer ticked. Pages added later below a ticked page are included. Folders follow the Confluence page tree. Only Knowledge Managers see the folders of restricted pages. You can [open a page at its source](employee.md#read-or-download-a-document).
 
 **If something goes wrong**
 

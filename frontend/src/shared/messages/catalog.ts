@@ -441,6 +441,11 @@ export const MESSAGES = {
     type: 'confirm',
     text: 'Unlink {space_name} from Confluence? Every page of this Space is removed from T-Solve.',
   },
+  /** Provisional key (wiki STORY-009, AC-009.30) until System_Messages numbers it. */
+  MSG_NEW_WIKI_2: {
+    type: 'confirm',
+    text: 'Save this selection? The pages you unticked are deleted from T-Solve. They stay in Confluence.',
+  },
   /** Provisional keys (project-integration STORY-013..021, KAN-506) until System_Messages numbers them. */
   MSG_NEW_PI_1: {
     type: 'field',

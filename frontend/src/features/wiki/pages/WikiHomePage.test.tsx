@@ -717,6 +717,7 @@ describe('WikiHomePage with a Confluence-linked Space', () => {
           email: 'bot@company.example',
           linkedAt: '2026-12-17T01:00:00Z',
           linkedBy: 'Lê Thu Hương',
+          pagesChosen: true,
           lastSyncAt: null,
           lastSyncResult: null,
           lastSyncErrorCode: null,

@@ -87,6 +87,7 @@ class WikiConfluenceSyncJobHandlerTest {
     @BeforeEach
     void setUp() {
         ReflectionTestUtils.setField(link, "id", linkId);
+        link.choosePages(true, Map.of(), OLD);
         TenantContext tenant = mock(TenantContext.class);
         lenient().when(tenant.requireWorkspaceId()).thenReturn(workspace);
         @SuppressWarnings("unchecked")

@@ -1,9 +1,12 @@
 package vn.tsolve.wiki.service.impl;
 
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -16,13 +19,18 @@ import org.springframework.transaction.support.TransactionTemplate;
 import vn.tsolve.common.audit.AuditAction;
 import vn.tsolve.common.audit.AuditService;
 import vn.tsolve.common.exception.BusinessRuleException;
+import vn.tsolve.common.exception.InvalidFieldsException;
 import vn.tsolve.common.exception.NotFoundException;
+import vn.tsolve.common.exception.ProblemDetails;
 import vn.tsolve.common.tenant.TenantContext;
 import vn.tsolve.tracker.service.JiraServiceAccount;
 import vn.tsolve.wiki.config.WikiConfluenceSyncProperties;
+import vn.tsolve.wiki.dto.ChooseWikiConfluencePagesRequest;
 import vn.tsolve.wiki.dto.LinkWikiConfluenceRequest;
 import vn.tsolve.wiki.dto.ReplaceWikiConfluenceCredentialRequest;
 import vn.tsolve.wiki.dto.WikiConfluenceLink;
+import vn.tsolve.wiki.dto.WikiConfluencePageMark;
+import vn.tsolve.wiki.dto.WikiConfluencePages;
 import vn.tsolve.wiki.entity.SpaceConfluenceLink;
 import vn.tsolve.wiki.exception.ConfluenceException;
 import vn.tsolve.wiki.repository.AccessRepository;
@@ -42,6 +50,7 @@ import vn.tsolve.workspace.crypto.TokenCipher;
 @EnableConfigurationProperties(WikiConfluenceSyncProperties.class)
 public class WikiConfluenceServiceImpl implements WikiConfluenceService {
     private static final Logger log = LoggerFactory.getLogger(WikiConfluenceServiceImpl.class);
+    private static final int MAX_CONTENT_ID = 64;
     private final AccessRepository access;
     private final SpaceConfluenceLinkRepository links;
     private final WikiPermissionRepository views;
@@ -99,16 +108,69 @@ public class WikiConfluenceServiceImpl implements WikiConfluenceService {
         } catch (DataIntegrityViolationException concurrentLink) {
             throw conflict();
         }
+        return view(space);
+    }
+
+    @Override
+    public WikiConfluencePages listPages(UUID userId, UUID spaceId) {
+        long space = requireManager(userId, spaceId);
+        var link = links.findBySpaceId(space).orElseThrow(WikiConfluenceServiceImpl::spaceNotFound);
+        String token = cipher.decrypt(tenantContext.getObject().requireWorkspaceId(), link.getApiTokenEncrypted());
+        var items = callConfluence(
+                space,
+                link.getSpaceKey(),
+                () -> confluence.tree(account(link.getAccountEmail(), token), link.getSpaceKey()));
+        return new WikiConfluencePages(
+                !Boolean.FALSE.equals(link.getDefaultSelected()),
+                link.getPageMarks().entrySet().stream()
+                        .map(mark -> new WikiConfluencePageMark(mark.getKey(), mark.getValue()))
+                        .toList(),
+                items.stream()
+                        .map(item -> new WikiConfluencePages.Item(
+                                item.content().id(),
+                                item.parentId(),
+                                item.content().type(),
+                                item.content().title()))
+                        .toList());
+    }
+
+    @Override
+    public void choosePages(UUID userId, UUID spaceId, ChooseWikiConfluencePagesRequest request) {
+        long space = requireManager(userId, spaceId);
+        Map<String, Boolean> marks = marks(request);
+        transaction.executeWithoutResult(status -> {
+            var link = links.lockBySpaceId(space).orElseThrow(WikiConfluenceServiceImpl::spaceNotFound);
+            link.choosePages(request.defaultSelected(), marks, Instant.now());
+            record(spaceId, "SELECTION", link.getSpaceKey());
+        });
         try {
             queue(space, true);
         } catch (RuntimeException failure) {
-            // The link is stored; the next recurring run synchronises it (AC-009.5).
+            // The selection is stored; the next recurring run synchronises it (AC-009.5).
             log.warn(
-                    "Could not queue the first Confluence sync space={} cause={}",
+                    "Could not queue the Confluence sync of a new selection space={} cause={}",
                     space,
                     failure.getClass().getSimpleName());
         }
-        return view(space);
+    }
+
+    private static Map<String, Boolean> marks(ChooseWikiConfluencePagesRequest request) {
+        var marks = new HashMap<String, Boolean>();
+        for (WikiConfluencePageMark mark : request.marks()) {
+            if (mark == null || mark.contentId() == null || mark.contentId().isBlank() || mark.selected() == null)
+                throw invalidMarks("MSG01", Map.of("field_name", "marks"));
+            if (mark.contentId().length() > MAX_CONTENT_ID)
+                throw invalidMarks("MSG02", Map.of("field_name", "marks", "max_length", MAX_CONTENT_ID));
+            if (marks.put(mark.contentId(), mark.selected()) != null)
+                throw invalidMarks("MSG02", Map.of("field_name", "marks", "max_length", 1));
+        }
+        if (!request.defaultSelected() && !marks.containsValue(true))
+            throw invalidMarks("MSG01", Map.of("field_name", "marks"));
+        return marks;
+    }
+
+    private static InvalidFieldsException invalidMarks(String code, Map<String, Object> params) {
+        return new InvalidFieldsException(List.of(new ProblemDetails.FieldError("marks", code, params)));
     }
 
     @Override
@@ -145,7 +207,8 @@ public class WikiConfluenceServiceImpl implements WikiConfluenceService {
     @Override
     public void requestSync(UUID userId, UUID spaceId) {
         long space = requireManager(userId, spaceId);
-        links.findBySpaceId(space).orElseThrow(WikiConfluenceServiceImpl::spaceNotFound);
+        var link = links.findBySpaceId(space).orElseThrow(WikiConfluenceServiceImpl::spaceNotFound);
+        if (!link.hasPageSelection()) throw conflict();
         queue(space, true);
     }
 
@@ -198,8 +261,15 @@ public class WikiConfluenceServiceImpl implements WikiConfluenceService {
     }
 
     private void readSpace(long space, String key, String email, String apiToken) {
-        try {
+        callConfluence(space, key, () -> {
             confluence.readSpace(account(email, apiToken), key);
+            return null;
+        });
+    }
+
+    private static <T> T callConfluence(long space, String key, Supplier<T> call) {
+        try {
+            return call.get();
         } catch (ConfluenceException failure) {
             // AC-009.3: no email and no token; the key is typed by the user, so control characters are taken out.
             log.warn(

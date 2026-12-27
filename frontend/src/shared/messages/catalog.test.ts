@@ -375,6 +375,13 @@ describe('message catalog', () => {
     });
   });
 
+  it('AC-009.30 holds MSG_NEW_WIKI_2, the confirmation before unticked pages are deleted', () => {
+    expect(entry('MSG_NEW_WIKI_2')).toEqual({
+      type: 'confirm',
+      text: 'Save this selection? The pages you unticked are deleted from T-Solve. They stay in Confluence.',
+    });
+  });
+
   it('AC-024.3 AC-024.8 AC-024.9 AC-024.13 holds the five provisional My Tickets messages with exact Report3 text', () => {
     expect(MESSAGES.MSG_NEW_MT_1).toEqual({
       type: 'inline',
@@ -469,6 +476,7 @@ describe('message catalog', () => {
       'MSG_NEW_PI_14',
       // wiki STORY-009 (KAN-509): the Unlink confirmation, provisional until System_Messages numbers it.
       'MSG_NEW_WIKI_1',
+      'MSG_NEW_WIKI_2',
       'MSG_NEW_MT_1',
       'MSG_NEW_MT_2',
       'MSG_NEW_MT_3',

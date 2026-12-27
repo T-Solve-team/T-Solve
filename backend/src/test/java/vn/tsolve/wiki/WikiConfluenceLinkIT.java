@@ -29,6 +29,7 @@ class WikiConfluenceLinkIT extends WikiReadTestSupport {
                         "bot@acme.test",
                         Instant.parse("2026-12-17T01:00:00Z"),
                         "Reader Name",
+                        false,
                         Instant.parse("2026-12-17T02:00:00Z"),
                         "FAILED",
                         "UNAUTHORIZED"));

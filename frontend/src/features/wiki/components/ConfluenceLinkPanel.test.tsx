@@ -21,6 +21,7 @@ const link: WikiConfluenceLink = {
   email: 'bot@company.example',
   linkedAt: '2026-12-17T01:00:00Z',
   linkedBy: 'Lê Thu Hương',
+  pagesChosen: true,
   lastSyncAt: '2026-12-17T02:00:00Z',
   lastSyncResult: 'FAILED',
   lastSyncErrorCode: 'UNAUTHORIZED',

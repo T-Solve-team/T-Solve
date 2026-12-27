@@ -1,4 +1,4 @@
-/** 11.5 Confluence link of a Space — wiki STORY-009 (AC-009.13, AC-009.20, AC-009.22). */
+/** 11.5 Confluence link of a Space — wiki STORY-009 (AC-009.13, AC-009.20, AC-009.22, AC-009.30). */
 import { Alert, Button, Descriptions, Flex, Form, Input, Typography } from 'antd';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -23,6 +23,7 @@ import { applyApiErrors, rules } from '@/shared/forms';
 import { formatDateTime } from '@/shared/lib';
 import { showMessage } from '@/shared/messages';
 import { AppForm, ConfirmDialog, FormField, FormModal, SectionCard } from '@/shared/ui';
+import { ConfluencePagesModal } from './ConfluencePagesModal';
 
 const MANAGE_API_TOKENS_URL = 'https://id.atlassian.com/manage-profile/security/api-tokens';
 
@@ -33,12 +34,20 @@ type ConfluenceLinkPanelProps = {
 };
 
 export function ConfluenceLinkPanel({ spaceId, spaceName, link }: ConfluenceLinkPanelProps) {
+  // Held here so that it survives the change from the link form to the linked Space.
+  const [isChoosing, setChoosing] = useState(false);
   return (
     <SectionCard title="Confluence">
       {link ? (
-        <LinkedSpace spaceId={spaceId} spaceName={spaceName} link={link} />
+        <LinkedSpace
+          spaceId={spaceId}
+          spaceName={spaceName}
+          link={link}
+          isChoosing={isChoosing}
+          onChoosingChange={setChoosing}
+        />
       ) : (
-        <LinkWhenEmpty spaceId={spaceId} />
+        <LinkWhenEmpty spaceId={spaceId} onLinked={() => setChoosing(true)} />
       )}
     </SectionCard>
   );
@@ -58,8 +67,10 @@ function useRefreshSettings(spaceId: string) {
   return () => client.invalidateQueries({ queryKey: getGetWikiSpaceSettingsQueryKey(spaceId) });
 }
 
+type LinkFormProps = { spaceId: string; onLinked: () => void };
+
 /** "Link to Confluence" only on an empty Space: no folder, no top-level document, empty trash (AC-009.20). */
-function LinkWhenEmpty({ spaceId }: { spaceId: string }) {
+function LinkWhenEmpty({ spaceId, onLinked }: LinkFormProps) {
   const folders = useListWikiFolders(spaceId);
   const documents = useListWikiDocuments(spaceId, {});
   // The trash is read only when nothing else is in the Space, so the Trash tab stays lazy.
@@ -67,10 +78,10 @@ function LinkWhenEmpty({ spaceId }: { spaceId: string }) {
   const trash = useListWikiTrash(spaceId, { query: { enabled: isEmptyOutsideTrash } });
   const isEmpty = isEmptyOutsideTrash && trash.data?.length === 0;
   if (!isEmpty) return <Typography.Text type="secondary">Not linked.</Typography.Text>;
-  return <LinkForm spaceId={spaceId} />;
+  return <LinkForm spaceId={spaceId} onLinked={onLinked} />;
 }
 
-function LinkForm({ spaceId }: { spaceId: string }) {
+function LinkForm({ spaceId, onLinked }: LinkFormProps) {
   const [form] = Form.useForm<LinkWikiConfluenceRequest>();
   const refresh = useRefreshSettings(spaceId);
   const linkSpace = useLinkWikiSpaceToConfluence({
@@ -88,6 +99,7 @@ function LinkForm({ spaceId }: { spaceId: string }) {
           {
             onSuccess: () => {
               showMessage('MSG05');
+              onLinked();
               void refresh();
             },
             onError: (failure) => showFailure(failure, form),
@@ -145,10 +157,14 @@ function LinkedSpace({
   spaceId,
   spaceName,
   link,
+  isChoosing,
+  onChoosingChange,
 }: {
   spaceId: string;
   spaceName: string;
   link: WikiConfluenceLink;
+  isChoosing: boolean;
+  onChoosingChange: (isChoosing: boolean) => void;
 }) {
   const client = useQueryClient();
   const refresh = useRefreshSettings(spaceId);
@@ -182,11 +198,17 @@ function LinkedSpace({
           { key: 'sync', label: 'Last synchronisation', children: lastSync },
         ]}
       />
+      {!link.pagesChosen && (
+        <Alert type="warning" showIcon title="No page is synchronised until you choose pages." />
+      )}
       <Flex gap="small" wrap>
+        <Button disabled={isBusy} onClick={() => onChoosingChange(true)}>
+          Choose pages
+        </Button>
         <Button
           type="primary"
           loading={sync.isPending}
-          disabled={isBusy}
+          disabled={isBusy || !link.pagesChosen}
           onClick={() =>
             sync.mutate(
               { spaceId },
@@ -203,6 +225,15 @@ function LinkedSpace({
           Unlink
         </Button>
       </Flex>
+      {isChoosing && (
+        <ConfluencePagesModal
+          spaceId={spaceId}
+          hasSavedSelection={link.pagesChosen}
+          onSaved={() => void refresh()}
+          onFailure={(failure) => showFailure(failure)}
+          onClose={() => onChoosingChange(false)}
+        />
+      )}
       {isReplaceOpen && (
         <ReplaceCredentialModal spaceId={spaceId} onClose={() => setReplaceOpen(false)} />
       )}
