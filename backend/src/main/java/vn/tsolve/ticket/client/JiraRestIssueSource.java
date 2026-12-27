@@ -1,6 +1,7 @@
 package vn.tsolve.ticket.client;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -12,6 +13,7 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -19,6 +21,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
@@ -72,8 +75,11 @@ public class JiraRestIssueSource implements JiraIssueSource {
         this.clock = clock;
     }
 
-    /** One pull's connection: the gateway client with the token and the site for the issue links. */
-    private record Connection(RestClient client, String siteUrl) {}
+    /**
+     * One pull's connection: the gateway client with the token, the site for the issue links and, once a comment needed
+     * it, the account id of the service account.
+     */
+    private record Connection(RestClient client, String siteUrl, AtomicReference<String> selfId) {}
 
     // AC-001.14: no account, or one that is incomplete or unusable, is a connection that is not configured (MSG50)
     private Connection connect() {
@@ -92,7 +98,7 @@ public class JiraRestIssueSource implements JiraIssueSource {
                 .defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer " + account.apiToken())
                 .defaultHeader(HttpHeaders.ACCEPT, "application/json")
                 .build();
-        return new Connection(client, site);
+        return new Connection(client, site, new AtomicReference<>());
     }
 
     private static boolean isBlank(String value) {
@@ -170,7 +176,7 @@ public class JiraRestIssueSource implements JiraIssueSource {
             Connection jira, String projectKey, String issueKey, JsonNode fromSearch, Instant deadline) {
         JsonNode inSearch = fromSearch.path("comments");
         if (fromSearch.path("total").asInt(inSearch.size()) <= inSearch.size()) {
-            return readComments(inSearch);
+            return readComments(jira, projectKey, inSearch, deadline);
         }
         List<IssueComment> all = new ArrayList<>();
         int startAt = 0;
@@ -184,7 +190,7 @@ public class JiraRestIssueSource implements JiraIssueSource {
                             .build(issueKey))
                     .retrieve()
                     .body(JsonNode.class));
-            List<IssueComment> read = readComments(page.path("comments"));
+            List<IssueComment> read = readComments(jira, projectKey, page.path("comments"), deadline);
             all.addAll(read);
             startAt += read.size();
             if (read.isEmpty() || startAt >= page.path("total").asInt(0)) {
@@ -193,7 +199,7 @@ public class JiraRestIssueSource implements JiraIssueSource {
         }
     }
 
-    private static List<IssueComment> readComments(JsonNode comments) {
+    private List<IssueComment> readComments(Connection jira, String projectKey, JsonNode comments, Instant deadline) {
         List<IssueComment> read = new ArrayList<>();
         for (JsonNode comment : comments) {
             JsonNode author = comment.path("author");
@@ -201,9 +207,36 @@ public class JiraRestIssueSource implements JiraIssueSource {
             read.add(new IssueComment(
                     author.hasNonNull("displayName") ? author.get("displayName").asText() : null,
                     time(comment.path("created").asText(null)),
-                    body == null ? "" : body));
+                    body == null ? "" : body,
+                    isOurs(jira, projectKey, author.path("accountId").asText(""), deadline)));
         }
         return read;
+    }
+
+    /** Whether T-Solve's own account wrote the comment; the account id is read once per pull (BUG-676). */
+    private boolean isOurs(Connection jira, String projectKey, String authorId, Instant deadline) {
+        if (authorId.isEmpty()) {
+            return false;
+        }
+        if (jira.selfId().get() == null) {
+            JsonNode me = call(projectKey, deadline, () -> {
+                try {
+                    return jira.client()
+                            .get()
+                            .uri("/rest/api/3/myself")
+                            .retrieve()
+                            .body(JsonNode.class);
+                } catch (HttpClientErrorException.Unauthorized | HttpClientErrorException.Forbidden e) {
+                    // the token has no user scope; the tracker needs that scope to comment, so no comment is ours
+                    return JsonNodeFactory.instance.objectNode().put("accountId", "");
+                }
+            });
+            if (!me.hasNonNull("accountId")) {
+                throw new JiraUnavailableException("Jira answered without the account id");
+            }
+            jira.selfId().set(me.get("accountId").asText());
+        }
+        return authorId.equals(jira.selfId().get());
     }
 
     private static Instant time(String jiraTime) {

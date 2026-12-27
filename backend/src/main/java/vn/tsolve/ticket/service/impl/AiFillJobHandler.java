@@ -144,6 +144,8 @@ class AiFillJobHandler implements TenantJobHandler {
                 row.getValues().title(),
                 row.getValues().description(),
                 row.getComments().stream()
+                        // a suggestion nobody confirmed is not a solution (ai AC-004.6, BUG-676)
+                        .filter(comment -> !comment.automatic())
                         .sorted(Comparator.comparing(
                                 IssueComment::created, Comparator.nullsFirst(Comparator.naturalOrder())))
                         .map(IssueComment::body)
