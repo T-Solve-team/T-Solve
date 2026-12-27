@@ -435,7 +435,23 @@ dc restart keycloak
 ```
 
 Deleting a realm deletes its users and sessions, and also the Organization and identity provider of every company the
-ops script created (section 15): the file does not bring those back.
+ops script created (section 15): the file does not bring those back. On a server with companies, change the value in the
+Admin Console instead.
+
+**"Back to sign-in" link (BUG-655).** A realm imported before KAN-648 still sends this link to the demo company. Set it
+once on the running server:
+
+1. Admin Console (section 9), realm `tsolve`, Clients > `tsolve-web` > Settings: set "Home URL" to `https://<domain>/`
+   and save. Change nothing else.
+2. `dc up -d --no-deps --wait keycloak` gives the theme its new fallback address, for pages where Keycloak does not know
+   the client. If the container is recreated, sign-in is down while it restarts.
+3. Check, without signing in. The wrong redirect address opens the error page on purpose:
+
+   ```bash
+   curl -s "https://login.<domain>/realms/tsolve/protocol/openid-connect/auth?client_id=tsolve-web&response_type=code&redirect_uri=https%3A%2F%2Fwrong.invalid%2F" | grep -o 'class="ts-link" href="[^"]*"'
+   ```
+
+   The link must be `https://<domain>/`, not the site of a company.
 
 ## 11. Logs and housekeeping
 
@@ -659,7 +675,8 @@ Backend, console, worker and web are deployed (the new compose file applies to t
 services), a `keycloak/(staging/)realm-*.json` file, `keycloak/themes/`, `postgres/init/`, `garage/` or
 `scripts/garage-init.sh` changed and CD did not apply it. With no valid `DEPLOYED` file the warning lists every such
 file. Read the change (`git -C /srv/tsolve/src diff <previous> <sha> -- <file>`) and apply it by hand as in sections 4,
-8 and 10 (for the compose file, `dc up -d --wait`; a realm file needs a realm reset; after a change to `garage/` or
+8 and 10 (for the compose file, `dc up -d --wait`; for a realm file, set the changed value in the Admin Console, because
+a realm reset loses the companies; after a change to `garage/` or
 `garage-init.sh`, `dc up -d --force-recreate --wait garage` and `dc run --rm garage-init`). Until the one-time switch of
 section 14 is done, run no `dc up` that can reach `garage` (also `dc up -d backend worker`, which starts it as a
 dependency).
