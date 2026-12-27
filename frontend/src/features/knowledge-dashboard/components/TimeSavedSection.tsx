@@ -1,7 +1,7 @@
 import { Flex, Typography } from 'antd';
 import type { DashboardIssueAssist } from '@/shared/api';
 import { msg } from '@/shared/messages';
-import { EmptyState, SectionCard } from '@/shared/ui';
+import { EmptyState, SectionCard, StatCard } from '@/shared/ui';
 import { dashboardFormulas, dashboardMessages } from '../catalog';
 import styles from './DashboardFigures.module.css';
 
@@ -36,21 +36,24 @@ function TimeSavedFigures({ figures }: { figures: DashboardIssueAssist }) {
   return (
     <Flex vertical gap="middle">
       {hasBaseline ? (
-        <Flex vertical>
-          <Typography.Text type="secondary">{dashboardFormulas.hoursSaved.label}</Typography.Text>
+        <Flex vertical gap="small">
           {hoursSaved === null ? (
-            <Typography.Text>{msg('MSG04')}</Typography.Text>
-          ) : (
             <>
-              <Typography.Text strong className={styles.headline}>
-                {hoursSaved.toFixed(1)} h
+              <Typography.Text type="secondary">
+                {dashboardFormulas.hoursSaved.label}
               </Typography.Text>
-              {wholeScopeHasBaseline && (
-                <Typography.Text type="secondary">
-                  {figures.solvedAutomatically.numerator} Issues solved automatically
-                </Typography.Text>
-              )}
+              <Typography.Text>{msg('MSG04')}</Typography.Text>
             </>
+          ) : (
+            <StatCard
+              label={dashboardFormulas.hoursSaved.label}
+              value={`${hoursSaved.toFixed(1)} h`}
+            />
+          )}
+          {hoursSaved !== null && wholeScopeHasBaseline && (
+            <Typography.Text type="secondary">
+              {figures.solvedAutomatically.numerator} Issues solved automatically
+            </Typography.Text>
           )}
         </Flex>
       ) : (
@@ -81,7 +84,7 @@ function TimeSavedFigures({ figures }: { figures: DashboardIssueAssist }) {
             <Typography.Text>{msg('MSG04')}</Typography.Text>
           ) : (
             <>
-              <Typography.Text strong>
+              <Typography.Text className={styles.mid}>
                 {Math.round(Math.abs(reduction) * 100)}% {reduction < 0 ? 'increase' : 'faster'}
               </Typography.Text>
               <Typography.Text type="secondary">
@@ -118,11 +121,11 @@ type MttrBarProps = {
 function MttrBar({ label, hours, count, maxHours, series }: MttrBarProps) {
   return (
     <Flex vertical gap="small">
-      <Flex justify="space-between" gap="small">
+      <Flex justify="space-between" align="baseline" gap="small" wrap>
         <Typography.Text type="secondary">
           {hours === null ? label : `${label} · ${count} Issues`}
         </Typography.Text>
-        <Typography.Text strong>
+        <Typography.Text className={styles.mid}>
           {hours === null ? msg('MSG04') : `${hours.toFixed(1)} h`}
         </Typography.Text>
       </Flex>

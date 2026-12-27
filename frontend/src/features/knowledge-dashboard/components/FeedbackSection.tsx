@@ -9,6 +9,7 @@ import {
   StatCard,
   type DataTableColumn,
 } from '@/shared/ui';
+import styles from './DashboardFigures.module.css';
 import { Share } from './Share';
 
 type FeedbackSectionProps = {
@@ -49,10 +50,10 @@ export function FeedbackSection({ feedback, canOpenTickets }: FeedbackSectionPro
         <EmptyState />
       ) : (
         <Flex vertical gap="large">
-          <Flex wrap gap="large">
+          <div className={styles.stats}>
             <StatCard label="Helpful" value={feedback.helpful} />
             <StatCard label="Not helpful" value={feedback.notHelpful} />
-          </Flex>
+          </div>
           <Share label="Helpful rate" value={feedback.helpfulRate} />
           <Typography.Title level={3}>Top 5 tickets</Typography.Title>
           <DataTable

@@ -5,6 +5,7 @@ import { msg } from '@/shared/messages';
 import { renderWithProviders } from '@/test/render';
 import { dashboardFormulas } from '../catalog';
 import { DashboardFigures, type DashboardFiguresProps } from './DashboardFigures';
+import styles from './DashboardFigures.module.css';
 import figuresCss from './DashboardFigures.module.css?raw';
 
 const lastSuccessAt = '2026-12-10T19:10:00Z';
@@ -280,6 +281,9 @@ describe('DashboardFigures', () => {
       );
     // Waiting time avoided, MTTR and MTTR reduction; the baseline keeps its value and the only bar.
     expect(within(card()).getAllByText(msg('MSG04'))).toHaveLength(3);
+    // The sentence is plain text, not the large figure of a card inside the section card.
+    for (const text of within(card()).getAllByText(msg('MSG04')))
+      expect(text.closest('.ant-card')).toBe(card());
     expect(within(card()).getByText('MTTR')).toBeVisible();
     expect(within(card()).getByText('9.1 h')).toBeVisible();
     expect(barWidths()).toEqual(['100%']);
@@ -303,6 +307,25 @@ describe('DashboardFigures', () => {
     );
     expect(within(card()).getByText('0.0 h')).toBeVisible();
     expect(barWidths()).toEqual(['0%']);
+  });
+
+  it('scrolls the threshold table inside its card instead of breaking a date (BUG-699)', () => {
+    renderFigures();
+    const table = screen.getByRole('table', { name: 'Confidence threshold' });
+    expect(table).toHaveStyle({ width: '440px' });
+    expect(table.parentElement).toHaveStyle({ overflowX: 'auto' });
+  });
+
+  it('sets the large figures in the heading font, as StatCard does (BUG-700)', () => {
+    renderFigures();
+    for (const value of ['40%', '9.1 h', '6.4 h', '30% faster'])
+      expect(screen.getByText(value)).toHaveClass(String(styles.mid));
+    expect(screen.getByText('72.8 h').closest('.ant-card')).not.toBe(
+      getFigureCard('Resolution time'),
+    );
+    expect(figuresCss).toMatch(
+      /\.mid,\s*\.solutionCounts dd \{\s*font-family: var\(--font-heading\);/,
+    );
   });
 
   // jsdom has no layout, so this reads the style sheet.

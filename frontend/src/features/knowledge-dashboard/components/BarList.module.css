@@ -22,7 +22,8 @@
 
 .legend {
   display: flex;
-  gap: var(--ant-margin);
+  flex-wrap: wrap;
+  gap: var(--ant-margin-xxs) var(--ant-margin);
   margin-bottom: var(--ant-margin-xs);
 }
 

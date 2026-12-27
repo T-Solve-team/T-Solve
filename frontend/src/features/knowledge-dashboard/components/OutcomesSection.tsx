@@ -45,11 +45,11 @@ export function OutcomesSection({ outcomes }: OutcomesProps) {
     <SectionCard title="Solution outcomes">
       {hasDecisions ? (
         <Flex vertical gap="large">
-          <Flex wrap gap="large">
+          <div className={styles.stats}>
             <StatCard label="Approved" value={outcomes.approved} />
             <StatCard label="Rejected" value={outcomes.rejected} />
             <StatCard label="Changes requested" value={outcomes.changesRequested} />
-          </Flex>
+          </div>
           <Share label="Approval rate" value={outcomes.approvalRate} />
           <Typography.Title level={3}>Per day</Typography.Title>
           <ColumnChart

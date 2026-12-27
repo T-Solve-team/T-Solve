@@ -1,3 +1,10 @@
 .select {
   min-width: 180px;
 }
+
+/* A phone gives each filter the whole row: the wrapper of its select. */
+@media (max-width: 575px) {
+  div:has(> .select) {
+    width: 100%;
+  }
+}

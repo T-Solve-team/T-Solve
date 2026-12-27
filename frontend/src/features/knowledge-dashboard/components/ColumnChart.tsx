@@ -15,6 +15,9 @@ type ColumnChartProps = {
   bars: Bar[];
 };
 
+/** A phone scrolls the table inside its card: narrower columns cut the dates and headers (BUG-702). */
+const TABLE_WIDTH = 440;
+
 /** From this many days on, the gaps between the columns would be wider than the columns. */
 const DENSE_FROM = 92;
 
@@ -77,11 +80,14 @@ export function ColumnChart({ label, unit, series, bars: columns }: ColumnChartP
                   ...series.map((name, index) => ({
                     key: name,
                     title: name,
+                    // A long series name wraps between words instead of being cut.
+                    ellipsis: false,
                     render: (_: unknown, bar: Bar) => bar.values[index],
                   })),
                 ]}
                 rows={columns}
                 rowKey={(bar) => bar.key}
+                scrollX={TABLE_WIDTH}
               />
             ),
           },
