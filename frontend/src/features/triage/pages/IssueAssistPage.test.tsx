@@ -721,7 +721,7 @@ describe('Issue Assist', () => {
         (element) => (element as Element).getAttribute('aria-label') === 'Issue details',
       ).length;
     const user = userEvent.setup();
-    const { router } = renderApp('/issue-assist');
+    const { router, unmount } = renderApp('/issue-assist');
     const row = await screen.findByRole(
       'link',
       { name: new RegExp(`^${TITLE}`) },
@@ -741,6 +741,12 @@ describe('Issue Assist', () => {
     scroll.mockClear();
     await act(() => router.navigate(`${paths.issueAssistDetail(ISSUE)}?classification=COMPLEX`));
     expect(scrolledPanes()).toBe(0);
+
+    // A deep link opens with the issue already chosen, with no click.
+    unmount();
+    renderApp(paths.issueAssistDetail(ISSUE));
+    await issueHeading(TITLE);
+    expect(scrolledPanes()).toBeGreaterThan(0);
   });
 
   it('E23 keeps B selected when the request for A completes later', async () => {
