@@ -1,13 +1,13 @@
 /** Sign-in page of the Platform Console on `admin.` — platform-console AC-011.7. */
-import { Button, Card, Flex, Typography } from 'antd';
+import { Button } from 'antd';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { isSameSitePath, startSignIn } from '@/shared/auth';
 import { env } from '@/shared/config/env';
 import { navigateTo } from '@/shared/lib';
 import { msg } from '@/shared/messages';
+import { SignInPage } from '@/shared/ui';
 import { useConsoleSignInGuard } from '../hooks/useConsoleSignInGuard';
-import styles from './ConsoleLoginPage.module.css';
 
 /** The codes the Operator sign-in sends back (identity AC-001.30, AC-001.31). Any other value shows nothing. */
 const ERROR_CODES = ['MSG06', 'MSG135'] as const;
@@ -39,20 +39,14 @@ export function ConsoleLoginPage() {
   }
 
   return (
-    <Flex justify="center" align="center" className={styles.page}>
-      <Card className={styles.card}>
-        <Flex vertical align="center" gap="middle">
-          <Typography.Title level={1} className={styles.title}>
-            Sign in to T-Solve Console
-          </Typography.Title>
-          <div aria-live="polite" className={styles.message}>
-            {error && <Typography.Text type="danger">{msg(error)}</Typography.Text>}
-          </div>
-          <Button type="primary" size="large" block loading={pending} onClick={handleSignIn}>
-            Sign in with Google
-          </Button>
-        </Flex>
-      </Card>
-    </Flex>
+    <SignInPage
+      product="T-Solve Console"
+      title="Sign in to T-Solve Console"
+      error={error && msg(error)}
+    >
+      <Button type="primary" size="large" block loading={pending} onClick={handleSignIn}>
+        Sign in with Google
+      </Button>
+    </SignInPage>
   );
 }

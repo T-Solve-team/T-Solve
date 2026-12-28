@@ -1,0 +1,122 @@
+/* Signed-out pages (KAN-687): running header, then a title plate (5fr) beside the action (7fr). */
+.page {
+  min-height: 100vh;
+  background: var(--ant-color-bg-layout);
+}
+
+.header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ant-padding-xs);
+  height: 72px;
+  padding: 0 calc(var(--ant-padding-xl) + var(--ant-padding-lg));
+  border-bottom: var(--ant-line-width) solid var(--ant-color-text);
+}
+
+.mark {
+  width: 30px;
+  height: 30px;
+}
+
+/* Text style "Section title" 24, in the heading font. */
+.product {
+  font-family: var(--font-heading);
+  font-size: 24px;
+  font-stretch: 74%;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.split {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+}
+
+.plate {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--ant-padding-xl);
+  padding: calc(var(--ant-padding-xl) + var(--ant-padding-lg));
+  border-right: var(--ant-line-width) solid var(--ant-color-text);
+  background: var(--ant-color-fill-alter);
+}
+
+.plate .display {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: calc(var(--ant-font-size-heading-1) * 2.2);
+  font-stretch: 68%;
+  font-weight: 800;
+  line-height: 1;
+  word-spacing: 0.06em;
+  text-wrap: balance;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.figure {
+  align-self: center;
+  width: 100%;
+  max-width: 360px;
+  height: auto;
+  color: var(--ant-color-text);
+}
+
+.sheet {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(var(--ant-padding-xl) + var(--ant-padding-lg));
+}
+
+.action {
+  width: 100%;
+  max-width: 400px;
+}
+
+.message {
+  min-height: var(--ant-padding-lg);
+}
+
+.error {
+  padding: var(--ant-padding-sm) var(--ant-padding);
+  border: var(--ant-line-width) solid var(--ant-color-error);
+  border-radius: var(--ant-border-radius);
+  background: var(--ant-color-error-bg);
+  color: var(--ant-color-error-text);
+}
+
+@media (max-width: 760px) {
+  .header {
+    padding: 0 var(--ant-padding);
+  }
+
+  .split {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+  }
+
+  .plate {
+    padding: var(--ant-padding-xl) var(--ant-padding);
+    border-right: 0;
+    border-bottom: var(--ant-line-width) solid var(--ant-color-text);
+  }
+
+  .plate .display {
+    font-size: calc(var(--ant-font-size-heading-1) * 4 / 3);
+  }
+
+  .figure {
+    display: none;
+  }
+
+  .sheet {
+    align-items: flex-start;
+    padding: var(--ant-padding-xl) var(--ant-padding);
+  }
+}

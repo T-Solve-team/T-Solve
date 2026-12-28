@@ -56,6 +56,11 @@ section and dialog titles and for short figures and labels.
 Heading tokens are mapped so that `<Typography.Title level={1}>` **is** Figma H1 — one heading scale, no
 custom font sizes.
 
+**Signed-out pages** (Login, Console sign-in, the public answer page) belong with the landing page and the sign-up
+(platform-console C17), not with the signed-in app: the two sign-in pages may use a large display heading, outside the
+heading scale, and a text-free line drawing that is hidden on a phone. The signed-in Workspace app and Console have no
+drawings.
+
 ## 3. Kit components (`src/shared/ui/`)
 
 Each "Web/…" component maps to exactly one thing in code. Props mirror the Figma variant properties

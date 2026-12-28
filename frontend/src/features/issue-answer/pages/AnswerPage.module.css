@@ -1,9 +1,35 @@
 .page {
-  min-height: 100vh;
-  padding: var(--ant-padding-xl) var(--ant-padding);
+  flex: 1;
+  padding: calc(var(--ant-padding-xl) + var(--ant-padding)) var(--ant-padding);
 }
 
 .card {
   width: 560px;
   max-width: 100%;
+}
+
+.stretch {
+  align-self: stretch;
+}
+
+.issue.issue {
+  margin: 0 0 var(--ant-margin-xs);
+  padding-bottom: var(--ant-padding);
+  border-bottom: var(--ant-line-width) solid var(--ant-color-text);
+  font-family: var(--font-heading);
+  font-stretch: 74%;
+  font-weight: 800;
+  line-height: 1.1;
+  word-spacing: 0.06em;
+  overflow-wrap: break-word;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+  .page {
+    padding: var(--ant-padding-xl) var(--ant-padding);
+  }
 }
