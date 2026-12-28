@@ -19,7 +19,7 @@ frontend/
 │   │   ├── App.tsx
 │   │   ├── providers/               # AppProviders (antd + query cache), global-errors.ts (401/403/MSG06)
 │   │   ├── router/                  # routes.tsx (route tree), feature-routes.ts, guards.tsx, router.ts,
-│   │   │                            #   RootLayout, FullPageLoading, usePageTitle
+│   │   │                            #   RootLayout, FullPageLoading
 │   │   ├── dev/                     # DevUserSwitcher (mock users), KitPage (/dev/kit) — dev builds only
 │   │   ├── layout/                  # AppShell, SideMenu, UserMenu, menu-config.ts
 │   │   ├── theme/                   # theme.ts (antd tokens from Figma STYLES)

@@ -72,13 +72,6 @@
   border-block-end: var(--ant-line-width) solid var(--ant-color-border);
 }
 
-.logoMark {
-  display: flex;
-  border-radius: var(--ant-border-radius-lg);
-  background: var(--ant-color-primary);
-  color: var(--ant-color-text-light-solid);
-}
-
 /* Text style "Section title" 24, in the heading font. */
 .productName {
   font-family: var(--font-heading);
