@@ -365,6 +365,28 @@ describe('WorkspacesPage', () => {
     expect(rows()[0]).toHaveTextContent('Initech initech · initech.com');
   });
 
+  it('AC-007.1 shows one error box when the counts and the table both fail, and Try again reloads both (BUG-803)', async () => {
+    const user = userEvent.setup();
+    let fails = true;
+    server.use(
+      http.get('*/api/v1/console/overview', () => (fails ? problem(500, 'MSG06') : undefined)),
+      http.get('*/api/v1/console/workspaces', () => (fails ? problem(500, 'MSG06') : undefined)),
+    );
+    const { queryClient } = renderApp('/workspaces', CONSOLE);
+
+    await screen.findByRole('alert', {}, { timeout: 5000 });
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0), { timeout: 5000 });
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+
+    fails = false;
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(
+      await screen.findByRole('table', { name: 'Workspaces' }, { timeout: 5000 }),
+    ).toBeInTheDocument();
+    expect(await screen.findByText('Active Workspaces')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+  });
+
   it('AC-007.4 explains Unknown and Jira not connected on hover', async () => {
     const user = userEvent.setup();
     serve(true, [

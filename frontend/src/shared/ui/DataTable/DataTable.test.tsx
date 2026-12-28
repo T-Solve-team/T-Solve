@@ -82,6 +82,20 @@ describe('DataTable', () => {
     expect(screen.getByText(msg('MSG13'))).toBeInTheDocument();
   });
 
+  it('says "Loading ...", not that nothing was found, while the first rows load (BUG-801)', () => {
+    renderWithProviders(
+      <DataTable<Row>
+        label="Things"
+        columns={COLUMNS}
+        rows={undefined}
+        rowKey={(r) => r.id}
+        loading
+      />,
+    );
+    expect(screen.getByText('Loading ...')).toBeInTheDocument();
+    expect(screen.queryByText(msg('MSG04'))).not.toBeInTheDocument();
+  });
+
   it('shows the error with a retry instead of the table', async () => {
     const user = userEvent.setup();
     const onRetry = vi.fn();

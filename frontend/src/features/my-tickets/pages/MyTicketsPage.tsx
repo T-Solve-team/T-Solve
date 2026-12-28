@@ -208,7 +208,8 @@ export function MyTicketsPage() {
           Refresh
         </Button>
       </Flex>
-      {filters.isError && (
+      {/* One error box: when the list failed too, its Try again reloads both (BUG-803). */}
+      {filters.isError && !tableError && (
         <ErrorState error={filters.error} onRetry={() => void filters.refetch()} />
       )}
       <DataTable<MyTicket>
@@ -218,7 +219,10 @@ export function MyTicketsPage() {
         rowKey={(issue) => issue.key}
         loading={tickets.isPending || waitingForFilters}
         error={tableError}
-        onRetry={() => void tickets.refetch()}
+        onRetry={() => {
+          void tickets.refetch();
+          if (filters.isError) void filters.refetch();
+        }}
         emptyCode={tickets.data?.pages[0]?.linked === false ? 'MSG_NEW_MT_1' : 'MSG04'}
         pagination={{ page, total: issues.length, onChange: setPage }}
         scrollX={970}

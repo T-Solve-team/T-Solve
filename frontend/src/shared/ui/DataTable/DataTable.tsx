@@ -10,7 +10,7 @@ import {
 import type { ApiError } from '@/shared/api';
 import { PAGE_SIZE, type TableSort } from '@/shared/lib';
 import type { MsgCode, MsgParams } from '@/shared/messages';
-import { EmptyState, ErrorState } from '../States';
+import { EmptyState, ErrorState, LoadingState } from '../States';
 import styles from './DataTable.module.css';
 import { formatTotal } from './formatTotal';
 
@@ -117,6 +117,9 @@ export function DataTable<T extends object>({
     );
   };
 
+  // With no rows yet the table says it is loading, never that nothing was found (BUG-801).
+  const isLoadingNoRows = loading && !rows?.length;
+
   return (
     <Table<T>
       aria-label={label}
@@ -129,13 +132,15 @@ export function DataTable<T extends object>({
       columns={antColumns}
       dataSource={rows ? [...rows] : []}
       rowKey={rowKey}
-      loading={loading}
+      loading={loading && !isLoadingNoRows}
       rowSelection={rowSelection}
       onChange={handleChange}
       tableLayout="fixed"
       scroll={scrollX ? { x: scrollX } : undefined}
       locale={{
-        emptyText: (
+        emptyText: isLoadingNoRows ? (
+          <LoadingState />
+        ) : (
           <EmptyState code={emptyCode} params={emptyParams} text={emptyText} action={emptyAction} />
         ),
       }}

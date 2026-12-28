@@ -127,6 +127,26 @@ describe('WorkspaceSettingsPage', () => {
     expect(screen.queryByRole('table', { name: 'Departments' })).not.toBeInTheDocument();
   });
 
+  it('AC-002.3 shows one error box when the company and the Departments both fail, and Try again reloads both (BUG-803)', async () => {
+    let fails = true;
+    server.use(
+      http.get('*/api/v1/workspace', () => (fails ? problem(500, 'MSG06') : undefined)),
+      http.get(DEPARTMENT_LIST_URL, () => (fails ? problem(500, 'MSG06') : undefined)),
+    );
+    const user = userEvent.setup();
+    const { queryClient } = renderApp('/workspace-settings', { role: 'ADMIN' });
+
+    await screen.findByRole('alert', {}, { timeout: 5000 });
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0), { timeout: 5000 });
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+
+    fails = false;
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    const table = await screen.findByRole('table', { name: 'Departments' }, { timeout: 5000 });
+    expect(await within(table).findByRole('row', { name: 'IT' })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   it('AC-002.3 shows MSG06 with retry instead of the table and keeps New Department', async () => {
     server.use(http.get(DEPARTMENT_LIST_URL, () => problem(500, 'MSG06'), { once: true }));
     const user = userEvent.setup();

@@ -150,6 +150,13 @@ describe('SignupsPage', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('AC-004.1 shows the whole Google Workspace warning, not a cut line (BUG-806)', async () => {
+    await open();
+    const warning = rowOf('Initech').getByText(REVIEW_TEXTS.notGoogle);
+    expect(warning.closest('.ant-typography-ellipsis')).toBeNull();
+    expect(warning.closest('td')).not.toHaveClass('ant-table-cell-ellipsis');
+  });
+
   it('AC-004.1 AC-004.8 AC-004.9 lists the open Sign-ups with their labels, and locks one being approved', async () => {
     await open();
     expect(rowOf('Initech').getByText('MX is not Google')).toBeInTheDocument();

@@ -325,6 +325,14 @@ describe('KnowledgeDashboardPage', () => {
     expect(router.state.location.search).toBe(search);
   });
 
+  it('AC-005.7 shows no raw Department or Project id when the options never arrive (BUG-804)', async () => {
+    server.use(http.get('*/api/v1/dashboard', () => problem(500, 'MSG06')));
+    renderPage(`?departmentId=${IT}&projectId=${ITSUP}`);
+    await screen.findByText(msg('MSG06'), {}, { timeout: 5000 });
+    expect(screen.queryByText(IT)).not.toBeInTheDocument();
+    expect(screen.queryByText(ITSUP)).not.toBeInTheDocument();
+  });
+
   it('AC-005.11 AC-008.12 says which scope Knowledge gaps count only when a Project is selected', async () => {
     const { router } = renderPage(`?departmentId=${IT}`);
     await ready();

@@ -89,7 +89,13 @@ export function WorkspaceSettingsPage() {
       ) : (
         <Flex vertical gap="large">
           {workspace.isError ? (
-            <ErrorState error={workspace.error} onRetry={() => void workspace.refetch()} />
+            <ErrorState
+              error={workspace.error}
+              onRetry={() => {
+                void workspace.refetch();
+                if (departments.isError) void departments.refetch();
+              }}
+            />
           ) : (
             <>
               <WorkspaceInfoForm workspace={workspace.data} />
@@ -114,9 +120,10 @@ export function WorkspaceSettingsPage() {
                 New Department
               </Button>
             </Flex>
+            {/* One error box: the one above already reloads the Departments (BUG-803). */}
             {departments.isPending ? (
               <LoadingState />
-            ) : (
+            ) : workspace.isError && departments.isError ? null : (
               <DataTable<DepartmentSummary>
                 label="Departments"
                 columns={columns}

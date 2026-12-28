@@ -10,6 +10,14 @@ import { useJiraMapping } from '../hooks/useJiraMapping';
 export function JiraMappingPage() {
   const { mapping, options, save } = useJiraMapping();
   const sync = useJiraSync();
+  // One error box for the screen (BUG-803): a lookup of the form wins over the sync status.
+  const isLookupError = mapping.isError || options.isError;
+
+  function retryLookups() {
+    if (mapping.isError) void mapping.refetch();
+    if (options.isError) void options.refetch();
+    if (sync.run.isError) void sync.run.refetch();
+  }
 
   return (
     <UserListTabs active={paths.jiraMapping}>
@@ -17,17 +25,14 @@ export function JiraMappingPage() {
         <JiraSyncPanel
           run={sync.run.data}
           loading={sync.run.isPending}
-          loadError={sync.run.isError ? sync.run.error : null}
+          loadError={sync.run.isError && !isLookupError ? sync.run.error : null}
           startError={sync.start.error}
           starting={sync.start.isPending}
           onRefresh={() => void sync.run.refetch()}
           onStart={() => sync.start.mutate()}
         />
-        {mapping.isError && (
-          <ErrorState error={mapping.error} onRetry={() => void mapping.refetch()} />
-        )}
-        {options.isError && (
-          <ErrorState error={options.error} onRetry={() => void options.refetch()} />
+        {isLookupError && (
+          <ErrorState error={mapping.error ?? options.error} onRetry={retryLookups} />
         )}
         {(mapping.isPending || options.isPending) && <LoadingState />}
         {mapping.data && !options.isPending && (

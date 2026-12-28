@@ -17,6 +17,11 @@ async function openLink(query: string) {
 describe('LinkPage', () => {
   beforeEach(() => sessionStorage.clear());
 
+  it('AC-001.10 names no email on the button when the link carries none (BUG-805)', async () => {
+    await openLink('?reason=expired');
+    expect(screen.getByRole('button', { name: 'Send a new code' })).toBeInTheDocument();
+  });
+
   it('AC-001.10 AC-002.13 handles unusable links, resends or shows 429, continues in this browser and shows the done page', async () => {
     sessionStorage.setItem('signup.email', 'lan@globex.com');
     const { user, router } = await openLink('?reason=expired&email=l***@globex.com');

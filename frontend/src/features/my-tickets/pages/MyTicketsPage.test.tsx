@@ -841,6 +841,28 @@ describe('MyTicketsPage', () => {
     expect(screen.queryByRole('option', { name: 'Waiting' })).not.toBeInTheDocument();
   });
 
+  it('AC-024.19 shows one error box when the filters and the list both fail, and Try again reloads both (BUG-803)', async () => {
+    const user = userEvent.setup();
+    let failing = true;
+    server.use(
+      http.get(FILTERS, () => (failing ? problem(503, 'MSG06') : undefined)),
+      http.get(LIST, () => (failing ? problem(503, 'MSG06') : undefined)),
+    );
+    const { queryClient } = renderApp(`/my-tickets?project=${PROJECT_IDS.itnet}&status=Open`, {
+      role: 'PROJECT_MANAGER',
+    });
+
+    await screen.findByRole('alert', {}, { timeout: 5000 });
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0), { timeout: 5000 });
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+
+    failing = false;
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('link', { name: 'ITNET-2001' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Project' })).toBeEnabled());
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   it('AC-024.19 reads without filters and disables both choices on failure, with a retry above the table', async () => {
     const user = userEvent.setup();
     const requests = recordRequests();

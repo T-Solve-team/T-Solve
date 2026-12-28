@@ -1,9 +1,8 @@
 import { DeleteOutlined, MessageOutlined, PlusOutlined } from '@ant-design/icons';
-import { Alert, Button, Flex, Spin, Tooltip } from 'antd';
+import { Button, Flex, Spin, Tooltip } from 'antd';
 import { useState } from 'react';
 import type { ChatbotConversationSummary } from '@/shared/api';
-import { msg } from '@/shared/messages';
-import { ConfirmDialog } from '@/shared/ui';
+import { ConfirmDialog, ErrorState } from '@/shared/ui';
 import type { useConversations } from '../hooks/useConversations';
 import styles from './Conversation.module.css';
 
@@ -53,12 +52,11 @@ export function ConversationList({
           </div>
         )}
         {list.isError && !list.isFetchNextPageError && (
-          <Flex vertical gap="small">
-            <Alert type="error" title={msg('MSG06')} />
-            <Button disabled={isDisabled} onClick={() => void list.refetch()}>
-              Retry
-            </Button>
-          </Flex>
+          <ErrorState
+            retryText="Retry"
+            isRetryDisabled={isDisabled}
+            onRetry={() => void list.refetch()}
+          />
         )}
         <ul aria-label="Conversations" className={styles.entries}>
           {openId === null && (
