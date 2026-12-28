@@ -1,4 +1,4 @@
-import { Checkbox, Flex, Select, Typography } from 'antd';
+import { Checkbox, Select, Typography } from 'antd';
 import { useMemo } from 'react';
 import { msg } from '@/shared/messages';
 import { FormField } from '@/shared/ui';
@@ -8,6 +8,7 @@ import {
   timeZoneOptions,
   WEEKDAY_OPTIONS,
 } from '../lib/workingHours';
+import styles from './CompanyForm.module.css';
 
 const START = ['workingHours', 'start'];
 const END = ['workingHours', 'end'];
@@ -29,16 +30,16 @@ export function WorkingHoursFields({ timeZone }: WorkingHoursFieldsProps) {
     [timeZone],
   );
   return (
-    <section aria-labelledby="working-hours-title">
+    <section aria-labelledby="working-hours-title" className={styles.hours}>
       <Typography.Title level={5} id="working-hours-title">
         Working hours
       </Typography.Title>
-      <Typography.Paragraph type="secondary">
+      <Typography.Paragraph type="secondary" className={styles.hint}>
         T-Solve counts waiting times, such as automatic closing, only in these hours.
       </Typography.Paragraph>
-      <Flex gap="middle" wrap>
+      <div className={styles.times}>
         <FormField name={START} label="From">
-          <Select options={TIMES} virtual={false} />
+          <Select options={TIMES} virtual={false} className={styles.fill} />
         </FormField>
         <FormField
           name={END}
@@ -54,9 +55,9 @@ export function WorkingHoursFields({ timeZone }: WorkingHoursFieldsProps) {
             }),
           ]}
         >
-          <Select options={TIMES} virtual={false} />
+          <Select options={TIMES} virtual={false} className={styles.fill} />
         </FormField>
-      </Flex>
+      </div>
       <FormField
         name={['workingHours', 'weekdays']}
         label="Working days"
@@ -71,9 +72,11 @@ export function WorkingHoursFields({ timeZone }: WorkingHoursFieldsProps) {
       >
         <Checkbox.Group options={WEEKDAY_OPTIONS} />
       </FormField>
-      <FormField name={['workingHours', 'timeZone']} label="Time zone">
-        <Select showSearch options={zones} />
-      </FormField>
+      <div className={styles.zone}>
+        <FormField name={['workingHours', 'timeZone']} label="Time zone">
+          <Select showSearch options={zones} className={styles.fill} />
+        </FormField>
+      </div>
     </section>
   );
 }

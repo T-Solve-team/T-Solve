@@ -1,0 +1,24 @@
+/* Departments: toolbar and table share one navy outline, as on the Review screen (KAN-691). */
+.frame {
+  --table-outline: none;
+
+  border-radius: var(--ant-border-radius);
+  box-shadow: var(--ant-box-shadow-tertiary);
+}
+
+.toolbar {
+  min-height: 72px;
+  padding: 13px var(--ant-padding);
+  border-bottom: var(--ant-line-width) solid var(--ant-color-text);
+}
+
+/* Stacked rows (DataTable's breakpoint): the toolbar line is enough, and an empty value needs no label. */
+@media (max-width: 760px) {
+  .frame.frame thead {
+    display: none;
+  }
+
+  .frame.frame td[data-label]:empty {
+    display: none;
+  }
+}

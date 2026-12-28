@@ -22,3 +22,10 @@
 
 ### Next up
 Evaluate all 8 features (harnessclaude-reviewer).
+
+### Hand-off (KAN-691)
+- Done: KAN-691 restyle of Workspace Settings and Setup; review failed on attempt 1 (BUG-706, From/To overflow at 992-1130 px), passed on attempt 2 after the fix; BUG-705 and BUG-706 fixed.
+- Open: FE Lead check of the screens and of the choices made under the standing approval, then merge.
+- Next: Jira KAN-691 to Done after merge.
+- Branch: feature/KAN-691-workspace-settings-screens.
+- PR: #904, ready to merge.
