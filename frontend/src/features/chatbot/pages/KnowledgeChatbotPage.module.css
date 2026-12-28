@@ -2,19 +2,42 @@
 .page {
   display: grid;
   grid-template-columns: 268px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   /* App shell: header 72 + content padding 24 top, 32 bottom (app/layout/AppShell.module.css). */
   height: calc(100vh - 128px);
   min-height: 480px;
   overflow: hidden;
-  border: 1px solid var(--ant-color-border-secondary);
-  border-radius: var(--ant-border-radius-lg);
+  border: var(--ant-line-width) solid var(--ant-color-border);
+  border-radius: var(--ant-border-radius);
   background: var(--ant-color-bg-container);
 }
 
-/* Phone: the saved conversations scroll above the thread. */
+/* The DOM has the thread, then the conversation list; on a wide screen the list stands on the left. */
+.page > section {
+  grid-area: 1 / 2;
+}
+
+.page > aside {
+  grid-area: 1 / 1;
+  border-inline-end: var(--ant-line-width) solid var(--ant-color-border);
+}
+
+/* Phone: the thread keeps one screen height and the page scrolls on to the saved conversations. */
 @media (max-width: 760px) {
   .page {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 168px) minmax(0, 1fr);
+    grid-template-rows: minmax(480px, calc(100vh - 128px)) auto;
+    height: auto;
+    overflow: visible;
+  }
+
+  .page > section {
+    grid-area: 1 / 1;
+  }
+
+  .page > aside {
+    grid-area: 2 / 1;
+    border-inline-end: 0;
+    border-top: var(--ant-line-width) solid var(--ant-color-border);
   }
 }

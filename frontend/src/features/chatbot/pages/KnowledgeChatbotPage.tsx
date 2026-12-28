@@ -84,16 +84,7 @@ function KnowledgeChatbot({ fullName }: { fullName: string }) {
 
   return (
     <div className={styles.page}>
-      <ConversationList
-        conversations={conversations}
-        openId={openId}
-        disabled={ask.isPending}
-        list={list}
-        remove={remove}
-        onLoadMore={() => void loadMore()}
-        onOpen={handleOpenConversation}
-        onNew={handleStartNew}
-      />
+      {/* BUG-708: the thread comes first so a phone reads it first; desktop puts the list in column 1 by CSS. */}
       <ConversationThread
         turns={turns}
         askerName={fullName}
@@ -137,6 +128,16 @@ function KnowledgeChatbot({ fullName }: { fullName: string }) {
           onAsk={handleAsk}
         />
       </ConversationThread>
+      <ConversationList
+        conversations={conversations}
+        openId={openId}
+        disabled={ask.isPending}
+        list={list}
+        remove={remove}
+        onLoadMore={() => void loadMore()}
+        onOpen={handleOpenConversation}
+        onNew={handleStartNew}
+      />
     </div>
   );
 }

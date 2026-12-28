@@ -25,7 +25,12 @@ export function TicketSolution({ solution }: TicketSolutionProps) {
         </>
       )}
       {isNeedsUpdate && (
-        <Alert type="warning" showIcon title="This Solution may be outdated or wrong" />
+        <Alert
+          type="warning"
+          showIcon
+          title="This Solution may be outdated or wrong"
+          className={styles.outdated}
+        />
       )}
       <dl className={styles.solution}>
         {sections.map(
