@@ -44,7 +44,9 @@ public class SuggestionGenerator implements SuggestionSearch {
     // ponytail: fixed caps; raise them when the chat model's context window is measured.
     static final int MAX_ISSUE_TEXT = 8000;
     static final int MAX_WIKI_CONTENT = 2000;
-    private static final Pattern EMAIL = Pattern.compile("[\\p{Alnum}._%+-]+@[\\p{Alnum}-]+(?:\\.[\\p{Alnum}-]+)+");
+    // The lookbehind and the bounded parts keep the search linear on long text without spaces.
+    private static final Pattern EMAIL = Pattern.compile(
+            "(?<![\\p{L}\\p{N}._%+-])[\\p{L}\\p{N}._%+-]{1,64}@[\\p{Alnum}-]{1,63}(?:\\.[\\p{Alnum}-]{1,63}){1,8}");
 
     private static final String SYSTEM = """
             You help an employee who reported an IT issue. Suggest how to solve it using only the sources given. \

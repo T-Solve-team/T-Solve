@@ -124,25 +124,27 @@ class SuggestionGeneratorTest {
     void sendsNoEmailAddressOfASource_AC_005_6_BUG_733() {
         hits(new RetrievedTicketSolution(
                 UUID.randomUUID(),
-                "Symptoms 90",
-                "Root cause 90",
+                "Seen by a1@bluefin.vn",
+                "Set by nguyễn.văn@bluefin.vn",
                 "Sign in as minh.nt@bluefin.vn",
-                "Workaround 90",
-                "Scope 90",
+                "Ask b2@bluefin.vn",
+                "Only c3@mail.bluefin.vn",
                 "DEPARTMENT",
                 0.9));
 
         suggest(false);
 
-        assertThat(userPrompt()).contains("Sign in as [email]").doesNotContain("minh.nt@bluefin.vn");
+        assertThat(userPrompt())
+                .contains("Seen by [email]", "Set by [email]", "Sign in as [email]", "Ask [email]", "Only [email]")
+                .doesNotContain("@");
     }
 
     @Test
     void returnsPlainCharactersInsteadOfEntities_AC_005_5_BUG_733() {
         hits(ticket(0.9));
-        when(llm.chatInJob(anyList(), any())).thenReturn("1. Settings &gt; Devices &amp; more");
+        when(llm.chatInJob(anyList(), any())).thenReturn("1. Settings &gt; Devices &amp;gt; more");
 
-        assertThat(suggest(false).suggestedSolution()).isEqualTo("1. Settings > Devices & more");
+        assertThat(suggest(false).suggestedSolution()).isEqualTo("1. Settings > Devices &gt; more");
     }
 
     @Test
