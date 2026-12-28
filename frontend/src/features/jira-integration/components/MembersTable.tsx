@@ -3,9 +3,10 @@ import { useState } from 'react';
 import type { ProjectMemberResponse, ProjectRole, ProjectSummaryResponse } from '@/shared/api';
 import { useSession } from '@/shared/auth';
 import { formatDate } from '@/shared/lib';
-import { cells, DataTable, type DataTableColumn } from '@/shared/ui';
+import { DataTable, type DataTableColumn } from '@/shared/ui';
 import { AddMemberModal } from './AddMemberModal';
 import { RemoveMemberConfirm } from './RemoveMemberConfirm';
+import styles from './MembersTable.module.css';
 
 const ROLE_LABELS: Record<ProjectRole, string> = {
   PROJECT_MANAGER: 'Project Manager',
@@ -13,10 +14,28 @@ const ROLE_LABELS: Record<ProjectRole, string> = {
 };
 
 const COLUMNS: DataTableColumn<ProjectMemberResponse>[] = [
-  { key: 'fullName', title: 'Full name', render: (_, row) => cells.text(row.fullName) },
-  { key: 'email', title: 'Email', render: (_, row) => cells.text(row.email) },
-  { key: 'role', title: 'Role', render: (_, row) => ROLE_LABELS[row.role] },
-  { key: 'dateAdded', title: 'Added on', render: (_, row) => formatDate(row.dateAdded) },
+  {
+    key: 'fullName',
+    title: 'Full name',
+    width: 220,
+    ellipsis: false,
+    render: (_, row) => row.fullName,
+  },
+  { key: 'email', title: 'Email', width: 360, ellipsis: false, render: (_, row) => row.email },
+  {
+    key: 'role',
+    title: 'Role',
+    width: 140,
+    ellipsis: false,
+    render: (_, row) => ROLE_LABELS[row.role],
+  },
+  {
+    key: 'dateAdded',
+    title: 'Added on',
+    width: 110,
+    ellipsis: false,
+    render: (_, row) => formatDate(row.dateAdded),
+  },
 ];
 
 type MembersTableProps = {
@@ -38,7 +57,8 @@ export function MembersTable({ project, members }: MembersTableProps) {
   const action: DataTableColumn<ProjectMemberResponse> = {
     key: 'action',
     title: 'Action',
-    width: 120,
+    width: 100,
+    ellipsis: false,
     render: (_, row) =>
       isAdmin || row.role === 'MEMBER' ? (
         <Button
@@ -53,15 +73,17 @@ export function MembersTable({ project, members }: MembersTableProps) {
   };
 
   return (
-    <Flex vertical gap="small">
-      {project.membersSource === 'JIRA' && (
-        <Typography.Text type="secondary">From Jira</Typography.Text>
-      )}
-      {canChange && (
-        <Flex justify="end">
-          <Button type="primary" onClick={() => setIsAdding(true)}>
-            Add member
-          </Button>
+    <div className={styles.panel}>
+      {(project.membersSource === 'JIRA' || canChange) && (
+        <Flex className={styles.toolbar} wrap align="center" gap="small">
+          {project.membersSource === 'JIRA' && (
+            <Typography.Text type="secondary">From Jira</Typography.Text>
+          )}
+          {canChange && (
+            <Button type="primary" className={styles.add} onClick={() => setIsAdding(true)}>
+              Add member
+            </Button>
+          )}
         </Flex>
       )}
       <DataTable
@@ -69,6 +91,7 @@ export function MembersTable({ project, members }: MembersTableProps) {
         columns={canChange ? [...COLUMNS, action] : COLUMNS}
         rows={members}
         rowKey={(row) => row.userId}
+        scrollX={canChange ? 930 : 830}
       />
       {canChange && isAdding && (
         <AddMemberModal
@@ -85,6 +108,6 @@ export function MembersTable({ project, members }: MembersTableProps) {
           onClose={() => setToRemove(null)}
         />
       )}
-    </Flex>
+    </div>
   );
 }

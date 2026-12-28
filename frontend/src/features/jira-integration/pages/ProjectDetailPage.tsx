@@ -6,6 +6,7 @@ import { ErrorState, LoadingState } from '@/shared/ui';
 import { MembersTable } from '../components/MembersTable';
 import { ProjectHeader } from '../components/ProjectHeader';
 import { ProjectSettingsTab } from '../components/ProjectSettingsTab';
+import styles from './ProjectDetailPage.module.css';
 
 /** AC-001.6: 403 → MSG08, 404 → MSG04, anything else → MSG06. */
 function screenError(error: ApiError): ApiError {
@@ -39,6 +40,7 @@ export function ProjectDetailPage() {
       <ProjectHeader project={project.data} />
       <Tabs
         type="card"
+        classNames={{ header: styles.header, body: styles.body }}
         activeKey={activeTab}
         onChange={(key) => setSearchParams({ tab: key }, { replace: true })}
         items={[

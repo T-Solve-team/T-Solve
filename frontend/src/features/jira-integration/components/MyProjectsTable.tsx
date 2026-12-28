@@ -1,4 +1,3 @@
-import { Flex, Typography } from 'antd';
 import type { MyProjectRow } from '@/shared/api';
 import { paths } from '@/shared/routing';
 import {
@@ -11,19 +10,15 @@ import {
   type DataTableColumn,
 } from '@/shared/ui';
 import { useProjects } from '../hooks/useProjects';
+import { WaitingState } from './WaitingState';
 import { waitingReasonText } from './waitingReasonText';
+import styles from './JiraTables.module.css';
 
 function renderState(row: MyProjectRow) {
   if (row.state === 'ACTIVE' || row.state === 'REMOVED') {
     return <StatusTag status={row.state} />;
   }
-  const reason = waitingReasonText(row.waitingReason);
-  return (
-    <Flex vertical>
-      <Typography.Text type="warning">Waiting to complete</Typography.Text>
-      {reason && <Typography.Text type="secondary">{reason}</Typography.Text>}
-    </Flex>
-  );
+  return <WaitingState reason={waitingReasonText(row.waitingReason)} />;
 }
 
 const COLUMNS: DataTableColumn<MyProjectRow>[] = [
@@ -37,31 +32,37 @@ const COLUMNS: DataTableColumn<MyProjectRow>[] = [
   {
     key: 'jiraProjectKey',
     title: 'Jira project key',
-    width: 160,
+    width: 150,
+    ellipsis: false,
     render: (_, row) => cells.link(paths.projectDetail(row.projectId), row.jiraProjectKey),
   },
   {
     key: 'departmentName',
     title: 'Department',
-    width: 160,
-    render: (_, row) => cells.text(row.departmentName),
+    width: 150,
+    ellipsis: false,
+    render: (_, row) => row.departmentName,
   },
   {
     key: 'projectManagers',
     title: 'Project Managers',
     width: 200,
-    render: (_, row) => cells.text(row.projectManagers.join(', ')),
+    ellipsis: false,
+    className: styles.wide,
+    render: (_, row) => row.projectManagers.join(', '),
   },
   {
     key: 'resolverCount',
     title: 'Resolvers',
-    width: 110,
+    width: 100,
+    ellipsis: false,
     render: (_, row) => row.resolverCount,
   },
   {
     key: 'state',
     title: 'State',
     ellipsis: false,
+    className: styles.wide,
     render: (_, row) => renderState(row),
   },
 ];
@@ -82,6 +83,7 @@ export function MyProjectsTable() {
       columns={COLUMNS}
       rows={projects.data}
       rowKey={(row) => row.projectId}
+      stacked
     />
   );
 }
