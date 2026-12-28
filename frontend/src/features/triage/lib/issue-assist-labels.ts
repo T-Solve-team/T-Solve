@@ -5,6 +5,7 @@ import type {
   IssueAssistTimelineEntry,
   IssueAssistWrongMarkReason,
 } from '@/shared/api';
+import { STATUS_TAGS } from '@/shared/ui';
 
 export const CLASSIFICATION_LABELS: Record<IssueAssistClassification, string> = {
   SIMPLE: 'Simple',
@@ -12,12 +13,12 @@ export const CLASSIFICATION_LABELS: Record<IssueAssistClassification, string> = 
 };
 
 export const OUTCOME_LABELS: Record<IssueAssistOutcome, string> = {
-  WAITING_FOR_REPORTER: 'Waiting for reporter',
-  SOLVED_AUTOMATICALLY: 'Solved',
-  CLOSED_NO_RESPONSE: 'Closed, no response',
-  HANDED_TO_PERSON: 'Handed to a Resolver',
-  REOPENED: 'Reopened',
-  NO_SUGGESTION: 'No suggestion',
+  WAITING_FOR_REPORTER: STATUS_TAGS.WAITING_FOR_REPORTER.label,
+  SOLVED_AUTOMATICALLY: STATUS_TAGS.SOLVED_AUTOMATICALLY.label,
+  CLOSED_NO_RESPONSE: STATUS_TAGS.CLOSED_NO_RESPONSE.label,
+  HANDED_TO_PERSON: STATUS_TAGS.HANDED_TO_PERSON.label,
+  REOPENED: STATUS_TAGS.REOPENED.label,
+  NO_SUGGESTION: STATUS_TAGS.NO_SUGGESTION.label,
 };
 
 export const COMPLEX_REASON_LABELS: Record<NonNullable<IssueAssistSummaryComplexReason>, string> = {

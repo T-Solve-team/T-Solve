@@ -49,6 +49,12 @@ export const STATUS_TAGS = {
   CLOSED: { label: 'Closed', color: 'green' },
   REOPENED: { label: 'Reopened', color: 'yellow' },
   OVERDUE: { label: 'Overdue', color: 'yellow' },
+  // Issue Assist outcome (ai-triage AC-009.9); REOPENED is above.
+  WAITING_FOR_REPORTER: { label: 'Waiting for reporter', color: 'blue' },
+  SOLVED_AUTOMATICALLY: { label: 'Solved', color: 'green' },
+  CLOSED_NO_RESPONSE: { label: 'Closed, no response', color: 'green' },
+  HANDED_TO_PERSON: { label: 'Handed to a Resolver', color: 'blue' },
+  NO_SUGGESTION: { label: 'No suggestion', color: 'grey' },
   // AI Ticket Triage class (GBR-35).
   SIMPLE: { label: 'Simple', color: 'green' },
   COMPLEX: { label: 'Complex', color: 'yellow' },

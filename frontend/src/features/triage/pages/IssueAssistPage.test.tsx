@@ -7,6 +7,7 @@ import { problem } from '@/shared/api/mocks';
 import { msg } from '@/shared/messages';
 import { paths } from '@/shared/routing';
 import { renderApp } from '@/test/render';
+import issueAssistCss from '../components/IssueAssist.module.css?raw';
 
 const LIST = '*/api/v1/issue-assist';
 const DETAIL = `${LIST}/:issueKey`;
@@ -93,7 +94,7 @@ describe('Issue Assist', () => {
     for (const role of ['EMPLOYEE', 'TICKET_RESOLVER', 'PROJECT_MANAGER'] as const) {
       const app = renderApp('/issue-assist', { role });
       expect(
-        await screen.findByRole('heading', { name: 'Issue Assist', level: 2 }, { timeout: 5000 }),
+        await screen.findByRole('region', { name: 'Issue Assist' }, { timeout: 5000 }),
       ).toBeVisible();
       expect(screen.getByRole('menuitem', { name: /Issue Assist/ })).toHaveClass(
         'ant-menu-item-selected',
@@ -651,7 +652,7 @@ describe('Issue Assist', () => {
     );
     renderApp(paths.issueAssistDetail(ISSUE));
     try {
-      await screen.findByRole('heading', { name: 'Issue Assist', level: 2 }, { timeout: 5000 });
+      await screen.findByRole('region', { name: 'Issue Assist' }, { timeout: 5000 });
       expect(listPane().getByText('Loading ...')).toBeVisible();
       expect(detailPane().getByText('Loading ...')).toBeVisible();
     } finally {
@@ -671,9 +672,81 @@ describe('Issue Assist', () => {
   it.each([403, 404])('AC-009.11 shows MSG04 for an unavailable issue (%s)', async (status) => {
     server.use(http.get(DETAIL, () => problem(status)));
     renderApp(paths.issueAssistDetail('ITSUP-404'));
-    await screen.findByRole('heading', { name: 'Issue Assist', level: 2 }, { timeout: 5000 });
+    await screen.findByRole('region', { name: 'Issue Assist' }, { timeout: 5000 });
     expect(await detailPane().findByText(msg('MSG04'))).toBeVisible();
     expect(detailPane().queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
+
+  // jsdom has no layout, so this reads the style sheet.
+  it('outlines both panes as the cards of the kit (BUG-710)', () => {
+    expect(issueAssistCss).toMatch(
+      /\.listPane,\s*\.detailPane \{[^}]*box-shadow: var\(--ant-box-shadow-tertiary\);/,
+    );
+    expect(issueAssistCss).not.toMatch(/\.detailPane \{[^}]*border:/);
+  });
+
+  it('shows the outcome as the Status Tag of the kit in the list and the detail (BUG-711)', async () => {
+    renderApp(paths.issueAssistDetail(ISSUE));
+    await issueHeading(TITLE);
+    const row = await listPane().findByRole('link', { name: new RegExp(`^${TITLE}`) });
+    for (const pane of [within(row), detailPane()]) {
+      expect(pane.getByText('Handed to a Resolver', { selector: '.ant-tag' })).toBeVisible();
+    }
+  });
+
+  it('names the list without repeating the screen title (BUG-712)', async () => {
+    renderApp('/issue-assist');
+    await screen.findByRole('region', { name: 'Issue Assist' }, { timeout: 5000 });
+    expect(screen.queryByRole('heading', { name: 'Issue Assist', level: 2 })).toBeNull();
+  });
+
+  it('scrolls to the chosen issue on a phone, not when a filter changes (BUG-713)', async () => {
+    const matchMedia = window.matchMedia.bind(window);
+    window.matchMedia = (query) => ({
+      ...matchMedia(query),
+      matches: query === '(max-width: 760px)',
+    });
+    // jsdom has no scrollIntoView.
+    const scroll = vi.fn();
+    Object.defineProperty(Element.prototype, 'scrollIntoView', {
+      configurable: true,
+      value: scroll,
+    });
+    onTestFinished(() => {
+      window.matchMedia = matchMedia;
+      Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+    });
+    const scrolledPanes = () =>
+      scroll.mock.contexts.filter(
+        (element) => (element as Element).getAttribute('aria-label') === 'Issue details',
+      ).length;
+    const user = userEvent.setup();
+    const { router, unmount } = renderApp('/issue-assist');
+    const row = await screen.findByRole(
+      'link',
+      { name: new RegExp(`^${TITLE}`) },
+      { timeout: 5000 },
+    );
+    expect(scrolledPanes()).toBe(0);
+
+    await user.click(row);
+    await issueHeading(TITLE);
+    expect(scrolledPanes()).toBeGreaterThan(0);
+
+    // The same row again, after scrolling back up to the list.
+    scroll.mockClear();
+    await user.click(row);
+    expect(scrolledPanes()).toBe(1);
+
+    scroll.mockClear();
+    await act(() => router.navigate(`${paths.issueAssistDetail(ISSUE)}?classification=COMPLEX`));
+    expect(scrolledPanes()).toBe(0);
+
+    // A deep link opens with the issue already chosen, with no click.
+    unmount();
+    renderApp(paths.issueAssistDetail(ISSUE));
+    await issueHeading(TITLE);
+    expect(scrolledPanes()).toBeGreaterThan(0);
   });
 
   it('E23 keeps B selected when the request for A completes later', async () => {

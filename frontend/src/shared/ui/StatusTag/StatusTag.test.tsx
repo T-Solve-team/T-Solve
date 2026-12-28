@@ -3,9 +3,9 @@ import { StatusTag } from './StatusTag';
 import { STATUS_TAGS, type StatusTagStatus } from './status-tags';
 
 describe('StatusTag', () => {
-  it('AC-007.1 AC-007.2 AC-007.3 defines 35 statuses without retired ones, renders every status label including SIMPLE and COMPLEX, and rejects unknown values at type level', () => {
+  it('AC-007.1 AC-007.2 AC-007.3 defines 40 statuses without retired ones, renders every status label including SIMPLE and COMPLEX, and rejects unknown values at type level', () => {
     const entries = Object.entries(STATUS_TAGS);
-    expect(entries).toHaveLength(35);
+    expect(entries).toHaveLength(40);
     expect(entries.map(([, s]) => s.label)).not.toContain('Deferred');
     expect(Object.keys(STATUS_TAGS)).toEqual(
       expect.arrayContaining([
@@ -33,6 +33,16 @@ describe('StatusTag', () => {
       expect(container.textContent, status).toBe(label);
       unmount();
     }
+  });
+
+  it('colours the Issue Assist outcomes by their group (BUG-711)', () => {
+    expect(STATUS_TAGS).toMatchObject({
+      WAITING_FOR_REPORTER: { label: 'Waiting for reporter', color: 'blue' },
+      SOLVED_AUTOMATICALLY: { label: 'Solved', color: 'green' },
+      CLOSED_NO_RESPONSE: { label: 'Closed, no response', color: 'green' },
+      HANDED_TO_PERSON: { label: 'Handed to a Resolver', color: 'blue' },
+      NO_SUGGESTION: { label: 'No suggestion', color: 'grey' },
+    });
   });
 
   it('KAN-671 marks with yellow what needs attention and keeps red for failed or refused', () => {

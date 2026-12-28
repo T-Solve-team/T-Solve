@@ -465,3 +465,5 @@ Master registry of all artifacts in this workspace.
 | — | review | ticket-review | pass | artifacts/06-evaluation/ticket-review/task-32-ai-check-restyle-review.md |
 | — | test-report | ticket-review | pass | artifacts/06-evaluation/ticket-review/task-32-ai-check-restyle-test-report.md |
 | — | session-log | chatbot | passing | artifacts/05-implementation/chatbot/task-684-chat-screen.md |
+| — | review | triage | pass | artifacts/06-evaluation/triage/quick-KAN-686-issue-assist-restyle-review.md |
+| — | test-report | triage | pass | artifacts/06-evaluation/triage/quick-KAN-686-issue-assist-restyle-test-report.md |

@@ -11,7 +11,6 @@ import { useIssueAssist, useIssueAssistActions } from '../hooks/useIssueAssist';
 import {
   BEFORE_ISSUE_ASSIST,
   COMPLEX_REASON_LABELS,
-  OUTCOME_LABELS,
   timelineText,
   WRONG_MARK_LABELS,
   percentage,
@@ -101,160 +100,160 @@ export function IssueAssistDetail({ issueKey }: { issueKey: string }) {
           </a>
         )}
       </header>
-      <dl className={styles.detailsGrid}>
-        <dt>Project</dt>
-        <dd>{issue.project.key}</dd>
-        <dt>Created</dt>
-        <dd>{formatDateTime(issue.createdAt)}</dd>
-        <dt>Classification</dt>
-        <dd>
-          {issue.classification ? <StatusTag status={issue.classification} /> : '—'}
-          {issue.complexReason && (
-            <span className={styles.muted}>{COMPLEX_REASON_LABELS[issue.complexReason]}</span>
-          )}
-        </dd>
-        <dt>Confidence</dt>
-        <dd>{percentage(issue.confidence)}</dd>
-        <dt>Outcome</dt>
-        <dd>
-          {issue.outcome ? (
-            <span className={styles.outcome} data-outcome={issue.outcome}>
-              {OUTCOME_LABELS[issue.outcome]}
-            </span>
-          ) : issue.classification ? (
-            '—'
-          ) : (
-            <UnclassifiedIssueLabel createdAt={issue.createdAt} />
-          )}
-          {issue.resolverName && <span> · {issue.resolverName}</span>}
-          {canReassign && (
-            <Button type="link" size="small" onClick={() => setReassignOpen(true)}>
-              Reassign
-            </Button>
-          )}
-        </dd>
-      </dl>
-      {candidate && (
-        <div className={styles.duplicate}>
-          <span>
-            <WarningOutlined aria-hidden /> Possible duplicate of{' '}
-            {candidateUrl ? (
-              <a href={candidateUrl} target="_blank" rel="noopener noreferrer">
-                {candidate.issueKey}
-              </a>
-            ) : (
-              candidate.issueKey
+      <div className={styles.detailBody}>
+        <dl className={styles.detailsGrid}>
+          <dt>Project</dt>
+          <dd>{issue.project.key}</dd>
+          <dt>Created</dt>
+          <dd>{formatDateTime(issue.createdAt)}</dd>
+          <dt>Classification</dt>
+          <dd>
+            {issue.classification ? <StatusTag status={issue.classification} /> : '—'}
+            {issue.complexReason && (
+              <span className={styles.muted}>{COMPLEX_REASON_LABELS[issue.complexReason]}</span>
             )}
-            {candidate.similarity !== null && ` (${percentage(candidate.similarity)} similar)`}
-          </span>
-          {issue.actions.canDecideDuplicate && (
-            <div className={styles.actions}>
-              <Button
-                size="small"
-                disabled={duplicate.isPending}
-                onClick={() => setDuplicateDecision('DISMISS')}
-              >
-                Not a duplicate
+          </dd>
+          <dt>Confidence</dt>
+          <dd>{percentage(issue.confidence)}</dd>
+          <dt>Outcome</dt>
+          <dd>
+            {issue.outcome ? (
+              <StatusTag status={issue.outcome} />
+            ) : issue.classification ? (
+              '—'
+            ) : (
+              <UnclassifiedIssueLabel createdAt={issue.createdAt} />
+            )}
+            {issue.resolverName && <span> · {issue.resolverName}</span>}
+            {canReassign && (
+              <Button type="link" size="small" onClick={() => setReassignOpen(true)}>
+                Reassign
               </Button>
-              <Button
-                size="small"
-                type="primary"
-                disabled={duplicate.isPending}
-                onClick={() => setDuplicateDecision('CONFIRM')}
-              >
-                Confirm
+            )}
+          </dd>
+        </dl>
+        {candidate && (
+          <div className={styles.duplicate}>
+            <span>
+              <WarningOutlined aria-hidden /> Possible duplicate of{' '}
+              {candidateUrl ? (
+                <a href={candidateUrl} target="_blank" rel="noopener noreferrer">
+                  {candidate.issueKey}
+                </a>
+              ) : (
+                candidate.issueKey
+              )}
+              {candidate.similarity !== null && ` (${percentage(candidate.similarity)} similar)`}
+            </span>
+            {issue.actions.canDecideDuplicate && (
+              <div className={styles.actions}>
+                <Button
+                  size="small"
+                  disabled={duplicate.isPending}
+                  onClick={() => setDuplicateDecision('DISMISS')}
+                >
+                  Not a duplicate
+                </Button>
+                <Button
+                  size="small"
+                  type="primary"
+                  disabled={duplicate.isPending}
+                  onClick={() => setDuplicateDecision('CONFIRM')}
+                >
+                  Confirm
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
+        <section className={styles.section}>
+          <h3>Suggested solution</h3>
+          <p className={styles.solution}>{issue.suggestedSolution ?? '—'}</p>
+        </section>
+        <section className={styles.section}>
+          <h3>Sources</h3>
+          {issue.sources.length > 0 && (
+            <ul className={styles.sourceList}>
+              {issue.sources.map((source) => {
+                const isTicket = source.type === 'TICKET';
+                const id = encodeURIComponent(source.id);
+                return (
+                  <li key={`${source.type}:${source.id}`}>
+                    <span className={styles.sourceKind}>{isTicket ? 'Ticket' : 'Wiki'}</span>
+                    <Link to={isTicket ? paths.ticketDetail(id) : paths.wikiDocument(id)}>
+                      {source.title}
+                    </Link>
+                    {source.similarity !== null && (
+                      <span className={styles.similarity}>{percentage(source.similarity)}</span>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {issue.restrictedSourceCount > 0 && (
+            <p className={styles.muted}>{issue.restrictedSourceCount} restricted sources</p>
+          )}
+          {!issue.sources.length && issue.restrictedSourceCount === 0 && (
+            <p className={styles.muted}>—</p>
+          )}
+        </section>
+        <section className={styles.section}>
+          <div className={styles.sectionHeader}>
+            <h3>Wrong marks</h3>
+            {issue.actions.canMarkWrong && (
+              <Button size="small" danger onClick={() => setWrongMarkOpen(true)}>
+                Mark as wrong
               </Button>
-            </div>
-          )}
-        </div>
-      )}
-      <section className={styles.section}>
-        <h3>Suggested solution</h3>
-        <p className={styles.solution}>{issue.suggestedSolution ?? '—'}</p>
-      </section>
-      <section className={styles.section}>
-        <h3>Sources</h3>
-        {issue.sources.length > 0 && (
-          <ul className={styles.sourceList}>
-            {issue.sources.map((source) => {
-              const isTicket = source.type === 'TICKET';
-              const id = encodeURIComponent(source.id);
-              return (
-                <li key={`${source.type}:${source.id}`}>
-                  <span className={styles.outcome}>{isTicket ? 'Ticket' : 'Wiki'}</span>
-                  <Link to={isTicket ? paths.ticketDetail(id) : paths.wikiDocument(id)}>
-                    {source.title}
-                  </Link>
-                  {source.similarity !== null && (
-                    <span className={styles.muted}>{percentage(source.similarity)}</span>
+            )}
+          </div>
+          {issue.wrongMarks.length ? (
+            <ul className={styles.wrongMarks}>
+              {issue.wrongMarks.map((mark, index) => (
+                <li key={`${mark.markedAt}:${index}`}>
+                  {mark.resolverName && (
+                    <>
+                      <strong>{mark.resolverName}</strong> ·{' '}
+                    </>
                   )}
+                  {WRONG_MARK_LABELS[mark.reason]}{' '}
+                  <span className={styles.muted}>· {formatDateTime(mark.markedAt)}</span>
+                  {mark.text && <p className={styles.literal}>{mark.text}</p>}
                 </li>
-              );
-            })}
-          </ul>
-        )}
-        {issue.restrictedSourceCount > 0 && (
-          <p className={styles.muted}>{issue.restrictedSourceCount} restricted sources</p>
-        )}
-        {!issue.sources.length && issue.restrictedSourceCount === 0 && (
-          <p className={styles.muted}>—</p>
-        )}
-      </section>
-      <section className={styles.section}>
-        <div className={styles.sectionHeader}>
-          <h3>Wrong marks</h3>
-          {issue.actions.canMarkWrong && (
-            <Button size="small" danger onClick={() => setWrongMarkOpen(true)}>
-              Mark as wrong
-            </Button>
+              ))}
+            </ul>
+          ) : (
+            <p className={styles.muted}>—</p>
           )}
-        </div>
-        {issue.wrongMarks.length ? (
-          <ul className={styles.wrongMarks}>
-            {issue.wrongMarks.map((mark, index) => (
-              <li key={`${mark.markedAt}:${index}`}>
-                {mark.resolverName && (
-                  <>
-                    <strong>{mark.resolverName}</strong> ·{' '}
-                  </>
-                )}
-                {WRONG_MARK_LABELS[mark.reason]}{' '}
-                <span className={styles.muted}>· {formatDateTime(mark.markedAt)}</span>
-                {mark.text && <p className={styles.literal}>{mark.text}</p>}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className={styles.muted}>—</p>
-        )}
-      </section>
-      <section className={styles.section}>
-        <h3 id="issue-assist-timeline">Timeline</h3>
-        {timeline.length ? (
-          <ol className={styles.timeline} aria-labelledby="issue-assist-timeline">
-            {timeline.map((entry, index) => {
-              const { label, reason } = timelineText(entry);
-              return (
-                <li key={`${entry.at}:${index}`}>
-                  <span>{label}</span>
-                  {entry.actorName && <span> · {entry.actorName}</span>}
-                  <time className={styles.muted} dateTime={entry.at}>
-                    {' '}
-                    · {formatDateTime(entry.at)}
-                  </time>
-                  {reason && (
-                    <p className={styles.literal}>
-                      {entry.type === 'ANSWERED' ? (ANSWER_LABELS.get(reason) ?? reason) : reason}
-                    </p>
-                  )}
-                </li>
-              );
-            })}
-          </ol>
-        ) : (
-          <p className={styles.muted}>—</p>
-        )}
-      </section>
+        </section>
+        <section className={styles.section}>
+          <h3 id="issue-assist-timeline">Timeline</h3>
+          {timeline.length ? (
+            <ol className={styles.timeline} aria-labelledby="issue-assist-timeline">
+              {timeline.map((entry, index) => {
+                const { label, reason } = timelineText(entry);
+                return (
+                  <li key={`${entry.at}:${index}`}>
+                    <span>{label}</span>
+                    {entry.actorName && <span> · {entry.actorName}</span>}
+                    <time className={styles.muted} dateTime={entry.at}>
+                      {' '}
+                      · {formatDateTime(entry.at)}
+                    </time>
+                    {reason && (
+                      <p className={styles.literal}>
+                        {entry.type === 'ANSWERED' ? (ANSWER_LABELS.get(reason) ?? reason) : reason}
+                      </p>
+                    )}
+                  </li>
+                );
+              })}
+            </ol>
+          ) : (
+            <p className={styles.muted}>—</p>
+          )}
+        </section>
+      </div>
       <ConfirmDialog
         isOpen={
           duplicateDecision !== null && Boolean(candidate) && issue.actions.canDecideDuplicate
