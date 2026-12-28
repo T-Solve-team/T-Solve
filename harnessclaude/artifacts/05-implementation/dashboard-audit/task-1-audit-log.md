@@ -91,4 +91,4 @@ about the proposed KAN-153 commit. Do not begin another feature or push/merge/op
 - open: PR review, CI, merge.
 - next: Jira KAN-692 to Done after merge.
 - branch: feat/KAN-692-dashboard-audit-audit-log
-- PR: ready to open (not yet created).
+- PR: PR #909 ready to merge.
