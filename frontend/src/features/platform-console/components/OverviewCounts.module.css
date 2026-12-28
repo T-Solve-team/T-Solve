@@ -1,0 +1,19 @@
+.counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ant-margin);
+}
+
+/* Phones: two columns, cards of one row equally tall. */
+@media (max-width: 760px) {
+  .counts {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .counts.counts > a > div {
+    --ant-card-body-padding: var(--ant-padding);
+
+    height: 100%;
+  }
+}

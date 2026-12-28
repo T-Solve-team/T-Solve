@@ -1,9 +1,9 @@
 /** Counts by status and Sign-ups waiting, on top of the Workspaces (STORY-006). */
-import { Flex } from 'antd';
 import { Link } from 'react-router';
 import { ErrorState, LoadingState, StatCard } from '@/shared/ui';
 import { figure } from '../hooks/workspace-load';
 import { useConsoleOverview } from '../hooks/useWorkspaceLoad';
+import styles from './OverviewCounts.module.css';
 
 export function OverviewCounts() {
   const overview = useConsoleOverview();
@@ -14,7 +14,7 @@ export function OverviewCounts() {
     return <ErrorState error={overview.error} onRetry={() => void overview.refetch()} />;
   }
   return (
-    <Flex gap="middle" wrap>
+    <div className={styles.counts}>
       <Link to="/workspaces?status=ACTIVE">
         <StatCard label="Active Workspaces" value={overview.data.active} />
       </Link>
@@ -30,6 +30,6 @@ export function OverviewCounts() {
       <Link to="/signups">
         <StatCard label="Sign-ups need action" value={overview.data.signupsNeedAction} />
       </Link>
-    </Flex>
+    </div>
   );
 }

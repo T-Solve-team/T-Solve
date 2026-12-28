@@ -3,6 +3,15 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Right-aligned in a table, not in a stacked phone row (antd's `align` is an inline style). */
+@media (min-width: 761px) {
+  /* Repeated class so a header cell outranks antd's own left-align rule. */
+  th.figure.figure.figure,
+  td.figure {
+    text-align: right;
+  }
+}
+
 /* Link buttons sit flush with the cell's text edge. */
 .action {
   padding-inline: 0;
