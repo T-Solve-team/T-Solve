@@ -33,15 +33,20 @@
 }
 
 .rail {
-  padding: var(--ant-padding-lg);
+  padding: var(--ant-padding-sm) var(--ant-padding-lg);
   border-left: var(--ant-line-width) solid var(--ant-color-border);
+}
+
+/* Tight rows, so that Index stays in view on a 1366x768 screen. */
+.rail tr > td {
+  padding-bottom: var(--ant-padding-xxs);
 }
 
 /* A rule between two details. */
 .value {
   display: block;
   width: 100%;
-  padding-bottom: var(--ant-padding-xs);
+  padding-bottom: var(--ant-padding-xxs);
   border-bottom: var(--ant-line-width) solid var(--ant-color-border-secondary);
   overflow-wrap: anywhere;
 }
