@@ -80,6 +80,13 @@ describe('Console sign-in', () => {
     },
   );
 
+  it('shows the logo and the product name on the Console sign-in (BUG-782)', async () => {
+    renderApp('/login', CONSOLE);
+    await title();
+    expect(screen.getByRole('img', { name: 'T-Solve Console' })).toBeInTheDocument();
+    expect(screen.getByText('T-Solve Console')).toBeVisible();
+  });
+
   it('AC-011.8 stays on the page for a refusal that is not 401', async () => {
     refuse(403, 'MSG08');
     const { router } = renderApp('/', CONSOLE);

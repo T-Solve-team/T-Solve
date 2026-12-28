@@ -15,7 +15,7 @@ import {
 } from '@/shared/api';
 import { applyApiErrors, rules } from '@/shared/forms';
 import { msg, showMessage } from '@/shared/messages';
-import { AppForm, FormField, LoadingState, SectionCard } from '@/shared/ui';
+import { AppForm, FormField, LoadingState, SectionCard, SignedOutPage } from '@/shared/ui';
 import { REASON_MAX, TEXTS } from '../lib/texts';
 import styles from './AnswerPage.module.css';
 
@@ -35,49 +35,51 @@ export default function AnswerPage() {
   }
 
   return (
-    <Flex justify="center" className={styles.page}>
-      <div className={styles.card}>
-        <SectionCard>
-          <div aria-live="polite">
-            {answer.isSuccess ? (
-              <AnswerResult view={answer.data} token={token} />
-            ) : link.isPending ? (
-              <LoadingState />
-            ) : link.isError ? (
-              <Alert
-                type="error"
-                showIcon
-                title={link.error.status === 404 ? TEXTS.invalidLink : msg('MSG06')}
-              />
-            ) : link.data.confirmable ? (
-              <Flex vertical gap="middle" align="start">
-                <Confirmation link={link.data} />
-                <Button type="primary" size="large" loading={answer.isPending} onClick={confirm}>
-                  {link.data.answer === 'SOLVED' ? TEXTS.solvedButton : TEXTS.notSolvedButton}
-                </Button>
-                {answer.isError && (
-                  <Flex vertical gap="small">
-                    <Alert type="error" showIcon title={msg('MSG06')} />
-                    {answer.error.status === 503 && (
-                      <Typography.Text>{TEXTS.tryLater}</Typography.Text>
-                    )}
-                  </Flex>
-                )}
-              </Flex>
-            ) : (
-              <AnswerResult view={{ ...link.data, recorded: false }} token={token} />
-            )}
-          </div>
-        </SectionCard>
-      </div>
-    </Flex>
+    <SignedOutPage product="T-Solve">
+      <Flex component="main" justify="center" align="flex-start" className={styles.page}>
+        <div className={styles.card}>
+          <SectionCard>
+            <div aria-live="polite">
+              {answer.isSuccess ? (
+                <AnswerResult view={answer.data} token={token} />
+              ) : link.isPending ? (
+                <LoadingState />
+              ) : link.isError ? (
+                <Alert
+                  type="error"
+                  showIcon
+                  title={link.error.status === 404 ? TEXTS.invalidLink : msg('MSG06')}
+                />
+              ) : link.data.confirmable ? (
+                <Flex vertical gap="middle" align="start">
+                  <Confirmation link={link.data} />
+                  <Button type="primary" size="large" loading={answer.isPending} onClick={confirm}>
+                    {link.data.answer === 'SOLVED' ? TEXTS.solvedButton : TEXTS.notSolvedButton}
+                  </Button>
+                  {answer.isError && (
+                    <Flex vertical gap="small" className={styles.stretch}>
+                      <Alert type="error" showIcon title={msg('MSG06')} />
+                      {answer.error.status === 503 && (
+                        <Typography.Text>{TEXTS.tryLater}</Typography.Text>
+                      )}
+                    </Flex>
+                  )}
+                </Flex>
+              ) : (
+                <AnswerResult view={{ ...link.data, recorded: false }} token={token} />
+              )}
+            </div>
+          </SectionCard>
+        </div>
+      </Flex>
+    </SignedOutPage>
   );
 }
 
 function IssueHeading({ issue }: { issue: Pick<IssueAnswerView, 'issueKey' | 'summary'> }) {
   return (
-    <Typography.Title level={1}>
-      {issue.issueKey}
+    <Typography.Title level={1} className={styles.issue}>
+      <span className={styles.nowrap}>{issue.issueKey}</span>
       {issue.summary ? ` · ${issue.summary}` : ''}
     </Typography.Title>
   );
@@ -85,7 +87,7 @@ function IssueHeading({ issue }: { issue: Pick<IssueAnswerView, 'issueKey' | 'su
 
 function Confirmation({ link }: { link: IssueAnswerPreview }) {
   return (
-    <Flex vertical gap="small">
+    <Flex vertical gap="small" className={styles.stretch}>
       <IssueHeading issue={link} />
       <Typography.Text>
         {link.answer === 'SOLVED' ? TEXTS.confirmSolved : TEXTS.confirmNotSolved}
