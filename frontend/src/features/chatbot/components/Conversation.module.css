@@ -102,7 +102,10 @@
   vertical-align: baseline;
 }
 
-.answer .marker[aria-pressed='true'] {
+/* antd's hover rule outweighs the plain pressed rule. */
+.answer .marker[aria-pressed='true'],
+.answer .marker[aria-pressed='true']:not(:disabled):hover {
+  border-color: var(--ant-color-primary);
   background: var(--ant-color-primary);
   color: var(--ant-color-text-light-solid);
 }

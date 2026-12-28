@@ -42,5 +42,13 @@ describe('KnowledgeChatbotPage look and layout', () => {
   it('puts the question box before the conversation list, in reading order too (BUG-708)', async () => {
     const { thread, list } = await openChatbot();
     expect(thread.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(pageCss).toMatch(/\.page > section \{[^}]*grid-area: 1 \/ 2;/);
+    expect(pageCss).toMatch(/\.page > aside \{[^}]*grid-area: 1 \/ 1;/);
+  });
+
+  it('keeps the pressed citation marker solid while it is hovered', () => {
+    expect(conversationCss).toMatch(
+      /\.marker\[aria-pressed='true'\]:not\(:disabled\):hover \{[^}]*background: var\(--ant-color-primary\);\s*color: var\(--ant-color-text-light-solid\);/,
+    );
   });
 });
