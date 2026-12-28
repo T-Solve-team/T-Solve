@@ -9,6 +9,7 @@ import { ConfluenceLinkPanel } from '../components/ConfluenceLinkPanel';
 import { GrantAccessModal } from '../components/GrantAccessModal';
 import { PermissionTables } from '../components/PermissionTables';
 import { TrashTable } from '../components/TrashTable';
+import titleStyles from '../components/WikiTitle.module.css';
 import { useWikiPermissionMutations } from '../hooks/useWikiPermissionMutations';
 
 export function SpaceSettingsPage() {
@@ -36,7 +37,9 @@ export function SpaceSettingsPage() {
 
   return (
     <Flex vertical gap="middle">
-      <Typography.Title level={2}>{space.name}</Typography.Title>
+      <Typography.Title level={2} className={titleStyles.title}>
+        {space.name}
+      </Typography.Title>
       <Descriptions
         items={[
           { key: 'department', label: 'Department', children: space.departmentName },

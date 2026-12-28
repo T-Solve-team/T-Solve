@@ -75,6 +75,15 @@ async function openGrant() {
 }
 
 describe('SpaceSettingsPage permissions', () => {
+  it('keeps every Users column inside a 1366 px screen (BUG-710)', async () => {
+    renderApp(paths.spaceSettings(SPACE), { role: 'KNOWLEDGE_MANAGER' });
+    const table = await screen.findByRole('table', { name: 'Users' }, { timeout: 5000 });
+    const widths = Array.from(table.querySelectorAll('col'), (col) => parseInt(col.style.width));
+    // 1366 minus the side menu (224), the content and card padding and a scrollbar.
+    expect(widths.reduce((sum, width) => sum + width, 0)).toBeLessThanOrEqual(1000);
+    expect(parseInt(table.style.width)).toBeLessThanOrEqual(1000);
+  });
+
   it('AC-006.11 shows the Space header, required tables and locked own Department first with MSG107, joins every Knowledge Manager name, and shows a dash and MSG04 when there are none', async () => {
     const user = userEvent.setup();
     const view = renderApp(paths.spaceSettings(SPACE), { role: 'KNOWLEDGE_MANAGER' });
@@ -282,7 +291,7 @@ describe('SpaceSettingsPage permissions', () => {
     ).toBeInTheDocument();
   });
 
-  it('AC-006.13 confirms Remove with MSG106, cancels safely, keeps the row after a failure, then refreshes with MSG05', async () => {
+  it('AC-006.13 confirms Remove with MSG106, cancels safely, keeps the row after a failure, then refreshes with MSG05 (BUG-712)', async () => {
     let current: WikiSpaceSettings = settings;
     const remove = vi.fn<(id: string) => void>();
     let failRemove = true;
@@ -322,7 +331,8 @@ describe('SpaceSettingsPage permissions', () => {
         expect(confirm).toBeInTheDocument();
         expect(screen.queryByText(msg('MSG05'))).not.toBeInTheDocument();
         failRemove = false;
-        const retry = within(confirm).getByRole('button', { name: 'Remove access' });
+        // jsdom never ends the spinner's leave animation, so the name may still start with "loading" (BUG-712).
+        const retry = within(confirm).getByRole('button', { name: /Remove access$/ });
         await waitFor(() => expect(retry).toBeEnabled());
         await user.click(retry);
       } else await user.click(within(confirm).getByRole('button', { name: 'Remove access' }));

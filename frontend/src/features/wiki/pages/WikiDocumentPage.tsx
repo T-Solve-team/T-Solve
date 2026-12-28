@@ -1,5 +1,5 @@
 /** 11.2 Wiki Document — SRS III.11.2, Report3 UC-49. */
-import { Button, Descriptions, Flex, Space, Typography } from 'antd';
+import { Button, Descriptions, Space, Typography } from 'antd';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { formatDateTime } from '@/shared/lib';
@@ -18,6 +18,7 @@ import { documentTypeLabels } from '../documentTypes';
 import { useWikiDocument, wikiDocumentFileUrl } from '../hooks/useWikiDocument';
 import { useWikiTrashMutations } from '../hooks/useWikiTrashMutations';
 import { WikiIndexState } from '../components/WikiIndexState';
+import titleStyles from '../components/WikiTitle.module.css';
 import styles from './WikiDocumentPage.module.css';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -44,13 +45,33 @@ export function WikiDocumentPage() {
   );
   return (
     <SectionCard>
+      <div className={styles.head}>
+        <div className={styles.titles}>
+          <Typography.Title level={2} className={titleStyles.title}>
+            {data.title}
+          </Typography.Title>
+          {data.inTrash && <StatusTag status="IN_TRASH" />}
+          <ConfluenceTags document={data} />
+        </div>
+        <Space wrap>
+          {data.sourceUrl !== null && <OpenInConfluence url={data.sourceUrl} />}
+          {!data.inTrash && data.source === 'UPLOAD' && (
+            <Button
+              href={wikiDocumentFileUrl(data.documentId)}
+              download={data.fileName ?? undefined}
+            >
+              Download
+            </Button>
+          )}
+          {data.canDelete && !data.inTrash && (
+            <Button danger disabled={trash.isPending} onClick={() => setDeleteOpen(true)}>
+              Delete
+            </Button>
+          )}
+        </Space>
+      </div>
       <div className={styles.layout}>
-        <Flex vertical gap="middle" className={styles.main}>
-          <Space>
-            <Typography.Title level={2}>{data.title}</Typography.Title>
-            {data.inTrash && <StatusTag status="IN_TRASH" />}
-            <ConfluenceTags document={data} />
-          </Space>
+        <div className={styles.main}>
           {data.inTrash || data.fileName === null ? (
             plainText
           ) : (
@@ -62,11 +83,13 @@ export function WikiDocumentPage() {
               fallback={plainText}
             />
           )}
-        </Flex>
-        <Flex vertical gap="large" className={styles.rail}>
+        </div>
+        <div className={styles.rail}>
           <Descriptions
             column={1}
             layout="vertical"
+            colon={false}
+            classNames={{ content: styles.value }}
             items={[
               { key: 'space', label: 'Space', children: data.spaceName },
               { key: 'folder', label: 'Folder', children: data.folderName ?? '—' },
@@ -85,23 +108,7 @@ export function WikiDocumentPage() {
               },
             ]}
           />
-          <Space>
-            {data.sourceUrl !== null && <OpenInConfluence url={data.sourceUrl} />}
-            {!data.inTrash && data.source === 'UPLOAD' && (
-              <Button
-                href={wikiDocumentFileUrl(data.documentId)}
-                download={data.fileName ?? undefined}
-              >
-                Download
-              </Button>
-            )}
-            {data.canDelete && !data.inTrash && (
-              <Button danger disabled={trash.isPending} onClick={() => setDeleteOpen(true)}>
-                Delete
-              </Button>
-            )}
-          </Space>
-        </Flex>
+        </div>
       </div>
       {isDeleteOpen && (
         <ConfirmDialog

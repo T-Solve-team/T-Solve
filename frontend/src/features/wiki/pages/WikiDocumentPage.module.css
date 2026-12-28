@@ -1,17 +1,53 @@
-/* Reading column on the left, document details rail on the right. */
+/*
+ * One card: head (title, tags, actions) over a navy rule, then the reading column and the details rail.
+ * The negative margins take the card body's padding back, so that both lines reach the outline.
+ */
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ant-padding-sm) var(--ant-padding-lg);
+  margin: calc(-1 * var(--ant-padding-lg)) calc(-1 * var(--ant-padding-lg)) 0;
+  padding: var(--ant-padding) var(--ant-padding-lg);
+  border-bottom: var(--ant-line-width) solid var(--ant-color-border);
+}
+
+.titles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ant-margin-xs) var(--ant-margin-sm);
+  min-width: 0;
+}
+
 .layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 320px;
-  gap: var(--ant-padding-lg);
+  margin: 0 calc(-1 * var(--ant-padding-lg)) calc(-1 * var(--ant-padding-lg));
 }
 
 .main {
   min-width: 0;
+  padding: var(--ant-padding-lg);
 }
 
 .rail {
-  padding-left: var(--ant-padding-lg);
-  border-left: var(--ant-line-width) solid var(--ant-color-border-secondary);
+  padding: var(--ant-padding-lg);
+  border-left: var(--ant-line-width) solid var(--ant-color-border);
+}
+
+/* A rule between two details. */
+.value {
+  display: block;
+  width: 100%;
+  padding-bottom: var(--ant-padding-xs);
+  border-bottom: var(--ant-line-width) solid var(--ant-color-border-secondary);
+  overflow-wrap: anywhere;
+}
+
+.rail tr:last-child .value {
+  border-bottom: 0;
 }
 
 .content {
@@ -27,7 +63,7 @@
   }
 
   .rail {
-    padding-left: 0;
-    border-left: none;
+    border-top: var(--ant-line-width) solid var(--ant-color-border);
+    border-left: 0;
   }
 }
