@@ -106,19 +106,43 @@ class SuggestionGeneratorTest {
     }
 
     @Test
-    void asksForAShortAnswerThatKeepsEveryStep_AC_005_5_BUG_632() {
+    void asksForEveryStepOfTheBestSolution_AC_005_5_BUG_733() {
         hits(ticket(0.9));
 
         suggest(false);
 
         assertThat(prompt().getFirst().content().replaceAll("\\s+", " "))
                 .contains(
-                        "Keep the answer short",
-                        "Skip the greeting, introduction and closing sentence",
-                        "Do not repeat the issue",
-                        "Write one short sentence per step",
-                        "Leave out background",
-                        "Keep every step the employee needs");
+                        "give all of its resolution steps",
+                        "as a numbered list",
+                        "Never stop after the first step",
+                        "Skip the greeting, introduction, background and closing sentence",
+                        "Do not repeat the issue");
+    }
+
+    @Test
+    void sendsNoEmailAddressOfASource_AC_005_6_BUG_733() {
+        hits(new RetrievedTicketSolution(
+                UUID.randomUUID(),
+                "Symptoms 90",
+                "Root cause 90",
+                "Sign in as minh.nt@bluefin.vn",
+                "Workaround 90",
+                "Scope 90",
+                "DEPARTMENT",
+                0.9));
+
+        suggest(false);
+
+        assertThat(userPrompt()).contains("Sign in as [email]").doesNotContain("minh.nt@bluefin.vn");
+    }
+
+    @Test
+    void returnsPlainCharactersInsteadOfEntities_AC_005_5_BUG_733() {
+        hits(ticket(0.9));
+        when(llm.chatInJob(anyList(), any())).thenReturn("1. Settings &gt; Devices &amp; more");
+
+        assertThat(suggest(false).suggestedSolution()).isEqualTo("1. Settings > Devices & more");
     }
 
     @Test
