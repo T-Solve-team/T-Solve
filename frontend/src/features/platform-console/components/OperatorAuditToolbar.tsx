@@ -34,7 +34,7 @@ export function OperatorAuditToolbar() {
 
   return (
     <Flex align="start" gap="middle" wrap>
-      <Flex vertical gap="small">
+      <Flex vertical gap="small" className={styles.group}>
         <label htmlFor="operator-audit-action">Action</label>
         <Select
           id="operator-audit-action"
@@ -89,7 +89,7 @@ export function OperatorAuditToolbar() {
         )}
       </Flex>
       {(workspaceId || signupId) && (
-        <Flex vertical gap="small">
+        <Flex vertical gap="small" className={styles.group}>
           <Typography.Text>{workspaceId ? 'One Workspace' : 'One Sign-up'}</Typography.Text>
           <Button onClick={() => update({ workspaceId: null, signupId: null })}>
             {workspaceId ? 'Show all Workspaces' : 'Show all Sign-ups'}

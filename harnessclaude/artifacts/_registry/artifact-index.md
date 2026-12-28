@@ -479,5 +479,7 @@ Master registry of all artifacts in this workspace.
 | — | test-report | platform-console | pass | artifacts/06-evaluation/platform-console/kan-695-shell-test-report.md |
 | — | review | project-integration | pass | artifacts/06-evaluation/project-integration/kan-689-screen-restyle-review.md |
 | — | test-report | project-integration | fail | artifacts/06-evaluation/project-integration/kan-689-screen-restyle-test-report.md |
+| — | review | platform-console | fail | artifacts/06-evaluation/platform-console/kan-695-console-pages-review.md |
+| — | test-report | platform-console | pass | artifacts/06-evaluation/platform-console/kan-695-console-pages-test-report.md |
 | — | review | identity | pass | artifacts/06-evaluation/identity/kan-687-signed-out-pages-review.md |
 | — | test-report | identity | pass | artifacts/06-evaluation/identity/kan-687-signed-out-pages-test-report.md |

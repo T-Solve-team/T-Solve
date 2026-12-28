@@ -14,6 +14,7 @@ import {
 import { formatDateTime, PAGE_SIZE } from '@/shared/lib';
 import { isMsgCode, msg, showMessage } from '@/shared/messages';
 import { cells, DataTable, type DataTableColumn } from '@/shared/ui';
+import phone from '../components/PhoneStack.module.css';
 import { RejectSignupDialog } from '../components/RejectSignupDialog';
 import { conflictText, prefilledReason, REVIEW_TEXTS } from '../hooks/signup-review';
 
@@ -39,6 +40,7 @@ const EMAIL: DataTableColumn<SignupReview> = {
   key: 'email',
   title: 'Email',
   width: 180,
+  className: phone.full,
   render: (_, row) => cells.text(row.email),
 };
 const SIGNED_UP: DataTableColumn<SignupReview> = {
@@ -143,6 +145,7 @@ export function SignupsPage() {
     title: 'Status',
     width: 280,
     ellipsis: false,
+    className: phone.full,
     render: (_, row) => (
       <Flex vertical>
         <Typography.Text ellipsis={{ tooltip: true }}>
@@ -172,6 +175,7 @@ export function SignupsPage() {
     // Narrow, so the Open columns fit beside the sider and the fixed column covers none (BUG-662).
     width: 180,
     fixed: 'right',
+    className: phone.full,
     render: (_, row) => {
       const busy = row.status === 'PROVISIONING';
       return (
@@ -207,7 +211,8 @@ export function SignupsPage() {
   const decisionColumn: DataTableColumn<SignupReview> = {
     key: 'decision',
     title: 'Decision',
-    width: 360,
+    width: 500,
+    className: phone.full,
     render: (_, row) => cells.text(decision(row)),
   };
   const columns =
@@ -242,22 +247,25 @@ export function SignupsPage() {
           action={notice.reject && <RejectButton offer={notice.reject} onOpen={openReject} />}
         />
       )}
-      <DataTable<SignupReview>
-        label="Sign-ups"
-        columns={columns}
-        rows={list.data?.content}
-        rowKey={(row) => row.signupId}
-        loading={list.isFetching}
-        error={list.isError ? list.error : null}
-        onRetry={() => void list.refetch()}
-        pagination={{
-          page,
-          total: list.data?.page.totalElements ?? 0,
-          onChange: (next) =>
-            setParams(view === 'HISTORY' ? { view, page: String(next) } : { page: String(next) }),
-        }}
-        scrollX={1040}
-      />
+      <div className={phone.phone}>
+        <DataTable<SignupReview>
+          label="Sign-ups"
+          columns={columns}
+          rows={list.data?.content}
+          rowKey={(row) => row.signupId}
+          loading={list.isFetching}
+          error={list.isError ? list.error : null}
+          onRetry={() => void list.refetch()}
+          pagination={{
+            page,
+            total: list.data?.page.totalElements ?? 0,
+            onChange: (next) =>
+              setParams(view === 'HISTORY' ? { view, page: String(next) } : { page: String(next) }),
+          }}
+          scrollX={columns.reduce((total, column) => total + Number(column.width), 0)}
+          stacked
+        />
+      </div>
       {rejecting && (
         <RejectSignupDialog
           signup={rejecting.signup}
