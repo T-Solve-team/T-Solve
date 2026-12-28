@@ -68,6 +68,38 @@ describe('ConsoleLayout', () => {
     expect(menu().queryByRole('link', { name: 'Alerts' })).not.toBeInTheDocument();
   });
 
+  it('opens the menu in a drawer that a choice closes (BUG-750)', async () => {
+    const user = userEvent.setup();
+    renderApp('/audit', CONSOLE);
+
+    await user.click(await screen.findByRole('button', { name: 'Open menu' }, { timeout: 5000 }));
+    const drawer = await screen.findByRole('dialog', { name: 'Menu' });
+    expect(within(drawer).getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
+    await user.click(within(drawer).getByRole('link', { name: 'Workspaces' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(await screen.findByRole('heading', { level: 1, name: 'Workspaces' })).toBeVisible();
+  });
+
+  it('shows the T-Solve logo with the Console name (BUG-751)', async () => {
+    renderApp('/audit', CONSOLE);
+
+    const name = await screen.findByText('T-Solve Console', {}, { timeout: 5000 });
+
+    expect(name.parentElement?.querySelector('svg')).toBeInTheDocument();
+  });
+
+  it('shows the page title once, as the H1 of the header in the heading font (BUG-752)', async () => {
+    renderApp('/audit', CONSOLE);
+    await screen.findByRole('table', {}, { timeout: 5000 });
+
+    const titles = screen.getAllByRole('heading', { level: 1 });
+
+    expect(titles).toHaveLength(1);
+    expect(titles[0]).toHaveTextContent('Operator Audit');
+    expect(titles[0]?.closest('header')).toBeInTheDocument();
+  });
+
   it('edge 2 keeps the menu links when a later overview refresh fails', async () => {
     const user = userEvent.setup();
     let calls = 0;

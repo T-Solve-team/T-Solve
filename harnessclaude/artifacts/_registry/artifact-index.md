@@ -473,3 +473,5 @@ Master registry of all artifacts in this workspace.
 | — | test-report | wiki | pass | artifacts/06-evaluation/wiki/task-31-wiki-other-screens-test-report.md |
 | — | review | import-ticket-list | pass | artifacts/06-evaluation/import-ticket-list/kan-688-restyle-review.md |
 | — | test-report | import-ticket-list | pass | artifacts/06-evaluation/import-ticket-list/kan-688-restyle-test-report.md |
+| — | review | platform-console | pass | artifacts/06-evaluation/platform-console/kan-695-shell-review.md |
+| — | test-report | platform-console | pass | artifacts/06-evaluation/platform-console/kan-695-shell-test-report.md |

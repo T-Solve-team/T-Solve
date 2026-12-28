@@ -217,7 +217,6 @@ export function SignupsPage() {
 
   return (
     <Flex vertical gap="large">
-      <Typography.Title level={1}>Sign-ups</Typography.Title>
       <Tabs
         type="card"
         activeKey={view}
