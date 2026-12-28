@@ -151,7 +151,7 @@ import styles from './WikiHomePage.module.css';
 - ❌ No hex/rgb colours, no pixel font sizes — use `var(--ant-…)` (`calc()` on a token is fine).
   The Figma text styles "Section title" 24 and "Number" 40 have no antd token: use `var(--font-size-section-title)` and
   `var(--font-size-number)` (`app/theme/archivo.css`). Two exceptions: icon glyph sizes in `shared/ui` and
-  `app/pages/ErrorPages.module.css` may be in px; the landing page and sign-up (`features/signup`) set their own colours
+  `shared/ui/ForbiddenPage/ErrorPages.module.css` may be in px; the landing page and sign-up (`features/signup`) set their own colours
   (once, in `baseDomain.module.css`) and display sizes (platform-console C17).
 - ❌ No `style={{…}}` except for values computed at runtime (e.g. a chart width).
 - ❌ No global CSS (the exceptions: antd's `reset.css`, the `@fontsource/inter` font files and

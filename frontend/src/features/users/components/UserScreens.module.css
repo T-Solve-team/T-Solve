@@ -149,6 +149,12 @@
   background: var(--ant-color-fill-alter);
 }
 
+/* Why the status button is off: a narrow block that ends where the button does. */
+.explanation {
+  max-width: 360px;
+  text-align: right;
+}
+
 .columns {
   display: grid;
   grid-template-columns: minmax(0, 13fr) minmax(280px, 7fr);

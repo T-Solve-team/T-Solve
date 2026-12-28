@@ -32,7 +32,7 @@ const COLUMNS: DataTableColumn<OperatorAuditEntry>[] = [
   {
     key: 'action',
     title: 'Action',
-    width: 160,
+    width: 220,
     render: (_, e) => cells.text(actionLabel(e.action)),
   },
   {

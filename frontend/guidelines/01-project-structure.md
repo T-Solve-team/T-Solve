@@ -23,7 +23,7 @@ frontend/
 │   │   ├── dev/                     # DevUserSwitcher (mock users), KitPage (/dev/kit) — dev builds only
 │   │   ├── layout/                  # AppShell, SideMenu, UserMenu, menu-config.ts
 │   │   ├── theme/                   # theme.ts (antd tokens from Figma STYLES)
-│   │   └── pages/                   # ForbiddenPage (403), NotFoundPage (404), RouteErrorPage, SessionErrorPage
+│   │   └── pages/                   # NotFoundPage (404), RouteErrorPage, SessionErrorPage (403: shared/ui)
 │   ├── features/                    # BUSINESS SCREENS — owner: the feature's developer
 │   │   └── <feature>/               # see §3
 │   ├── shared/                      # REUSABLE, NO BUSINESS FLOW — owner: FE Lead

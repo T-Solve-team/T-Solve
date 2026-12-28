@@ -8,9 +8,9 @@ import { StatusTag, type StatusTagStatus } from '../StatusTag';
  * table formats values the same way.
  */
 export const cells = {
-  /** Kind=Text: one line, cut with "…", full text on hover. Empty values show nothing. */
+  /** Kind=Text: one line, cut with "…", full text on hover. Empty values show "—". */
   text: (value: string | null | undefined) =>
-    value ? <Typography.Text ellipsis={{ tooltip: value }}>{value}</Typography.Text> : null,
+    value ? <Typography.Text ellipsis={{ tooltip: value }}>{value}</Typography.Text> : '—',
   /** Kind=Link: brand-colour link to another screen (e.g. the Ticket ID → Ticket Detail). */
   link: (to: string, text: string) => <Link to={to}>{text}</Link>,
   /** Kind=Tag: a status. */

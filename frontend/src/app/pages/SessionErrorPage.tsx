@@ -1,7 +1,7 @@
 import { ExclamationCircleOutlined } from '@ant-design/icons';
 import { Button, Result } from 'antd';
 import { msg } from '@/shared/messages';
-import styles from './ErrorPages.module.css';
+import { errorPageStyles as styles } from '@/shared/ui';
 
 type SessionErrorPageProps = {
   /** Refetches the session. Passed in by the guard: calling useSession() here would add a second observer,

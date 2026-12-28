@@ -212,7 +212,8 @@ export function SignupsPage() {
     title: 'Decision',
     width: 500,
     className: phone.full,
-    render: (_, row) => cells.text(decision(row)),
+    ellipsis: false,
+    render: (_, row) => decision(row),
   };
   const columns =
     view === 'OPEN'

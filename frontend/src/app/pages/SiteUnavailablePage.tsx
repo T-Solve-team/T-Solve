@@ -1,7 +1,7 @@
 import { QuestionCircleOutlined, StopOutlined } from '@ant-design/icons';
 import { Result } from 'antd';
 import { msg } from '@/shared/messages';
-import styles from './ErrorPages.module.css';
+import { errorPageStyles as styles } from '@/shared/ui';
 
 /**
  * The whole page when the site does not exist (MSG119) or its Workspace is suspended (MSG120): in place of every

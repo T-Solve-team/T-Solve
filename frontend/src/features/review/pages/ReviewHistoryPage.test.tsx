@@ -128,7 +128,7 @@ describe('Review History', () => {
       .getAllByRole('row')
       .filter((row) => within(row).queryByRole('link', { name: TITLE }));
     expect(rows).toHaveLength(8);
-    for (const row of rows) expect(within(row).getAllByRole('cell')[5]).toBeEmptyDOMElement();
+    for (const row of rows) expect(within(row).getAllByRole('cell')[5]).toHaveTextContent('—');
   });
 
   it('AC-008.2 sends Department/decision/page/sort filters to the server, goes back to all Departments and decisions and restores URL state with Back (BUG-111)', async () => {

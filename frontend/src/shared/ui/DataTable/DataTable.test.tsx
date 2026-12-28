@@ -4,6 +4,7 @@ import { AppProviders } from '@/app/providers/AppProviders';
 import { ApiError } from '@/shared/api';
 import { msg } from '@/shared/messages';
 import { renderWithProviders } from '@/test/render';
+import { cells } from './cells';
 import { DataTable, type DataTableColumn } from './DataTable';
 
 type Row = { id: number; name: string; note: string };
@@ -134,6 +135,11 @@ describe('DataTable', () => {
 
     rerender(<AppProviders queryClient={queryClient}>{table()}</AppProviders>);
     expect(screen.getByRole('cell', { name: 'Alpha' })).not.toHaveAttribute('data-label');
+  });
+
+  it('shows "—" for an empty text cell (BUG-814)', () => {
+    renderWithProviders(<>{cells.text(null)}</>);
+    expect(screen.getByText('—')).toBeInTheDocument();
   });
 
   it('says what is empty and offers the next step', () => {

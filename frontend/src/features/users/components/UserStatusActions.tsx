@@ -14,6 +14,7 @@ import { ConfirmDialog, ErrorState, LoadingState } from '@/shared/ui';
 import { useUserHandoverOptions } from '../hooks/useUserDetail';
 import { useChangeUserStatus } from '../hooks/useUserMutations';
 import { HandOverResponsibilitiesModal } from './HandOverResponsibilitiesModal';
+import styles from './UserScreens.module.css';
 
 type UserStatusActionsProps = { user: UserDetail };
 
@@ -96,7 +97,11 @@ export function UserStatusActions({ user }: UserStatusActionsProps) {
         >
           {isActive ? 'Deactivate' : 'Reactivate'}
         </Button>
-        {explanation && <Typography.Text id={selfHelpId}>{explanation}</Typography.Text>}
+        {explanation && (
+          <Typography.Text id={selfHelpId} className={styles.explanation}>
+            {explanation}
+          </Typography.Text>
+        )}
         {needsHandoverCompletion && (
           <Button disabled={change.isPending} onClick={() => setDialog('handover')}>
             Hand Over Responsibilities

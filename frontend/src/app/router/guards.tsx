@@ -2,7 +2,7 @@ import { Navigate, Outlet, useLocation, useSearchParams } from 'react-router';
 import { useSiteStatus } from '@/shared/api';
 import { landingPath, useSession, type Role } from '@/shared/auth';
 import { paths } from '@/shared/routing';
-import { ForbiddenPage } from '../pages/ForbiddenPage';
+import { ForbiddenPage } from '@/shared/ui';
 import { SessionErrorPage } from '../pages/SessionErrorPage';
 import { FullPageLoading } from './FullPageLoading';
 

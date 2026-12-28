@@ -1,10 +1,9 @@
 /** 11.5 Space Settings — Report3 UC-45–UC-47 (11.7 in the route map). */
-import { Button, Descriptions, Flex, Result, Tabs, Typography } from 'antd';
+import { Button, Descriptions, Flex, Tabs, Typography } from 'antd';
 import { useState } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 import { useGetWikiSpaceSettings, useListWikiSpaces } from '@/shared/api';
-import { msg } from '@/shared/messages';
-import { ConfirmDialog, ErrorState, LoadingState } from '@/shared/ui';
+import { ConfirmDialog, ErrorState, ForbiddenPage, LoadingState } from '@/shared/ui';
 import { ConfluenceLinkPanel } from '../components/ConfluenceLinkPanel';
 import { GrantAccessModal } from '../components/GrantAccessModal';
 import { PermissionTables } from '../components/PermissionTables';
@@ -28,8 +27,7 @@ export function SpaceSettingsPage() {
   if (spaces.isPending) return <LoadingState />;
   if (spaces.isError)
     return <ErrorState error={spaces.error} onRetry={() => void spaces.refetch()} />;
-  if (!isManager || settings.error?.status === 403)
-    return <Result status="403" title="403" subTitle={msg('MSG08')} />;
+  if (!isManager || settings.error?.status === 403) return <ForbiddenPage />;
   if (settings.isPending) return <LoadingState />;
   if (settings.isError)
     return <ErrorState error={settings.error} onRetry={() => void settings.refetch()} />;
