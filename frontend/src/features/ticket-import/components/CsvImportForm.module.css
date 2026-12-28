@@ -1,0 +1,4 @@
+/* The class is repeated so that it wins over antd's own button padding (BUG-722). */
+.template.template {
+  padding-inline: 0;
+}

@@ -14,6 +14,7 @@ import { useListSearchParams } from '@/shared/routing';
 import { cells, DataTable, LoadingState, type DataTableColumn } from '@/shared/ui';
 import { ImportTabs } from '../components/ImportTabs';
 import { useManagedProjectOptions } from '../hooks/useManagedProjects';
+import styles from './ImportHistoryPage.module.css';
 
 const COLUMNS: DataTableColumn<ImportHistoryItem>[] = [
   {
@@ -104,9 +105,8 @@ export function ImportHistoryPage() {
   }
 
   return (
-    <Flex vertical gap="large">
-      <ImportTabs active="history" />
-      <Flex align="start" gap="middle" wrap>
+    <ImportTabs active="history">
+      <Flex align="start" gap="middle" wrap className={styles.toolbar}>
         <Flex vertical gap="small">
           <label htmlFor="import-history-project">Project</label>
           <Select
@@ -158,23 +158,25 @@ export function ImportHistoryPage() {
       {history.isPending ? (
         <LoadingState />
       ) : (
-        <DataTable<ImportHistoryItem>
-          label="Import History"
-          columns={COLUMNS}
-          rows={history.data?.content}
-          rowKey={(row) => row.batchId}
-          loading={history.isFetching}
-          error={history.isError ? history.error : null}
-          onRetry={() => void history.refetch()}
-          pagination={{
-            page: list.page,
-            total: history.data?.page.totalElements ?? 0,
-            onChange: list.setPage,
-          }}
-          scrollX={1000}
-        />
+        <div className={styles.history}>
+          <DataTable<ImportHistoryItem>
+            label="Import History"
+            columns={COLUMNS}
+            rows={history.data?.content}
+            rowKey={(row) => row.batchId}
+            loading={history.isFetching}
+            error={history.isError ? history.error : null}
+            onRetry={() => void history.refetch()}
+            pagination={{
+              page: list.page,
+              total: history.data?.page.totalElements ?? 0,
+              onChange: list.setPage,
+            }}
+            scrollX={1000}
+          />
+        </div>
       )}
-    </Flex>
+    </ImportTabs>
   );
 }
 

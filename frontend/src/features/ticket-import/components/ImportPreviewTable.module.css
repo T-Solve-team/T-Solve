@@ -1,3 +1,11 @@
+@media (max-width: 760px) {
+  /* The total, two pages and both arrows then fit on one line down to 360 px (BUG-724). */
+  /* shortcut: from three pages the next arrow still wraps; needs a shorter pager in DataTable. */
+  .rows.rows.rows li {
+    margin-inline-end: 0;
+  }
+}
+
 /* "anywhere" lets the inline-flex button shrink and wrap titles without spaces (BUG-599). */
 .title {
   height: auto;
