@@ -464,3 +464,12 @@ Master registry of all artifacts in this workspace.
 | — | session-log | ticket-review | passing | artifacts/05-implementation/ticket-review/task-32-ai-check-restyle.md |
 | — | review | ticket-review | pass | artifacts/06-evaluation/ticket-review/task-32-ai-check-restyle-review.md |
 | — | test-report | ticket-review | pass | artifacts/06-evaluation/ticket-review/task-32-ai-check-restyle-test-report.md |
+| — | session-log | chatbot | passing | artifacts/05-implementation/chatbot/task-684-chat-screen.md |
+| — | review | triage | pass | artifacts/06-evaluation/triage/quick-KAN-686-issue-assist-restyle-review.md |
+| — | test-report | triage | pass | artifacts/06-evaluation/triage/quick-KAN-686-issue-assist-restyle-test-report.md |
+| — | review | wiki | pass | artifacts/06-evaluation/wiki/task-30-wiki-home-restyle-review.md |
+| — | test-report | wiki | pass | artifacts/06-evaluation/wiki/task-30-wiki-home-restyle-test-report.md |
+| — | review | wiki | pass | artifacts/06-evaluation/wiki/task-31-wiki-other-screens-review.md |
+| — | test-report | wiki | pass | artifacts/06-evaluation/wiki/task-31-wiki-other-screens-test-report.md |
+| — | review | import-ticket-list | pass | artifacts/06-evaluation/import-ticket-list/kan-688-restyle-review.md |
+| — | test-report | import-ticket-list | pass | artifacts/06-evaluation/import-ticket-list/kan-688-restyle-test-report.md |

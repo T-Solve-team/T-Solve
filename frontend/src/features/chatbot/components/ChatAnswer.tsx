@@ -71,7 +71,6 @@ export function ChatAnswer({
       <Button
         key={index}
         size="small"
-        shape="round"
         className={styles.marker}
         disabled={!hasCitation}
         aria-controls={hasCitation ? targetId : undefined}

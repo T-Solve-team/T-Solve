@@ -1,0 +1,6 @@
+/* The shared choices over a navy rule that reaches the card's outline, as on the document page. */
+.head {
+  margin: calc(-1 * var(--ant-padding-lg)) calc(-1 * var(--ant-padding-lg)) 0;
+  padding: var(--ant-padding) var(--ant-padding-lg) 0;
+  border-bottom: var(--ant-line-width) solid var(--ant-color-border);
+}

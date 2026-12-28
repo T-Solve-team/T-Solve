@@ -59,11 +59,11 @@ export function PermissionTables({ settings, isBusy, onRemove }: PermissionTable
     },
   ];
   const userFields = [
-    ['fullName', 'Full name', 200],
-    ['email', 'Email', 240],
-    ['homeDepartments', 'Departments', 180],
-    ['grantedBy', 'Granted by', 200],
-    ['grantedAt', 'Date', 180],
+    ['fullName', 'Full name', 150],
+    ['email', 'Email', 220],
+    ['homeDepartments', 'Departments', 130],
+    ['grantedBy', 'Granted by', 140],
+    ['grantedAt', 'Date', 150],
   ] as const;
   const users: DataTableColumn<UserRow>[] = userFields.map(([key, title, width]) => ({
     key,
@@ -86,7 +86,7 @@ export function PermissionTables({ settings, isBusy, onRemove }: PermissionTable
   users.push({
     key: 'remove',
     title: 'Remove',
-    width: 120,
+    width: 110,
     render: (_, row) => (
       <Button
         danger
@@ -116,7 +116,7 @@ export function PermissionTables({ settings, isBusy, onRemove }: PermissionTable
           columns={users}
           rows={settings.users}
           rowKey={(row) => row.permissionId}
-          scrollX={1120}
+          scrollX={900}
         />
       </SectionCard>
     </Flex>

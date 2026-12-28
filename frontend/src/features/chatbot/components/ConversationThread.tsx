@@ -135,7 +135,7 @@ export function ConversationThread({
 function QuestionHeading({ question, initials }: { question: string; initials: string }) {
   return (
     <header className={styles.question}>
-      <Avatar aria-hidden size={28} className={styles.avatar}>
+      <Avatar aria-hidden shape="square" size={28} className={styles.avatar}>
         {initials}
       </Avatar>
       <h2>{question}</h2>

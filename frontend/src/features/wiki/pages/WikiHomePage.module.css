@@ -1,14 +1,36 @@
 /*
- * 11.1 explorer (KAN-372, plans/261118-1513-wiki-ui-redesign-preview/wiki-variant-b.html):
- * navigator | list | preview in one card that fills the viewport under the 72px header; each pane scrolls.
+ * 11.1 explorer (KAN-372, restyled KAN-685): navigator | list | preview in one card that fills the viewport under
+ * the 72px header; each pane scrolls.
  */
+
+/* Top of the list pane (AC-002.14). Top-aligned so MSG02 under the search box moves nothing. */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--ant-margin-xs);
+  padding: var(--ant-padding) var(--ant-padding-lg) 0;
+}
+
+.search.search {
+  flex: 1 1 200px;
+  min-width: 0;
+  margin-bottom: 0;
+}
+
+.actions {
+  display: flex;
+  gap: var(--ant-margin-xs);
+  margin-left: auto;
+}
+
 .explorer {
   display: grid;
-  grid-template-columns: 256px minmax(0, 1fr) 360px;
+  grid-template-columns: 240px minmax(0, 1fr) 360px;
   grid-template-areas: 'nav list preview';
   /* App shell: header 72 + content padding 24 top, 32 bottom. */
   height: calc(100vh - 128px);
-  min-height: 560px;
+  min-height: 520px;
   overflow: hidden;
   border-radius: var(--ant-border-radius-lg);
   background: var(--ant-color-bg-container);
@@ -17,26 +39,27 @@
 
 .navigator {
   grid-area: nav;
-  display: flex;
-  flex-direction: column;
-  gap: var(--ant-margin);
   min-width: 0;
-  padding: var(--ant-padding) var(--ant-padding-sm);
   overflow-y: auto;
-  border-right: var(--ant-line-width) solid var(--ant-color-border-secondary);
+  border-right: var(--ant-line-width) solid var(--ant-color-border);
 }
 
 .group {
   display: flex;
   flex-direction: column;
-  gap: var(--ant-margin-xxs);
   min-width: 0;
 }
 
+.spaces {
+  padding-top: var(--ant-padding-sm);
+  border-top: var(--ant-line-width) solid var(--ant-color-border);
+}
+
 .label {
-  padding: 0 var(--ant-padding-xs);
+  padding: 0 var(--ant-padding) var(--ant-padding-xxs);
   color: var(--ant-color-text-secondary);
   font-size: var(--ant-font-size-sm);
+  font-weight: var(--ant-font-weight-strong);
 }
 
 .entry {
@@ -45,8 +68,7 @@
   gap: var(--ant-margin-xs);
   min-width: 0;
   min-height: var(--ant-control-height-lg);
-  padding: var(--ant-padding-xxs) var(--ant-padding-xs);
-  border-radius: var(--ant-border-radius);
+  padding: var(--ant-padding-xxs) var(--ant-padding);
   color: var(--ant-color-text);
   transition: background-color 0.15s ease;
 }
@@ -56,10 +78,11 @@
   color: var(--ant-color-text);
 }
 
+/* Inside the line: entries and rows run to the edges of a clipped card. */
 .entry:focus-visible,
 .row:focus-visible {
   outline: var(--ant-line-width-focus) solid var(--ant-color-primary-border);
-  outline-offset: 1px;
+  outline-offset: calc(-1 * var(--ant-line-width-focus));
 }
 
 .entry[aria-current='page'] {
@@ -71,6 +94,7 @@
 .spaceEntry {
   flex-direction: column;
   align-items: stretch;
+  justify-content: center;
   gap: 0;
 }
 
@@ -80,7 +104,11 @@
   font-weight: normal;
 }
 
-/* Folder tree title: the name ellipsizes, the "⋯" button stays inside the 256px column. */
+.tree {
+  margin: 0 var(--ant-margin-xs) var(--ant-margin-xs);
+}
+
+/* Folder tree title: the name ellipsizes, the "⋯" button stays inside the 240px column. */
 .folderTitle {
   display: flex;
   align-items: center;
@@ -105,40 +133,28 @@
   min-height: 0;
 }
 
-/* One row: the search shrinks first; buttons keep their size. Top-aligned so MSG02 under the box moves nothing. */
-.toolbar {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--ant-margin-xs);
-  padding: var(--ant-padding) var(--ant-padding-lg);
-  border-bottom: var(--ant-line-width) solid var(--ant-color-border-secondary);
-}
-
-.search.search {
-  flex: 1;
-  min-width: 0;
-  margin-bottom: 0;
-}
-
 .listTitle {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: var(--ant-margin);
-  padding: var(--ant-padding) var(--ant-padding-lg) var(--ant-padding-xs);
+  gap: var(--ant-margin-xxs) var(--ant-margin);
+  padding: var(--ant-padding) var(--ant-padding-lg);
+  border-bottom: var(--ant-line-width) solid var(--ant-color-border);
 }
 
-.listTitle h2.ellipsis {
-  margin: 0;
-  font-size: var(--ant-font-size-heading-4);
-  line-height: var(--ant-line-height-heading-4);
-}
-
-.ellipsis {
+/* The "Section title" style of the kit (as DashboardFigures). */
+.listTitle h2,
+h3.previewTitle.previewTitle {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: calc(var(--ant-font-size-heading-3) * 1.5);
+  font-stretch: 74%;
+  font-weight: 800;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+  word-spacing: 0.06em;
 }
 
 .nowrap {
@@ -150,7 +166,6 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 0 var(--ant-padding-sm) var(--ant-padding);
 }
 
 .list {
@@ -161,11 +176,10 @@
 
 .row {
   display: grid;
-  grid-template-columns: var(--ant-control-height) minmax(0, 1fr) auto;
-  align-items: center;
+  grid-template-columns: var(--ant-control-height) minmax(0, 1fr);
   gap: var(--ant-margin-sm);
-  padding: var(--ant-padding-sm) var(--ant-padding-xs);
-  border-radius: var(--ant-border-radius-lg);
+  padding: var(--ant-padding-sm) var(--ant-padding-lg);
+  border-bottom: var(--ant-line-width) solid var(--ant-color-border-secondary);
   color: var(--ant-color-text);
   transition: background-color 0.15s ease;
 }
@@ -189,53 +203,74 @@
   color: var(--ant-color-primary);
 }
 
+.row[aria-current='true'] .fileIcon {
+  background: var(--ant-color-bg-container);
+}
+
 .rowMain {
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .rowTitle {
   display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   font-weight: var(--ant-font-weight-strong);
 }
 
 .rowSub,
 .rowEnd {
   display: flex;
-  gap: var(--ant-margin-sm);
-  overflow: hidden;
+  flex-wrap: wrap;
+  gap: var(--ant-margin-xxs) var(--ant-margin-sm);
   color: var(--ant-color-text-secondary);
   font-size: var(--ant-font-size-sm);
-  white-space: nowrap;
 }
 
 .rowEnd {
-  flex-direction: column;
-  align-items: flex-end;
-  gap: var(--ant-margin-xxs);
+  align-items: center;
+  margin-top: var(--ant-margin-xxs);
 }
 
 .preview {
   grid-area: preview;
   min-width: 0;
-  padding: var(--ant-padding-lg);
   overflow-y: auto;
-  border-left: var(--ant-line-width) solid var(--ant-color-border-secondary);
-  background: var(--ant-color-bg-layout);
+  border-left: var(--ant-line-width) solid var(--ant-color-border);
 }
 
-.previewTitle.previewTitle {
-  margin: 0;
-  overflow-wrap: anywhere;
+.previewHead {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ant-margin-xs);
+  padding: var(--ant-padding) var(--ant-padding-lg);
+  border-bottom: var(--ant-line-width) solid var(--ant-color-border);
+}
+
+.previewActions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ant-margin-xs);
+}
+
+.previewBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ant-margin);
+  padding: var(--ant-padding) var(--ant-padding-lg) var(--ant-padding-lg);
 }
 
 .details {
   display: grid;
-  grid-template-columns: 88px minmax(0, 1fr);
-  gap: var(--ant-margin-xs) var(--ant-margin-sm);
+  grid-template-columns: 72px minmax(0, 1fr);
+  column-gap: var(--ant-margin-sm);
   margin: 0;
+}
+
+.details dt,
+.details dd {
+  margin: 0;
+  padding: var(--ant-padding-xxs) 0;
+  border-bottom: var(--ant-line-width) solid var(--ant-color-border-secondary);
 }
 
 .details dt {
@@ -243,7 +278,6 @@
 }
 
 .details dd {
-  margin: 0;
   overflow-wrap: anywhere;
 }
 
@@ -272,7 +306,7 @@
 /* Below 1280px the preview moves under the list and the page scrolls instead of the panes. */
 @media (max-width: 1279px) {
   .explorer {
-    grid-template-columns: 256px minmax(0, 1fr);
+    grid-template-columns: 240px minmax(0, 1fr);
     grid-template-areas:
       'nav list'
       'nav preview';
@@ -287,7 +321,7 @@
 
   .preview {
     border-left: none;
-    border-top: var(--ant-line-width) solid var(--ant-color-border-secondary);
+    border-top: var(--ant-line-width) solid var(--ant-color-border);
   }
 }
 
@@ -303,6 +337,48 @@
 
   .navigator {
     border-right: none;
-    border-bottom: var(--ant-line-width) solid var(--ant-color-border-secondary);
+    border-bottom: var(--ant-line-width) solid var(--ant-color-border);
+  }
+}
+
+@media (max-width: 575px) {
+  .search.search {
+    flex-basis: 100%;
+  }
+
+  .actions {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .upload {
+    flex: 1;
+  }
+
+  .toolbar {
+    padding: var(--ant-padding-sm) var(--ant-padding) 0;
+  }
+
+  .listTitle,
+  .previewHead {
+    padding: var(--ant-padding-sm) var(--ant-padding);
+  }
+
+  .previewBody {
+    padding: var(--ant-padding);
+  }
+
+  .previewActions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .row {
+    grid-template-columns: var(--ant-control-height-sm) minmax(0, 1fr);
+    padding: var(--ant-padding-sm) var(--ant-padding);
+  }
+
+  .fileIcon {
+    width: var(--ant-control-height-sm);
+    height: var(--ant-control-height-sm);
   }
 }

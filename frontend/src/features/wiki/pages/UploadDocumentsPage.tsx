@@ -5,13 +5,21 @@ import { useNavigate, useSearchParams } from 'react-router';
 import { ApiError, useListWikiFolders, useListWikiSpaces } from '@/shared/api';
 import { msg } from '@/shared/messages';
 import { paths } from '@/shared/routing';
-import { AppForm, ErrorState, FileDropzone, FormField, LoadingState } from '@/shared/ui';
+import {
+  AppForm,
+  ErrorState,
+  FileDropzone,
+  FormField,
+  LoadingState,
+  SectionCard,
+} from '@/shared/ui';
 import {
   WikiUploadTable,
   type WikiUploadField,
   type WikiUploadRow,
 } from '../components/WikiUploadTable';
 import { useWikiUpload } from '../hooks/useWikiUpload';
+import styles from './UploadDocumentsPage.module.css';
 
 const MAX_FILES = 10;
 const MAX_BYTES = 10 * 1024 * 1024;
@@ -154,81 +162,83 @@ export function UploadDocumentsPage() {
   }
 
   return (
-    <AppForm>
-      <Flex vertical gap="middle">
-        <Space align="start">
-          <FormField label="Folder" htmlFor="wiki-folder">
-            <TreeSelect
-              id="wiki-folder"
-              value={folderId ?? ''}
-              disabled={isBusy}
-              popupMatchSelectWidth={false}
-              styles={{ popup: { root: { maxWidth: 'calc(100vw - 32px)' } } }}
-              treeDefaultExpandAll
-              virtual={false}
-              treeData={[{ value: '', title: 'Top level', children: children(null) }]}
-              onChange={(folder: string) =>
-                setParams((current) => {
-                  const next = new URLSearchParams(current);
-                  if (folder) next.set('folder', folder);
-                  else next.delete('folder');
-                  return next;
-                })
-              }
-            />
-          </FormField>
-          <FormField label="Visibility" htmlFor="wiki-visibility">
-            <Select
-              id="wiki-visibility"
-              virtual={false}
-              value={visibility}
-              options={[
-                { value: 'DEPARTMENT', label: 'Department' },
-                { value: 'COMPANY_WIDE', label: 'Company-wide' },
-              ]}
-              disabled={isBusy}
-              onChange={setVisibility}
-            />
-          </FormField>
-        </Space>
-        <FileDropzone
-          label="Files"
-          accept=".pdf,.docx"
-          hint="PDF or DOCX, up to 10 files, at most 10 MB each."
-          disabled={isBusy}
-          onAdd={addFiles}
-        />
-        {errors.map((error) => (
-          <Alert key={error} type="error" showIcon title={error} />
-        ))}
-        {extract.isPending && <LoadingState />}
-        <WikiUploadTable
-          rows={rows}
-          isBusy={isBusy}
-          onChange={(id, change) =>
-            setRows((current) =>
-              current.map((row) =>
-                row.id === id ? { ...row, ...change, fieldErrors: undefined } : row,
-              ),
-            )
-          }
-          onRemove={(id) => setRows((current) => current.filter((row) => row.id !== id))}
-        />
-        <Space>
-          <Button
-            type="primary"
-            disabled={!canPublish || isBusy}
-            loading={publish.isPending}
-            onClick={publishFiles}
-          >
-            Publish
-          </Button>
-          <Button disabled={publish.isPending} onClick={returnHome}>
-            Cancel
-          </Button>
-        </Space>
-      </Flex>
-    </AppForm>
+    <SectionCard>
+      <AppForm>
+        <Flex vertical gap="middle">
+          <Space align="start" wrap className={styles.head}>
+            <FormField label="Folder" htmlFor="wiki-folder">
+              <TreeSelect
+                id="wiki-folder"
+                value={folderId ?? ''}
+                disabled={isBusy}
+                popupMatchSelectWidth={false}
+                styles={{ popup: { root: { maxWidth: 'calc(100vw - 32px)' } } }}
+                treeDefaultExpandAll
+                virtual={false}
+                treeData={[{ value: '', title: 'Top level', children: children(null) }]}
+                onChange={(folder: string) =>
+                  setParams((current) => {
+                    const next = new URLSearchParams(current);
+                    if (folder) next.set('folder', folder);
+                    else next.delete('folder');
+                    return next;
+                  })
+                }
+              />
+            </FormField>
+            <FormField label="Visibility" htmlFor="wiki-visibility">
+              <Select
+                id="wiki-visibility"
+                virtual={false}
+                value={visibility}
+                options={[
+                  { value: 'DEPARTMENT', label: 'Department' },
+                  { value: 'COMPANY_WIDE', label: 'Company-wide' },
+                ]}
+                disabled={isBusy}
+                onChange={setVisibility}
+              />
+            </FormField>
+          </Space>
+          <FileDropzone
+            label="Files"
+            accept=".pdf,.docx"
+            hint="PDF or DOCX, up to 10 files, at most 10 MB each."
+            disabled={isBusy}
+            onAdd={addFiles}
+          />
+          {errors.map((error) => (
+            <Alert key={error} type="error" showIcon title={error} />
+          ))}
+          {extract.isPending && <LoadingState />}
+          <WikiUploadTable
+            rows={rows}
+            isBusy={isBusy}
+            onChange={(id, change) =>
+              setRows((current) =>
+                current.map((row) =>
+                  row.id === id ? { ...row, ...change, fieldErrors: undefined } : row,
+                ),
+              )
+            }
+            onRemove={(id) => setRows((current) => current.filter((row) => row.id !== id))}
+          />
+          <Space>
+            <Button
+              type="primary"
+              disabled={!canPublish || isBusy}
+              loading={publish.isPending}
+              onClick={publishFiles}
+            >
+              Publish
+            </Button>
+            <Button disabled={publish.isPending} onClick={returnHome}>
+              Cancel
+            </Button>
+          </Space>
+        </Flex>
+      </AppForm>
+    </SectionCard>
   );
 }
 

@@ -31,11 +31,11 @@ type WikiUploadTableProps = {
 
 export function WikiUploadTable({ rows, isBusy, onChange, onRemove }: WikiUploadTableProps) {
   const columns: DataTableColumn<WikiUploadRow>[] = [
-    { key: 'fileName', title: 'File name', dataIndex: 'fileName', width: 170 },
+    { key: 'fileName', title: 'File name', dataIndex: 'fileName', width: 110 },
     {
       key: 'visibility',
       title: 'Visibility',
-      width: 180,
+      width: 150,
       render: (_, row) => (
         <FormField label="Visibility" htmlFor={`visibility-${row.id}`}>
           <Select
@@ -53,7 +53,7 @@ export function WikiUploadTable({ rows, isBusy, onChange, onRemove }: WikiUpload
     {
       key: 'title',
       title: 'Title',
-      width: 250,
+      width: 220,
       ellipsis: false,
       render: (_, row) => {
         const localError = !row.title.trim()
@@ -87,7 +87,7 @@ export function WikiUploadTable({ rows, isBusy, onChange, onRemove }: WikiUpload
     {
       key: 'documentType',
       title: 'Type',
-      width: 180,
+      width: 125,
       ellipsis: false,
       render: (_, row) => {
         const errors = row.fieldErrors?.documentType ?? [];
@@ -115,12 +115,12 @@ export function WikiUploadTable({ rows, isBusy, onChange, onRemove }: WikiUpload
         );
       },
     },
-    { key: 'excerpt', title: 'Extracted text', dataIndex: 'excerpt', width: 240 },
-    { key: 'wordCount', title: 'Words', dataIndex: 'wordCount', width: 80 },
+    { key: 'excerpt', title: 'Extracted text', dataIndex: 'excerpt', width: 120 },
+    { key: 'wordCount', title: 'Words', dataIndex: 'wordCount', width: 65 },
     {
       key: 'result',
       title: 'Result',
-      width: 200,
+      width: 90,
       ellipsis: false,
       render: (_, row) =>
         row.result === 'READY' ? 'Ready' : msg('MSG90', { file_name: row.fileName }),
@@ -128,7 +128,7 @@ export function WikiUploadTable({ rows, isBusy, onChange, onRemove }: WikiUpload
     {
       key: 'remove',
       title: '',
-      width: 100,
+      width: 120,
       render: (_, row) => (
         <Button
           disabled={isBusy}
@@ -146,7 +146,7 @@ export function WikiUploadTable({ rows, isBusy, onChange, onRemove }: WikiUpload
       columns={columns}
       rows={rows}
       rowKey={(row) => row.id}
-      scrollX={1400}
+      scrollX={1000}
     />
   );
 }

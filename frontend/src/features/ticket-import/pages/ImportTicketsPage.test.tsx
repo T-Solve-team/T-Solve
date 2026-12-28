@@ -7,6 +7,7 @@ import type { CurrentUser } from '@/shared/api';
 import { problem } from '@/shared/api/mocks';
 import { msg } from '@/shared/messages';
 import { renderApp } from '@/test/render';
+import formStyles from '../components/CsvImportForm.module.css';
 
 const PM = MOCK_USERS.pm; // manages ITSUP and ITNET (IT)
 const ITSUP_ID = '00000000-0000-4000-8000-000000000101';
@@ -102,6 +103,14 @@ describe('ImportTicketsPage', () => {
     expect(await screen.findByTitle('ITSUP · IT')).toBeInTheDocument();
     expect(screen.getByTitle('ITNET · IT')).toBeInTheDocument();
     expect(screen.queryByTitle('HRHELP · HR')).not.toBeInTheDocument();
+  });
+
+  it('lines Download template up with the field labels (BUG-722)', async () => {
+    await openImport();
+    // jsdom has no layout: pin the class that drops the button padding; screenshots check the layout.
+    expect(screen.getByRole('button', { name: 'Download template' })).toHaveClass(
+      formStyles.template ?? 'missing',
+    );
   });
 
   it('AC-008.3 AC-015.1 BUG-126 saves the template returned by the template endpoint as ticket-import-template.csv, keeps its URL alive until the download has started, and downloads the template of the chosen import type', async () => {

@@ -53,6 +53,15 @@ describe('DraftsList', () => {
     expect(router.state.location.search).toBe('?previewId=900');
   });
 
+  it('stacks each Draft with its column names on a phone, so that nothing is cut off (BUG-723)', async () => {
+    const { table } = await openDrafts();
+    // jsdom has no layout: the label the stacked rows show; screenshots check the layout.
+    expect(within(table).getByText('ITSUP · IT').closest('td')).toHaveAttribute(
+      'data-label',
+      'Project',
+    );
+  });
+
   it('AC-004.2 shows MSG04 when the user has no Draft', async () => {
     server.use(http.get('*/api/v1/imports/drafts', () => Response.json([])));
     renderApp('/import?tab=drafts', { role: 'PROJECT_MANAGER' });

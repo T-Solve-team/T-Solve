@@ -70,8 +70,6 @@ function QuestionInput({
       <Button
         type="primary"
         htmlType="submit"
-        shape="circle"
-        size="large"
         icon={<ArrowUpOutlined aria-hidden />}
         aria-label="Send"
         disabled={isSending}

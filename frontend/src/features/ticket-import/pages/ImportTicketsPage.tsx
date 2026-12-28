@@ -2,12 +2,12 @@
 import { Tabs } from 'antd';
 import { useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { SectionCard } from '@/shared/ui';
 import { CsvImportForm } from '../components/CsvImportForm';
 import { DraftsList } from '../components/DraftsList';
 import { ImportTabs } from '../components/ImportTabs';
 import { JiraPullForm } from '../components/JiraPullForm';
 import { ManualEntryForm } from '../components/ManualEntryForm';
+import styles from './ImportTicketsPage.module.css';
 
 const TYPES = ['jira', 'csv', 'manual'];
 
@@ -42,40 +42,33 @@ export function ImportTicketsPage() {
   }
 
   return (
-    <div>
-      <ImportTabs active={isDrafts ? 'drafts' : 'new'} />
+    <ImportTabs active={isDrafts ? 'drafts' : 'new'}>
       {/* Hidden, not removed: a look at the Drafts must not throw away what was typed. */}
-      <div hidden={isDrafts}>
-        <SectionCard>
-          <Tabs
-            activeKey={importType}
-            onChange={(type) =>
-              setSearchParams(
-                (params) => {
-                  params.set('tab', type);
-                  return params;
-                },
-                { replace: true },
-              )
-            }
-            items={[
-              { key: 'jira', label: 'Jira', children: <JiraPullForm /> },
-              { key: 'csv', label: 'CSV', children: <CsvImportForm /> },
-              {
-                key: 'manual',
-                label: 'Manual entry',
-                children: <ManualEntryForm key={formKey} openDraftIdRef={openDraftIdRef} />,
+      <div hidden={isDrafts} className={styles.forms}>
+        <Tabs
+          activeKey={importType}
+          onChange={(type) =>
+            setSearchParams(
+              (params) => {
+                params.set('tab', type);
+                return params;
               },
-            ]}
-          />
-        </SectionCard>
+              { replace: true },
+            )
+          }
+          items={[
+            { key: 'jira', label: 'Jira', children: <JiraPullForm /> },
+            { key: 'csv', label: 'CSV', children: <CsvImportForm /> },
+            {
+              key: 'manual',
+              label: 'Manual entry',
+              children: <ManualEntryForm key={formKey} openDraftIdRef={openDraftIdRef} />,
+            },
+          ]}
+        />
       </div>
-      {isDrafts && (
-        <SectionCard>
-          <DraftsList onDeleted={handleDraftDeleted} />
-        </SectionCard>
-      )}
-    </div>
+      {isDrafts && <DraftsList onDeleted={handleDraftDeleted} />}
+    </ImportTabs>
   );
 }
 

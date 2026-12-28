@@ -2,6 +2,7 @@ import { Flex, Typography } from 'antd';
 import type { WorkspaceInfo } from '@/shared/api';
 import { cells, DataTable, SectionCard, type DataTableColumn } from '@/shared/ui';
 import { trackerDetailPath, trackersOf, type TrackerRow } from '../lib/trackers';
+import styles from './TicketTrackersSection.module.css';
 
 const COLUMNS: DataTableColumn<TrackerRow>[] = [
   {
@@ -10,18 +11,22 @@ const COLUMNS: DataTableColumn<TrackerRow>[] = [
     render: (_, tracker) => (
       <Flex vertical>
         {cells.link(trackerDetailPath(tracker.id), tracker.name)}
-        <Typography.Text type="secondary">{tracker.siteUrl}</Typography.Text>
+        <Typography.Text type="secondary" className={styles.site}>
+          {tracker.siteUrl}
+        </Typography.Text>
       </Flex>
     ),
   },
   {
     key: 'status',
     title: 'Status',
-    render: (_, tracker) => (tracker.isConnected ? 'Connected' : 'Not connected'),
+    width: 200,
+    render: (_, tracker) => cells.tag(tracker.isConnected ? 'CONNECTED' : 'NOT_CONNECTED'),
   },
   {
     key: 'lastUpdate',
     title: 'Last update',
+    width: 200,
     render: (_, tracker) => cells.dateTime(tracker.lastUpdate) || '—',
   },
 ];
@@ -32,12 +37,15 @@ type TicketTrackersSectionProps = { workspace: WorkspaceInfo };
 export function TicketTrackersSection({ workspace }: TicketTrackersSectionProps) {
   return (
     <SectionCard title="Ticket trackers">
-      <DataTable<TrackerRow>
-        label="Ticket trackers"
-        columns={COLUMNS}
-        rows={trackersOf(workspace)}
-        rowKey={(tracker) => tracker.id}
-      />
+      <div className={styles.trackers}>
+        <DataTable<TrackerRow>
+          label="Ticket trackers"
+          columns={COLUMNS}
+          rows={trackersOf(workspace)}
+          rowKey={(tracker) => tracker.id}
+          stacked
+        />
+      </div>
     </SectionCard>
   );
 }

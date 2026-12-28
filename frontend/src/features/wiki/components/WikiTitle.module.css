@@ -1,0 +1,8 @@
+/* The large Archivo title of a Wiki screen. */
+h2.title {
+  font-family: var(--font-heading);
+  font-size: calc(var(--ant-font-size-heading-3) * 1.5);
+  font-stretch: 74%;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}

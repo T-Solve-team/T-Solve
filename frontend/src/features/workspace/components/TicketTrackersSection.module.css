@@ -1,0 +1,12 @@
+/* The address under the tracker name stays regular (the phone layout makes the first cell bold) and wraps. */
+.site {
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+/* Stacked rows: the empty header row would draw a stray line under the card title. */
+@media (max-width: 760px) {
+  .trackers.trackers thead {
+    display: none;
+  }
+}

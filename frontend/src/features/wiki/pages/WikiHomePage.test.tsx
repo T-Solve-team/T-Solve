@@ -17,6 +17,7 @@ import { problem } from '@/shared/api/mocks';
 import { msg } from '@/shared/messages';
 import { paths } from '@/shared/routing';
 import { renderApp } from '@/test/render';
+import homeCss from './WikiHomePage.module.css?raw';
 
 const IT = '00000000-0000-4000-8000-0000000000a1';
 const HR = '00000000-0000-4000-8000-0000000000a2';
@@ -687,6 +688,38 @@ describe('WikiHomePage', () => {
     await waitFor(() => expect(within(tree()).queryByText('Network')).not.toBeInTheDocument());
     expect(deleted).toHaveBeenCalledExactlyOnceWith(CHILD);
     expect(search().has('folder')).toBe(false);
+  });
+});
+
+// jsdom has no layout, so these read the style sheet.
+describe('WikiHomePage layout', () => {
+  const phone = homeCss.slice(homeCss.indexOf('@media (max-width: 575px)'));
+
+  it('sets the list and preview titles in the heading font (BUG-714)', () => {
+    expect(homeCss).toMatch(
+      /\.listTitle h2,\s*h3\.previewTitle\.previewTitle \{[^}]*font-family: var\(--font-heading\);/,
+    );
+  });
+
+  it('divides the panes with the navy line of the frame (BUG-715)', () => {
+    for (const pane of ['navigator', 'listTitle', 'preview']) {
+      expect(homeCss).toMatch(
+        new RegExp(
+          `\\n\\.${pane} \\{[^}]*border-(right|bottom|left): var\\(--ant-line-width\\) solid var\\(--ant-color-border\\);`,
+        ),
+      );
+    }
+  });
+
+  it('gives the search its own row on a phone (BUG-716)', () => {
+    expect(homeCss).toMatch(/\n\.toolbar \{[^}]*flex-wrap: wrap;/);
+    expect(phone).toMatch(/\.search\.search \{\s*flex-basis: 100%;/);
+  });
+
+  it('wraps the title and details of a list row instead of cutting them (BUG-717)', () => {
+    const rowRules = homeCss.match(/\.(rowTitle|rowSub|rowEnd)\b[^{]*\{[^}]*\}/g)?.join() ?? '';
+    expect(rowRules).toContain('flex-wrap: wrap');
+    expect(rowRules).not.toMatch(/nowrap|ellipsis/);
   });
 });
 

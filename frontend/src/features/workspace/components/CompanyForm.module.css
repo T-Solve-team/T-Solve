@@ -1,0 +1,64 @@
+/* "Company information" (2.1 and 2.2): identity fields left, Working hours right, buttons under a rule (KAN-691). */
+.cols {
+  display: grid;
+  grid-template-columns: minmax(0, 320px) minmax(0, 1fr);
+  column-gap: var(--ant-margin-xl);
+}
+
+.hours {
+  min-width: 0;
+  padding-left: var(--ant-padding-xl);
+  border-left: var(--ant-line-width) solid var(--ant-color-border-secondary);
+}
+
+.hint {
+  margin-bottom: var(--ant-margin);
+}
+
+.times {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 200px));
+  column-gap: var(--ant-margin);
+}
+
+.fill {
+  width: 100%;
+}
+
+.zone {
+  max-width: 336px;
+}
+
+/* The rule above the buttons gives the space under the last field. */
+.zone > * {
+  margin-bottom: 0;
+}
+
+.actions {
+  margin-top: var(--ant-margin-lg);
+  padding-top: var(--ant-padding);
+  border-top: var(--ant-line-width) solid var(--ant-color-border-secondary);
+}
+
+/* AppShell's drawer breakpoint: the two columns stack and the rule turns into a top line. */
+@media (max-width: 991px) {
+  .cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hours {
+    padding: var(--ant-padding-lg) 0 0;
+    border-top: var(--ant-line-width) solid var(--ant-color-border-secondary);
+    border-left: 0;
+  }
+}
+
+@media (max-width: 575px) {
+  .times {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .zone {
+    max-width: none;
+  }
+}

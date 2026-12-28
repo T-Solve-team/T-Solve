@@ -7,9 +7,9 @@
   display: flex;
   align-items: flex-end;
   gap: var(--ant-margin-xs);
-  padding: var(--ant-padding-xs);
-  border: 1px solid var(--ant-color-border);
-  border-radius: 18px;
+  padding: 6px;
+  border: var(--ant-line-width) solid var(--ant-color-border);
+  border-radius: var(--ant-border-radius);
   background: var(--ant-color-bg-container);
 }
 
@@ -31,7 +31,7 @@
   flex: 1;
   min-width: 0;
   padding: var(--ant-padding-xs) var(--ant-padding-sm);
-  font-size: calc(var(--ant-font-size) + 1px);
+  font-size: var(--ant-font-size-lg);
 }
 
 .send {

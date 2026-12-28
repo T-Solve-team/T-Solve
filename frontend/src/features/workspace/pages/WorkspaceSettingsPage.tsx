@@ -16,6 +16,7 @@ import { TicketTrackersSection } from '../components/TicketTrackersSection';
 import { TrackerDetailModal } from '../components/TrackerDetailModal';
 import { WorkspaceInfoForm } from '../components/WorkspaceInfoForm';
 import { TRACKER_PARAM, trackersOf } from '../lib/trackers';
+import styles from './WorkspaceSettingsPage.module.css';
 
 /** The open Department Detail popup lives in the address (workspace AC-004.15). */
 const DEPARTMENT_PARAM = 'department';
@@ -55,11 +56,13 @@ export function WorkspaceSettingsPage() {
       {
         key: 'status',
         title: 'Status',
+        width: 200,
         render: (_, d) => (isDeleted(d) ? cells.tag('DELETED') : null),
       },
       {
         key: 'actions',
         title: 'Actions',
+        width: 200,
         render: (_, d) =>
           isDeleted(d) ? <Button onClick={() => setToRestore(d)}>Restore</Button> : null,
       },
@@ -93,29 +96,38 @@ export function WorkspaceSettingsPage() {
               <TicketTrackersSection workspace={workspace.data} />
             </>
           )}
-          <Flex justify="space-between" align="center">
-            <Flex gap="small" align="center">
-              <Switch id={switchId} checked={showDeleted} onChange={setShowDeleted} />
-              <Typography.Text>
-                <label htmlFor={switchId}>Show deleted</label>
-              </Typography.Text>
+          <div className={styles.frame}>
+            <Flex
+              justify="space-between"
+              align="center"
+              gap="small"
+              wrap
+              className={styles.toolbar}
+            >
+              <Flex gap="small" align="center">
+                <Switch id={switchId} checked={showDeleted} onChange={setShowDeleted} />
+                <Typography.Text>
+                  <label htmlFor={switchId}>Show deleted</label>
+                </Typography.Text>
+              </Flex>
+              <Button type="primary" onClick={() => setIsModalOpen(true)}>
+                New Department
+              </Button>
             </Flex>
-            <Button type="primary" onClick={() => setIsModalOpen(true)}>
-              New Department
-            </Button>
-          </Flex>
-          {departments.isPending ? (
-            <LoadingState />
-          ) : (
-            <DataTable<DepartmentSummary>
-              label="Departments"
-              columns={columns}
-              rows={departments.data}
-              rowKey={(d) => d.departmentId}
-              error={departments.isError ? departments.error : null}
-              onRetry={() => void departments.refetch()}
-            />
-          )}
+            {departments.isPending ? (
+              <LoadingState />
+            ) : (
+              <DataTable<DepartmentSummary>
+                label="Departments"
+                columns={columns}
+                rows={departments.data}
+                rowKey={(d) => d.departmentId}
+                error={departments.isError ? departments.error : null}
+                onRetry={() => void departments.refetch()}
+                stacked
+              />
+            )}
+          </div>
           <NewDepartmentModal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} />
         </Flex>
       )}
