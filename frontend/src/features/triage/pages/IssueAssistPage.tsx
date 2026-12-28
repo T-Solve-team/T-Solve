@@ -1,5 +1,6 @@
 import { WarningOutlined } from '@ant-design/icons';
 import { Pagination } from 'antd';
+import { useEffect, useRef } from 'react';
 import { NavLink, useParams, useSearchParams } from 'react-router';
 import type { IssueAssistSummary } from '@/shared/api';
 import { useSession } from '@/shared/auth';
@@ -15,9 +16,11 @@ import {
   updateIssueAssistFilters,
 } from '../hooks/issue-assist-filters';
 import { useIssueAssistList } from '../hooks/useIssueAssist';
-import { OUTCOME_LABELS, percentage } from '../lib/issue-assist-labels';
+import { percentage } from '../lib/issue-assist-labels';
 
-function IssueRow({ issue, search }: { issue: IssueAssistSummary; search: string }) {
+type IssueRowProps = { issue: IssueAssistSummary; search: string; onChoose: () => void };
+
+function IssueRow({ issue, search, onChoose }: IssueRowProps) {
   const {
     issueKey,
     issueSummary,
@@ -34,21 +37,14 @@ function IssueRow({ issue, search }: { issue: IssueAssistSummary; search: string
       className={styles.row}
       to={{ pathname: paths.issueAssistDetail(issueKey), search }}
       end
+      onClick={onChoose}
     >
-      <div className={styles.rowTop}>
-        <div>
-          <strong className={styles.issueTitle}>{issueSummary || issueKey}</strong>
-          <div className={styles.muted}>
-            {issueSummary ? issueKey : project.key} · {formatDateTime(createdAt)}
-          </div>
-        </div>
-        {outcome && (
-          <span className={styles.outcome} data-outcome={outcome}>
-            {OUTCOME_LABELS[outcome]}
-          </span>
-        )}
+      <strong className={styles.issueTitle}>{issueSummary || issueKey}</strong>
+      <div className={styles.muted}>
+        {issueSummary ? issueKey : project.key} · {formatDateTime(createdAt)}
       </div>
       <div className={styles.rowMeta}>
+        {outcome && <StatusTag status={outcome} />}
         {hasNoResult && (
           <span className={styles.muted}>
             <UnclassifiedIssueLabel createdAt={createdAt} />
@@ -73,6 +69,16 @@ export default function IssueAssistPage() {
   const filters = readIssueAssistFilters(search);
   const list = useIssueAssistList(filters.apiParams, filters.range.valid);
   const projects = session ? issueAssistProjects(session.projects, session.roles) : [];
+  const detailRef = useRef<HTMLElement>(null);
+
+  // Where the panes stack, the detail is below the whole list (BUG-708).
+  function showDetail() {
+    if (window.matchMedia('(max-width: 760px)').matches) detailRef.current?.scrollIntoView?.();
+  }
+
+  useEffect(() => {
+    if (issueKey) showDetail();
+  }, [issueKey]);
 
   function setPage(page: number) {
     setSearch((current) => {
@@ -85,15 +91,12 @@ export default function IssueAssistPage() {
 
   return (
     <div className={styles.layout}>
-      <section className={styles.listPane} aria-labelledby="issue-assist-heading">
-        <header className={styles.listHeader}>
-          <h2 id="issue-assist-heading">Issue Assist</h2>
-          <IssueAssistFilters
-            filters={filters}
-            projects={projects}
-            onChange={(change) => setSearch((current) => updateIssueAssistFilters(current, change))}
-          />
-        </header>
+      <section className={styles.listPane} aria-label="Issue Assist">
+        <IssueAssistFilters
+          filters={filters}
+          projects={projects}
+          onChange={(change) => setSearch((current) => updateIssueAssistFilters(current, change))}
+        />
         {filters.range.valid && (
           <>
             <div className={styles.listBody} aria-busy={list.isPending}>
@@ -105,7 +108,7 @@ export default function IssueAssistPage() {
                 <ul className={styles.rows}>
                   {list.data.content.map((issue) => (
                     <li key={issue.issueKey}>
-                      <IssueRow issue={issue} search={search.toString()} />
+                      <IssueRow issue={issue} search={search.toString()} onChoose={showDetail} />
                     </li>
                   ))}
                 </ul>
@@ -128,11 +131,15 @@ export default function IssueAssistPage() {
           </>
         )}
       </section>
-      <section className={styles.detailPane} aria-label="Issue details">
+      <section
+        ref={detailRef}
+        className={issueKey ? `${styles.detailPane} ${styles.chosen}` : styles.detailPane}
+        aria-label="Issue details"
+      >
         {issueKey ? (
           <IssueAssistDetail key={issueKey} issueKey={issueKey} />
         ) : (
-          <p className={styles.selectionHint}>Select an issue to view its details.</p>
+          <EmptyState text="Select an issue to view its details." />
         )}
       </section>
     </div>
