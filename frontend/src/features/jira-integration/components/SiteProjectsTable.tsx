@@ -1,4 +1,4 @@
-import { Button, Flex, Typography } from 'antd';
+import { Button, Typography } from 'antd';
 import { useState } from 'react';
 import type { MembersSource, SiteProjectRow } from '@/shared/api';
 import { paths } from '@/shared/routing';
@@ -13,28 +13,21 @@ import {
 } from '@/shared/ui';
 import { useSiteProjects } from '../hooks/useSiteProjects';
 import { DeactivateConfirm } from './DeactivateConfirm';
+import { WaitingState } from './WaitingState';
 import { waitingReasonText } from './waitingReasonText';
+import styles from './JiraTables.module.css';
 
 function renderState(row: SiteProjectRow, membersSource: MembersSource, isSyncing: boolean) {
   if (isSyncing) {
     return <Typography.Text type="secondary">Reading people from Jira…</Typography.Text>;
   }
   if (row.notInJira) {
-    return <Typography.Text type="danger">Not in Jira</Typography.Text>;
+    return <StatusTag status="NOT_IN_JIRA" />;
   }
-  if (row.state === 'NOT_IN_TSOLVE') {
-    return <Typography.Text type="secondary">Not in T-Solve</Typography.Text>;
+  if (row.state === 'WAITING_TO_COMPLETE') {
+    return <WaitingState reason={waitingReasonText(row.waitingReason, membersSource)} />;
   }
-  if (row.state === 'ACTIVE' || row.state === 'REMOVED') {
-    return <StatusTag status={row.state} />;
-  }
-  const reason = waitingReasonText(row.waitingReason, membersSource);
-  return (
-    <Flex vertical>
-      <Typography.Text type="warning">Waiting to complete</Typography.Text>
-      {reason && <Typography.Text type="secondary">{reason}</Typography.Text>}
-    </Flex>
-  );
+  return <StatusTag status={row.state} />;
 }
 
 /**
@@ -57,35 +50,48 @@ export function SiteProjectsTable() {
     {
       key: 'jiraProjectKey',
       title: 'Key',
-      width: 130,
+      width: 96,
+      ellipsis: false,
       render: (_, row) =>
         row.projectId
           ? cells.link(paths.projectDetail(row.projectId), row.jiraProjectKey)
-          : cells.text(row.jiraProjectKey),
+          : row.jiraProjectKey,
     },
-    { key: 'name', title: 'Name', width: 180, render: (_, row) => cells.text(row.name) },
+    {
+      key: 'name',
+      title: 'Name',
+      width: 170,
+      ellipsis: false,
+      className: styles.wide,
+      render: (_, row) => row.name,
+    },
     {
       key: 'categoryName',
       title: 'Category',
-      width: 140,
-      render: (_, row) => cells.text(row.categoryName),
+      width: 106,
+      ellipsis: false,
+      render: (_, row) => row.categoryName,
     },
     {
       key: 'departmentName',
       title: 'Department',
-      width: 140,
-      render: (_, row) => cells.text(row.departmentName),
+      width: 116,
+      ellipsis: false,
+      render: (_, row) => row.departmentName,
     },
     {
       key: 'projectManagers',
       title: 'Project Managers',
-      width: 180,
-      render: (_, row) => cells.text(row.projectManagers.join(', ')),
+      width: 150,
+      ellipsis: false,
+      className: styles.wide,
+      render: (_, row) => row.projectManagers.join(', '),
     },
     {
       key: 'state',
       title: 'State',
       ellipsis: false,
+      className: styles.wide,
       render: (_, row) => renderState(row, membersSource, syncingKeys.includes(row.jiraProjectKey)),
     },
     {
@@ -93,6 +99,7 @@ export function SiteProjectsTable() {
       title: 'Action',
       width: 140,
       ellipsis: false,
+      className: styles.wide,
       render: (_, row) => {
         if (syncingKeys.includes(row.jiraProjectKey)) return null;
         if (row.state === 'NOT_IN_TSOLVE' || row.state === 'REMOVED') {
@@ -131,7 +138,8 @@ export function SiteProjectsTable() {
         columns={columns}
         rows={query.data.projects}
         rowKey={(row) => row.jiraProjectKey}
-        scrollX={1080}
+        scrollX={960}
+        stacked
       />
       <DeactivateConfirm
         project={toDeactivate}

@@ -85,9 +85,9 @@ outline; only yellow is filled.
 |---|---|---|
 | Blue | waiting or in progress | Pending review · Open · Drafting… · AI drafted · Indexing · Confluence |
 | Green | done or working | Published · Active · Connected · Completed · Valid · Closed · Indexed · Simple |
-| Yellow | needs attention | Changes requested · Needs update · Needs Solution · Overdue · Reopened · Not opened · Complex |
+| Yellow | needs attention | Changes requested · Needs update · Needs Solution · Overdue · Reopened · Not opened · Complex · Waiting to complete |
 | Red | failed or refused | Rejected · Failed · Error · Not connected · Index failed · AI could not draft |
-| Grey | not in use | Draft · Expired · Unpublished · Deactivated · Removed · Deleted · In trash |
+| Grey | not in use | Draft · Expired · Unpublished · Deactivated · Removed · Deleted · In trash · Not in T-Solve · Not in Jira |
 
 Popup look (Figma "Web/Modal"): 1.5 px navy outline, the name in the "Section title" style above a navy line. The question of
 a `ConfirmDialog` is a sentence, so it stays in Inter and has no line. Toasts are white on navy; an `Alert` keeps the tint and

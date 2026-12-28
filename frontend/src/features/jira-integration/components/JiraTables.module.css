@@ -1,0 +1,6 @@
+/* Stacked Jira tables on a phone: these values take the whole row. */
+@media (max-width: 760px) {
+  td.wide {
+    grid-column: 1 / -1;
+  }
+}

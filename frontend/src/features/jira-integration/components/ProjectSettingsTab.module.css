@@ -1,0 +1,50 @@
+/* The blocks of the form, a line between them. The form items bring their own space below. */
+.group {
+  padding: var(--ant-padding-md) var(--ant-padding-lg) 0;
+  border-bottom: var(--ant-line-width) solid var(--ant-color-border-secondary);
+}
+
+.group:last-child {
+  border-bottom: 0;
+}
+
+.title.title {
+  margin-bottom: var(--ant-margin);
+}
+
+/* The repeated class wins over antd's own width. */
+.select.select {
+  width: 100%;
+  max-width: 320px;
+}
+
+.fields,
+.four {
+  display: grid;
+  column-gap: var(--ant-margin-lg);
+  grid-template-columns: repeat(2, minmax(0, 320px));
+}
+
+.four {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.accuracy {
+  max-width: 640px;
+  margin-bottom: var(--ant-margin-lg);
+}
+
+@media (max-width: 575px) {
+  .group {
+    padding-inline: var(--ant-padding);
+  }
+
+  .select.select {
+    max-width: none;
+  }
+
+  .fields,
+  .four {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
