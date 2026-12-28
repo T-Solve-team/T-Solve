@@ -50,6 +50,71 @@ describe('AuditLogPage', () => {
     expect(search(router).get('actor')).toBe('FORMER.USER');
   });
 
+  // BUG-734 and BUG-736 are CSS: jsdom has no layout, so these pin what the CSS hangs on.
+  it('lets a long Summary wrap instead of cutting it (BUG-734)', async () => {
+    renderApp('/audit-log', { role: 'ADMIN' });
+    const summary = await screen.findByText('Recorded action for ticket 2', {}, { timeout: 5000 });
+    expect(summary.closest('td')).not.toHaveClass('ant-table-cell-ellipsis');
+  });
+
+  it('lets a long Action name wrap instead of cutting it (BUG-737)', async () => {
+    renderApp('/audit-log', { role: 'ADMIN' });
+    const [action] = await screen.findAllByText(
+      'Tracker configuration change',
+      {},
+      { timeout: 5000 },
+    );
+    expect(action?.closest('td')).not.toHaveClass('ant-table-cell-ellipsis');
+  });
+
+  it('shows the Target type and the first 8 characters of the id, with the full id on keyboard focus (BUG-735)', async () => {
+    renderApp('/audit-log?actor=former', { role: 'ADMIN' });
+    const target = await screen.findByText('TICKET · 53000000', {}, { timeout: 5000 });
+    expect(target).toHaveAttribute('tabindex', '0');
+    act(() => target.focus());
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      '53000000-0000-4000-8000-000000000135',
+    );
+  });
+
+  it.each([
+    ['USER', 'abc12345', 'USER · abc12345'],
+    ['USER', '', 'USER'],
+    ['WIKI_DOCUMENT', 'abc12345', 'WIKI_DOCUMENT · abc12345'],
+  ])('shows a %s Target with the id "%s" whole (BUG-735)', async (type, id, shown) => {
+    server.use(
+      http.get('*/api/v1/audit-events', () =>
+        HttpResponse.json<AuditEntryPage>({
+          content: [
+            {
+              id: '1',
+              createdAt: '2026-10-30T09:30:00Z',
+              actor: 'a@company.example',
+              action: 'DELETE',
+              resourceType: type,
+              resourceId: id,
+              summary: null,
+            },
+          ],
+          page: { number: 0, size: 20, totalElements: 1, totalPages: 1 },
+        }),
+      ),
+    );
+    renderApp('/audit-log', { role: 'ADMIN' });
+    const target = await screen.findByText(shown, {}, { timeout: 5000 });
+    expect(target).not.toHaveAttribute('tabindex');
+    expect(target.closest('td')).not.toHaveClass('ant-table-cell-ellipsis');
+  });
+
+  it('gives the three filters one width rule (BUG-736)', async () => {
+    renderApp('/audit-log', { role: 'ADMIN' });
+    const filter = (label: string) => screen.getByText(label, { selector: 'label' }).parentElement;
+    await screen.findByRole('table', { name: 'Audit log' }, { timeout: 5000 });
+    for (const label of ['Actor', 'Action', 'Date range']) {
+      expect(filter(label)?.className).toContain('filter');
+    }
+  });
+
   it('AC-001.3 combines all three filters and resets page when the action changes', async () => {
     const user = userEvent.setup();
     const { router } = renderApp('/audit-log?page=2&actor=DUONG&from=2026-10-01&to=2026-10-30', {

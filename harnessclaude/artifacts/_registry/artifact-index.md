@@ -223,6 +223,8 @@ Master registry of all artifacts in this workspace.
 | — | test-report | dashboard-audit | pass | artifacts/06-evaluation/dashboard-audit/task-1-audit-log-test-report.md |
 | — | review | dashboard-audit | pass | artifacts/06-evaluation/dashboard-audit/task-16-knowledge-dashboard-restyle-review.md |
 | — | test-report | dashboard-audit | pass | artifacts/06-evaluation/dashboard-audit/task-16-knowledge-dashboard-restyle-test-report.md |
+| — | review | dashboard-audit | pass | artifacts/06-evaluation/dashboard-audit/task-17-audit-log-restyle-review.md |
+| — | test-report | dashboard-audit | pass | artifacts/06-evaluation/dashboard-audit/task-17-audit-log-restyle-test-report.md |
 | — | session-log | identity | passing | artifacts/05-implementation/identity/task-16-viewable-spaces.md |
 | — | session-log | identity | passing | artifacts/05-implementation/identity/task-17-21-my-solutions.md |
 | — | session-log | identity | passing | artifacts/05-implementation/identity/task-19-my-solutions-backend.md |
@@ -473,3 +475,5 @@ Master registry of all artifacts in this workspace.
 | — | test-report | wiki | pass | artifacts/06-evaluation/wiki/task-31-wiki-other-screens-test-report.md |
 | — | review | import-ticket-list | pass | artifacts/06-evaluation/import-ticket-list/kan-688-restyle-review.md |
 | — | test-report | import-ticket-list | pass | artifacts/06-evaluation/import-ticket-list/kan-688-restyle-test-report.md |
+| — | review | platform-console | pass | artifacts/06-evaluation/platform-console/kan-695-shell-review.md |
+| — | test-report | platform-console | pass | artifacts/06-evaluation/platform-console/kan-695-shell-test-report.md |

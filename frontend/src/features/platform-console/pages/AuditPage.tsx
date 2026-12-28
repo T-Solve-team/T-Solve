@@ -1,5 +1,5 @@
 /** Operator Audit of the Platform Console (STORY-010). */
-import { Flex, Typography } from 'antd';
+import { Flex } from 'antd';
 import type { OperatorAuditEntry } from '@/shared/api';
 import { PAGE_SIZE } from '@/shared/lib';
 import { useListSearchParams } from '@/shared/routing';
@@ -58,7 +58,6 @@ export function AuditPage() {
 
   return (
     <Flex vertical gap="large">
-      <Typography.Title level={1}>Operator Audit</Typography.Title>
       <OperatorAuditToolbar />
       {range.valid &&
         (audit.isPending ? (
