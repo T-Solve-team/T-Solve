@@ -59,6 +59,15 @@ async function addReadyFile(previews = [preview]) {
 }
 
 describe('UploadDocumentsPage', () => {
+  it('keeps every upload column inside a 1366 px screen (BUG-720)', async () => {
+    await addReadyFile();
+    const table = screen.getByRole('table', { name: 'Documents to publish' });
+    const widths = Array.from(table.querySelectorAll('col'), (col) => parseInt(col.style.width));
+    // 1366 minus the side menu (224), the content and card padding and a scrollbar.
+    expect(widths.reduce((sum, width) => sum + width, 0)).toBeLessThanOrEqual(1000);
+    expect(parseInt(table.style.width)).toBeLessThanOrEqual(1000);
+  });
+
   it('AC-004.18 lets the Folder list grow beyond the field within the viewport (BUG-640)', async () => {
     const { user } = await openUpload('');
     const folder = screen.getByRole('combobox', { name: 'Folder' });

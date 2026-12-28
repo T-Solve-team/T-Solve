@@ -223,7 +223,19 @@ describe('TrashTable in Space Settings', () => {
   const rowOf = (guide: WikiTrashItem) =>
     screen.findByRole('row', { name: new RegExp(guide.title) }, { timeout: 5000 });
 
-  it('AC-005.15 restores once with MSG84 shown as information only when renamed, hides it once Delete permanently is chosen, and retries after a conflict (BUG-282, BUG-306)', async () => {
+  it('keeps every Trash column inside a 1366 px screen (BUG-718)', async () => {
+    setupTrash(['A']);
+    renderApp(trashPath, { role: 'KNOWLEDGE_MANAGER' });
+    const table = (await rowOf({ ...item, title: 'Guide A' })).closest('table');
+    const widths = Array.from(table?.querySelectorAll('col') ?? [], (col) =>
+      parseInt(col.style.width),
+    );
+    // 1366 minus the side menu (224), the content padding and a scrollbar.
+    expect(widths.reduce((sum, width) => sum + width, 0)).toBeLessThanOrEqual(1060);
+    expect(parseInt(table?.style.width ?? '')).toBeLessThanOrEqual(1060);
+  });
+
+  it('AC-005.15 restores once with MSG84 shown as information only when renamed, hides it once Delete permanently is chosen, and retries after a conflict (BUG-282, BUG-306, BUG-721)', async () => {
     const { a, b, c, d, list, restore, remove, releaseRestore } = setupTrash(['A', 'B', 'C', 'D']);
     const user = userEvent.setup();
     renderApp(trashPath, { role: 'KNOWLEDGE_MANAGER' });
@@ -263,7 +275,8 @@ describe('TrashTable in Space Settings', () => {
     expect((await screen.findAllByText(msg('MSG84'))).length).toBeGreaterThan(0);
     expect(rowD).toBeInTheDocument();
     expect(screen.getAllByText(msg('MSG102'))).toHaveLength(2);
-    const retryD = within(rowD).getByRole('button', { name: 'Restore' });
+    // jsdom never ends the spinner's leave animation, so the name may still start with "loading" (BUG-721).
+    const retryD = await within(rowD).findByRole('button', { name: /Restore$/ });
     await waitFor(() => expect(retryD).toBeEnabled());
     await user.click(retryD);
     await waitFor(() => expect(screen.getAllByText(msg('MSG102'))).toHaveLength(3));
@@ -272,7 +285,7 @@ describe('TrashTable in Space Settings', () => {
     );
   });
 
-  it('AC-005.16 asks MSG103, deletes permanently once and refreshes with MSG05, and keeps the confirmation and the row after a failure until a retry succeeds (BUG-281)', async () => {
+  it('AC-005.16 asks MSG103, deletes permanently once and refreshes with MSG05, and keeps the confirmation and the row after a failure until a retry succeeds (BUG-281, BUG-721)', async () => {
     const { c, e, remove, releaseRemove } = setupTrash(['C', 'E']);
     const user = userEvent.setup();
     const view = renderApp(trashPath, { role: 'KNOWLEDGE_MANAGER' });
@@ -294,8 +307,8 @@ describe('TrashTable in Space Settings', () => {
     expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
     expect(screen.getByRole('row', { name: /Guide E/ })).toBeInTheDocument();
     expect(screen.getAllByText(msg('MSG05'))).toHaveLength(1);
-    const retryE = within(screen.getByRole('dialog')).getByRole('button', {
-      name: 'Delete permanently',
+    const retryE = await within(screen.getByRole('dialog')).findByRole('button', {
+      name: /Delete permanently$/,
     });
     await waitFor(() => expect(retryE).toBeEnabled());
     await user.click(retryE);

@@ -21,32 +21,32 @@ export function TrashTable({ spaceId, isReadOnly = false }: TrashTableProps) {
     {
       key: 'title',
       title: 'Title',
-      width: 260,
+      width: 200,
       render: (_, row) => cells.link(paths.wikiDocument(row.documentId), row.title),
     },
     {
       key: 'folderName',
       title: 'Folder',
-      width: 150,
+      width: 110,
       render: (_, row) => cells.text(row.folderName ?? '—'),
     },
-    { key: 'owner', title: 'Owner', width: 180, render: (_, row) => cells.text(row.owner) },
+    { key: 'owner', title: 'Owner', width: 130, render: (_, row) => cells.text(row.owner) },
     {
       key: 'deletedBy',
       title: 'Deleted by',
-      width: 180,
+      width: 130,
       render: (_, row) => cells.text(row.deletedBy),
     },
     {
       key: 'deletedAt',
       title: 'Deleted on',
-      width: 170,
+      width: 150,
       render: (_, row) => cells.dateTime(row.deletedAt),
     },
     {
       key: 'actions',
       title: 'Actions',
-      width: 260,
+      width: 280,
       render: (_, row) => (
         <Space>
           <Button
@@ -87,7 +87,7 @@ export function TrashTable({ spaceId, isReadOnly = false }: TrashTableProps) {
         rowKey={(row) => row.documentId}
         error={trash.error}
         onRetry={() => void trash.refetch()}
-        scrollX={1200}
+        scrollX={1000}
       />
       {selected && (
         <ConfirmDialog

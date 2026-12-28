@@ -469,3 +469,5 @@ Master registry of all artifacts in this workspace.
 | — | test-report | triage | pass | artifacts/06-evaluation/triage/quick-KAN-686-issue-assist-restyle-test-report.md |
 | — | review | wiki | pass | artifacts/06-evaluation/wiki/task-30-wiki-home-restyle-review.md |
 | — | test-report | wiki | pass | artifacts/06-evaluation/wiki/task-30-wiki-home-restyle-test-report.md |
+| — | review | wiki | pass | artifacts/06-evaluation/wiki/task-31-wiki-other-screens-review.md |
+| — | test-report | wiki | pass | artifacts/06-evaluation/wiki/task-31-wiki-other-screens-test-report.md |
