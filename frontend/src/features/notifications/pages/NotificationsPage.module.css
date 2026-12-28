@@ -1,0 +1,37 @@
+/* One frame: the toolbar, the rows or the state, and the pagination share one navy outline (KAN-694, BUG-771). */
+.frame {
+  border: var(--ant-line-width) solid var(--ant-color-text);
+  border-radius: var(--ant-border-radius);
+}
+
+.toolbar {
+  padding: var(--ant-padding);
+  border-bottom: var(--ant-line-width) solid var(--ant-color-text);
+}
+
+.row {
+  padding: var(--ant-padding-sm) var(--ant-padding);
+}
+
+.row + .row {
+  border-top: var(--ant-line-width) solid var(--ant-color-border-secondary);
+}
+
+/* Doubled to outweigh antd's margins and alignment. */
+.pager.pager {
+  margin: 0;
+  padding: var(--ant-padding-xs) var(--ant-padding);
+  justify-content: flex-end;
+  border-top: var(--ant-line-width) solid var(--ant-color-text);
+}
+
+@media (max-width: 760px) {
+  .toolbar {
+    padding: var(--ant-padding-sm);
+  }
+
+  .pager.pager {
+    justify-content: center;
+    padding-inline: 0;
+  }
+}

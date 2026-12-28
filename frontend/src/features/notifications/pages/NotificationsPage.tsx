@@ -7,6 +7,7 @@ import { useListSearchParams } from '@/shared/routing';
 import { EmptyState, ErrorState, LoadingState } from '@/shared/ui';
 import { NotificationItem } from '../components/NotificationItem';
 import { useMarkAllRead, useMarkRead, useOpenNotification } from '../hooks/useNotificationActions';
+import styles from './NotificationsPage.module.css';
 
 const FILTERS = [
   { label: 'Unread', value: 'unread' },
@@ -28,8 +29,8 @@ export default function NotificationsPage() {
   const rows: Notification[] = query.data?.content ?? [];
 
   return (
-    <Flex vertical gap="large">
-      <Flex align="center" justify="space-between" gap="middle" wrap>
+    <div className={styles.frame}>
+      <Flex align="center" justify="space-between" gap="middle" wrap className={styles.toolbar}>
         <Segmented
           options={FILTERS.map((filter) => ({ ...filter }))}
           value={unreadOnly ? 'unread' : 'all'}
@@ -46,25 +47,34 @@ export default function NotificationsPage() {
       ) : rows.length === 0 ? (
         <EmptyState />
       ) : (
-        <Flex vertical gap="middle">
-          {rows.map((row) => (
-            <Flex key={row.id} align="start" justify="space-between" gap="middle">
-              <NotificationItem notification={row} onOpen={open} />
-              {row.readAt === null && (
-                <Tooltip title="Mark as read">
-                  <Button
-                    type="text"
-                    icon={<CheckOutlined />}
-                    aria-label={`Mark as read: ${row.targetTitle}`}
-                    loading={markOne.isPending && markOne.variables.notificationId === row.id}
-                    onClick={() => markOne.mutate({ notificationId: row.id })}
-                  />
-                </Tooltip>
-              )}
-            </Flex>
-          ))}
+        <>
+          <div>
+            {rows.map((row) => (
+              <Flex
+                key={row.id}
+                align="start"
+                justify="space-between"
+                gap="middle"
+                className={styles.row}
+              >
+                <NotificationItem notification={row} onOpen={open} />
+                {row.readAt === null && (
+                  <Tooltip title="Mark as read">
+                    <Button
+                      type="text"
+                      icon={<CheckOutlined />}
+                      aria-label={`Mark as read: ${row.targetTitle}`}
+                      loading={markOne.isPending && markOne.variables.notificationId === row.id}
+                      onClick={() => markOne.mutate({ notificationId: row.id })}
+                    />
+                  </Tooltip>
+                )}
+              </Flex>
+            ))}
+          </div>
           {query.data.page.totalPages > 1 && (
             <Pagination
+              className={styles.pager}
               current={list.page}
               pageSize={PAGE_SIZE}
               total={query.data.page.totalElements}
@@ -72,8 +82,8 @@ export default function NotificationsPage() {
               onChange={list.setPage}
             />
           )}
-        </Flex>
+        </>
       )}
-    </Flex>
+    </div>
   );
 }

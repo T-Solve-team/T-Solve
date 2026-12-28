@@ -1,4 +1,5 @@
-.item {
+.item,
+.unread {
   width: 100%;
   min-width: 0;
 }
@@ -9,6 +10,9 @@
   height: 8px;
   margin-top: var(--ant-margin-xs);
   border-radius: 50%;
+}
+
+.unread .dot {
   background: var(--ant-color-primary);
 }
 
@@ -17,10 +21,26 @@
   overflow-wrap: anywhere;
 }
 
-.open {
+/* Doubled to outweigh antd's button. */
+.open.open {
   height: auto;
   padding: 0;
   text-align: start;
   white-space: normal;
   overflow-wrap: anywhere;
+  font-weight: 400;
+}
+
+.unread .open.open {
+  font-weight: var(--ant-font-weight-strong);
+}
+
+.sub.sub,
+.age.age {
+  color: var(--ant-color-text-description);
+}
+
+.age.age {
+  font-size: var(--ant-font-size-sm);
+  line-height: var(--ant-line-height-sm);
 }
