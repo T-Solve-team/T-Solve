@@ -31,8 +31,8 @@ export function WikiPreview({ documentId, isListPending }: WikiPreviewProps) {
   }
   const data = document.data;
   return (
-    <Flex vertical gap="large">
-      <Flex vertical gap="small">
+    <>
+      <div className={styles.previewHead}>
         <Typography.Title level={3} className={styles.previewTitle}>
           {data.title}
         </Typography.Title>
@@ -42,66 +42,68 @@ export function WikiPreview({ documentId, isListPending }: WikiPreviewProps) {
           </Typography.Text>
           <ConfluenceTags document={data} />
         </Flex>
-      </Flex>
-      <dl className={styles.details}>
-        <dt>Type</dt>
-        <dd>{documentTypeLabels[data.documentType]}</dd>
-        <dt>Space</dt>
-        <dd>{data.spaceName}</dd>
-        <dt>Folder</dt>
-        <dd>{data.folderName ?? '—'}</dd>
-        <dt>Owner</dt>
-        <dd>{data.owner}</dd>
-        <dt>Updated</dt>
-        <dd>{formatDateTime(data.updatedAt)}</dd>
-        {data.fileName !== null && data.fileSize !== null && (
-          <>
-            <dt>File</dt>
-            <dd>{data.fileName}</dd>
-            <dt>Size</dt>
-            <dd>{`${Math.max(1, Math.round(data.fileSize / 1024))} KB`}</dd>
-          </>
-        )}
-        <dt>Index</dt>
-        <dd>
-          <WikiIndexState status={data.indexStatus} error={data.indexError} />
-        </dd>
-      </dl>
-      {data.fileName === null ? (
-        <div className={styles.excerpt}>{data.content.slice(0, 420)}</div>
-      ) : (
-        <WikiFileView
-          key={data.documentId}
-          documentId={data.documentId}
-          fileName={data.fileName}
-          title={data.title}
-          variant="preview"
-          fallback={<div className={styles.excerpt}>{data.content.slice(0, 420)}</div>}
-        />
-      )}
-      <Flex gap="small">
-        <Button
-          type="primary"
-          block
-          onClick={() => void navigate(paths.wikiDocument(data.documentId))}
-        >
-          Open
-        </Button>
-        {data.sourceUrl !== null ? (
-          <Button block href={data.sourceUrl} target="_blank" rel="noopener noreferrer">
-            Open in Confluence
-          </Button>
-        ) : (
+        <div className={styles.previewActions}>
           <Button
+            type="primary"
             block
-            icon={<DownloadOutlined aria-hidden />}
-            href={wikiDocumentFileUrl(data.documentId)}
-            download={data.fileName ?? undefined}
+            onClick={() => void navigate(paths.wikiDocument(data.documentId))}
           >
-            Download
+            Open
           </Button>
+          {data.sourceUrl !== null ? (
+            <Button block href={data.sourceUrl} target="_blank" rel="noopener noreferrer">
+              Open in Confluence
+            </Button>
+          ) : (
+            <Button
+              block
+              icon={<DownloadOutlined aria-hidden />}
+              href={wikiDocumentFileUrl(data.documentId)}
+              download={data.fileName ?? undefined}
+            >
+              Download
+            </Button>
+          )}
+        </div>
+      </div>
+      <div className={styles.previewBody}>
+        <dl className={styles.details}>
+          <dt>Type</dt>
+          <dd>{documentTypeLabels[data.documentType]}</dd>
+          <dt>Space</dt>
+          <dd>{data.spaceName}</dd>
+          <dt>Folder</dt>
+          <dd>{data.folderName ?? '—'}</dd>
+          <dt>Owner</dt>
+          <dd>{data.owner}</dd>
+          <dt>Updated</dt>
+          <dd>{formatDateTime(data.updatedAt)}</dd>
+          {data.fileName !== null && data.fileSize !== null && (
+            <>
+              <dt>File</dt>
+              <dd>{data.fileName}</dd>
+              <dt>Size</dt>
+              <dd>{`${Math.max(1, Math.round(data.fileSize / 1024))} KB`}</dd>
+            </>
+          )}
+          <dt>Index</dt>
+          <dd>
+            <WikiIndexState status={data.indexStatus} error={data.indexError} />
+          </dd>
+        </dl>
+        {data.fileName === null ? (
+          <div className={styles.excerpt}>{data.content.slice(0, 420)}</div>
+        ) : (
+          <WikiFileView
+            key={data.documentId}
+            documentId={data.documentId}
+            fileName={data.fileName}
+            title={data.title}
+            variant="preview"
+            fallback={<div className={styles.excerpt}>{data.content.slice(0, 420)}</div>}
+          />
         )}
-      </Flex>
-    </Flex>
+      </div>
+    </>
   );
 }

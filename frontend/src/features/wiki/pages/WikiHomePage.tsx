@@ -70,7 +70,7 @@ export function WikiHomePage() {
           <ErrorState error={home.spaces.error} onRetry={() => void home.spaces.refetch()} />
         ) : (
           home.spaces.data.length > 0 && (
-            <section aria-label="Spaces" className={styles.group}>
+            <section aria-label="Spaces" className={`${styles.group} ${styles.spaces}`}>
               <span role="heading" aria-level={2} className={styles.label}>
                 Spaces
               </span>
@@ -88,7 +88,7 @@ export function WikiHomePage() {
                     aria-label={item.name}
                     aria-describedby={`wiki-access-${item.spaceId}`}
                   >
-                    <span className={styles.ellipsis}>{item.name}</span>
+                    <span>{item.name}</span>
                     <span id={`wiki-access-${item.spaceId}`} className={styles.access}>
                       {item.accessLevel === 'KNOWLEDGE_MANAGER' ? 'Knowledge Manager' : 'View'}
                     </span>
@@ -119,39 +119,42 @@ export function WikiHomePage() {
       <div className={styles.listPane}>
         <div className={styles.toolbar}>
           <WikiSearch key={home.q} q={home.q} onSearch={home.search} />
-          {canChange && (
-            <Tooltip title="New folder">
-              <Button
-                aria-label="New folder"
-                icon={<PlusOutlined />}
-                disabled={!home.folders.isSuccess}
-                onClick={() => setNewFolderSpaceId(home.spaceId)}
-              />
-            </Tooltip>
-          )}
           {isManager && (
-            <Tooltip title="Space Settings">
-              <Button
-                aria-label="Space Settings"
-                icon={<SettingOutlined />}
-                onClick={() => void navigate(paths.spaceSettings(home.spaceId))}
-              />
-            </Tooltip>
-          )}
-          {canChange && (
-            <Button
-              type="primary"
-              icon={<UploadOutlined aria-hidden />}
-              onClick={() =>
-                void navigate({ pathname: paths.wikiUpload, search: uploadParams.toString() })
-              }
-            >
-              Upload documents
-            </Button>
+            <div className={styles.actions}>
+              {canChange && (
+                <Tooltip title="New folder">
+                  <Button
+                    aria-label="New folder"
+                    icon={<PlusOutlined />}
+                    disabled={!home.folders.isSuccess}
+                    onClick={() => setNewFolderSpaceId(home.spaceId)}
+                  />
+                </Tooltip>
+              )}
+              <Tooltip title="Space Settings">
+                <Button
+                  aria-label="Space Settings"
+                  icon={<SettingOutlined />}
+                  onClick={() => void navigate(paths.spaceSettings(home.spaceId))}
+                />
+              </Tooltip>
+              {canChange && (
+                <Button
+                  type="primary"
+                  className={styles.upload}
+                  icon={<UploadOutlined aria-hidden />}
+                  onClick={() =>
+                    void navigate({ pathname: paths.wikiUpload, search: uploadParams.toString() })
+                  }
+                >
+                  Upload documents
+                </Button>
+              )}
+            </div>
           )}
         </div>
         <div className={styles.listTitle}>
-          <Typography.Title level={2} id="wiki-list-title" className={styles.ellipsis}>
+          <Typography.Title level={2} id="wiki-list-title">
             {title}
           </Typography.Title>
           {home.q ? (
@@ -205,14 +208,14 @@ export function WikiHomePage() {
                         </span>
                         <span>{row.owner}</span>
                       </span>
-                    </span>
-                    <span id={`wiki-row-end-${row.documentId}`} className={styles.rowEnd}>
-                      <span>
-                        {row.visibility === 'COMPANY_WIDE' ? 'Company-wide' : 'Department'}
+                      <span id={`wiki-row-end-${row.documentId}`} className={styles.rowEnd}>
+                        <span>
+                          {row.visibility === 'COMPANY_WIDE' ? 'Company-wide' : 'Department'}
+                        </span>
+                        <span>{formatDateTime(row.updatedAt)}</span>
+                        <WikiIndexState status={row.indexStatus} error={row.indexError} compact />
+                        <ConfluenceTags document={row} />
                       </span>
-                      <span>{formatDateTime(row.updatedAt)}</span>
-                      <WikiIndexState status={row.indexStatus} error={row.indexError} compact />
-                      <ConfluenceTags document={row} />
                     </span>
                   </Link>
                 </li>

@@ -20,7 +20,7 @@ export function WikiIndexState({
   const reason = error ?? 'Indexing failed.';
   if (compact) {
     return (
-      <Flex gap={4} align="center" title={RETRY_NOTE}>
+      <Flex gap={4} align="center" wrap title={RETRY_NOTE}>
         {tag}
         <Typography.Text type="danger">{reason}</Typography.Text>
       </Flex>
