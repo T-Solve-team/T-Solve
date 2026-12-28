@@ -1,6 +1,20 @@
+/* The top part of the frame, as on the Review screen. */
+.toolbar {
+  padding: 13px var(--ant-padding);
+  border-bottom: var(--ant-line-width) solid var(--ant-color-text);
+}
+
+/* Nothing under it (invalid date range): the frame's own line is enough. */
+.toolbar:last-child {
+  border-bottom: 0;
+}
+
+.filter {
+  max-width: 100%;
+}
+
 .actor {
   width: 280px;
-  max-width: 100%;
 }
 
 .action {
@@ -9,7 +23,13 @@
 
 .dates {
   width: 300px;
-  max-width: 100%;
+}
+
+@media (max-width: 760px) {
+  /* One column, three equal widths (BUG-736). */
+  .filter.filter {
+    width: 100%;
+  }
 }
 
 .visuallyHidden {

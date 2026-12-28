@@ -85,3 +85,10 @@ about the proposed KAN-153 commit. Do not begin another feature or push/merge/op
 - next: Jira KAN-683 to Done after merge.
 - branch: feature/KAN-683-dashboard-audit-knowledge-dashboard
 - PR: #899
+
+### Hand-off — KAN-692 audit log restyle (task 17) — 2026-12-28
+- done: Audit Log restyle (KAN-692, quick change); review and test report pass (25/25 tests); BUG-734, BUG-735, BUG-736, BUG-737 addressed.
+- open: PR review, CI, merge.
+- next: Jira KAN-692 to Done after merge.
+- branch: feat/KAN-692-dashboard-audit-audit-log
+- PR: PR #909 ready to merge.

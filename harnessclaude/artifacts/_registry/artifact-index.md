@@ -223,6 +223,8 @@ Master registry of all artifacts in this workspace.
 | — | test-report | dashboard-audit | pass | artifacts/06-evaluation/dashboard-audit/task-1-audit-log-test-report.md |
 | — | review | dashboard-audit | pass | artifacts/06-evaluation/dashboard-audit/task-16-knowledge-dashboard-restyle-review.md |
 | — | test-report | dashboard-audit | pass | artifacts/06-evaluation/dashboard-audit/task-16-knowledge-dashboard-restyle-test-report.md |
+| — | review | dashboard-audit | pass | artifacts/06-evaluation/dashboard-audit/task-17-audit-log-restyle-review.md |
+| — | test-report | dashboard-audit | pass | artifacts/06-evaluation/dashboard-audit/task-17-audit-log-restyle-test-report.md |
 | — | session-log | identity | passing | artifacts/05-implementation/identity/task-16-viewable-spaces.md |
 | — | session-log | identity | passing | artifacts/05-implementation/identity/task-17-21-my-solutions.md |
 | — | session-log | identity | passing | artifacts/05-implementation/identity/task-19-my-solutions-backend.md |
