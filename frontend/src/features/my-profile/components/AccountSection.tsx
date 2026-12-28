@@ -2,8 +2,9 @@ import { Descriptions } from 'antd';
 import { Link } from 'react-router';
 import { ROLE_LABELS, ROLES, type Session } from '@/shared/auth';
 import { paths } from '@/shared/routing';
-import { SectionCard } from '@/shared/ui';
 import { canSeeMySolutions } from '../lib/canSeeMySolutions';
+import styles from './MyProfile.module.css';
+import { Section } from './Section';
 
 type AccountSectionProps = { session: Session };
 
@@ -38,24 +39,25 @@ export function AccountSection({ session }: AccountSectionProps) {
   ];
 
   return (
-    <section aria-label="Account">
-      <SectionCard
-        title="Account"
-        extra={
-          canSeeMySolutions(session.roles) && (
-            <Link to={`${paths.solutions}?mine=true`}>My Solutions</Link>
-          )
-        }
-      >
-        <Descriptions
-          column={1}
-          items={[
-            { key: 'fullName', label: 'Full name', children: session.user.fullName },
-            { key: 'email', label: 'Email', children: session.user.email },
-            ...items,
-          ]}
-        />
-      </SectionCard>
-    </section>
+    <Section
+      title="Account"
+      extra={
+        canSeeMySolutions(session.roles) && (
+          <Link to={`${paths.solutions}?mine=true`}>My Solutions</Link>
+        )
+      }
+    >
+      <Descriptions
+        column={1}
+        colon={false}
+        className={styles.rows}
+        classNames={{ label: styles.label }}
+        items={[
+          { key: 'fullName', label: 'Full name', children: session.user.fullName },
+          { key: 'email', label: 'Email', children: session.user.email },
+          ...items,
+        ]}
+      />
+    </Section>
   );
 }

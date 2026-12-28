@@ -477,6 +477,8 @@ Master registry of all artifacts in this workspace.
 | — | test-report | import-ticket-list | pass | artifacts/06-evaluation/import-ticket-list/kan-688-restyle-test-report.md |
 | — | review | platform-console | pass | artifacts/06-evaluation/platform-console/kan-695-shell-review.md |
 | — | test-report | platform-console | pass | artifacts/06-evaluation/platform-console/kan-695-shell-test-report.md |
+| — | review | identity | pass | artifacts/06-evaluation/identity/quick-KAN-690-user-screens-restyle-review.md |
+| — | test-report | identity | pass-with-open-dev-defect | artifacts/06-evaluation/identity/quick-KAN-690-user-screens-restyle-test-report.md |
 | — | review | project-integration | pass | artifacts/06-evaluation/project-integration/kan-689-screen-restyle-review.md |
 | — | test-report | project-integration | fail | artifacts/06-evaluation/project-integration/kan-689-screen-restyle-test-report.md |
 | — | review | platform-console | fail | artifacts/06-evaluation/platform-console/kan-695-console-pages-review.md |

@@ -13,9 +13,11 @@ import { ROLE_LABELS, ROLES } from '@/shared/auth';
 import { applyApiErrors, rules } from '@/shared/forms';
 import { msg, showMessage } from '@/shared/messages';
 import { paths } from '@/shared/routing';
-import { AppForm, EmptyState, ErrorState, FormField, LoadingState, SectionCard } from '@/shared/ui';
+import { AppForm, EmptyState, ErrorState, FormField, LoadingState } from '@/shared/ui';
 import { useAddUser } from '../hooks/useUserMutations';
 import { onMultiSelectKeyDown } from './multi-select-keyboard';
+import { Section } from './Section';
+import styles from './UserScreens.module.css';
 
 /** AC-005.4: Project Manager and Ticket Resolver come from the Jira sync, not from this form. */
 const MANUAL_ROLES = ROLES.filter(
@@ -64,7 +66,7 @@ export function CreateUserForm() {
     return <ErrorState error={options.error} onRetry={() => void options.refetch()} />;
 
   return (
-    <SectionCard title="Add user">
+    <Section title="Add user" className={styles.formCard}>
       <AppForm<CreateUserRequest>
         form={form}
         initialValues={{ roles: [Role.EMPLOYEE], departmentIds: [], spaceIds: [] }}
@@ -99,6 +101,7 @@ export function CreateUserForm() {
           rules={[{ ...rules.required('Roles'), type: 'array' }]}
         >
           <Checkbox.Group
+            className={styles.checks}
             options={MANUAL_ROLES.map((value) => ({
               value,
               label: ROLE_LABELS[value],
@@ -127,7 +130,7 @@ export function CreateUserForm() {
         {isKnowledgeManager && options.data.spaces.length === 0 && (
           <Typography.Text>{msg('MSG04')}</Typography.Text>
         )}
-        <Flex gap="small" justify="end">
+        <Flex gap="small" justify="end" className={styles.actions}>
           <Button onClick={() => void navigate(paths.userList)} disabled={create.isPending}>
             Cancel
           </Button>
@@ -143,6 +146,6 @@ export function CreateUserForm() {
           </Button>
         </Flex>
       </AppForm>
-    </SectionCard>
+    </Section>
   );
 }

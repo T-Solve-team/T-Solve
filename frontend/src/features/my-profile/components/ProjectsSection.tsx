@@ -1,8 +1,9 @@
 import { Typography } from 'antd';
 import type { ProjectMembership } from '@/shared/api';
 import { msg } from '@/shared/messages';
-import { cells, DataTable, SectionCard, type DataTableColumn } from '@/shared/ui';
+import { cells, DataTable, type DataTableColumn } from '@/shared/ui';
 import { PROJECT_ROLE_LABELS } from '../lib/labels';
+import { Section } from './Section';
 
 const COLUMNS: DataTableColumn<ProjectMembership>[] = [
   {
@@ -30,17 +31,18 @@ type ProjectsSectionProps = { projects: readonly ProjectMembership[] };
 /** The user's Projects by Jira key; the card is always shown, with MSG143 when there are none (AC-003.16). */
 export function ProjectsSection({ projects }: ProjectsSectionProps) {
   return (
-    <SectionCard title="Projects">
+    <Section title="Projects">
       {projects.length ? (
         <DataTable
           label="Projects"
           columns={COLUMNS}
           rows={projects}
           rowKey={(project) => project.projectId}
+          stacked
         />
       ) : (
         <Typography.Text type="secondary">{msg('MSG143')}</Typography.Text>
       )}
-    </SectionCard>
+    </Section>
   );
 }

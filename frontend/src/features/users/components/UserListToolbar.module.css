@@ -1,7 +1,23 @@
+/* The top part of the frame. */
+.toolbar {
+  padding: 13px var(--ant-padding);
+  border-bottom: var(--ant-line-width) solid var(--ant-color-text);
+}
+
 .search {
   width: 16rem;
 }
 
 .filter {
   width: 11rem;
+}
+
+@media (max-width: 760px) {
+  .filters,
+  .filters > *,
+  .filters .search,
+  .filters .filter,
+  .toolbar > button {
+    width: 100%;
+  }
 }

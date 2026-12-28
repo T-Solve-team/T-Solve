@@ -1,0 +1,101 @@
+/* My Profile (KAN-690): Account and Projects beside a Spaces panel, ruled titles instead of cards. */
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 13fr) minmax(280px, 7fr);
+  gap: 40px;
+  align-items: start;
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ant-margin-xl);
+  min-width: 0;
+}
+
+.side {
+  min-width: 0;
+  padding: var(--ant-padding);
+  border: var(--ant-line-width) solid var(--ant-color-border);
+  border-radius: var(--ant-border-radius-lg);
+  background: var(--ant-color-fill-alter);
+}
+
+.title {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ant-margin-xs) var(--ant-margin);
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--ant-margin);
+  padding-bottom: var(--ant-padding-xs);
+  border-bottom: var(--ant-line-width) solid var(--ant-color-border);
+}
+
+/* Text style "Section title" 24, in the heading font. */
+.title > h2 {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: 24px;
+  font-stretch: 74%;
+  font-weight: 800;
+  line-height: 1.1;
+  word-spacing: 0.06em;
+}
+
+.rows tr:not(:last-child) td {
+  border-bottom: var(--ant-line-width) solid var(--ant-color-border-secondary);
+}
+
+/* Three classes: antd's rule for the last row has three. */
+.rows.rows.rows tr td {
+  padding-block: var(--ant-padding-xs);
+  overflow-wrap: anywhere;
+}
+
+.label {
+  flex: 0 0 140px;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list li {
+  display: flex;
+  gap: var(--ant-margin-xs);
+  align-items: center;
+  min-width: 0;
+  padding-block: var(--ant-padding-xxs);
+  border-bottom: var(--ant-line-width) solid var(--ant-color-border-secondary);
+}
+
+.list li:last-child {
+  border-bottom: 0;
+}
+
+/* A long name is cut with "…" inside the row (edge 58). */
+.name {
+  min-width: 0;
+}
+
+@media (max-width: 1100px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--ant-margin-xl);
+  }
+}
+
+@media (max-width: 760px) {
+  /* The label stands above its value; antd lays the two out in one flex box. */
+  .rows tr td > div {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .label {
+    flex: none;
+  }
+}

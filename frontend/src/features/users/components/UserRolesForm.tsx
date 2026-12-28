@@ -1,6 +1,6 @@
 import { LoadingOutlined } from '@ant-design/icons';
 import { Button, Checkbox, Flex, Form, Select, Typography } from 'antd';
-import { Fragment, useId } from 'react';
+import { useId } from 'react';
 import {
   Role,
   UserAccountSource,
@@ -13,7 +13,9 @@ import {
 import { ROLE_LABELS, ROLES } from '@/shared/auth';
 import { applyApiErrors, rules } from '@/shared/forms';
 import { msg, showMessage } from '@/shared/messages';
-import { AppForm, EmptyState, ErrorState, FormField, LoadingState, SectionCard } from '@/shared/ui';
+import { AppForm, EmptyState, ErrorState, FormField, LoadingState } from '@/shared/ui';
+import { Section } from './Section';
+import styles from './UserScreens.module.css';
 import { useRoleUpdateFlow } from '../hooks/useRoleUpdateFlow';
 import { FromJiraLabel } from './FromJiraLabel';
 import { HandOverResponsibilitiesModal } from './HandOverResponsibilitiesModal';
@@ -48,7 +50,7 @@ export function UserRolesForm({ user }: UserRolesFormProps) {
     return <ErrorState error={options.error} onRetry={() => void options.refetch()} />;
 
   return (
-    <SectionCard title="Roles">
+    <Section title="Roles">
       {flow.step === 'checking' && <LoadingState />}
       {flow.step === 'options-error' && flow.optionsError && (
         <ErrorState error={flow.optionsError} onRetry={flow.retryOptions} />
@@ -93,12 +95,12 @@ export function UserRolesForm({ user }: UserRolesFormProps) {
             ) : undefined
           }
         >
-          <Checkbox.Group>
+          <Checkbox.Group className={styles.checks}>
             {ROLES.map((value) => {
               const isDerived = DERIVED_ROLES.includes(value);
               const labelId = `${derivedHelpId}-${value}`;
               return (
-                <Fragment key={value}>
+                <Flex key={value} gap="small" wrap align="center">
                   <Checkbox
                     value={value}
                     disabled={
@@ -118,7 +120,7 @@ export function UserRolesForm({ user }: UserRolesFormProps) {
                     {ROLE_LABELS[value]}
                   </Checkbox>
                   {isDerived && isJira && <FromJiraLabel id={labelId} source={rolesSource} />}
-                </Fragment>
+                </Flex>
               );
             })}
           </Checkbox.Group>
@@ -142,7 +144,7 @@ export function UserRolesForm({ user }: UserRolesFormProps) {
           </FormField>
         )}
         {isKnowledgeManager && !options.data.spaces.length && <EmptyState />}
-        <Flex justify="end" gap="small">
+        <Flex justify="end" gap="small" className={styles.actions}>
           <Button disabled={isBusy} onClick={() => form.resetFields()}>
             Cancel
           </Button>
@@ -167,6 +169,6 @@ export function UserRolesForm({ user }: UserRolesFormProps) {
           onSubmit={flow.handover}
         />
       )}
-    </SectionCard>
+    </Section>
   );
 }
