@@ -467,3 +467,5 @@ Master registry of all artifacts in this workspace.
 | — | session-log | chatbot | passing | artifacts/05-implementation/chatbot/task-684-chat-screen.md |
 | — | review | triage | pass | artifacts/06-evaluation/triage/quick-KAN-686-issue-assist-restyle-review.md |
 | — | test-report | triage | pass | artifacts/06-evaluation/triage/quick-KAN-686-issue-assist-restyle-test-report.md |
+| — | review | wiki | pass | artifacts/06-evaluation/wiki/task-30-wiki-home-restyle-review.md |
+| — | test-report | wiki | pass | artifacts/06-evaluation/wiki/task-30-wiki-home-restyle-test-report.md |

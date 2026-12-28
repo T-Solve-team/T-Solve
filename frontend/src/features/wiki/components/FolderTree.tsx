@@ -73,6 +73,7 @@ export function FolderTree({ folders, folderId, onSelect, managedSpaceId }: Fold
     <>
       <Tree
         aria-label="Folders"
+        className={styles.tree}
         treeData={[{ key: '', title: 'Top level', children: children(null) }]}
         expandedKeys={expandedKeys}
         onExpand={(_keys, { node, expanded }) => {
