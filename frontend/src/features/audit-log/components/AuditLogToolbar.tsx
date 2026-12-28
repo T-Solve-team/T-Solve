@@ -28,8 +28,8 @@ export function AuditLogToolbar() {
   }
 
   return (
-    <Flex align="start" gap="middle" wrap>
-      <Flex vertical gap="small" className={styles.actor}>
+    <Flex className={styles.toolbar} align="start" gap="middle" wrap>
+      <Flex vertical gap="small" className={`${styles.filter} ${styles.actor}`}>
         <label htmlFor="audit-actor">Actor</label>
         <Input.Search
           key={actor}
@@ -40,12 +40,11 @@ export function AuditLogToolbar() {
           onSearch={(value) => update({ actor: value.trim() })}
         />
       </Flex>
-      <Flex vertical gap="small">
+      <Flex vertical gap="small" className={`${styles.filter} ${styles.action}`}>
         <label htmlFor="audit-action">Action</label>
         <Select
           id="audit-action"
           virtual={false}
-          className={styles.action}
           value={action ?? ''}
           onChange={(value) => update({ action: value })}
           options={[
@@ -54,7 +53,7 @@ export function AuditLogToolbar() {
           ]}
         />
       </Flex>
-      <Flex vertical gap="small" className={styles.dates}>
+      <Flex vertical gap="small" className={`${styles.filter} ${styles.dates}`}>
         <label htmlFor="audit-from">Date range</label>
         <label htmlFor="audit-to" className={styles.visuallyHidden}>
           To date

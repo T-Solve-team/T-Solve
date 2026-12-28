@@ -1,0 +1,30 @@
+/* One frame: the filters, the table and the pagination share one navy outline, like the Review screen (KAN-692). */
+.frame {
+  --table-outline: none;
+
+  border: var(--ant-line-width) solid var(--ant-color-text);
+  border-radius: var(--ant-border-radius);
+}
+
+/* The pagination is the only list in the frame; the repeated class wins over antd's own margin. */
+.frame.frame.frame ul {
+  margin: 0;
+  padding: var(--ant-padding-xs) var(--ant-padding);
+  border-top: var(--ant-line-width) solid var(--ant-color-text);
+}
+
+/* Action, Target and Summary are read whole, so a long word in them breaks too (BUG-734, 735, 737). */
+td.wrap {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 760px) {
+  /* No side padding: the total, the pages and both arrows then fit on one line. */
+  .frame.frame.frame ul {
+    padding-inline: 0;
+  }
+
+  .frame.frame.frame li {
+    margin-inline-end: var(--ant-margin-xxs);
+  }
+}
