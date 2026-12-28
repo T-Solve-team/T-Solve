@@ -84,6 +84,15 @@ describe('Ticket trackers on Workspace Settings', () => {
     expect(table.getByText('—')).toBeInTheDocument();
   });
 
+  it('names each value of the tracker row for the phone layout (BUG-705)', async () => {
+    renderApp(paths.workspaceSettings, { role: 'ADMIN' });
+    const table = within(await trackersTable());
+    expect(table.getByRole('cell', { name: 'Connected' })).toHaveAttribute('data-label', 'Status');
+    expect(
+      table.getByRole('cell', { name: formatDateTime(INFO.jiraAppTokenReceivedAt) }),
+    ).toHaveAttribute('data-label', 'Last update');
+  });
+
   it('AC-015.4 shows a site address that is not https as plain text', async () => {
     serveWorkspace({ ...INFO, jiraSiteUrl: 'http://company.atlassian.net' });
     renderApp(TRACKER_URL, { role: 'ADMIN' });

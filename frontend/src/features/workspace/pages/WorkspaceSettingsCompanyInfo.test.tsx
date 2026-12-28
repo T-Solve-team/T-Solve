@@ -2,6 +2,7 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { server } from '@/mocks/server';
+import formCss from '../components/CompanyForm.module.css?raw';
 import type { WorkspaceInfo } from '@/shared/api';
 import { problem } from '@/shared/api/mocks';
 import { msg } from '@/shared/messages';
@@ -35,6 +36,11 @@ async function replace(user: ReturnType<typeof userEvent.setup>, label: string, 
   await user.click(input);
   await user.paste(value);
 }
+
+// jsdom has no layout, so this reads the style sheet.
+it('lets From and To shrink inside a narrow Working hours column (BUG-706)', () => {
+  expect(formCss).toContain('grid-template-columns: repeat(2, minmax(0, 200px));');
+});
 
 describe('WorkspaceSettingsPage company information', () => {
   let getCalls = 0;

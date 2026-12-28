@@ -1,6 +1,6 @@
 import { Descriptions, Flex, Typography } from 'antd';
 import { formatDateTime } from '@/shared/lib/date';
-import { DetailModal } from '@/shared/ui';
+import { DetailModal, StatusTag } from '@/shared/ui';
 import { isHttpsUrl, type TrackerRow } from '../lib/trackers';
 
 type TrackerDetailModalProps = { tracker: TrackerRow; onClose: () => void };
@@ -28,10 +28,10 @@ export function TrackerDetailModal({ tracker, onClose }: TrackerDetailModalProps
             key: 'jiraApp',
             label: 'Jira App',
             children: tracker.isConnected ? (
-              'Connected'
+              <StatusTag status="CONNECTED" />
             ) : (
-              <Flex vertical>
-                <span>Not connected</span>
+              <Flex vertical align="start">
+                <StatusTag status="NOT_CONNECTED" />
                 <Typography.Text type="secondary">
                   Install the T-Solve Jira App on this Jira site.
                 </Typography.Text>

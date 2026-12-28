@@ -5,6 +5,7 @@ import { showMessage } from '@/shared/messages';
 import { AppForm, FormField, SectionCard } from '@/shared/ui';
 import { useUpdateWorkspaceInfo } from '../hooks/useWorkspace';
 import { applyWorkspaceErrors } from '../lib/workingHours';
+import styles from './CompanyForm.module.css';
 import { WorkingHoursFields } from './WorkingHoursFields';
 
 type WorkspaceInfoFormProps = { workspace: WorkspaceInfo };
@@ -39,15 +40,19 @@ export function WorkspaceInfoForm({ workspace }: WorkspaceInfoFormProps) {
         onFinish={submit}
         disabled={update.isPending}
       >
-        <FormField<WorkspaceUpdateRequest>
-          name="companyName"
-          label="Company name"
-          rules={[rules.required('Company name'), rules.maxLength('Company name', 100)]}
-        >
-          <Input autoComplete="organization" count={{ show: true, max: 100 }} />
-        </FormField>
-        <WorkingHoursFields timeZone={workspace.workingHours.timeZone} />
-        <Flex justify="end" gap="small">
+        <div className={styles.cols}>
+          <div>
+            <FormField<WorkspaceUpdateRequest>
+              name="companyName"
+              label="Company name"
+              rules={[rules.required('Company name'), rules.maxLength('Company name', 100)]}
+            >
+              <Input autoComplete="organization" count={{ show: true, max: 100 }} />
+            </FormField>
+          </div>
+          <WorkingHoursFields timeZone={workspace.workingHours.timeZone} />
+        </div>
+        <Flex justify="end" gap="small" className={styles.actions}>
           <Button onClick={() => form.resetFields()}>Cancel</Button>
           <Button
             type="primary"
