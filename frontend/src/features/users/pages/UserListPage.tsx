@@ -15,12 +15,13 @@ import { UserListToolbar } from '../components/UserListToolbar';
 import { UserMarks } from '../components/UserMarks';
 import { UserListTabs } from '../components/UserListTabs';
 import { useUsers } from '../hooks/useUsers';
+import styles from '../components/UserScreens.module.css';
 
 const COLUMNS: DataTableColumn<UserAccount>[] = [
   {
     key: 'fullName',
     title: 'Full name',
-    width: 170,
+    width: 145,
     sortable: true,
     render: (_, user) =>
       user.fullName ? cells.link(paths.userDetail(user.id), user.fullName) : null,
@@ -28,29 +29,34 @@ const COLUMNS: DataTableColumn<UserAccount>[] = [
   {
     key: 'email',
     title: 'Email',
-    width: 225,
+    width: 210,
+    className: styles.wide,
     sortable: true,
     render: (_, user) => cells.link(paths.userDetail(user.id), user.email),
   },
   {
     key: 'department',
     title: 'Department',
-    width: 120,
+    width: 105,
+    className: styles.wide,
     render: (_, user) =>
       cells.text(user.departments.map((department) => department.name).join(', ')),
   },
   {
     key: 'roles',
     title: 'Roles',
-    width: 200,
-    render: (_, user) => cells.text(user.roles.map((role) => ROLE_LABELS[role]).join(', ')),
+    width: 250,
+    className: styles.wide,
+    ellipsis: false, // every Role is read in full: the list wraps (BUG-761)
+    render: (_, user) => user.roles.map((role) => ROLE_LABELS[role]).join(', '),
   },
   {
     key: 'status',
     title: 'Status',
-    width: 130,
+    width: 205,
+    ellipsis: false,
     render: (_, user) => (
-      <Flex vertical gap="small" align="start">
+      <Flex gap="small" align="center" wrap>
         <StatusTag status={user.status} />
         <UserMarks user={user} />
       </Flex>
@@ -59,7 +65,7 @@ const COLUMNS: DataTableColumn<UserAccount>[] = [
   {
     key: 'lastSignInAt',
     title: 'Last sign-in',
-    width: 160,
+    width: 145,
     sortable: true,
     render: (_, user) => cells.dateTime(user.lastSignInAt),
   },
@@ -87,7 +93,7 @@ export function UserListPage() {
 
   return (
     <UserListTabs active={paths.userList}>
-      <Flex vertical gap="large">
+      <Flex vertical>
         <UserListToolbar
           key={q}
           list={list}
@@ -120,7 +126,8 @@ export function UserListPage() {
             }}
             sort={list.sort}
             onSortChange={list.setSort}
-            scrollX={1005}
+            scrollX={1060}
+            stacked
           />
         )}
       </Flex>

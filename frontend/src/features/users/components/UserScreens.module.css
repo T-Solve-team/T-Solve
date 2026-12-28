@@ -1,0 +1,230 @@
+/* The User screens (KAN-690): one frame under the tabs, and sections with a ruled title instead of cards. */
+
+/* The line under the tab cards is the top of the frame, so the panel draws the other three sides only. */
+.tabsHeader.tabsHeader {
+  margin: 0;
+}
+
+.frame {
+  --table-outline: none;
+
+  border: var(--ant-line-width) solid var(--ant-color-text);
+  border-top: 0;
+  border-radius: 0 0 var(--ant-border-radius) var(--ant-border-radius);
+}
+
+/* The only list with a pager in the frame is the table's; the repeated class wins over antd's margin. */
+.frame.frame.frame ul[class] {
+  margin: 0;
+  padding: var(--ant-padding-xs) var(--ant-padding);
+  border-top: var(--ant-line-width) solid var(--ant-color-text);
+}
+
+/* A value of a stacked User List row that takes the whole width. */
+.wide {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
+}
+
+.mark {
+  font-size: var(--ant-font-size-sm);
+}
+
+/* Jira mapping: the parts of the frame, ruled off from each other. */
+.part {
+  padding: 20px var(--ant-padding);
+  border-bottom: var(--ant-line-width) solid var(--ant-color-text);
+}
+
+.foot {
+  display: flex;
+  justify-content: flex-end;
+  padding: 13px var(--ant-padding);
+}
+
+.title {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ant-margin-xs) var(--ant-margin);
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--ant-margin);
+  padding-bottom: var(--ant-padding-xs);
+  border-bottom: var(--ant-line-width) solid var(--ant-color-border);
+}
+
+.part > .title {
+  margin-bottom: var(--ant-margin-sm);
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+/* Text style "Section title" 24, in the heading font. */
+.title > h2 {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: 24px;
+  font-stretch: 74%;
+  font-weight: 800;
+  line-height: 1.1;
+  word-spacing: 0.06em;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--ant-margin-sm) var(--ant-margin-lg);
+  margin: 0;
+}
+
+.facts dt {
+  color: var(--ant-color-text-description);
+  font-size: var(--ant-font-size-sm);
+}
+
+.facts dd {
+  margin: 0;
+}
+
+/* One labelled value per line, a thin line between them. */
+.rows tr:not(:last-child) td {
+  border-bottom: var(--ant-line-width) solid var(--ant-color-border-secondary);
+}
+
+.rows tr td {
+  padding-block: var(--ant-padding-xs);
+  overflow-wrap: anywhere;
+}
+
+.label {
+  flex: 0 0 140px;
+}
+
+/* One Jira name and its choice per line. */
+.map {
+  margin: 0;
+  padding-block: var(--ant-padding-xs);
+  border-bottom: var(--ant-line-width) solid var(--ant-color-border-secondary);
+}
+
+.map:last-child {
+  border-bottom: 0;
+}
+
+.choice {
+  max-width: 400px;
+}
+
+.formCard {
+  max-width: 720px;
+  padding: var(--ant-padding-lg);
+  border-radius: var(--ant-border-radius-lg);
+  box-shadow: var(--ant-box-shadow-tertiary);
+}
+
+.actions {
+  padding-top: var(--ant-padding);
+  border-top: var(--ant-line-width) solid var(--ant-color-border);
+}
+
+/* One role per line; doubled, so that it wins over antd's row layout. */
+.checks.checks {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+/* User Detail: pulled over the padding of the App Shell, so that the fill reaches the edges. */
+.bar {
+  margin: calc(-1 * var(--ant-padding-lg)) -28px var(--ant-margin-lg);
+  padding: 12px 28px;
+  border-bottom: var(--ant-line-width) solid var(--ant-color-border);
+  background: var(--ant-color-fill-alter);
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 13fr) minmax(280px, 7fr);
+  gap: 40px;
+  align-items: start;
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ant-margin-xl);
+  min-width: 0;
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ant-margin-lg);
+  min-width: 0;
+  padding: var(--ant-padding);
+  border: var(--ant-line-width) solid var(--ant-color-border);
+  border-radius: var(--ant-border-radius-lg);
+  background: var(--ant-color-fill-alter);
+}
+
+.side .title {
+  margin-bottom: var(--ant-margin-xs);
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.list li {
+  display: flex;
+  gap: var(--ant-margin-xs);
+  padding-block: var(--ant-padding-xxs);
+  border-bottom: var(--ant-line-width) solid var(--ant-color-border-secondary);
+}
+
+.list li:last-child {
+  border-bottom: 0;
+}
+
+@media (max-width: 1100px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--ant-margin-xl);
+  }
+}
+
+@media (max-width: 760px) {
+  .facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* The label stands above its value; antd lays the two out in one flex box. */
+  .rows tr td > div {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .label {
+    flex: none;
+  }
+
+  /* No side padding: the total, the pages and both arrows then fit on one line. */
+  .frame.frame.frame ul[class] {
+    padding-inline: var(--ant-padding-xxs);
+  }
+}
+
+/* Phone: the App Shell pads less. */
+@media (max-width: 575px) {
+  .bar {
+    margin-inline: calc(-1 * var(--ant-padding));
+    padding-inline: var(--ant-padding);
+  }
+
+  .formCard {
+    padding: var(--ant-padding);
+  }
+}

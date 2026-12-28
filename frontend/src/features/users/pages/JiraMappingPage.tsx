@@ -13,7 +13,7 @@ export function JiraMappingPage() {
 
   return (
     <UserListTabs active={paths.jiraMapping}>
-      <Flex vertical gap="middle">
+      <Flex vertical>
         <JiraSyncPanel
           run={sync.run.data}
           loading={sync.run.isPending}
