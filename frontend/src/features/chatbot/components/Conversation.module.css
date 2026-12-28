@@ -25,49 +25,64 @@
 
 .turns {
   display: grid;
-  gap: 40px;
-  padding-block: 36px var(--ant-padding-lg);
+  gap: var(--ant-margin-xl);
+  padding-block: var(--ant-padding-lg);
 }
 
 .turn {
   display: grid;
-  gap: var(--ant-margin-sm);
+  gap: var(--ant-margin);
   min-width: 0;
 }
 
+.turn + .turn {
+  padding-top: var(--ant-padding-xl);
+  border-top: var(--ant-line-width) solid var(--ant-color-border-secondary);
+}
+
+/* The question: a tinted block with a square mark. */
 .question {
   display: flex;
   align-items: flex-start;
   gap: var(--ant-margin-sm);
+  padding: var(--ant-padding-sm) var(--ant-padding);
+  border-radius: var(--ant-border-radius);
+  background: var(--ant-color-fill-alter);
 }
 
-.avatar {
+.question .avatar {
   flex: none;
-  background: var(--ant-color-primary-bg);
-  color: var(--ant-color-primary);
+  border-radius: var(--ant-border-radius-sm);
+  background: var(--ant-color-primary);
+  color: var(--ant-color-text-light-solid);
+  font-size: var(--ant-font-size-sm);
   font-weight: 600;
 }
 
 .question h2 {
+  min-width: 0;
   margin: 0;
   font-size: calc(var(--ant-font-size-heading-3) + 2px);
   font-weight: 600;
-  line-height: 1.45;
+  line-height: 28px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
+/* The answer: plain paper. */
 .answer,
 .skeleton {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--ant-margin);
   min-width: 0;
-  padding-inline-start: 40px;
+  padding-inline: 56px var(--ant-padding);
 }
 
 .text {
+  max-width: 68ch;
   margin: 0;
-  font-size: calc(var(--ant-font-size) + 1px);
+  font-size: var(--ant-font-size-lg);
   line-height: 1.7;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -75,23 +90,26 @@
 
 .answer .marker {
   display: inline-flex;
-  height: auto;
-  padding-inline: var(--ant-padding-xs);
-  border-color: var(--ant-color-primary-border);
+  height: 20px;
+  margin-inline-start: var(--ant-margin-xxs);
+  padding-inline: var(--ant-padding-xxs);
+  border-color: var(--ant-color-primary);
+  border-radius: var(--ant-border-radius-sm);
   background: var(--ant-color-primary-bg);
-  color: var(--ant-color-primary-text);
+  color: var(--ant-color-primary-hover);
   font-size: var(--ant-font-size-sm);
   font-weight: 600;
   vertical-align: baseline;
 }
 
 .answer .marker[aria-pressed='true'] {
-  border-color: var(--ant-color-primary);
+  background: var(--ant-color-primary);
+  color: var(--ant-color-text-light-solid);
 }
 
 .answer .marker:disabled {
   border-color: var(--ant-color-border-secondary);
-  background: var(--ant-color-fill-quaternary);
+  background: var(--ant-color-fill-alter);
   color: var(--ant-color-text-secondary);
 }
 
@@ -101,9 +119,11 @@
 
 .skeleton span {
   width: 92%;
+  max-width: 68ch;
   height: 12px;
-  border-radius: var(--ant-border-radius);
-  background: var(--ant-color-fill-quaternary);
+  border: 1px solid var(--ant-color-border-secondary);
+  border-radius: var(--ant-border-radius-sm);
+  background: var(--ant-color-fill-alter);
 }
 
 .skeleton span:nth-child(2) {
@@ -118,9 +138,9 @@
   .skeleton span {
     background: linear-gradient(
       90deg,
-      var(--ant-color-fill-quaternary) 25%,
-      var(--ant-color-fill-tertiary) 50%,
-      var(--ant-color-fill-quaternary) 75%
+      var(--ant-color-fill-alter) 25%,
+      var(--ant-color-primary-bg) 50%,
+      var(--ant-color-fill-alter) 75%
     );
     background-size: 200% 100%;
     animation: shimmer 1.6s linear infinite;
@@ -139,7 +159,7 @@
 
 .composer {
   width: calc(100% - 2 * var(--ant-padding-lg));
-  padding-block: var(--ant-padding-xs) var(--ant-padding-lg);
+  padding-block: var(--ant-padding-sm) var(--ant-padding);
 }
 
 .intro {
@@ -149,13 +169,19 @@
 
 .intro h2 {
   margin: 0 0 var(--ant-margin-xs);
+  font-family: var(--font-heading);
   font-size: var(--ant-font-size-heading-1);
-  font-weight: 600;
+  font-stretch: 74%;
+  font-weight: 800;
+  line-height: 1.2;
+  word-spacing: 0.06em;
 }
 
 .intro p {
   margin: 0;
   color: var(--ant-color-text-secondary);
+  font-size: var(--ant-font-size-lg);
+  line-height: 1.5;
 }
 
 /* 12.1 sidebar, one-line titles and Show more (AC-002.16, AC-002.17). */
@@ -163,10 +189,10 @@
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   gap: var(--ant-margin-sm);
+  min-width: 0;
   min-height: 0;
   padding: var(--ant-padding) var(--ant-padding-sm);
-  border-inline-end: 1px solid var(--ant-color-border-secondary);
-  background: var(--ant-color-fill-quaternary);
+  background: var(--ant-color-fill-alter);
 }
 
 .history {
@@ -179,10 +205,12 @@
   list-style: none;
 }
 
-.entry {
+.history .entry {
   justify-content: flex-start;
   height: auto;
+  min-height: 40px;
   padding-block: var(--ant-padding-xs);
+  font-weight: 400;
   text-align: left;
   min-width: 0;
 }
@@ -194,9 +222,11 @@
   white-space: nowrap;
 }
 
-.entry[aria-current='true'] {
+.history .entry[aria-current='true'] {
   background: var(--ant-color-primary-bg);
-  color: var(--ant-color-primary-text);
+  box-shadow: inset 3px 0 0 var(--ant-color-primary);
+  color: var(--ant-color-primary);
+  font-weight: 600;
 }
 
 .showMore {
@@ -208,7 +238,9 @@
   display: inline-flex;
   align-items: center;
   gap: var(--ant-margin-xxs);
+  margin-inline-start: var(--ant-margin-xs);
   color: var(--ant-color-primary);
+  font-weight: 600;
   text-decoration: none;
 }
 
@@ -222,8 +254,8 @@
 }
 
 .issueCard {
-  border: 1px solid var(--ant-color-info-border);
-  border-radius: var(--ant-border-radius-lg);
+  border: var(--ant-line-width) solid var(--ant-color-border);
+  border-radius: var(--ant-border-radius);
   background: var(--ant-color-bg-container);
 }
 
@@ -231,11 +263,15 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: var(--ant-padding-xs) var(--ant-padding);
-  border-bottom: 1px solid var(--ant-color-border-secondary);
-  border-radius: var(--ant-border-radius-lg) var(--ant-border-radius-lg) 0 0;
-  background: var(--ant-color-info-bg);
-  font-weight: 600;
+  gap: var(--ant-margin-xs);
+  padding: var(--ant-padding-xs) var(--ant-padding-sm) var(--ant-padding-xs) var(--ant-padding);
+  border-bottom: var(--ant-line-width) solid var(--ant-color-border);
+  font-family: var(--font-heading);
+  font-size: var(--ant-font-size-heading-2);
+  font-stretch: 74%;
+  font-weight: 800;
+  line-height: 1.1;
+  word-spacing: 0.06em;
 }
 
 .issueBody {
@@ -248,4 +284,34 @@
 
 .issueAlert {
   margin-block-end: var(--ant-margin);
+}
+
+@media (max-width: 760px) {
+  .thread {
+    scrollbar-gutter: auto;
+    padding-inline: var(--ant-padding-sm);
+  }
+
+  .composer {
+    width: calc(100% - 2 * var(--ant-padding-sm));
+    padding-block: var(--ant-padding-xs);
+  }
+
+  .answer,
+  .skeleton {
+    padding-inline: 0;
+  }
+
+  .question {
+    padding: var(--ant-padding-sm);
+  }
+
+  .question h2 {
+    font-size: var(--ant-font-size-heading-3);
+    line-height: 24px;
+  }
+
+  .history {
+    max-height: 320px;
+  }
 }

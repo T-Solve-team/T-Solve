@@ -46,7 +46,7 @@ export function CitationList({
                 )
               ) : (
                 <>
-                  <span>Solution from a ticket</span>
+                  <span className={styles.kind}>Solution from a ticket</span>
                   <TicketSolution solution={citation.solution} />
                 </>
               )}

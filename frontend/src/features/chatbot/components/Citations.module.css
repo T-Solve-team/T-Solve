@@ -1,44 +1,62 @@
 /* 12.1 Focus citation notes, open Solutions and the active note (AC-001.7, AC-001.11, AC-001.17). */
 .list {
   display: grid;
-  gap: var(--ant-margin-xs);
+  grid-template-columns: minmax(0, 1fr);
   margin: 0;
-  padding: var(--ant-padding-xs) 0 0;
-  border-top: 1px solid var(--ant-color-border-secondary);
+  padding: 0;
+  overflow: hidden;
+  border: var(--ant-line-width) solid var(--ant-color-border);
+  border-radius: var(--ant-border-radius);
   list-style: none;
-  font-size: var(--ant-font-size-sm);
+  font-size: calc(var(--ant-font-size) - 1px);
 }
 
 .item {
   display: grid;
   grid-template-columns: 28px minmax(0, 1fr);
-  gap: var(--ant-margin-xxs);
-  padding: var(--ant-padding-xxs) var(--ant-padding-xs);
-  border-radius: var(--ant-border-radius);
+  gap: var(--ant-margin-xs);
+  padding: var(--ant-padding-xs) var(--ant-padding-sm);
   overflow-wrap: anywhere;
   scroll-margin-block: var(--ant-margin-sm);
 }
 
+.item + .item {
+  border-top: var(--ant-line-width) solid var(--ant-color-border-secondary);
+}
+
 .highlighted {
   background: var(--ant-color-primary-bg);
-  box-shadow: inset 0 0 0 1px var(--ant-color-primary-border);
+  box-shadow: inset 3px 0 0 var(--ant-color-primary);
 }
 
 .number {
-  color: var(--ant-color-primary-text);
+  color: var(--ant-color-primary);
   font-weight: 600;
 }
 
 .link {
+  font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 3px;
 }
 
+.kind {
+  font-weight: 600;
+}
+
+.outdated {
+  margin-block-start: var(--ant-margin-xs);
+}
+
 .solution {
   margin: var(--ant-margin-xs) 0 0;
-  padding: var(--ant-padding-sm);
+  padding: var(--ant-padding-xs) var(--ant-padding-sm);
   border-radius: var(--ant-border-radius);
-  background: var(--ant-color-fill-quaternary);
+  background: var(--ant-color-fill-alter);
+}
+
+.highlighted .solution {
+  background: var(--ant-color-bg-container);
 }
 
 .sectionLabel {
