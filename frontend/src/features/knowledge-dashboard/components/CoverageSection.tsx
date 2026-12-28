@@ -1,6 +1,7 @@
 import { Flex } from 'antd';
 import type { DashboardCoverage } from '@/shared/api';
 import { EmptyState, SectionCard, StatCard } from '@/shared/ui';
+import styles from './DashboardFigures.module.css';
 import { Share } from './Share';
 
 export function CoverageSection({ coverage }: { coverage: DashboardCoverage }) {
@@ -10,10 +11,10 @@ export function CoverageSection({ coverage }: { coverage: DashboardCoverage }) {
         <EmptyState />
       ) : (
         <Flex vertical gap="large">
-          <Flex wrap gap="large">
+          <div className={styles.stats}>
             <StatCard label="Published tickets" value={coverage.publishedTickets} />
             <StatCard label="All tickets" value={coverage.allTickets} />
-          </Flex>
+          </div>
           <Share label="Published share" value={coverage.publishedShare} />
           {coverage.perDepartment.map((department) => (
             <Share

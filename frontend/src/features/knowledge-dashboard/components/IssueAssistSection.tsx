@@ -16,6 +16,9 @@ const series = {
   waiting: styles.waiting,
 };
 
+/** A phone scrolls the table inside its card: narrower columns break a date in two (BUG-702). */
+const THRESHOLDS_WIDTH = 440;
+
 const thresholdColumns: DataTableColumn<DashboardThreshold>[] = [
   { key: 'project', title: 'Project', dataIndex: 'name', ellipsis: false },
   { key: 'threshold', title: 'Confidence threshold', dataIndex: 'threshold', ellipsis: false },
@@ -89,8 +92,10 @@ function IssueAssistFigures({ figures }: { figures: DashboardIssueAssist }) {
               {value === null ? (
                 <Typography.Text>{msg('MSG04')}</Typography.Text>
               ) : (
-                <Flex gap="small" wrap>
-                  <Typography.Text strong>{Math.round(value * 100)}%</Typography.Text>
+                <Flex gap="small" wrap align="baseline">
+                  <Typography.Text className={styles.mid}>
+                    {Math.round(value * 100)}%
+                  </Typography.Text>
                   <Typography.Text type="secondary">
                     {numerator} ÷ {denominator}
                   </Typography.Text>
@@ -110,6 +115,7 @@ function IssueAssistFigures({ figures }: { figures: DashboardIssueAssist }) {
         columns={thresholdColumns}
         rows={figures.thresholds}
         rowKey={(project) => project.projectId}
+        scrollX={THRESHOLDS_WIDTH}
       />
     </Flex>
   );
