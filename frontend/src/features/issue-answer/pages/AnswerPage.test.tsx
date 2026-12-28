@@ -166,6 +166,12 @@ describe('AnswerPage', () => {
     expect(screen.queryByRole('textbox')).toBeNull();
   });
 
+  it('shows the logo and the product name on the answer page (BUG-783)', () => {
+    openToken(MOCK_TOKENS.solved);
+    expect(screen.getByRole('img', { name: 'T-Solve' })).toBeInTheDocument();
+    expect(screen.getByText('T-Solve')).toBeVisible();
+  });
+
   it('AC-017.4 keeps the button when Jira is down or another link answered first', async () => {
     const user = userEvent.setup();
     const view = openToken(MOCK_TOKENS.jiraDown);

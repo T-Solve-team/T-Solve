@@ -11,6 +11,7 @@ import { WorkspaceFilters } from '../components/WorkspaceFilters';
 import { WorkspaceTable } from '../components/WorkspaceTable';
 import { HEALTH_OPTIONS, pickValues, STATUS_OPTIONS } from '../hooks/workspace-load';
 import { useConsoleOverview, useWorkspaceLoad } from '../hooks/useWorkspaceLoad';
+import styles from './WorkspacesPage.module.css';
 
 const FILTER_PARAMS = ['status', 'health', 'q'];
 
@@ -58,7 +59,7 @@ export function WorkspacesPage() {
           onChange={(name, value) => update(name, typeof value === 'string' ? [value] : value)}
           onClear={clearFilters}
         />
-        <Flex align="center" gap="small">
+        <Flex align="center" gap="small" className={styles.updated}>
           {load.data && (
             <Typography.Text type="secondary">
               Updated at {formatDateTime(load.data.updatedAt)}

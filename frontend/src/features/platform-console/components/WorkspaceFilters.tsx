@@ -37,7 +37,7 @@ function FilterDropdown({
 }) {
   const chosen = options.filter((option) => value.includes(option.value));
   return (
-    <Flex vertical gap="small">
+    <Flex vertical gap="small" className={styles.group}>
       <label htmlFor={id}>{label}</label>
       <Popover
         trigger="click"
@@ -72,7 +72,7 @@ export function WorkspaceFilters({ values, onChange, onClear }: WorkspaceFilters
   const active = values.status.length > 0 || values.health.length > 0 || values.q !== '';
 
   return (
-    <Flex align="end" gap="middle" wrap>
+    <Flex align="end" gap="middle" wrap className={styles.filters}>
       <Flex vertical gap="small" className={styles.search}>
         <label htmlFor="workspace-search">Search</label>
         <Input.Search

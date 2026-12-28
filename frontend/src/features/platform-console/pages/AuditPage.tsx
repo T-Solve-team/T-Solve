@@ -4,6 +4,7 @@ import type { OperatorAuditEntry } from '@/shared/api';
 import { PAGE_SIZE } from '@/shared/lib';
 import { useListSearchParams } from '@/shared/routing';
 import { cells, DataTable, LoadingState, type DataTableColumn } from '@/shared/ui';
+import phone from '../components/PhoneStack.module.css';
 import { OperatorAuditToolbar } from '../components/OperatorAuditToolbar';
 import { actionLabel, auditRange } from '../hooks/audit-filters';
 import { useOperatorAudit } from '../hooks/useOperatorAudit';
@@ -20,20 +21,38 @@ function reason(entry: OperatorAuditEntry): string {
 }
 
 const COLUMNS: DataTableColumn<OperatorAuditEntry>[] = [
-  { key: 'at', title: 'Date and time', width: 170, render: (_, e) => cells.dateTime(e.at) },
-  { key: 'actor', title: 'Operator', width: 240, render: (_, e) => cells.text(e.actor) },
+  { key: 'at', title: 'Date and time', width: 150, render: (_, e) => cells.dateTime(e.at) },
+  {
+    key: 'actor',
+    title: 'Operator',
+    width: 220,
+    className: phone.full,
+    render: (_, e) => cells.text(e.actor),
+  },
   {
     key: 'action',
     title: 'Action',
-    width: 200,
+    width: 160,
     render: (_, e) => cells.text(actionLabel(e.action)),
   },
-  { key: 'target', title: 'Target', width: 280, render: (_, e) => cells.text(target(e)) },
-  { key: 'reason', title: 'Reason or note', width: 240, render: (_, e) => cells.text(reason(e)) },
+  {
+    key: 'target',
+    title: 'Target',
+    width: 230,
+    className: phone.full,
+    render: (_, e) => cells.text(target(e)),
+  },
+  {
+    key: 'reason',
+    title: 'Reason or note',
+    width: 190,
+    className: phone.full,
+    render: (_, e) => cells.text(reason(e)),
+  },
   {
     key: 'result',
     title: 'Result',
-    width: 220,
+    width: 120,
     render: (_, e) => cells.text([e.result, e.detail].filter(Boolean).join(' · ')),
   },
 ];
@@ -63,21 +82,24 @@ export function AuditPage() {
         (audit.isPending ? (
           <LoadingState />
         ) : (
-          <DataTable<OperatorAuditEntry>
-            label="Operator Audit"
-            columns={COLUMNS}
-            rows={audit.data?.content}
-            rowKey={(entry) => entry.id}
-            loading={audit.isFetching}
-            error={audit.isError ? audit.error : null}
-            onRetry={() => void audit.refetch()}
-            pagination={{
-              page: list.page,
-              total: audit.data?.page.totalElements ?? 0,
-              onChange: list.setPage,
-            }}
-            scrollX={1350}
-          />
+          <div className={phone.phone}>
+            <DataTable<OperatorAuditEntry>
+              label="Operator Audit"
+              columns={COLUMNS}
+              rows={audit.data?.content}
+              rowKey={(entry) => entry.id}
+              loading={audit.isFetching}
+              error={audit.isError ? audit.error : null}
+              onRetry={() => void audit.refetch()}
+              pagination={{
+                page: list.page,
+                total: audit.data?.page.totalElements ?? 0,
+                onChange: list.setPage,
+              }}
+              scrollX={COLUMNS.reduce((total, column) => total + Number(column.width), 0)}
+              stacked
+            />
+          </div>
         ))}
     </Flex>
   );

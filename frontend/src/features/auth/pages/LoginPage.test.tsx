@@ -1,7 +1,10 @@
-import { act, cleanup, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { msg } from '@/shared/messages';
+import { LogoMark } from '@/shared/ui';
+import layoutCss from '@/shared/ui/SignedOutLayout/SignedOutLayout.module.css?raw';
 import { renderApp } from '@/test/render';
+import favicon from '../../../../public/favicon.svg?raw';
 
 // jsdom cannot navigate: the Login screen starts sign-in through navigateTo (same idiom as sign-in.test.ts).
 const { navigateTo } = vi.hoisted(() => ({ navigateTo: vi.fn<(url: string) => void>() }));
@@ -71,6 +74,23 @@ describe('Login screen', () => {
     expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
     expect(screen.getByRole('img', { name: /t-solve/i }).tagName).toBe('IMG');
     expectEmptyMessage();
+  });
+
+  it('shows the app shell mark as the logo and as the tab icon, not the old "T" tile (BUG-780)', async () => {
+    await openLogin();
+    const { container } = render(<LogoMark />);
+    const paths = [...container.querySelectorAll('path')].map((path) => path.getAttribute('d'));
+
+    expect(screen.getByRole('img', { name: /t-solve/i })).toHaveAttribute('src', '/favicon.svg');
+    for (const d of paths) expect(favicon).toContain(`d="${d}"`);
+    expect(favicon).not.toContain('<text');
+  });
+
+  it('sets the sign-in title in the heading font (BUG-781)', async () => {
+    await openLogin();
+
+    expect(screen.getByRole('heading', { level: 1 }).className).toMatch(/display/);
+    expect(layoutCss).toMatch(/\.display \{[^}]*font-family: var\(--font-heading\)/);
   });
 
   it('AC-001.41 starts sign-in with the returnTo of the Login URL', async () => {

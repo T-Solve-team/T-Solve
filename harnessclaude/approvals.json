@@ -2633,8 +2633,8 @@
     }
   },
   "platform-console": {
-    "specHash": "14ae4a878a55735af722cbb1b0e019512df74d83c396db85730b07142c48ea3b",
-    "approvedAt": "2026-12-26T05:19:23.162Z",
+    "specHash": "9d81ccbc75f7ac35f94ff461f82801c20dbf54cb7d153a26008f8cae5258d5cf",
+    "approvedAt": "2026-12-28T14:12:11.660Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a visitor sends  with a valid email whose domain is not a free-mail domain, THE backend SHALL store a new 6-digit code for that email (hash only), expire every earlier code of that email, queue one email whose subject starts with the code and whose body holds the code and a one-use \"Verify\" link, and answer 202 with an attempt id and the masked email (first letter, , ).",

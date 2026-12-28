@@ -1,0 +1,7 @@
+/* Phones: "Updated at" and Refresh take their own row. */
+@media (max-width: 760px) {
+  .updated {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
