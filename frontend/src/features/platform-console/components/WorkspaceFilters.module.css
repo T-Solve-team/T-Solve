@@ -20,6 +20,16 @@
   color: var(--ant-color-text-secondary);
 }
 
+/* Phones: every filter takes the whole width. */
+@media (max-width: 760px) {
+  .filters,
+  .filters .search,
+  .filters .group,
+  .filters .trigger {
+    width: 100%;
+  }
+}
+
 /* One checkbox per line, like the options of a dropdown. */
 .options {
   display: flex;

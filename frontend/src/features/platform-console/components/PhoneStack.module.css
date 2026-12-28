@@ -1,0 +1,14 @@
+/* Phones (DataTable `stacked`, 760 px and below): `.phone` wraps a table, `.full` is a column with long values. */
+@media (max-width: 760px) {
+  /* One-line "…" texts wrap: a stacked row has no column to hover for the rest. */
+  .phone.phone tbody span {
+    white-space: normal;
+    overflow-wrap: break-word;
+  }
+
+  /* The class is repeated to outrank antd's sticky fixed column (three classes). */
+  td.full.full.full {
+    grid-column: 1 / -1;
+    position: relative;
+  }
+}
