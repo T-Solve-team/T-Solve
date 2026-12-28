@@ -1,5 +1,7 @@
+import { ExclamationCircleOutlined } from '@ant-design/icons';
 import { Button, Result } from 'antd';
 import { msg } from '@/shared/messages';
+import styles from './ErrorPages.module.css';
 
 type SessionErrorPageProps = {
   /** Refetches the session. Passed in by the guard: calling useSession() here would add a second observer,
@@ -11,7 +13,14 @@ type SessionErrorPageProps = {
 export function SessionErrorPage({ onRetry }: SessionErrorPageProps) {
   return (
     <Result
-      status="error"
+      status="info"
+      icon={<ExclamationCircleOutlined />}
+      classNames={{
+        root: styles.root,
+        icon: `${styles.icon} ${styles.error}`,
+        title: styles.sentence,
+        extra: styles.extra,
+      }}
       title={msg('MSG06')}
       extra={
         <Button type="primary" onClick={onRetry}>
