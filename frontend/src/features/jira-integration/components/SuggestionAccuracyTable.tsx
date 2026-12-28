@@ -1,13 +1,20 @@
 import { Typography } from 'antd';
 import { useGetSuggestionAccuracy, type SuggestionAccuracyPointsItem } from '@/shared/api';
 import { DataTable, ErrorState, LoadingState, type DataTableColumn } from '@/shared/ui';
+import styles from './ProjectSettingsTab.module.css';
 
 const COLUMNS: DataTableColumn<SuggestionAccuracyPointsItem>[] = [
-  { key: 'threshold', title: 'Threshold', render: (_, row) => row.threshold.toFixed(2) },
-  { key: 'answered', title: 'Answered issues', render: (_, row) => row.answered },
+  {
+    key: 'threshold',
+    title: 'Threshold',
+    ellipsis: false,
+    render: (_, row) => row.threshold.toFixed(2),
+  },
+  { key: 'answered', title: 'Answered issues', ellipsis: false, render: (_, row) => row.answered },
   {
     key: 'solvedShare',
     title: 'Answered Solved',
+    ellipsis: false,
     render: (_, row) =>
       typeof row.solvedShare === 'number' ? `${Math.round(row.solvedShare * 100)}%` : '—',
   },
@@ -21,7 +28,7 @@ export function SuggestionAccuracyTable({ projectId }: { projectId: string }) {
   const accuracy = useGetSuggestionAccuracy(projectId, { query: { retry: false } });
 
   return (
-    <section aria-label="Accuracy by threshold">
+    <section aria-label="Accuracy by threshold" className={styles.accuracy}>
       <Typography.Paragraph type="secondary">Accuracy by threshold</Typography.Paragraph>
       {accuracy.isPending ? (
         <LoadingState />

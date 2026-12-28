@@ -223,6 +223,8 @@ Master registry of all artifacts in this workspace.
 | — | test-report | dashboard-audit | pass | artifacts/06-evaluation/dashboard-audit/task-1-audit-log-test-report.md |
 | — | review | dashboard-audit | pass | artifacts/06-evaluation/dashboard-audit/task-16-knowledge-dashboard-restyle-review.md |
 | — | test-report | dashboard-audit | pass | artifacts/06-evaluation/dashboard-audit/task-16-knowledge-dashboard-restyle-test-report.md |
+| — | review | dashboard-audit | pass | artifacts/06-evaluation/dashboard-audit/task-17-audit-log-restyle-review.md |
+| — | test-report | dashboard-audit | pass | artifacts/06-evaluation/dashboard-audit/task-17-audit-log-restyle-test-report.md |
 | — | session-log | identity | passing | artifacts/05-implementation/identity/task-16-viewable-spaces.md |
 | — | session-log | identity | passing | artifacts/05-implementation/identity/task-17-21-my-solutions.md |
 | — | session-log | identity | passing | artifacts/05-implementation/identity/task-19-my-solutions-backend.md |
@@ -475,5 +477,7 @@ Master registry of all artifacts in this workspace.
 | — | test-report | import-ticket-list | pass | artifacts/06-evaluation/import-ticket-list/kan-688-restyle-test-report.md |
 | — | review | platform-console | pass | artifacts/06-evaluation/platform-console/kan-695-shell-review.md |
 | — | test-report | platform-console | pass | artifacts/06-evaluation/platform-console/kan-695-shell-test-report.md |
+| — | review | project-integration | pass | artifacts/06-evaluation/project-integration/kan-689-screen-restyle-review.md |
+| — | test-report | project-integration | fail | artifacts/06-evaluation/project-integration/kan-689-screen-restyle-test-report.md |
 | — | review | platform-console | fail | artifacts/06-evaluation/platform-console/kan-695-console-pages-review.md |
 | — | test-report | platform-console | pass | artifacts/06-evaluation/platform-console/kan-695-console-pages-test-report.md |
