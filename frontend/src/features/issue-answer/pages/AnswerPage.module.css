@@ -8,6 +8,26 @@
   max-width: 100%;
 }
 
+/* Three classes, to win over antd's `.ant-card .ant-card-body`. */
+.cardBody.cardBody.cardBody {
+  padding: var(--ant-padding-xl);
+}
+
+/* The error text is the page's h1 and looks like the Alert text. */
+.errorTitle {
+  margin: 0;
+  font: inherit;
+}
+
+.hidden {
+  position: absolute;
+  overflow: hidden;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  white-space: nowrap;
+}
+
 .stretch {
   align-self: stretch;
 }
@@ -31,5 +51,9 @@
 @media (max-width: 760px) {
   .page {
     padding: var(--ant-padding-xl) var(--ant-padding);
+  }
+
+  .cardBody.cardBody.cardBody {
+    padding: var(--ant-padding-md);
   }
 }

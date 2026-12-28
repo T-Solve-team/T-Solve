@@ -38,17 +38,24 @@ export default function AnswerPage() {
     <SignedOutPage product="T-Solve">
       <Flex component="main" justify="center" align="flex-start" className={styles.page}>
         <div className={styles.card}>
-          <SectionCard>
+          <SectionCard bodyClassName={styles.cardBody}>
             <div aria-live="polite">
               {answer.isSuccess ? (
                 <AnswerResult view={answer.data} token={token} />
               ) : link.isPending ? (
-                <LoadingState />
+                <>
+                  <h1 className={styles.hidden}>T-Solve</h1>
+                  <LoadingState />
+                </>
               ) : link.isError ? (
                 <Alert
                   type="error"
                   showIcon
-                  title={link.error.status === 404 ? TEXTS.invalidLink : msg('MSG06')}
+                  title={
+                    <h1 className={styles.errorTitle}>
+                      {link.error.status === 404 ? TEXTS.invalidLink : msg('MSG06')}
+                    </h1>
+                  }
                 />
               ) : link.data.confirmable ? (
                 <Flex vertical gap="middle" align="start">
