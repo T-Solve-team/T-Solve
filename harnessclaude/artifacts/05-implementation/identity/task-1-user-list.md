@@ -56,3 +56,7 @@ The UC-04 list story is now STORY-004 (AC-004.1–8), following main's preserved
 - Tracking uses a new user-list-review task because harness passing features are terminal; the failed attempt to reopen passing user-list made no state change.
 - Review repair code commit: default@bcae127; main integration:756adde. Full local verification remains red due pre-existing chatbot timeouts confirmed on unmodified origin/main f22515d. Two selected baseline tests fail identically; BUG-016 remains Open. Source-specific21/21 and other frontend gates pass. Tracking stays evaluating until full CI result is available.
 - Final verification: GitHub frontend check121243262939 passed on ae12a25:29 test files,516 tests, format/lint/typecheck/build and clean regeneration. Task user-list-review moved evaluating→passing through sdd.ts. PR#60 description updated via authorized browser fallback; mergeable=true. No main merge or force-push performed.
+
+## Hand-off — 2026-12-28 (KAN-690)
+
+User screens and My Profile restyled · BUG-763 open · merge PR #911 · feature/KAN-690-identity-user-screens · PR #911 ready to merge

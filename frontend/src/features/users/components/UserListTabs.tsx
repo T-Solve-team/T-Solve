@@ -2,6 +2,7 @@ import { Tabs } from 'antd';
 import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { paths } from '@/shared/routing';
+import styles from './UserScreens.module.css';
 
 const tabs = [
   { key: paths.userList, label: 'User List' },
@@ -18,6 +19,7 @@ export function UserListTabs({ active, children }: UserListTabsProps) {
   return (
     <Tabs
       type="card"
+      classNames={{ header: styles.tabsHeader, body: styles.frame }}
       activeKey={active}
       items={tabs.map((tab) => ({ ...tab, children: tab.key === active ? children : undefined }))}
       onChange={(path) => void navigate(path)}

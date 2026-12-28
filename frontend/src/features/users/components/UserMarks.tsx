@@ -1,5 +1,6 @@
-import { Flex, Typography } from 'antd';
+import { Typography } from 'antd';
 import { UserAccountDeactivationReason, UserAccountSource, type UserAccount } from '@/shared/api';
+import styles from './UserScreens.module.css';
 
 type UserMarksProps = {
   user: Pick<UserAccount, 'source' | 'handoverOpen' | 'deactivationReason'>;
@@ -13,14 +14,9 @@ export function UserMarks({ user }: UserMarksProps) {
       'Removed from Jira',
     user.source === UserAccountSource.T_SOLVE && 'Added by hand',
   ].filter((mark) => typeof mark === 'string');
-  if (!marks.length) return null;
-  return (
-    <Flex gap="small" wrap>
-      {marks.map((mark) => (
-        <Typography.Text key={mark} type="secondary">
-          {mark}
-        </Typography.Text>
-      ))}
-    </Flex>
-  );
+  return marks.map((mark) => (
+    <Typography.Text key={mark} type="secondary" className={styles.mark}>
+      {mark}
+    </Typography.Text>
+  ));
 }

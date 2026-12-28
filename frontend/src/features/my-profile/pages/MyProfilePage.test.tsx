@@ -432,6 +432,16 @@ describe('MyProfilePage', () => {
     expect(screen.queryByText(msg('MSG06'))).not.toBeInTheDocument();
   });
 
+  // The layout itself is CSS (jsdom cannot measure it): the label of each value is what the stacked rows read.
+  it('stacks the Projects table on a phone instead of running out of its card (BUG-760)', async () => {
+    renderApp('/profile', { user: 'tr' });
+    const table = await screen.findByRole('table', { name: 'Projects' }, { timeout: 5000 });
+    expect(within(table).getByRole('cell', { name: 'Ticket Resolver' })).toHaveAttribute(
+      'data-label',
+      'Role in Project',
+    );
+  });
+
   it('AC-003.1 shows only a spinner and no card while the session loads', async () => {
     server.use(http.get('*/api/v1/me', () => delay('infinite')));
     renderWithProviders(<MyProfilePage />, { user: 'tr' });

@@ -1,4 +1,4 @@
-import { Button, Descriptions, Flex, Select } from 'antd';
+import { Button, Descriptions, Select } from 'antd';
 import { useState } from 'react';
 import {
   JiraProjectRoleMappingProjectRole as ProjectRole,
@@ -7,14 +7,9 @@ import {
   type JiraMappingOption,
   type JiraMappingOptions,
 } from '@/shared/api';
-import {
-  AppForm,
-  ConfirmDialog,
-  EmptyState,
-  ErrorState,
-  FormField,
-  SectionCard,
-} from '@/shared/ui';
+import { AppForm, ConfirmDialog, EmptyState, ErrorState, FormField } from '@/shared/ui';
+import { Section } from './Section';
+import styles from './UserScreens.module.css';
 
 const ROLE_LABELS: Record<ProjectRole, string> = {
   PROJECT_MANAGER: 'Project Manager',
@@ -122,7 +117,7 @@ export function JiraMappingForm({
 
   function section(title: string, field: keyof JiraMapping, rows: Row[], choices: Choice[]) {
     return (
-      <SectionCard title={title}>
+      <Section title={title} className={styles.part}>
         {rows.length === 0 ? (
           <EmptyState />
         ) : options ? (
@@ -132,13 +127,27 @@ export function JiraMappingForm({
               name={[field, `jira-${id}`]}
               label={field === 'projectRoles' && projectKey ? `${name} (${projectKey})` : name}
               initialValue={saved ?? UNMAPPED}
+              className={styles.map}
+              layout="horizontal"
+              labelAlign="left"
+              colon={false}
+              labelCol={{ xs: 24, md: { flex: '0 0 320px' } }}
+              wrapperCol={{ xs: 24, md: { flex: '1 1 0' } }}
             >
-              <Select<Choice> labelInValue options={choices} virtual={false} />
+              <Select<Choice>
+                labelInValue
+                options={choices}
+                virtual={false}
+                className={styles.choice}
+              />
             </FormField>
           ))
         ) : (
           <Descriptions
             column={1}
+            colon={false}
+            className={styles.rows}
+            classNames={{ label: styles.label }}
             items={rows.map(({ id, name, saved }) => ({
               key: id,
               label: name,
@@ -146,27 +155,25 @@ export function JiraMappingForm({
             }))}
           />
         )}
-      </SectionCard>
+      </Section>
     );
   }
 
   return (
-    <AppForm<MappingFields> name="jira-mapping" disabled={saving} onFinish={submit}>
-      <Flex vertical gap="middle">
-        {section('Jira project roles', 'projectRoles', roles, ROLE_CHOICES)}
-        {section('Jira groups', 'groups', groups, departments)}
-        {section('Jira project categories', 'categories', categories, departments)}
-        {options && (
-          <>
-            {saveError && <ErrorState error={saveError} />}
-            <Flex justify="end">
-              <Button type="primary" htmlType="submit" loading={saving}>
-                Save
-              </Button>
-            </Flex>
-          </>
-        )}
-      </Flex>
+    <AppForm<MappingFields> name="jira-mapping" labelWrap disabled={saving} onFinish={submit}>
+      {section('Jira project roles', 'projectRoles', roles, ROLE_CHOICES)}
+      {section('Jira groups', 'groups', groups, departments)}
+      {section('Jira project categories', 'categories', categories, departments)}
+      {options && (
+        <>
+          {saveError && <ErrorState error={saveError} />}
+          <div className={styles.foot}>
+            <Button type="primary" htmlType="submit" loading={saving}>
+              Save
+            </Button>
+          </div>
+        </>
+      )}
       {toConfirm && (
         <ConfirmDialog
           isOpen

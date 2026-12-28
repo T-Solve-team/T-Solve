@@ -251,6 +251,29 @@ describe('UserListPage', () => {
     expect(within(manualRow).getByText('Added by hand')).toBeInTheDocument();
   });
 
+  // The layout itself is CSS (jsdom cannot measure it): these check what turns the cut and the two lines on.
+  it('lets the Roles wrap instead of cutting them off (BUG-761)', async () => {
+    renderApp('/users?q=user3@', { role: 'ADMIN' });
+    const table = await screen.findByRole('table', { name: 'Workspace users' }, { timeout: 5000 });
+    const cell = within(table).getByRole('cell', { name: 'Employee, Knowledge Manager' });
+    expect(cell).not.toHaveClass('ant-table-cell-ellipsis');
+  });
+
+  it('lets long Department names wrap instead of cutting them off (BUG-764)', async () => {
+    renderApp('/users?q=user3@', { role: 'ADMIN' });
+    const table = await screen.findByRole('table', { name: 'Workspace users' }, { timeout: 5000 });
+    const cell = table.querySelector('td[data-label="Department"]');
+    expect(cell).toHaveTextContent(/\S/);
+    expect(cell).not.toHaveClass('ant-table-cell-ellipsis');
+  });
+
+  it('puts the marks beside the status tag, not under it (BUG-762)', async () => {
+    renderApp('/users?q=user3@', { role: 'ADMIN' });
+    const table = await screen.findByRole('table', { name: 'Workspace users' }, { timeout: 5000 });
+    const cell = within(table).getByText('Added by hand').closest('td');
+    expect(cell?.querySelector('.ant-flex-vertical')).toBeNull();
+  });
+
   it.each(['/users', '/users/new', '/users/10000000-0000-4000-8000-000000000001'])(
     'AC-004.7 denies a non-Admin at %s',
     async (path) => {

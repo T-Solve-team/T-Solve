@@ -41,8 +41,8 @@ export function UserListToolbar({
     list.setFilter('q', value.trim());
   }
   return (
-    <Flex justify="space-between" align="end" gap="middle" wrap>
-      <Flex align="end" gap="middle" wrap>
+    <Flex justify="space-between" align="end" gap="middle" wrap className={styles.toolbar}>
+      <Flex align="end" gap="middle" wrap className={styles.filters}>
         <Flex vertical gap="small" className={styles.search}>
           <label htmlFor="users-search">Search</label>
           <Input.Search
