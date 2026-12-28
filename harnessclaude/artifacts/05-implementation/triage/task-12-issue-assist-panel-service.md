@@ -26,3 +26,11 @@ Both values passed.
   including all 10 unchanged `IssueAssistControllerTest` cases.
 - `bun harnessclaude/hooks/sdd.ts trace triage STORY-007 STORY-012` found tests for 13/13 criteria. The existing
   AC-004.5 warning refers to fe-foundation in a frontend test comment.
+
+## 2026-12-28 · KAN-686 · quick change: Issue Assist restyle (hand-off)
+
+- done: Issue Assist restyled to the approved mockup (133743c3e); BUG-705 to 708 fixed; review pass; 3 review findings fixed (9aea03626).
+- open: BUG-709 (outcome label cut at 1366 px); mockup and screens not yet seen by Hiếu.
+- next: Hiếu checks the screens and merges PR #901 once CI is green.
+- branch: feat/KAN-686-triage-issue-assist
+- PR: #901, ready to merge once CI is green.
