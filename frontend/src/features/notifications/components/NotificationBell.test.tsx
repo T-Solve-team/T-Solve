@@ -1,5 +1,5 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach } from 'vitest';
+import { afterEach, beforeEach, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { server } from '@/mocks/server';
@@ -26,6 +26,8 @@ beforeEach(() => {
     ),
   );
 });
+
+afterEach(() => vi.restoreAllMocks());
 
 const bell = () => screen.findByRole('button', { name: /^Notifications/ });
 
@@ -119,6 +121,35 @@ describe('notification bell', () => {
 
     expect(await screen.findByText(/New item/)).toBeInTheDocument();
     expect(screen.queryByText(/Old item/)).not.toBeInTheDocument();
+  });
+
+  it('keeps the list on a phone screen when the bell is not at the right edge (BUG-773)', async () => {
+    // jsdom has no layout: give antd's alignment the sizes measured in a 375 px window.
+    vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(375);
+    vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(812);
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      // antd measures the popup at `left: 0` and again at `right: 0`.
+      if (this.classList.contains('ant-popover'))
+        return new DOMRect(this.style.right === '0px' ? 375 - 340 : 0, 0, 340, 400);
+      if (this.getAttribute('aria-haspopup') === 'dialog') return new DOMRect(214, 14, 50, 44);
+      return new DOMRect(0, 0, 375, 812);
+    });
+    const user = userEvent.setup();
+    renderApp('/profile', { role: 'EMPLOYEE' });
+
+    await user.click(await bell());
+
+    const popup = (await screen.findByRole('dialog', { name: 'Notifications' })).closest(
+      '.ant-popover',
+    ) as HTMLElement;
+    // Once aligned, antd places the popup by `left`, or by `right` when its right edges are aligned.
+    await waitFor(() => expect(`${popup.style.left} ${popup.style.right}`).toMatch(/^(?!0px).*px/));
+    const { left: byLeft, right: byRight } = popup.style;
+    const left = byLeft === 'auto' ? 375 - 340 - parseFloat(byRight) : parseFloat(byLeft);
+    expect(left).toBeGreaterThanOrEqual(0);
+    expect(left + 340).toBeLessThanOrEqual(375);
   });
 });
 

@@ -1,0 +1,68 @@
+/* The five error pages: one outlined panel, no drawings (KAN-694). Repeated classes win over antd's Result. */
+
+/* A whole page, without the app shell. */
+.root.root {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ant-margin);
+  width: calc(100% - 2 * var(--ant-margin));
+  max-width: 560px;
+  /* Not margin-top: it collapses into <body> (height 100%) and makes the page scroll. */
+  position: relative;
+  top: var(--ant-margin-xxl);
+  margin: 0 auto;
+  padding: 40px var(--ant-padding-lg);
+  border: var(--ant-line-width) solid var(--ant-color-text);
+  border-radius: var(--ant-border-radius);
+  text-align: center;
+}
+
+/* Inside the app shell the content area already has its own padding. */
+main .root.root {
+  top: 0;
+  width: 100%;
+  margin-block: var(--ant-margin-lg) 0;
+}
+
+/* "404" and "403". */
+.code.code {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: 40px;
+  font-stretch: 74%;
+  font-weight: 800;
+  line-height: 1;
+}
+
+/* The line under a code. */
+.message.message {
+  font-size: var(--ant-font-size-lg);
+  line-height: var(--ant-line-height-lg);
+}
+
+/* A sentence in place of a code. */
+.sentence.sentence {
+  margin: 0;
+  font-size: var(--ant-font-size-heading-2);
+  font-weight: 600;
+  line-height: var(--ant-line-height-heading-2);
+}
+
+.icon.icon {
+  margin: 0;
+}
+
+.icon.icon > span[role='img'] {
+  color: var(--ant-color-text);
+  font-size: 36px;
+}
+
+.error.error > span[role='img'] {
+  color: var(--ant-color-error);
+}
+
+.extra.extra {
+  margin: 0;
+}

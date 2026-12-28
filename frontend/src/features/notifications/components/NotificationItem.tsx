@@ -14,23 +14,29 @@ type NotificationItemProps = {
 /** One notification: sentence with target title, the sender's text and the age, all plain text (AC-003.4). */
 export function NotificationItem({ notification, onOpen, now }: NotificationItemProps) {
   const headline = notificationHeadline(notification);
+  const isUnread = notification.readAt === null;
   return (
-    <Flex gap="small" align="start" className={styles.item}>
-      {notification.readAt === null && (
-        <span role="img" aria-label="Unread" className={styles.dot} />
-      )}
+    <Flex gap="small" align="start" className={isUnread ? styles.unread : styles.item}>
+      {/* A read row keeps the dot's space, so the texts of all rows line up. */}
+      <span
+        role={isUnread ? 'img' : undefined}
+        aria-label={isUnread ? 'Unread' : undefined}
+        className={styles.dot}
+      />
       <Flex vertical className={styles.headline}>
         {onOpen && hasInAppScreen(notification) ? (
           <Button type="link" className={styles.open} onClick={() => onOpen(notification)}>
             {headline}
           </Button>
         ) : (
-          <Typography.Text strong={notification.readAt === null}>{headline}</Typography.Text>
+          <Typography.Text strong={isUnread}>{headline}</Typography.Text>
         )}
         {notification.text && (
-          <Typography.Text type="secondary">{notification.text}</Typography.Text>
+          <Typography.Text className={styles.sub}>{notification.text}</Typography.Text>
         )}
-        <Typography.Text type="secondary">{formatAge(notification.createdAt, now)}</Typography.Text>
+        <Typography.Text className={styles.age}>
+          {formatAge(notification.createdAt, now)}
+        </Typography.Text>
       </Flex>
     </Flex>
   );

@@ -4,7 +4,7 @@ import { Fragment, useEffect, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { useSession } from '@/shared/auth';
 import { paths } from '@/shared/routing';
-import { EmptyState, SectionCard } from '@/shared/ui';
+import { EmptyState } from '@/shared/ui';
 import { guidesFor, guideText } from '../lib/guides';
 import { parseGuide, type Block } from '../lib/markdown';
 import styles from './HelpPage.module.css';
@@ -111,19 +111,20 @@ export function HelpPage() {
   }, [hash, key, guideId]);
 
   return (
-    <Flex vertical className={styles.page}>
+    <Flex vertical>
       <Tabs
         type="card"
+        classNames={{ header: styles.header, item: styles.tab }}
         // An unknown guide still needs one tab the keyboard can reach; onTabClick also fires on that tab.
         activeKey={text === undefined ? guides[0]?.id : guideId}
         onTabClick={(id) => void navigate(paths.help(id))}
         items={guides.map(({ id, label }) => ({ key: id, label }))}
       />
-      <SectionCard>
+      <div className={styles.frame}>
         {text === undefined ? (
           <EmptyState code="MSG04" />
         ) : (
-          <article>
+          <article className={styles.article}>
             {parseGuide(text).map((block, index) => (
               <Fragment key={index}>
                 <GuideBlock block={block} guideId={guideId} />
@@ -131,7 +132,7 @@ export function HelpPage() {
             ))}
           </article>
         )}
-      </SectionCard>
+      </div>
     </Flex>
   );
 }

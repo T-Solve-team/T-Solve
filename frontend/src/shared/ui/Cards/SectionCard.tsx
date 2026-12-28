@@ -2,12 +2,19 @@ import { Card } from 'antd';
 import type { ReactNode } from 'react';
 import styles from './Cards.module.css';
 
-type SectionCardProps = { title?: string; extra?: ReactNode; children: ReactNode };
+type SectionCardProps = {
+  title?: string;
+  extra?: ReactNode;
+  /** A class for the card body, for a page that needs another padding. */
+  bodyClassName?: string;
+  children: ReactNode;
+};
 
 /** Figma "Web/Card" Kind=Section: a titled block on dashboards and detail screens. */
-export function SectionCard({ title, extra, children }: SectionCardProps) {
+export function SectionCard({ title, extra, bodyClassName, children }: SectionCardProps) {
   return (
     <Card
+      classNames={{ body: bodyClassName }}
       // The title is the section heading, so screen readers can jump between sections.
       title={
         title && (

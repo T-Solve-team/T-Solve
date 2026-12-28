@@ -28,7 +28,8 @@ Keycloak's login and error pages use a minimal theme, `infra/keycloak/themes/tso
 
 - Templates: `template.ftl`, `login.ftl`, `error.ftl`, `login-page-expired.ftl`, `logout-confirm.ftl`.
 - Overrides: `theme.properties` (only `css/tsolve.css`; no common styles, no scripts), `messages/messages_en.properties`
-  (replaces Keycloak's wordings with MSG06, and the link text "Back to sign-in"), `resources/css/tsolve.css`.
+  (replaces Keycloak's wordings with MSG06, and the link text "Back to sign-in"), `resources/css/tsolve.css`,
+  `resources/fonts/` (the Archivo font and its licence, `OFL.txt`).
 
 The pages load no script and no resource from another host, and show no link except "Back to sign-in" (AC-001.68).
 

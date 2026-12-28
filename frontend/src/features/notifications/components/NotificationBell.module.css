@@ -17,12 +17,45 @@
   text-align: center;
 }
 
+/* Navy outline; the title, rows and footer pad themselves. Doubled to outweigh antd. */
+.popup.popup {
+  padding: 0;
+  border: var(--ant-line-width) solid var(--ant-color-text);
+}
+
 .panel {
   width: 340px;
   max-width: calc(100vw - 48px);
 }
 
+/* Text style "Section title" 24, in the heading font. */
+.title {
+  padding: var(--ant-padding-sm) var(--ant-padding);
+  border-bottom: var(--ant-line-width) solid var(--ant-color-text);
+  font-family: var(--font-heading);
+  font-size: 24px;
+  font-stretch: 74%;
+  font-weight: 800;
+  line-height: 1.1;
+  word-spacing: 0.06em;
+}
+
 .list {
   max-height: 60vh;
   overflow-y: auto;
+}
+
+.row {
+  padding: var(--ant-padding-xs) var(--ant-padding);
+}
+
+.row + .row {
+  border-top: var(--ant-line-width) solid var(--ant-color-border-secondary);
+}
+
+.foot {
+  display: block;
+  padding: var(--ant-padding-xs) var(--ant-padding);
+  border-top: var(--ant-line-width) solid var(--ant-color-text);
+  font-weight: var(--ant-font-weight-strong);
 }

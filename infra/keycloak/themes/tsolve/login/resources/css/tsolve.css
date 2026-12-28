@@ -1,10 +1,61 @@
-:root { --ts-blue: #1d4ed8; --ts-ink: #0f172a; --ts-bg: #f1f5f9; }
+/* The look of the app's signed-out pages (KAN-687). Colours are the values of frontend/src/app/theme/theme.ts. */
+/* Archivo, the heading font; licence in ../fonts/OFL.txt. The pages are English only, so the Latin file is enough. */
+@font-face {
+  font-family: 'Archivo';
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+  src: url('../fonts/archivo-wdth-latin.woff2') format('woff2');
+}
+
+:root { --ts-ink: #0e1630; --ts-primary: #2f4fe0; --ts-primary-hover: #1f37b0; --ts-plate: #f4f6fd; --ts-info-bg: #eef1ff;
+  --ts-error: #c4282d; --ts-error-bg: #fdf1f1; --ts-white: #fff; --ts-line: 1.5px solid var(--ts-ink);
+  --ts-head: 'Archivo', 'Arial Narrow', sans-serif; }
 * { box-sizing: border-box; }
-body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
-  background: var(--ts-bg); color: var(--ts-ink); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-.ts-card { width: 100%; max-width: 420px; margin: 16px; padding: 32px; background: #fff; border-radius: 12px;
-  box-shadow: 0 4px 24px rgba(15, 23, 42, 0.08); text-align: center; }
-.ts-title { font-size: 1.25rem; margin: 16px 0 8px; }
-.ts-message { margin: 0 0 16px; line-height: 1.5; }
-.ts-link { color: var(--ts-blue); font-weight: 600; }
-.ts-button { background: var(--ts-blue); color: #fff; border: 0; border-radius: 8px; padding: 10px 20px; font-size: 1rem; cursor: pointer; }
+body { display: flex; flex-direction: column; min-height: 100vh; margin: 0; background: var(--ts-white);
+  color: var(--ts-ink); font: 14px/22px Inter, 'Segoe UI', Arial, sans-serif; }
+
+.ts-header { display: flex; flex: none; align-items: center; gap: 8px; height: 72px; padding: 0 56px;
+  border-bottom: var(--ts-line); }
+.ts-logo { border-radius: 4px; background: var(--ts-primary); fill: none; stroke: var(--ts-white); }
+.ts-logo-t { stroke-width: 3.5; }
+.ts-logo-tick { stroke-width: 2; }
+.ts-product { font-family: var(--ts-head); font-size: 24px; font-stretch: 74%; font-weight: 800; line-height: 1.1; }
+
+.ts-split { display: grid; flex: 1; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
+.ts-plate { display: flex; flex-direction: column; justify-content: space-between; gap: 32px; padding: 56px;
+  border-right: var(--ts-line); background: var(--ts-plate); }
+.ts-title { margin: 0; font-family: var(--ts-head); font-size: 66px; font-stretch: 68%; font-weight: 800;
+  line-height: 1; word-spacing: 0.06em; text-wrap: balance; }
+.ts-figure { align-self: center; width: 100%; max-width: 360px; height: auto; fill: none; stroke: var(--ts-ink);
+  stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+.ts-figure g path:first-child { fill: var(--ts-white); }
+.ts-figure g path.ts-tint { fill: var(--ts-info-bg); }
+.ts-figure .ts-accent { stroke: var(--ts-primary); }
+.ts-figure .ts-guide { stroke-width: 1; stroke-dasharray: 3 6; }
+
+.ts-sheet { display: flex; align-items: center; justify-content: center; padding: 56px; }
+.ts-action { display: flex; flex-direction: column; gap: 16px; width: 100%; max-width: 400px; }
+.ts-action p { margin: 0; }
+.ts-action form { display: flex; flex-direction: column; margin: 0; }
+/* The failure text (MSG06) sits in the red box of a sign-in error; the logout question stays plain. */
+.ts-message:not(:has(+ form)) { padding: 12px 14px; border: 1.5px solid var(--ts-error); border-radius: 4px;
+  background: var(--ts-error-bg); color: var(--ts-error); }
+
+.ts-button, .ts-link { display: flex; align-items: center; justify-content: center; width: 100%; height: 48px;
+  padding: 0 20px; border: 1.5px solid var(--ts-primary); border-radius: 4px; background: var(--ts-primary);
+  color: var(--ts-white); font: inherit; font-size: 16px; font-weight: 600; text-decoration: none; cursor: pointer; }
+.ts-button:hover, .ts-link:hover { border-color: var(--ts-primary-hover); background: var(--ts-primary-hover); }
+.ts-button:focus-visible, .ts-link:focus-visible { outline: 4px solid var(--ts-primary); outline-offset: 1px; }
+/* Under the logout button the back link is the second action. */
+form + p .ts-link { background: var(--ts-white); color: var(--ts-primary); }
+form + p .ts-link:hover { background: var(--ts-plate); }
+
+@media (max-width: 760px) {
+  .ts-header { padding: 0 16px; }
+  .ts-split { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+  .ts-plate { padding: 32px 16px; border-right: 0; border-bottom: var(--ts-line); }
+  .ts-title { font-size: 40px; }
+  .ts-figure { display: none; }
+  .ts-sheet { align-items: flex-start; padding: 32px 16px; }
+}

@@ -485,3 +485,5 @@ Master registry of all artifacts in this workspace.
 | — | test-report | platform-console | pass | artifacts/06-evaluation/platform-console/kan-695-console-pages-test-report.md |
 | — | review | identity | pass | artifacts/06-evaluation/identity/kan-687-signed-out-pages-review.md |
 | — | test-report | identity | pass | artifacts/06-evaluation/identity/kan-687-signed-out-pages-test-report.md |
+| — | review | identity | pass | artifacts/06-evaluation/identity/kan-687-leftovers-review.md |
+| — | test-report | identity | pass | artifacts/06-evaluation/identity/kan-687-leftovers-test-report.md |

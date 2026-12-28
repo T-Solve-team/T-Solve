@@ -1,5 +1,5 @@
 import { BellOutlined } from '@ant-design/icons';
-import { Button, Divider, Flex, Popover, Typography } from 'antd';
+import { Button, Popover } from 'antd';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useGetUnreadNotificationCount, useListNotifications } from '@/shared/api';
@@ -14,6 +14,8 @@ import { NotificationItem } from './NotificationItem';
 const BELL_PAGE_SIZE = 5;
 /** Counts above this show as "99+" (AC-002.2). */
 const BADGE_CAP = 99;
+// The bell is not at the right edge, so on a phone the list slides back into the window (BUG-773).
+const KEEP_ON_SCREEN = { shiftX: true, adjustY: 1 } as const;
 
 /** Header bell: unread badge and a dropdown with the newest five notifications (AC-002.2, AC-002.4). */
 export function NotificationBell() {
@@ -30,6 +32,9 @@ export function NotificationBell() {
     <Popover
       trigger="click"
       placement="bottomRight"
+      arrow={false}
+      autoAdjustOverflow={KEEP_ON_SCREEN}
+      classNames={{ container: styles.popup }}
       open={open}
       onOpenChange={setOpen}
       content={<BellPanel newest={newest} onClose={() => setOpen(false)} />}
@@ -66,7 +71,7 @@ function BellPanel({ newest, onClose }: BellPanelProps) {
 
   return (
     <div role="dialog" aria-label="Notifications" className={styles.panel}>
-      <Typography.Text strong>Notifications</Typography.Text>
+      <div className={styles.title}>Notifications</div>
       <div className={styles.list}>
         {newest.isError && newest.data === undefined ? (
           <ErrorState error={newest.error} onRetry={() => void newest.refetch()} />
@@ -75,22 +80,20 @@ function BellPanel({ newest, onClose }: BellPanelProps) {
         ) : rows.length === 0 ? (
           <EmptyState />
         ) : (
-          <Flex vertical gap="small">
-            {rows.map((row) => (
+          rows.map((row) => (
+            <div key={row.id} className={styles.row}>
               <NotificationItem
-                key={row.id}
                 notification={row}
                 onOpen={(notification) => {
                   onClose();
                   openNotification(notification);
                 }}
               />
-            ))}
-          </Flex>
+            </div>
+          ))
         )}
       </div>
-      <Divider />
-      <Link to={paths.notifications} onClick={onClose}>
+      <Link to={paths.notifications} className={styles.foot} onClick={onClose}>
         See all
       </Link>
     </div>

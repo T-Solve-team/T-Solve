@@ -169,7 +169,21 @@ describe('AnswerPage', () => {
   it('shows the logo and the product name on the answer page (BUG-783)', () => {
     openToken(MOCK_TOKENS.solved);
     expect(screen.getByRole('img', { name: 'T-Solve' })).toBeInTheDocument();
-    expect(screen.getByText('T-Solve')).toBeVisible();
+    expect(screen.getByText('T-Solve', { selector: 'header span' })).toBeVisible();
+  });
+
+  it('has a level-1 heading while loading and on a link error (BUG_784)', async () => {
+    openToken('unknown-token');
+    expect(screen.getByRole('heading', { level: 1, name: 'T-Solve' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { level: 1, name: TEXTS.invalidLink }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+  });
+
+  it('gives the answer card its own body padding (BUG-785)', () => {
+    const { container } = openToken(MOCK_TOKENS.solved);
+    expect(container.querySelector('.ant-card-body')?.className).toContain('cardBody');
   });
 
   it('AC-017.4 keeps the button when Jira is down or another link answered first', async () => {

@@ -1,15 +1,45 @@
-.page {
-  max-width: 860px;
+/* One frame: the open tab and the guide share one navy outline (KAN-694). */
+
+/* The line under the tab cards is the top of the frame, so the panel draws the other three sides only. */
+.header.header {
+  margin: 0;
+}
+
+.frame {
+  padding: var(--ant-padding-lg);
+  border: var(--ant-line-width) solid var(--ant-color-text);
+  border-top: 0;
+  border-radius: 0 0 var(--ant-border-radius) var(--ant-border-radius);
+}
+
+/* A readable line length inside the full-width frame. */
+.article {
+  max-width: 760px;
 }
 
 /* Reached by the links of the guides, never by Tab. */
 .heading {
-  margin-bottom: var(--ant-margin-xs);
+  font-family: var(--font-heading);
+  font-stretch: 74%;
+  word-spacing: 0.06em;
   scroll-margin-top: var(--ant-margin);
 }
 
-.heading:not(:first-child) {
-  margin-top: var(--ant-margin-lg);
+/* The element and the classes win over antd's own heading sizes and margins. */
+.article h2.heading {
+  margin: 0 0 var(--ant-margin);
+  padding-bottom: var(--ant-padding-sm);
+  border-bottom: var(--ant-line-width) solid var(--ant-color-text);
+  font-size: var(--ant-font-size-heading-1);
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+.article h3.heading {
+  margin: var(--ant-margin-lg) 0 var(--ant-margin-xs);
+  font-size: var(--ant-font-size-heading-2);
+  font-weight: 800;
+  line-height: 1.15;
 }
 
 .heading:focus {
@@ -28,6 +58,8 @@
 .tableFrame {
   margin-bottom: var(--ant-margin);
   overflow-x: auto;
+  border: var(--ant-line-width) solid var(--ant-color-text);
+  border-radius: var(--ant-border-radius);
 }
 
 .table {
@@ -37,8 +69,43 @@
 
 .table th,
 .table td {
-  padding: var(--ant-padding-xs);
-  border-bottom: 1px solid var(--ant-color-border-secondary);
+  padding: var(--ant-padding-sm);
+  border-bottom: var(--ant-line-width) solid var(--ant-color-border-secondary);
   text-align: start;
   vertical-align: top;
+}
+
+.table th {
+  border-bottom-color: var(--ant-color-text);
+  background: var(--ant-color-fill-alter);
+  color: var(--ant-color-text-secondary);
+  font-size: var(--ant-font-size-sm);
+}
+
+.table tr:last-child td {
+  border-bottom: 0;
+}
+
+@media (max-width: 760px) {
+  .frame {
+    padding: var(--ant-padding);
+  }
+
+  /* The labels wrap, as on Review (BUG-693). */
+  .header.header .tab.tab.tab {
+    max-width: 96px;
+    margin-inline-start: 0;
+    margin-inline-end: var(--ant-margin-xxs);
+    padding-inline: var(--ant-padding-xxs);
+    justify-content: center;
+    text-align: center;
+    white-space: normal;
+  }
+}
+
+@media (max-width: 575px) {
+  .table th,
+  .table td {
+    padding: var(--ant-padding-xs);
+  }
 }

@@ -1,5 +1,7 @@
+import { QuestionCircleOutlined, StopOutlined } from '@ant-design/icons';
 import { Result } from 'antd';
 import { msg } from '@/shared/messages';
+import styles from './ErrorPages.module.css';
 
 /**
  * The whole page when the site does not exist (MSG119) or its Workspace is suspended (MSG120): in place of every
@@ -8,7 +10,9 @@ import { msg } from '@/shared/messages';
 export function SiteUnavailablePage({ site }: { site: 'unknown' | 'suspended' }) {
   return (
     <Result
-      status={site === 'unknown' ? '404' : '403'}
+      status="info"
+      icon={site === 'unknown' ? <QuestionCircleOutlined /> : <StopOutlined />}
+      classNames={{ root: styles.root, icon: styles.icon, title: styles.sentence }}
       title={msg(site === 'unknown' ? 'MSG119' : 'MSG120')}
     />
   );
