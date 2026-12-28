@@ -1,4 +1,4 @@
-/* The Console's own frame: Sider 252, content padding 24 (guideline 07 §5). */
+/* The Workspace app's shell (app/layout/AppShell.module.css): Sider 224 + Header 72, content padding 24 28 32. */
 .shell {
   min-height: 100vh;
 }
@@ -8,14 +8,38 @@
   top: 0;
   height: 100vh;
   overflow: auto;
-  padding: var(--ant-padding-lg) var(--ant-padding);
-  border-inline-end: 1px solid var(--ant-color-border-secondary);
+  border-inline-end: var(--ant-line-width) solid var(--ant-color-border);
 }
 
+.logo {
+  display: flex;
+  align-items: center;
+  gap: var(--ant-margin-xs);
+  height: 72px;
+  padding: 0 var(--ant-padding);
+  border-block-end: var(--ant-line-width) solid var(--ant-color-border);
+}
+
+/* "Section title" in the heading font; 22, not 24, so the longer name stays on one line in the 224 px sider. */
 .productName {
-  padding: 0 var(--ant-padding) var(--ant-padding-lg);
-  color: var(--ant-color-primary);
-  font-size: var(--ant-font-size-heading-3);
+  font-family: var(--font-heading);
+  font-size: 22px;
+  font-stretch: 74%;
+  font-weight: 800;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+/* Keyboard focus is drawn inside: the items reach the edges of the menu, so an outer ring would be cut off. */
+.menu.menu.menu:focus-visible {
+  outline-offset: calc(-1 * var(--ant-line-width-focus));
+}
+
+.item {
+  font-weight: 500;
+}
+
+.selectedItem {
   font-weight: 600;
 }
 
@@ -37,10 +61,85 @@
   outline-offset: calc(-1 * var(--ant-line-width-focus) - 2px);
 }
 
-.signOut {
-  margin-top: var(--ant-margin-lg);
+/* Looks like a menu entry under a line. Repeated to outweigh antd's button. */
+.signOut.signOut.signOut {
+  justify-content: flex-start;
+  gap: 10px;
+  height: var(--ant-control-height);
+  margin-block-start: var(--ant-margin-xs);
+  padding: 0 var(--ant-padding);
+  border-block-start: var(--ant-line-width) solid var(--ant-color-border-secondary);
+  border-radius: 0;
+  color: var(--ant-color-text-secondary);
+  font-weight: 500;
+}
+
+/* "Section title" 24 in the heading font. */
+.drawerTitle.drawerTitle {
+  font-family: var(--font-heading);
+  font-size: 24px;
+  font-stretch: 74%;
+  font-weight: 800;
+}
+
+.drawerBody.drawerBody {
+  padding: 0;
+}
+
+/* Doubled: antd fixes the height of its header. It grows when a long title takes two lines. */
+.header.header {
+  display: flex;
+  align-items: center;
+  gap: var(--ant-margin-sm);
+  height: auto;
+  min-height: 72px;
+  border-block-end: var(--ant-line-width) solid var(--ant-color-border);
+}
+
+.menuButton {
+  display: none;
+}
+
+/* Doubled: antd sets the font and margin of a Typography title itself. */
+.title.title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--font-heading);
+  font-stretch: 74%;
+  font-weight: 800;
+  line-height: 1.1;
+  word-spacing: 0.06em;
 }
 
 .content {
-  padding: var(--ant-padding-lg);
+  padding: var(--ant-padding-lg) 28px var(--ant-padding-xl);
+}
+
+/* Tablet and phone (guideline 07 U6): the menu moves into a drawer. */
+@media (max-width: 991px) {
+  .sider {
+    display: none;
+  }
+
+  .menuButton {
+    display: inline-flex;
+  }
+}
+
+/* Phone. */
+@media (max-width: 575px) {
+  .header.header {
+    gap: var(--ant-margin-xs);
+    padding-inline: var(--ant-padding);
+  }
+
+  .title.title {
+    font-size: 24px;
+  }
+
+  .content {
+    padding-inline: var(--ant-padding);
+  }
 }

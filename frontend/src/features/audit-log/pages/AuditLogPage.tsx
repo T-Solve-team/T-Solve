@@ -1,17 +1,33 @@
 /** 9.2 Audit Log — SRS III.9.2 */
-import { Flex } from 'antd';
+import { Flex, Tooltip } from 'antd';
 import type { AuditEntry } from '@/shared/api';
 import { useListSearchParams } from '@/shared/routing';
 import { cells, DataTable, LoadingState, type DataTableColumn } from '@/shared/ui';
 import { AuditLogToolbar } from '../components/AuditLogToolbar';
 import { ACTION_LABELS, dateRange, isAuditAction } from '../hooks/audit-filters';
 import { useAuditLog } from '../hooks/useAuditLog';
+import styles from './AuditLogPage.module.css';
 
+const SHORT_ID_LENGTH = 8;
+
+/** Type and the start of the id; a longer id is whole in a tooltip, on hover and keyboard focus. */
+function target({ resourceType, resourceId }: AuditEntry) {
+  if (!resourceId) return resourceType;
+  const text = `${resourceType} · ${resourceId.slice(0, SHORT_ID_LENGTH)}`;
+  if (resourceId.length <= SHORT_ID_LENGTH) return text;
+  return (
+    <Tooltip title={resourceId} trigger={['hover', 'focus']}>
+      <span tabIndex={0}>{text}</span>
+    </Tooltip>
+  );
+}
+
+// The widths fit the content area at 1366 px, so that the Summary is not cut off (BUG-734).
 const COLUMNS: DataTableColumn<AuditEntry>[] = [
   {
     key: 'createdAt',
     title: 'Date and time',
-    width: 170,
+    width: 160,
     sortable: true,
     render: (_, entry) => cells.dateTime(entry.createdAt),
   },
@@ -19,17 +35,29 @@ const COLUMNS: DataTableColumn<AuditEntry>[] = [
   {
     key: 'action',
     title: 'Action',
-    width: 200,
-    render: (_, entry) => cells.text(ACTION_LABELS[entry.action]),
+    width: 180,
+    ellipsis: false,
+    className: styles.wrap,
+    render: (_, entry) => ACTION_LABELS[entry.action],
   },
   {
     key: 'target',
     title: 'Target',
-    width: 310,
-    render: (_, entry) => cells.text(`${entry.resourceType} · ${entry.resourceId}`),
+    width: 180,
+    ellipsis: false,
+    className: styles.wrap,
+    render: (_, entry) => target(entry),
   },
-  { key: 'summary', title: 'Summary', width: 280, render: (_, entry) => cells.text(entry.summary) },
+  {
+    key: 'summary',
+    title: 'Summary',
+    width: 280,
+    ellipsis: false,
+    className: styles.wrap,
+    render: (_, entry) => entry.summary,
+  },
 ];
+const TABLE_WIDTH = 160 + 250 + 180 + 180 + 280;
 
 export function AuditLogPage() {
   const list = useListSearchParams({ field: 'createdAt', order: 'desc' });
@@ -48,7 +76,7 @@ export function AuditLogPage() {
   );
 
   return (
-    <Flex vertical gap="large">
+    <Flex vertical className={styles.frame}>
       <AuditLogToolbar />
       {range.valid &&
         (audit.isPending ? (
@@ -69,7 +97,7 @@ export function AuditLogPage() {
             }}
             sort={{ field: 'createdAt', order: list.sort.order }}
             onSortChange={(next) => list.setSort(next ?? { field: 'createdAt', order: 'asc' })}
-            scrollX={1210}
+            scrollX={TABLE_WIDTH}
           />
         ))}
     </Flex>

@@ -8,6 +8,7 @@ export { DetailModal } from './DetailModal';
 export { EvidenceUpload, type EvidenceUploadValue } from './EvidenceUpload';
 export { FileDropzone } from './FileDropzone';
 export { FormModal } from './FormModal';
+export { LogoMark } from './LogoMark';
 export { ScreenPlaceholder } from './ScreenPlaceholder';
 export { EmptyState, ErrorState, LoadingState } from './States';
 export { UnsavedChangesGuard } from './UnsavedChangesGuard';
