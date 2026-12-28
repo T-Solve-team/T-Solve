@@ -13,7 +13,14 @@
 
 .reportItem {
   padding-bottom: var(--ant-padding-sm);
-  border-bottom: 1px solid var(--ant-color-border-secondary);
+  border-bottom: var(--ant-line-width) solid var(--ant-color-border-secondary);
+}
+
+/* A ticket title is set in the heading font; doubled, because antd sets the font of a title itself. */
+.heading.heading {
+  font-family: var(--font-heading);
+  font-stretch: 74%;
+  font-weight: 800;
 }
 
 .reportItem:last-child {

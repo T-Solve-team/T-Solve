@@ -1,0 +1,23 @@
+/* In the frame of the tabs: the filters, a line, the table, a line, the pagination. */
+.toolbar {
+  padding: var(--ant-padding-sm) var(--ant-padding);
+  border-bottom: var(--ant-line-width) solid var(--ant-color-text);
+}
+
+/* The pagination is the only list here; the repeated class wins over antd's own margin. */
+.history.history.history ul {
+  margin: 0;
+  padding: var(--ant-padding-xs) var(--ant-padding);
+  border-top: var(--ant-line-width) solid var(--ant-color-text);
+}
+
+@media (max-width: 760px) {
+  /* No side padding: the total, the pages and both arrows then fit on one line. */
+  .history.history.history ul {
+    padding-inline: 0;
+  }
+
+  .history.history.history li {
+    margin-inline-end: var(--ant-margin-xxs);
+  }
+}

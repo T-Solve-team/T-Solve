@@ -1,3 +1,10 @@
+@media (max-width: 760px) {
+  /* The total, three pages and both arrows then fit on one line in the card (BUG-707). */
+  .rows.rows.rows li {
+    margin-inline-end: var(--ant-margin-xxs);
+  }
+}
+
 /* "anywhere" lets the inline-flex button shrink and wrap titles without spaces (BUG-599). */
 .title {
   height: auto;

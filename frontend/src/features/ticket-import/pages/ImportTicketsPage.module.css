@@ -1,0 +1,10 @@
+/* The forms stand in the frame of the tabs; the inner tabs stay a plain line. */
+.forms {
+  padding: var(--ant-padding-xs) var(--ant-padding-lg) var(--ant-padding-lg);
+}
+
+@media (max-width: 760px) {
+  .forms {
+    padding-inline: var(--ant-padding);
+  }
+}

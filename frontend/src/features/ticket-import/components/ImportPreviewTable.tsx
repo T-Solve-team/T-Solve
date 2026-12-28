@@ -114,26 +114,28 @@ export function ImportPreviewTable({
   if (total !== undefined && page > lastPage) setPage(lastPage);
 
   return (
-    <DataTable<ImportPreviewRowSummary>
-      label="Import rows"
-      columns={columns(isJira, onPreview)}
-      rows={rows.data?.content}
-      rowKey={(row) => row.rowNo}
-      loading={rows.isPending}
-      error={rows.error}
-      onRetry={() => void rows.refetch()}
-      pagination={{ page, total: rows.data?.page.totalElements ?? 0, onChange: setPage }}
-      rowSelection={{
-        selectedRowKeys: selectedRowNos,
-        preserveSelectedRowKeys: true,
-        columnWidth: 48,
-        onChange: (_, selectedRows) => onSelectionChange(selectedRows),
-        getCheckboxProps: (row) => ({
-          'aria-label': `Select row ${row.rowNo}`,
-          disabled: row.status === 'REMOVED',
-        }),
-      }}
-      scrollX={998}
-    />
+    <div className={styles.rows}>
+      <DataTable<ImportPreviewRowSummary>
+        label="Import rows"
+        columns={columns(isJira, onPreview)}
+        rows={rows.data?.content}
+        rowKey={(row) => row.rowNo}
+        loading={rows.isPending}
+        error={rows.error}
+        onRetry={() => void rows.refetch()}
+        pagination={{ page, total: rows.data?.page.totalElements ?? 0, onChange: setPage }}
+        rowSelection={{
+          selectedRowKeys: selectedRowNos,
+          preserveSelectedRowKeys: true,
+          columnWidth: 48,
+          onChange: (_, selectedRows) => onSelectionChange(selectedRows),
+          getCheckboxProps: (row) => ({
+            'aria-label': `Select row ${row.rowNo}`,
+            disabled: row.status === 'REMOVED',
+          }),
+        }}
+        scrollX={998}
+      />
+    </div>
   );
 }

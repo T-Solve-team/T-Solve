@@ -306,7 +306,7 @@ function DraftEditorForm({ ticket }: { ticket: ReviewTicketDetail }) {
     <Flex vertical gap="large">
       <Flex align="center" justify="space-between" wrap gap="small">
         <Flex align="center" gap="small" wrap>
-          <Typography.Title level={4}>
+          <Typography.Title level={4} className={styles.heading}>
             {`${ticket.sourceTicketId} · Version ${ticket.version ?? 2}`}
           </Typography.Title>
           <StatusTag status={ticket.status} />

@@ -15,6 +15,7 @@ import { paths } from '@/shared/routing';
 import { AppForm, CsvUpload, FormField } from '@/shared/ui';
 import { onlyProjectId, useManagedProjectOptions } from '../hooks/useManagedProjects';
 import { saveTextFile } from '../lib/save-text-file';
+import styles from './CsvImportForm.module.css';
 
 const TEMPLATE_FILE_NAME = 'ticket-import-template.csv';
 
@@ -99,6 +100,7 @@ export function CsvImportForm() {
         </FormField>
         <Button
           type="link"
+          className={styles.template}
           loading={template.isPending}
           onClick={() => template.mutate(importType ?? 'WITH_SOLUTION')}
         >

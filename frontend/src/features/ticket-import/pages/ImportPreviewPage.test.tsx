@@ -13,6 +13,7 @@ import { msg } from '@/shared/messages';
 import { renderApp } from '@/test/render';
 import { seedPreview } from '../mocks/data';
 import { seedFileWithoutSolutions } from '../mocks/handlers';
+import tableStyles from '../components/ImportPreviewTable.module.css';
 
 /** The seed preview of the mock backend: 25 rows, 20 Valid, 4 Error, 1 Removed (mocks/data.ts). */
 const PATH = '/import/preview?previewId=1';
@@ -300,6 +301,16 @@ describe('ImportPreviewPage', () => {
       await act(() => router.navigate(`/import/preview${search}`));
       await waitFor(() => expect(router.state.location.pathname).toBe('/import'));
     }
+  });
+
+  it('keeps the pagination of the rows on one line on a phone (BUG-707)', async () => {
+    await openPreview();
+    // jsdom has no layout: pin the class that carries the phone rule; screenshots check the layout.
+    expect(
+      screen
+        .getByRole('table', { name: 'Import rows' })
+        .closest(`.${tableStyles.rows ?? 'missing'}`),
+    ).not.toBeNull();
   });
 
   it('answers MSG04 for a preview or row that is gone, like the backend (BUG-107)', async () => {

@@ -95,6 +95,7 @@ export function DraftsList({ onDeleted }: DraftsListProps) {
     <>
       <DataTable<DraftRow>
         label="Drafts"
+        stacked
         columns={columns}
         rows={rows}
         rowKey={(draft) => draft.previewId}
