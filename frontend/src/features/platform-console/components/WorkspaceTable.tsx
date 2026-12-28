@@ -5,6 +5,7 @@ import { cells, DataTable, type DataTableColumn } from '@/shared/ui';
 import { aiCalls, figure, percent, perMinute, setupText, storage } from '../hooks/workspace-load';
 import { HealthFlags } from './HealthFlag';
 import { ResendInvitationButton } from './ResendInvitationButton';
+import phone from './PhoneStack.module.css';
 import styles from './WorkspaceTable.module.css';
 
 const STATUS = { ACTIVE: 'Active', SUSPENDED: 'Suspended' } as const;
@@ -33,7 +34,6 @@ function figureColumn(
     key,
     title,
     width,
-    align: 'right',
     sortable: true,
     className: styles.figure,
     render: (_, row) => figure(row[key], format),
@@ -59,7 +59,7 @@ const loadColumns = (now: string): DataTableColumn<WorkspaceLoadRow>[] => [
   {
     key: 'companyName',
     title: 'Workspace',
-    width: 280,
+    width: 270,
     sortable: true,
     render: (_, row) => (
       <Typography.Text ellipsis={{ tooltip: true }}>
@@ -73,7 +73,7 @@ const loadColumns = (now: string): DataTableColumn<WorkspaceLoadRow>[] => [
   {
     key: 'flags',
     title: 'Health',
-    width: 180,
+    width: 170,
     // A suspended company is not running, so it has no health to state (AC-007.3).
     render: (_, row) =>
       row.status === 'SUSPENDED' ? figure(null) : <HealthFlags flags={row.flags} />,
@@ -81,7 +81,7 @@ const loadColumns = (now: string): DataTableColumn<WorkspaceLoadRow>[] => [
   {
     key: 'grafanaUrl',
     title: 'Grafana',
-    width: 120,
+    width: 90,
     render: (_, row) =>
       row.grafanaUrl && (
         <a href={row.grafanaUrl} target="_blank" rel="noreferrer">
@@ -92,18 +92,18 @@ const loadColumns = (now: string): DataTableColumn<WorkspaceLoadRow>[] => [
   {
     key: 'setupStage',
     title: 'Setup',
-    width: 200,
+    width: 185,
     sortable: true,
     render: (_, row) => setupText(row, now),
   },
   {
     key: 'status',
     title: 'Status',
-    width: 110,
+    width: 100,
     sortable: true,
     render: (_, row) => STATUS[row.status],
   },
-  figureColumn('users', 'Users', 90),
+  figureColumn('users', 'Users', 80),
   {
     key: 'lastSignInAt',
     title: 'Last sign-in',
@@ -125,6 +125,7 @@ const loadColumns = (now: string): DataTableColumn<WorkspaceLoadRow>[] => [
     title: 'Last tracker sync',
     width: 230,
     sortable: true,
+    className: phone.full,
     render: (_, row) => <LastSync row={row} />,
   },
 ];
@@ -154,20 +155,24 @@ export function WorkspaceTable({
     {
       key: 'actions',
       title: 'Actions',
-      width: 230,
+      width: 176,
       fixed: 'right',
+      ellipsis: false,
+      className: phone.full,
       render: (_, row) => (
-        <Flex gap="small" align="start" wrap>
-          <Button
-            type="link"
-            size="small"
-            danger={row.status === 'ACTIVE'}
-            className={styles.action}
-            onClick={() => onAction(row)}
-          >
-            {row.status === 'ACTIVE' ? 'Suspend' : 'Reactivate'}
-          </Button>
-          {cells.link(`/audit?workspaceId=${row.workspaceId}`, 'Audit')}
+        <Flex vertical align="start">
+          <Flex gap="middle" align="center">
+            <Button
+              type="link"
+              size="small"
+              danger={row.status === 'ACTIVE'}
+              className={styles.action}
+              onClick={() => onAction(row)}
+            >
+              {row.status === 'ACTIVE' ? 'Suspend' : 'Reactivate'}
+            </Button>
+            {cells.link(`/audit?workspaceId=${row.workspaceId}`, 'Audit')}
+          </Flex>
           {!row.adminSignedIn && <ResendInvitationButton workspaceId={row.workspaceId} />}
         </Flex>
       ),
@@ -175,15 +180,19 @@ export function WorkspaceTable({
   ];
 
   return (
-    <DataTable<WorkspaceLoadRow>
-      label="Workspaces"
-      columns={columns}
-      rows={rows}
-      rowKey={(row) => row.workspaceId}
-      loading={loading}
-      sort={sort}
-      onSortChange={onSortChange}
-      scrollX={2800}
-    />
+    <div className={phone.phone}>
+      <DataTable<WorkspaceLoadRow>
+        label="Workspaces"
+        columns={columns}
+        rows={rows}
+        rowKey={(row) => row.workspaceId}
+        loading={loading}
+        sort={sort}
+        onSortChange={onSortChange}
+        // The exact sum of the widths, or antd stretches the columns.
+        scrollX={columns.reduce((total, column) => total + Number(column.width), 0)}
+        stacked
+      />
+    </div>
   );
 }

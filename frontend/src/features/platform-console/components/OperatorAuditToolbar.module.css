@@ -12,6 +12,16 @@
   max-width: 100%;
 }
 
+/* Phones: every filter takes the whole width. */
+@media (max-width: 760px) {
+  .group,
+  .actor,
+  .action,
+  .dates {
+    width: 100%;
+  }
+}
+
 .visuallyHidden {
   position: absolute;
   width: 1px;
