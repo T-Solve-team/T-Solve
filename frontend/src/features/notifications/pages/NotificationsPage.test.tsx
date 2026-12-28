@@ -6,6 +6,7 @@ import { msg } from '@/shared/messages';
 import { renderApp } from '@/test/render';
 import { makeNotification } from '../mocks/data';
 import { setNotifications } from '../mocks/state';
+import styles from './NotificationsPage.module.css';
 import css from './NotificationsPage.module.css?raw';
 
 afterEach(() => server.events.removeAllListeners());
@@ -39,10 +40,16 @@ function seed() {
 }
 
 describe('NotificationsPage', () => {
-  it('holds the toolbar and the rows in one outlined frame (BUG-771)', () => {
+  it('holds the toolbar and the rows in one outlined frame (BUG-771)', async () => {
     expect(css).toMatch(
       /\.frame \{[^}]*border: var\(--ant-line-width\) solid var\(--ant-color-text\)/,
     );
+    seed();
+    open();
+    const row = await screen.findByText(headline('First'));
+    const frame = row.closest(`.${styles.frame}`);
+    expect(frame).not.toBeNull();
+    expect(frame).toContainElement(screen.getByRole('radio', { name: 'All' }));
   });
 
   it('AC-003.3 AC-003.4 preserves filter and history with All default, and renders sender text and age safely', async () => {

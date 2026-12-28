@@ -2,8 +2,9 @@ import { keepPreviousData } from '@tanstack/react-query';
 import { Flex, Form, Input, Radio } from 'antd';
 import { useEffect, useState } from 'react';
 import { ProjectRole, useListMemberCandidates, type MemberCandidateResponse } from '@/shared/api';
-import { cells, DataTable, FormModal, type DataTableColumn } from '@/shared/ui';
+import { DataTable, FormModal, type DataTableColumn } from '@/shared/ui';
 import { useMemberChanges } from '../hooks/useMemberChanges';
+import styles from './MembersTable.module.css';
 
 const SEARCH_DELAY_MS = 300; // AC-023.16
 const MAX_SELECTED = 50; // AC-023.5
@@ -14,8 +15,14 @@ const ROLE_OPTIONS = [
 ];
 
 const COLUMNS: DataTableColumn<MemberCandidateResponse>[] = [
-  { key: 'fullName', title: 'Full name', render: (_, row) => cells.text(row.fullName) },
-  { key: 'email', title: 'Email', render: (_, row) => cells.text(row.email) },
+  {
+    key: 'fullName',
+    title: 'Full name',
+    width: 170,
+    ellipsis: false,
+    render: (_, row) => row.fullName,
+  },
+  { key: 'email', title: 'Email', width: 250, ellipsis: false, render: (_, row) => row.email },
 ];
 
 type AddMemberModalProps = {
@@ -77,25 +84,28 @@ export function AddMemberModal({ projectId, canAddManager, onClose }: AddMemberM
           onChange={(event) => setSearch(event.target.value)}
           onPressEnter={(event) => event.preventDefault()}
         />
-        <DataTable
-          label="Member candidates"
-          columns={COLUMNS}
-          rows={candidates.data}
-          rowKey={(row) => row.userId}
-          loading={candidates.isPending}
-          error={candidates.error}
-          onRetry={() => void candidates.refetch()}
-          rowSelection={{
-            selectedRowKeys: selectedIds,
-            preserveSelectedRowKeys: true, // the selection survives a new search
-            hideSelectAll: true,
-            onChange: (keys) => setSelectedIds(keys.map(String)),
-            getCheckboxProps: (row) => ({
-              'aria-label': `Select ${row.fullName ?? row.email}`,
-              disabled: selectedIds.length >= MAX_SELECTED && !selectedIds.includes(row.userId),
-            }),
-          }}
-        />
+        <div className={styles.candidates}>
+          <DataTable
+            label="Member candidates"
+            scrollX={464}
+            columns={COLUMNS}
+            rows={candidates.data}
+            rowKey={(row) => row.userId}
+            loading={candidates.isPending}
+            error={candidates.error}
+            onRetry={() => void candidates.refetch()}
+            rowSelection={{
+              selectedRowKeys: selectedIds,
+              preserveSelectedRowKeys: true, // the selection survives a new search
+              hideSelectAll: true,
+              onChange: (keys) => setSelectedIds(keys.map(String)),
+              getCheckboxProps: (row) => ({
+                'aria-label': `Select ${row.fullName ?? row.email}`,
+                disabled: selectedIds.length >= MAX_SELECTED && !selectedIds.includes(row.userId),
+              }),
+            }}
+          />
+        </div>
       </Flex>
     </FormModal>
   );

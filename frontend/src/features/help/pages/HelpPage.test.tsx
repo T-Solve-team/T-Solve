@@ -4,6 +4,7 @@ import { msg } from '@/shared/messages';
 import { renderApp } from '@/test/render';
 import { guidesFor, guideText } from '../lib/guides';
 import { headingId, parseGuide } from '../lib/markdown';
+import styles from './HelpPage.module.css';
 import css from './HelpPage.module.css?raw';
 
 const slow = { timeout: 5000 };
@@ -13,8 +14,11 @@ describe('HelpPage', () => {
     await import('./HelpPage');
   });
 
-  it('sets the guide titles in the heading font (BUG-772)', () => {
+  it('sets the guide titles in the heading font (BUG-772)', async () => {
     expect(css).toMatch(/\.heading \{[^}]*font-family: var\(--font-heading\)/);
+    renderApp('/help/employee', { role: 'EMPLOYEE' });
+    const title = await screen.findByRole('heading', { name: 'Employee guide' }, slow);
+    expect(title).toHaveClass(`${styles.heading}`);
   });
 
   it('AC-014.1 AC-014.2 opens from the user menu on the guide of the strongest role and offers the others', async () => {

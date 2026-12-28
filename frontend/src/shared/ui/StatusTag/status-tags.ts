@@ -20,6 +20,10 @@ export const STATUS_TAGS = {
   ACTIVE: { label: 'Active', color: 'green' },
   DEACTIVATED: { label: 'Deactivated', color: 'grey' },
   REMOVED: { label: 'Removed', color: 'grey' },
+  // Project states of Jira Integration (project-integration AC-013.7, AC-015.6).
+  NOT_IN_TSOLVE: { label: 'Not in T-Solve', color: 'grey' },
+  NOT_IN_JIRA: { label: 'Not in Jira', color: 'grey' },
+  WAITING_TO_COMPLETE: { label: 'Waiting to complete', color: 'yellow' },
   // Department (workspace AC-022.3).
   DELETED: { label: 'Deleted', color: 'grey' },
   // Jira connection
