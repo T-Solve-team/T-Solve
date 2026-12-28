@@ -1,4 +1,4 @@
-import { Button, Flex, Form, InputNumber, Select, Switch, Typography } from 'antd';
+import { Button, Form, InputNumber, Select, Switch, Typography } from 'antd';
 import { useEffect } from 'react';
 import type { ProjectMemberResponse, ProjectSettings } from '@/shared/api';
 import { useSession } from '@/shared/auth';
@@ -17,6 +17,7 @@ import {
   type SettingsFormValues,
 } from './projectSettingsForm';
 import { SuggestionAccuracyTable } from './SuggestionAccuracyTable';
+import styles from './ProjectSettingsTab.module.css';
 
 /** AC-018.7, AC-019.6: the texts the SRS gives the tab. */
 const REVIEW_DEADLINE_HELP =
@@ -115,72 +116,88 @@ function SettingsForm({ projectId, settings, isRemoved, members }: SettingsFormP
       initialValues={toFormValues(settings, resolverIds)}
       onFinish={handleFinish}
     >
-      <FormField name="assistEnabled" label={LABELS.assistEnabled} valuePropName="checked">
-        <Switch />
-      </FormField>
-      <FormField name="confidenceThreshold" label={LABELS.confidenceThreshold}>
-        <Select options={thresholdOptions} virtual={false} />
-      </FormField>
-      {isProjectManager && <SuggestionAccuracyTable projectId={projectId} />}
+      <div className={styles.group}>
+        <FormField name="assistEnabled" label={LABELS.assistEnabled} valuePropName="checked">
+          <Switch />
+        </FormField>
+        <FormField name="confidenceThreshold" label={LABELS.confidenceThreshold}>
+          <Select className={styles.select} options={thresholdOptions} virtual={false} />
+        </FormField>
+        {isProjectManager && <SuggestionAccuracyTable projectId={projectId} />}
+      </div>
 
-      <FormField
-        name={['autoClose', 'enabled']}
-        label={LABELS.autoCloseEnabled}
-        valuePropName="checked"
-      >
-        <Switch />
-      </FormField>
-      <Typography.Paragraph type="secondary">{AUTO_CLOSE_HELP}</Typography.Paragraph>
-      <Flex gap="middle" wrap>
+      <div className={styles.group}>
         <FormField
-          name={['autoClose', 'reminderHours']}
-          label={LABELS.reminderHours}
-          rules={[requiredNumber(LABELS.reminderHours)]}
+          name={['autoClose', 'enabled']}
+          label={LABELS.autoCloseEnabled}
+          valuePropName="checked"
+        >
+          <Switch />
+        </FormField>
+        <Typography.Paragraph type="secondary">{AUTO_CLOSE_HELP}</Typography.Paragraph>
+        <div className={styles.fields}>
+          <FormField
+            name={['autoClose', 'reminderHours']}
+            label={LABELS.reminderHours}
+            rules={[requiredNumber(LABELS.reminderHours)]}
+          >
+            <InputNumber />
+          </FormField>
+          <FormField
+            name={['autoClose', 'closeHours']}
+            label={LABELS.closeHours}
+            rules={[requiredNumber(LABELS.closeHours)]}
+          >
+            <InputNumber />
+          </FormField>
+        </div>
+      </div>
+
+      <div className={styles.group}>
+        <FormField name="defaultResolverId" label={LABELS.defaultResolverId}>
+          <Select className={styles.select} options={resolverOptions} />
+        </FormField>
+      </div>
+
+      <div className={styles.group}>
+        <Typography.Title level={3} className={styles.title}>
+          Needs update
+        </Typography.Title>
+        <div className={styles.four}>
+          <FormField name={['needsUpdate', 'helpfulRate']} label={LABELS.helpfulRate}>
+            <InputNumber step={0.01} placeholder={String(defaults.helpfulRate)} />
+          </FormField>
+          <FormField name={['needsUpdate', 'minRatings']} label={LABELS.minRatings}>
+            <InputNumber placeholder={String(defaults.minRatings)} />
+          </FormField>
+          <FormField name={['needsUpdate', 'wrongMarks']} label={LABELS.wrongMarks}>
+            <InputNumber placeholder={String(defaults.wrongMarks)} />
+          </FormField>
+          <FormField name={['needsUpdate', 'wrongDays']} label={LABELS.wrongDays}>
+            <InputNumber placeholder={String(defaults.wrongDays)} />
+          </FormField>
+        </div>
+      </div>
+
+      <div className={styles.group}>
+        <FormField
+          name="reviewRange"
+          label={LABELS.reviewRange}
+          extra={REVIEW_DEADLINE_HELP}
+          rules={[requiredNumber(LABELS.reviewRange)]}
         >
           <InputNumber />
         </FormField>
-        <FormField
-          name={['autoClose', 'closeHours']}
-          label={LABELS.closeHours}
-          rules={[requiredNumber(LABELS.closeHours)]}
-        >
-          <InputNumber />
-        </FormField>
-      </Flex>
-
-      <FormField name="defaultResolverId" label={LABELS.defaultResolverId}>
-        <Select options={resolverOptions} />
-      </FormField>
-
-      <Typography.Title level={5}>Needs update</Typography.Title>
-      <Flex gap="middle" wrap>
-        <FormField name={['needsUpdate', 'helpfulRate']} label={LABELS.helpfulRate}>
-          <InputNumber step={0.01} placeholder={String(defaults.helpfulRate)} />
-        </FormField>
-        <FormField name={['needsUpdate', 'minRatings']} label={LABELS.minRatings}>
-          <InputNumber placeholder={String(defaults.minRatings)} />
-        </FormField>
-        <FormField name={['needsUpdate', 'wrongMarks']} label={LABELS.wrongMarks}>
-          <InputNumber placeholder={String(defaults.wrongMarks)} />
-        </FormField>
-        <FormField name={['needsUpdate', 'wrongDays']} label={LABELS.wrongDays}>
-          <InputNumber placeholder={String(defaults.wrongDays)} />
-        </FormField>
-      </Flex>
-
-      <FormField
-        name="reviewRange"
-        label={LABELS.reviewRange}
-        extra={REVIEW_DEADLINE_HELP}
-        rules={[requiredNumber(LABELS.reviewRange)]}
-      >
-        <InputNumber />
-      </FormField>
+      </div>
 
       {!isRemoved && (
-        <Button type="primary" htmlType="submit" loading={save.isPending}>
-          Save
-        </Button>
+        <div className={styles.group}>
+          <Form.Item>
+            <Button type="primary" htmlType="submit" loading={save.isPending}>
+              Save
+            </Button>
+          </Form.Item>
+        </div>
       )}
     </AppForm>
   );

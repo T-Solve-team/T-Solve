@@ -1,0 +1,39 @@
+/* The frame of the tab already outlines the Members table. */
+.panel {
+  --table-outline: none;
+}
+
+.toolbar {
+  min-height: 72px;
+  padding: var(--ant-padding-sm) var(--ant-padding);
+  border-bottom: var(--ant-line-width) solid var(--ant-color-text);
+}
+
+/* The button stays on the right, also when "From Jira" is absent. */
+.add {
+  margin-inline-start: auto;
+}
+
+/* On a phone the table scrolls in its frame: a fade on the right says there is more, and goes at the end. */
+@media (max-width: 760px) {
+  .panel div:has(> table),
+  .candidates div:has(> table) {
+    mask-repeat: no-repeat;
+    animation: fade-end linear both;
+    animation-timeline: scroll(self inline);
+  }
+}
+
+/* The mask is only in the keyframes: with nothing to scroll the timeline is inactive, so there is no fade. */
+@keyframes fade-end {
+  0%,
+  90% {
+    mask-image: linear-gradient(to right, black calc(100% - 32px), transparent);
+    mask-size: 100% 100%;
+  }
+
+  100% {
+    mask-image: linear-gradient(to right, black calc(100% - 32px), transparent);
+    mask-size: calc(100% + 32px) 100%;
+  }
+}

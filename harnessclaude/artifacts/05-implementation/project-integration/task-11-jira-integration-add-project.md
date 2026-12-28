@@ -177,3 +177,10 @@ default@d5df3971 — `feat(project-integration): test and add or reconnect a Pro
 
 ### Full checks (main session)
 - format:check, lint (1 pre-existing warning in `TicketListFilters.tsx`), typecheck, build: exit 0. `npm run test` → `Test Files 90 passed (90)`, `Tests 1555 passed (1555)`. `generate:api` → no diff.
+
+### KAN-689 restyle hand-off (feature, 2026-12-28)
+- done: restyle of Jira Integration and Project Detail to the approved mockup; BUG-740..745 fixed; review pass (`06-evaluation/project-integration/kan-689-screen-restyle-review.md`)
+- open: BUG-746 (AC-016.4, `SiteProjectsTable.test.tsx`) fails the same way on `main` 62b2a4dab; not caused by this diff, not fixed
+- next: CI on PR #910, then merge by Hiếu
+- branch: feature/KAN-689-project-integration-screens
+- state: PR #910 ready to merge (CI pending)

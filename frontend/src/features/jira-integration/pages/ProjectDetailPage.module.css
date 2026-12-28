@@ -1,0 +1,12 @@
+/* One frame: the open tab and its panel share one navy outline, as on the Review screen. */
+
+/* The line under the tab cards is the top of the frame, so the panel draws the other three sides only. */
+.header.header {
+  margin: 0;
+}
+
+.body {
+  border: var(--ant-line-width) solid var(--ant-color-text);
+  border-top: 0;
+  border-radius: 0 0 var(--ant-border-radius) var(--ant-border-radius);
+}
