@@ -17,6 +17,7 @@ export function ResendInvitationButton({ workspaceId }: { workspaceId: string })
       <Button
         type="link"
         size="small"
+        className={styles.action}
         loading={resend.isPending}
         disabled={refused}
         onClick={() =>
