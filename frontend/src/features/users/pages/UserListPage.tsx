@@ -39,8 +39,8 @@ const COLUMNS: DataTableColumn<UserAccount>[] = [
     title: 'Department',
     width: 105,
     className: styles.wide,
-    render: (_, user) =>
-      cells.text(user.departments.map((department) => department.name).join(', ')),
+    ellipsis: false, // a tooltip cannot be opened on a phone: long names wrap (BUG-764)
+    render: (_, user) => user.departments.map((department) => department.name).join(', '),
   },
   {
     key: 'roles',

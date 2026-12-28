@@ -36,6 +36,11 @@
   border-bottom: var(--ant-line-width) solid var(--ant-color-text);
 }
 
+/* No Save row follows when the options fail to load: the frame's line closes the last part. */
+.part:last-child {
+  border-bottom: 0;
+}
+
 .foot {
   display: flex;
   justify-content: flex-end;
@@ -91,7 +96,8 @@
   border-bottom: var(--ant-line-width) solid var(--ant-color-border-secondary);
 }
 
-.rows tr td {
+/* Three classes: antd's rule for the last row has three. */
+.rows.rows.rows tr td {
   padding-block: var(--ant-padding-xs);
   overflow-wrap: anywhere;
 }
@@ -132,6 +138,7 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
+  row-gap: var(--ant-margin-xs);
 }
 
 /* User Detail: pulled over the padding of the App Shell, so that the fill reaches the edges. */

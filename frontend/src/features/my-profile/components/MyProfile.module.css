@@ -47,7 +47,8 @@
   border-bottom: var(--ant-line-width) solid var(--ant-color-border-secondary);
 }
 
-.rows tr td {
+/* Three classes: antd's rule for the last row has three. */
+.rows.rows.rows tr td {
   padding-block: var(--ant-padding-xs);
   overflow-wrap: anywhere;
 }

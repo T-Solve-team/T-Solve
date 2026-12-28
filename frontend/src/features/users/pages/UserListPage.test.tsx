@@ -259,6 +259,14 @@ describe('UserListPage', () => {
     expect(cell).not.toHaveClass('ant-table-cell-ellipsis');
   });
 
+  it('lets long Department names wrap instead of cutting them off (BUG-764)', async () => {
+    renderApp('/users?q=user3@', { role: 'ADMIN' });
+    const table = await screen.findByRole('table', { name: 'Workspace users' }, { timeout: 5000 });
+    const cell = table.querySelector('td[data-label="Department"]');
+    expect(cell).toHaveTextContent(/\S/);
+    expect(cell).not.toHaveClass('ant-table-cell-ellipsis');
+  });
+
   it('puts the marks beside the status tag, not under it (BUG-762)', async () => {
     renderApp('/users?q=user3@', { role: 'ADMIN' });
     const table = await screen.findByRole('table', { name: 'Workspace users' }, { timeout: 5000 });
