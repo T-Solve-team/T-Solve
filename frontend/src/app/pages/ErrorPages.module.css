@@ -30,7 +30,7 @@ main .root.root {
 .code.code {
   margin: 0;
   font-family: var(--font-heading);
-  font-size: 40px;
+  font-size: var(--font-size-number);
   font-stretch: 74%;
   font-weight: 800;
   line-height: 1;

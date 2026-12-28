@@ -25,7 +25,7 @@
   flex-shrink: 0;
 }
 
-/* Text style of a section title, at the heading-2 size (guideline 07 U3 keeps 24 px for shared/ui). */
+/* Text style of a section title, at the heading-2 size. */
 .detailHeader h2 {
   margin: 0;
   font-family: var(--font-heading);
@@ -52,8 +52,7 @@
   color: var(--ant-color-text-secondary);
 }
 
-.filters :global(.ant-select),
-.filters :global(.ant-picker) {
+.control {
   width: 100%;
 }
 

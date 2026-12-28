@@ -33,6 +33,7 @@ export function IssueAssistFilters({ filters, projects, onChange }: Props) {
         <label htmlFor="issue-assist-outcome">Outcome</label>
         <Select
           id="issue-assist-outcome"
+          className={styles.control}
           virtual={false}
           value={apiParams.outcome ?? ''}
           options={outcomeOptions}
@@ -44,6 +45,7 @@ export function IssueAssistFilters({ filters, projects, onChange }: Props) {
           <label htmlFor="issue-assist-project">Project</label>
           <Select
             id="issue-assist-project"
+            className={styles.control}
             virtual={false}
             value={apiParams.projectId ?? ''}
             options={[
@@ -61,6 +63,7 @@ export function IssueAssistFilters({ filters, projects, onChange }: Props) {
         <label htmlFor="issue-assist-classification">Classification</label>
         <Select
           id="issue-assist-classification"
+          className={styles.control}
           virtual={false}
           value={apiParams.classification ?? ''}
           options={classificationOptions}
@@ -73,6 +76,7 @@ export function IssueAssistFilters({ filters, projects, onChange }: Props) {
           To date
         </label>
         <DatePicker.RangePicker
+          className={styles.control}
           id={{ start: 'issue-assist-from', end: 'issue-assist-to' }}
           format="DD/MM/YYYY"
           placeholder={['From', 'To']}

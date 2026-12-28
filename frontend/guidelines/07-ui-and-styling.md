@@ -37,7 +37,7 @@ variable (`--ant-color-primary`, `--ant-color-border`, …), so CSS Modules use 
 | Section title (Archivo 24) · Number (Archivo 40) | `SectionCard` and popup title · `StatCard` value | 24 · 40 |
 | corners | `borderRadius`, `borderRadiusLG` · `borderRadiusSM`, `borderRadiusXS` | 4 · 2 |
 | lines | `lineWidth` | 1.5 |
-| controls | `controlHeight` · `controlHeightSM` · `controlHeightLG` | 44 · 32 · 48 |
+| controls | `controlHeight` · `controlHeightSM` · `controlHeightLG` · `controlInteractiveSize` (checkbox, radio) | 44 · 32 · 48 · 18 |
 | shadow/card · shadow/popup | `boxShadowTertiary` · `boxShadowSecondary` | the 1.5 px navy outline of a card, not a shadow · per theme |
 | focus-ring (spread 2) | `controlOutline` · `controlOutlineWidth` | primary at 22 % · 2 |
 
@@ -53,8 +53,9 @@ are self-hosted: Inter with `@fontsource/inter`, Archivo (headings, with its Vie
 `src/app/theme/archivo.css`. In a CSS Module the heading font is `var(--font-heading)`; Archivo is only for page, ticket,
 section and dialog titles and for short figures and labels.
 
-Heading tokens are mapped so that `<Typography.Title level={1}>` **is** Figma H1 — one heading scale, no
-custom font sizes.
+Heading tokens are mapped so that `<Typography.Title level={1}>` **is** Figma H1. Sizes come from the tokens, or from
+`calc()` on a token where a screen needs a step the scale lacks (U3). Looks that belong to one antd component (layout,
+menu, table, tabs, alert, toast, button, select, segmented) are component tokens in `theme.ts` under `components`.
 
 **Signed-out pages** (Login, Console sign-in, the public answer page) belong with the landing page and the sign-up
 (platform-console C17), not with the signed-in app: the two sign-in pages may use a large display heading, outside the
@@ -73,26 +74,31 @@ Each "Web/…" component maps to exactly one thing in code. Props mirror the Fig
 | Web/Toast (Success/Error/Info) | `showMessage(code)` from `@/shared/messages` | never antd `message` directly |
 | Web/Form Field (Input/TextArea/Select/Date range/Search × states) | `FormField` + antd inputs | see [09](09-forms-and-validation.md) |
 | Web/Status Tag | `StatusTag` (`status`: API value, e.g. `"PENDING_REVIEW"`) | colours and labels defined only in `STATUS_TAGS` |
-| Web/Table (Header Cell, Cell Kind=Text/Link/Tag/Checkbox) + Web/Pagination | `DataTable` (`label`, `columns` with `key` + `sortable`, `rows`, `rowKey`, `loading`, `error`/`onRetry`, `emptyCode` or `emptyText`, `emptyAction`, `pagination`, `sort`/`onSortChange`, `rowSelection`, `scrollX`, `stacked`) + `cells.text/link/tag/dateTime` | 20 rows/page, "Total N items", server sort, one-line cells with "…"; `stacked` (opt-in, not with `rowSelection`): at 760 px and below each row stacks with its column names |
+| Web/Table (Header Cell, Cell Kind=Text/Link/Tag/Checkbox) + Web/Pagination | `DataTable` (`label`, `columns` with `key` + `sortable`, `rows`, `rowKey`, `loading`, `error`/`onRetry`, `emptyCode` or `emptyText`, `emptyParams` with `emptyCode`, `emptyAction`, `pagination`, `sort`/`onSortChange`, `rowSelection`, `scrollX`, `stacked`) + `cells.text/link/tag/dateTime` | 20 rows/page, "Total N items" ("Total 1 item" for one), server sort, one-line cells with "…"; `stacked` (opt-in, not with `rowSelection`): at 760 px and below each row stacks with its column names |
 | Web/Empty & Loading | `EmptyState` (`code`, default MSG04; `text` when no code fits; `action` for the next step) · `LoadingState` · `ErrorState` (`error`, `onRetry`) | |
-| Web/Card (Kind=Section / Stat) | `SectionCard` (`title`, `extra`, `children`) · `StatCard` (`label`, `value`) | |
+| Web/Card (Kind=Section / Stat) | `SectionCard` (`title`, `extra`, `bodyClassName`, `children`) · `StatCard` (`label`, `value`) | |
 | Web/Modal Kind=Confirm / Danger confirm | `ConfirmDialog` (`isOpen`, `code`, `params`, `isDanger`, `okText` (required: the action itself, never "OK"), `isConfirming`, `onConfirm`, `onCancel`) | centred, 520 wide |
-| Web/Modal Header (Form / Danger) + content + Web/Modal Footer | `FormModal` (`isOpen`, `title`, `kind`, `width`, `form`, `okText`, `isOkDanger`, `isSubmitting`, `onSubmit`, `onCancel`) | centred; form cleared when closed |
-| Web/Upload (Idle/Dragging/File listed/File error) | `EvidenceUpload` · `CsvUpload` — **not built yet** (FE Lead, before the first screen that needs them) | limits and MSG34/MSG72/MSG27/MSG28 built in |
+| Web/Modal Header (Form / Danger) + content + Web/Modal Footer | `FormModal` (`isOpen`, `title`, `kind`, `width`, `form`, `okText`, `isOkDanger`, `isOkDisabled`, `isSubmitting`, `onSubmit`, `onCancel`) | centred; form cleared when closed |
+| Web/Upload (Idle/Dragging/File listed/File error) | `EvidenceUpload` · `CsvUpload` (one CSV file in a form) · `FileDropzone` (`label`, `accept`, `hint`, `disabled`, `onAdd`; several files, the screen checks and lists them) | `EvidenceUpload`: MSG34/MSG72 built in; `CsvUpload`: MSG27/MSG28 built in; `FileDropzone`: no checks |
 | Web/App Shell (role variants) + Web/Menu Item | `app/layout/AppShell` + `SideMenu` | §5 |
 | Icons (Ant Design Icons) | `@ant-design/icons`, same names (`Icon/Inbox` → `InboxOutlined`) | |
 | *(part of every form, no own component)* | `AppForm` | antd `Form` with our defaults ([09](09-forms-and-validation.md)) |
+| Web/Modal Header (Form) + content + one Close button | `DetailModal` (`isOpen`, `title`, `width`, `onClose`, `footer`, `children`) | read-only popup; `footer` replaces Close |
+| *(leaving a form with unsaved text)* | `UnsavedChangesGuard` (`hasChanges`, `replacesForm`) | asks with MSG_NEW_LEAVE_1 |
+| *(signed-out pages)* | `SignedOutPage` (`product`) · `SignInPage` (`product`, `title`, `error`) | running header; `SignInPage` adds the title plate and drawing |
+| *(product mark in a shell)* | `LogoMark` | |
+| *(screen not built yet)* | `ScreenPlaceholder` (`number`, `name`) | temporary, not a Figma component |
 
 **StatusTag colours** (KAN-671): a colour is a meaning, so a new status takes the colour of its group. White with a 1.5 px
 outline; only yellow is filled.
 
 | Colour | Meaning | Statuses |
 |---|---|---|
-| Blue | waiting or in progress | Pending review · Open · Drafting… · AI drafted · Indexing · Confluence |
-| Green | done or working | Published · Active · Connected · Completed · Valid · Closed · Indexed · Simple |
-| Yellow | needs attention | Changes requested · Needs update · Needs Solution · Overdue · Reopened · Not opened · Complex · Waiting to complete |
+| Blue | waiting or in progress | Pending review · Open · Drafting… · AI drafted · Indexing · Confluence · Waiting for reporter · Handed to a Resolver |
+| Green | done or working | Published · Active · Connected · Completed · Valid · Closed · Indexed · Simple · Solved · Closed, no response |
+| Yellow | needs attention | Changes requested · Needs update · Needs Solution · Overdue · Reopened · Not opened · Complex · Waiting to complete · Due today |
 | Red | failed or refused | Rejected · Failed · Error · Not connected · Index failed · AI could not draft |
-| Grey | not in use | Draft · Expired · Unpublished · Deactivated · Removed · Deleted · In trash · Not in T-Solve · Not in Jira |
+| Grey | not in use | Draft · Expired · Unpublished · Deactivated · Removed · Deleted · In trash · Not in T-Solve · Not in Jira · No suggestion |
 
 Popup look (Figma "Web/Modal"): 1.5 px navy outline, the name in the "Section title" style above a navy line. The question of
 a `ConfirmDialog` is a sentence, so it stays in Inter and has no line. Toasts are white on navy; an `Alert` keeps the tint and
@@ -103,8 +109,9 @@ Table look (Figma "Web/Table"): one 1.5 px navy outline round the rows, cell pad
 Semi Bold titles, no tint on the sorted column. `DataTable` draws the outline itself, so a page puts no card around it;
 inside a `SectionCard` the outline of the card is enough and the table has none.
 
-**`/dev/kit` page** (dev builds only, any signed-in role): every kit component in every variant on one page. Use it to compare
-with the Figma section side by side and to find what already exists.
+**`/dev/kit` page** (dev builds only, any signed-in role): the common kit components (status tags, buttons, table,
+states, cards, form fields, popups) on one page. Uploads, `DetailModal`, the signed-out layout and the `stacked` table
+are not on it: see them in `src/shared/ui/`.
 
 ## 4. Rules
 
@@ -141,8 +148,11 @@ import styles from './WikiHomePage.module.css';
 <div className={styles.explorer}>…</div>
 ```
 
-- ❌ No hex/rgb colours, no pixel font sizes — use `var(--ant-…)`. (One exception in the kit: the Figma
-  text styles "Section title" 24 and "Number" 40 in `shared/ui/Cards` and `shared/ui/ModalTitle`, which have no antd token.)
+- ❌ No hex/rgb colours, no pixel font sizes — use `var(--ant-…)` (`calc()` on a token is fine).
+  The Figma text styles "Section title" 24 and "Number" 40 have no antd token: use `var(--font-size-section-title)` and
+  `var(--font-size-number)` (`app/theme/archivo.css`). Two exceptions: icon glyph sizes in `shared/ui` and
+  `app/pages/ErrorPages.module.css` may be in px; the landing page and sign-up (`features/signup`) set their own colours
+  (once, in `baseDomain.module.css`) and display sizes (platform-console C17).
 - ❌ No `style={{…}}` except for values computed at runtime (e.g. a chart width).
 - ❌ No global CSS (the exceptions: antd's `reset.css`, the `@fontsource/inter` font files and
   `app/theme/archivo.css`, imported once in `main.tsx`), no
@@ -154,40 +164,42 @@ import styles from './WikiHomePage.module.css';
 
 ### U4 — The title is in the AppShell header; a page starts with its content.
 The header (Figma "Web/App Shell": *Page title*, H1) shows the screen name from the route's `title`
-([08](08-routing-and-access.md) §2) and sets the browser tab to "<title> · T-Solve". Pages don't render their own H1.
+([08](08-routing-and-access.md) §2) and sets the browser tab to "<title> · T-Solve". Pages inside the `AppShell` don't render their own H1. The Console
+shell and the signed-out pages (sign-in, answer page, landing, sign-up) have no `AppShell` and render their own.
 A page starts with a toolbar row (filters on the left, the primary action on the right — use `Flex`),
 then the table or cards.
 
 ### U5 — Text and formatting.
 UI text is English, copied from the SRS. Dates use `formatDate` / `formatDateTime` (dd/MM/yyyy HH:mm,
-UTC+7). Required fields show `*` (antd does this via `required` rules). Status text only via `StatusTag`.
+UTC+7). A date-only value from the API (`format: date`) has no time zone: format it with
+`dayjs(value).format('DD/MM/YYYY')`. Required fields show `*` (antd does this via `required` rules). Status text only via `StatusTag`.
 
 ### U6 — Built for 1366 × 768; small screens must still work.
 Design and test every screen at 1366 × 768 first; it must need no sideways scroll there. Below 992 px `AppShell` moves
 the side menu into a drawer, so a page gets the whole width (user decision 24/12, before: desktop only). On a phone a
-page may be long and a table may scroll sideways, but nothing may be cut off, and panes that stand side by side must
+page may be long and a table may scroll sideways (or stack its rows, `DataTable` `stacked`), but nothing may be cut off, and panes that stand side by side must
 stack (`@media (max-width: 760px)`). There is no separate mobile design.
 
 ## 5. App shell and menus
 
 `AppShell` (Figma "Web/App Shell") = left side menu (224 px: logo + product name, then full-width
-"Web/Menu Item" entries) + top bar (page title as H1, user menu with **My Profile** and **Log out**) +
+"Web/Menu Item" entries) + top bar (page title as H1, notification bell, user menu with **My Profile**, **Help** and **Log out**) +
 content area. One shell for all roles; the menu items come
 from `app/layout/menu-config.ts`, pre-filled with the menu of each role (UI design v3 decisions, D4):
 
 | Role | Menu |
 |---|---|
-| Employee | Knowledge Chatbot · Wiki |
-| Ticket Resolver | Search · Ticket List |
-| Project Manager | Review Queue · Expired Tickets · Review History · Search · Ticket List · Import · Triage History · Knowledge Dashboard · Jira Integration |
-| Knowledge Manager | Wiki · Knowledge Chatbot |
+| Employee | Knowledge Chatbot · Wiki · Issue Assist |
+| Ticket Resolver | Solutions · My Tickets · Knowledge gaps · Issue Assist |
+| Project Manager | Review · Solutions · My Tickets · Knowledge gaps · Import · Issue Assist · Knowledge Dashboard · Jira Integration |
+| Knowledge Manager | Wiki · Knowledge gaps · Knowledge Chatbot |
 | Admin | User List · Workspace Settings · Jira Integration · Knowledge Dashboard · Audit Log |
 
 A user with several roles gets one menu, `menuFor(roles)`: the menus in the order Admin, Project Manager,
 Knowledge Manager, Ticket Resolver, Employee, each item only once (its first place).
 
 The selected item follows the current route: the longest menu path the URL starts with, so detail screens
-highlight their list (Ticket Detail → Ticket List); My Profile highlights nothing. In dev builds running on
+highlight their list (for example `/knowledge-gaps/…` → Knowledge gaps); My Profile highlights nothing. In dev builds running on
 mocks (`VITE_API_MOCKING=true`) a small **user switcher** (bottom right) signs you in as any mock user — one
 role or several — or signs you out; it is not in production builds. Menu changes need a UI-decision change first — they are not a feature's choice.
 
@@ -199,4 +211,4 @@ role or several — or signs you out; it is not in production builds. Menu chang
 - [ ] Looks right at 1366 × 768; at 375 px nothing is cut off and panes stack.
 
 ---
-*Last verified against code: 2026-10-23, KAN-63 — screens, roles, paths and MSG codes checked against the Report3 foundation (`src/test/guidelines.test.ts`).*
+*Last verified against code: 2026-12-28, KAN-696 — theme tokens, kit components, rules and menus.*
