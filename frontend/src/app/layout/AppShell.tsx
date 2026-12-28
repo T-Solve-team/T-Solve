@@ -4,8 +4,8 @@ import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { Outlet, useLocation } from 'react-router';
 import { NotificationBell } from '@/features/notifications';
 import { useSession } from '@/shared/auth';
-import { paths } from '@/shared/routing';
-import { usePageTitle } from '../router/usePageTitle';
+import { paths, usePageTitle } from '@/shared/routing';
+import { LogoMark } from '@/shared/ui';
 import { SideMenu } from './SideMenu';
 import { UserMenu } from './UserMenu';
 import styles from './AppShell.module.css';
@@ -53,12 +53,7 @@ export function AppShell() {
       </a>
       <Layout.Sider width={224} className={styles.sider}>
         <div className={styles.logo}>
-          <span className={styles.logoMark} aria-hidden="true">
-            <svg viewBox="0 0 30 30" width="30" height="30" fill="none" stroke="currentColor">
-              <path d="M7 8.5h13M13.5 8.5V22" strokeWidth="3.5" />
-              <path d="m17.5 21 2.5 2.5 5-5.5" strokeWidth="2" />
-            </svg>
-          </span>
+          <LogoMark />
           <span className={styles.productName}>T-Solve</span>
         </div>
         <nav aria-label="Main">

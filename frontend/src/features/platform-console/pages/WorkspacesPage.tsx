@@ -51,7 +51,6 @@ export function WorkspacesPage() {
 
   return (
     <Flex vertical gap="large">
-      <Typography.Title level={1}>Workspaces</Typography.Title>
       <OverviewCounts />
       <Flex justify="space-between" align="center" gap="middle" wrap>
         <WorkspaceFilters

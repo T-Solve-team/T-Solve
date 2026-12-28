@@ -1,8 +1,8 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { Outlet } from 'react-router';
 import { useSiteStatus } from '@/shared/api';
+import { usePageTitle } from '@/shared/routing';
 import { SiteUnavailablePage } from '../pages/SiteUnavailablePage';
-import { usePageTitle } from './usePageTitle';
 
 // Dev builds in mock mode only (with a real backend the session cookie decides who you are).
 // `import.meta.env.…` must be written literally here: Vite replaces it with `false` in production builds
