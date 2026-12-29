@@ -172,6 +172,25 @@ describe('MyTicketsPage', () => {
     expect(requests.lists[0]?.searchParams.has('statusId')).toBe(false);
   });
 
+  it('AC-024.13 says "Loading ...", not that nothing was found, while the first tickets load (BUG-801)', async () => {
+    let finish: (() => void) | undefined;
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    server.use(
+      http.get(LIST, async () => {
+        await pending;
+        return HttpResponse.json(EMPTY);
+      }),
+    );
+    renderApp('/my-tickets', { role: 'TICKET_RESOLVER' });
+    const table = await screen.findByRole('table', { name: 'My Tickets' }, { timeout: 5000 });
+    expect(within(table).getByText('Loading ...')).toBeInTheDocument();
+    expect(screen.queryByText(msg('MSG04'))).not.toBeInTheDocument();
+    finish?.();
+    expect(await screen.findByText(msg('MSG04'))).toBeInTheDocument();
+  });
+
   it('AC-024.13 keeps a Project filter with no issues left, shows its last known name, and shows MSG04', async () => {
     const user = userEvent.setup();
     const { router } = renderApp('/my-tickets', { role: 'PROJECT_MANAGER' });
@@ -839,6 +858,28 @@ describe('MyTicketsPage', () => {
     await user.click(screen.getByRole('combobox', { name: 'Status' }));
     expect(await screen.findByRole('option', { name: 'Open' })).toBeInTheDocument();
     expect(screen.queryByRole('option', { name: 'Waiting' })).not.toBeInTheDocument();
+  });
+
+  it('AC-024.19 shows one error box when the filters and the list both fail, and Try again reloads both (BUG-803)', async () => {
+    const user = userEvent.setup();
+    let failing = true;
+    server.use(
+      http.get(FILTERS, () => (failing ? problem(503, 'MSG06') : undefined)),
+      http.get(LIST, () => (failing ? problem(503, 'MSG06') : undefined)),
+    );
+    const { queryClient } = renderApp(`/my-tickets?project=${PROJECT_IDS.itnet}&status=Open`, {
+      role: 'PROJECT_MANAGER',
+    });
+
+    await screen.findByRole('alert', {}, { timeout: 5000 });
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0), { timeout: 5000 });
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+
+    failing = false;
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('link', { name: 'ITNET-2001' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Project' })).toBeEnabled());
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('AC-024.19 reads without filters and disables both choices on failure, with a retry above the table', async () => {

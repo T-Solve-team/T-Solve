@@ -2,6 +2,7 @@
  * Draft editor for Update Solution (STORY-013, AC-013.13, AC-013.14, T8); also opens a new version sent back by
  * Request Changes, with MSG64 and without Abandon (AC-013.18, AC-013.19, D58).
  */
+import { ArrowLeftOutlined } from '@ant-design/icons';
 import { useQueryClient } from '@tanstack/react-query';
 import { Alert, Button, DatePicker, Flex, Form, Input, Typography, type FormInstance } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
@@ -319,7 +320,7 @@ function DraftEditorForm({ ticket }: { ticket: ReviewTicketDetail }) {
               : paths.ticketDetail(ticket.ticketId)
           }
         >
-          Back to Ticket Detail
+          <ArrowLeftOutlined aria-hidden /> Back to Ticket Detail
         </Link>
       </Flex>
 

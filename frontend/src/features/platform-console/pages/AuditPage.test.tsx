@@ -24,6 +24,14 @@ describe('AuditPage', () => {
     await import('./AuditPage');
   });
 
+  it('AC-010.4 gives Action room for "Workspace reactivated" (BUG-812)', async () => {
+    renderApp('/audit', CONSOLE);
+    await screen.findByText('Total 28 items', {}, { timeout: 5000 });
+    const table = screen.getByRole('table', { name: 'Operator Audit' });
+    // 153 px of text at 14 px plus 2 × 16 px cell padding.
+    expect(table.querySelectorAll('col')[2]).toHaveStyle({ width: '190px' });
+  });
+
   it('AC-010.4 lists entries newest first, pages, and filters by action, Operator, Workspace and Sign-up', async () => {
     const user = userEvent.setup();
     const { router } = renderApp('/audit', CONSOLE);

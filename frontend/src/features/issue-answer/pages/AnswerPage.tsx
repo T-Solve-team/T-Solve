@@ -15,7 +15,14 @@ import {
 } from '@/shared/api';
 import { applyApiErrors, rules } from '@/shared/forms';
 import { msg, showMessage } from '@/shared/messages';
-import { AppForm, FormField, LoadingState, SectionCard, SignedOutPage } from '@/shared/ui';
+import {
+  AppForm,
+  ErrorState,
+  FormField,
+  LoadingState,
+  SectionCard,
+  SignedOutPage,
+} from '@/shared/ui';
 import { REASON_MAX, TEXTS } from '../lib/texts';
 import styles from './AnswerPage.module.css';
 
@@ -47,16 +54,17 @@ export default function AnswerPage() {
                   <h1 className={styles.hidden}>T-Solve</h1>
                   <LoadingState />
                 </>
-              ) : link.isError ? (
+              ) : link.isError && link.error.status === 404 ? (
                 <Alert
                   type="error"
                   showIcon
-                  title={
-                    <h1 className={styles.errorTitle}>
-                      {link.error.status === 404 ? TEXTS.invalidLink : msg('MSG06')}
-                    </h1>
-                  }
+                  title={<h1 className={styles.errorTitle}>{TEXTS.invalidLink}</h1>}
                 />
+              ) : link.isError ? (
+                <>
+                  <h1 className={styles.hidden}>T-Solve</h1>
+                  <ErrorState onRetry={() => void link.refetch()} />
+                </>
               ) : link.data.confirmable ? (
                 <Flex vertical gap="middle" align="start">
                   <Confirmation link={link.data} />

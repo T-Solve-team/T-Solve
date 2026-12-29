@@ -1,4 +1,4 @@
-/** DEV ONLY — every Figma kit component on one page (guideline 07 §3), to compare with the Figma section. */
+/** DEV ONLY — the common kit components on one page (guideline 07 §3), to compare with the Figma section. */
 import { Button, Flex, Form, Input, Select } from 'antd';
 import { useState } from 'react';
 import { rules } from '@/shared/forms';

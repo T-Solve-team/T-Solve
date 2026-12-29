@@ -15,6 +15,7 @@ import {
 import { setDevUser } from '@/shared/auth';
 import { store } from '../mocks/state';
 import { HANDBOOK_SPACE_ID, IT_SPACE_ID } from '../mocks/data';
+import styles from '../components/UserScreens.module.css';
 
 const account = (n: number) => `10000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
@@ -154,6 +155,21 @@ describe('User Detail account status', () => {
     expect(button).toBeDisabled();
     expect(button).toHaveAccessibleDescription(msg('MSG112'));
     expect(screen.getByText(msg('MSG112'))).toBeVisible();
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+  });
+
+  it('AC-006.4 keeps the explanation narrow, under the button (BUG-817)', async () => {
+    const { queryClient } = renderUser(1);
+    const text = await screen.findByText(msg('MSG112'), {}, { timeout: 5000 });
+    expect(text).toHaveClass(styles.explanation ?? 'missing');
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+  });
+
+  it('User Detail has an arrow on its back link (BUG-816) and names its first section "Account" (BUG-818)', async () => {
+    const { queryClient } = renderUser(1);
+    const back = await screen.findByRole('link', { name: 'Back to User List' }, { timeout: 5000 });
+    expect(back.querySelector('.anticon-arrow-left')).not.toBeNull();
+    expect(screen.getByRole('heading', { level: 2, name: 'Account' })).toBeInTheDocument();
     await waitFor(() => expect(queryClient.isFetching()).toBe(0));
   });
 
@@ -406,6 +422,33 @@ describe('User Detail account status', () => {
       expect(within(dialog).getByRole('button', { name: 'Deactivate' })).toBeEnabled(),
     );
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+  });
+
+  it('gives the focus back to Deactivate after its popup closes (BUG-800)', async () => {
+    let finish: (() => void) | undefined;
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    server.use(
+      http.get('*/api/v1/users/:userId/handover-options', async () => {
+        await pending;
+        return HttpResponse.json({ projects: [], spaces: [] });
+      }),
+    );
+    const user = userEvent.setup();
+    renderUser(2);
+    const deactivate = await screen.findByRole('button', { name: 'Deactivate' }, { timeout: 5000 });
+    await user.click(deactivate);
+    await waitFor(() => expect(deactivate).toBeDisabled());
+    // A browser drops the focus of a button that gets disabled; jsdom keeps it, so drop it by hand.
+    const other = document.body.appendChild(document.createElement('input'));
+    other.focus();
+    other.remove();
+    expect(document.body).toHaveFocus();
+    finish?.();
+    await screen.findByRole('dialog');
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(deactivate).toHaveFocus());
   });
 
   it('AC-006.8 / AC-009.8 retries a failed detail load and a failed recipient lookup, enables handover confirmation after the retry and retains status after cancelling (BUG-035)', async () => {

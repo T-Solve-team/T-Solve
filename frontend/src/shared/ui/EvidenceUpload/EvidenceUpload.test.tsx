@@ -38,6 +38,15 @@ function ResettableField({ initialValue }: { initialValue: EvidenceUploadValue }
 }
 
 describe('EvidenceUpload', () => {
+  it('states how many files, what size and which types it takes (BUG-808)', () => {
+    renderWithProviders(<EvidenceUpload />);
+    expect(
+      screen.getByText(
+        'At most 5 files, 10 MB each: .png, .jpg, .jpeg, .pdf, .docx, .xlsx, .txt, .log.',
+      ),
+    ).toBeInTheDocument();
+  });
+
   afterEach(() => {
     vi.restoreAllMocks();
   });

@@ -487,3 +487,5 @@ Master registry of all artifacts in this workspace.
 | — | test-report | identity | pass | artifacts/06-evaluation/identity/kan-687-signed-out-pages-test-report.md |
 | — | review | identity | pass | artifacts/06-evaluation/identity/kan-687-leftovers-review.md |
 | — | test-report | identity | pass | artifacts/06-evaluation/identity/kan-687-leftovers-test-report.md |
+| — | review | fe-foundation | pass | artifacts/06-evaluation/fe-foundation/quick-KAN-696-review.md |
+| — | test-report | fe-foundation | pass | artifacts/06-evaluation/fe-foundation/quick-KAN-696-test-report.md |

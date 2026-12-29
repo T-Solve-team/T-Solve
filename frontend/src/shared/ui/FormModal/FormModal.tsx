@@ -2,6 +2,7 @@ import { Modal, type FormInstance } from 'antd';
 import { useRef, type ReactNode } from 'react';
 import { AppForm } from '../AppForm';
 import { modalClassNames, ModalTitle, type ModalKind } from '../ModalTitle';
+import { useRestoreFocus } from '../useRestoreFocus';
 
 type FormModalProps<T> = {
   isOpen: boolean;
@@ -43,6 +44,7 @@ export function FormModal<T>({
   children,
 }: FormModalProps<T>) {
   const submitLocked = useRef(false);
+  useRestoreFocus(isOpen);
 
   function handleFinish(values: T) {
     // Two validations can finish before the parent renders isSubmitting (BUG-068).

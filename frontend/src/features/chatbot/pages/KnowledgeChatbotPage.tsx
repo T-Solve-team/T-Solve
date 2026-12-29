@@ -1,9 +1,10 @@
 /** 12.1 Knowledge Chatbot — SRS III.12.1, Report3 UC-51, GBR-36, Figma "12.1 Knowledge Chatbot". */
-import { Alert, Button, Flex, Form, Spin } from 'antd';
+import { Form, Spin } from 'antd';
 import { useRef } from 'react';
 import { useSession } from '@/shared/auth';
 import { applyApiErrors } from '@/shared/forms';
-import { msg, showMessage } from '@/shared/messages';
+import { showMessage } from '@/shared/messages';
+import { ErrorState } from '@/shared/ui';
 import { ConversationList } from '../components/ConversationList';
 import { ConversationThread } from '../components/ConversationThread';
 import { QuestionBox, type QuestionFormValues } from '../components/QuestionBox';
@@ -111,10 +112,7 @@ function KnowledgeChatbot({ fullName }: { fullName: string }) {
               <Spin />
             </div>
           ) : openId !== null && conversation.isError ? (
-            <Flex vertical gap="small">
-              <Alert type="error" title={msg('MSG06')} />
-              <Button onClick={() => void conversation.refetch()}>Retry</Button>
-            </Flex>
+            <ErrorState retryText="Retry" onRetry={() => void conversation.refetch()} />
           ) : undefined
         }
       >

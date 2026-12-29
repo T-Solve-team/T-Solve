@@ -286,6 +286,12 @@ describe('KnowledgeGapDetailPage', () => {
     expect(await screen.findByRole('heading', { level: 2, name: gap.title })).toBeInTheDocument();
   });
 
+  it('AC-010.5 puts the primary Assign last (BUG-815)', async () => {
+    await openDetail(GAP_IDS.itUnassigned, 'PROJECT_MANAGER');
+    const assign = screen.getByRole('button', { name: 'Assign' });
+    expect(assign.parentElement?.lastElementChild).toBe(assign);
+  });
+
   it('AC-010.5 AC-010.6 shows Assign, Rename and Close by role and state: PM and KM on open topics, the assignee only Close, nobody else anything', async () => {
     const cases = [
       // [topic, role, Assign, Rename, Close]

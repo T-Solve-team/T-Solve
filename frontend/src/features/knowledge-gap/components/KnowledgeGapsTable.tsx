@@ -48,7 +48,7 @@ const COLUMNS: DataTableColumn<KnowledgeGap>[] = [
     key: 'lastSignalAt',
     title: 'Last signal',
     width: 150,
-    render: (_, gap) => cells.dateTime(gap.lastSignalAt) || '—',
+    render: (_, gap) => cells.dateTime(gap.lastSignalAt),
   },
   {
     key: 'assignee',
