@@ -42,6 +42,9 @@ public class AiReviewServiceImpl implements AiReviewService {
             - a workaround presented as the fix;
             - a risky action, such as deleting data or restarting a production system, without a warning;
             - contradictions between fields.
+            Before you report missing or vague information, read every field and every resolution step again. Leave
+            the finding out when the ticket already gives that information, even in another field or in other words.
+            When a part is there but unclear, name the exact step or phrase that is unclear.
             Return only a JSON object {"findings": [...]}. Each finding has field (TITLE, DESCRIPTION, SYMPTOMS,
             ROOT_CAUSE, RESOLUTION_STEPS, WORKAROUND, SCOPE, or GENERAL for the whole Solution), severity (HIGH,
             MEDIUM or LOW), issue and suggestion, as plain text. Give at most 10 findings, the most severe first,

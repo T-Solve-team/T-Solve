@@ -128,6 +128,23 @@ class AiReviewServiceImplTest {
                 .isEqualTo(List.of("HIGH", "MEDIUM", "LOW"));
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void tellsTheModelNotToAskForDetailsTheSolutionGives_AC_015_3_BUG_749() {
+        when(llm.chat(anyList(), anyMap())).thenReturn("{\"findings\":[]}");
+
+        service.review(MANAGED, TICKET);
+
+        ArgumentCaptor<List<ChatMessage>> messages = ArgumentCaptor.forClass(List.class);
+        verify(llm).chat(messages.capture(), anyMap());
+        assertThat(messages.getValue().getFirst().content().replaceAll("\\s+", " "))
+                .contains(
+                        "read every field and every resolution step again",
+                        "Leave the finding out when the ticket already gives that information, even in another field "
+                                + "or in other words",
+                        "name the exact step or phrase that is unclear");
+    }
+
     @ParameterizedTest
     @MethodSource("promptTextCases")
     void escapesAndNormalizesTicketTextInUserPrompt_AC_015_2_BUG_398(ReviewText text, List<String> expectedSnippets) {
