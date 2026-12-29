@@ -319,3 +319,22 @@ wait for JobRunr to retry the whole job (BUG-632).
 |---|------|----------|------|
 | 48 | A slot frees after `AI_PERMIT_WAIT` but within `AI_BATCH_PERMIT_WAIT` | The job's embedding and chat calls succeed. Plain calls fail. | `OllamaEmbeddingClientTest` |
 | 49 | A batch holds the only batch permit and the second slot is free | The suggestion job can use the second slot. | `OllamaEmbeddingClientTest` |
+
+## Change 2026-12-29: a section without Vietnamese marks is not rewritten (KAN-709, AC-005.6, BUG-635)
+
+`SolutionAiServiceImpl.rewrite` leaves out of the prompt each filled section that has no Vietnamese letter and no English
+function word, and puts the original text, spaces included, in the result. With no section left to send it returns the
+Solution without an LLM call, like AC-005.4.
+
+- Chosen: a rule on the text before the call. Alternatives: more prompt rules (three tries failed), a check of the
+  answer (it cannot see "cho den trang" becoming "chờ đến trang": the base letters are the same).
+- The word list is that of chatbot AC-005.3, copied: `ai` must not depend on `chatbot`, which depends on `ai`.
+- Known limits: a short English section without those words is not rewritten; a section that mixes text with and
+  without marks is still sent.
+
+| # | Case | Expected | Test |
+|---|------|----------|------|
+| 50 | One section without marks, one with marks | Only the second is sent; the first comes back unchanged | `SolutionAiServiceImplTest` |
+| 51 | Every filled section is without marks | Same Solution, no LLM call | `SolutionAiServiceImplTest` |
+| 52 | English section with a function word | Rewritten | `SolutionAiServiceImplTest` |
+| 53 | Marks typed as combining characters (NFD), or only `đ` | Counts as text with marks: rewritten | `SolutionAiServiceImplTest` |

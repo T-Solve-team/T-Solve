@@ -381,8 +381,8 @@ class SolutionAiServiceImplTest {
     @DisplayName("AC-005.1 sends filled sections with the five-field schema and returns stripped rewrite")
     void rewritesFilledSections() {
         StubLlmClient client = new StubLlmClient(VALID_ANSWER);
-        SolutionSections given =
-                new SolutionSections(" Login fails ", " Bad setting ", " Restart ", " Wait ", " Server ");
+        SolutionSections given = new SolutionSections(
+                " Login is failing ", " Setting is wrong ", " Please restart ", " Please wait ", " This server ");
 
         SolutionSections rewritten = service(client).rewrite(given);
 
@@ -393,7 +393,7 @@ class SolutionAiServiceImplTest {
                 .contains("meaning", "five-section", "Vietnamese", "English", "plain text");
         assertThat(client.messages.get(1).role()).isEqualTo(ChatMessage.Role.USER);
         assertThat(client.messages.get(1).content())
-                .contains("Login fails", "Bad setting", "Restart", "Wait", "Server");
+                .contains("Login is failing", "Setting is wrong", "Please restart", "Please wait", "This server");
         assertThat(client.schema).isNotNull();
         assertThat(client.schema.get("type")).isEqualTo("object");
         assertThat(((Map<?, ?>) client.schema.get("properties"))
@@ -405,7 +405,7 @@ class SolutionAiServiceImplTest {
     @Test
     void showsHowToKeepVietnameseActionsInOrder_AC_005_1_BUG_635() {
         StubLlmClient client = new StubLlmClient(VALID_ANSWER);
-        String steps = "cam nut vao usb bo thu, cho den trang, rut ra, cam laptop, bam nut";
+        String steps = "cam nút vao usb bo thu, cho den trang, rut ra, cam laptop, bam nut";
 
         service(client).rewrite(new SolutionSections("", "", steps, "", ""));
 
@@ -420,7 +420,7 @@ class SolutionAiServiceImplTest {
     @DisplayName("AC-005.1 BUG-635 tells the model to copy commands exactly and keep unclear words")
     void tellsTheModelToCopyCommandsAndKeepUnclearWords_BUG_635() {
         StubLlmClient client = new StubLlmClient(VALID_ANSWER);
-        String command = "\"C:\\Program Files\\X\\updater.exe\" /force /v 4.29.1";
+        String command = "Please run \"C:\\Program Files\\X\\updater.exe\" /force /v 4.29.1";
 
         service(client).rewrite(new SolutionSections("", "", command, "", ""));
 
@@ -443,13 +443,13 @@ class SolutionAiServiceImplTest {
     @DisplayName("AC-005.2 forces model-filled empty sections back to empty in a partial Solution")
     void keepsUnfilledSectionsEmpty() {
         StubLlmClient client = new StubLlmClient(VALID_ANSWER);
-        SolutionSections given = new SolutionSections("Failure", "  ", "Restart", null, "\u3000");
+        SolutionSections given = new SolutionSections("Login is failing", "  ", "Please restart", null, "\u3000");
 
         SolutionSections rewritten = service(client).rewrite(given);
 
         assertThat(rewritten).isEqualTo(new SolutionSections("Failure", "", "Restart", "", ""));
         assertThat(client.messages.get(1).content())
-                .contains("Symptoms: Failure", "Resolution steps: Restart")
+                .contains("Symptoms: Login is failing", "Resolution steps: Please restart")
                 .doesNotContain("Root cause", "Workaround", "Scope", "Cause", "Wait", "Server");
     }
 
@@ -457,7 +457,7 @@ class SolutionAiServiceImplTest {
     @MethodSource("malformedEmptySectionAnswers")
     @DisplayName("AC-005.2 ignores missing, null and non-text answers for empty input sections")
     void ignoresMalformedEmptySectionAnswers(String answer) {
-        SolutionSections given = new SolutionSections("Failure", "", "", "", "");
+        SolutionSections given = new SolutionSections("Login is failing", "", "", "", "");
 
         assertThat(service(new StubLlmClient(answer)).rewrite(given))
                 .isEqualTo(new SolutionSections("Failure", "", "", "", ""));
@@ -474,7 +474,8 @@ class SolutionAiServiceImplTest {
     @MethodSource("rewriteFailureClients")
     @DisplayName("AC-005.3 rejects call failures, emptied sections, malformed JSON, and oversized rewrites with MSG68")
     void rejectsUnavailableEmptiedMalformedOrOversizedRewrite(LlmClient client) {
-        SolutionSections given = new SolutionSections("Failure", "Cause", "Restart", "Wait", "Server");
+        SolutionSections given = new SolutionSections(
+                "Login is failing", "Setting is wrong", "Please restart", "Please wait", "This server");
 
         assertThatThrownBy(() -> service(client).rewrite(given))
                 .isInstanceOf(AiRewriteUnavailableException.class)
@@ -523,7 +524,8 @@ class SolutionAiServiceImplTest {
     }
 
     private static Stream<Arguments> rewriteLimitAcceptedCases() {
-        SolutionSections allFilled = new SolutionSections("a", "b", "c", "d", "e");
+        SolutionSections allFilled = new SolutionSections(
+                "Login is failing", "Setting is wrong", "Please restart", "Please wait", "This server");
         String exact =
                 "{\"symptoms\":\"%s\",\"rootCause\":\"b\",\"resolutionSteps\":\"c\",\"workaround\":\"d\",\"scopeOfApplicability\":\"e\"}"
                         .formatted("a".repeat(9_996));
@@ -533,7 +535,7 @@ class SolutionAiServiceImplTest {
                 Arguments.of(allFilled, exact, new SolutionSections("a".repeat(9_996), "b", "c", "d", "e")),
                 Arguments.of(allFilled, padded, new SolutionSections("a".repeat(9_996), "b", "c", "d", "e")),
                 Arguments.of(
-                        new SolutionSections("a", "", "", "", ""),
+                        new SolutionSections("Login is failing", "", "", "", ""),
                         fillsEmpty,
                         new SolutionSections("a".repeat(9_996), "", "", "", "")));
     }
@@ -556,12 +558,15 @@ class SolutionAiServiceImplTest {
     @Test
     @DisplayName("AC-005.5 returns a new value without changing the supplied Solution or using storage")
     void rewriteOnlyReturnsValue() {
-        SolutionSections given = new SolutionSections("Failure", "Cause", "Restart", "Wait", "Server");
+        SolutionSections given = new SolutionSections(
+                "Login is failing", "Setting is wrong", "Please restart", "Please wait", "This server");
 
         SolutionSections rewritten = service(new StubLlmClient(VALID_ANSWER)).rewrite(given);
 
         assertThat(rewritten).isNotSameAs(given);
-        assertThat(given).isEqualTo(new SolutionSections("Failure", "Cause", "Restart", "Wait", "Server"));
+        assertThat(given)
+                .isEqualTo(new SolutionSections(
+                        "Login is failing", "Setting is wrong", "Please restart", "Please wait", "This server"));
         assertThat(Arrays.stream(SolutionAiServiceImpl.class.getDeclaredFields())
                         .filter(field -> !Modifier.isStatic(field.getModifiers()))
                         .toList())
@@ -597,6 +602,64 @@ class SolutionAiServiceImplTest {
                 .isEqualTo(new SolutionSections(
                         "Lỗi đăng nhập", "Sai cấu hình", "Khởi động lại", "Tạm chờ", "Máy chủ Hà Nội"));
         assertThat(client.messages.get(1).content()).contains("Lỗi đăng nhập", "Máy chủ Hà Nội");
+    }
+
+    @ParameterizedTest
+    @MethodSource("keptSectionAnswers")
+    void keepsUnmarkedSectionExactly_AC_005_6_BUG_635(String answer) {
+        StubLlmClient client = new StubLlmClient(answer);
+        String steps = " \tcho den trang, rut ra, cam laptop\n\u3000";
+        SolutionSections given = new SolutionSections("Lỗi đăng nhập", "", steps, null, "  ");
+
+        SolutionSections rewritten = service(client).rewrite(given);
+
+        assertThat(rewritten).isEqualTo(new SolutionSections("Failure", "", steps, "", ""));
+        assertThat(client.messages.get(1).content()).isEqualTo("Symptoms: Lỗi đăng nhập");
+    }
+
+    private static Stream<String> keptSectionAnswers() {
+        return Stream.concat(
+                Stream.of(VALID_ANSWER, "{\"symptoms\":\"Failure\"}"),
+                Stream.of("null", "42", "false", "[]", "{}", "\"\"", "\"   \"")
+                        .map(value -> "{\"symptoms\":\"Failure\",\"resolutionSteps\":" + value + "}"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("unmarkedSolutions")
+    void keepsEveryUnmarkedSectionWithoutLlm_AC_005_6_BUG_635(SolutionSections given) {
+        StubLlmClient client = new StubLlmClient(VALID_ANSWER);
+
+        assertThat(service(client).rewrite(given)).isSameAs(given);
+        assertThat(client.messages).isNull();
+    }
+
+    private static Stream<SolutionSections> unmarkedSolutions() {
+        return Stream.of(
+                new SolutionSections(" cho den trang ", "rut ra", "cam laptop\n", "the can in that", "Restart"),
+                new SolutionSections(null, " \t", " cho den trang, rut ra, cam laptop\n", "", "\u3000"),
+                new SolutionSections("showcase format somewhere", "", "", "", ""));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"Please restart", "PLEASE restart", "pLeAsE restart", "'Restart,please!'"})
+    void rewritesEnglishWithFunctionWord_AC_005_6_BUG_635(String steps) {
+        StubLlmClient client = new StubLlmClient(VALID_ANSWER);
+
+        SolutionSections rewritten = service(client).rewrite(new SolutionSections("", "", steps, "", ""));
+
+        assertThat(rewritten).isEqualTo(new SolutionSections("", "", "Restart", "", ""));
+        assertThat(client.messages.get(1).content()).isEqualTo("Resolution steps: " + steps);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"Lo\u0302\u0303i", "cam đen", "cam Đen"})
+    void rewritesNfdMarksAndDStroke_AC_005_6_BUG_635(String steps) {
+        StubLlmClient client = new StubLlmClient(VALID_ANSWER);
+
+        SolutionSections rewritten = service(client).rewrite(new SolutionSections("", "", steps, "", ""));
+
+        assertThat(rewritten).isEqualTo(new SolutionSections("", "", "Restart", "", ""));
+        assertThat(client.messages.get(1).content()).isEqualTo("Resolution steps: " + steps);
     }
 
     private SolutionAiServiceImpl service(LlmClient client) {
