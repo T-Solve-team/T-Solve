@@ -786,9 +786,10 @@
         "ai-calls-counter": "passing",
         "batch-permit-wait": "passing",
         "batch-slot-limit": "passing",
-        "chat-think-false": "evaluating"
+        "chat-think-false": "evaluating",
+        "keep-unaccented-section": "in-progress"
       },
-      "lastUpdated": "2026-12-23T20:20:47.680Z",
+      "lastUpdated": "2026-12-29T06:55:04.500Z",
       "branch": "feat/ai",
       "repos": [
         "default"

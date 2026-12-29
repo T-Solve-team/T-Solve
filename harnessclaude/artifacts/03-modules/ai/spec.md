@@ -25,6 +25,7 @@ owner: BA
 | 2026-12-26 | STORY-003, STORY-009 | AC-009.8: an embedding call of the Wiki indexing job also waits up to `AI_BATCH_PERMIT_WAIT` and shares the slot limit of the batches. AC-003.5 names it. Every other embedding call keeps `AI_PERMIT_WAIT` | BUG-656 (KAN-649): five long documents published together failed after 1 s without a free slot and waited for the retry of the job, up to 162 s. Decided by the module owner Trần Hải Anh 26/12 |
 | 2026-12-26 | STORY-003, STORY-009 | New AC-009.9: an embedding or LLM call of the suggestion job waits up to `AI_BATCH_PERMIT_WAIT` for a free slot, outside the slot limit of the batches. AC-003.5 names it | BUG-632 (KAN-667): the worker runs 4 jobs at a time for 2 slots, so a suggestion job without a slot failed after 1 s and started again only after the retry delay of the job runner. Decided by the module owner Trần Hải Anh 26/12 |
 | 2026-12-27 | STORY-004 | New AC-004.6: the draft ignores the comments that T-Solve's own Jira account wrote, in the LLM call and in the fallback draft | BUG-676 (KAN-701): AI fill took a suggestion that nobody had confirmed as the root cause and the resolution steps. Decided by the module owner Trần Hải Anh 27/12 |
+| 2026-12-29 | STORY-005 | New AC-005.6: a section written in Vietnamese without marks comes back exactly as written and is not sent to the LLM. AC-005.1 names the exception | BUG-635, still wrong on staging on 28/12 (build 62b2a4dab): "cam laptop" (plug in) became "tắt laptop" (turn off) and "cho den trang" (until the light is white) became "chờ đến trang". Prompt rules did not help, and a check of the letters cannot see the second case. Accepted cost: such a section gets no marks and no rewrite. Adding marks when a document is uploaded was considered and dropped. User decision (Đặng Nhật Minh) 29/12; module owner Trần Hải Anh to be told |
 
 ## Sources
 
@@ -116,11 +117,12 @@ and the `tracker` outcomes (TR8, `IssueOutcomes`).
 - As a Ticket Resolver, I want AI to rewrite my Solution more clearly so that it is easy for others to judge and
   apply, while I stay the one who decides what is submitted.
 - Acceptance:
-  - AC-005.1: WHEN a caller asks `SolutionAiService` to rewrite a Solution, THE ai module SHALL send its filled sections to the LLM with the instruction to keep the meaning and the five-section template, and SHALL return the rewritten five sections.
+  - AC-005.1: WHEN a caller asks `SolutionAiService` to rewrite a Solution, THE ai module SHALL send its filled sections, except those of AC-005.6, to the LLM with the instruction to keep the meaning and the five-section template, and SHALL return the rewritten five sections.
   - AC-005.2: WHEN a section of the Solution given is empty, THE rewritten Solution SHALL have that section empty.
   - AC-005.3: IF the LLM call fails, or the answer leaves empty a section that was filled in the Solution given, or the rewritten sections together are longer than 10,000 characters, THEN THE ai module SHALL throw `AiRewriteUnavailableException`, which reaches the client as `503` with `code` `MSG68` when the caller does not catch it.
   - AC-005.4: IF every section of the Solution given is empty, THEN THE ai module SHALL return it unchanged without calling the LLM.
   - AC-005.5: THE ai module SHALL only return a draft or a rewrite; it SHALL never save, replace or submit a Solution (the writer reads it and clicks Finish themselves, GBR-12).
+  - AC-005.6: IF a filled section has no letter with a Vietnamese mark (`đ` included) and has, as a whole word in any case, none of the English function words listed in chatbot AC-005.3, THEN THE ai module SHALL treat it as Vietnamese typed without marks, SHALL not send it to the LLM and SHALL return it exactly as given, while the other filled sections are rewritten as in AC-005.1; IF every filled section is such a section, THEN THE ai module SHALL return the Solution unchanged without calling the LLM. A short English section with none of those words is also returned as given.
 
 ### STORY-006: Draft on resolve, except when the knowledge already exists (brief stories 29, 30)
 - As a Resolver, I want AI to draft the Solution when the Issue is resolved, and no draft when the Issue was solved

@@ -1535,8 +1535,8 @@
     }
   },
   "ai": {
-    "specHash": "e5773db8699eb1c019620dbba016b146223581cfc116d7742a71bb940964ea3a",
-    "approvedAt": "2026-12-27T08:31:00.343Z",
+    "specHash": "18b6f9f7e25497ef27cef8c499fa141c8501e8b72a69e39bd73b870e4be84f1a",
+    "approvedAt": "2026-12-29T06:53:54.353Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a caller asks  for a chat completion with a list of messages (each with the role ,  or  and its text), THE ai module SHALL send them in one  with the model ,  and , and SHALL return the text of the answer's message.",
@@ -1561,11 +1561,12 @@
       "AC-004.4": "WHEN the description and the comments together are longer than 12,000 characters, THE ai module SHALL send the summary, the description cut to 12,000 characters and then, newest first, only the comments that still fit in 12,000 characters in all.",
       "AC-004.5": "IF the issue has no description, or has no comment, THEN THE fallback draft SHALL leave Symptoms, or Resolution steps, empty.",
       "AC-004.6": "IF a comment of the issue was written by T-Solve's own Jira account (the Automatic comment with the suggestion, or its reminder), THEN THE draft SHALL ignore that comment, both in the LLM call of AC-004.1 and as the last comment of AC-004.2, so that Root cause and Resolution steps stay empty when nothing else in the issue gives them.",
-      "AC-005.1": "WHEN a caller asks  to rewrite a Solution, THE ai module SHALL send its filled sections to the LLM with the instruction to keep the meaning and the five-section template, and SHALL return the rewritten five sections.",
+      "AC-005.1": "WHEN a caller asks  to rewrite a Solution, THE ai module SHALL send its filled sections, except those of AC-005.6, to the LLM with the instruction to keep the meaning and the five-section template, and SHALL return the rewritten five sections.",
       "AC-005.2": "WHEN a section of the Solution given is empty, THE rewritten Solution SHALL have that section empty.",
       "AC-005.3": "IF the LLM call fails, or the answer leaves empty a section that was filled in the Solution given, or the rewritten sections together are longer than 10,000 characters, THEN THE ai module SHALL throw , which reaches the client as  with   when the caller does not catch it.",
       "AC-005.4": "IF every section of the Solution given is empty, THEN THE ai module SHALL return it unchanged without calling the LLM.",
       "AC-005.5": "THE ai module SHALL only return a draft or a rewrite; it SHALL never save, replace or submit a Solution (the writer reads it and clicks Finish themselves, GBR-12).",
+      "AC-005.6": "IF a filled section has no letter with a Vietnamese mark ( included) and has, as a whole word in any case, none of the English function words listed in chatbot AC-005.3, THEN THE ai module SHALL treat it as Vietnamese typed without marks, SHALL not send it to the LLM and SHALL return it exactly as given, while the other filled sections are rewritten as in AC-005.1; IF every filled section is such a section, THEN THE ai module SHALL return the Solution unchanged without calling the LLM. A short English section with none of those words is also returned as given.",
       "AC-006.1": "WHEN a caller asks  with the outcome , THE ai module SHALL return the result of  (AC-004.1 to AC-004.5), its fallback draft included.",
       "AC-006.2": "IF the outcome is  (the Reporter answered Solved to the Automatic comment),  or , THEN THE ai module SHALL return no draft without calling the LLM.",
       "AC-006.3": "IF the outcome is missing, THEN THE ai module SHALL throw  without calling the LLM.",

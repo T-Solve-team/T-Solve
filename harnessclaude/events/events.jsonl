@@ -4512,3 +4512,6 @@
 {"ts":"2026-12-27T15:11:42.761Z","type":"spec-approved","module":"ticket-review","specHash":"38c807e81ce63f6b902f318a7edf2c5f525be18be5697b7e28fc4926f7824109"}
 {"ts":"2026-12-27T16:56:36.701Z","type":"spec-approved","module":"knowledge-gap","specHash":"7129b321fb95eba18595f20cb97c3a6036d729f743900bb06825169f5f4679ad"}
 {"ts":"2026-12-28T14:12:11.666Z","type":"spec-approved","module":"platform-console","specHash":"9d81ccbc75f7ac35f94ff461f82801c20dbf54cb7d153a26008f8cae5258d5cf"}
+{"ts":"2026-12-29T06:53:54.357Z","type":"spec-approved","module":"ai","specHash":"18b6f9f7e25497ef27cef8c499fa141c8501e8b72a69e39bd73b870e4be84f1a"}
+{"ts":"2026-12-29T06:55:04.221Z","type":"feature-status","module":"ai","feature":"keep-unaccented-section","from":null,"to":"pending"}
+{"ts":"2026-12-29T06:55:04.502Z","type":"feature-status","module":"ai","feature":"keep-unaccented-section","from":"pending","to":"in-progress"}
