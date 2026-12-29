@@ -75,7 +75,7 @@ Each "Web/…" component maps to exactly one thing in code. Props mirror the Fig
 | Web/Form Field (Input/TextArea/Select/Date range/Search × states) | `FormField` + antd inputs | see [09](09-forms-and-validation.md) |
 | Web/Status Tag | `StatusTag` (`status`: API value, e.g. `"PENDING_REVIEW"`) | colours and labels defined only in `STATUS_TAGS` |
 | Web/Table (Header Cell, Cell Kind=Text/Link/Tag/Checkbox) + Web/Pagination | `DataTable` (`label`, `columns` with `key` + `sortable`, `rows`, `rowKey`, `loading`, `error`/`onRetry`, `emptyCode` or `emptyText`, `emptyParams` with `emptyCode`, `emptyAction`, `pagination`, `sort`/`onSortChange`, `rowSelection`, `scrollX`, `stacked`) + `cells.text/link/tag/dateTime` | 20 rows/page, "Total N items" ("Total 1 item" for one), server sort, one-line cells with "…"; `stacked` (opt-in, not with `rowSelection`): at 760 px and below each row stacks with its column names |
-| Web/Empty & Loading | `EmptyState` (`code`, default MSG04; `text` when no code fits; `action` for the next step) · `LoadingState` · `ErrorState` (`error`, `onRetry`) | |
+| Web/Empty & Loading | `EmptyState` (`code`, default MSG04; `text` when no code fits; `action` for the next step) · `LoadingState` · `ErrorState` (`error`, `onRetry`; `retryText` only where a spec names the button otherwise; `isRetryDisabled`) | |
 | Web/Card (Kind=Section / Stat) | `SectionCard` (`title`, `extra`, `bodyClassName`, `children`) · `StatCard` (`label`, `value`) | |
 | Web/Modal Kind=Confirm / Danger confirm | `ConfirmDialog` (`isOpen`, `code`, `params`, `isDanger`, `okText` (required: the action itself, never "OK"), `isConfirming`, `onConfirm`, `onCancel`) | centred, 520 wide |
 | Web/Modal Header (Form / Danger) + content + Web/Modal Footer | `FormModal` (`isOpen`, `title`, `kind`, `width`, `form`, `okText`, `isOkDanger`, `isOkDisabled`, `isSubmitting`, `onSubmit`, `onCancel`) | centred; form cleared when closed |
@@ -85,6 +85,7 @@ Each "Web/…" component maps to exactly one thing in code. Props mirror the Fig
 | *(part of every form, no own component)* | `AppForm` | antd `Form` with our defaults ([09](09-forms-and-validation.md)) |
 | Web/Modal Header (Form) + content + one Close button | `DetailModal` (`isOpen`, `title`, `width`, `onClose`, `footer`, `children`) | read-only popup; `footer` replaces Close |
 | *(leaving a form with unsaved text)* | `UnsavedChangesGuard` (`hasChanges`, `replacesForm`) | asks with MSG_NEW_LEAVE_1 |
+| *(no access, 403)* | `ForbiddenPage` · `errorPageStyles` | MSG08 in the outlined panel; the styles are shared with the other error pages |
 | *(signed-out pages)* | `SignedOutPage` (`product`) · `SignInPage` (`product`, `title`, `error`) | running header; `SignInPage` adds the title plate and drawing |
 | *(product mark in a shell)* | `LogoMark` | |
 | *(screen not built yet)* | `ScreenPlaceholder` (`number`, `name`) | temporary, not a Figma component |

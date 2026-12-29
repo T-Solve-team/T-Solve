@@ -139,6 +139,9 @@ describe('WorkspaceSettingsPage', () => {
     await screen.findByRole('alert', {}, { timeout: 5000 });
     await waitFor(() => expect(queryClient.isFetching()).toBe(0), { timeout: 5000 });
     expect(screen.getAllByRole('alert')).toHaveLength(1);
+    // No empty card left under the box; New Department stays (AC-002.3).
+    expect(screen.queryByRole('switch', { name: 'Show deleted' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'New Department' })).toBeInTheDocument();
 
     fails = false;
     await user.click(screen.getByRole('button', { name: 'Try again' }));

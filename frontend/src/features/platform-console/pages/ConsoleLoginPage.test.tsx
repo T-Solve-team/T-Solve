@@ -90,8 +90,8 @@ describe('Console sign-in', () => {
   it('AC-011.8 stays on the page for a refusal that is not 401', async () => {
     refuse(403, 'MSG08');
     const { router } = renderApp('/', CONSOLE);
-    // The counts and the table each say so.
-    await waitFor(() => expect(screen.getAllByText(msg('MSG08'))).toHaveLength(2), slow);
+    // One error box for the counts and the table (BUG-803).
+    await waitFor(() => expect(screen.getAllByText(msg('MSG08'))).toHaveLength(1), slow);
     expect(router.state.location.pathname).toBe('/workspaces');
   });
 

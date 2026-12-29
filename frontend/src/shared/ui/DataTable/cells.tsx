@@ -15,6 +15,6 @@ export const cells = {
   link: (to: string, text: string) => <Link to={to}>{text}</Link>,
   /** Kind=Tag: a status. */
   tag: (status: StatusTagStatus) => <StatusTag status={status} />,
-  /** dd/MM/yyyy HH:mm in Vietnam time. */
-  dateTime: (value: string | null | undefined) => formatDateTime(value),
+  /** dd/MM/yyyy HH:mm in Vietnam time. Empty values show "—". */
+  dateTime: (value: string | null | undefined) => formatDateTime(value) || '—',
 };

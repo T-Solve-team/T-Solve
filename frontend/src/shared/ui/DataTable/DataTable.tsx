@@ -118,7 +118,7 @@ export function DataTable<T extends object>({
   };
 
   // With no rows yet the table says it is loading, never that nothing was found (BUG-801).
-  const isLoadingNoRows = loading && !rows?.length;
+  const isLoadingNoRows = loading && rows === undefined;
 
   return (
     <Table<T>

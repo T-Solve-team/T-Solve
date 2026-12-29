@@ -172,6 +172,25 @@ describe('MyTicketsPage', () => {
     expect(requests.lists[0]?.searchParams.has('statusId')).toBe(false);
   });
 
+  it('AC-024.13 says "Loading ...", not that nothing was found, while the first tickets load (BUG-801)', async () => {
+    let finish: (() => void) | undefined;
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    server.use(
+      http.get(LIST, async () => {
+        await pending;
+        return HttpResponse.json(EMPTY);
+      }),
+    );
+    renderApp('/my-tickets', { role: 'TICKET_RESOLVER' });
+    const table = await screen.findByRole('table', { name: 'My Tickets' }, { timeout: 5000 });
+    expect(within(table).getByText('Loading ...')).toBeInTheDocument();
+    expect(screen.queryByText(msg('MSG04'))).not.toBeInTheDocument();
+    finish?.();
+    expect(await screen.findByText(msg('MSG04'))).toBeInTheDocument();
+  });
+
   it('AC-024.13 keeps a Project filter with no issues left, shows its last known name, and shows MSG04', async () => {
     const user = userEvent.setup();
     const { router } = renderApp('/my-tickets', { role: 'PROJECT_MANAGER' });

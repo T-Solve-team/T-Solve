@@ -215,7 +215,11 @@ export function MyTicketsPage() {
       <DataTable<MyTicket>
         label="My Tickets"
         columns={COLUMNS}
-        rows={issues.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)}
+        rows={
+          tickets.isPending || waitingForFilters
+            ? undefined
+            : issues.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
+        }
         rowKey={(issue) => issue.key}
         loading={tickets.isPending || waitingForFilters}
         error={tableError}

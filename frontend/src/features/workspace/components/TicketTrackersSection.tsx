@@ -27,7 +27,7 @@ const COLUMNS: DataTableColumn<TrackerRow>[] = [
     key: 'lastUpdate',
     title: 'Last update',
     width: 200,
-    render: (_, tracker) => cells.dateTime(tracker.lastUpdate) || '—',
+    render: (_, tracker) => cells.dateTime(tracker.lastUpdate),
   },
 ];
 

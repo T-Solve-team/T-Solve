@@ -424,6 +424,33 @@ describe('User Detail account status', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
   });
 
+  it('gives the focus back to Deactivate after its popup closes (BUG-800)', async () => {
+    let finish: (() => void) | undefined;
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    server.use(
+      http.get('*/api/v1/users/:userId/handover-options', async () => {
+        await pending;
+        return HttpResponse.json({ projects: [], spaces: [] });
+      }),
+    );
+    const user = userEvent.setup();
+    renderUser(2);
+    const deactivate = await screen.findByRole('button', { name: 'Deactivate' }, { timeout: 5000 });
+    await user.click(deactivate);
+    await waitFor(() => expect(deactivate).toBeDisabled());
+    // A browser drops the focus of a button that gets disabled; jsdom keeps it, so drop it by hand.
+    const other = document.body.appendChild(document.createElement('input'));
+    other.focus();
+    other.remove();
+    expect(document.body).toHaveFocus();
+    finish?.();
+    await screen.findByRole('dialog');
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(deactivate).toHaveFocus());
+  });
+
   it('AC-006.8 / AC-009.8 retries a failed detail load and a failed recipient lookup, enables handover confirmation after the retry and retains status after cancelling (BUG-035)', async () => {
     server.use(
       http.get('*/api/v1/users/:userId', () => problem(500), { once: true }),

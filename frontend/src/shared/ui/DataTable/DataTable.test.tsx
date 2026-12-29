@@ -97,6 +97,14 @@ describe('DataTable', () => {
     expect(screen.queryByText(msg('MSG04'))).not.toBeInTheDocument();
   });
 
+  it('keeps the empty message while a known-empty list is fetched again (BUG-801)', () => {
+    renderWithProviders(
+      <DataTable<Row> label="Things" columns={COLUMNS} rows={[]} rowKey={(r) => r.id} loading />,
+    );
+    expect(screen.getByText(msg('MSG04'))).toBeInTheDocument();
+    expect(screen.queryByText('Loading ...')).not.toBeInTheDocument();
+  });
+
   it('shows the error with a retry instead of the table', async () => {
     const user = userEvent.setup();
     const onRetry = vi.fn();
@@ -139,6 +147,11 @@ describe('DataTable', () => {
 
   it('shows "—" for an empty text cell (BUG-814)', () => {
     renderWithProviders(<>{cells.text(null)}</>);
+    expect(screen.getByText('—')).toBeInTheDocument();
+  });
+
+  it('shows "—" for an empty date cell (BUG-814)', () => {
+    renderWithProviders(<>{cells.dateTime(null)}</>);
     expect(screen.getByText('—')).toBeInTheDocument();
   });
 

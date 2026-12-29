@@ -1,6 +1,7 @@
 import { LoadingOutlined } from '@ant-design/icons';
 import { Button, Flex, Typography } from 'antd';
 import { useId, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import {
   isUnauthorizedError,
   UserAccountDeactivationReason,
@@ -29,6 +30,7 @@ export function UserStatusActions({ user }: UserStatusActionsProps) {
   const [lookupStatus, setLookupStatus] = useState<'idle' | 'checking' | 'error'>('idle');
   const isChecking = lookupStatus === 'checking';
   const checking = useRef(false);
+  const statusButton = useRef<HTMLButtonElement>(null);
   const [soleManagerOf, setSoleManagerOf] = useState<string | null>(null);
   const isRemovedFromJira =
     !isActive && user.deactivationReason === UserAccountDeactivationReason.REMOVED_FROM_JIRA;
@@ -48,7 +50,10 @@ export function UserStatusActions({ user }: UserStatusActionsProps) {
     setLookupStatus('checking');
     const result = await options.refetch();
     checking.current = false;
-    setLookupStatus(result.isSuccess ? 'idle' : 'error');
+    // The browser drops the focus of the button disabled while checking: give it back before a popup records
+    // its opener (BUG-800).
+    flushSync(() => setLookupStatus(result.isSuccess ? 'idle' : 'error'));
+    if (document.activeElement === document.body) statusButton.current?.focus();
     if (!result.isSuccess) return;
     // AC-006.6: a sole Project Manager is explained before any hand-over is offered; no Project is handed over.
     const protectedProjects = result.data.projects.map((item) => item.project.name);
@@ -85,6 +90,7 @@ export function UserStatusActions({ user }: UserStatusActionsProps) {
     <>
       <Flex vertical align="end" gap="small">
         <Button
+          ref={statusButton}
           aria-describedby={explanation ? selfHelpId : undefined}
           danger={isActive}
           disabled={isSelfDeactivation || isRemovedFromJira || change.isPending || isChecking}
