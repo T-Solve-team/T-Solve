@@ -48,6 +48,7 @@ owner: BA
 | 2026-12-23 | STORY-005 | AC-005.1: the default of `CHATBOT_MIN_SIMILARITY` is 0.65 instead of 0.7; the Interface Contracts follow. AC-005.4 uses the same setting and keeps its wording | KAN-377, retrieval evaluation (600 tickets, 300 questions): at 0.70, 22% of the questions with a helpful ticket got `NO_SOURCE`; at 0.65, 9%, with about 1% answered from unhelpful sources. `SUGGESTION_MIN_SIMILARITY` (triage) stays 0.7, unlike the card: since 05/12 a Simple issue gets its suggestion as an automatic comment with no human review (user, 23/12) |
 | 2026-12-25 | STORY-005 | AC-005.3: the last line of the prompt names English when the question has an English function word and no Vietnamese letter; any other question keeps the general line | BUG-605 (KAN-619): with a Vietnamese source, qwen2.5:14b answered an English question in Vietnamese although the line said "the language of the question". Naming the language in code fixed the opposite direction (BUG-247) |
 | 2026-12-25 | STORY-005, STORY-015 | AC-005.2: a source more than 0.10 below the most similar one is dropped. AC-015.1, AC-015.4: the offline report ranks without this margin, as before | BUG-614 (KAN-629): with the threshold at 0.5 on staging (BUG-387), a question about borrowing a projector got the borrowing process and the repair steps of another projector problem; the prompt rule against unrelated sources (KAN-624) was not enough. User decision 25/12: a fixed margin of 0.10, an estimate not measured on real data, with no new setting; `CHATBOT_MIN_SIMILARITY` and the searches do not change |
+| 2026-12-29 | STORY-005 | New AC-005.12: a step that its cited source does not state is removed, and an answer with no step left is `NO_SOURCE`. New AC-005.13: sources that are not about what the question asks give `NO_SOURCE`. Neither adds a chat call. AC-005.1 to AC-005.11 unchanged | BUG-616 and BUG-641, still wrong on staging on 28/12 (build 62b2a4dab) after three prompt fixes: a workaround cited to a Wiki document that does not say it, and a warranty step for a question about a stuck lift. A word check on contact questions was dropped on 27/12 (KAN-708) because it refused good answers, so both criteria name the questions that must still be answered. User decision (Đặng Nhật Minh) 29/12; module owner Trần Hải Anh to be told |
 
 ## Requirements
 
@@ -322,6 +323,18 @@ owner: BA
   - AC-005.11: THE chatbot changeset SHALL create `chatbot_answer` with the columns and constraints of Interface
     Contracts under the tenant-table convention (singular name, `chatbot_answer_id UUID PRIMARY KEY DEFAULT
     gen_random_uuid()`, no `workspace_id`, `TIMESTAMPTZ NOT NULL` timestamps) and a `--rollback` that drops it.
+  - AC-005.12: WHEN the final reply of AC-005.3 or AC-005.5 has a marker of a kept source, THE backend SHALL compare
+    each step (the text up to and including its markers) with the sources it cites and SHALL remove a step that none
+    of them states; IF no step is left, THEN THE backend SHALL answer `NO_SOURCE` as in AC-005.4. A step whose marker
+    names the wrong source while another kept source states it SHALL keep its text and get the number of that source.
+    The backend SHALL not remove a step because its words differ from the source only by language (an English answer
+    from a Vietnamese source, AC-005.3). The check SHALL make no further chat call (BUG-616).
+  - AC-005.13: IF no kept source is about the thing and the problem asked about, THEN THE backend SHALL answer
+    `NO_SOURCE` as in AC-005.4 with no further chat call, even when a source reaches `CHATBOT_MIN_SIMILARITY` or
+    shares words with the question. With the knowledge base of the golden set, "Thang máy tòa nhà bị kẹt giữa
+    hai tầng thì gọi ai?" and "Máy chạy bộ ở phòng tập của công ty bị kẹt băng tải thì gọi ai?" SHALL get
+    `NO_SOURCE`, "Máy tính của tôi không vào được mạng thì gọi ai?" SHALL get `ANSWERED`, and no golden set question
+    answered correctly before AC-005.12 and AC-005.13 SHALL become `NO_SOURCE` or lose a correct step (BUG-641).
 
 ### STORY-006: Cite the sources on the backend
 - As an Employee, I want each citation to show what the answer used, so that I can check it, without seeing ticket

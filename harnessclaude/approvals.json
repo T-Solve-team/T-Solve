@@ -281,8 +281,8 @@
     }
   },
   "chatbot": {
-    "specHash": "3e4ee506356526b619de5d285f37441966a50b174d5e9b860864795c1ef216f5",
-    "approvedAt": "2026-12-26T20:52:18.140Z",
+    "specHash": "97bc8a555e93551c323922ab9da488821e273a4ae91af7689993daa65c033ed5",
+    "approvedAt": "2026-12-29T06:53:51.359Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a signed-in user opens , THE web app SHALL show 12.1 Knowledge Chatbot with the",
@@ -345,6 +345,8 @@
       "AC-005.9": "IF the request has no web session, THEN THE backend SHALL answer 401 with MSG07; every signed-in user",
       "AC-005.10": "THE backend SHALL accept no Workspace parameter, header or body field and SHALL write neither the",
       "AC-005.11": "THE chatbot changeset SHALL create  with the columns and constraints of Interface",
+      "AC-005.12": "WHEN the final reply of AC-005.3 or AC-005.5 has a marker of a kept source, THE backend SHALL compare",
+      "AC-005.13": "IF no kept source is about the thing and the problem asked about, THEN THE backend SHALL answer",
       "AC-006.1": "WHEN an  answer is returned, THE backend SHALL return as  exactly the kept sources",
       "AC-006.2": "IF the text holds a marker  whose number is no kept source, THEN THE backend SHALL remove that",
       "AC-006.3": "THE backend SHALL return a ticket source as  with the five sections of",
