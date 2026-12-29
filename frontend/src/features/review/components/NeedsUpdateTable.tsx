@@ -49,14 +49,14 @@ const COLUMNS: DataTableColumn<NeedsUpdateTicketItem>[] = [
     key: 'writerName',
     title: 'Author',
     width: 100,
-    render: (_, t) => cells.text(t.writerName) ?? '—',
+    render: (_, t) => cells.text(t.writerName),
   },
   {
     key: 'enteredAt',
     title: 'Since',
     width: 150,
     sortable: true,
-    render: (_, t) => cells.dateTime(t.enteredNeedsUpdateAt) || '—',
+    render: (_, t) => cells.dateTime(t.enteredNeedsUpdateAt),
   },
   {
     key: 'signals',

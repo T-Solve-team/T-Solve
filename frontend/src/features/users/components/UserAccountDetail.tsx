@@ -1,4 +1,4 @@
-import { CaretRightOutlined } from '@ant-design/icons';
+import { ArrowLeftOutlined, CaretRightOutlined } from '@ant-design/icons';
 import { Descriptions, Flex, Typography } from 'antd';
 import { Link } from 'react-router';
 import { formatDateTime } from '@/shared/lib';
@@ -26,12 +26,14 @@ export function UserAccountDetail({ userId }: UserAccountDetailProps) {
   return (
     <div>
       <Flex justify="space-between" align="center" gap="middle" wrap className={styles.bar}>
-        <Link to={paths.userList}>Back to User List</Link>
+        <Link to={paths.userList}>
+          <ArrowLeftOutlined aria-hidden /> Back to User List
+        </Link>
         <UserStatusActions user={user} />
       </Flex>
       <div className={styles.columns}>
         <div className={styles.main}>
-          <Section title="User Detail">
+          <Section title="Account">
             <Descriptions
               column={1}
               colon={false}
@@ -71,7 +73,7 @@ export function UserAccountDetail({ userId }: UserAccountDetailProps) {
                 {
                   key: 'lastSignIn',
                   label: 'Last sign-in',
-                  children: user.lastSignInAt ? formatDateTime(user.lastSignInAt) : '',
+                  children: user.lastSignInAt ? formatDateTime(user.lastSignInAt) : '—',
                 },
               ]}
             />

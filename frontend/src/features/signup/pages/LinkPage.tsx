@@ -40,7 +40,7 @@ export function LinkPage() {
       </Button>
     ) : reason in REASONS ? (
       <Button type="primary" loading={request.isPending} onClick={sendNew}>
-        Send a new code to {masked}
+        {masked ? `Send a new code to ${masked}` : 'Send a new code'}
       </Button>
     ) : (
       <Button type="primary" onClick={() => void navigate('/signup')}>

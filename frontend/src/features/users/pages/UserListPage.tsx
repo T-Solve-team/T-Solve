@@ -105,7 +105,8 @@ export function UserListPage() {
           departmentsPending={departments.isPending}
           departmentsError={departments.isError}
         />
-        {departments.isError && (
+        {/* One error box: when the list failed too, its Try again reloads both (BUG-803). */}
+        {departments.isError && !users.isError && (
           <ErrorState error={departments.error} onRetry={() => void departments.refetch()} />
         )}
         {users.isPending ? (
@@ -118,7 +119,10 @@ export function UserListPage() {
             loading={users.isFetching}
             rowKey={(user) => user.id}
             error={users.isError ? users.error : null}
-            onRetry={() => void users.refetch()}
+            onRetry={() => {
+              void users.refetch();
+              if (departments.isError) void departments.refetch();
+            }}
             pagination={{
               page: list.page,
               total: users.data?.page.totalElements ?? 0,

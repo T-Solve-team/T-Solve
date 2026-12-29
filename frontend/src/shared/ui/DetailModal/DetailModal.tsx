@@ -1,6 +1,7 @@
 import { Button, Modal } from 'antd';
 import type { ReactNode } from 'react';
 import { modalClassNames, ModalTitle } from '../ModalTitle';
+import { useRestoreFocus } from '../useRestoreFocus';
 
 type DetailModalProps = {
   isOpen: boolean;
@@ -19,6 +20,7 @@ type DetailModalProps = {
  * For a popup that submits something, use FormModal.
  */
 export function DetailModal({ isOpen, title, width, onClose, footer, children }: DetailModalProps) {
+  useRestoreFocus(isOpen);
   return (
     <Modal
       open={isOpen}

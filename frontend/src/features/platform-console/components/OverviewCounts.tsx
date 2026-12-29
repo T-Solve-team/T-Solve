@@ -5,13 +5,20 @@ import { figure } from '../hooks/workspace-load';
 import { useConsoleOverview } from '../hooks/useWorkspaceLoad';
 import styles from './OverviewCounts.module.css';
 
-export function OverviewCounts() {
+type OverviewCountsProps = {
+  /** The page already shows an error box, whose Try again reloads the counts too (BUG-803). */
+  hidesError?: boolean;
+};
+
+export function OverviewCounts({ hidesError = false }: OverviewCountsProps) {
   const overview = useConsoleOverview();
 
   if (overview.isPending) return <LoadingState />;
   // A failed refresh keeps the last numbers (AC-006.3), so only a first load without data is an error.
   if (overview.data === undefined) {
-    return <ErrorState error={overview.error} onRetry={() => void overview.refetch()} />;
+    return hidesError ? null : (
+      <ErrorState error={overview.error} onRetry={() => void overview.refetch()} />
+    );
   }
   return (
     <div className={styles.counts}>

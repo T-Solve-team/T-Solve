@@ -1,7 +1,7 @@
 import { ExclamationCircleOutlined } from '@ant-design/icons';
 import { Result } from 'antd';
 import { msg } from '@/shared/messages';
-import styles from './ErrorPages.module.css';
+import { errorPageStyles as styles } from '@/shared/ui';
 
 /** Unexpected error while rendering a route: MSG06 (guideline 06 §6). */
 export function RouteErrorPage() {

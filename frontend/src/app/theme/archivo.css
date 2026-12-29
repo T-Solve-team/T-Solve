@@ -28,4 +28,8 @@
 
 :root {
   --font-heading: 'Archivo', 'Arial Narrow', sans-serif;
+
+  /* Figma text styles "Section title" and "Number": antd has no token for them. */
+  --font-size-section-title: 24px;
+  --font-size-number: 40px;
 }

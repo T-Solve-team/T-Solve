@@ -147,7 +147,7 @@ describe('KnowledgeChatbotPage saved conversations', () => {
     expect(setItem.mock.calls.some(([key]) => key === STORED_KEY)).toBe(false);
   });
 
-  it('AC-002.8 shows list loading, then MSG06 and Retry while a new question remains available, and retries a failed conversation', async () => {
+  it('AC-002.8 shows list loading, then MSG06 and Retry while a new question remains available, and retries a failed conversation (BUG-802)', async () => {
     const saved = await askChatbot({ question: VPN });
     let release = () => {};
     const waiting = new Promise<void>((resolve) => {
@@ -167,7 +167,8 @@ describe('KnowledgeChatbotPage saved conversations', () => {
     expect(newButton()).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled();
     fails = false;
-    await view.user.click(screen.getByRole('button', { name: 'Retry' }));
+    // The kit ErrorState: the button is part of the alert.
+    await view.user.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
 
     // A 404 means the conversation is gone (BUG-389); any other failure offers Retry.
@@ -176,7 +177,7 @@ describe('KnowledgeChatbotPage saved conversations', () => {
     await view.user.click(await screen.findByRole('button', { name: VPN }, { timeout: 5000 }));
     expect(await screen.findByRole('alert')).toHaveTextContent(msg('MSG06'));
     server.use(http.get(path, ({ request }) => getResponse(handlers, request)));
-    await view.user.click(screen.getByRole('button', { name: 'Retry' }));
+    await view.user.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Retry' }));
     await loaded(/Install GlobalProtect/);
     await view.user.click(newButton());
     await ask(view, LEAVE);

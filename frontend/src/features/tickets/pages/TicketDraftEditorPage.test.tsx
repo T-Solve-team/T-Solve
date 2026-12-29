@@ -217,10 +217,10 @@ describe('TicketDraftEditorPage', () => {
     expect(screen.getByLabelText('Workaround')).toHaveValue('Use webmail temporarily');
     expect(screen.getByLabelText('Scope')).toHaveValue('Remote laptops');
     expect(screen.getByText('UPD-201 · Version 2')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Back to Ticket Detail' })).toHaveAttribute(
-      'href',
-      `/tickets/${OLD_ID}`,
-    );
+    const back = screen.getByRole('link', { name: 'Back to Ticket Detail' });
+    expect(back).toHaveAttribute('href', `/tickets/${OLD_ID}`);
+    // BUG-816: the arrow of the other back links.
+    expect(back.querySelector('.anticon-arrow-left')).not.toBeNull();
 
     expect(await screen.findByText('Portal URL changed in Q4.', {}, TIMEOUT)).toBeInTheDocument();
     expect(screen.getByText('Steps miss the macOS keychain step.')).toBeInTheDocument();

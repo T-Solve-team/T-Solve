@@ -100,6 +100,10 @@ export function EvidenceUpload({
           <InboxOutlined />
         </p>
         <p className="ant-upload-text">Evidence</p>
+        <p className="ant-upload-hint">
+          At most {maxFiles} files, {maxBytes / (1024 * 1024)} MB each:{' '}
+          {accept.split(',').join(', ')}.
+        </p>
       </Upload.Dragger>
       {value.keptFiles.map((file) => (
         <Flex key={`kept-${file.id}`} align="center" justify="space-between" gap="small">

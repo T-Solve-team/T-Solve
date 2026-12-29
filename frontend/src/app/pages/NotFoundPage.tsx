@@ -1,6 +1,6 @@
 import { Result } from 'antd';
 import { Link } from 'react-router';
-import styles from './ErrorPages.module.css';
+import { errorPageStyles as styles } from '@/shared/ui';
 
 /**
  * Unknown path. The SRS has no MSG code for "page not found", so this text is not from the catalog —

@@ -175,6 +175,7 @@ export function SignupsPage() {
     // Narrow, so the Open columns fit beside the sider and the fixed column covers none (BUG-662).
     width: 180,
     fixed: 'right',
+    ellipsis: false, // the Google Workspace warning is read in full: it wraps (BUG-806)
     className: phone.full,
     render: (_, row) => {
       const busy = row.status === 'PROVISIONING';
@@ -200,9 +201,7 @@ export function SignupsPage() {
             </Button>
           </Flex>
           {row.mxNotGoogle && (
-            <Typography.Text type="warning" ellipsis={{ tooltip: true }}>
-              {REVIEW_TEXTS.notGoogle}
-            </Typography.Text>
+            <Typography.Text type="warning">{REVIEW_TEXTS.notGoogle}</Typography.Text>
           )}
         </Flex>
       );
@@ -213,7 +212,8 @@ export function SignupsPage() {
     title: 'Decision',
     width: 500,
     className: phone.full,
-    render: (_, row) => cells.text(decision(row)),
+    ellipsis: false,
+    render: (_, row) => decision(row),
   };
   const columns =
     view === 'OPEN'
