@@ -56,9 +56,16 @@ public class SuggestionGenerator implements SuggestionSearch {
             Choose the one solution that fits the issue best and give all of its resolution steps, from the first to \
             the last, in the same order, as a numbered list. Write each step as one short sentence and keep the names \
             of menus, buttons, commands and settings. Never stop after the first step.
-            Skip the greeting, introduction, background and closing sentence. Do not repeat the issue. A source \
-            describes the case of another person: never copy their name, email address, account, device list or order \
-            number. Write > for a menu path.
+            Write each step as an instruction to the reporter to do on their own, not a note of what support staff \
+            did for or told a user.
+            A source describes the case of another person. If a step contains a detail of that case (name, email \
+            address, account, device, number of devices, place, date or order number), keep the action and replace \
+            the detail with general wording or leave the detail out; never drop the step.
+            Before: "Guide the user to remove the 2 old printers of the meeting room". \
+            After: "Remove the old printers you no longer use".
+            Keep such a detail only when the issue itself states it.
+            Skip the greeting, introduction, background and closing sentence. Do not repeat the issue. \
+            Write > for a menu path.
             """;
 
     private final EmbeddingClient embeddings;
