@@ -121,6 +121,20 @@ class SuggestionGeneratorTest {
     }
 
     @Test
+    void rewritesDetailsOfTheSourceCase_AC_005_5_BUG_738() {
+        hits(ticket(0.9));
+
+        suggest(false);
+
+        assertThat(prompt().getFirst().content().replaceAll("\\s+", " "))
+                .contains(
+                        "Write each step as an instruction to the reporter to do on their own",
+                        "keep the action and replace the detail with general wording or leave the detail out",
+                        "never drop the step",
+                        "Keep such a detail only when the issue itself states it");
+    }
+
+    @Test
     void sendsNoEmailAddressOfASource_AC_005_6_BUG_733() {
         hits(new RetrievedTicketSolution(
                 UUID.randomUUID(),
