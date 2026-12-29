@@ -315,15 +315,16 @@ public class ChatbotAnswerServiceImpl implements ChatbotAnswerService {
                     vector);
         }
         var messages = AnswerPrompt.messages(question, history, kept);
-        String text = callAi(() -> llm.chat(messages, null), deadline);
+        String reply = callAi(() -> llm.chat(messages, null), deadline);
         remaining(deadline);
+        String text = AnswerPrompt.answer(reply);
         var cited = Citations.of(text, kept);
         // The reminder pushes a small model to cite, so a reply saying the sources do not answer is final:
         // a retry made it cite every source while saying none fits.
         boolean noAnswer = AnswerPrompt.refuses(text);
         if (!noAnswer && !cited.answers()) {
-            var retryMessages = AnswerPrompt.retryMessages(messages, text);
-            text = callAi(() -> llm.chat(retryMessages, null), deadline);
+            var retryMessages = AnswerPrompt.retryMessages(messages, reply);
+            text = AnswerPrompt.answer(callAi(() -> llm.chat(retryMessages, null), deadline));
             remaining(deadline);
             noAnswer = AnswerPrompt.refuses(text);
             cited = Citations.of(text, kept);

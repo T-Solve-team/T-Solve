@@ -89,7 +89,7 @@ final class IsolationFixtures {
                 marker + " writer",
                 marker + " symptoms",
                 marker + " root cause",
-                marker + " resolution",
+                marker + " resolution. Follow the documented resolution.",
                 marker + " scope");
         return id;
     }

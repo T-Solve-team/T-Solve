@@ -528,9 +528,11 @@
         "min-similarity-065": "evaluating",
         "search-every-wiki-type": "evaluating",
         "source-similarity-margin": "in-progress",
-        "gap-without-department": "passing"
+        "gap-without-department": "passing",
+        "unsupported-step-removal": "in-progress",
+        "sources-about-question": "in-progress"
       },
-      "lastUpdated": "2026-12-26T22:09:01.297Z",
+      "lastUpdated": "2026-12-29T12:26:32.491Z",
       "branch": "feat/chatbot",
       "repos": [
         "default"

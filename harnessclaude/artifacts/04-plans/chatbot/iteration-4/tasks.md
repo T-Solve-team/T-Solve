@@ -270,3 +270,31 @@ asker's Department does not tell what the question is about. Gaps from Jira Issu
 - Test: `ChatbotAnswerServiceImplTest.java`, `ChatbotKnowledgeGapIT.java`
 **Dependencies:** none
 **Estimated size:** small
+
+---
+
+## Task 39: Remove a step its source does not state (BUG-616, KAN-708)
+
+**Story:** STORY-005
+**Feature:** unsupported-step-removal
+**Jira:** KAN-708 · branch `fix/KAN-708-chatbot-drop-unsupported-steps`
+**Description:** AC-005.12, design "Steps and sources that do not fit (change of 2026-12-29)".
+**Files:** `…/answer/service/impl/StepSources.java`, `…/answer/service/impl/ChatbotAnswerServiceImpl.java`
+**Test:** `ChatbotAnswerServiceImplTest` (`…_AC_005_12_BUG_616`: unsupported step removed, only step unsupported,
+wrong number corrected, English step from a Vietnamese source kept, paraphrase kept)
+**Covers:** AC-005.12
+**Dependencies:** none
+**Estimated size:** small
+
+## Task 40: Answer only from sources about the thing asked (BUG-641, KAN-708)
+
+**Story:** STORY-005
+**Feature:** sources-about-question
+**Jira:** KAN-708 · branch `fix/KAN-708-chatbot-drop-unsupported-steps`
+**Description:** AC-005.13, same design section.
+**Files:** `…/answer/service/impl/AnswerPrompt.java`, `…/answer/service/impl/ChatbotAnswerServiceImpl.java`
+**Test:** `AnswerPromptTest`, `ChatbotAnswerServiceImplTest` (`…_AC_005_13_BUG_641`: the cases of the design table).
+The three questions of the criterion and the golden set run on the real model.
+**Covers:** AC-005.13
+**Dependencies:** Task 39
+**Estimated size:** small

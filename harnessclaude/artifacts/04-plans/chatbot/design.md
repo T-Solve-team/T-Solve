@@ -811,3 +811,46 @@ change, and a question with only weak sources (best 0.55) keeps all of them with
 - `RagEvalRunner` ranks without the margin. Its report gives the similarity of the expected source and of the first
   result of each line; that gap is what tunes the 0.10, and the margin would turn it into null. `recall` therefore
   counts an expected source that the Chatbot now drops.
+
+## Steps and sources that do not fit (change of 2026-12-29, STORY-005, KAN-708, BUG-616, BUG-641)
+
+Both checks run on the one reply the Chatbot already asks for. No chat call, setting, table or API changes.
+
+**AC-005.12, a step its source does not state.** `StepSources` already splits the reply after each citation and
+corrects the number when another kept source states the step. After that correction it now removes a step whose words
+are mostly missing from every source it cites. `checkContacts` still runs after it, on the steps that are left.
+
+- Chosen: share of the step's words found in the whole cited source, below 0.5 is removed. Alternatives: the 0.8 of the
+  correction (removes paraphrases), a second chat call as a judge (BUG-606: the answer is already too slow). 0.5 is an
+  estimate; tune it with the golden set.
+- Kept without a check: a step of fewer than three words, a text with no marker of its own, and a step in
+  another language than a source it cites: one of the two has a Vietnamese letter and the other has none (an English
+  answer from a Vietnamese source, or a Vietnamese answer from an English source such as the VPN guide).
+- Known limit: a long step with one invented sentence can still pass, because its other words match.
+
+**AC-005.13, sources about something else.** The system message asks the model to begin with two lines, then the
+answer: `ASKED: <the thing and the problem asked about>` and `SOURCES: <numbers of the sources about that same thing and
+problem, or none>`. `AnswerPrompt` takes the two lines off before anything else reads the reply. `none` is a refusal like
+`NO_ANSWER`: `NO_SOURCE`, no reminder call.
+
+- Chosen: naming the thing first makes the model compare before it writes, at the cost of about 30 tokens. Alternatives:
+  a word check in code (dropped on 27/12: it refused "Máy tính của tôi không vào được mạng thì gọi ai?"), a higher
+  threshold (brings BUG-387 back), a second chat call (BUG-606).
+- The lines are never stored, returned or logged, and a number in them is not a citation.
+- A reply without the lines is handled as before, so a model that forgets them does not lose good answers.
+- The reply to the reminder of AC-005.5 is read the same way.
+
+| Case | Expected |
+|------|----------|
+| Step cites source 1, no kept source states it, another step is supported | Only the supported step and its citation are left |
+| The only step is not stated by any kept source | `NO_SOURCE`, one chat call |
+| Step cites the wrong source, another kept source states it | The text stays, the number is corrected |
+| English step, Vietnamese source, or the other way round | Kept |
+| Step cites two wrong sources, a third one states it | The text stays with the number of the third source |
+| `SOURCES: none`, with or without an answer after it | `NO_SOURCE`, one chat call |
+| `SOURCES: 1` and an answer | The answer without the two lines |
+| `SOURCES: [1]` and an answer with no marker | The reminder call: the line is not a citation |
+| No header lines | As before |
+
+Unit tests check the code, not the model. The three questions of AC-005.13 and the golden set need a run on the real
+model before the two bugs are closed.

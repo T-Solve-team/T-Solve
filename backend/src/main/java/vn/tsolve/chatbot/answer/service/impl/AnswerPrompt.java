@@ -10,7 +10,7 @@ import vn.tsolve.chatbot.answer.dto.ChatbotTurnRequest;
 
 final class AnswerPrompt {
     // ponytail: French and Spanish accents that overlap with Vietnamese also match.
-    private static final Pattern VIETNAMESE_LETTER = Pattern.compile(
+    static final Pattern VIETNAMESE_LETTER = Pattern.compile(
             "[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
@@ -20,10 +20,31 @@ final class AnswerPrompt {
                     + "|have|has|for|with|from|and|of|you|your|we|this|there|please)\\b",
             Pattern.CASE_INSENSITIVE);
 
+    private static final Pattern ASKED_LINE = Pattern.compile(
+            "\\A\\s*(?:\\*\\*)?ASKED(?:\\*\\*)?\\h*:[^\\r\\n]*?" + "(?=(?:\\*\\*)?\\bSOURCES(?:\\*\\*)?\\h*:|\\R|$)",
+            Pattern.CASE_INSENSITIVE);
+    private static final Pattern SOURCES_LINE =
+            Pattern.compile("\\A\\s*(?:\\*\\*)?SOURCES(?:\\*\\*)?\\h*:([^\\r\\n]*)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern NO_SOURCES = Pattern.compile("[\\p{P}\\p{S}\\h]*none\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern SOURCE_NUMBERS = Pattern.compile(
+            "(?:[\\d\\p{P}\\p{S}\\h]+|\\b(?:and|và)\\b)*", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CHARACTER_CLASS);
+    private static final Pattern ANSWER_LIST_NUMBER = Pattern.compile("(?<![\\p{L}\\p{N}])\\d+[.)]\\h+\\z");
+
     private static final String SYSTEM = """
             Answer only from the numbered sources below.
             First choose the sources about the thing and the problem in the question. Ignore every other source,
             even one that shares a word with the question: how to borrow a device is not how to repair it.
+            First write these two lines, then the answer:
+            ASKED: <the thing and the problem asked about>
+            SOURCES: <numbers of the sources about that same thing and that same problem, separated by commas, or none>
+            List the sources about any part of the question; write none only when no source is about any part.
+            Keep the labels ASKED and SOURCES in English.
+            Sharing a word, a place, or a phone number is not enough: a source on who to call for a network failure
+            is not about a water leak. A source about the same problem in other words does count: a black screen
+            and a monitor with no picture describe the same problem.
+            For a follow-up, use the earlier turns to find the thing and the problem asked about.
+            When SOURCES is none, write NO_ANSWER after the two lines and nothing else.
+            The rules below for a short answer, refusal and language apply only to the answer after those two lines.
             Write one answer merging the steps to take, in order.
             Omit steps for a different task, even on the same device.
             When several sources solve the same problem in different ways, give only the steps of the source that
@@ -54,11 +75,39 @@ final class AnswerPrompt {
             """;
     private static final String UNANSWERED_TURN = "(This question got no answer. Do not answer it now.)";
     private static final String CITATION_REMINDER =
-            "Your answer cites no source or has no words. Answer the question again in words from the numbered sources "
+            "First write the same two lines, ASKED: <the thing and the problem asked about> and "
+                    + "SOURCES: <numbers of the sources about that same thing and that same problem, separated by commas, or none>. "
+                    + "Keep the labels ASKED and SOURCES in English. When SOURCES is none, write NO_ANSWER after the two lines and nothing else. "
+                    + "For the answer after those two lines: Your answer cites no source or has no words. Answer the question again in words from the numbered sources "
                     + "and cite each source you use as [n]. If the sources do not answer the question, reply exactly NO_ANSWER and nothing else.";
 
     /** The reply the model gives when the sources do not answer: no retry, no citation (NO_SOURCE). */
     static final String NO_ANSWER = "NO_ANSWER";
+
+    static String answer(String reply) {
+        var asked = ASKED_LINE.matcher(reply);
+        String text = asked.find() ? reply.substring(asked.end()).stripLeading() : reply;
+        var sources = SOURCES_LINE.matcher(text);
+        if (!sources.find()) {
+            return text;
+        }
+        String value = sources.group(1).stripLeading();
+        if (NO_SOURCES.matcher(value).lookingAt()) {
+            return NO_ANSWER;
+        }
+        // Scan only the SOURCES line, so a list number on the next line remains part of the answer.
+        var numbers = SOURCE_NUMBERS.matcher(value);
+        numbers.lookingAt();
+        int end = numbers.end();
+        if (end == value.length()) {
+            return text.substring(sources.end()).stripLeading();
+        }
+        var listNumber = ANSWER_LIST_NUMBER.matcher(value.substring(0, end));
+        if (listNumber.find()) {
+            end = listNumber.start();
+        }
+        return value.substring(end) + text.substring(sources.end());
+    }
 
     static boolean refuses(String reply) {
         return reply.contains(NO_ANSWER);

@@ -445,8 +445,20 @@ class ChatbotAnswerServiceImplTest {
         service = service(Duration.ofSeconds(2), 3);
         UUID document = UUID.randomUUID();
         when(solutions.nearest(vector, 0.7, 9))
-                .thenReturn(List.of(solution("first", 0.951234), solution("tie", 0.9), solution("low", 0.8)));
-        when(wiki.nearest(USER, vector, 0.7, 3)).thenReturn(List.of(new WikiPassage(document, "Wiki", "passage", 0.9)));
+                .thenReturn(List.of(
+                        solution("first", 0.951234),
+                        new RetrievedSolution(
+                                ticketId("tie"),
+                                "tie",
+                                "cause of tie",
+                                "Use the second fix.",
+                                null,
+                                "scope",
+                                "PUBLISHED",
+                                0.9),
+                        solution("low", 0.8)));
+        when(wiki.nearest(USER, vector, 0.7, 3))
+                .thenReturn(List.of(new WikiPassage(document, "Wiki", "Use the guide.", 0.9)));
         when(llm.chat(any(), isNull())).thenReturn("Use the second fix [2] and the guide [3].");
 
         var response = service.ask(USER, newAsk());
@@ -475,7 +487,7 @@ class ChatbotAnswerServiceImplTest {
     }
 
     @Test
-    void citesTheSourceThatStatesTheStep_AC_005_3_BUG_616() {
+    void citesTheSourceThatStatesTheStep_AC_005_3_AC_005_12_BUG_616() {
         withPrinterSolutions();
         when(llm.chat(any(), isNull())).thenReturn("In sang máy tầng 4 [2].");
 
@@ -486,10 +498,198 @@ class ChatbotAnswerServiceImplTest {
         assertThat(response.citations()).extracting(ChatbotCitation::number).containsExactly(1);
         ArgumentCaptor<ChatbotAnswer> saved = ArgumentCaptor.forClass(ChatbotAnswer.class);
         verify(answers).save(saved.capture());
+        assertThat(saved.getValue().getAnswerText()).isEqualTo(response.text());
         assertThat(saved.getValue().getSources())
                 .containsExactly(
                         new AnswerSource(1, "TICKET", ticketId("blank"), 0.9, true),
                         new AnswerSource(2, "TICKET", ticketId("general"), 0.88, false));
+        verify(llm).chat(any(), isNull());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void removesTheStepItsWikiSourceDoesNotState_AC_005_12_BUG_616(boolean retry) {
+        UUID printer = UUID.randomUUID();
+        UUID support = UUID.randomUUID();
+        when(wiki.nearest(USER, vector, 0.7, 5))
+                .thenReturn(List.of(
+                        new WikiPassage(printer, "Máy in", "In sang máy tầng 4.", 0.9),
+                        new WikiPassage(support, "Cách nhận hỗ trợ từ IT", "Tạo yêu cầu trên Jira.", 0.88)));
+        String reply = "In sang máy tầng 4 [1]. In tạm chứng từ sang máy photo Ricoh tầng 5 [2].";
+        when(llm.chat(any(), isNull())).thenReturn(retry ? "Thử cách khác." : reply, reply);
+
+        var response = service.ask(
+                USER,
+                inSession(
+                        "Nếu vẫn chưa được thì sao?",
+                        List.of(new ChatbotTurnRequest("Máy in ra trang trắng", "Thay mực [1]."))));
+
+        assertThat(response.outcome()).isEqualTo(Outcome.ANSWERED);
+        assertThat(response.text()).isEqualTo("In sang máy tầng 4 [1].");
+        assertThat(response.citations()).containsExactly(new WikiDocumentCitation(1, printer, "Máy in"));
+        ArgumentCaptor<ChatbotAnswer> saved = ArgumentCaptor.forClass(ChatbotAnswer.class);
+        verify(answers).save(saved.capture());
+        assertThat(saved.getValue().getAnswerText()).isEqualTo(response.text());
+        assertThat(saved.getValue().getSources())
+                .containsExactly(
+                        new AnswerSource(1, "WIKI", printer, 0.9, true),
+                        new AnswerSource(2, "WIKI", support, 0.88, false));
+        verify(conversations)
+                .record(
+                        eq(USER.id()),
+                        eq(SESSION),
+                        isNull(),
+                        eq(ANSWER_ID),
+                        eq("Nếu vẫn chưa được thì sao?"),
+                        eq("ANSWERED"),
+                        eq(response.text()),
+                        eq(response.citations()));
+        verify(llm, times(retry ? 2 : 1)).chat(any(), isNull());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "true, [1]",
+        "false, [2]",
+        "false, [1][2]",
+        "false, [2][2]",
+        "false, '[1,2]'",
+        "true, [1]. Uncited text stays"
+    })
+    void answersNoSourceWhenNoSupportedStepRemains_AC_005_12_BUG_616(boolean onlyOneSource, String markers) {
+        UUID support = UUID.randomUUID();
+        UUID printer = UUID.randomUUID();
+        var guide = new WikiPassage(support, "Cách nhận hỗ trợ từ IT", "Tạo yêu cầu trên Jira.", 0.88);
+        when(wiki.nearest(USER, vector, 0.7, 5))
+                .thenReturn(
+                        onlyOneSource
+                                ? List.of(guide)
+                                : List.of(new WikiPassage(printer, "Máy in", "In sang máy tầng 4.", 0.9), guide));
+        when(llm.chat(any(), isNull())).thenReturn("In tạm chứng từ sang máy photo Ricoh tầng 5 " + markers + ".");
+
+        var response = service.ask(USER, followUp());
+
+        assertThat(response.outcome()).isEqualTo(Outcome.NO_SOURCE);
+        assertThat(response.text()).isEmpty();
+        assertThat(response.citations()).isEmpty();
+        ArgumentCaptor<ChatbotAnswer> saved = ArgumentCaptor.forClass(ChatbotAnswer.class);
+        verify(answers).save(saved.capture());
+        assertThat(saved.getValue().getOutcome()).isEqualTo("NO_SOURCE");
+        assertThat(saved.getValue().getAnswerText()).isEmpty();
+        assertThat(saved.getValue().getSources())
+                .containsExactlyElementsOf(
+                        onlyOneSource
+                                ? List.of(new AnswerSource(1, "WIKI", support, 0.88, false))
+                                : List.of(
+                                        new AnswerSource(1, "WIKI", printer, 0.9, false),
+                                        new AnswerSource(2, "WIKI", support, 0.88, false)));
+        verify(llm).chat(any(), isNull());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "Khởi động lại máy in., Restart the printer [1].",
+        "Ma\u0301y in bi\u0323 lo\u0302\u0303i., Restart the printer [1].",
+        "In sang máy tầng 4., Hãy in bằng máy [1].",
+        "In sang máy tầng 4., 7. Hãy in in bằng máy [1][1]."
+    })
+    void keepsTranslationsAndHalfSharedWords_AC_005_12_BUG_616(String source, String reply) {
+        UUID document = UUID.randomUUID();
+        when(wiki.nearest(USER, vector, 0.7, 5)).thenReturn(List.of(new WikiPassage(document, "Guide", source, 0.9)));
+        when(llm.chat(any(), isNull())).thenReturn(reply);
+
+        var response = service.ask(USER, newAsk());
+
+        assertThat(response.outcome()).isEqualTo(Outcome.ANSWERED);
+        assertThat(response.text()).isEqualTo(reply);
+        assertThat(response.citations()).containsExactly(new WikiDocumentCitation(1, document, "Guide"));
+        ArgumentCaptor<ChatbotAnswer> saved = ArgumentCaptor.forClass(ChatbotAnswer.class);
+        verify(answers).save(saved.capture());
+        assertThat(saved.getValue().getAnswerText()).isEqualTo(reply);
+        verify(llm).chat(any(), isNull());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Kết nối lại VPN [1].", "Ke\u0302\u0301t no\u0302\u0301i la\u0323i VPN [1]."})
+    void keepsVietnameseStepsFromAnEnglishSource_AC_005_12_BUG_616(String reply) {
+        UUID document = UUID.randomUUID();
+        when(wiki.nearest(USER, vector, 0.7, 5))
+                .thenReturn(List.of(new WikiPassage(document, "VPN guide", "Reconnect the VPN.", 0.9)));
+        when(llm.chat(any(), isNull())).thenReturn(reply);
+
+        var response = service.ask(USER, new ChatbotAskRequest("VPN bị lỗi thì làm gì?", null));
+
+        assertThat(response.outcome()).isEqualTo(Outcome.ANSWERED);
+        assertThat(response.text()).isEqualTo(reply);
+        assertThat(response.citations()).containsExactly(new WikiDocumentCitation(1, document, "VPN guide"));
+        ArgumentCaptor<ChatbotAnswer> saved = ArgumentCaptor.forClass(ChatbotAnswer.class);
+        verify(answers).save(saved.capture());
+        assertThat(saved.getValue().getAnswerText()).isEqualTo(response.text());
+        assertThat(saved.getValue().getSources()).containsExactly(new AnswerSource(1, "WIKI", document, 0.9, true));
+        verify(llm).chat(any(), isNull());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"[2][3]", "[2] [3]", "[2,3]"})
+    void correctsSeveralWrongStepMarkers_AC_005_12_BUG_616(String markers) {
+        UUID printer = UUID.randomUUID();
+        UUID support = UUID.randomUUID();
+        UUID guide = UUID.randomUUID();
+        when(wiki.nearest(USER, vector, 0.7, 5))
+                .thenReturn(List.of(
+                        new WikiPassage(printer, "Máy in", "In sang máy tầng 4.", 0.9),
+                        new WikiPassage(support, "Cách nhận hỗ trợ từ IT", "Tạo yêu cầu trên Jira.", 0.88),
+                        new WikiPassage(guide, "Mượn thiết bị", "Điền phiếu đăng ký.", 0.86)));
+        when(llm.chat(any(), isNull())).thenReturn("In sang máy tầng 4 " + markers + ".");
+
+        var response = service.ask(USER, followUp());
+
+        assertThat(response.outcome()).isEqualTo(Outcome.ANSWERED);
+        assertThat(response.text()).isEqualTo("In sang máy tầng 4 [1].");
+        assertThat(response.citations()).containsExactly(new WikiDocumentCitation(1, printer, "Máy in"));
+        ArgumentCaptor<ChatbotAnswer> saved = ArgumentCaptor.forClass(ChatbotAnswer.class);
+        verify(answers).save(saved.capture());
+        assertThat(saved.getValue().getAnswerText()).isEqualTo(response.text());
+        assertThat(saved.getValue().getSources())
+                .containsExactly(
+                        new AnswerSource(1, "WIKI", printer, 0.9, true),
+                        new AnswerSource(2, "WIKI", support, 0.88, false),
+                        new AnswerSource(3, "WIKI", guide, 0.86, false));
+        verify(llm).chat(any(), isNull());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"[1][2]", "[1] [2]", "[1,2]"})
+    void keepsAStepStatedByAnyOfItsSources_AC_005_12_BUG_616(String markers) {
+        when(wiki.nearest(USER, vector, 0.7, 5))
+                .thenReturn(List.of(
+                        new WikiPassage(UUID.randomUUID(), "Support", "Create a Jira request.", 0.9),
+                        new WikiPassage(UUID.randomUUID(), "Printer", "Restart the printer.", 0.88)));
+        when(llm.chat(any(), isNull())).thenReturn("Restart the printer " + markers + ".");
+
+        var response = service.ask(USER, newAsk());
+
+        assertThat(response.outcome()).isEqualTo(Outcome.ANSWERED);
+        assertThat(response.citations()).extracting(ChatbotCitation::number).containsExactly(1, 2);
+        verify(llm).chat(any(), isNull());
+    }
+
+    @Test
+    void stripsRemovedStepsWithoutRenumberingOrCheckingUncitedText_AC_005_12_BUG_616() {
+        when(wiki.nearest(USER, vector, 0.7, 5))
+                .thenReturn(List.of(new WikiPassage(UUID.randomUUID(), "Printer", "Restart the printer.", 0.9)));
+        when(llm.chat(any(), isNull()))
+                .thenReturn(
+                        " 1. Replace the Ricoh toner [1].\n3. Restart the printer [1].\n5. Wait briefly [1].\nUncited text stays.");
+
+        var response = service.ask(USER, newAsk());
+
+        assertThat(response.outcome()).isEqualTo(Outcome.ANSWERED);
+        assertThat(response.text()).isEqualTo("3. Restart the printer [1].\n5. Wait briefly [1].\nUncited text stays.");
+        assertThat(response.citations()).extracting(ChatbotCitation::number).containsExactly(1);
+        ArgumentCaptor<ChatbotAnswer> saved = ArgumentCaptor.forClass(ChatbotAnswer.class);
+        verify(answers).save(saved.capture());
+        assertThat(saved.getValue().getAnswerText()).isEqualTo(response.text());
         verify(llm).chat(any(), isNull());
     }
 
@@ -782,6 +982,114 @@ class ChatbotAnswerServiceImplTest {
                         any());
     }
 
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "ASKED: stuck lift\nSOURCES: none",
+                "ASKED: stuck lift\nSOURCES: none\nGọi máy lẻ 113 [1].",
+                "ASKED: stuck lift SOURCES: none",
+                "SOURCES: [none]. Gọi máy lẻ 113 [1]."
+            })
+    void refusesSourcesAboutAnotherProblemWithoutRetry_AC_005_13_BUG_641(String reply) {
+        UUID document = UUID.randomUUID();
+        when(wiki.nearest(USER, vector, 0.7, 5))
+                .thenReturn(List.of(new WikiPassage(document, "Hỗ trợ mạng", "Gọi máy lẻ 113 khi mất mạng.", 0.9)));
+        when(llm.chat(any(), isNull())).thenReturn(reply);
+
+        var response =
+                service.ask(USER, new ChatbotAskRequest("Thang máy tòa nhà bị kẹt giữa hai tầng thì gọi ai?", null));
+
+        assertThat(response.outcome()).isEqualTo(Outcome.NO_SOURCE);
+        assertThat(response.text()).isEmpty();
+        assertThat(response.citations()).isEmpty();
+        ArgumentCaptor<ChatbotAnswer> saved = ArgumentCaptor.forClass(ChatbotAnswer.class);
+        verify(answers).save(saved.capture());
+        assertThat(saved.getValue().getOutcome()).isEqualTo("NO_SOURCE");
+        assertThat(saved.getValue().getAnswerText()).isEmpty();
+        assertThat(saved.getValue().getSources()).containsExactly(new AnswerSource(1, "WIKI", document, 0.9, false));
+        verify(llm).chat(any(), isNull());
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "ASKED: computer cannot get online\nSOURCES: 1\nGọi máy lẻ 113 [1].",
+                "ASKED: computer cannot get online\nSOURCES: [1] Gọi máy lẻ 113 [1].",
+                "ASKED: NO_ANSWER is mentioned here\nSOURCES: 1\nGọi máy lẻ 113 [1].",
+                "SOURCES: 1\nGọi máy lẻ 113 [1].",
+                "Gọi máy lẻ 113 [1]."
+            })
+    void storesAndReturnsOnlyTheAnswerForRelatedSources_AC_005_13_BUG_641(String reply) {
+        UUID document = UUID.randomUUID();
+        when(wiki.nearest(USER, vector, 0.7, 5))
+                .thenReturn(List.of(new WikiPassage(document, "Hỗ trợ mạng", "Gọi máy lẻ 113 khi mất mạng.", 0.9)));
+        when(llm.chat(any(), isNull())).thenReturn(reply);
+
+        var response =
+                service.ask(USER, new ChatbotAskRequest("Máy tính của tôi không vào được mạng thì gọi ai?", null));
+
+        assertThat(response.outcome()).isEqualTo(Outcome.ANSWERED);
+        assertThat(response.text()).isEqualTo("Gọi máy lẻ 113 [1].").doesNotContain("ASKED:", "SOURCES:");
+        assertThat(response.citations()).containsExactly(new WikiDocumentCitation(1, document, "Hỗ trợ mạng"));
+        ArgumentCaptor<ChatbotAnswer> saved = ArgumentCaptor.forClass(ChatbotAnswer.class);
+        verify(answers).save(saved.capture());
+        assertThat(saved.getValue().getAnswerText()).isEqualTo(response.text()).doesNotContain("ASKED:", "SOURCES:");
+        assertThat(saved.getValue().getSources()).containsExactly(new AnswerSource(1, "WIKI", document, 0.9, true));
+        verify(conversations)
+                .record(
+                        eq(USER.id()),
+                        isNull(),
+                        isNull(),
+                        eq(ANSWER_ID),
+                        eq("Máy tính của tôi không vào được mạng thì gọi ai?"),
+                        eq("ANSWERED"),
+                        eq(response.text()),
+                        eq(response.citations()));
+        verify(llm).chat(any(), isNull());
+    }
+
+    static Stream<Arguments> relevanceRetryCases() {
+        String uncited = "ASKED: VPN failure\nSOURCES: [1]\nReconnect the VPN.";
+        String answered = "ASKED: VPN failure\nSOURCES: 1\nReconnect the VPN [1].";
+        return Stream.of(
+                Arguments.of(uncited, "ASKED: VPN failure\nSOURCES: none\nReconnect the VPN [1].", false),
+                Arguments.of(uncited, answered, true),
+                Arguments.of("ASKED: VPN failure\nSOURCES: [1]", answered, true),
+                Arguments.of("SOURCES: [1][1]\nReconnect the VPN.", answered, true),
+                Arguments.of("ASKED: VPN failure\nSOURCES:", answered, true),
+                Arguments.of(uncited, "ASKED: VPN failure\nSOURCES: 1\nReconnect the VPN.", false));
+    }
+
+    @ParameterizedTest
+    @MethodSource("relevanceRetryCases")
+    @SuppressWarnings("unchecked")
+    void readsRelevanceLinesOnRetryAndSendsTheRawFirstReply_AC_005_13_BUG_641(
+            String firstReply, String secondReply, boolean answered) {
+        UUID document = UUID.randomUUID();
+        when(wiki.nearest(USER, vector, 0.7, 5))
+                .thenReturn(List.of(new WikiPassage(document, "VPN guide", "Reconnect the VPN.", 0.9)));
+        when(llm.chat(any(), isNull())).thenReturn(firstReply, secondReply);
+
+        var response = service.ask(USER, new ChatbotAskRequest("How do I fix the VPN?", null));
+
+        assertThat(response.outcome()).isEqualTo(answered ? Outcome.ANSWERED : Outcome.NO_SOURCE);
+        assertThat(response.text()).isEqualTo(answered ? "Reconnect the VPN [1]." : "");
+        if (answered) {
+            assertThat(response.citations()).containsExactly(new WikiDocumentCitation(1, document, "VPN guide"));
+        } else {
+            assertThat(response.citations()).isEmpty();
+        }
+        ArgumentCaptor<ChatbotAnswer> saved = ArgumentCaptor.forClass(ChatbotAnswer.class);
+        verify(answers).save(saved.capture());
+        assertThat(saved.getValue().getAnswerText()).isEqualTo(response.text()).doesNotContain("ASKED:", "SOURCES:");
+        assertThat(saved.getValue().getSources()).containsExactly(new AnswerSource(1, "WIKI", document, 0.9, answered));
+        ArgumentCaptor<List<ChatMessage>> prompts = ArgumentCaptor.forClass(List.class);
+        verify(llm, times(2)).chat(prompts.capture(), isNull());
+        var retry = prompts.getAllValues().get(1);
+        assertThat(retry.get(retry.size() - 2)).isEqualTo(new ChatMessage(Role.ASSISTANT, firstReply));
+        assertThat(retry.getLast().content()).contains("ASKED:", "SOURCES:");
+    }
+
     static Stream<Arguments> markerNormalizationCases() {
         return Stream.of(
                 Arguments.of("Map the drive again [1, 2].", "Map the drive again [1][2].", List.of(1, 2)),
@@ -793,7 +1101,17 @@ class ChatbotAnswerServiceImplTest {
     void normalizesGroupAndUnknownMarkers_AC_006_2_AC_006_8_BUG_348(
             String rawReply, String expectedText, List<Integer> expectedNumbers) {
         when(solutions.nearest(any(), anyDouble(), anyInt()))
-                .thenReturn(List.of(solution("first", 0.95), solution("second", 0.9)));
+                .thenReturn(List.of(
+                        new RetrievedSolution(
+                                ticketId("first"),
+                                "first",
+                                "cause of first",
+                                "Map the drive again. Restart the service.",
+                                null,
+                                "scope",
+                                "PUBLISHED",
+                                0.95),
+                        solution("second", 0.9)));
         when(llm.chat(any(), isNull())).thenReturn(rawReply);
 
         var response = service.ask(USER, newAsk());
@@ -810,7 +1128,16 @@ class ChatbotAnswerServiceImplTest {
     @ValueSource(strings = {"Reconnect the VPN.", "[1]", " [1] ", "[1].", "[1]\n[1]", "[1][1]!"})
     @SuppressWarnings("unchecked")
     void retriesUncitedOrMarkerOnlyReplyAndAnswers_AC_005_5_AC_014_1_BUG_246_BUG_364(String firstReply) {
-        withSolution();
+        when(solutions.nearest(any(), anyDouble(), anyInt()))
+                .thenReturn(List.of(new RetrievedSolution(
+                        ticketId("private-source"),
+                        "private-source",
+                        "cause of private-source",
+                        "Use the VPN web portal.",
+                        null,
+                        "scope",
+                        "PUBLISHED",
+                        0.9)));
         when(llm.chat(any(), isNull())).thenReturn(firstReply, "Use the VPN web portal [1].");
 
         var response = service.ask(USER, followUp());
