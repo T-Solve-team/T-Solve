@@ -4516,3 +4516,4 @@
 {"ts":"2026-12-29T06:55:03.311Z","type":"feature-status","module":"chatbot","feature":"unsupported-step-removal","from":null,"to":"pending"}
 {"ts":"2026-12-29T06:55:03.588Z","type":"feature-status","module":"chatbot","feature":"sources-about-question","from":null,"to":"pending"}
 {"ts":"2026-12-29T06:55:03.873Z","type":"feature-status","module":"chatbot","feature":"unsupported-step-removal","from":"pending","to":"in-progress"}
+{"ts":"2026-12-29T12:26:32.492Z","type":"feature-status","module":"chatbot","feature":"sources-about-question","from":"pending","to":"in-progress"}
