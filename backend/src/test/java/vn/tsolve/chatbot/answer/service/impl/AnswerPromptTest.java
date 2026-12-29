@@ -264,4 +264,101 @@ class AnswerPromptTest {
                 .contains("Use them only to understand words such as \"it\" in the new question. "
                         + "Answer only the question inside <question>, never the question of an earlier turn.");
     }
+
+    @Test
+    void asksWhichSourcesAddressTheThingAndProblem_AC_005_13_BUG_641() {
+        var messages = AnswerPrompt.messages(
+                "Máy tính của tôi không vào được mạng thì gọi ai?",
+                List.of(new ChatbotTurnRequest("Máy tính bị mất mạng", "Thử kết nối lại [1].")),
+                List.of());
+
+        assertThat(messages.getFirst().content().replaceAll("\\s+", " "))
+                .contains(
+                        "First write these two lines, then the answer:",
+                        "ASKED: <the thing and the problem asked about>",
+                        "SOURCES: <numbers of the sources about that same thing and that same problem, separated by commas, or none>",
+                        "List the sources about any part of the question; write none only when no source is about any part.",
+                        "Keep the labels ASKED and SOURCES in English.",
+                        "Sharing a word, a place, or a phone number is not enough",
+                        "a source on who to call for a network failure is not about a water leak",
+                        "a black screen and a monitor with no picture",
+                        "For a follow-up, use the earlier turns to find the thing and the problem asked about.",
+                        "When SOURCES is none, write NO_ANSWER after the two lines and nothing else.",
+                        "The rules below for a short answer, refusal and language apply only to the answer after those two lines.")
+                .doesNotContain(
+                        "lift",
+                        "thang máy",
+                        "treadmill",
+                        "máy chạy bộ",
+                        "không vào được mạng",
+                        "computer that cannot get online");
+        assertThat(messages.getLast().content()).endsWith("Write the answer in Vietnamese.");
+        assertThat(AnswerPrompt.retryMessages(messages, "ASKED: network failure\nSOURCES: [1]")
+                        .getLast()
+                        .content())
+                .contains("ASKED:", "SOURCES:", "two lines", "NO_ANSWER");
+    }
+
+    static Stream<Arguments> relevanceLineCases() {
+        String answer = "1. Khởi động lại VPN [1].";
+        return Stream.of(
+                Arguments.of(answer, answer),
+                Arguments.of(" \n" + answer, " \n" + answer),
+                Arguments.of("", ""),
+                Arguments.of(
+                        "The labels ASKED: and SOURCES: are text [1].", "The labels ASKED: and SOURCES: are text [1]."),
+                Arguments.of(
+                        "Do this [1].\nASKED: still answer text\nSOURCES: none",
+                        "Do this [1].\nASKED: still answer text\nSOURCES: none"),
+                Arguments.of("ASKED: VPN failure\nSOURCES: 1\n" + answer, answer),
+                Arguments.of("\n  asked: VPN failure\r\n \r\n  sources: [1], [2]\r\n\r\n" + answer, answer),
+                Arguments.of("**ASKED:** VPN failure\n**SOURCES:** 1\n" + answer, answer),
+                Arguments.of("**ASKED**: VPN failure\n**SOURCES**: [1], [2]\n" + answer, answer),
+                Arguments.of("ASKED: VPN failure\n" + answer, answer),
+                Arguments.of("SOURCES: 1\n" + answer, answer),
+                Arguments.of("SOURCES: 1 " + answer, answer),
+                Arguments.of("SOURCES: [1], [2] " + answer, answer),
+                Arguments.of("ASKED: VPN failure\nSOURCES: 1\n1. Khởi động lại VPN [1].", answer),
+                Arguments.of("ASKED: VPN failure\nSOURCES: 1\n", ""),
+                Arguments.of("SOURCES: [1]", ""),
+                Arguments.of("ASKED: VPN failure", ""),
+                Arguments.of("SOURCES: \n" + answer, answer),
+                Arguments.of("ASKED: VPN failure\nSOURCES: \r\n\r\n" + answer, answer),
+                Arguments.of("SOURCES:", ""),
+                Arguments.of("ASKED: VPN failure\nSOURCES:", ""),
+                Arguments.of("ASKED: stuck lift\nSOURCES: none", "NO_ANSWER"),
+                Arguments.of("SOURCES: none\nGọi máy lẻ 113 [1].", "NO_ANSWER"),
+                Arguments.of("  **sources:** NoNe.\r\nGọi máy lẻ 113 [1].", "NO_ANSWER"),
+                Arguments.of("ASKED: stuck lift\nSOURCES: [none]\nNO_ANSWER", "NO_ANSWER"),
+                Arguments.of("SOURCES: [NONE]. Gọi máy lẻ 113 [1].", "NO_ANSWER"),
+                Arguments.of("ASKED: NO_ANSWER is mentioned here\nSOURCES: 1\n" + answer, answer),
+                Arguments.of(
+                        "ASKED: VPN failure\nSOURCES: 1\nDo this [1].\nSOURCES: none", "Do this [1].\nSOURCES: none"),
+                Arguments.of("SOURCES: [1][2]\nReconnect.", "Reconnect."),
+                Arguments.of("SOURCES: 1, 2.\n" + answer, answer),
+                Arguments.of("SOURCES: 1 2\n" + answer, answer),
+                Arguments.of("SOURCES: 1; 2\n" + answer, answer),
+                Arguments.of("SOURCES: 1 and 2\n" + answer, answer),
+                Arguments.of("SOURCES: 1 và 2\n" + answer, answer),
+                Arguments.of("SOURCES: <1>, <2>\n" + answer, answer),
+                Arguments.of("**SOURCES: 1**\n" + answer, answer),
+                Arguments.of("**SOURCES: none**", "NO_ANSWER"),
+                Arguments.of("SOURCES: none, no source fits", "NO_ANSWER"),
+                Arguments.of("SOURCES: <none>", "NO_ANSWER"),
+                Arguments.of("ASKED: stuck lift SOURCES: none", "NO_ANSWER"),
+                Arguments.of("ASKED: VPN failure SOURCES: 1\n" + answer, answer),
+                Arguments.of("ASKED: VPN failure **SOURCES: 1**\n" + answer, answer),
+                Arguments.of("SOURCES: 1. Khởi động lại VPN [1].", answer),
+                Arguments.of("SOURCES: [1][2] Reconnect.", "Reconnect."),
+                Arguments.of("SOURCES: 1; 2 Reconnect.", "Reconnect."),
+                Arguments.of("SOURCES: 1 and 2 Reconnect.", "Reconnect."),
+                Arguments.of("SOURCES: 1 và 2 Reconnect.", "Reconnect."),
+                Arguments.of("SOURCES: <1>, <2> Reconnect.", "Reconnect."));
+    }
+
+    @ParameterizedTest
+    @MethodSource("relevanceLineCases")
+    void readsOnlyTheLeadingRelevanceLines_AC_005_13_BUG_641(String rawReply, String expectedAnswer) {
+        assertThat(AnswerPrompt.answer(rawReply)).isEqualTo(expectedAnswer);
+    }
 }
