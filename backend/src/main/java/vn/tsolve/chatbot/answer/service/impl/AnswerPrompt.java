@@ -10,7 +10,7 @@ import vn.tsolve.chatbot.answer.dto.ChatbotTurnRequest;
 
 final class AnswerPrompt {
     // ponytail: French and Spanish accents that overlap with Vietnamese also match.
-    private static final Pattern VIETNAMESE_LETTER = Pattern.compile(
+    static final Pattern VIETNAMESE_LETTER = Pattern.compile(
             "[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 

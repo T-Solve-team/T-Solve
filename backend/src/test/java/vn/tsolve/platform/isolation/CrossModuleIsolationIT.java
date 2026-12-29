@@ -172,7 +172,8 @@ class CrossModuleIsolationIT extends AbstractSessionIT {
         JsonNode solution = body.path("citations").get(0).path("solution");
         assertThat(solution.path("symptoms").asText()).isEqualTo(acme.marker() + " symptoms");
         assertThat(solution.path("rootCause").asText()).isEqualTo(acme.marker() + " root cause");
-        assertThat(solution.path("resolutionSteps").asText()).isEqualTo(acme.marker() + " resolution");
+        assertThat(solution.path("resolutionSteps").asText())
+                .isEqualTo(acme.marker() + " resolution. Follow the documented resolution.");
         assertThat(body.path("citations").toString()).doesNotContain(beta.marker());
         assertThat(IsolationFixtures.rowCounts(TwoTenantDatabases.tenantA()).get("chatbot_answer"))
                 .isEqualTo(before + 1);
