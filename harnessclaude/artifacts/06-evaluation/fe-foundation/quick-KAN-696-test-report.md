@@ -1,47 +1,40 @@
 # Test Report: fe-foundation — KAN-696, PR #919
 
-**Date:** 2026-12-29 · **Commit:** a2f543b2e
-**Commands:** `gh pr checks 919` and the CI job logs · `npx vitest run <files> --maxWorkers=2` · `sdd.ts trace`
+**Date:** 2026-12-29 · **Attempt:** 2 · **Commit:** 8f0dd0661
+**Commands:** `gh pr checks 919` · `npx vitest run <changed tests> --maxWorkers=2` · headless Chrome on own dev server (5196)
 
 ## Results
 
 | Run | Files | Tests |
 |-----|-------|-------|
-| CI, the full frontend suite (4 shards) | 196: 194 passed, 2 failed | 1,727: 1,725 passed, 2 failed |
-| Reviewer, targeted | 30: 27 passed, 3 failed | 273: 270 passed, 3 failed |
-| Reviewer, the two CI failures alone | 2 failed | 17: 15 passed, 2 failed |
-| Reviewer, `JiraMappingPage.test.tsx` alone | 1 failed | 7: 6 passed, 1 failed |
-| Developer (from the card) | 30 | 310 passed, 3 failed; re-run 50 passed, 2 failed |
+| CI, the full frontend suite (4 shards) | all pass | all pass |
+| Reviewer, changed tests | 8 passed | 106 passed |
+| Developer (from the card, at 571a7299d) | — | changed 106 passed; related 231 passed, 1 failed (BUG-692) |
 
-CI jobs: `frontend-checks`, `gitleaks`, `sonar`, `pr-title` and `backend` pass; `frontend-tests (2/4)`, `frontend-tests (4/4)` and so
-`frontend` fail; `backend-tests` and `infra` skipped. The reviewer ran no local full suite, lint, typecheck or build.
+CI: `frontend-checks`, `frontend-tests (1/4 to 4/4)`, `frontend`, `backend`, `gitleaks`, `sonar`, `pr-title` pass;
+`backend-tests` and `infra` skipped. The reviewer ran no local full suite, lint, typecheck or build.
 
-Targeted files: `src/shared/ui`, `src/app/router`, the platform-console pages, `src/features/issue-answer`, Space Settings, Jira
-mapping, User status, Review History, Knowledge Dashboard, `src/test/guidelines.test.ts`.
+Changed tests: `src/shared/ui/DataTable`, `MyTicketsPage`, `AuditPage`, `console-tables`, `ConsoleLoginPage`,
+`UserStatusPage`, `WorkspaceSettingsPage`.
+
+Attempt 1 (a2f543b2e) failed on `console-tables.test.tsx` and `ConsoleLoginPage.test.tsx`; both pass now.
 
 ## Coverage
 Not measured: the card asks for targeted tests only.
 
 ## Acceptance Criteria → Tests
-See Traceability in `quick-KAN-696-review.md`. No gap comes from this PR.
+See Traceability in `quick-KAN-696-review.md`.
 
 ## Failures
-### `console-tables.test.tsx` — shows the whole Operator Audit at 1366 px (BUG-759)
-- Error: `expected 1130 to be less than or equal to 1071`
-- Cause: this PR widened Action from 160 to 220 px (BUG-812). In Chrome the table is 1,130 px in a 1,086 px area.
-- Suggested fix: Action 180 and 20 px less elsewhere (total 1,070).
+None.
 
-### `ConsoleLoginPage.test.tsx` — AC-011.8 stays on the page for a refusal that is not 401
-- Error: `expected [ <span …(1)></span> ] to have a length of 2 but got 1`
-- Cause: BUG-803 joins the two error boxes of Console Workspaces into one; the test still expects two.
-- Suggested fix: expect one.
+## Browser measurements (headless Chrome, mocks)
 
-### `JiraMappingPage.test.tsx` — queuesSyncNowAndRefreshesStatus_AC_013_2 (local only)
-- Error: no button named "Sync now"
-- Cause: known BUG-763 (fails on a developer machine, also on `main`). Passes in CI (7 of 7). Not counted against this PR.
+| Check | Result |
+|-------|--------|
+| Operator Audit, 1366 px | page 1366 of 1366, table 1,086 of 1,086; no Action cell cut; "Workspace reactivated" fits |
+| Deactivate user, Escape, 1366 and 375 px | focus on Deactivate, after the popup and beside the sole-manager explanation |
+| Workspace Settings, every request failing, 1366 and 375 px | 1 error box, no table or "Show deleted", New Department stays; no sideways scroll |
+| Workspace Settings, then Try again | error gone, both tables back |
 
-## Browser measurements (headless Chrome, 1366 × 768, mocks)
-- The dev server on port 5196 belonged to another worker; it was only read from.
-- Focus after Escape returned to the opening button in 4 of 4 dialogs tried.
-- "T-Solve Console" at 24 px stays on one line inside the 224 px sider (ends at 205 px).
-- Not checked: 375 px, screen readers.
+Not checked: the hand-over popup (with recipients), screen readers.
