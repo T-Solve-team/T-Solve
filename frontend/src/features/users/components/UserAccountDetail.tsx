@@ -73,7 +73,7 @@ export function UserAccountDetail({ userId }: UserAccountDetailProps) {
                 {
                   key: 'lastSignIn',
                   label: 'Last sign-in',
-                  children: user.lastSignInAt ? formatDateTime(user.lastSignInAt) : '',
+                  children: user.lastSignInAt ? formatDateTime(user.lastSignInAt) : '—',
                 },
               ]}
             />
