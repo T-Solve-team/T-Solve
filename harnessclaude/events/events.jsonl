@@ -4512,3 +4512,5 @@
 {"ts":"2026-12-27T15:11:42.761Z","type":"spec-approved","module":"ticket-review","specHash":"38c807e81ce63f6b902f318a7edf2c5f525be18be5697b7e28fc4926f7824109"}
 {"ts":"2026-12-27T16:56:36.701Z","type":"spec-approved","module":"knowledge-gap","specHash":"7129b321fb95eba18595f20cb97c3a6036d729f743900bb06825169f5f4679ad"}
 {"ts":"2026-12-28T14:12:11.666Z","type":"spec-approved","module":"platform-console","specHash":"9d81ccbc75f7ac35f94ff461f82801c20dbf54cb7d153a26008f8cae5258d5cf"}
+{"ts":"2026-12-29T03:56:37.967Z","type":"quick-opened","what":"BUG-738: the automatic suggestion no longer repeats details of the source case","files":["backend/src/main/java/vn/tsolve/triage/service/impl/SuggestionGenerator.java","backend/src/test/java/vn/tsolve/triage/service/impl/SuggestionGeneratorTest.java","docs/bug-log.md"]}
+{"ts":"2026-12-29T04:02:42.306Z","type":"quick-closed","what":"BUG-738: the automatic suggestion no longer repeats details of the source case","files":["backend/src/main/java/vn/tsolve/triage/service/impl/SuggestionGenerator.java","backend/src/test/java/vn/tsolve/triage/service/impl/SuggestionGeneratorTest.java","docs/bug-log.md"]}
