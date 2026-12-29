@@ -7,6 +7,7 @@ export { cells, DataTable, formatTotal, type DataTableColumn } from './DataTable
 export { DetailModal } from './DetailModal';
 export { EvidenceUpload, type EvidenceUploadValue } from './EvidenceUpload';
 export { FileDropzone } from './FileDropzone';
+export { errorPageStyles, ForbiddenPage } from './ForbiddenPage';
 export { FormModal } from './FormModal';
 export { LogoMark } from './LogoMark';
 export { ScreenPlaceholder } from './ScreenPlaceholder';

@@ -175,6 +175,28 @@ describe('UserListPage', () => {
     expect(await screen.findByText(msg('MSG04'))).toBeInTheDocument();
   });
 
+  it('AC-004.5 shows one error box when the list and the Departments both fail, and Try again reloads both (BUG-803)', async () => {
+    let fails = true;
+    server.use(
+      http.get('*/api/v1/users/departments', () => (fails ? problem(500) : undefined)),
+      http.get('*/api/v1/users', () => (fails ? problem(500) : undefined)),
+    );
+    const user = userEvent.setup();
+    const { queryClient } = renderApp('/users', { role: 'ADMIN' });
+
+    await screen.findByRole('alert', {}, { timeout: 5000 });
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0), { timeout: 5000 });
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+
+    fails = false;
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(
+      await screen.findByRole('table', { name: 'Workspace users' }, { timeout: 5000 }),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Department' })).toBeEnabled());
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   it('AC-004.5 surfaces Department lookup failure with retry', async () => {
     let fails = true;
     server.use(http.get('*/api/v1/users/departments', () => (fails ? problem(500) : undefined)));

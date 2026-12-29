@@ -50,9 +50,14 @@ export function WorkspacesPage() {
     });
   }
 
+  function reload() {
+    void load.refetch();
+    void overview.refetch();
+  }
+
   return (
     <Flex vertical gap="large">
-      <OverviewCounts />
+      <OverviewCounts hidesError={load.isError} />
       <Flex justify="space-between" align="center" gap="middle" wrap>
         <WorkspaceFilters
           values={{ status, health, q }}
@@ -65,13 +70,7 @@ export function WorkspacesPage() {
               Updated at {formatDateTime(load.data.updatedAt)}
             </Typography.Text>
           )}
-          <Button
-            onClick={() => {
-              void load.refetch();
-              void overview.refetch();
-            }}
-            loading={load.isFetching}
-          >
+          <Button onClick={reload} loading={load.isFetching}>
             Refresh
           </Button>
         </Flex>
@@ -90,7 +89,7 @@ export function WorkspacesPage() {
       {load.isPending ? (
         <LoadingState />
       ) : load.isError ? (
-        <ErrorState error={load.error} onRetry={() => void load.refetch()} />
+        <ErrorState error={load.error} onRetry={reload} />
       ) : (
         <WorkspaceTable
           rows={load.data.rows}

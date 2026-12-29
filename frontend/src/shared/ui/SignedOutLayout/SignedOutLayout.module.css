@@ -22,7 +22,7 @@
 /* Text style "Section title" 24, in the heading font. */
 .product {
   font-family: var(--font-heading);
-  font-size: 24px;
+  font-size: var(--font-size-section-title);
   font-stretch: 74%;
   font-weight: 800;
   line-height: 1.1;

@@ -214,11 +214,6 @@ function KnowledgeGapDetailContent({ gap }: { gap: KnowledgeGapDetail }) {
       <TopBar>
         {hasActions && (
           <div className={styles.actions}>
-            {canAssign && (
-              <Button type="primary" onClick={() => setAssignOpen(true)}>
-                Assign
-              </Button>
-            )}
             {canPublish && <Button onClick={writeSolution}>Write Solution</Button>}
             {canUpload && (
               <Button onClick={() => void navigate(paths.wikiUpload)}>Upload document</Button>
@@ -227,6 +222,11 @@ function KnowledgeGapDetailContent({ gap }: { gap: KnowledgeGapDetail }) {
             {canClose && (
               <Button type={canAssign ? undefined : 'primary'} onClick={() => setCloseOpen(true)}>
                 Close
+              </Button>
+            )}
+            {canAssign && (
+              <Button type="primary" onClick={() => setAssignOpen(true)}>
+                Assign
               </Button>
             )}
           </div>

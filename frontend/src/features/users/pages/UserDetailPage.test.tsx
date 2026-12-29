@@ -54,6 +54,15 @@ it.each([
   else expect(fields.getByText('IT Knowledge')).toBeVisible();
 });
 
+it('shows "—" for an empty Last sign-in (BUG-814)', async () => {
+  const account = store.users.find((item) => item.id === '10000000-0000-4000-8000-000000000003');
+  if (!account) throw new Error('Missing seeded user');
+  account.lastSignInAt = null;
+  renderApp(`/users/${account.id}`, { role: 'ADMIN' });
+  const label = await screen.findByText('Last sign-in', {}, { timeout: 5000 });
+  expect(label.closest('tr')).toHaveTextContent('Last sign-in—');
+});
+
 describe('UserDetailPage creation', () => {
   beforeAll(async () => {
     await import('./UserDetailPage');

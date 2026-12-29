@@ -306,25 +306,29 @@ describe('Jira mapping', () => {
     expect(choices.getByRole('option', { name: 'Resolver', selected: true })).toBeInTheDocument();
   });
 
-  it('leavesStoredMappingReadOnlyAndRetries_AC_012_10', async () => {
+  it('leavesStoredMappingReadOnlyAndRetries_AC_012_10_BUG_803', async () => {
+    let optionsFail = true;
     server.use(
+      http.get(syncUrl, () => problem(503, 'MSG06'), { once: true }),
       http.get(mappingUrl, () => problem(503, 'MSG06'), { once: true }),
-      http.get(`${mappingUrl}/options`, () => problem(503, 'MSG06'), { once: true }),
+      http.get(`${mappingUrl}/options`, () => (optionsFail ? problem(503, 'MSG06') : undefined)),
     );
     const user = userEvent.setup();
-    renderApp('/users/jira-mapping', { role: 'ADMIN' });
-    // Both lookups fail: nothing is shown to edit. Retrying the stored mapping alone leaves it read-only.
-    expect(await screen.findAllByText(msg('MSG06'), {}, { timeout: 5000 })).toHaveLength(2);
+    const { queryClient } = renderApp('/users/jira-mapping', { role: 'ADMIN' });
+    // All three lookups fail: one error box and nothing to edit. The options still failing on the retry
+    // leave the stored mapping read-only.
+    await screen.findByRole('alert', {}, { timeout: 5000 });
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0), { timeout: 5000 });
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
-    const retryMapping = screen.getAllByRole('button', { name: 'Try again' }).at(0);
-    if (!retryMapping) throw new Error('No retry button');
-    await user.click(retryMapping);
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('Team Leads', { exact: true })).toBeInTheDocument();
     for (const value of ['Project Manager', 'it-support', 'IT', 'Internal', 'HR']) {
       expect(screen.getByText(value, { exact: true })).toBeInTheDocument();
     }
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+    optionsFail = false;
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByRole('combobox', { name: 'Team Leads' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();

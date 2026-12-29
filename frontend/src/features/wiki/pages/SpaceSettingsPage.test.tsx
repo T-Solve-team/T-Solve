@@ -12,6 +12,7 @@ import { problem } from '@/shared/api/mocks';
 import { formatDateTime } from '@/shared/lib';
 import { msg } from '@/shared/messages';
 import { paths } from '@/shared/routing';
+import { errorPageStyles } from '@/shared/ui';
 import { renderApp } from '@/test/render';
 
 const SPACE = '00000000-0000-4000-8000-0000000000a1';
@@ -385,6 +386,13 @@ describe('SpaceSettingsPage permissions', () => {
     expect(within(reopened).getByRole('button', { name: 'Save' })).toBeDisabled();
     await user.click(await within(reopened).findByRole('combobox', { name: 'Departments' }));
     expect(await screen.findByRole('option', { name: 'HR' })).toBeInTheDocument();
+  });
+
+  it('AC-006.14 shows no access as the outlined panel of the other 403 pages (BUG-810)', async () => {
+    renderApp(paths.spaceSettings('00000000-0000-4000-8000-0000000000a2'), { role: 'EMPLOYEE' });
+    const message = await screen.findByText(msg('MSG08'), {}, { timeout: 5000 });
+    expect(message.closest('.ant-result')).toHaveClass(errorPageStyles.root ?? '');
+    expect(document.querySelector('.ant-result-image')).toBeNull();
   });
 
   it('AC-006.14 shows MSG08 for a non-manager with each role and honors a server denial even when the Space list still calls the user a manager', async () => {

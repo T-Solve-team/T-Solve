@@ -23,7 +23,7 @@
 .title.title {
   max-width: 34ch;
   font-family: var(--font-heading);
-  font-size: 38px;
+  font-size: var(--ant-font-size-heading-1);
   font-stretch: 74%;
   font-weight: 800;
   line-height: 1.1;
@@ -52,7 +52,7 @@
   padding-block-end: var(--ant-padding-xs);
   border-block-end: var(--ant-line-width) solid var(--ant-color-border);
   font-family: var(--font-heading);
-  font-size: 24px;
+  font-size: var(--font-size-section-title);
   font-stretch: 74%;
   font-weight: 800;
   line-height: 1.1;
@@ -75,7 +75,7 @@
 
 .number {
   font-family: var(--font-heading);
-  font-size: 32px;
+  font-size: var(--ant-font-size-heading-1);
   font-stretch: 74%;
   font-weight: 800;
   line-height: 1;

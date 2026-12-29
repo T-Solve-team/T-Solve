@@ -244,3 +244,16 @@ KAN-571.
 **Dependencies:** none
 **Estimated size:** small
 **Verification:** `mvn test -Dtest=OllamaLlmClientTest`; the CI of the pull request.
+
+## Task 14: Keep a section without Vietnamese marks as written
+
+**Story:** STORY-005
+**Feature:** keep-unaccented-section
+**Jira:** KAN-709 · branch `fix/KAN-709-ai-keep-unaccented-sections`
+**Description:** AC-005.6 and AC-005.1 (2026-12-29): master design "Change 2026-12-29".
+**Files:**
+- Modify: `B/service/impl/SolutionAiServiceImpl.java`
+- Test: `BT/service/impl/SolutionAiServiceImplTest.java` (cases 50 to 53, `…_AC_005_6_BUG_635`)
+**Dependencies:** none
+**Estimated size:** small
+**Verification:** the CI of the pull request.

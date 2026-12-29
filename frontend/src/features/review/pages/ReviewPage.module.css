@@ -29,11 +29,11 @@ td.title {
   padding: 13px 16px;
 }
 
-/* Card design: Archivo 800, 15 px figures (no antd token for that size). */
+/* Card design: Archivo 800 figures. */
 .count {
   margin-inline-start: var(--ant-margin-xxs);
   font-family: var(--font-heading);
-  font-size: 15px;
+  font-size: var(--ant-font-size);
   font-weight: 800;
 }
 

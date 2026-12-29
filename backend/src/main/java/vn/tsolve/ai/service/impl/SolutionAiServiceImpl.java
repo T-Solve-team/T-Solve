@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -52,6 +53,14 @@ public class SolutionAiServiceImpl implements SolutionAiService {
     private static final String MERGE_SIMILARITY_ERROR = "AI_MERGE_SIMILARITY must be a number from 0 to 1";
     private static final Pattern ACKNOWLEDGEMENT =
             Pattern.compile("(?iU)(?:AMS\\s+)?(?:xin|đã)\\s+tiếp\\s+nhận(?:\\s+(?:sự cố|yêu cầu))?[.!…]*");
+    // Copied from chatbot AC-005.3 to keep its language rule without a dependency on chatbot.
+    private static final Pattern VIETNAMESE_LETTER = Pattern.compile(
+            "[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final Pattern ENGLISH_FUNCTION_WORD = Pattern.compile(
+            "\\b(?:how|what|why|when|where|which|who|is|are|was|were|does|did|should|could|would|will|cannot"
+                    + "|have|has|for|with|from|and|of|you|your|we|this|there|please)\\b",
+            Pattern.CASE_INSENSITIVE);
     private static final String SYSTEM_PROMPT = """
             Draft a Solution from the issue. Write in the language of the issue, Vietnamese or English.
             Return only a JSON object with symptoms, rootCause, resolutionSteps, workaround,
@@ -232,11 +241,18 @@ public class SolutionAiServiceImpl implements SolutionAiService {
             solution.workaround(),
             solution.scopeOfApplicability()
         };
+        boolean[] kept = new boolean[originals.length];
         List<String> filled = new ArrayList<>();
         for (int i = 0; i < originals.length; i++) {
-            originals[i] = emptyIfNull(originals[i]).strip();
-            if (!originals[i].isEmpty()) {
-                filled.add(labels[i] + ": " + originals[i]);
+            String text = emptyIfNull(originals[i]).strip();
+            if (!text.isEmpty()) {
+                kept[i] = !VIETNAMESE_LETTER
+                                .matcher(Normalizer.normalize(text, Normalizer.Form.NFC))
+                                .find()
+                        && !ENGLISH_FUNCTION_WORD.matcher(text).find();
+                if (!kept[i]) {
+                    filled.add(labels[i] + ": " + text);
+                }
             }
         }
         if (filled.isEmpty()) {
@@ -253,7 +269,9 @@ public class SolutionAiServiceImpl implements SolutionAiService {
             }
             String[] answer = new String[originals.length];
             for (int i = 0; i < originals.length; i++) {
-                if (originals[i].isEmpty()) {
+                if (kept[i]) {
+                    answer[i] = originals[i];
+                } else if (emptyIfNull(originals[i]).isBlank()) {
                     answer[i] = "";
                 } else {
                     answer[i] = section(root, fields[i]);

@@ -1,6 +1,7 @@
 import { Modal } from 'antd';
 import { msg, type MsgCode, type MsgParams } from '@/shared/messages';
 import { ModalTitle, questionClassNames } from '../ModalTitle';
+import { useRestoreFocus } from '../useRestoreFocus';
 
 type ConfirmDialogProps = {
   isOpen: boolean;
@@ -28,6 +29,7 @@ export function ConfirmDialog({
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
+  useRestoreFocus(isOpen);
   return (
     <Modal
       open={isOpen}

@@ -79,6 +79,14 @@ export function WorkspaceSettingsPage() {
     );
   }
 
+  // With both reads failed the box above covers the table too: only New Department stays (AC-002.3, BUG-803).
+  const allFailed = workspace.isError && departments.isError;
+  const newDepartment = (
+    <Button type="primary" onClick={() => setIsModalOpen(true)}>
+      New Department
+    </Button>
+  );
+
   // One loading state for the page until the company information arrives (KAN-120 AC-002.2 expects a single one).
   // The popup stays outside it: refreshing a failed company information query shows the loading state again, and
   // that must not close an open Department Detail or lose its form (AC-004.9, KAN-493).
@@ -89,45 +97,53 @@ export function WorkspaceSettingsPage() {
       ) : (
         <Flex vertical gap="large">
           {workspace.isError ? (
-            <ErrorState error={workspace.error} onRetry={() => void workspace.refetch()} />
+            <ErrorState
+              error={workspace.error}
+              onRetry={() => {
+                void workspace.refetch();
+                if (departments.isError) void departments.refetch();
+              }}
+            />
           ) : (
             <>
               <WorkspaceInfoForm workspace={workspace.data} />
               <TicketTrackersSection workspace={workspace.data} />
             </>
           )}
-          <div className={styles.frame}>
-            <Flex
-              justify="space-between"
-              align="center"
-              gap="small"
-              wrap
-              className={styles.toolbar}
-            >
-              <Flex gap="small" align="center">
-                <Switch id={switchId} checked={showDeleted} onChange={setShowDeleted} />
-                <Typography.Text>
-                  <label htmlFor={switchId}>Show deleted</label>
-                </Typography.Text>
+          {allFailed ? (
+            <Flex justify="end">{newDepartment}</Flex>
+          ) : (
+            <div className={styles.frame}>
+              <Flex
+                justify="space-between"
+                align="center"
+                gap="small"
+                wrap
+                className={styles.toolbar}
+              >
+                <Flex gap="small" align="center">
+                  <Switch id={switchId} checked={showDeleted} onChange={setShowDeleted} />
+                  <Typography.Text>
+                    <label htmlFor={switchId}>Show deleted</label>
+                  </Typography.Text>
+                </Flex>
+                {newDepartment}
               </Flex>
-              <Button type="primary" onClick={() => setIsModalOpen(true)}>
-                New Department
-              </Button>
-            </Flex>
-            {departments.isPending ? (
-              <LoadingState />
-            ) : (
-              <DataTable<DepartmentSummary>
-                label="Departments"
-                columns={columns}
-                rows={departments.data}
-                rowKey={(d) => d.departmentId}
-                error={departments.isError ? departments.error : null}
-                onRetry={() => void departments.refetch()}
-                stacked
-              />
-            )}
-          </div>
+              {departments.isPending ? (
+                <LoadingState />
+              ) : (
+                <DataTable<DepartmentSummary>
+                  label="Departments"
+                  columns={columns}
+                  rows={departments.data}
+                  rowKey={(d) => d.departmentId}
+                  error={departments.isError ? departments.error : null}
+                  onRetry={() => void departments.refetch()}
+                  stacked
+                />
+              )}
+            </div>
+          )}
           <NewDepartmentModal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} />
         </Flex>
       )}

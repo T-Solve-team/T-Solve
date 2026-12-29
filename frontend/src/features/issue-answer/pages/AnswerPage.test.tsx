@@ -181,6 +181,20 @@ describe('AnswerPage', () => {
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
   });
 
+  it('AC-017.4 offers Try again when the link cannot be loaded (BUG-807)', async () => {
+    // Every load fails until the Reporter asks again: the query client retries on its own first.
+    let fails = true;
+    server.use(http.get(ANSWER, () => (fails ? problem(500, 'MSG06') : undefined)));
+    const user = userEvent.setup();
+    openToken(MOCK_TOKENS.solved);
+    const retry = await screen.findByRole('button', { name: 'Try again' }, { timeout: 5000 });
+    expect(screen.getByRole('alert')).toHaveTextContent(msg('MSG06'));
+    expect(screen.getByRole('heading', { level: 1, name: 'T-Solve' })).toBeInTheDocument();
+    fails = false;
+    await user.click(retry);
+    expect(await screen.findByText(TEXTS.confirmSolved)).toBeInTheDocument();
+  });
+
   it('gives the answer card its own body padding (BUG-785)', () => {
     const { container } = openToken(MOCK_TOKENS.solved);
     expect(container.querySelector('.ant-card-body')?.className).toContain('cardBody');

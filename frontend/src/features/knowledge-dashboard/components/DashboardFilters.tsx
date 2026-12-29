@@ -21,6 +21,15 @@ export function DashboardFilters({
   const projects =
     options?.projects.filter((project) => project.departmentId === departmentId) ?? [];
   const departments = options?.departments ?? [];
+  // A Select shows a value it has no option for as it is: give it an id only once its name is known (BUG-804).
+  const shownDepartment =
+    !departmentId || departments.some((department) => department.departmentId === departmentId)
+      ? (departmentId ?? '')
+      : undefined;
+  const shownProject =
+    !filters.projectId || projects.some((project) => project.projectId === filters.projectId)
+      ? (filters.projectId ?? '')
+      : undefined;
   const dateValue = (value: string | null) =>
     value && dayjs(value).isValid() && dayjs(value).format('YYYY-MM-DD') === value
       ? dayjs(value)
@@ -89,7 +98,7 @@ export function DashboardFilters({
           id="dashboard-department"
           className={styles.select}
           virtual={false}
-          value={departmentId ?? ''}
+          value={shownDepartment}
           disabled={!canChooseDepartment}
           onChange={filters.setDepartment}
           options={[
@@ -107,7 +116,7 @@ export function DashboardFilters({
           id="dashboard-project"
           className={styles.select}
           virtual={false}
-          value={filters.projectId ?? ''}
+          value={shownProject}
           disabled={!departmentId}
           onChange={filters.setProject}
           options={[

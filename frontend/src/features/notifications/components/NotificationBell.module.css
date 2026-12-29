@@ -11,7 +11,7 @@
   background: var(--ant-color-text);
   color: var(--ant-color-text-light-solid);
   font-family: var(--font-heading);
-  font-size: 13px;
+  font-size: var(--ant-font-size-sm);
   font-weight: 600;
   line-height: 18px;
   text-align: center;
@@ -33,7 +33,7 @@
   padding: var(--ant-padding-sm) var(--ant-padding);
   border-bottom: var(--ant-line-width) solid var(--ant-color-text);
   font-family: var(--font-heading);
-  font-size: 24px;
+  font-size: var(--font-size-section-title);
   font-stretch: 74%;
   font-weight: 800;
   line-height: 1.1;

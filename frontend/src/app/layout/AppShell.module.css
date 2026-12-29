@@ -75,7 +75,7 @@
 /* Text style "Section title" 24, in the heading font. */
 .productName {
   font-family: var(--font-heading);
-  font-size: 24px;
+  font-size: var(--font-size-section-title);
   font-stretch: 74%;
   font-weight: 800;
   line-height: 1.1;
@@ -159,7 +159,7 @@
 
   /* "Section title" 24: at 30 a word of the title is wider than the room left. */
   .title.title {
-    font-size: 24px;
+    font-size: var(--font-size-section-title);
   }
 
   .content {

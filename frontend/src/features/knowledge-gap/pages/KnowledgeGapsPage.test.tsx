@@ -380,6 +380,28 @@ describe('KnowledgeGapsPage', () => {
     ).toBe(true);
   });
 
+  it('AC-010.8 shows one error box when both requests fail, and Try again reloads both (BUG-803)', async () => {
+    const user = userEvent.setup();
+    let fails = true;
+    server.use(
+      http.get('*/api/v1/knowledge-gaps/departments', () =>
+        fails ? problem(500, 'MSG06') : undefined,
+      ),
+      http.get('*/api/v1/knowledge-gaps', () => (fails ? problem(500, 'MSG06') : undefined)),
+    );
+    const { queryClient } = renderApp('/knowledge-gaps', { role: 'KNOWLEDGE_MANAGER' });
+
+    await screen.findByRole('alert', {}, { timeout: 5000 });
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0), { timeout: 5000 });
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+
+    fails = false;
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText(/^Total \d+ items?$/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Department' })).toBeEnabled());
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   it('AC-010.8 surfaces a Departments lookup failure with MSG06 and retry, and drops the Department filter from the URL (BUG-447)', async () => {
     const user = userEvent.setup();
     const listRequests = recordListRequests();
