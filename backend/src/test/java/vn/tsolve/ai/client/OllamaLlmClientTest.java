@@ -82,9 +82,30 @@ class OllamaLlmClientTest {
 
         assertThat(text).isEqualTo("Xin chào");
         ollama.verify(postRequestedFor(urlEqualTo("/api/chat")).withRequestBody(equalToJson("""
-                        {"model":"qwen-test","stream":false,"think":false,
+                        {"model":"qwen-test","stream":false,"think":false,"options":{"temperature":0},
                          "messages":[{"role":"system","content":"Be short"},{"role":"user","content":"Hello"}]}
                         """)));
+    }
+
+    @Test
+    @DisplayName("AC-001.1 sends only temperature zero as an option on every chat call, with or without a schema")
+    void sendsOnlyTemperatureZeroAsOptionOnEveryCall_AC_001_1() {
+        answer("{}");
+        List<ChatMessage> messages = List.of(new ChatMessage(Role.USER, "Draft"));
+
+        client.chat(messages, null);
+        client.chat(messages, OBJECT_SCHEMA);
+        client.chatInBatch(messages, null);
+        client.chatInBatch(messages, OBJECT_SCHEMA);
+        client.chatInJob(messages, null);
+        client.chatInJob(messages, OBJECT_SCHEMA);
+
+        ollama.verify(6, postRequestedFor(urlEqualTo("/api/chat")));
+        ollama.verify(
+                6,
+                postRequestedFor(urlEqualTo("/api/chat"))
+                        .withRequestBody(
+                                matchingJsonPath("$.options", equalToJson("{\"temperature\":0}", false, false))));
     }
 
     @Test

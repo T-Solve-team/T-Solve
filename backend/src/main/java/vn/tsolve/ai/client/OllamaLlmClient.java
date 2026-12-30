@@ -46,6 +46,7 @@ public class OllamaLlmClient implements LlmClient {
         body.put("model", model);
         body.put("stream", false);
         body.put("think", false);
+        body.put("options", Map.of("temperature", 0));
         body.put(
                 "messages",
                 messages.stream()

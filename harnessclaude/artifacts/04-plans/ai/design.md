@@ -27,7 +27,7 @@ service/impl/SolutionAiServiceImpl ──────────► OllamaLlmCl
 - `OllamaHttp` (package-private, one bean) is the only class that talks HTTP. It owns the two `RestClient`s, the
   concurrency semaphore, the retry rule and the one log line per call. Both clients go through it, so the limits of
   STORY-003 hold for every caller.
-- `OllamaLlmClient` builds the `/api/chat` body (`model`, `messages`, `stream: false`, `think: false`, optional `format`) and reads
+- `OllamaLlmClient` builds the `/api/chat` body (`model`, `messages`, `stream: false`, `think: false`, `options.temperature: 0`, optional `format`) and reads
   `message.content`. `OllamaEmbeddingClient` builds the `/api/embed` body (`model`, `input: [...]`) and reads
   `embeddings`.
 - `SolutionAiServiceImpl` holds the two prompts (Java text blocks), the JSON schema of the five sections, the input
@@ -44,7 +44,7 @@ Ollama wire format (Ollama API, non-streaming):
 
 | Call | Request | Response read |
 |------|---------|---------------|
-| chat | `{"model", "messages":[{"role","content"}], "stream":false, "think":false, "format"?: <schema>, "options":{"temperature"}}` | `message.content` |
+| chat | `{"model", "messages":[{"role","content"}], "stream":false, "think":false, "format"?: <schema>, "options":{"temperature":0}}` | `message.content` |
 | embed | `{"model", "input":[...]}` | `embeddings` (list of float lists) |
 
 ## Key Decisions
@@ -71,8 +71,8 @@ Decided in planning:
   waiting restores the interrupt flag and throws `AiUnavailableException`.
 - Exception messages hold only the operation and the error class, never a request or response body, so neither the
   exception nor the global handler's log can leak content (AC-003.6).
-- Draft and rewrite send `options.temperature` 0.2 (steady, close to the source); the chat client sends no options
-  unless the caller's service adds them later.
+- Every chat call sends `options.temperature` 0, set in the chat client ("Change 2026-12-30"). The 0.2 first planned
+  for draft and rewrite was never sent.
 - The comments of `IssueContent` are oldest first (the order Jira returns them); "last comment" is the last item.
 - Decided in planning (builder check): the 12,000 characters of AC-004.4 count the description and the comments
   only, not the summary; comments are taken newest first and the first one that does not fit stops the selection;
@@ -338,3 +338,17 @@ Solution without an LLM call, like AC-005.4.
 | 51 | Every filled section is without marks | Same Solution, no LLM call | `SolutionAiServiceImplTest` |
 | 52 | English section with a function word | Rewritten | `SolutionAiServiceImplTest` |
 | 53 | Marks typed as combining characters (NFD), or only `đ` | Counts as text with marks: rewritten | `SolutionAiServiceImplTest` |
+
+## Change 2026-12-30: temperature 0 for every chat call (KAN-708, AC-001.1, BUG-616, BUG-641)
+
+`OllamaLlmClient.body` puts `"options": {"temperature": 0}` in every chat request: `chat`, `chatInBatch` and `chatInJob`.
+No other option is sent, so the context length stays the one of the Ollama server.
+
+- Chosen: one fixed value in the client. Alternatives: a parameter for each caller (every caller classifies, extracts or
+  answers from given text, so none needs variety), an env setting (nobody would tune it).
+- Known limits: the same input can still give small differences on a GPU, and 0 does not make a wrong answer right. It
+  makes the result of a golden set run repeatable enough to compare two builds.
+
+| # | Case | Expected | Test |
+|---|------|----------|------|
+| 54 | A plain, a batch and a job call, with and without a schema | Each request body has `options.temperature` 0 and no other option | `OllamaLlmClientTest` |
