@@ -143,7 +143,7 @@ services:
     image: grafana/grafana:12.1.0
     restart: unless-stopped
     mem_limit: ${GRAFANA_MEM_LIMIT:-384m}
-    # Builds the role expression from PLATFORM_OPERATOR_EMAILS, then starts Grafana (the image's /run.sh).
+    # Builds the role expression from the two email lists, then starts Grafana (the image's /run.sh).
     entrypoint: ["sh", "/etc/grafana/grafana-oauth.sh", "/run.sh"]
     environment:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:?set GRAFANA_ADMIN_USER in the env file}
@@ -153,9 +153,18 @@ services:
       GF_SECURITY_COOKIE_SECURE: "true"
       # Keep Grafana starting cleanly when no alert channel is configured yet.
       GRAFANA_ALERT_WEBHOOK_URL: ${GRAFANA_ALERT_WEBHOOK_URL:-http://localhost:1/unset}
-      # Sign-in through the realm tsolve-ops (platform AC-016.10, AC-016.11): only PLATFORM_OPERATOR_EMAILS get a role.
+      # Sign-in through the realm tsolve-ops (platform AC-016.10, AC-016.11, AC-016.18): PLATFORM_OPERATOR_EMAILS are
+      # Viewer, GRAFANA_ADMIN_EMAILS are server administrator, anyone else gets no role.
       # All three URLs use login.<domain> (inside Docker the Caddy alias): the realm requires HTTPS.
       PLATFORM_OPERATOR_EMAILS: ${PLATFORM_OPERATOR_EMAILS:-}
+      GRAFANA_ADMIN_EMAILS: ${GRAFANA_ADMIN_EMAILS:-}
+      GF_AUTH_GENERIC_OAUTH_ALLOW_ASSIGN_GRAFANA_ADMIN: "true"
+      # No provider is named `none`, so nobody, server administrators included, can save sign-in settings on Grafana's
+      # screen (saved ones would win over these). An empty value is ignored by Grafana.
+      GF_SSO_SETTINGS_CONFIGURABLE_PROVIDERS: none # LDAP ignores this list: see `configs` grafana-ini
+      # nothing on grafana.<domain> is readable without sign-in: no public dashboard, no snapshot link
+      GF_PUBLIC_DASHBOARDS_ENABLED: "false"
+      GF_SNAPSHOTS_ENABLED: "false"
       GF_AUTH_GENERIC_OAUTH_ENABLED: "true"
       GF_AUTH_GENERIC_OAUTH_NAME: T-Solve Operator
       GF_AUTH_GENERIC_OAUTH_CLIENT_ID: grafana
@@ -181,6 +190,9 @@ services:
       - ./monitoring/dashboard.json:/etc/grafana/dashboards/dashboard.json:ro
       - ./monitoring/dashboards/tenant-load.json:/etc/grafana/dashboards/tenant-load.json:ro
       - grafana-data:/var/lib/grafana
+    configs:
+      - source: grafana-ini
+        target: /etc/grafana/grafana.ini
     depends_on:
       prometheus:
         condition: service_healthy
@@ -198,6 +210,14 @@ networks:
   # no route out, no other service: only the socket proxy and Alloy
   docker-api:
     internal: true
+
+configs:
+  # Grafana adds LDAP to the configurable sign-in settings whatever the list says, and only this file can turn the
+  # toggle off (no environment variable reaches it).
+  grafana-ini:
+    content: |
+      [feature_toggles]
+      ssoSettingsLDAP = false
 
 volumes:
   alloy-data:

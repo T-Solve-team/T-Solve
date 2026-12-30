@@ -30,8 +30,9 @@ Database connections: `max_connections` is 300. Each Workspace takes `TENANT_DB_
 
 ## 1. Prerequisites
 
-- A VPS with Docker Engine and the Compose plugin, about 16 GB RAM, ports 80 and 443 (tcp, and 443 udp) open to the
-  internet, and nothing else listening on them.
+- A VPS with Docker Engine and the Compose plugin 2.23.1 or newer (`docker compose version`;
+  `compose.monitoring.yml` needs it), about 16 GB RAM, ports 80 and 443 (tcp, and 443 udp) open to the internet, and
+  nothing else listening on them.
 - DNS A records to the VPS for: `<domain>`, `www.<domain>`, `login.<domain>`, `admin.<domain>`, `api.<domain>` and
   every company host (`<slug>.<domain>`). No wildcard is needed: Caddy gets one certificate per host.
 - A Google OAuth client with these Authorized redirect URIs (details: `keycloak/staging/README.md`):
