@@ -489,3 +489,6 @@ Master registry of all artifacts in this workspace.
 | — | test-report | identity | pass | artifacts/06-evaluation/identity/kan-687-leftovers-test-report.md |
 | — | review | fe-foundation | pass | artifacts/06-evaluation/fe-foundation/quick-KAN-696-review.md |
 | — | test-report | fe-foundation | pass | artifacts/06-evaluation/fe-foundation/quick-KAN-696-test-report.md |
+| — | review | platform | pass | artifacts/06-evaluation/platform/task-14-edge-caddy-review.md |
+| — | test-report | platform | pass | artifacts/06-evaluation/platform/task-14-edge-caddy-test-report.md |
+| — | session-log | platform | passing | artifacts/05-implementation/platform/task-14-edge-caddy.md |
