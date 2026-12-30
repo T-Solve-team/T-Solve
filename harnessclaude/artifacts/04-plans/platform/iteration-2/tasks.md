@@ -744,3 +744,32 @@ and PostgreSQL connections in limits. The next production release gets the servi
 **Dependencies:** none. Platform Console Task 25 uses it.
 **Visible result:** none on screen until platform-console Task 25.
 **Estimated size:** small
+
+## Task 40: Grafana server administrator for the emails of `GRAFANA_ADMIN_EMAILS` — KAN-721
+
+**Story:** STORY-016
+**Feature:** grafana-server-admin
+**Acceptance criteria:** AC-016.10, AC-016.11, AC-016.18
+**Description:** Design, "Grafana (Task 33; ...; Task 40)": the script reads the second list and puts `'GrafanaAdmin'`
+before `'Viewer'`; compose passes `GRAFANA_ADMIN_EMAILS: ${GRAFANA_ADMIN_EMAILS:-}` and sets
+`GF_AUTH_GENERIC_OAUTH_ALLOW_ASSIGN_GRAFANA_ADMIN: "true"`. `staging.env.example` gets the name as a commented line, so
+`deploy.sh` does not require it (decided in planning). The runbook says how to add and remove a server administrator.
+No realm file changes.
+**Files:**
+- Modify: `infra/monitoring/grafana-oauth.sh`, `infra/compose.monitoring.yml`, `infra/staging.env.example`,
+  `docs/runbooks/grafana-operators.md`
+- Test: `infra/tests/grafana-sso.test.sh`
+  - `expect_roles` learns the result `GrafanaAdmin`; add `GRAFANA_ADMIN_EMAILS` to the `unset` line
+  - `AC-016.18 a verified email of the admin list gets GrafanaAdmin`: trimmed, any case, also when it is in both lists,
+    and when the Operator list is empty
+  - `AC-016.10 an Operator outside the admin list stays Viewer` (edge 124), also with the admin list unset (edge 126)
+  - `AC-016.11 an email in neither list, or unverified, gets no role` (edges 124, 127)
+  - `AC-016.18 a bad admin-list entry cannot widen access and is named in a warning` (edge 125)
+  - the compose check now wants `GF_AUTH_GENERIC_OAUTH_ALLOW_ASSIGN_GRAFANA_ADMIN` = `true` (today it refuses `true`)
+    and `GRAFANA_ADMIN_EMAILS` passed to `grafana`
+**Manual staging steps:** add `GRAFANA_ADMIN_EMAILS=admin@tsolve.io.vn` to the server `.env`; check that the address can
+sign in with Google and that the OAuth consent screen allows it; after the merge recreate `grafana` as in the runbook
+(or confirm that CD applied it, AC-010.13); sign in and see the Server administration menu.
+**Dependencies:** Task 33
+**Visible result:** the listed email sees Grafana's Server administration; other Operators stay Viewer.
+**Estimated size:** small
