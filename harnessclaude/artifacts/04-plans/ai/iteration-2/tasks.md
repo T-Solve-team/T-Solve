@@ -257,3 +257,16 @@ KAN-571.
 **Dependencies:** none
 **Estimated size:** small
 **Verification:** the CI of the pull request.
+
+## Task 15: Chat calls send temperature 0
+
+**Story:** STORY-001
+**Feature:** chat-temperature-zero
+**Jira:** KAN-708 · branch `fix/KAN-708-ai-chat-temperature`
+**Description:** AC-001.1 (2026-12-30): master design "Change 2026-12-30".
+**Files:**
+- Modify: `B/client/OllamaLlmClient.java`
+- Test: `BT/client/OllamaLlmClientTest.java` (case 54, `…_AC_001_1`)
+**Dependencies:** none
+**Estimated size:** small
+**Verification:** the CI of the pull request; then the golden set on staging.

@@ -1537,11 +1537,11 @@
     }
   },
   "ai": {
-    "specHash": "18b6f9f7e25497ef27cef8c499fa141c8501e8b72a69e39bd73b870e4be84f1a",
-    "approvedAt": "2026-12-29T06:53:54.353Z",
+    "specHash": "65943dd95f5cd44592c0d7fb1ab286eae7624164ce11c256cf1eb53781e8377d",
+    "approvedAt": "2026-12-30T08:59:29.980Z",
     "by": "user",
     "acs": {
-      "AC-001.1": "WHEN a caller asks  for a chat completion with a list of messages (each with the role ,  or  and its text), THE ai module SHALL send them in one  with the model ,  and , and SHALL return the text of the answer's message.",
+      "AC-001.1": "WHEN a caller asks  for a chat completion with a list of messages (each with the role ,  or  and its text), THE ai module SHALL send them in one  with the model , ,  and , and SHALL return the text of the answer's message.",
       "AC-001.2": "WHERE the caller gives a JSON schema, THE ai module SHALL send it as the request's  and SHALL return the answer only if its text parses as a JSON object.",
       "AC-001.3": "IF the answer's text is empty or blank, or a JSON answer does not parse as a JSON object, THEN THE ai module SHALL throw .",
       "AC-002.1": "WHEN a caller asks  to embed a list of one or more texts, THE ai module SHALL send them in one  with the model  (default ) and SHALL return one vector per text, in the order of the texts.",
