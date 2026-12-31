@@ -492,6 +492,9 @@ Master registry of all artifacts in this workspace.
 | — | review | platform | pass | artifacts/06-evaluation/platform/task-14-edge-caddy-review.md |
 | — | test-report | platform | pass | artifacts/06-evaluation/platform/task-14-edge-caddy-test-report.md |
 | — | session-log | platform | passing | artifacts/05-implementation/platform/task-14-edge-caddy.md |
+| — | review | platform | pass | artifacts/06-evaluation/platform/task-40-grafana-server-admin-review.md |
+| — | test-report | platform | pass | artifacts/06-evaluation/platform/task-40-grafana-server-admin-test-report.md |
+| — | session-log | platform | passing | artifacts/05-implementation/platform/task-40-grafana-server-admin.md |
 | — | review | fe-foundation | pass | artifacts/06-evaluation/fe-foundation/task-13-msg51-admin-activates-review.md |
 | — | review | fe-foundation | pass | artifacts/06-evaluation/fe-foundation/task-14-forbidden-page-link-review.md |
 | — | review | fe-foundation | pass | artifacts/06-evaluation/fe-foundation/task-15-load-failure-section-name-review.md |

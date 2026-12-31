@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# KAN-524 Task 33 (platform AC-016.10, AC-016.11): Grafana sign-in through the tsolve-ops realm. No stack is started.
+# KAN-524 Task 33 (platform AC-016.10, AC-016.11) and KAN-721 Task 40 (AC-016.18): Grafana sign-in through the
+# tsolve-ops realm. No stack is started, only one Grafana container for the last two checks.
 # Test names below start with their AC id or edge number.
 #
 # infra/monitoring/grafana-oauth.sh is a POSIX sh wrapper, `sh grafana-oauth.sh <command...>`: it builds
-# GF_AUTH_GENERIC_OAUTH_ROLE_ATTRIBUTE_PATH from PLATFORM_OPERATOR_EMAILS and execs the command; warnings go to stderr.
+# GF_AUTH_GENERIC_OAUTH_ROLE_ATTRIBUTE_PATH from PLATFORM_OPERATOR_EMAILS (Viewer) and GRAFANA_ADMIN_EMAILS
+# (GrafanaAdmin) and execs the command; warnings go to stderr.
 # It runs here in the compose's Grafana image, and the expression it builds is evaluated on sample claims with the
 # reference JMESPath engine in a throwaway Python container. Scripts go in over stdin (no mounts).
 # Only Docker and git are needed (pip fetches the engine).
@@ -39,7 +41,7 @@ trap 'rm -rf "$WORK"' EXIT
 
 # A value exported in the shell would win over the test env files in `docker compose`.
 unset GRAFANA_OIDC_CLIENT_SECRET GRAFANA_DISABLE_LOGIN_FORM PLATFORM_OPERATOR_EMAILS GRAFANA_ADMIN_PASSWORD \
-  GRAFANA_ADMIN_USER TSOLVE_DOMAIN TSOLVE_ENV_FILE
+  GRAFANA_ADMIN_USER GRAFANA_ADMIN_EMAILS TSOLVE_DOMAIN TSOLVE_ENV_FILE
 
 # ---- the role expression ---------------------------------------------------------------------------------------------
 EVAL='
@@ -106,7 +108,7 @@ build_expr() {
   }
 }
 
-# expect_roles viewer|none LABEL CLAIMS [LABEL CLAIMS...]: evaluates EXPR; adds every wrong result to DETAIL.
+# expect_roles viewer|admin|none LABEL CLAIMS [LABEL CLAIMS...]: evaluates EXPR; adds every wrong result to DETAIL.
 # "none" is anything that is not a Grafana role, which role_attribute_strict refuses.
 expect_roles() {
   local want="$1" labels=() claims=() i
@@ -127,6 +129,8 @@ expect_roles() {
       DETAIL+=" [${labels[$i]}: the expression does not evaluate (${got[$i]}): $EXPR]"
     elif [[ "$want" == viewer ]]; then
       [[ "${got[$i]}" == '"Viewer"' ]] || DETAIL+=" [${labels[$i]}: expected Viewer, got ${got[$i]}]"
+    elif [[ "$want" == admin ]]; then
+      [[ "${got[$i]}" == '"GrafanaAdmin"' ]] || DETAIL+=" [${labels[$i]}: expected GrafanaAdmin, got ${got[$i]}]"
     else
       case "${got[$i]}" in
         '"Viewer"' | '"Editor"' | '"Admin"' | '"GrafanaAdmin"') DETAIL+=" [${labels[$i]}: expected no role, got ${got[$i]}]" ;;
@@ -145,6 +149,9 @@ claims() {
 ALICE="$(claims alice@example.com)"
 BOB="$(claims bob@example.org)"
 LIST=" Alice@Example.COM , ,bob@example.org "
+ROOT="$(claims root@example.net)"
+CHIEF="$(claims chief@example.org)"
+ADMIN_LIST=" Root@Example.NET , ,chief@example.org "
 
 # no script, no expression: says so once per test
 script_missing() {
@@ -251,6 +258,188 @@ else
 fi
 
 # --------------------------------------------------------------------------------------------------------------------
+NAME="AC-016.18 a verified email of the admin list gets GrafanaAdmin: two entries, trimmed, any case"
+if script_missing; then
+  bad "$NAME:$DETAIL"
+else
+  if build_expr "PLATFORM_OPERATOR_EMAILS=$LIST" "GRAFANA_ADMIN_EMAILS=$ADMIN_LIST"; then
+    expect_roles admin root "$ROOT" chief "$CHIEF"
+  fi
+  if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
+fi
+
+# --------------------------------------------------------------------------------------------------------------------
+NAME="AC-016.18 edge 126 the admin list works when the Operator list is empty or unset"
+if script_missing; then
+  bad "$NAME:$DETAIL"
+else
+  NOT_ADMINS=(alice "$ALICE" "an email in neither list" "$(claims carol@example.com)")
+  if build_expr "PLATFORM_OPERATOR_EMAILS=" "GRAFANA_ADMIN_EMAILS=$ADMIN_LIST"; then
+    expect_roles admin "root (Operator list empty)" "$ROOT"
+    expect_roles none "${NOT_ADMINS[@]}"
+  fi
+  if build_expr "GRAFANA_ADMIN_EMAILS=$ADMIN_LIST"; then # Operator list unset
+    expect_roles admin "root (Operator list unset)" "$ROOT"
+    expect_roles none "${NOT_ADMINS[@]}"
+  fi
+  if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
+fi
+
+# --------------------------------------------------------------------------------------------------------------------
+NAME="AC-016.18 an email in both lists gets GrafanaAdmin, not Viewer"
+if script_missing; then
+  bad "$NAME:$DETAIL"
+else
+  if build_expr "PLATFORM_OPERATOR_EMAILS=$LIST,ROOT@example.net" "GRAFANA_ADMIN_EMAILS=$ADMIN_LIST"; then
+    expect_roles admin root "$ROOT"
+    expect_roles viewer alice "$ALICE"
+  fi
+  if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
+fi
+
+# --------------------------------------------------------------------------------------------------------------------
+NAME="AC-016.10 edge 124 an Operator outside the admin list stays Viewer"
+if script_missing; then
+  bad "$NAME:$DETAIL"
+else
+  if build_expr "PLATFORM_OPERATOR_EMAILS=$LIST" "GRAFANA_ADMIN_EMAILS=$ADMIN_LIST"; then
+    expect_roles viewer alice "$ALICE" bob "$BOB"
+    expect_roles admin root "$ROOT" # control: the admin list is read
+  fi
+  if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
+fi
+
+# --------------------------------------------------------------------------------------------------------------------
+NAME="AC-016.10 edge 126 an empty or unset admin list makes nobody server administrator"
+if script_missing; then
+  bad "$NAME:$DETAIL"
+else
+  NOBODY=(root "$ROOT" "${OUTSIDERS[@]}")
+  if build_expr "PLATFORM_OPERATOR_EMAILS=$LIST" "GRAFANA_ADMIN_EMAILS="; then
+    expect_roles viewer alice "$ALICE" bob "$BOB"
+    expect_roles none "${NOBODY[@]}"
+  fi
+  if build_expr "PLATFORM_OPERATOR_EMAILS=$LIST" "GRAFANA_ADMIN_EMAILS= , "; then
+    expect_roles viewer alice "$ALICE" bob "$BOB"
+    expect_roles none "${NOBODY[@]}"
+  fi
+  if build_expr "PLATFORM_OPERATOR_EMAILS=$LIST"; then # admin list unset
+    expect_roles viewer alice "$ALICE" bob "$BOB"
+    expect_roles none "${NOBODY[@]}"
+  fi
+  if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
+fi
+
+# --------------------------------------------------------------------------------------------------------------------
+NAME="AC-016.11 an email in neither list, or one that only partly matches an admin entry, gets no role"
+if script_missing; then
+  bad "$NAME:$DETAIL"
+else
+  if build_expr "PLATFORM_OPERATOR_EMAILS=$LIST" "GRAFANA_ADMIN_EMAILS=$ADMIN_LIST"; then
+    expect_roles none \
+      "an email in neither list" "$(claims carol@example.com)" \
+      "a longer address before" "$(claims xroot@example.net)" \
+      "a shorter address before" "$(claims oot@example.net)" \
+      "a longer address after" "$(claims root@example.net.evil.test)" \
+      "a shorter address after" "$(claims root@example.ne)" \
+      "the local part only" "$(claims root)" \
+      "the domain only" "$(claims @example.net)" \
+      "an empty email" "$(claims "")"
+    expect_roles admin root "$ROOT" # control: the admin list is read
+  fi
+  if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
+fi
+
+# --------------------------------------------------------------------------------------------------------------------
+NAME="AC-016.11 edge 124 an unverified email gets no role from either list"
+if script_missing; then
+  bad "$NAME:$DETAIL"
+else
+  UNVERIFIED=("no email claim" '{"email_verified":true}')
+  # root: admin list; alice: Operator list; chief: both
+  for email in root@example.net alice@example.com chief@example.org; do
+    UNVERIFIED+=(
+      "$email, email_verified false" "{\"email\":\"$email\",\"email_verified\":false}"
+      "$email, email_verified missing" "{\"email\":\"$email\"}"
+      "$email, email_verified the string \"false\"" "{\"email\":\"$email\",\"email_verified\":\"false\"}"
+    )
+  done
+  if build_expr "PLATFORM_OPERATOR_EMAILS=$LIST,chief@example.org" "GRAFANA_ADMIN_EMAILS=$ADMIN_LIST"; then
+    expect_roles none "${UNVERIFIED[@]}"
+    expect_roles admin "root, verified" "$ROOT" # control: the admin list is read
+  fi
+  if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
+fi
+
+# warned VARIABLE ITEM: one line of WARN_LINES names both, ignoring case
+warned() {
+  local line
+  for line in "${WARN_LINES[@]}"; do
+    [[ "${line,,}" == *"${1,,}"* && "${line,,}" == *"${2,,}"* ]] && return 0
+  done
+  return 1
+}
+
+# --------------------------------------------------------------------------------------------------------------------
+NAME="AC-016.18 edge 125 a bad admin-list entry cannot widen access and is named in a warning"
+if script_missing; then
+  bad "$NAME:$DETAIL"
+else
+  SPACED="root@example.net carol@example.com"
+  SEMICOLON="root@example.net;carol@example.com"
+  BAD_LIST="$(IFS=,; echo "${HOSTILE[*]},$SPACED,$SEMICOLON")"
+  mapfile -t BAD_PARTS < <(tr ',' '\n' <<<"$BAD_LIST" | sed 's/^ *//; s/ *$//')
+  STRANGERS=(mallory "$(claims mallory@evil.test)" carol "$(claims carol@example.com)")
+  for part in "${BAD_PARTS[@]}"; do
+    STRANGERS+=("the entry $part as an email" "$(claims "$part")")
+  done
+  # (a) good and bad items together
+  if build_expr "PLATFORM_OPERATOR_EMAILS=alice@example.com,operator-typo" \
+    "GRAFANA_ADMIN_EMAILS=root@example.net,chief@example.org,$BAD_LIST"; then
+    cp "$WORK/err" "$WORK/admin-warnings"
+    expect_roles admin root "$ROOT"
+    expect_roles viewer alice "$ALICE"
+    expect_roles none "${STRANGERS[@]}"
+    # (b) the warnings name the variable and the rejected item, and no accepted address
+    mapfile -t WARN_LINES <"$WORK/admin-warnings"
+    for part in "${BAD_PARTS[@]}"; do
+      [[ "$part" == 'q@r.s\' ]] && continue # only its effect is checked: it must not break the expression
+      warned GRAFANA_ADMIN_EMAILS "$part" || DETAIL+=" [no GRAFANA_ADMIN_EMAILS warning names the rejected entry $part]"
+    done
+    warned PLATFORM_OPERATOR_EMAILS operator-typo ||
+      DETAIL+=" [no PLATFORM_OPERATOR_EMAILS warning names the rejected entry operator-typo]"
+    REST="$(<"$WORK/admin-warnings")"
+    REST="${REST,,}"
+    REST="${REST//"$SPACED"/}"
+    REST="${REST//"$SEMICOLON"/}"
+    for accepted in root@example.net chief@example.org alice@example.com; do
+      [[ "$REST" != *"$accepted"* ]] || DETAIL+=" [a warning prints the accepted entry $accepted]"
+    done
+  fi
+  # (c) bad items only
+  if build_expr "PLATFORM_OPERATOR_EMAILS=alice@example.com" "GRAFANA_ADMIN_EMAILS=$BAD_LIST"; then
+    expect_roles viewer "alice (only bad admin entries)" "$ALICE"
+    expect_roles none "root (only bad admin entries)" "$ROOT" "${STRANGERS[@]}"
+  fi
+  if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
+fi
+
+# --------------------------------------------------------------------------------------------------------------------
+NAME="AC-016.18 edge 127 an email taken off the admin list is Viewer if it is an Operator, else gets no role"
+if script_missing; then
+  bad "$NAME:$DETAIL"
+else
+  if build_expr "PLATFORM_OPERATOR_EMAILS=$LIST,chief@example.org" "GRAFANA_ADMIN_EMAILS=$ADMIN_LIST"; then
+    expect_roles admin "root, before" "$ROOT" "chief, before" "$CHIEF"
+  fi
+  if build_expr "PLATFORM_OPERATOR_EMAILS=$LIST,chief@example.org" "GRAFANA_ADMIN_EMAILS=other@example.net"; then
+    expect_roles viewer "chief, after" "$CHIEF"
+    expect_roles none "root, after" "$ROOT"
+  fi
+  if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
+fi
+
+# --------------------------------------------------------------------------------------------------------------------
 NAME="AC-016.10 AC-016.11 Grafana signs in only through tsolve-ops with strict roles, no login form, no anonymous access"
 DETAIL=""
 RENDERED="$(monitoring_render GRAFANA_OIDC_CLIENT_SECRET=x PLATFORM_OPERATOR_EMAILS=op@tsolve.example)" || {
@@ -276,8 +465,15 @@ if [[ -n "$RENDERED" ]]; then
   SCOPES=" $(genv GF_AUTH_GENERIC_OAUTH_SCOPES | tr ',' ' ') "
   [[ "$SCOPES" == *" openid "* && "$SCOPES" == *" email "* ]] ||
     DETAIL+=" [GF_AUTH_GENERIC_OAUTH_SCOPES lacks openid or email: '$SCOPES']"
-  [[ "$(genv GF_AUTH_GENERIC_OAUTH_ALLOW_ASSIGN_GRAFANA_ADMIN)" != true ]] ||
-    DETAIL+=" [GF_AUTH_GENERIC_OAUTH_ALLOW_ASSIGN_GRAFANA_ADMIN is true]"
+  # AC-016.18: the expression may give GrafanaAdmin, and the roles follow the lists at every sign-in
+  want GF_AUTH_GENERIC_OAUTH_ALLOW_ASSIGN_GRAFANA_ADMIN true
+  SKIP_SYNC="$(genv GF_AUTH_GENERIC_OAUTH_SKIP_ORG_ROLE_SYNC)"
+  [[ "${SKIP_SYNC,,}" != true ]] || DETAIL+=" [GF_AUTH_GENERIC_OAUTH_SKIP_ORG_ROLE_SYNC is true]"
+  # a server administrator cannot save other sign-in settings on Grafana's screen (they would win over these). Grafana
+  # splits the list on commas and spaces, and ignores an empty variable, so it must be set.
+  PROVIDERS=" $(genv GF_SSO_SETTINGS_CONFIGURABLE_PROVIDERS | tr ',' ' ') "
+  [[ -n "${PROVIDERS// /}" && "$PROVIDERS" != *" generic_oauth "* ]] ||
+    DETAIL+=" [GF_SSO_SETTINGS_CONFIGURABLE_PROVIDERS must be set and must not list generic_oauth, got '$(genv GF_SSO_SETTINGS_CONFIGURABLE_PROVIDERS)']"
   ANONYMOUS="$(genv GF_AUTH_ANONYMOUS_ENABLED)"
   [[ -z "$ANONYMOUS" || "$ANONYMOUS" == false ]] || DETAIL+=" [GF_AUTH_ANONYMOUS_ENABLED is '$ANONYMOUS']"
   # break-glass: the server can bring the login form back for the Grafana admin
@@ -429,6 +625,131 @@ else
   for value in "$ADMIN_PW" "$SECRET"; do
     ! grep -qF "$value" "$WORK/out" "$WORK/err" || DETAIL+=" [the script prints a secret]"
   done
+fi
+if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
+
+# admins_of YAML: grafana's GRAFANA_ADMIN_EMAILS as "=value" ("=" when empty), nothing when it does not get the name
+admins_of() {
+  yq_in "$1" '.services.grafana.environment | to_entries | .[] | select(.key == "GRAFANA_ADMIN_EMAILS") | "=" + .value'
+}
+
+# --------------------------------------------------------------------------------------------------------------------
+NAME="AC-016.18 GRAFANA_ADMIN_EMAILS reaches only Grafana and is optional"
+DETAIL=""
+ADMINS=admin-list@tsolve.example
+OUT="$(monitoring_render GRAFANA_OIDC_CLIENT_SECRET=x "GRAFANA_ADMIN_EMAILS=$ADMINS")" || OUT=""
+if [[ -z "$OUT" ]]; then
+  DETAIL+=" [compose.monitoring.yml does not render: $(head -c 200 "$WORK/err")]"
+else
+  GOT="$(admins_of "$OUT")"
+  [[ "$GOT" == "=$ADMINS" ]] || DETAIL+=" [grafana GRAFANA_ADMIN_EMAILS: expected '=$ADMINS', got '${GOT:-not set}']"
+fi
+env_from "$STAGING_ENV_EXAMPLE" "$WORK/admins.env" "GRAFANA_ADMIN_EMAILS=$ADMINS" GRAFANA_OIDC_CLIENT_SECRET=x
+if OUT="$(compose_of "$WORK/admins.env" --profile ops -f "$STAGING_COMPOSE" -f "$COMPOSE" config 2>"$WORK/err")"; then
+  GOT="$(holders "$OUT" "$ADMINS")"
+  [[ "$GOT" == grafana ]] || DETAIL+=" [services that hold the admin list: expected 'grafana', got '$GOT']"
+else
+  DETAIL+=" [staging + monitoring compose do not render: $(head -c 200 "$WORK/err")]"
+fi
+if OUT="$(monitoring_render GRAFANA_OIDC_CLIENT_SECRET=x)"; then
+  ! grep -q 'GRAFANA_ADMIN_EMAILS.*variable is not set' "$WORK/err" ||
+    DETAIL+=" [without the name compose warns that GRAFANA_ADMIN_EMAILS is not set]"
+  GOT="$(admins_of "$OUT")"
+  [[ "$GOT" == "=" ]] || DETAIL+=" [without the name: expected an empty value on grafana, got '${GOT:-not set}']"
+else
+  DETAIL+=" [compose.monitoring.yml does not render without GRAFANA_ADMIN_EMAILS: $(head -c 200 "$WORK/err")]"
+fi
+if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
+
+# --------------------------------------------------------------------------------------------------------------------
+# commented, because deploy.sh fails on an uncommented name that the server's .env does not have
+NAME="AC-016.18 edge 126 staging.env.example names GRAFANA_ADMIN_EMAILS only as a commented line"
+DETAIL=""
+EXAMPLE="$(tr -d '\r' <"$STAGING_ENV_EXAMPLE")"
+COMMENTED="$(grep -cE '^# ?GRAFANA_ADMIN_EMAILS=' <<<"$EXAMPLE" || true)"
+[[ "$COMMENTED" -eq 1 ]] || DETAIL+=" [expected one '# GRAFANA_ADMIN_EMAILS=' line, got $COMMENTED]"
+! grep -qE '^[[:space:]]*GRAFANA_ADMIN_EMAILS=' <<<"$EXAMPLE" || DETAIL+=" [there is an uncommented GRAFANA_ADMIN_EMAILS line]"
+if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
+
+# ---- what a running Grafana lets its server administrator do ----------------------------------------------------------
+# One Grafana without network or volumes, with the compose's GF_ settings and the files it mounts as `configs`. Basic
+# auth is turned on only here, so that the requests can sign in as the server administrator.
+GRAFANA_ID=""
+trap '[[ -z "$GRAFANA_ID" ]] || docker rm -f -v "$GRAFANA_ID" >/dev/null 2>&1; rm -rf "$WORK"' EXIT
+
+# api METHOD PATH [JSON]: the status code of the request as server administrator; the body is left in $WORK/body
+api() {
+  local out
+  out="$(docker exec "$GRAFANA_ID" curl -s --max-time 20 -u probe:probe-pw -X "$1" -H 'Content-Type: application/json' \
+    ${3:+-d "$3"} -w '\n%{http_code}' "http://127.0.0.1:3000$2")"
+  printf '%s' "${out%$'\n'*}" >"$WORK/body"
+  echo "${out##*$'\n'}"
+}
+# refused LABEL METHOD PATH JSON: the request is understood, from a signed-in administrator, and turned down
+refused() {
+  local code
+  code="$(api "$2" "$3" "$4")"
+  [[ "$code" == 4?? && "$code" != 401 ]] ||
+    DETAIL+=" [$1: expected a refusal, got $code $(head -c 120 "$WORK/body")]"
+}
+start_grafana() {
+  local rendered source target
+  rendered="$(monitoring_render GRAFANA_OIDC_CLIENT_SECRET=x)" || return 1
+  yq_in "$rendered" '.services.grafana.environment | to_entries | .[] | select(.key | test("^GF_"))
+    | .key + "=" + .value' >"$WORK/grafana.env"
+  GRAFANA_ID="$(docker create --network none --env-file "$(winpath "$WORK/grafana.env")" \
+    -e GF_AUTH_BASIC_ENABLED=true -e GF_SECURITY_ADMIN_USER=probe -e GF_SECURITY_ADMIN_PASSWORD=probe-pw \
+    -e GF_PLUGINS_PREINSTALL_DISABLED=true -e GF_ANALYTICS_REPORTING_ENABLED=false \
+    -e GF_ANALYTICS_CHECK_FOR_UPDATES=false "$GRAFANA_IMAGE" 2>"$WORK/err" | tr -d '\r')"
+  [[ -n "$GRAFANA_ID" ]] || return 1
+  while read -r source target <&3; do
+    [[ -n "$source" ]] || continue
+    yq_in "$rendered" ".configs.\"$source\".content" >"$WORK/config"
+    docker cp "$(winpath "$WORK/config")" "$GRAFANA_ID:$target" >/dev/null 2>"$WORK/err" || return 1
+  done 3< <(yq_in "$rendered" '.services.grafana.configs // [] | .[] | .source + " " + .target')
+  docker start "$GRAFANA_ID" >/dev/null 2>"$WORK/err" || return 1
+  docker exec "$GRAFANA_ID" curl -sf -o /dev/null --max-time 5 --retry 120 --retry-delay 1 --retry-max-time 120 \
+    --retry-all-errors http://127.0.0.1:3000/api/health || return 1
+}
+UP=""
+if start_grafana && [[ "$(api GET /api/org)" == 200 ]]; then UP=yes; fi
+
+# --------------------------------------------------------------------------------------------------------------------
+NAME="AC-016.11 the server administrator cannot publish a dashboard or a snapshot readable without sign-in"
+DETAIL=""
+OUT="$(monitoring_render GRAFANA_OIDC_CLIENT_SECRET=x)" || OUT=""
+for var in GF_PUBLIC_DASHBOARDS_ENABLED GF_SNAPSHOTS_ENABLED; do
+  GOT="$(yq_in "$OUT" ".services.grafana.environment.$var // \"unset\"")"
+  [[ "$GOT" == false ]] || DETAIL+=" [$var: expected 'false', got '$GOT']"
+done
+if [[ -z "$UP" ]]; then
+  DETAIL+=" [setup: Grafana does not answer the server administrator: $(head -c 200 "$WORK/err")]"
+else
+  CODE="$(api POST /api/dashboards/db '{"dashboard":{"uid":"probe","title":"probe"},"overwrite":true}')"
+  [[ "$CODE" == 200 ]] || DETAIL+=" [setup: cannot create a dashboard: $CODE]" # control: the requests may write
+  refused "public dashboard" POST /api/dashboards/uid/probe/public-dashboards '{"isEnabled":true,"share":"public"}'
+  # a snapshot must name a dashboard that exists, else Grafana refuses it for that reason
+  refused "snapshot" POST /api/snapshots '{"dashboard":{"uid":"probe","title":"probe"},"name":"probe","expires":60}'
+fi
+if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
+
+# --------------------------------------------------------------------------------------------------------------------
+NAME="AC-016.10 the server administrator cannot save LDAP sign-in settings (the mounted grafana.ini)"
+DETAIL=""
+OUT="$(monitoring_render GRAFANA_OIDC_CLIENT_SECRET=x)" || OUT=""
+SOURCE="$(yq_in "$OUT" '.services.grafana.configs // [] | .[] | select(.target == "/etc/grafana/grafana.ini") | .source')"
+if [[ -z "$SOURCE" ]]; then
+  DETAIL+=" [nothing is mounted at /etc/grafana/grafana.ini]"
+else
+  INI="$(yq_in "$OUT" ".configs.\"$SOURCE\".content")"
+  awk '/^\[/ {on = ($0 == "[feature_toggles]")} on && /^ssoSettingsLDAP *= *false *$/ {found = 1} END {exit !found}' \
+    <<<"$INI" || DETAIL+=" [the mounted grafana.ini does not set ssoSettingsLDAP = false under [feature_toggles]]"
+fi
+if [[ -z "$UP" ]]; then
+  DETAIL+=" [setup: Grafana does not answer the server administrator: $(head -c 200 "$WORK/err")]"
+else
+  refused "LDAP settings" PUT /api/v1/sso-settings/ldap \
+    '{"settings":{"enabled":true,"config":{"servers":[{"host":"ldap.example","port":389,"search_filter":"(uid=%s)","search_base_dns":["dc=example"]}]}}}}'
 fi
 if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
 

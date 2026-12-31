@@ -708,9 +708,10 @@
         "console-workspace-create": "in-progress",
         "console-service": "passing",
         "jira-connected-gauge": "passing",
-        "company-creation-date": "passing"
+        "company-creation-date": "passing",
+        "grafana-server-admin": "passing"
       },
-      "lastUpdated": "2026-12-30T01:18:46.749Z",
+      "lastUpdated": "2026-12-31T15:21:07.114Z",
       "branch": "feat/platform",
       "repos": [
         "default"
