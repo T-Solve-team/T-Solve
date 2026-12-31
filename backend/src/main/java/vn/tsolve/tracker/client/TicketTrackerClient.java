@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import vn.tsolve.tracker.dto.CommentRun;
+import vn.tsolve.tracker.dto.DoneTransition;
 import vn.tsolve.tracker.dto.JiraAccount;
 import vn.tsolve.tracker.dto.TrackerAssignedIssues;
 import vn.tsolve.tracker.dto.TrackerAssigneeChange;
@@ -134,11 +135,8 @@ public interface TicketTrackerClient {
     /** Writes the JSON value of a Jira issue property (STORY-018, TR2). */
     void setIssueProperty(JiraAccount account, String issueKey, String propertyKey, JsonNode value);
 
-    /**
-     * Returns the id of the first available workflow transition whose target status category is {@code done}, or empty
-     * when none exists (STORY-018, AC-018.2).
-     */
-    Optional<String> doneTransition(JiraAccount account, String issueKey);
+    /** The one step to Done T-Solve may make by itself now, or why there is none (TR12, AC-017.7). */
+    DoneTransition doneTransition(JiraAccount account, String issueKey);
 
     /** Transitions the issue in Jira using the given transition id (STORY-018, AC-018.2). */
     void transition(JiraAccount account, String issueKey, String transitionId);

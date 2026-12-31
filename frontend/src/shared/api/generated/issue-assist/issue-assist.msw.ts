@@ -38,6 +38,7 @@ export const getAnswerIssueResponseMock = (
   answer: faker.helpers.arrayElement([faker.helpers.arrayElement(Object.values(AnswerKind)), null]),
   recorded: faker.datatype.boolean(),
   reasonAllowed: faker.datatype.boolean(),
+  closed: faker.datatype.boolean(),
   ...overrideResponse,
 });
 

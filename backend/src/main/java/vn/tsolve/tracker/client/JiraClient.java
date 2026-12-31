@@ -30,6 +30,7 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 import vn.tsolve.tracker.dto.CommentRun;
+import vn.tsolve.tracker.dto.DoneTransition;
 import vn.tsolve.tracker.dto.JiraAccount;
 import vn.tsolve.tracker.dto.TrackerAssignedIssues;
 import vn.tsolve.tracker.dto.TrackerAssigneeChange;
@@ -968,26 +969,11 @@ public class JiraClient implements TicketTrackerClient {
     }
 
     @Override
-    public Optional<String> doneTransition(JiraAccount account, String issueKey) {
+    public DoneTransition doneTransition(JiraAccount account, String issueKey) {
         if (issueKey == null || issueKey.isBlank()) {
             throw new IllegalArgumentException("Issue key is required");
         }
-        JsonNode response = call(() ->
-                http(account).get().uri(ISSUE_TRANSITIONS, issueKey).retrieve().body(JsonNode.class));
-        if (response == null || !response.path("transitions").isArray()) {
-            throw new JiraUnavailableException(0);
-        }
-        for (JsonNode transition : response.path("transitions")) {
-            if ("done"
-                    .equals(transition
-                            .path("to")
-                            .path("statusCategory")
-                            .path("key")
-                            .asText())) {
-                return Optional.of(requiredString(transition, "id"));
-            }
-        }
-        return Optional.empty();
+        return DoneTransition.choose(transitions(account, issueKey));
     }
 
     @Override

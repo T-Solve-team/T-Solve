@@ -49,6 +49,8 @@ import vn.tsolve.identity.service.JiraAccountLinkLookup;
 import vn.tsolve.tracker.client.TicketTrackerClient;
 import vn.tsolve.tracker.dto.ActorType;
 import vn.tsolve.tracker.dto.AutoClose;
+import vn.tsolve.tracker.dto.DoneTransition;
+import vn.tsolve.tracker.dto.DoneTransition.Problem;
 import vn.tsolve.tracker.dto.HandoverResult;
 import vn.tsolve.tracker.dto.IssueNotice;
 import vn.tsolve.tracker.dto.IssueOutcome;
@@ -117,7 +119,7 @@ class CountdownCloseTest {
 
         given(jira.doneTransition(JIRA_ACCOUNT, ISSUE_KEY)).willAnswer(inv -> {
             jiraCalledInTx.set(trackingTransactions.inTransaction());
-            return Optional.of(TRANSITION_DONE_ID);
+            return DoneTransition.of(TRANSITION_DONE_ID);
         });
         doAnswer(inv -> {
                     if (trackingTransactions.inTransaction()) {
@@ -172,7 +174,7 @@ class CountdownCloseTest {
         IssueAssistEventRepository eventRepository = mock(IssueAssistEventRepository.class);
         IssueAssistRecorderImpl realRecorder = new IssueAssistRecorderImpl(suggestionResultRepository, eventRepository);
 
-        given(jira.doneTransition(JIRA_ACCOUNT, ISSUE_KEY)).willReturn(Optional.of(TRANSITION_DONE_ID));
+        given(jira.doneTransition(JIRA_ACCOUNT, ISSUE_KEY)).willReturn(DoneTransition.of(TRANSITION_DONE_ID));
         given(suggestionResultRepository.markClosedNoResponse(SUGGESTION_ID, NOW))
                 .willReturn(1);
         given(suggestionResultRepository.findByJiraIssueKey(ISSUE_KEY)).willReturn(Optional.of(row));
@@ -213,7 +215,7 @@ class CountdownCloseTest {
         CountdownServiceImpl countdown = tickService(row, OPEN_MEDIUM_ISSUE);
         given(jira.commentAuthorsSince(JIRA_ACCOUNT, ISSUE_KEY, COMMENTED_AT)).willReturn(List.of());
         given(jira.assigneeChangesSince(JIRA_ACCOUNT, ISSUE_KEY, COMMENTED_AT)).willReturn(List.of());
-        given(jira.doneTransition(JIRA_ACCOUNT, ISSUE_KEY)).willReturn(Optional.of(TRANSITION_DONE_ID));
+        given(jira.doneTransition(JIRA_ACCOUNT, ISSUE_KEY)).willReturn(DoneTransition.of(TRANSITION_DONE_ID));
         given(suggestionResultRepository.markClosedNoResponse(SUGGESTION_ID, NOW))
                 .willReturn(1);
 
@@ -314,16 +316,20 @@ class CountdownCloseTest {
             delimiter = '|',
             value = {
                 "NO_TRANSITION   | NO_DONE_TRANSITION | Closing for no response failed: the workflow has no transition to Done.",
+                "NO_TRANSITION   | SEVERAL_DONE_TRANSITIONS | Closing for no response failed: the workflow has more than one way to Done.",
+                "NO_TRANSITION   | DONE_NEEDS_FIELD | Closing for no response failed: the change to Done has a required field.",
+                "NO_TRANSITION   | DONE_MEANS_CANCELLED | Closing for no response failed: the only way to Done means cancelled.",
                 "TRANSITION_403  | CLOSE_REFUSED_403  | Closing for no response failed: Jira refused the transition (HTTP 403).",
                 "READ_403        | CLOSE_REFUSED_403  | Closing for no response failed: Jira refused the transition (HTTP 403)."
             })
-    void handsOverAndTellsProjectManagersWhenThereIsNoDoneTransitionOrJiraRefuses_AC_018_8_row_94(
+    void handsOverAndTellsProjectManagersWhenTSolveMayNotCloseOrJiraRefuses_AC_018_8_AC_017_7_row_94(
             String failure, String reason, String text) {
         SuggestionResult row = closeDueRow(0, BEST_TICKET_ID);
         if ("NO_TRANSITION".equals(failure)) {
-            given(jira.doneTransition(JIRA_ACCOUNT, ISSUE_KEY)).willReturn(Optional.empty());
+            given(jira.doneTransition(JIRA_ACCOUNT, ISSUE_KEY))
+                    .willReturn(DoneTransition.none(Problem.valueOf(reason)));
         } else if ("TRANSITION_403".equals(failure)) {
-            given(jira.doneTransition(JIRA_ACCOUNT, ISSUE_KEY)).willReturn(Optional.of(TRANSITION_DONE_ID));
+            given(jira.doneTransition(JIRA_ACCOUNT, ISSUE_KEY)).willReturn(DoneTransition.of(TRANSITION_DONE_ID));
             doThrow(new JiraRejectedException(403)).when(jira).transition(JIRA_ACCOUNT, ISSUE_KEY, TRANSITION_DONE_ID);
         } else {
             doThrow(new JiraRejectedException(403)).when(jira).doneTransition(JIRA_ACCOUNT, ISSUE_KEY);
@@ -388,7 +394,7 @@ class CountdownCloseTest {
         CountdownServiceImpl countdown = tickService(row, OPEN_MEDIUM_ISSUE);
         given(jira.commentAuthorsSince(JIRA_ACCOUNT, ISSUE_KEY, COMMENTED_AT)).willReturn(List.of());
         given(jira.assigneeChangesSince(JIRA_ACCOUNT, ISSUE_KEY, COMMENTED_AT)).willReturn(List.of());
-        given(jira.doneTransition(JIRA_ACCOUNT, ISSUE_KEY)).willReturn(Optional.of(TRANSITION_DONE_ID));
+        given(jira.doneTransition(JIRA_ACCOUNT, ISSUE_KEY)).willReturn(DoneTransition.of(TRANSITION_DONE_ID));
         doThrow(new JiraUnavailableException(503)).when(jira).transition(JIRA_ACCOUNT, ISSUE_KEY, TRANSITION_DONE_ID);
         given(suggestionResultRepository.recordAttemptAndHoldUntil(eq(SUGGESTION_ID), any()))
                 .willAnswer(inv -> {
@@ -453,7 +459,7 @@ class CountdownCloseTest {
         IssueAssistEventRepository eventRepository = mock(IssueAssistEventRepository.class);
         IssueAssistRecorderImpl realRecorder = new IssueAssistRecorderImpl(suggestionResultRepository, eventRepository);
 
-        given(jira.doneTransition(JIRA_ACCOUNT, ISSUE_KEY)).willReturn(Optional.empty());
+        given(jira.doneTransition(JIRA_ACCOUNT, ISSUE_KEY)).willReturn(DoneTransition.none(Problem.NO_DONE_TRANSITION));
         given(suggestionResultRepository.findByJiraIssueKey(ISSUE_KEY)).willReturn(Optional.of(row));
         given(eventRepository.insertIfAbsent(
                         SUGGESTION_ID,
@@ -557,7 +563,7 @@ class CountdownCloseTest {
         CountdownServiceImpl countdown = tickService(row, OPEN_MEDIUM_ISSUE);
         given(jira.commentAuthorsSince(JIRA_ACCOUNT, ISSUE_KEY, COMMENTED_AT)).willReturn(List.of());
         given(jira.assigneeChangesSince(JIRA_ACCOUNT, ISSUE_KEY, COMMENTED_AT)).willReturn(List.of());
-        given(jira.doneTransition(JIRA_ACCOUNT, ISSUE_KEY)).willReturn(Optional.of(TRANSITION_DONE_ID));
+        given(jira.doneTransition(JIRA_ACCOUNT, ISSUE_KEY)).willReturn(DoneTransition.of(TRANSITION_DONE_ID));
         doThrow(new JiraUnavailableException(503)).when(jira).transition(JIRA_ACCOUNT, ISSUE_KEY, TRANSITION_DONE_ID);
         doThrow(new JiraUnavailableException(503))
                 .when(handover)
@@ -623,7 +629,7 @@ class CountdownCloseTest {
     @Test
     void recordsActionFailedBeforeHandingOver_BUG_456() {
         SuggestionResult row = closeDueRow(0, BEST_TICKET_ID);
-        given(jira.doneTransition(JIRA_ACCOUNT, ISSUE_KEY)).willReturn(Optional.empty());
+        given(jira.doneTransition(JIRA_ACCOUNT, ISSUE_KEY)).willReturn(DoneTransition.none(Problem.NO_DONE_TRANSITION));
         given(handover.handOver(ISSUE_KEY, IssueOutcome.HANDED_TO_PERSON, "CLOSE_FAILED"))
                 .willReturn(new HandoverResult(HandoverResult.Status.ASSIGNED_DEFAULT, RESOLVER_ID, null));
         given(ports.projectManagers(PROJECT_ID)).willReturn(Set.of(PM_ID));
@@ -658,7 +664,7 @@ class CountdownCloseTest {
     @Test
     void keepsActionFailedWhenHandOverIsUnavailable_BUG_456() {
         SuggestionResult row = closeDueRow(0, BEST_TICKET_ID);
-        given(jira.doneTransition(JIRA_ACCOUNT, ISSUE_KEY)).willReturn(Optional.empty());
+        given(jira.doneTransition(JIRA_ACCOUNT, ISSUE_KEY)).willReturn(DoneTransition.none(Problem.NO_DONE_TRANSITION));
         doThrow(new JiraUnavailableException(503))
                 .when(handover)
                 .handOver(ISSUE_KEY, IssueOutcome.HANDED_TO_PERSON, "CLOSE_FAILED");
@@ -688,7 +694,7 @@ class CountdownCloseTest {
     @Test
     void doesNotOverwriteOutcomeOrRecordEventWhenReporterAnsweredSolvedMeanwhile_AC_018_2_row_93() {
         SuggestionResult row = closeDueRow(0, BEST_TICKET_ID);
-        given(jira.doneTransition(JIRA_ACCOUNT, ISSUE_KEY)).willReturn(Optional.of(TRANSITION_DONE_ID));
+        given(jira.doneTransition(JIRA_ACCOUNT, ISSUE_KEY)).willReturn(DoneTransition.of(TRANSITION_DONE_ID));
         given(suggestionResultRepository.markClosedNoResponse(SUGGESTION_ID, NOW))
                 .willReturn(0);
 
@@ -703,7 +709,7 @@ class CountdownCloseTest {
     @Test
     void propagatesJira401SoTickPausesWorkspaceInsteadOfHandingOver_AC_018_6() {
         SuggestionResult row = closeDueRow(0, BEST_TICKET_ID);
-        given(jira.doneTransition(JIRA_ACCOUNT, ISSUE_KEY)).willReturn(Optional.of(TRANSITION_DONE_ID));
+        given(jira.doneTransition(JIRA_ACCOUNT, ISSUE_KEY)).willReturn(DoneTransition.of(TRANSITION_DONE_ID));
         doThrow(new JiraRejectedException(401)).when(jira).transition(JIRA_ACCOUNT, ISSUE_KEY, TRANSITION_DONE_ID);
 
         assertThatThrownBy(() -> closeStep().run(row, OPEN_MEDIUM_ISSUE, JIRA_ACCOUNT, NOW))
@@ -717,7 +723,7 @@ class CountdownCloseTest {
     void logsOnlyIssueKeyReasonAttemptAndStatusNeverSummaryOrToken_AC_021_7(CapturedOutput output) {
         SuggestionResult row = closeDueRow(2, BEST_TICKET_ID);
         lenient().when(row.getIssueSummary()).thenReturn("Confidential payroll outage for alice@acme.test");
-        given(jira.doneTransition(JIRA_ACCOUNT, ISSUE_KEY)).willReturn(Optional.of(TRANSITION_DONE_ID));
+        given(jira.doneTransition(JIRA_ACCOUNT, ISSUE_KEY)).willReturn(DoneTransition.of(TRANSITION_DONE_ID));
         doThrow(new JiraUnavailableException(503)).when(jira).transition(JIRA_ACCOUNT, ISSUE_KEY, TRANSITION_DONE_ID);
         given(handover.handOver(ISSUE_KEY, IssueOutcome.HANDED_TO_PERSON, "CLOSE_FAILED"))
                 .willReturn(new HandoverResult(HandoverResult.Status.ASSIGNED_DEFAULT, RESOLVER_ID, null));
@@ -803,19 +809,18 @@ class CountdownCloseTest {
             delimiter = '|',
             nullValues = "NULL",
             value = {
-                "NULL        | ITSUP | ITSUP-42 | ITSUP-42    | ITSUP | false",
-                "'  '        | NULL  | ITSUP-42 | ITSUP-42    | ITSUP | true",
-                "Printer jam | ' '   | ITSUP-42 | Printer jam | ITSUP | false",
-                "Printer jam | NULL  | NODASH   | Printer jam | NULL  | false"
+                "NULL        | ITSUP | ITSUP-42 | ITSUP-42    | ITSUP",
+                "'  '        | NULL  | ITSUP-42 | ITSUP-42    | ITSUP",
+                "Printer jam | ' '   | ITSUP-42 | Printer jam | ITSUP",
+                "Printer jam | NULL  | NODASH   | Printer jam | NULL"
             })
     void namesTheIssueByTitleAndProjectWhenTellingManagersTheCloseFailed_AC_018_8(
-            String summary, String projectKey, String issueKey, String title, String project, boolean nullAnswer) {
+            String summary, String projectKey, String issueKey, String title, String project) {
         SuggestionResult row = closeDueRow(0, BEST_TICKET_ID);
         lenient().when(row.getJiraIssueKey()).thenReturn(issueKey);
         lenient().when(row.getIssueSummary()).thenReturn(summary);
         TrackerIssueState state = new TrackerIssueState("indeterminate", "Medium", null, null, projectKey, "software");
-        Optional<String> noTransition = nullAnswer ? null : Optional.empty();
-        given(jira.doneTransition(JIRA_ACCOUNT, issueKey)).willReturn(noTransition);
+        given(jira.doneTransition(JIRA_ACCOUNT, issueKey)).willReturn(DoneTransition.none(Problem.NO_DONE_TRANSITION));
 
         closeStep().run(row, state, JIRA_ACCOUNT, NOW);
 

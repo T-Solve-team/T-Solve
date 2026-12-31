@@ -54,6 +54,7 @@ import vn.tsolve.ticket.service.IssueSecurityLevels;
 import vn.tsolve.ticket.service.SolutionDraftService;
 import vn.tsolve.ticket.service.SolutionFormTicketService;
 import vn.tsolve.tracker.service.IssueAnswerService;
+import vn.tsolve.tracker.service.IssueOutcomes;
 
 class SolutionRewriteJobTest {
     private static final JiraAppPrincipal CALLER = new JiraAppPrincipal("cloud", "account", null);
@@ -288,7 +289,8 @@ class SolutionRewriteJobTest {
                 jobs,
                 mock(IssueAssistPanelReader.class),
                 mock(IssueSecurityLevels.class),
-                mock(IssueAnswerService.class));
+                mock(IssueAnswerService.class),
+                mock(IssueOutcomes.class));
     }
 
     private void drain() {

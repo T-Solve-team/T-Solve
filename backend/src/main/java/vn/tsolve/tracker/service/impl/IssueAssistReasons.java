@@ -14,10 +14,20 @@ final class IssueAssistReasons {
         }
         return switch (reasonCode) {
             case "NO_DONE_TRANSITION" -> "Closing for no response failed: the workflow has no transition to Done.";
+            case "SEVERAL_DONE_TRANSITIONS" ->
+                "Closing for no response failed: the workflow has more than one way to Done.";
+            case "DONE_NEEDS_FIELD" -> "Closing for no response failed: the change to Done has a required field.";
+            case "DONE_MEANS_CANCELLED" -> "Closing for no response failed: the only way to Done means cancelled.";
             case "CLOSE_UNAVAILABLE" -> "Closing for no response failed: Jira was unavailable after retries.";
             case "CLOSE_REFUSED" -> "Closing for no response failed: Jira refused the transition.";
             case "SOLVED_NO_DONE_TRANSITION" ->
                 "Closing after the Reporter's Solved failed: the workflow has no transition to Done.";
+            case "SOLVED_SEVERAL_DONE_TRANSITIONS" ->
+                "Closing after the Reporter's Solved failed: the workflow has more than one way to Done.";
+            case "SOLVED_DONE_NEEDS_FIELD" ->
+                "Closing after the Reporter's Solved failed: the change to Done has a required field.";
+            case "SOLVED_DONE_MEANS_CANCELLED" ->
+                "Closing after the Reporter's Solved failed: the only way to Done means cancelled.";
             case "SOLVED_CLOSE_REFUSED" -> "Closing after the Reporter's Solved failed: Jira refused the transition.";
             case "JIRA_NOT_CONNECTED" -> "Action failed: the workspace has no connected Jira account.";
             case "JIRA_READ_REFUSED" -> "Action failed: Jira refused to read the issue.";
@@ -33,6 +43,21 @@ final class IssueAssistReasons {
             case "JIRA_UNAVAILABLE" -> "Action failed: Jira was temporarily unavailable.";
             default -> statusSuffixedText(reasonCode);
         };
+    }
+
+    /** What the person in charge has to do when T-Solve did not close a solved Issue (AC-017.8, AC-017.9). */
+    static String closingNote(String reasonCode) {
+        String why =
+                switch (reasonCode) {
+                    case "SOLVED_NO_DONE_TRANSITION" -> "the workflow has no way to Done from this status.";
+                    case "SOLVED_SEVERAL_DONE_TRANSITIONS" -> "the workflow has more than one way to Done.";
+                    case "SOLVED_DONE_NEEDS_FIELD" -> "the change to Done has a required field.";
+                    case "SOLVED_DONE_MEANS_CANCELLED" -> "the only way to Done means cancelled.";
+                    case "SOLVED_CLOSE_REFUSED" -> "Jira refused the change.";
+                    default -> "T-Solve is not connected to Jira.";
+                };
+        return "The reporter confirmed that this issue is solved. Please close it in Jira. T-Solve did not close it: "
+                + why;
     }
 
     private static String statusSuffixedText(String reasonCode) {

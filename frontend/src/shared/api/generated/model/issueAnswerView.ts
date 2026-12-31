@@ -21,4 +21,6 @@ export interface IssueAnswerView {
   recorded: boolean;
   /** True while a Not solved reason may still be sent (AC-017.3). */
   reasonAllowed: boolean;
+  /** True when T-Solve closed the Issue with this answer; false when a person has to close it in Jira (AC-017.3, AC-017.6). */
+  closed: boolean;
 }

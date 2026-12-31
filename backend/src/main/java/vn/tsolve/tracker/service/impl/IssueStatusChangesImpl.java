@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -85,8 +86,12 @@ public class IssueStatusChangesImpl implements IssueStatusChanges {
 
     @Override
     public void movedIntoDone(String issueKey, Instant at) {
+        AtomicReference<SuggestionResult> solvedOpen = new AtomicReference<>();
         try {
             repository.findByJiraIssueKey(issueKey).ifPresent(row -> {
+                if (row.getOutcome() == IssueOutcome.SOLVED_AUTOMATICALLY && row.getClosedAt() == null) {
+                    solvedOpen.set(row);
+                }
                 int expired = tokens.expireAll(row.getId(), at);
                 log.info("{} moved into Done: {} answer links expired", issueKey, expired);
             });
@@ -97,14 +102,21 @@ public class IssueStatusChangesImpl implements IssueStatusChanges {
                     e.getClass().getSimpleName());
         }
         try {
-            transactions.run(
-                    () -> events.publishEvent(new IssueClosedEvent(issueKey, IssueOutcome.CLOSED_IN_JIRA, null)));
+            transactions.run(() -> events.publishEvent(closedEvent(issueKey, solvedOpen.get(), at)));
         } catch (RuntimeException e) {
             log.warn(
                     "Issue closed event not published for {}: {}",
                     issueKey,
                     e.getClass().getSimpleName());
         }
+    }
+
+    // AC-017.10: a person closed an Issue the Reporter had confirmed; the first close counts the Solution's use.
+    private IssueClosedEvent closedEvent(String issueKey, SuggestionResult solvedOpen, Instant at) {
+        if (solvedOpen != null && repository.markSolvedIssueClosed(solvedOpen.getId(), at) > 0) {
+            return new IssueClosedEvent(issueKey, IssueOutcome.SOLVED_AUTOMATICALLY, solvedOpen.getBestTicketId());
+        }
+        return new IssueClosedEvent(issueKey, IssueOutcome.CLOSED_IN_JIRA, null);
     }
 
     @Override
@@ -214,10 +226,12 @@ public class IssueStatusChangesImpl implements IssueStatusChanges {
         }
     }
 
-    // AC-019.2, AC-019.6: closed by T-Solve (which always sets closed_at), not already REOPENED, and moved out of
+    // AC-019.2, AC-019.6: closed after T-Solve's answer (closed_at is set at the close), not already REOPENED, and
+    // moved out of
     // Done within Z calendar days.
     private boolean reopenedInTime(SuggestionResult row, Instant at) {
         return CLOSED_BY_TSOLVE.contains(row.getOutcome())
+                && row.getClosedAt() != null
                 && Duration.between(row.getClosedAt(), at).compareTo(reopenWindow) <= 0;
     }
 
