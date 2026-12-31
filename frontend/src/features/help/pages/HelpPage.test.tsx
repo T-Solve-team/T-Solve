@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { msg } from '@/shared/messages';
 import { renderApp } from '@/test/render';
@@ -76,6 +76,32 @@ describe('HelpPage', () => {
     await waitFor(() => expect(scroll).toHaveBeenCalledTimes(1));
     await user.click(link);
     await waitFor(() => expect(scroll).toHaveBeenCalledTimes(2));
+  });
+
+  it('AC-014.5 returns to the guide heading after scrolling down (BUG-822)', async () => {
+    const user = userEvent.setup();
+    renderApp('/help/employee', { role: 'EMPLOYEE' });
+    const heading = await screen.findByRole('heading', { name: 'Employee guide' }, slow);
+    const button = { name: 'Back to top' };
+    expect(screen.queryByRole('button', button)).not.toBeInTheDocument();
+
+    const scrollTo = vi.fn();
+    const focus = vi.spyOn(heading, 'focus');
+    try {
+      vi.stubGlobal('scrollTo', scrollTo);
+      vi.stubGlobal('pageYOffset', 600);
+      fireEvent.scroll(window);
+      const backToTop = await screen.findByRole('button', button);
+      expect(backToTop).toBeVisible();
+
+      await user.click(backToTop);
+      expect(heading).toHaveFocus();
+      expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+      await waitFor(() => expect(scrollTo).toHaveBeenCalledWith(0, 0));
+    } finally {
+      focus.mockRestore();
+      vi.unstubAllGlobals();
+    }
   });
 });
 
