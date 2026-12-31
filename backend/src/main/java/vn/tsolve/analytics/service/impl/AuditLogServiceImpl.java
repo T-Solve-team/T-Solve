@@ -8,8 +8,13 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.ResolverStyle;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -22,6 +27,7 @@ import vn.tsolve.analytics.entity.AuditLogEntry;
 import vn.tsolve.analytics.exception.InvalidAuditFilterException;
 import vn.tsolve.analytics.mapper.AuditEntryMapper;
 import vn.tsolve.analytics.repository.AuditLogEntryRepository;
+import vn.tsolve.analytics.repository.AuditTargetNameRepository;
 import vn.tsolve.analytics.service.AuditLogService;
 import vn.tsolve.common.audit.AuditAction;
 import vn.tsolve.common.util.DistantPages;
@@ -33,12 +39,17 @@ public class AuditLogServiceImpl implements AuditLogService {
     private static final DateTimeFormatter DATE =
             DateTimeFormatter.ofPattern("uuuu-MM-dd").withResolverStyle(ResolverStyle.STRICT);
     private final AuditLogEntryRepository repository;
+    private final AuditTargetNameRepository targets;
     private final AuditEntryMapper mapper;
     private final Clock clock;
 
     public AuditLogServiceImpl(
-            AuditLogEntryRepository repository, AuditEntryMapper mapper, ObjectProvider<Clock> clocks) {
+            AuditLogEntryRepository repository,
+            AuditTargetNameRepository targets,
+            AuditEntryMapper mapper,
+            ObjectProvider<Clock> clocks) {
         this.repository = repository;
+        this.targets = targets;
         this.mapper = mapper;
         this.clock = clocks.getIfAvailable(Clock::systemUTC);
     }
@@ -105,6 +116,37 @@ public class AuditLogServiceImpl implements AuditLogService {
             }
             return cb.and(predicates.toArray(Predicate[]::new));
         };
-        return DistantPages.find(pageable, p -> repository.findAll(filters, p)).map(mapper::toResponse);
+        var entries = DistantPages.find(pageable, p -> repository.findAll(filters, p));
+        var names = findTargetNames(entries);
+        return entries.map(entry -> mapper.toResponse(entry, resourceName(entry, names.get(entry.getTargetType()))));
+    }
+
+    private Map<String, Map<UUID, String>> findTargetNames(Page<AuditLogEntry> entries) {
+        Map<String, Set<UUID>> idsByType = new HashMap<>();
+        for (var entry : entries) {
+            String type = entry.getTargetType();
+            if (AuditTargetNameRepository.supports(type)) {
+                idsByType.computeIfAbsent(type, ignored -> new HashSet<>()).add(entry.getTargetId());
+            }
+        }
+        Map<String, Map<UUID, String>> names = new HashMap<>();
+        idsByType.forEach((type, ids) -> names.put(type, targets.findNames(type, ids)));
+        return names;
+    }
+
+    private static String resourceName(AuditLogEntry entry, Map<UUID, String> names) {
+        // An unsupported type must never fall back to details, especially a private chat session.
+        if (names == null) {
+            return null;
+        }
+        String current = names.get(entry.getTargetId());
+        var details = entry.getDetails();
+        if (current != null || details == null) {
+            return current;
+        }
+        if (details.get("name") instanceof String name && !name.isBlank()) {
+            return name;
+        }
+        return details.get("title") instanceof String title && !title.isBlank() ? title : null;
     }
 }

@@ -15,6 +15,8 @@ export interface AuditEntry {
   action: AuditAction;
   resourceType: string;
   resourceId: string;
+  /** @nullable */
+  resourceName: string | null;
   /**
    * Optional read-model summary; no database change is proposed by this frontend work.
    * @nullable

@@ -91,9 +91,17 @@ export function VersionCompare({ versions, initialLeftId, initialRightId }: Vers
       </Flex>
 
       {left.isError ? (
-        <ErrorState error={left.error} onRetry={() => void left.refetch()} />
+        <ErrorState
+          sectionName="Base version"
+          error={left.error}
+          onRetry={() => void left.refetch()}
+        />
       ) : right.isError ? (
-        <ErrorState error={right.error} onRetry={() => void right.refetch()} />
+        <ErrorState
+          sectionName="Compared version"
+          error={right.error}
+          onRetry={() => void right.refetch()}
+        />
       ) : left.isPending || right.isPending ? (
         <LoadingState />
       ) : (

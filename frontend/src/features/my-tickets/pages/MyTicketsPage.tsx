@@ -210,7 +210,11 @@ export function MyTicketsPage() {
       </Flex>
       {/* One error box: when the list failed too, its Try again reloads both (BUG-803). */}
       {filters.isError && !tableError && (
-        <ErrorState error={filters.error} onRetry={() => void filters.refetch()} />
+        <ErrorState
+          sectionName="Project and Status"
+          error={filters.error}
+          onRetry={() => void filters.refetch()}
+        />
       )}
       <DataTable<MyTicket>
         label="My Tickets"
