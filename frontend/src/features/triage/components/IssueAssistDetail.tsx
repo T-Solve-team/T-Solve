@@ -58,7 +58,9 @@ export function IssueAssistDetail({ issueKey }: { issueKey: string }) {
   if (query.isError) {
     const { error } = query;
     if (isApiError(error) && (error.status === 403 || error.status === 404)) return <EmptyState />;
-    return <ErrorState error={error} onRetry={() => void query.refetch()} />;
+    return (
+      <ErrorState sectionName="Issue details" error={error} onRetry={() => void query.refetch()} />
+    );
   }
   if (query.isPending) return <LoadingState />;
 

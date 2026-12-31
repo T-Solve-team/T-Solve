@@ -53,6 +53,7 @@ export function ConversationList({
         )}
         {list.isError && !list.isFetchNextPageError && (
           <ErrorState
+            sectionName="Conversations"
             retryText="Retry"
             isRetryDisabled={isDisabled}
             onRetry={() => void list.refetch()}

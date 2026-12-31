@@ -89,7 +89,7 @@ export function WorkspacesPage() {
       {load.isPending ? (
         <LoadingState />
       ) : load.isError ? (
-        <ErrorState error={load.error} onRetry={reload} />
+        <ErrorState sectionName="Workspaces" error={load.error} onRetry={reload} />
       ) : (
         <WorkspaceTable
           rows={load.data.rows}

@@ -41,7 +41,13 @@ export function SiteProjectsTable() {
 
   if (query.isPending) return <LoadingState />;
   if (query.isError) {
-    return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
+    return (
+      <ErrorState
+        sectionName="Jira site projects"
+        error={query.error}
+        onRetry={() => void query.refetch()}
+      />
+    );
   }
   if (query.data.projects.length === 0) return <EmptyState />;
 

@@ -83,7 +83,7 @@ export function DataTable<T extends object>({
   if (error) {
     return (
       <div className={styles.failed}>
-        <ErrorState error={error} onRetry={onRetry} />
+        <ErrorState sectionName={label} error={error} onRetry={onRetry} />
       </div>
     );
   }
