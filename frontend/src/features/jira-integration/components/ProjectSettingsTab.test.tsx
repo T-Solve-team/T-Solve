@@ -84,7 +84,7 @@ describe('ProjectSettingsTab', () => {
     expect(calls).toBe(0);
   });
 
-  it('AC-018.7 AC-019.6 AC-021.3 shows every setting, the help texts and the default placeholders', async () => {
+  it('AC-021.3 AC-018.7 AC-019.6 shows labels, help and placeholders (BUG-820)', async () => {
     await openSettings();
 
     expect(screen.getByRole('switch', { name: 'Issue Assist' })).toBeChecked();
@@ -99,7 +99,8 @@ describe('ProjectSettingsTab', () => {
     ).toHaveValue('16');
     expect(
       screen.getByText(
-        'T-Solve reminds the Reporter after X working hours and closes the Issue Y working hours later if nobody answers.',
+        'T-Solve reminds the Reporter after 8 working hours ' +
+          'and closes the Issue 16 working hours later if nobody answers.',
       ),
     ).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Default Resolver' })).toBeInTheDocument();
@@ -108,18 +109,16 @@ describe('ProjectSettingsTab', () => {
       'placeholder',
       '0.5',
     );
-    expect(screen.getByRole('spinbutton', { name: 'with at least … ratings' })).toHaveAttribute(
+    expect(screen.getByRole('spinbutton', { name: 'Minimum number of ratings' })).toHaveAttribute(
       'placeholder',
       '5',
     );
-    expect(screen.getByRole('spinbutton', { name: 'Marked wrong by … Resolvers' })).toHaveAttribute(
-      'placeholder',
-      '2',
-    );
-    expect(screen.getByRole('spinbutton', { name: 'within … days' })).toHaveAttribute(
-      'placeholder',
-      '30',
-    );
+    expect(
+      screen.getByRole('spinbutton', { name: 'Wrong marks from different Resolvers' }),
+    ).toHaveAttribute('placeholder', '2');
+    expect(
+      screen.getByRole('spinbutton', { name: 'Wrong marks counted within (days)' }),
+    ).toHaveAttribute('placeholder', '30');
     expect(screen.getByRole('spinbutton', { name: 'Review deadline (working days)' })).toHaveValue(
       '3',
     );
@@ -129,6 +128,35 @@ describe('ProjectSettingsTab', () => {
       ),
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+  });
+
+  it('AC-019.6 updates Automatic closing help before saving (BUG-820)', async () => {
+    const user = userEvent.setup();
+    await openSettings();
+    const reminder = screen.getByRole('spinbutton', { name: 'Reminder after (working hours)' });
+    const close = screen.getByRole('spinbutton', {
+      name: 'Close after the reminder (working hours)',
+    });
+    const emptyHelp = 'T-Solve reminds the Reporter, then closes the Issue if nobody answers.';
+
+    await user.clear(reminder);
+    expect(screen.getByText(emptyHelp)).toBeInTheDocument();
+    await user.type(reminder, '4');
+    expect(
+      screen.getByText(
+        'T-Solve reminds the Reporter after 4 working hours ' +
+          'and closes the Issue 16 working hours later if nobody answers.',
+      ),
+    ).toBeInTheDocument();
+    await user.clear(close);
+    expect(screen.getByText(emptyHelp)).toBeInTheDocument();
+    await user.type(close, '10');
+    expect(
+      screen.getByText(
+        'T-Solve reminds the Reporter after 4 working hours ' +
+          'and closes the Issue 10 working hours later if nobody answers.',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('AC-018.7 lists 0.50 to 0.95 and the Workspace default in the confidence threshold', async () => {
@@ -268,7 +296,7 @@ describe('ProjectSettingsTab', () => {
     const reviewRange = screen.getByRole('spinbutton', { name: 'Review deadline (working days)' });
     await user.clear(reviewRange);
     await user.type(reviewRange, '9');
-    await user.type(screen.getByRole('spinbutton', { name: 'with at least … ratings' }), '500');
+    await user.type(screen.getByRole('spinbutton', { name: 'Minimum number of ratings' }), '500');
     await user.click(screen.getByRole('button', { name: 'Save' }));
 
     expect(await screen.findByText(msg('MSG_NEW_PI_1'))).toBeInTheDocument();
@@ -276,12 +304,14 @@ describe('ProjectSettingsTab', () => {
     expect(screen.getByText(msg('MSG_NEW_PI_4'))).toBeInTheDocument();
     expect(
       screen.getByText(
-        msg('MSG_NEW_PI_3', { field_name: 'with at least … ratings', min: 1, max: 100 }),
+        msg('MSG_NEW_PI_3', { field_name: 'Minimum number of ratings', min: 1, max: 100 }),
       ),
     ).toBeInTheDocument();
     expect(screen.getByText(msg('MSG44'))).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: 'Issue Assist' })).not.toBeChecked();
-    expect(screen.getByRole('spinbutton', { name: 'with at least … ratings' })).toHaveValue('500');
+    expect(screen.getByRole('spinbutton', { name: 'Minimum number of ratings' })).toHaveValue(
+      '500',
+    );
     expect(screen.getByRole('spinbutton', { name: 'Review deadline (working days)' })).toHaveValue(
       '9',
     );
@@ -335,7 +365,9 @@ describe('ProjectSettingsTab', () => {
     expect(screen.getByRole('switch', { name: 'Issue Assist' })).not.toBeChecked();
     expect(screen.getByText('0.85')).toBeInTheDocument();
     expect(screen.getByText('Trần Thị Lan')).toBeInTheDocument();
-    expect(screen.getByRole('spinbutton', { name: 'within … days' })).toHaveValue('14');
+    expect(
+      screen.getByRole('spinbutton', { name: 'Wrong marks counted within (days)' }),
+    ).toHaveValue('14');
     expect(screen.getByRole('spinbutton', { name: 'Review deadline (working days)' })).toHaveValue(
       '5',
     );
