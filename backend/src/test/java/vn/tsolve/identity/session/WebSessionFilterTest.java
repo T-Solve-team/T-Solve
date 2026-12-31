@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
+import static vn.tsolve.identity.session.SessionTestFixtures.sha256Hex;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.FilterChain;
@@ -31,10 +32,14 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.QueryTimeoutException;
 import org.springframework.http.HttpHeaders;
@@ -65,6 +70,7 @@ class WebSessionFilterTest {
     private static final UUID ACME = InMemoryWorkspaceLookup.ACME.id();
     private static final UUID BETA = InMemoryWorkspaceLookup.BETA.id();
     private static final UUID ACCOUNT_ID = UUID.fromString("00000000-0000-4000-8000-000000000033");
+    private static final String COOKIE = "private-session-cookie";
 
     private WebSessionStore store;
     private AccountRepository accounts;
@@ -142,6 +148,71 @@ class WebSessionFilterTest {
         Account account = new Account("alice@acme.test", fullName, status, NOW.minusSeconds(60));
         ReflectionTestUtils.setField(account, "id", ACCOUNT_ID);
         return account;
+    }
+
+    static Stream<Arguments> sessionChecks() {
+        String host = "acme.localhost";
+        String queue = "/api/v1/review-queue";
+        MockHttpServletRequest status = request(host, "/api/v1/users/" + ACCOUNT_ID + "/status", COOKIE);
+        status.setMethod("PUT");
+        MockHttpServletRequest invitation =
+                request("admin.localhost", "/api/v1/console/workspaces/" + ACME + "/invitation", COOKIE);
+        invitation.setMethod("POST");
+        WebSession current = workspaceSession(ACME, ACCOUNT_ID, NOW, NOW);
+        WebSession other = workspaceSession(BETA, ACCOUNT_ID, NOW, NOW);
+        WebSession removed = operatorSession("removed@example.test", NOW, NOW);
+        WebSession operator = operatorSession("ops@example.test", NOW, NOW);
+        Instant idle = NOW.minus(Duration.ofMinutes(61));
+        Instant old = NOW.minus(Duration.ofMinutes(481));
+        WebSession inactive = workspaceSession(ACME, ACCOUNT_ID, idle, idle);
+        WebSession expired = workspaceSession(ACME, ACCOUNT_ID, old, NOW);
+        WebSession pastBothLimits = workspaceSession(ACME, ACCOUNT_ID, old, idle);
+        return Stream.of(
+                Arguments.of("not_found GET " + queue, request(host, queue, COOKIE), null, null),
+                Arguments.of("wrong_host GET " + queue, request(host, queue, COOKIE), other, null),
+                Arguments.of("wrong_host POST /api/v1/console/workspaces/{id}/invitation", invitation, current, null),
+                Arguments.of("idle GET " + queue, request(host, queue, COOKIE), inactive, null),
+                Arguments.of("absolute GET " + queue, request(host, queue, COOKIE), expired, null),
+                Arguments.of("idle GET " + queue, request(host, queue, COOKIE), pastBothLimits, null),
+                Arguments.of("account_gone GET " + queue, request(host, queue, COOKIE), current, null),
+                Arguments.of(
+                        "deactivated PUT /api/v1/users/{id}/status",
+                        status,
+                        current,
+                        account("Alice", AccountStatus.DEACTIVATED)),
+                Arguments.of("operator_denied GET " + queue, request("admin.localhost", queue, COOKIE), removed, null),
+                Arguments.of(null, request(host, queue, null), null, null),
+                Arguments.of(null, request("api.localhost", queue, COOKIE), null, null),
+                Arguments.of(null, request("admin.localhost", queue, COOKIE), operator, null));
+    }
+
+    @ParameterizedTest
+    @MethodSource("sessionChecks")
+    @ExtendWith(OutputCaptureExtension.class)
+    void logsOnlySessionRefusals_AC_001_20_AC_001_21_AC_001_22_AC_001_23_AC_001_27_BUG_363(
+            String expected, MockHttpServletRequest request, WebSession session, Account account, CapturedOutput output)
+            throws Exception {
+        request.setQueryString("token=private-query");
+        when(store.find(COOKIE)).thenReturn(Optional.ofNullable(session));
+        when(accounts.findById(ACCOUNT_ID)).thenReturn(Optional.ofNullable(account));
+
+        filter.doFilterInternal(request, new MockHttpServletResponse(), (req, res) -> {});
+
+        List<String> lines = output.getAll()
+                .lines()
+                .filter(line -> line.contains("WebSessionFilter"))
+                .toList();
+        if (expected == null) {
+            assertThat(lines).isEmpty();
+            return;
+        }
+        assertThat(lines).hasSize(1);
+        assertThat(lines.get(0))
+                .contains("INFO")
+                .endsWith("Session refused reason=" + expected)
+                .doesNotContain(COOKIE, sha256Hex(COOKIE), "session-hash", "private-query")
+                .doesNotContain("alice@acme.test", "removed@example.test")
+                .doesNotContain(ACCOUNT_ID.toString(), ACME.toString(), BETA.toString());
     }
 
     @ParameterizedTest
