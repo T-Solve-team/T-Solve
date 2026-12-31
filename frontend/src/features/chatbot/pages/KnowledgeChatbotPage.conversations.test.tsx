@@ -183,7 +183,7 @@ describe('KnowledgeChatbotPage saved conversations', () => {
     await ask(view, LEAVE);
   });
 
-  it('AC-002.12 AC-002.13 AC-002.14 asks MSG103 before deleting, keeps everything on Cancel and on a failed delete, ignores Cancel while the delete runs, removes the open and another conversation, and passes the UUID unchanged', async () => {
+  it('AC-002.12 AC-002.13 AC-002.14 asks MSG103 before deleting, keeps everything on Cancel and on a failed delete, ignores Cancel while the delete runs, removes the open and another conversation, and passes the UUID unchanged (BUG-809)', async () => {
     const answer = await askChatbot({ question: VPN });
     await askChatbot({ question: LEAVE });
     await askChatbot({ question: 'expense' });
@@ -218,9 +218,11 @@ describe('KnowledgeChatbotPage saved conversations', () => {
     expect(within(thread()).getByText(VPN)).toBeInTheDocument();
 
     const release = hold('delete', '*/api/v1/chatbot/conversations/:id');
-    await view.user.click(
-      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }),
-    );
+    const dialog = await screen.findByRole('dialog');
+    // jsdom never ends the spinner's leave animation, so "loading" may prefix Delete (BUG-809).
+    const retry = within(dialog).getByRole('button', { name: /Delete$/ });
+    await waitFor(() => expect(retry).toBeEnabled());
+    await view.user.click(retry);
     await waitFor(() => expect(requested.filter((r) => r.startsWith('DELETE'))).toHaveLength(2));
     await view.user.click(screen.getByRole('button', { name: 'Cancel' }));
     await view.user.keyboard('{Escape}');
