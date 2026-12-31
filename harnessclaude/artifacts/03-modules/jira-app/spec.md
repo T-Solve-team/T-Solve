@@ -30,6 +30,7 @@ outcome and Resolver (tracker TR8).
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2027-01-01 | STORY-001 | New AC-001.6: the form does not open by itself for an issue that the Reporter confirmed as solved by T-Solve's suggestion. `solution-form` takes `automatic` (KAN-729) | A person who only closes such an issue (tracker AC-017.6) was asked to write a Solution that already exists. User decision 01/01 |
 | 2026-11-07 | STORY-010 (new) | Add STORY-010 "Hỏi T-Solve" page (KAN-294): ask the Knowledge Chatbot inside Jira before creating an issue, then "Solved" or a prefilled Jira Create dialog | RESEARCH-004 Option C. User decisions of 07/11: answers come from the `chatbot` module's answer service with the same sources as the web chatbot (all Solutions and Wiki the user may see, not only the open Jira project); only Jira accounts linked to a T-Solve user ask; the Create dialog is prefilled with the questions and what was tried; "Solved" is UI only until chatbot ratings (KAN-182); the created issue gets label `tsolve-asked` so the tracker's suggestion job skips it. Written on its own branch from `main` (user, 07/11): STORY-001..009 stay on KAN-126 |
 | 2026-11-08 | STORY-010 | Add `GET /api/v1/jira-app/questions/eligibility` to the Exposed interfaces; no criterion changes | Planning builder check: AC-010.2 shows MSG62 before any question, which the POST alone cannot tell the page (user chose this over rewording AC-010.2, 08/11) |
 | 2026-11-08 | STORY-010 | AC-010.6 reworded: sources shown like the web chatbot — "[n] <title> · Wiki document", "[n] Solution from a ticket" with its Solution, no ticket id, link or Project. AC-010.9: the sources in the Create dialog use the same labels, without Solution text | Task 5 found that AC-010.6 ("Ticket ID and title of each Solution") contradicts GBR-36 and AC-010.4: a `TicketSolutionCitation` carries only the Solution. User chose to match the web (08/11) |
@@ -113,6 +114,7 @@ outcome and Resolver (tracker TR8).
   - AC-001.3: IF the user is not linked to an active T-Solve Account, is not a member, or the issue's ticket already exists, THEN THE Jira App SHALL not open the form.
   - AC-001.4: WHILE the issue is in a Done status, the user may open the form and the issue's ticket does not exist, THE panel SHALL show a button that opens the form.
   - AC-001.5: IF an issue whose ticket already exists is reopened and moved to Done again, THEN THE Jira App SHALL not open the form (GBR-04).
+  - AC-001.6: WHERE the tracker outcome of the issue is SOLVED_AUTOMATICALLY, THE server SHALL not allow the form when the Jira App asks by itself (AC-001.1); the button of AC-001.4 still opens it.
 
 ### STORY-002: Write the Solution
 - As a Ticket Resolver, I want to write the Solution in the five sections of the template so that it can be reviewed and reused.
