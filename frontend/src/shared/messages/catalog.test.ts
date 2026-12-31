@@ -414,7 +414,17 @@ describe('message catalog', () => {
     );
   });
 
-  it('AC-006.7 holds no code other than the Report3 web codes and approved provisional codes', () => {
+  it('AC-006.11 names the section that failed to load inline (BUG-823)', () => {
+    expect(entry('MSG_NEW_LOAD_1')).toEqual({
+      type: 'inline',
+      text: '{section_name} could not be loaded.',
+    });
+    expect(msg('MSG_NEW_LOAD_1', { section_name: 'Departments' })).toBe(
+      'Departments could not be loaded.',
+    );
+  });
+
+  it('AC-006.7 holds only the Report3 web codes and approved provisional codes (BUG-823)', () => {
     const expected: string[] = [
       ...webMessages.map(([code]) => code),
       ...ON_WEB_TOO,
@@ -428,6 +438,7 @@ describe('message catalog', () => {
       'MSG_NEW_IMPORT_1',
       // fe-foundation AC-006.10: leaving a form with unsaved text.
       'MSG_NEW_LEAVE_1',
+      'MSG_NEW_LOAD_1',
       // import-ticket-list STORY-018: another AI fill runs in the Workspace.
       'MSG_NEW_IMPORT_2',
       // Leaving a CSV preview (import-ticket-list AC-009.9) or saved Draft (ticket-repository AC-002.11).

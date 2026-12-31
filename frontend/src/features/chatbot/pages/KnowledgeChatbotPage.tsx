@@ -112,7 +112,11 @@ function KnowledgeChatbot({ fullName }: { fullName: string }) {
               <Spin />
             </div>
           ) : openId !== null && conversation.isError ? (
-            <ErrorState retryText="Retry" onRetry={() => void conversation.refetch()} />
+            <ErrorState
+              sectionName="Conversation"
+              retryText="Retry"
+              onRetry={() => void conversation.refetch()}
+            />
           ) : undefined
         }
       >

@@ -27,7 +27,13 @@ export function WikiPreview({ documentId, isListPending }: WikiPreviewProps) {
   if (document.isError) {
     if (document.error.status === 404 && document.error.code === 'MSG110')
       return <EmptyState code="MSG110" />;
-    return <ErrorState error={document.error} onRetry={() => void document.refetch()} />;
+    return (
+      <ErrorState
+        sectionName="Preview"
+        error={document.error}
+        onRetry={() => void document.refetch()}
+      />
+    );
   }
   const data = document.data;
   return (

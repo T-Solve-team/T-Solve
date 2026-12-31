@@ -101,7 +101,11 @@ export default function IssueAssistPage() {
           <>
             <div className={styles.listBody} aria-busy={list.isPending}>
               {list.isError ? (
-                <ErrorState error={list.error} onRetry={() => void list.refetch()} />
+                <ErrorState
+                  sectionName="Issue Assist"
+                  error={list.error}
+                  onRetry={() => void list.refetch()}
+                />
               ) : list.isPending ? (
                 <LoadingState />
               ) : list.data.content.length ? (

@@ -17,7 +17,11 @@ export function OverviewCounts({ hidesError = false }: OverviewCountsProps) {
   // A failed refresh keeps the last numbers (AC-006.3), so only a first load without data is an error.
   if (overview.data === undefined) {
     return hidesError ? null : (
-      <ErrorState error={overview.error} onRetry={() => void overview.refetch()} />
+      <ErrorState
+        sectionName="Platform overview"
+        error={overview.error}
+        onRetry={() => void overview.refetch()}
+      />
     );
   }
   return (

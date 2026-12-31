@@ -424,7 +424,11 @@ function PreviousVersionReports({ ticketId }: { ticketId: string }) {
       {oldDetail.isPending ? (
         <LoadingState />
       ) : oldDetail.isError ? (
-        <ErrorState error={oldDetail.error} onRetry={() => void oldDetail.refetch()} />
+        <ErrorState
+          sectionName="Reports on previous version"
+          error={oldDetail.error}
+          onRetry={() => void oldDetail.refetch()}
+        />
       ) : reports.length === 0 ? (
         <EmptyState />
       ) : (
