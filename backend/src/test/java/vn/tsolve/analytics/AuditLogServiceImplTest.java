@@ -89,7 +89,8 @@ class AuditLogServiceImplTest {
     @SuppressWarnings("unchecked")
     void skipsLookupsForAnEmptyPage_AC_003_10_BUG_821() {
         when(repository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(Page.empty());
-        assertThat(service.findEntries(null, null, null, null, 0, 20, List.of())).isEmpty();
+        assertThat(service.findEntries(null, null, null, null, 0, 20, List.of()))
+                .isEmpty();
         verifyNoInteractions(targets);
     }
 
