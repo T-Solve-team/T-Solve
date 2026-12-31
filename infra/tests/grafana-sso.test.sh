@@ -677,10 +677,12 @@ if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
 GRAFANA_ID=""
 trap '[[ -z "$GRAFANA_ID" ]] || docker rm -f -v "$GRAFANA_ID" >/dev/null 2>&1; rm -rf "$WORK"' EXIT
 
-# api METHOD PATH [JSON]: the status code of the request as server administrator; the body is left in $WORK/body
+# api METHOD PATH [JSON]: the status code of the request; the body is left in $WORK/body. It signs in as AUTH
+# ("login:password", the server administrator unless set); with an empty AUTH it does not sign in.
+AUTH=probe:probe-pw
 api() {
   local out
-  out="$(docker exec "$GRAFANA_ID" curl -s --max-time 20 -u probe:probe-pw -X "$1" -H 'Content-Type: application/json' \
+  out="$(docker exec "$GRAFANA_ID" curl -s --max-time 20 ${AUTH:+-u "$AUTH"} -X "$1" -H 'Content-Type: application/json' \
     ${3:+-d "$3"} -w '\n%{http_code}' "http://127.0.0.1:3000$2")"
   printf '%s' "${out%$'\n'*}" >"$WORK/body"
   echo "${out##*$'\n'}"
@@ -715,21 +717,50 @@ UP=""
 if start_grafana && [[ "$(api GET /api/org)" == 200 ]]; then UP=yes; fi
 
 # --------------------------------------------------------------------------------------------------------------------
-NAME="AC-016.11 the server administrator cannot publish a dashboard or a snapshot readable without sign-in"
+# With public dashboards off, the call every dashboard page makes answers a bare 404 that Grafana shows as a "Not found"
+# popup; on, with nothing published, it answers publicdashboards.notFound, which the page does not show.
+NAME="BUG-831 with nothing published a dashboard page gets a silent answer and nothing is readable without sign-in"
 DETAIL=""
-OUT="$(monitoring_render GRAFANA_OIDC_CLIENT_SECRET=x)" || OUT=""
-for var in GF_PUBLIC_DASHBOARDS_ENABLED GF_SNAPSHOTS_ENABLED; do
-  GOT="$(yq_in "$OUT" ".services.grafana.environment.$var // \"unset\"")"
-  [[ "$GOT" == false ]] || DETAIL+=" [$var: expected 'false', got '$GOT']"
-done
 if [[ -z "$UP" ]]; then
   DETAIL+=" [setup: Grafana does not answer the server administrator: $(head -c 200 "$WORK/err")]"
 else
   CODE="$(api POST /api/dashboards/db '{"dashboard":{"uid":"probe","title":"probe"},"overwrite":true}')"
-  [[ "$CODE" == 200 ]] || DETAIL+=" [setup: cannot create a dashboard: $CODE]" # control: the requests may write
-  refused "public dashboard" POST /api/dashboards/uid/probe/public-dashboards '{"isEnabled":true,"share":"public"}'
+  [[ "$CODE" == 200 ]] || DETAIL+=" [setup: cannot create a dashboard: $CODE]"
+  CODE="$(api POST /api/admin/users '{"name":"viewer","login":"viewer","password":"viewer-pw"}')"
+  [[ "$CODE" == 200 ]] || DETAIL+=" [setup: cannot create a Viewer: $CODE]"
+  for AUTH in probe:probe-pw viewer:viewer-pw; do
+    CODE="$(api GET /api/dashboards/uid/probe/public-dashboards)"
+    [[ "$CODE" == 404 && "$(<"$WORK/body")" == *'"publicdashboards.notFound"'* ]] ||
+      DETAIL+=" [${AUTH%%:*}: expected 404 publicdashboards.notFound, got $CODE $(head -c 120 "$WORK/body")]"
+  done
+  AUTH=probe:probe-pw
+  CODE="$(api GET /api/dashboards/public-dashboards)"
+  [[ "$CODE" == 200 && "$(<"$WORK/body")" == *'"totalCount":0'* ]] ||
+    DETAIL+=" [expected no published dashboard, got $CODE $(head -c 120 "$WORK/body")]"
+  AUTH=""
+  CODE="$(api GET /api/dashboards/uid/probe)"
+  [[ "$CODE" == 401 ]] || DETAIL+=" [a dashboard without sign-in: expected 401, got $CODE]"
+  AUTH=probe:probe-pw
+fi
+if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
+
+# --------------------------------------------------------------------------------------------------------------------
+NAME="AC-016.11 a Viewer cannot publish a dashboard, and nobody can create a snapshot"
+DETAIL=""
+OUT="$(monitoring_render GRAFANA_OIDC_CLIENT_SECRET=x)" || OUT=""
+GOT="$(yq_in "$OUT" '.services.grafana.environment.GF_SNAPSHOTS_ENABLED // "unset"')"
+[[ "$GOT" == false ]] || DETAIL+=" [GF_SNAPSHOTS_ENABLED: expected 'false', got '$GOT']"
+if [[ -z "$UP" ]]; then
+  DETAIL+=" [setup: Grafana does not answer the server administrator: $(head -c 200 "$WORK/err")]"
+else
   # a snapshot must name a dashboard that exists, else Grafana refuses it for that reason
   refused "snapshot" POST /api/snapshots '{"dashboard":{"uid":"probe","title":"probe"},"name":"probe","expires":60}'
+  AUTH=viewer:viewer-pw
+  CODE="$(api GET /api/dashboards/uid/probe)"
+  [[ "$CODE" == 200 ]] || DETAIL+=" [setup: the Viewer cannot read the dashboard: $CODE]" # control: it signs in
+  CODE="$(api POST /api/dashboards/uid/probe/public-dashboards '{"isEnabled":true,"share":"public"}')"
+  [[ "$CODE" == 403 ]] || DETAIL+=" [a Viewer publishes: expected 403, got $CODE $(head -c 120 "$WORK/body")]"
+  AUTH=probe:probe-pw
 fi
 if [[ -z "$DETAIL" ]]; then pass "$NAME"; else bad "$NAME:$DETAIL"; fi
 

@@ -1185,8 +1185,10 @@ Caddy basic authentication (removed by KAN-584 after Task 33, D5).
   `GF_SSO_SETTINGS_CONFIGURABLE_PROVIDERS=none` locks every provider except LDAP, which Grafana always adds, so the
   Compose config `grafana-ini`, mounted at `/etc/grafana/grafana.ini` (it replaces the image's file), sets
   `ssoSettingsLDAP = false` under `[feature_toggles]`. Inline config content needs Docker Compose 2.23.1 or newer.
-  Public dashboards and snapshots are off (`GF_PUBLIC_DASHBOARDS_ENABLED`, `GF_SNAPSHOTS_ENABLED` = `false`), so no
-  dashboard can be published to readers who are not signed in.
+  Snapshots are off (`GF_SNAPSHOTS_ENABLED` = `false`). Public dashboards are on (`GF_PUBLIC_DASHBOARDS_ENABLED` =
+  `true`; BUG-831, KAN-728) and none is published: with them off, the call every dashboard page makes answers a bare 404
+  that Grafana shows as a "Not found" popup. Accepted trade-off (user decision 31/12): a server administrator is able to
+  publish a dashboard readable without sign-in; nobody should. A Viewer cannot.
 
 ### Tenant alerts (Task 34; AC-016.12 – AC-016.14, AC-016.17)
 
