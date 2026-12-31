@@ -292,3 +292,74 @@ Three PRs, each screen first on mocks and the contract: (1) Tasks 19, identity 6
 | E27 | 011 | Config | Grafana URL unset or without a host | Medium | No menu link | 22, 23 |
 | E28 | 007 | Privacy | Sign-in data of a company reaches the Console | Critical | A time and a count only, no name, email or id | 25, identity 68 |
 | E29 | 007 | Dependency | The admin-signed-in read fails | High | Stage "Unknown", not "Set up"; resend stays hidden | 25 |
+
+## KAN-725: progress and errors of a new company site (STORY-013, 2026-12-31)
+
+### Flow
+```
+Approve (synchronous, unchanged)
+ -> SignupReviewService: claim Sign-up, insert provisioning_attempt (id = reference id)
+ -> WorkspaceProvisioning.create(..., progress)          platform reports start/end per step
+      each report -> own REQUIRES_NEW registry transaction, errors swallowed (AC-013.4)
+ -> end attempt
+Browser: polls GET /signups (currentStep) every 3 s; GET /signups/<id>/progress fills the panel
+```
+
+### Data model (catalog, one changeset per task)
+- `provisioning_attempt`: `attempt_id` PK (= reference id), `workspace_signup_id` FK, `operator`, `started_at`,
+  `ended_at`, `result` (RUNNING, SUCCEEDED, FAILED), `reason_code`, `cleanup_needed`,
+  `refused_field`, `refused_code`, `refused_rule` (field refusal only; code and rule as in the 502 of AC-004.6, so one
+  of the two is set; the rule never holds the refused value). The Console writes them from the `WorkspaceRuleException`.
+- `provisioning_attempt_step`: (`attempt_id`, `step` 0-7) PK, `started_at`, `ended_at`, `result` (RUNNING, DONE, FAILED).
+  "Current step" = the latest RUNNING step of the latest attempt.
+
+### Contract (frontend/openapi/tsolve-api.yaml)
+As the spec's Interface Contracts. `SignupProgress {attempts: Attempt[], siteUrl: string | null}`;
+`Attempt {referenceId, operator, startedAt, endedAt, result, failedStep, reasonCode, refusedField, refusedCode, refusedRule, cleanupNeeded, logUrl,
+steps: {step, result, startedAt, endedAt, logUrl}[]}`. Step names, sentences and next actions live in the frontend
+(`hooks/signup-review.ts`); the backend sends numbers and reason codes only.
+
+### Key decisions
+- Progress receiver: chosen an argument of `create` (`ProvisioningProgress`, default no-op; the old method stays for ops
+  and seed). Alternatives: Spring events (no reference id to the caller, harder to test); reading the catalog from the
+  Console (cannot see steps 1-3). A receiver is one interface and no new bean.
+- Log view: chosen a provisioned dashboard `tsolve-provisioning-log` with a logs panel
+  (`{service="console"} |= "ref=$ref "`). Alternative: a Grafana Explore link, rejected because Operators get the
+  Viewer role (`grafana-oauth.sh`), which cannot use Explore. Link: `ConsoleProperties.grafanaPage(...)`, so no new URL
+  setting.
+- Log content: only our own lines carry `ref=`; it is not put in the MDC, so framework and library lines, which may name
+  hosts or emails, are never part of the filtered view.
+
+### Decided in planning (please check at spec review)
+- The reference id is the attempt's UUID.
+- Loki keeps 15 days (`monitoring/loki.yml`), so older attempts show no link (AC-013.12).
+- Reason rules: steps 1-3 database error -> `DATABASE_CREATE`; steps 4 and 6 `DataAccessException` -> `DATABASE_WRITE`;
+  step 5 I/O or connect/timeout in the cause chain -> `KEYCLOAK_NO_ANSWER`; `WorkspaceRuleException` -> `REFUSED`;
+  else `UNEXPECTED`. Classified inside `platform`, before the message and cause are stripped.
+
+### To confirm on staging (before the feature is called done)
+1. An Operator (not the Grafana admin) opens the "Workspace creation log" link and sees the lines.
+2. The lines behind one real link, success and forced failure, hold no secret or personal data.
+3. CD recreates `grafana` so that the new dashboard mount appears.
+
+### Later, not in KAN-725
+- The site check of each Active Workspace and "Check now".
+- The state of the invitation email (and the `worker` read port for it), delivery or bounce tracking.
+- The Google redirect URI to-do, and holding the invitation until it is done.
+
+### Edge Cases & Risks
+
+Dimensions analyzed: state transitions, environment, error cascades, authorization, compliance, business logic. Skipped:
+input extremes (no new free-text input), user types (Operators only, row 3), timing (double approval is AC-004.4),
+scale, data integrity and integration (no new job, shared record or outside call).
+
+| # | Story | Dimension | Scenario | Severity | Expected behavior | Test task |
+|---|-------|-----------|----------|----------|-------------------|-----------|
+| 1 | STORY-013 | Error cascades | Progress insert fails mid-creation | Critical | Creation unaffected (AC-013.4, platform AC-013.35) | 40, 27 |
+| 2 | STORY-013 | Compliance | Exception text with email or JDBC URL reaches log line or panel | Critical | Class name and reason code only (AC-013.7, platform AC-013.36) | 40 |
+| 3 | STORY-013 | Authorization | Non-Operator reads the progress | Critical | 401/403 (AC-011.1) | 28 |
+| 4 | STORY-013 | State transitions | Console restarts during creation | High | Attempt stays unfinished, then settled by AC-013.9 | 27 |
+| 5 | STORY-013 | Environment | Phone width, screen reader | Low | Panel is a Drawer; state is text, not colour only | 26 |
+| 6 | STORY-013 | Business logic | Undo fails, Operator approves again | Medium | Allowed; the panel keeps the earlier attempt with its clean-up note | 26 |
+
+Open questions for the spec owner: none.

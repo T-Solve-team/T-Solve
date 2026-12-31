@@ -1,7 +1,7 @@
 ---
 module: platform-console
 date: 2026-12-06
-total_tasks: 15
+total_tasks: 30
 owner: Dev
 ---
 
@@ -405,7 +405,7 @@ progress" (the Grafana panel is KAN-615) in `docs/bug-log.md`.
 **Visible result:** on the local stack a company without Jira reads "Jira not connected"; with Prometheus stopped every Active row reads "Unknown".
 **Estimated size:** medium
 
-## Task 21: Sign-ups that need action on the screen — contract and mocks (PR 2)
+## Task 21: Sign-ups that need action on the screen — contract and mocks (PR 1)
 
 **Story:** STORY-004
 **Feature:** signups-need-action-screen
@@ -424,7 +424,7 @@ progress" (the Grafana panel is KAN-615) in `docs/bug-log.md`.
 **Visible result:** on the mocks, the fifth count and the marked rows.
 **Estimated size:** medium
 
-## Task 22: Marks, count and Grafana addresses — backend (PR 2)
+## Task 22: Marks, count and Grafana addresses — backend (PR 1)
 
 **Story:** STORY-004
 **Feature:** signups-need-action-api
@@ -451,7 +451,7 @@ the backend and contract keep returning "0".
 **Visible result:** a stuck Sign-up on the local stack is counted and marked.
 **Estimated size:** medium
 
-## Task 23: Counts refresh with the table, Grafana column and menu links (PR 2)
+## Task 23: Counts refresh with the table, Grafana column and menu links (PR 1)
 
 **Story:** STORY-007
 **Feature:** console-refresh-links
@@ -516,3 +516,114 @@ synchronisation success series; read the sign-in activity (cached like the users
 **Dependencies:** Task 24; identity Task 68, platform Task 39; PR 1
 **Visible result:** on the local stack each company shows its setup stage, sign-ins and AI calls.
 **Estimated size:** medium
+
+---
+
+# KAN-725: progress and errors of a new company site
+
+Order (feedback first): console 26, platform 40, console 27, 28, platform 41, console 29.
+
+PR split (vertical slices; a slice over ~400 lines says why in its PR):
+1. Step names, live progress and readable errors (26, platform 40, 27, 28).
+2. Open logs (platform 41, 29).
+
+---
+
+## Task 26: Step names, current step and result panel — contract and mocks (PR 1)
+
+**Story:** STORY-013, STORY-004
+**Feature:** progress-screen
+**Acceptance criteria:** AC-013.1, AC-013.2, AC-013.5–AC-013.8, AC-013.10, AC-004.5, AC-004.6, AC-004.12
+**Description:** Contract: `currentStep`, `progressPollSeconds`, `params.cleanupNeeded`, `GET /signups/{id}/progress` (each attempt with `refusedField`, `refusedCode`, `refusedRule`). Sign-ups screen: step names, clean-up text, step under "Being approved by", polling, a progress Drawer.
+**Files:**
+- Modify: `frontend/openapi/tsolve-api.yaml` (then `npm run generate:api`)
+- Modify: `frontend/src/features/platform-console/pages/SignupsPage.tsx`, `frontend/src/features/platform-console/hooks/signup-review.ts`, `frontend/src/features/platform-console/mocks/data.ts`, `frontend/src/features/platform-console/mocks/handlers.ts`
+- Create: `frontend/src/features/platform-console/components/SignupProgressDrawer.tsx`
+- Test: `frontend/src/features/platform-console/pages/SignupsPage.test.tsx`
+- Planned tests:
+  - "AC-013.1 shows the running step"
+  - "AC-013.2 reads again while a creation runs"
+  - "AC-013.2 stops reading when none runs"
+  - "AC-013.5 opens the result after approve"
+  - "AC-013.6 shows earlier attempts from History"
+  - "AC-013.7 shows step, sentence, next action and reference"
+  - "AC-013.8 asks for clean-up instead of Nothing was kept"
+  - "AC-013.10 keeps Succeeded when the invitation step failed"
+  - "AC-004.6 shows the refusal message of an earlier attempt"
+  - "AC-004.5 names the failed step"
+  - "AC-004.12 names the step in the mark"
+**Dependencies:** none
+**Visible result:** on the mocks, the running step, readable failures and the result panel.
+**Estimated size:** medium
+
+---
+
+## Task 27: Record every attempt and its steps (PR 1)
+
+**Story:** STORY-013, STORY-004
+**Feature:** attempt-record-api
+**Acceptance criteria:** AC-013.3, AC-013.4, AC-013.8, AC-013.9, AC-004.5, AC-004.6
+**Description:** Attempt and step tables; a `ProvisioningProgress` that writes each report in its own transaction; approve and the timeout check start and end the attempt; a field refusal stores its field and code (or rule sentence) on the attempt; 502 carries `cleanupNeeded`.
+**Files:**
+- Create: `backend/src/main/resources/db/changelog/catalog/C007-console-provisioning-attempt.sql`, `backend/src/main/java/vn/tsolve/console/repository/ProvisioningAttemptRepository.java`, `backend/src/main/java/vn/tsolve/console/service/impl/AttemptRecorder.java`
+- Modify: `backend/src/main/resources/db/changelog/catalog/catalog-master.xml`, `backend/src/main/java/vn/tsolve/console/service/impl/SignupReviewServiceImpl.java`, `backend/src/main/java/vn/tsolve/console/exception/SignupProblem.java`
+- Test: `backend/src/test/java/vn/tsolve/console/service/impl/AttemptRecordingIT.java`
+- Planned tests:
+  - "recordsEachStepWithItsTimes_AC_013_3"
+  - "keepsEveryAttemptOfASignup_AC_013_3"
+  - "failedWriteLeavesCreationUnchanged_AC_013_4"
+  - "failedCreationEndsTheAttemptWithStepAndReason_AC_013_3"
+  - "failedUndoIsRecorded_AC_013_8"
+  - "refusedAttemptKeepsFieldAndCode_AC_004_6"
+  - "answer502CarriesCleanupNeeded_AC_004_5"
+  - "timeoutCheckEndsAsSucceeded_AC_013_9"
+  - "timeoutCheckEndsAsFailed_AC_013_9"
+  - "stuckSignupStaysUnfinished_AC_013_9"
+**Dependencies:** Task 40
+**Visible result:** on the local stack, attempt and step rows in the catalog while a Sign-up is approved.
+**Estimated size:** medium
+
+---
+
+## Task 28: Serve progress and the current step (PR 1)
+
+**Story:** STORY-013
+**Feature:** attempt-read-api
+**Acceptance criteria:** AC-013.1, AC-013.2, AC-013.6, AC-004.6
+**Description:** `GET /signups/{id}/progress`, `currentStep` on the list, `progressPollSeconds` on the overview.
+**Files:**
+- Create: `backend/src/main/java/vn/tsolve/console/dto/SignupProgress.java`
+- Modify: `backend/src/main/java/vn/tsolve/console/controller/SignupReviewController.java`, `backend/src/main/java/vn/tsolve/console/repository/WorkspaceSignupRepository.java`, `backend/src/main/java/vn/tsolve/console/dto/SignupReview.java`, `backend/src/main/java/vn/tsolve/console/dto/ConsoleOverview.java`, `backend/src/main/java/vn/tsolve/console/config/ConsoleProperties.java`, `backend/src/main/resources/application.yml`, `.env.example`
+- Test: `backend/src/test/java/vn/tsolve/console/controller/SignupProgressIT.java`
+- Planned tests:
+  - "listCarriesTheRunningStep_AC_013_1"
+  - "overviewCarriesThePollSeconds_AC_013_2"
+  - "progressListsAttemptsNewestFirst_AC_013_6"
+  - "progressIsEmptyForAnOldSignup_AC_013_6"
+  - "progressCarriesTheRefusal_AC_004_6"
+  - "unknownSignupIs404_AC_013_6"
+  - "onlyAnOperatorReadsProgress_AC_011_1"
+**Dependencies:** Task 27
+**Visible result:** on the local stack, the Sign-ups screen shows the real step and result.
+**Estimated size:** medium
+
+---
+
+## Task 29: "Open logs" links (PR 2)
+
+**Story:** STORY-013
+**Feature:** creation-log-link
+**Acceptance criteria:** AC-013.11, AC-013.12
+**Description:** Backend fills `logUrl` per attempt and step from the Grafana address; the panel shows the link or the retention text.
+**Files:**
+- Modify: `backend/src/main/java/vn/tsolve/console/dto/SignupProgress.java`, `backend/src/main/java/vn/tsolve/console/config/ConsoleProperties.java`, `backend/src/main/java/vn/tsolve/console/controller/SignupReviewController.java`, `backend/src/main/resources/application.yml`, `.env.example`, `frontend/openapi/tsolve-api.yaml` (then `npm run generate:api`), `frontend/src/features/platform-console/components/SignupProgressDrawer.tsx`, `frontend/src/features/platform-console/mocks/data.ts`, `frontend/src/features/platform-console/mocks/handlers.ts`
+- Test: `backend/src/test/java/vn/tsolve/console/controller/SignupProgressIT.java`, `frontend/src/features/platform-console/pages/SignupsPage.test.tsx`
+- Planned tests:
+  - "attemptAndStepCarryTheLogUrl_AC_013_11"
+  - "noUrlWithoutGrafana_AC_013_12"
+  - "noUrlForAnOldAttempt_AC_013_12"
+  - "AC-013.11 opens logs in a new tab"
+  - "AC-013.12 says how long log lines are kept"
+**Dependencies:** Task 28, platform Task 41
+**Visible result:** on staging, an attempt opens its own log lines in Grafana.
+**Estimated size:** small

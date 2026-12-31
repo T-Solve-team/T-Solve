@@ -708,9 +708,11 @@
         "console-workspace-create": "in-progress",
         "console-service": "passing",
         "jira-connected-gauge": "passing",
-        "company-creation-date": "passing"
+        "company-creation-date": "passing",
+        "provisioning-progress-report": "pending",
+        "creation-log-view": "pending"
       },
-      "lastUpdated": "2026-12-30T01:18:46.749Z",
+      "lastUpdated": "2026-12-31T15:45:39.409Z",
       "branch": "feat/platform",
       "repos": [
         "default"
@@ -748,9 +750,13 @@
         "signups-need-action-api": "passing",
         "console-refresh-links": "passing",
         "company-setup-screen": "passing",
-        "company-setup-api": "passing"
+        "company-setup-api": "passing",
+        "progress-screen": "pending",
+        "attempt-record-api": "pending",
+        "attempt-read-api": "pending",
+        "creation-log-link": "pending"
       },
-      "lastUpdated": "2026-12-26T05:52:22.705Z",
+      "lastUpdated": "2026-12-31T15:45:38.778Z",
       "branch": "feat/platform-console",
       "repos": [
         "default"

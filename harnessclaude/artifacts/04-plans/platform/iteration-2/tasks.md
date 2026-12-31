@@ -1,7 +1,7 @@
 ---
 module: platform
 date: 2026-11-04
-total_tasks: 14
+total_tasks: 19
 owner: Dev
 iteration: 2
 ---
@@ -743,4 +743,50 @@ and PostgreSQL connections in limits. The next production release gets the servi
   - `aLookedUpWorkspaceCarriesItsCreationTime_AC_004_30`
 **Dependencies:** none. Platform Console Task 25 uses it.
 **Visible result:** none on screen until platform-console Task 25.
+**Estimated size:** small
+
+---
+
+## Task 40: Name and report the provisioning steps (KAN-725, PR 1)
+
+**Story:** STORY-013
+**Feature:** provisioning-progress-report
+**Acceptance criteria:** AC-013.32–AC-013.36
+**Description:** `ProvisioningProgress` receiver on `create`, step and reason enums, the reason chosen before messages are stripped, one log line per step start and end.
+**Files:**
+- Create: `backend/src/main/java/vn/tsolve/platform/service/ProvisioningProgress.java`, `backend/src/main/java/vn/tsolve/platform/dto/ProvisioningStep.java`, `backend/src/main/java/vn/tsolve/platform/dto/ProvisioningReason.java`
+- Modify: `backend/src/main/java/vn/tsolve/platform/service/WorkspaceProvisioning.java`, `backend/src/main/java/vn/tsolve/platform/service/impl/WorkspaceProvisioningService.java`
+- Test: `backend/src/test/java/vn/tsolve/platform/service/impl/WorkspaceProvisioningProgressTest.java`
+- Planned tests:
+  - "namesTheStepsByNumber_AC_013_32"
+  - "reportsEveryStepStartAndEnd_AC_013_33"
+  - "failedInvitationQueueIsAFailedStep_AC_013_33"
+  - "choosesTheReasonForEachFailure_AC_013_33"
+  - "reportsNoErrorMessage_AC_013_33"
+  - "reportsLeftoverWhenUndoFails_AC_013_34"
+  - "throwingReceiverChangesNothing_AC_013_35"
+  - "logLineCarriesReferenceStepAndOutcome_AC_013_36"
+  - "logLineHoldsNoEmailOrMessage_AC_013_36"
+  - "referenceIsTheWorkspaceIdWithoutAReceiver_AC_013_36"
+**Dependencies:** none
+**Visible result:** in the backend log, one line per step with `ref=`.
+**Estimated size:** medium
+
+---
+
+## Task 41: Grafana view "Workspace creation log" (KAN-725, PR 2)
+
+**Story:** STORY-013
+**Feature:** creation-log-view
+**Acceptance criteria:** AC-013.37
+**Description:** Provisioned dashboard with a textbox variable `ref` and a logs panel; mount it; say in the runbook how to open it. Confirm staging items 1-3 of the design.
+**Files:**
+- Create: `infra/monitoring/dashboards/provisioning-log.json`
+- Modify: `infra/compose.monitoring.yml`, `docs/runbooks/grafana-operators.md`
+- Test: `infra/tests/provisioning-log.test.sh` (the file checks of the dashboard and its mount)
+- Planned tests:
+  - "AC_013_37 dashboard has uid tsolve-provisioning-log and filters ref="
+  - "AC_013_37 compose mounts the dashboard"
+**Dependencies:** Task 40
+**Visible result:** on staging, an Operator opens the view and sees the lines of one reference id.
 **Estimated size:** small

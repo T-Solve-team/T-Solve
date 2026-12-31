@@ -4548,3 +4548,11 @@
 {"ts":"2026-12-31T13:37:02.055Z","type":"feature-status","module":"fe-foundation","feature":"help-back-to-top","from":null,"to":"pending"}
 {"ts":"2026-12-31T13:37:02.437Z","type":"feature-status","module":"knowledge-gap","feature":"kg-title-case","from":null,"to":"pending"}
 {"ts":"2026-12-31T13:37:02.862Z","type":"feature-status","module":"dashboard-audit","feature":"audit-target-name","from":null,"to":"pending"}
+{"ts":"2026-12-31T15:45:37.844Z","type":"feature-status","module":"platform-console","feature":"progress-screen","from":null,"to":"pending"}
+{"ts":"2026-12-31T15:45:38.152Z","type":"feature-status","module":"platform-console","feature":"attempt-record-api","from":null,"to":"pending"}
+{"ts":"2026-12-31T15:45:38.456Z","type":"feature-status","module":"platform-console","feature":"attempt-read-api","from":null,"to":"pending"}
+{"ts":"2026-12-31T15:45:38.780Z","type":"feature-status","module":"platform-console","feature":"creation-log-link","from":null,"to":"pending"}
+{"ts":"2026-12-31T15:45:39.096Z","type":"feature-status","module":"platform","feature":"provisioning-progress-report","from":null,"to":"pending"}
+{"ts":"2026-12-31T15:45:39.410Z","type":"feature-status","module":"platform","feature":"creation-log-view","from":null,"to":"pending"}
+{"ts":"2026-12-31T15:47:30.895Z","type":"spec-approved","module":"platform-console","specHash":"40ca952636ecda2568dc4dbb4e45e502e2f978e7b3ec3405cd8906255009525c"}
+{"ts":"2026-12-31T15:47:34.442Z","type":"spec-approved","module":"platform","specHash":"1be6a2818ac10c4e7875af873a4bc3f1043f8b096acac286f83e06c831b48ee4"}
