@@ -1,15 +1,14 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { createQueryClient, getSiteStatus, type ApiError, type SiteStatus } from '@/shared/api';
 import { resetSession, SESSION_QUERY_KEY } from '@/shared/auth';
-import { showAcknowledgement, showMessage } from '@/shared/messages';
+import { dismissAcknowledgement, showAcknowledgement, showMessage } from '@/shared/messages';
 
 /**
  * What the app does when a request fails and the screen does not handle it (guideline 06 §6):
  * - 401 with MSG123 (the cookie belongs to another Workspace site) → the session ends as at logout, no dialog;
- *   the route guard sends the user to `/login?error=MSG123`. It wins over any other 401, also over an open MSG07
- *   dialog, which is closed.
- * - any other 401 while signed in → MSG07 dialog, then the cache is dropped and the route guard sends the user to
- *   Login (with returnTo). Shown once even when several requests fail together.
+ *   the route guard sends the user to `/login?error=MSG123`. It closes any MSG07 or MSG10 dialog.
+ * - other 401s while signed in → one acknowledgement. MSG10 (deactivated Account) takes priority over MSG07
+ *   (expired session) in either arrival order. After OK the cache is dropped and the guard goes to Login with returnTo.
  * - MSG119 / MSG120 (unknown site, Suspended Workspace) → no toast and no dialog: `http()` already switched the
  *   app to the site page; here the cache is dropped, once however many requests answer it. Also when the request
  *   is a mutation with `handlesOwnErrors`: `createQueryClient` sends these two codes to `onSiteUnavailable` before
@@ -18,7 +17,7 @@ import { showAcknowledgement, showMessage } from '@/shared/messages';
  *   unless the mutation set `meta: { handlesOwnErrors: true }`.
  * - a query fails → nothing here: the screen shows ErrorState in place (never two messages for one error).
  */
-let sessionExpiredDialogOpen = false;
+let sessionDialog: 'MSG07' | 'MSG10' | null = null;
 
 /** The site status each client was last reset for: a status object changes only when the status does. */
 const resetFor = new WeakMap<QueryClient, SiteStatus>();
@@ -31,23 +30,28 @@ async function endSessionOnce(client: QueryClient): Promise<void> {
   await resetSession(client, { signedOut: true });
 }
 
-async function handleUnauthorized(client: QueryClient): Promise<void> {
+async function handleUnauthorized(error: ApiError, client: QueryClient): Promise<void> {
   if (getSiteStatus().foreignSession) {
     await endSessionOnce(client);
     return;
   }
-  if (sessionExpiredDialogOpen) return;
   // Not signed in at all: the route guards already send the user to Login; nothing has "expired".
   if (!client.getQueryData(SESSION_QUERY_KEY)) return;
 
-  sessionExpiredDialogOpen = true;
+  const code = error.code === 'MSG10' ? 'MSG10' : 'MSG07';
+  if (sessionDialog === code || sessionDialog === 'MSG10') return;
+  if (sessionDialog === 'MSG07') dismissAcknowledgement('MSG07');
+
+  sessionDialog = code;
   try {
-    await showAcknowledgement('MSG07');
+    await showAcknowledgement(code);
+    // Dismissal also resolves the promise. A replacement owns the reset, and logout or MSG123 already signed out.
+    if (sessionDialog === code && client.getQueryData(SESSION_QUERY_KEY)) {
+      await resetSession(client, { signedOut: true });
+    }
   } finally {
-    sessionExpiredDialogOpen = false;
+    if (sessionDialog === code) sessionDialog = null;
   }
-  // Logout and MSG123 also close MSG07, after marking the session signed out.
-  if (client.getQueryData(SESSION_QUERY_KEY)) await resetSession(client, { signedOut: true });
 }
 
 function handleMutationError(error: ApiError): void {
@@ -57,7 +61,7 @@ function handleMutationError(error: ApiError): void {
 /** The app's QueryClient: shared/api defaults plus the global error behaviour above. */
 export function createAppQueryClient(): QueryClient {
   return createQueryClient({
-    onUnauthorized: (client) => void handleUnauthorized(client),
+    onUnauthorized: (error, client) => void handleUnauthorized(error, client),
     onSiteUnavailable: (client) => void endSessionOnce(client),
     onMutationError: handleMutationError,
   });

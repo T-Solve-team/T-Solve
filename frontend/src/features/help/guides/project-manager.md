@@ -1,7 +1,7 @@
 # Project Manager guide
 
 See [all roles and their screens](getting-started.md#what-each-role-can-open) and the [Employee guide](employee.md) for shared tasks.
-The [Ticket Resolver guide](resolver.md) covers **Solutions**, ticket feedback, solution updates and **Issue Assist**.
+The [Ticket Resolver guide](resolver.md) covers **Solutions**, ticket feedback, solution updates, [My Tickets](resolver.md#change-an-issue-status-in-my-tickets) and **Issue Assist**.
 Your **Project Manager** role comes from Jira. You see tickets and settings only for the projects you manage.
 
 - [Approve solutions](#approve-solutions), [reject them](#reject-solutions) or [request changes](#request-changes-to-a-solution).

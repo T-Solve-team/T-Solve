@@ -15,7 +15,7 @@ configure({ asyncUtilTimeout: 5_000 });
 type AppModules = {
   resetMockData: () => void;
   resetSiteState: () => void;
-  dismissAcknowledgement: (code: 'MSG07') => void;
+  dismissAcknowledgement: (code: 'MSG07' | 'MSG10') => void;
   server: {
     listen: (options: { onUnhandledFrame: 'error' }) => void;
     resetHandlers: () => void;
@@ -152,7 +152,10 @@ beforeAll(async () => {
 });
 afterEach(async () => {
   // BUG-009: dismiss while mounted, then unmount before handleUnauthorized resumes so guards cannot redirect.
-  act(() => app?.dismissAcknowledgement('MSG07'));
+  act(() => {
+    app?.dismissAcknowledgement('MSG07');
+    app?.dismissAcknowledgement('MSG10');
+  });
   cleanup();
   // Let resetSession finish cancelling queries on the old client even when the test uses fake timers.
   await new Promise<void>((resolve) => nativeSetTimeout(resolve, 0));
