@@ -195,7 +195,8 @@ describe('NeedsUpdateTab', () => {
     expect(assignBtn).toBeEnabled();
 
     fireEvent.click(assignBtn);
-    let dialog = await screen.findByRole('dialog', { name: 'Assign Update' });
+    let dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Assign Update')).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     await expectClosed(dialog);
     expect(screen.getByText('1 selected')).toBeInTheDocument();
@@ -226,7 +227,8 @@ describe('NeedsUpdateTab', () => {
     const invalidateSpy = vi.spyOn(view.queryClient, 'invalidateQueries');
     fireEvent.click(check('ITNET-2002'));
     fireEvent.click(button('Still right'));
-    let dialog = await screen.findByRole('dialog', { name: 'Still Right' });
+    let dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Still Right')).toBeInTheDocument();
     fireEvent.change(within(dialog).getByLabelText('Reason'), {
       target: { value: 'Looks accurate' },
     });
