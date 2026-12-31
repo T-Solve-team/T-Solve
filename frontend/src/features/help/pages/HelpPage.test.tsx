@@ -92,7 +92,8 @@ describe('HelpPage', () => {
       vi.stubGlobal('pageYOffset', 600);
       fireEvent.scroll(window);
       const backToTop = await screen.findByRole('button', button);
-      expect(backToTop).toBeVisible();
+      // Not toBeVisible: jsdom never ends antd's fade, which starts at opacity 0.
+      expect(backToTop).toBeInTheDocument();
 
       await user.click(backToTop);
       expect(heading).toHaveFocus();
