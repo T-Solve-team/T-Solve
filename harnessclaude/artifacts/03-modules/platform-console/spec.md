@@ -12,6 +12,7 @@ owner: BA
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-31 | STORY-013 | **KAN-726.** New AC-013.13: an open progress panel reads the progress again while its latest attempt is running | AC-013.2 refreshes only the list, so an open panel would show old steps |
 | 2026-12-31 | STORY-013 (new), STORY-004 | **KAN-725.** New STORY-013 (AC-013.1–AC-013.12): current step and result of each creation attempt, and readable errors with a log link. AC-004.5 reworded: step names instead of numbers, and no "Nothing was kept" when the undo also failed. AC-004.12 reworded: step names in the mark | The Operator could not see at what step creation is or what failed. Hiếu, KAN-725: steps, progress, what went wrong and its logs |
 | 2026-12-28 | — | **KAN-687.** C17 extended: the signed-out pages (Login, Console sign-in, public answer page) belong with the landing page and the sign-up; the two sign-in pages may use a large display heading and a text-free line drawing (hidden on a phone). "No drawings" stays for the signed-in Workspace app and Console. No criterion added, removed or changed | The approved mockup of the signed-out pages has a drawing and a display heading, which C17 forbade (KAN-687 review, finding 1) |
 | 2026-12-26 | — | **KAN-666.** C17 reworded: the "Service manual" style also covers the Workspace app and the Console, which no longer keep their own theme. The second decision numbered C17, "When to check Google Workspace", is now C18; AC-001.14 and the 2026-12-06 row name C18. No criterion added or removed, none changes behaviour | One brand from sign-up to daily work: the app had a second logo and a second blue. User decision 26/12, approved as FE Lead (Trần Trung Hiếu) |
@@ -290,6 +291,7 @@ As the lead of an IT support team, I want a page that shows what T-Solve does be
   - AC-013.10: IF queueing the invitation fails, THEN THE attempt SHALL still read Succeeded, with the step "Invitation email" Failed and the next action "Use Resend invitation on the Workspace."
   - AC-013.11: THE Console SHALL offer "Open logs" on each attempt and each step, opening in a new tab the Grafana log view of platform AC-013.37 filtered to the reference id, and for a step also to the time of that step.
   - AC-013.12: IF there is no usable Grafana address (AC-007.10) or the attempt is older than `CONSOLE_LOG_RETENTION_DAYS` (default 15), THEN THE Console SHALL show no "Open logs" link, and for an old attempt SHALL say "Log lines are kept 15 days." with the configured number.
+  - AC-013.13: WHILE a progress panel is open and its latest attempt is running, THE Console SHALL read the progress again every `CONSOLE_PROGRESS_POLL_SECONDS` (AC-013.2), and SHALL stop when the attempt has ended or the panel is closed.
 
 ## Out of Scope
 - For KAN-725: emails or alerts to Operators; a page per Workspace; a log viewer in the Console; buttons that retry one

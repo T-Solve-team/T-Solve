@@ -303,6 +303,7 @@ Approve (synchronous, unchanged)
       each report -> own REQUIRES_NEW registry transaction, errors swallowed (AC-013.4)
  -> end attempt
 Browser: polls GET /signups (currentStep) every 3 s; GET /signups/<id>/progress fills the panel
+         an open panel reads it again every poll interval while the latest attempt is RUNNING (AC-013.13)
 ```
 
 ### Data model (catalog, one changeset per task)

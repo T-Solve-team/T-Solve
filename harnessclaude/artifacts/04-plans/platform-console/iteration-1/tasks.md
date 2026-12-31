@@ -533,7 +533,7 @@ PR split (vertical slices; a slice over ~400 lines says why in its PR):
 
 **Story:** STORY-013, STORY-004
 **Feature:** progress-screen
-**Acceptance criteria:** AC-013.1, AC-013.2, AC-013.5–AC-013.8, AC-013.10, AC-004.5, AC-004.6, AC-004.12
+**Acceptance criteria:** AC-013.1, AC-013.2, AC-013.5–AC-013.8, AC-013.10, AC-013.13, AC-004.5, AC-004.6, AC-004.12
 **Description:** Contract: `currentStep`, `progressPollSeconds`, `params.cleanupNeeded`, `GET /signups/{id}/progress` (each attempt with `refusedField`, `refusedCode`, `refusedRule`). Sign-ups screen: step names, clean-up text, step under "Being approved by", polling, a progress Drawer.
 **Files:**
 - Modify: `frontend/openapi/tsolve-api.yaml` (then `npm run generate:api`)
@@ -549,6 +549,7 @@ PR split (vertical slices; a slice over ~400 lines says why in its PR):
   - "AC-013.7 shows step, sentence, next action and reference"
   - "AC-013.8 asks for clean-up instead of Nothing was kept"
   - "AC-013.10 keeps Succeeded when the invitation step failed"
+  - "AC-013.13 reads the open panel again until the attempt ends or it is closed"
   - "AC-004.6 shows the refusal message of an earlier attempt"
   - "AC-004.5 names the failed step"
   - "AC-004.12 names the step in the mark"
