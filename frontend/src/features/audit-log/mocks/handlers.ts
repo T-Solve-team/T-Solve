@@ -45,9 +45,16 @@ export const handlers: HttpHandler[] = [
     const page = integer(params.get('page'), 0);
     const size = Math.min(100, Math.max(1, integer(params.get('size'), 20)));
     return HttpResponse.json<AuditEntryPage>({
-      content: filtered
-        .slice(page * size, (page + 1) * size)
-        .map(({ workspaceId: _workspace, ...entry }) => entry),
+      content: filtered.slice(page * size, (page + 1) * size).map((entry) => ({
+        id: entry.id,
+        createdAt: entry.createdAt,
+        actor: entry.actor,
+        action: entry.action,
+        resourceType: entry.resourceType,
+        resourceId: entry.resourceId,
+        resourceName: entry.resourceName,
+        summary: entry.summary,
+      })),
       page: {
         size,
         number: page,
