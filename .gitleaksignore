@@ -13,3 +13,5 @@ c6b77087ec71e4d707de33cca0ab9b349e6f7f84:frontend/src/features/platform-console/
 # KAN-576: the same fake markers of KAN-241 in an earlier commit of #693; the variable is renamed since, so the squash commit is clean.
 9a22c2bfdcc704300ed1dd4b2d04386e06644400:backend/src/test/java/vn/tsolve/chatbot/issue/service/impl/ChatbotIssueServiceImplTest.java:generic-api-key:263
 9a22c2bfdcc704300ed1dd4b2d04386e06644400:backend/src/test/java/vn/tsolve/chatbot/issue/service/impl/ChatbotIssueServiceImplTest.java:generic-api-key:325
+# KAN-721: the made-up login of the throwaway Grafana (no network) that the sign-in test starts itself (commit dd6902db of PR #925).
+dd6902db2a9d249d36bcd537fe54ba8fce8aa0dc:infra/tests/grafana-sso.test.sh:curl-auth-user:683

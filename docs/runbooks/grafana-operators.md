@@ -1,8 +1,9 @@
 # Runbook: Operator sign-in to Grafana
 
 For the Platform Operator on staging. `https://grafana.<domain>` signs in with Google through the Keycloak realm
-`tsolve-ops` (TOTP included). Only an email of
-`PLATFORM_OPERATOR_EMAILS` that Keycloak holds as verified gets in, with the role Viewer; every other account is refused.
+`tsolve-ops` (TOTP included). Only an email that
+Keycloak holds as verified gets in: one of `GRAFANA_ADMIN_EMAILS` as Grafana server administrator, else one of
+`PLATFORM_OPERATOR_EMAILS` with the role Viewer; every other account is refused.
 The dashboard "Tenant load" (`/d/tenant-load?var-workspace=<site name>`) is what the Console's link opens.
 
 Run the commands on the VPS in `/srv/tsolve/src`. Never paste a secret into a ticket or a chat.
@@ -28,6 +29,26 @@ mon() { dc -f infra/compose.monitoring.yml "$@"; }
    Users and access > Users.
 
 An entry that is not a plain email address is ignored; `mon logs grafana | grep PLATFORM_OPERATOR_EMAILS` names it.
+
+## Add or remove a Grafana server administrator
+
+`GRAFANA_ADMIN_EMAILS` counts in Grafana only: it gives no access to the Platform Console, and its emails need not be in
+`PLATFORM_OPERATOR_EMAILS`. Sign-in settings cannot be changed on Grafana's screen, by a server administrator either.
+
+1. Edit `GRAFANA_ADMIN_EMAILS` (comma-separated; add the line if it is not there) in `/srv/tsolve/staging/.env`.
+2. Recreate Grafana:
+
+   ```bash
+   mon up -d --no-deps --force-recreate --wait grafana
+   ```
+
+3. It takes effect at that person's next sign-in: an added email sees Administration (server administration); a removed
+   one is Viewer if it is an Operator, else refused. An open session lasts up to 1 day, so to remove someone immediately
+   delete the user as in step 3 above. After a rollback, a former administrator who is still an Operator keeps server
+   administration until their next sign-in: empty `GRAFANA_ADMIN_EMAILS`, recreate Grafana and let them sign in first, or
+   delete the user.
+
+`mon logs grafana | grep GRAFANA_ADMIN_EMAILS` names the ignored entries.
 
 ## Break-glass: the Grafana admin
 

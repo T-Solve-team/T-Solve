@@ -521,11 +521,11 @@ synchronisation success series; read the sign-in activity (cached like the users
 
 # KAN-725: progress and errors of a new company site
 
-Order (feedback first): console 26, platform 40, console 27, 28, platform 41, console 29.
+Order (feedback first): console 26, platform 41, console 27, 28, platform 42, console 29.
 
 PR split (vertical slices; a slice over ~400 lines says why in its PR):
-1. Step names, live progress and readable errors (26, platform 40, 27, 28).
-2. Open logs (platform 41, 29).
+1. Step names, live progress and readable errors (26, platform 41, 27, 28).
+2. Open logs (platform 42, 29).
 
 ---
 
@@ -579,7 +579,7 @@ PR split (vertical slices; a slice over ~400 lines says why in its PR):
   - "timeoutCheckEndsAsSucceeded_AC_013_9"
   - "timeoutCheckEndsAsFailed_AC_013_9"
   - "stuckSignupStaysUnfinished_AC_013_9"
-**Dependencies:** Task 40
+**Dependencies:** platform Task 41
 **Visible result:** on the local stack, attempt and step rows in the catalog while a Sign-up is approved.
 **Estimated size:** medium
 
@@ -624,6 +624,6 @@ PR split (vertical slices; a slice over ~400 lines says why in its PR):
   - "noUrlForAnOldAttempt_AC_013_12"
   - "AC-013.11 opens logs in a new tab"
   - "AC-013.12 says how long log lines are kept"
-**Dependencies:** Task 28, platform Task 41
+**Dependencies:** Task 28, platform Task 42
 **Visible result:** on staging, an attempt opens its own log lines in Grafana.
 **Estimated size:** small

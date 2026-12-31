@@ -4524,6 +4524,7 @@
 {"ts":"2026-12-29T04:17:49.293Z","type":"quick-closed","what":"BUG-749: the AI check no longer asks for details that the Solution already gives","files":["backend/src/main/java/vn/tsolve/review/service/impl/AiReviewServiceImpl.java","backend/src/test/java/vn/tsolve/review/service/impl/AiReviewServiceImplTest.java","docs/bug-log.md"]}
 {"ts":"2026-12-29T03:56:37.967Z","type":"quick-opened","what":"BUG-738: the automatic suggestion no longer repeats details of the source case","files":["backend/src/main/java/vn/tsolve/triage/service/impl/SuggestionGenerator.java","backend/src/test/java/vn/tsolve/triage/service/impl/SuggestionGeneratorTest.java","docs/bug-log.md"]}
 {"ts":"2026-12-29T04:02:42.306Z","type":"quick-closed","what":"BUG-738: the automatic suggestion no longer repeats details of the source case","files":["backend/src/main/java/vn/tsolve/triage/service/impl/SuggestionGenerator.java","backend/src/test/java/vn/tsolve/triage/service/impl/SuggestionGeneratorTest.java","docs/bug-log.md"]}
+{"ts":"2026-12-29T15:49:44.919Z","type":"spec-approved","module":"platform","specHash":"25e842a568b3e8e9ef6f6f185ac7e6c419a6834fb75dee115441ef20d93b2fc8"}
 {"ts":"2026-12-28T13:32:16.854Z","type":"quick-opened","what":"KAN-694 Notifications page in the new style, edited in worktree T-Solve-KAN-694","files":["frontend/src/features/notifications/pages/NotificationsPage.tsx","frontend/src/features/notifications/pages/NotificationsPage.module.css","frontend/src/features/notifications/pages/NotificationsPage.test.tsx","frontend/src/features/notifications/components/NotificationItem.tsx","frontend/src/features/notifications/components/NotificationItem.module.css"]}
 {"ts":"2026-12-28T13:56:11.954Z","type":"quick-closed","what":"KAN-694 Notifications page in the new style, edited in worktree T-Solve-KAN-694","files":["frontend/src/features/notifications/pages/NotificationsPage.tsx","frontend/src/features/notifications/pages/NotificationsPage.module.css","frontend/src/features/notifications/pages/NotificationsPage.test.tsx","frontend/src/features/notifications/components/NotificationItem.tsx","frontend/src/features/notifications/components/NotificationItem.module.css"]}
 {"ts":"2026-12-28T13:57:13.561Z","type":"quick-opened","what":"KAN-694 bell list in the new style and BUG-773, edited in worktree T-Solve-KAN-694","files":["frontend/src/features/notifications/components/NotificationBell.tsx","frontend/src/features/notifications/components/NotificationBell.module.css","frontend/src/features/notifications/components/NotificationBell.test.tsx"]}
@@ -4548,11 +4549,39 @@
 {"ts":"2026-12-31T13:37:02.055Z","type":"feature-status","module":"fe-foundation","feature":"help-back-to-top","from":null,"to":"pending"}
 {"ts":"2026-12-31T13:37:02.437Z","type":"feature-status","module":"knowledge-gap","feature":"kg-title-case","from":null,"to":"pending"}
 {"ts":"2026-12-31T13:37:02.862Z","type":"feature-status","module":"dashboard-audit","feature":"audit-target-name","from":null,"to":"pending"}
-{"ts":"2026-12-31T15:45:37.844Z","type":"feature-status","module":"platform-console","feature":"progress-screen","from":null,"to":"pending"}
-{"ts":"2026-12-31T15:45:38.152Z","type":"feature-status","module":"platform-console","feature":"attempt-record-api","from":null,"to":"pending"}
-{"ts":"2026-12-31T15:45:38.456Z","type":"feature-status","module":"platform-console","feature":"attempt-read-api","from":null,"to":"pending"}
-{"ts":"2026-12-31T15:45:38.780Z","type":"feature-status","module":"platform-console","feature":"creation-log-link","from":null,"to":"pending"}
-{"ts":"2026-12-31T15:45:39.096Z","type":"feature-status","module":"platform","feature":"provisioning-progress-report","from":null,"to":"pending"}
-{"ts":"2026-12-31T15:45:39.410Z","type":"feature-status","module":"platform","feature":"creation-log-view","from":null,"to":"pending"}
-{"ts":"2026-12-31T15:47:30.895Z","type":"spec-approved","module":"platform-console","specHash":"40ca952636ecda2568dc4dbb4e45e502e2f978e7b3ec3405cd8906255009525c"}
-{"ts":"2026-12-31T15:47:34.442Z","type":"spec-approved","module":"platform","specHash":"1be6a2818ac10c4e7875af873a4bc3f1043f8b096acac286f83e06c831b48ee4"}
+{"ts":"2026-12-31T15:21:01.451Z","type":"feature-status","module":"platform","feature":"grafana-server-admin","from":null,"to":"pending"}
+{"ts":"2026-12-31T15:21:06.362Z","type":"feature-status","module":"platform","feature":"grafana-server-admin","from":"pending","to":"in-progress"}
+{"ts":"2026-12-31T15:21:06.736Z","type":"feature-status","module":"platform","feature":"grafana-server-admin","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-31T15:21:07.116Z","type":"feature-status","module":"platform","feature":"grafana-server-admin","from":"evaluating","to":"passing"}
+{"ts":"2026-12-31T15:28:02.449Z","type":"feature-status","module":"fe-foundation","feature":"msg51-admin-activates","from":"pending","to":"in-progress"}
+{"ts":"2026-12-31T15:28:02.799Z","type":"feature-status","module":"fe-foundation","feature":"msg51-admin-activates","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-31T15:28:03.114Z","type":"feature-status","module":"fe-foundation","feature":"msg51-admin-activates","from":"evaluating","to":"passing"}
+{"ts":"2026-12-31T15:28:03.433Z","type":"feature-status","module":"fe-foundation","feature":"forbidden-page-link","from":"pending","to":"in-progress"}
+{"ts":"2026-12-31T15:28:03.759Z","type":"feature-status","module":"fe-foundation","feature":"forbidden-page-link","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-31T15:28:04.083Z","type":"feature-status","module":"fe-foundation","feature":"forbidden-page-link","from":"evaluating","to":"passing"}
+{"ts":"2026-12-31T15:28:04.429Z","type":"feature-status","module":"fe-foundation","feature":"load-failure-section-name","from":"pending","to":"in-progress"}
+{"ts":"2026-12-31T15:28:04.774Z","type":"feature-status","module":"fe-foundation","feature":"load-failure-section-name","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-31T15:28:05.124Z","type":"feature-status","module":"fe-foundation","feature":"load-failure-section-name","from":"evaluating","to":"passing"}
+{"ts":"2026-12-31T15:28:05.488Z","type":"feature-status","module":"fe-foundation","feature":"label-capitals","from":"pending","to":"in-progress"}
+{"ts":"2026-12-31T15:28:05.872Z","type":"feature-status","module":"fe-foundation","feature":"label-capitals","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-31T15:28:06.198Z","type":"feature-status","module":"fe-foundation","feature":"label-capitals","from":"evaluating","to":"passing"}
+{"ts":"2026-12-31T15:28:06.542Z","type":"feature-status","module":"fe-foundation","feature":"help-back-to-top","from":"pending","to":"in-progress"}
+{"ts":"2026-12-31T15:28:06.907Z","type":"feature-status","module":"fe-foundation","feature":"help-back-to-top","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-31T15:28:07.225Z","type":"feature-status","module":"fe-foundation","feature":"help-back-to-top","from":"evaluating","to":"passing"}
+{"ts":"2026-12-31T15:28:07.548Z","type":"feature-status","module":"project-integration","feature":"settings-help-and-labels","from":"pending","to":"in-progress"}
+{"ts":"2026-12-31T15:28:07.908Z","type":"feature-status","module":"project-integration","feature":"settings-help-and-labels","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-31T15:28:08.233Z","type":"feature-status","module":"project-integration","feature":"settings-help-and-labels","from":"evaluating","to":"passing"}
+{"ts":"2026-12-31T15:28:08.559Z","type":"feature-status","module":"dashboard-audit","feature":"audit-target-name","from":"pending","to":"in-progress"}
+{"ts":"2026-12-31T15:28:08.889Z","type":"feature-status","module":"dashboard-audit","feature":"audit-target-name","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-31T15:28:09.245Z","type":"feature-status","module":"dashboard-audit","feature":"audit-target-name","from":"evaluating","to":"passing"}
+{"ts":"2026-12-31T15:28:09.598Z","type":"feature-status","module":"knowledge-gap","feature":"kg-title-case","from":"pending","to":"in-progress"}
+{"ts":"2026-12-31T15:28:09.945Z","type":"feature-status","module":"knowledge-gap","feature":"kg-title-case","from":"in-progress","to":"evaluating"}
+{"ts":"2026-12-31T15:28:10.276Z","type":"feature-status","module":"knowledge-gap","feature":"kg-title-case","from":"evaluating","to":"passing"}
+{"ts":"2026-12-31T15:52:51.452Z","type":"feature-status","module":"platform-console","feature":"progress-screen","from":null,"to":"pending"}
+{"ts":"2026-12-31T15:52:51.610Z","type":"feature-status","module":"platform-console","feature":"attempt-record-api","from":null,"to":"pending"}
+{"ts":"2026-12-31T15:52:51.776Z","type":"feature-status","module":"platform-console","feature":"attempt-read-api","from":null,"to":"pending"}
+{"ts":"2026-12-31T15:52:51.934Z","type":"feature-status","module":"platform-console","feature":"creation-log-link","from":null,"to":"pending"}
+{"ts":"2026-12-31T15:52:52.099Z","type":"feature-status","module":"platform","feature":"provisioning-progress-report","from":null,"to":"pending"}
+{"ts":"2026-12-31T15:52:52.259Z","type":"feature-status","module":"platform","feature":"creation-log-view","from":null,"to":"pending"}
+{"ts":"2026-12-31T15:54:07.917Z","type":"spec-approved","module":"platform-console","specHash":"40ca952636ecda2568dc4dbb4e45e502e2f978e7b3ec3405cd8906255009525c"}
+{"ts":"2026-12-31T15:54:10.835Z","type":"spec-approved","module":"platform","specHash":"95590c32736021678135d49625aeb3b3772fbf1fa876bfc896e7d500037ff845"}

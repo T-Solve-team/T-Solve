@@ -30,8 +30,9 @@ Database connections: `max_connections` is 300. Each Workspace takes `TENANT_DB_
 
 ## 1. Prerequisites
 
-- A VPS with Docker Engine and the Compose plugin, about 16 GB RAM, ports 80 and 443 (tcp, and 443 udp) open to the
-  internet, and nothing else listening on them.
+- A VPS with Docker Engine and the Compose plugin 2.23.1 or newer (`docker compose version`;
+  `compose.monitoring.yml` needs it), about 16 GB RAM, ports 80 and 443 (tcp, and 443 udp) open to the internet, and
+  nothing else listening on them.
 - DNS A records to the VPS for: `<domain>`, `www.<domain>`, `login.<domain>`, `admin.<domain>`, `api.<domain>`,
   `grafana.<domain>`, and a **DNS-only (not proxied)** wildcard record `*.<domain>`. Caddy obtains a wildcard
   certificate for `*.<domain>` via Cloudflare DNS-01 (`CLOUDFLARE_API_TOKEN`, scoped to Zone:Read and Zone:DNS:Edit on
@@ -722,7 +723,7 @@ The proxy allows CONTAINERS (list, inspect, logs, and also export and archive) a
 network `docker-api`, shared with Alloy and nothing else (not on `tsolve`). Caddy and Keycloak logs are kept in Loki
 for 15 days, redacted in Alloy first: no client IP and no query string for Caddy; no email and no token-like value
 (`code`, `session_code`, `code_id`, `state`, access, refresh and id tokens, bearer, JWT) for Keycloak. The public host `grafana.<base>` needs a DNS record like the other hosts. Operators sign in with Google through the realm
-`tsolve-ops` (only `PLATFORM_OPERATOR_EMAILS`, role Viewer; `docs/runbooks/grafana-operators.md`). That is the only
+`tsolve-ops` (only the emails in `PLATFORM_OPERATOR_EMAILS` and `GRAFANA_ADMIN_EMAILS` get in; role Viewer, plus server administration for `GRAFANA_ADMIN_EMAILS`; `docs/runbooks/grafana-operators.md`). That is the only
 sign-in: Caddy adds no password of its own, and Grafana accepts no HTTP basic authentication.
 
 Loki keeps logs for 15 days and accepts at most 0.05 MB/s on average (about 67.5 GiB before compression over

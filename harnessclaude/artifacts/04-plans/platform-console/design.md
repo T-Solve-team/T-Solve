@@ -355,8 +355,8 @@ scale, data integrity and integration (no new job, shared record or outside call
 
 | # | Story | Dimension | Scenario | Severity | Expected behavior | Test task |
 |---|-------|-----------|----------|----------|-------------------|-----------|
-| 1 | STORY-013 | Error cascades | Progress insert fails mid-creation | Critical | Creation unaffected (AC-013.4, platform AC-013.35) | 40, 27 |
-| 2 | STORY-013 | Compliance | Exception text with email or JDBC URL reaches log line or panel | Critical | Class name and reason code only (AC-013.7, platform AC-013.36) | 40 |
+| 1 | STORY-013 | Error cascades | Progress insert fails mid-creation | Critical | Creation unaffected (AC-013.4, platform AC-013.35) | 41, 27 |
+| 2 | STORY-013 | Compliance | Exception text with email or JDBC URL reaches log line or panel | Critical | Class name and reason code only (AC-013.7, platform AC-013.36) | 41 |
 | 3 | STORY-013 | Authorization | Non-Operator reads the progress | Critical | 401/403 (AC-011.1) | 28 |
 | 4 | STORY-013 | State transitions | Console restarts during creation | High | Attempt stays unfinished, then settled by AC-013.9 | 27 |
 | 5 | STORY-013 | Environment | Phone width, screen reader | Low | Panel is a Drawer; state is text, not colour only | 26 |

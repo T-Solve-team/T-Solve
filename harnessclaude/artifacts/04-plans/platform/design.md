@@ -808,6 +808,7 @@ compose.host-dev.yml                    loopback ports for a backend run on the 
 | `CLOUDFLARE_API_TOKEN`, `STAGING_BASIC_AUTH_HASH` | edge Caddy (server `.env` only); the smoke test's plaintext credential is a repository secret of `cd-staging.yml`, not a variable | none |
 | `RESTIC_PASSWORD`, `BACKUP_R2_ENDPOINT`, `BACKUP_R2_BUCKET`, `BACKUP_R2_ACCESS_KEY`, `BACKUP_R2_SECRET_KEY` | `backup-db.sh` (server `.env` only; Task 24) | none |
 | `GRAFANA_ADMIN_USER`, `GRAFANA_ADMIN_PASSWORD`, `GRAFANA_ALERT_WEBHOOK_URL` | monitoring stack (Task 25) | none |
+| `GRAFANA_ADMIN_EMAILS` (new, KAN-721) | Grafana (Task 40) | empty (nobody) |
 | `SERVER_PORT`, `CORS_ALLOWED_ORIGINS` | backend (existing) | as today |
 
 `FILE_STORAGE_ROOT`, `TSOLVE_DATABASES` and the per-database `<DB>_APP_PASSWORD` of the pool model are removed.
@@ -953,6 +954,10 @@ High row into a task.
 | 121 | STORY-001 | Authorization | `tenant_identity` in `DB_NAME` is writable by `DB_USER` through the default privileges | Critical | Revoked by the bootstrap, and again by every `db-init` run; an INSERT as `DB_USER` gets 42501 (AC-001.28) | DataPlaneRolesIT (T7c), TenantBootstrapCliIT (T7d) |
 | 122 | STORY-001 | State transitions | The bootstrap stops part-way (changelog partly or fully applied, no `tenant_identity` row) | High | No Registry row, so nothing routes to `DB_NAME`; a rerun takes the fresh branch again and finishes | TenantBootstrapCliIT, registry-adopt.test.sh (T7d) |
 | 123 | STORY-001 | Data integrity | `tenant_identity` already holds another id | Critical | Refused; no Registry row is written | TenantBootstrapCliIT (T7d) |
+| 124 | STORY-016 | Authorization | An Operator who is not in `GRAFANA_ADMIN_EMAILS` signs in, or an admin-list email that is not verified | Critical | Viewer only; the unverified email gets no role from the admin list | grafana-sso.test.sh (T40) |
+| 125 | STORY-016 | Input extremes | A `GRAFANA_ADMIN_EMAILS` item with a quote or an expression, or not an email | Critical | Left out with a warning naming the variable; it widens nothing | grafana-sso.test.sh (T40) |
+| 126 | STORY-016 | Environment | `GRAFANA_ADMIN_EMAILS` empty or unset; or set while `PLATFORM_OPERATOR_EMAILS` is empty | High | Nobody is server administrator, Operators stay Viewer; or only the listed admins get in | grafana-sso.test.sh (T40) |
+| 127 | STORY-016 | State transitions | An email is taken off `GRAFANA_ADMIN_EMAILS` | High | At its next sign-in: Viewer if it is an Operator, else refused; an open session lasts up to 1 day | grafana-sso.test.sh (T40), expression only |
 
 Open questions for the spec owner: none (the spec settles the Redis cache as out of scope and defines `schema_version` in AC-001.15).
 
@@ -1147,7 +1152,7 @@ Keycloak (its health endpoint through Alloy's blackbox probe) after 2 minutes. E
 rule with a `promtool` unit test; Grafana-managed alerts fire on the recorded series (D7). `grafana.<base>` has no
 Caddy basic authentication (removed by KAN-584 after Task 33, D5).
 
-### Grafana (Task 33; AC-016.9 – AC-016.11)
+### Grafana (Task 33; AC-016.9 – AC-016.11; Task 40; AC-016.18)
 
 - Dashboard `tenant-load` provisioned from `infra/monitoring/dashboards/tenant-load.json`; variable `workspace` from
   `label_values(tsolve_workspace_info, workspace)`; panels: requests per minute
@@ -1165,6 +1170,23 @@ Caddy basic authentication (removed by KAN-584 after Task 33, D5).
   is removed (KAN-584, after the sign-in was seen working on staging, D5); Grafana accepts no HTTP basic
   authentication, Caddy strips `Authorization`, and `/metrics` is off. The Grafana admin account stays for break-glass,
   through the login form that is turned on from the server.
+- Server administrator (Task 40; KAN-721): the same script also reads `GRAFANA_ADMIN_EMAILS`, with the same rules per
+  item (trimmed, any case, a non-email left out with a warning that names the variable). The expression tries the admin
+  list first and gives `'GrafanaAdmin'` (server administrator, and Admin of the organisation), then the Operator list and
+  gives `'Viewer'`; `email_verified` is required for both, and each list works when the other is empty. Compose passes the
+  list and sets `GF_AUTH_GENERIC_OAUTH_ALLOW_ASSIGN_GRAFANA_ADMIN=true`, so Grafana sets or clears the server
+  administrator flag at every OAuth sign-in: an email taken off the admin list loses it at its next sign-in (an open
+  session lasts up to 1 day). The realm needs no change: `tsolve-ops` admits any Google account with TOTP and has no
+  email list, so the expression is the only gate. Chosen: a second list; alternatives: give every Operator the role, or
+  a Keycloak realm role (realm files and a change on the running realm); rationale: user decision 29/12, one email,
+  Grafana only.
+- Sign-in settings lock (Task 40; KAN-721; user decision 30/12): a server administrator cannot change sign-in settings
+  on Grafana's screen or API (saved ones would win over the compose values).
+  `GF_SSO_SETTINGS_CONFIGURABLE_PROVIDERS=none` locks every provider except LDAP, which Grafana always adds, so the
+  Compose config `grafana-ini`, mounted at `/etc/grafana/grafana.ini` (it replaces the image's file), sets
+  `ssoSettingsLDAP = false` under `[feature_toggles]`. Inline config content needs Docker Compose 2.23.1 or newer.
+  Public dashboards and snapshots are off (`GF_PUBLIC_DASHBOARDS_ENABLED`, `GF_SNAPSHOTS_ENABLED` = `false`), so no
+  dashboard can be published to readers who are not signed in.
 
 ### Tenant alerts (Task 34; AC-016.12 – AC-016.14, AC-016.17)
 
@@ -1250,7 +1272,8 @@ docs/runbooks/restore-workspace.md, grafana-operators.md
 
 `GRAFANA_TENANT_DASHBOARD_URL`, `GRAFANA_OIDC_CLIENT_ID`, `GRAFANA_OIDC_CLIENT_SECRET`, `PLATFORM_OPERATOR_EMAILS` (also
 read by `identity`), `TENANT_METRICS_INTERVAL_MINUTES`, `ALERT_STALE_SYNC_HOURS`, `ALERT_JOBS_WAITING`,
-`ALERT_JOBS_WAITING_MINUTES`. Removed by Task 33: `GRAFANA_BASIC_AUTH_HASH`.
+`ALERT_JOBS_WAITING_MINUTES`. Removed by Task 33: `GRAFANA_BASIC_AUTH_HASH`. Added by Task 40, optional and commented
+in `staging.env.example`: `GRAFANA_ADMIN_EMAILS`.
 
 ## KAN-614: Jira connection gauge and Workspace creation time (2026-12-25)
 
@@ -1274,4 +1297,4 @@ Full design: `04-plans/platform-console/design.md`, section KAN-725.
 - `infra/monitoring/dashboards/provisioning-log.json` (uid `tsolve-provisioning-log`), mounted in
   `compose.monitoring.yml` like `tenant-load.json`.
 
-Edge cases: rows 1 and 2 of the console table (task 40).
+Edge cases: rows 1 and 2 of the console table (task 41).
