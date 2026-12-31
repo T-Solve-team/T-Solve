@@ -162,8 +162,10 @@ services:
       # No provider is named `none`, so nobody, server administrators included, can save sign-in settings on Grafana's
       # screen (saved ones would win over these). An empty value is ignored by Grafana.
       GF_SSO_SETTINGS_CONFIGURABLE_PROVIDERS: none # LDAP ignores this list: see `configs` grafana-ini
-      # nothing on grafana.<domain> is readable without sign-in: no public dashboard, no snapshot link
-      GF_PUBLIC_DASHBOARDS_ENABLED: "false"
+      # Nothing on grafana.<domain> is readable without sign-in as long as nobody publishes a dashboard: do not. A server
+      # administrator is able to. Public dashboards stay on because, off, every dashboard page shows a "Not found" popup
+      # (BUG-831). No snapshot link.
+      GF_PUBLIC_DASHBOARDS_ENABLED: "true"
       GF_SNAPSHOTS_ENABLED: "false"
       GF_AUTH_GENERIC_OAUTH_ENABLED: "true"
       GF_AUTH_GENERIC_OAUTH_NAME: T-Solve Operator
