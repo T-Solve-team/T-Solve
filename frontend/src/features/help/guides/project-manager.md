@@ -74,7 +74,7 @@ Screenshot: Reject Ticket, reason entered
 Project Managers of the ticket's project, while the ticket shows **Pending review**.
 
 1. In **Review**, open **Waiting for review**. Select one or more tickets, or open one by its **Ticket ID**.
-2. Select **Request Changes**.
+2. Select **Request changes**.
 3. Enter one **Comment** of up to 1,000 characters. Every selected ticket gets the same comment.
 4. Select **Send**.
 
@@ -238,7 +238,7 @@ Project Managers, in an import from Jira or of **Tickets without a Solution**.
 4. Check any “Possible …” warning above the text. Remove passwords, personal data and other sensitive details.
 5. Select **Apply** to save the row.
    **Warning. Apply & publish publishes the row at once, without a review.**
-6. To write the same solution for several rows, select them and select **Fill solution**.
+6. To write the same solution for several rows, select them and select **Fill Solution**.
 
 **Result**
 
@@ -252,7 +252,7 @@ Screenshot: Import Ticket Preview, editable solution with a sensitive data warni
 
 - “AI could not draft” Write that solution yourself.
 - “AI could not check this text; only the patterns were checked.” Read the whole draft for sensitive details.
-- “Replace the solution of 2 issue(s) that already have one?” **Fill solution** would overwrite existing text. Check your selection.
+- “Replace the solution of 2 issue(s) that already have one?” **Fill Solution** would overwrite existing text. Check your selection.
 - “An AI fill is still running or stopping in this Workspace. Try again in a few minutes.”
 
 ## Check and finish an import
@@ -356,7 +356,7 @@ Each row shows one import with its file or date range.
 
 Project Managers, for topics in departments where they manage a project.
 
-1. Open **Knowledge gaps**. Clear **Assigned to me** to see all topics you can open.
+1. Open **Knowledge Gaps**. Clear **Assigned to me** to see all topics you can open.
 2. Select a topic title and read **Examples**.
 3. [Assign the topic](knowledge-manager.md#assign-a-knowledge-gap) or [rename it](knowledge-manager.md#rename-a-knowledge-gap).
 4. To answer it yourself, select **Write Solution**, fill in the form and select **Publish**. Then select **Close the Knowledge gap**.

@@ -53,7 +53,7 @@ export function StillRightModal({
   return (
     <FormModal<StillRightFormValues>
       isOpen={isOpen}
-      title="Still right"
+      title="Still Right"
       width={600}
       form={form}
       okText="Confirm"

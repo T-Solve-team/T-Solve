@@ -76,7 +76,7 @@ describe('Workspace Setup', () => {
     await act(async () => {
       await router.navigate('/dev/kit');
     });
-    expect(await heading('Kit (dev only)')).toBeInTheDocument();
+    expect(await heading('Kit (Dev Only)')).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/dev/kit');
   });
 

@@ -171,7 +171,7 @@ function TopBar({ children }: { children?: ReactNode }) {
       wrap
     >
       <Link to={paths.knowledgeGaps}>
-        <ArrowLeftOutlined aria-hidden /> Back to Knowledge gaps
+        <ArrowLeftOutlined aria-hidden /> Back to Knowledge Gaps
       </Link>
       {children}
     </Flex>

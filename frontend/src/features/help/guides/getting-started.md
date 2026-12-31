@@ -12,8 +12,8 @@ Each additional role adds the screens in its row.
 | Role                  | Screens                                                                                                                                                                         |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Employee**          | **Knowledge Chatbot**, **Wiki** and Wiki documents, **Issue Assist** and issue details, **My Profile**, **Notifications**                                                       |
-| **Ticket Resolver**   | **Solutions**, **My Tickets**, **Ticket Detail**, **Update Solution**, **Knowledge gaps** and gap details                                                                       |
-| **Knowledge Manager** | **Upload Documents**, **Space Settings**, **Knowledge gaps** and gap details                                                                                                    |
+| **Ticket Resolver**   | **Solutions**, **My Tickets**, **Ticket Detail**, **Update Solution**, **Knowledge Gaps** and gap details                                                                       |
+| **Knowledge Manager** | **Upload Documents**, **Space Settings**, **Knowledge Gaps** and gap details                                                                                                    |
 | **Project Manager**   | All Ticket Resolver screens, **Review**, **Import**, **Import Preview**, **Jira Integration**, **Project Detail**, **Knowledge Dashboard**                                      |
 | **Admin**             | **User List**, **Jira mapping**, **User Detail**, **Workspace Setup**, **Workspace Settings**, **Jira Integration**, **Project Detail**, **Knowledge Dashboard**, **Audit Log** |
 
@@ -35,7 +35,7 @@ Reporters can also [answer a suggestion from Jira](employee.md#tell-the-team-whe
 Anyone with an active T-Solve account in the workspace.
 
 1. Open your company's T-Solve workspace site.
-2. Under **Sign in to T-Solve**, select **Sign in with Google**.
+2. Under **Sign In to T-Solve**, select **Sign in with Google**.
 3. Sign in with your company Google account.
 
 **Result**
@@ -44,7 +44,7 @@ T-Solve opens the requested page or your starting screen.
 With only the **Employee** role, you start in **Knowledge Chatbot**.
 With only **Employee** and **Ticket Resolver**, you start in **Solutions**.
 
-Screenshot: Sign in to T-Solve, Google sign-in button
+Screenshot: Sign In to T-Solve, Google sign-in button
 
 **If something goes wrong**
 

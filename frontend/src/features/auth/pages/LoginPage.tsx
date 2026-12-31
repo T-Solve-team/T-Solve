@@ -34,7 +34,7 @@ export function LoginPage() {
   return (
     <SignInPage
       product="T-Solve"
-      title="Sign in to T-Solve"
+      title="Sign In to T-Solve"
       error={message ? msg(message.code, message.params) : undefined}
     >
       <Button

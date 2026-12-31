@@ -84,7 +84,7 @@ describe('KnowledgeGapDetailPage', () => {
     expect(screen.queryByRole('link', { name: 'VPN fix' })).not.toBeInTheDocument();
   });
 
-  it('AC-010.4 AC-010.9 shows the fields, examples and links of open, No Department, closed and reopened topics, and renders title, link title and example text as plain text, never as HTML', async () => {
+  it('AC-010.4 AC-010.9 BUG-824 shows the fields, examples and links of open, No Department, closed and reopened topics, and renders title, link title and example text as plain text, never as HTML', async () => {
     // An open overdue topic with examples of every kind and an Issue Assist link.
     const gap = seededGap(GAP_IDS.itOverdue);
     const [web, issue, jiraApp] = gap.examples;
@@ -93,7 +93,7 @@ describe('KnowledgeGapDetailPage', () => {
     }
 
     const overdueView = await openDetail(GAP_IDS.itOverdue, 'PROJECT_MANAGER');
-    expect(screen.getByRole('link', { name: 'Back to Knowledge gaps' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Back to Knowledge Gaps' })).toHaveAttribute(
       'href',
       paths.knowledgeGaps,
     );
@@ -236,7 +236,7 @@ describe('KnowledgeGapDetailPage', () => {
         gapId,
       ).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
-      expect(screen.getByRole('link', { name: 'Back to Knowledge gaps' })).toHaveAttribute(
+      expect(screen.getByRole('link', { name: 'Back to Knowledge Gaps' })).toHaveAttribute(
         'href',
         paths.knowledgeGaps,
       );
@@ -443,7 +443,7 @@ describe('KnowledgeGapDetailPage', () => {
   it('puts the back link and the buttons in one bar, as Ticket Detail does (BUG-698)', async () => {
     await openDetail(GAP_IDS.itOverdue, 'PROJECT_MANAGER');
     const bar = screen
-      .getByRole('link', { name: 'Back to Knowledge gaps' })
+      .getByRole('link', { name: 'Back to Knowledge Gaps' })
       .closest<HTMLElement>(`.${styles.bar ?? 'missing'}`);
     if (!bar) throw new Error('Expected the back link in the bar');
     for (const name of ['Assign', 'Write Solution', 'Rename', 'Close']) {

@@ -22,7 +22,7 @@ export function GrantAccessModal({ spaceId, onClose }: GrantAccessModalProps) {
   return (
     <FormModal<GrantWikiPermissionsRequest>
       isOpen
-      title="Grant access"
+      title="Grant Access"
       form={form}
       okText="Save"
       isSubmitting={grant.isPending}

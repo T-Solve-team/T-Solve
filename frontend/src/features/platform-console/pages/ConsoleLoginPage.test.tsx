@@ -12,7 +12,7 @@ vi.mock('@/shared/lib/navigate', () => ({ navigateTo }));
 
 const CONSOLE = { host: 'admin.localhost', role: null } as const;
 const slow = { timeout: 5000 };
-const title = () => screen.findByRole('heading', { name: 'Sign in to T-Solve Console' }, slow);
+const title = () => screen.findByRole('heading', { name: 'Sign In to T-Solve Console' }, slow);
 
 function refuse(status: number, code?: 'MSG08' | 'MSG135') {
   server.use(http.all('*/api/v1/console/*', () => problem(status, code)));

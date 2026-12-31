@@ -45,7 +45,7 @@ describe('Review History', () => {
       if (role === null) {
         await screen.findByRole(
           'heading',
-          { name: 'Sign in to T-Solve', level: 1 },
+          { name: 'Sign In to T-Solve', level: 1 },
           { timeout: 5000 },
         );
         expect(view.router.state.location.pathname).toBe('/login');

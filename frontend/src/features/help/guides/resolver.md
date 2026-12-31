@@ -333,17 +333,17 @@ Ticket Resolvers can see gaps assigned to them. Project Managers and Knowledge M
 
 A knowledge gap groups similar chatbot questions without answers and issues without suggestions. Each question or issue counts as a signal.
 
-1. Open **Knowledge gaps**. Under **Status**, choose **Open**, **Closed** or **All**.
+1. Open **Knowledge Gaps**. Under **Status**, choose **Open**, **Closed** or **All**.
 2. Select **Assigned to me**. Use **Department** to narrow the list.
 3. Check **Signals (30 days)** and **Due date**. Look for **Overdue** or **Reopened**.
 4. Select a **Title** to read **Details** and any **Examples**. Select a linked issue key to open **Issue Assist**.
-5. Follow **Link** or **Previous link** when available. Select **Back to Knowledge gaps** to return.
+5. Follow **Link** or **Previous link** when available. Select **Back to Knowledge Gaps** to return.
 
 **Result**
 
 You see the topic, its assignee and examples of the questions or issues behind it.
 
-Screenshot: Knowledge gaps, open topics filtered by Assigned to me
+Screenshot: Knowledge Gaps, open topics filtered by Assigned to me
 
 **If something goes wrong**
 
@@ -357,7 +357,7 @@ Screenshot: Knowledge gaps, open topics filtered by Assigned to me
 
 The assignee, a Knowledge Manager or a Project Manager who manages a project in the gap's department.
 
-1. In **Knowledge gaps**, select an **Open** topic and read any **Examples**.
+1. In **Knowledge Gaps**, select an **Open** topic and read any **Examples**.
 2. Select **Close**.
 3. Choose **Solution** to search published solutions or **Wiki page** to search documents.
    Type search words and select a result. **Solution** search requires **Ticket Resolver** or **Project Manager**.
@@ -368,7 +368,7 @@ The assignee, a Knowledge Manager or a Project Manager who manages a project in 
 
 T-Solve shows “Changes saved successfully.” The topic shows **Closed**, **Closed by**, **Closed at** and **Link**.
 
-Screenshot: Knowledge gaps, Close dialog with a solution selected
+Screenshot: Knowledge Gaps, Close dialog with a solution selected
 
 **If something goes wrong**
 

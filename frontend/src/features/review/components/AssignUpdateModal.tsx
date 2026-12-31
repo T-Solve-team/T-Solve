@@ -73,7 +73,7 @@ export function AssignUpdateModal({
   return (
     <FormModal<AssignUpdateFormValues>
       isOpen={isOpen}
-      title="Assign update"
+      title="Assign Update"
       width={520}
       form={form}
       okText="Assign"

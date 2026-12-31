@@ -221,7 +221,7 @@ describe('SignupsPage', () => {
     const { user } = await open();
     await user.click(rowOf('Hooli').getByRole('button', { name: 'Approve' }));
     expect(
-      await screen.findByRole('heading', { name: 'Sign in to T-Solve Console' }),
+      await screen.findByRole('heading', { name: 'Sign In to T-Solve Console' }),
     ).toBeVisible();
     expect(screen.queryByText(msg('MSG06'))).not.toBeInTheDocument();
   });
