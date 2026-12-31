@@ -49,6 +49,20 @@ export function UserRolesForm({ user }: UserRolesFormProps) {
   if (options.isError)
     return <ErrorState error={options.error} onRetry={() => void options.refetch()} />;
 
+  const departmentLabels = new Map(
+    departments.data.map(({ departmentId, name }) => [departmentId, name]),
+  );
+  // Jira owns these assignments, so even deleted Departments must round-trip unchanged.
+  if (isJira) {
+    for (const { departmentId, name } of user.departments) {
+      if (!departmentLabels.has(departmentId))
+        departmentLabels.set(departmentId, `${name} (Deleted)`);
+    }
+  }
+  const departmentIds = user.departments
+    .map(({ departmentId }) => departmentId)
+    .filter((id) => departmentLabels.has(id));
+
   return (
     <Section title="Roles">
       {flow.step === 'checking' && <LoadingState />}
@@ -62,7 +76,7 @@ export function UserRolesForm({ user }: UserRolesFormProps) {
         onFinish={flow.submit}
         initialValues={{
           roles: user.roles,
-          departmentIds: user.departments.map((department) => department.departmentId),
+          departmentIds,
           spaceIds: user.managedSpaces.map((space) => space.spaceId),
         }}
       >
@@ -78,13 +92,10 @@ export function UserRolesForm({ user }: UserRolesFormProps) {
             disabled={isJira}
             virtual={false}
             optionFilterProp="label"
-            options={departments.data.map((department) => ({
-              value: department.departmentId,
-              label: department.name,
-            }))}
+            options={Array.from(departmentLabels, ([value, label]) => ({ value, label }))}
           />
         </FormField>
-        {!departments.data.length && <EmptyState />}
+        {!departmentLabels.size && <EmptyState />}
         <FormField<UpdateUserRolesRequest>
           name="roles"
           label="Roles"
