@@ -1,7 +1,7 @@
 {
   "fe-foundation": {
-    "specHash": "447e026aa270619d30dad290c5fff1501012eaec605d572ba68f7a8b3919e368",
-    "approvedAt": "2026-12-26T20:52:18.696Z",
+    "specHash": "53af8fb513803ef93c755d1e4d7d2f2d5336e24410404363d5aaa9fce9fc52e6",
+    "approvedAt": "2026-12-31T13:36:13.228Z",
     "by": "user",
     "acs": {
       "AC-001.1": "THE web app SHALL know exactly five roles — , , ,",
@@ -13,7 +13,7 @@
       "AC-001.7": "IF  lists a role the web app does not know, THEN THE session SHALL leave it out and keep",
       "AC-001.8": "WHEN  answers 200, THE session SHALL keep the ids of the user, the Departments, the",
       "AC-002.1": "WHEN a signed-in user opens a screen, THE web app SHALL show it if the user has at least one of the",
-      "AC-002.2": "IF the user has none of the screen's roles, THEN THE web app SHALL show the 403 page with MSG08 in place",
+      "AC-002.2": "IF the user has none of the screen's roles, THEN THE web app SHALL show the 403 page with MSG08 and the",
       "AC-002.3": "IF nobody is signed in, THEN THE web app SHALL send the user to Login with a  link to the page",
       "AC-002.4": "WHEN a signed-in user opens Login, THE web app SHALL send them to their landing page (STORY-003).",
       "AC-002.5": "THE route of each screen SHALL list exactly the roles of the screen table under STORY-005.",
@@ -35,6 +35,7 @@
       "AC-005.3": "WHILE a placeholder screen is not built by its module, THE web app SHALL show a placeholder with the",
       "AC-005.4": "THE features ,  and  SHALL be registered like every other feature (routes,",
       "AC-005.5": "IF a user opens a path that no screen has, THEN THE web app SHALL show the 404 page.",
+      "AC-005.6": "THE web app SHALL write menu entries, screen titles and popup titles in title case (\"Knowledge Gaps\",",
       "AC-006.1": "THE catalog SHALL hold every code of Report3 System_Messages with its exact text, except the codes",
       "AC-006.2": "THE catalog SHALL give each code the type of its Report3 type: \"Red text below the field\" and \"Red text",
       "AC-006.3": "THE catalog SHALL hold, besides the Report3 codes,  (type inline) until System_Messages numbers it (D3), with the text",
@@ -45,6 +46,8 @@
       "AC-006.8": "THE catalog SHALL hold the multi-tenant web codes with their exact Report3 text: MSG119, MSG120,",
       "AC-006.9": "THE catalog SHALL hold  (type inline) until System_Messages numbers it (import-ticket-list",
       "AC-006.10": "THE catalog SHALL hold  (type confirm) \"Leave this page? Your unsaved changes will be",
+      "AC-006.11": "THE catalog SHALL hold  (type inline) until System_Messages numbers it, with the text",
+      "AC-006.12": "IF a table, or one of several separately loaded sections of a screen, fails to load, THEN THE web app SHALL show  with the name of that table or section above the message of the returned code.",
       "AC-007.1": "THE Status Tag SHALL have the values Simple and Complex for the triage class (GBR-35), next to the six",
       "AC-007.2": "WHEN the Status Tag gets the value Simple or Complex, THE Status Tag SHALL show the label \"Simple\" or",
       "AC-007.3": "IF the Status Tag gets a value it does not know, THEN THE type checker SHALL reject it.",
@@ -83,7 +86,8 @@
       "AC-014.1": "THE user menu SHALL have the item Help, for every Role, which opens  on the guide of the user's strongest Role (Admin, Project Manager, Knowledge Manager, Ticket Resolver, Employee).",
       "AC-014.2": "THE Help screen SHALL offer one tab for each guide of the user's Roles, one for Getting started and one for the open guide when a link led to the guide of another Role, and keep the open guide in the address ().",
       "AC-014.3": "WHEN the user follows a link inside a guide, THE web app SHALL open that guide at that section; every link SHALL lead to a section that exists; IF the address names no guide, THEN THE Help screen SHALL show MSG04.",
-      "AC-014.4": "THE web app SHALL show the guides as headings, lists, tables, bold text and links, and any HTML in them as text."
+      "AC-014.4": "THE web app SHALL show the guides as headings, lists, tables, bold text and links, and any HTML in them as text.",
+      "AC-014.5": "WHILE the user has scrolled down a guide, THE Help screen SHALL show a button \"Back to top\"; WHEN the user clicks it, THE Help screen SHALL move the view and the focus to the start of the guide."
     }
   },
   "import-ticket-list": {
@@ -1105,8 +1109,8 @@
     }
   },
   "dashboard-audit": {
-    "specHash": "0fb2c1832045985f8e39b8e5f535da6a99b28d5b16b9c00d4b03e2df22173a6c",
-    "approvedAt": "2026-12-26T20:52:17.880Z",
+    "specHash": "70d57fa90661cd3b0a9cd4c8a28a5860a1cc3818899b8db419a705989d63e882",
+    "approvedAt": "2026-12-31T13:36:20.425Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN an Admin opens , THE frontend SHALL show screen 9.2 with the columns , , ,  and .",
@@ -1126,6 +1130,7 @@
       "AC-001.15": "WHEN the Admin selects a valid date range, THE frontend SHALL filter from the start of the first day through the end of the last day in , including both selected dates.",
       "AC-001.16": "IF a supplied date range is incomplete, malformed, reversed or contains a future date in , THEN THE frontend SHALL show MSG39 beside the date filter and prevent an audit request using that invalid range.",
       "AC-001.17": "WHEN the Admin searches by Actor and selects an action, THE MSW handler SHALL match the trimmed Actor text as a case-insensitive substring of the actor email and match the selected action exactly.",
+      "AC-001.18": "WHEN an entry is shown, THE frontend SHALL show as Target its type as \"Ticket\", \"User\", \"Project\", \"Department\", \"Space\", \"Folder\", \"Wiki document\", \"Workspace\", \"Jira mapping\" or \"Conversation\" (another type as sent), then \"·\" and ; IF  is , THEN the first 8 characters of  SHALL take its place; the full id SHALL be in a tooltip on hover and keyboard focus.",
       "AC-002.1": "WHEN a module calls  inside its transaction, THE backend SHALL store one",
       "AC-002.2": "IF  is called outside a transaction, THEN THE backend SHALL throw and store nothing.",
       "AC-002.3": "IF  is called with no signed-in user, THEN THE backend SHALL throw and store nothing.",
@@ -1154,6 +1159,7 @@
       "AC-003.7": "IF another query parameter is malformed, THEN THE backend SHALL answer 400 with ; malformed",
       "AC-003.8": "IF the signed-in user is not an Admin, THEN THE backend SHALL answer 403 with  (no user: 401",
       "AC-003.9": "WHEN the action of an entry is , THE backend SHALL return as  the text",
+      "AC-003.10": "WHEN the backend returns an entry, THE backend SHALL set  to the current name of the target:",
       "AC-004.1": "WHEN a Project Manager or an Admin sends , THE backend SHALL answer",
       "AC-004.2": "WHEN  and  are both absent, THE backend SHALL use the last 30 days in the Workspace's time",
       "AC-004.3": "IF the date pair is invalid, THEN THE backend SHALL answer 400 with MSG39; invalid means only one date",
@@ -2446,8 +2452,8 @@
     }
   },
   "project-integration": {
-    "specHash": "3112588f26cb6955dd92b0421faa668522d52cd9153e92543ec5aafd8e8d15fd",
-    "approvedAt": "2026-12-26T20:52:17.091Z",
+    "specHash": "884fc5210fa3e32876a533739d58f23c13b3dc07871998729776ae221ea5b94e",
+    "approvedAt": "2026-12-31T13:36:05.760Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a Project Manager of the Project or an Admin requests , THE backend SHALL answer 200 with the Project id, Jira project key, Jira project name, Department name (or null), the full names of its Project Managers, the status ( or ), its state (STORY-015), and :  WHILE a Jira project role is mapped, else  (P16).",
@@ -2513,7 +2519,7 @@
       "AC-019.3": "WHEN a  changes  from false to true, THE backend SHALL read the Jira project's statuses through  before the write transaction; IF no status has  true, THEN THE backend SHALL answer 409  with  and store nothing.",
       "AC-019.4": "IF that read answers ,  or , THEN THE backend SHALL answer 503 MSG06 and store nothing.",
       "AC-019.5": "WHEN a  keeps  true or sets it false, THE backend SHALL make no Jira call.",
-      "AC-019.6": "THE Settings tab SHALL show \"Automatic closing\" (on/off, off by default), \"Reminder after (working hours)\" and \"Close after the reminder (working hours)\", with the help text \"T-Solve reminds the Reporter after X working hours and closes the Issue Y working hours later if nobody answers.\"",
+      "AC-019.6": "THE Settings tab SHALL show \"Automatic closing\" (on/off, off by default), \"Reminder after (working hours)\" and \"Close after the reminder (working hours)\", with the help text \"T-Solve reminds the Reporter after  working hours and closes the Issue  working hours later if nobody answers.\", filled with the values now in the two fields; WHILE either field is empty, THE help text SHALL be \"T-Solve reminds the Reporter, then closes the Issue if nobody answers.\"",
       "AC-020.1": "THE Settings tab SHALL offer \"Default Resolver\" as a list of the Project's Resolvers (identity , by full name) and \"None\".",
       "AC-020.2": "IF  is not null and is not a Resolver of the Project, THEN THE backend SHALL answer 400  on  and store nothing.",
       "AC-020.3": "WHEN identity publishes  and the stored default Resolver of a Project is no longer one of its Resolvers, THE backend SHALL clear it, record one  audit entry with the actor \"Jira sync\", and call  with type  for every Project Manager of the Project, with the event key .",
@@ -2521,7 +2527,7 @@
       "AC-020.5": "WHILE the stored default Resolver is not a Resolver of the Project (before the listener of AC-020.3 has run), THE port  SHALL answer no default Resolver.",
       "AC-021.1": "THE settings SHALL hold four optional values — helpful-rate threshold, minimum number of ratings, wrong-mark threshold and window in days — each null by default, a null value using the environment default of ticket-review AC-017.5.",
       "AC-021.2": "IF the helpful rate is not null and is not a number from 0.00 to 1.00 with at most two decimals, or the minimum ratings or wrong marks is not null and not a whole number from 1 to 100, or the window is not null and not a whole number from 1 to 365, THEN THE backend SHALL answer 400  on that field (, , ) and store nothing.",
-      "AC-021.3": "THE Settings tab SHALL show the four values under \"Needs update\" as \"Helpful rate below\", \"with at least … ratings\", \"Marked wrong by … Resolvers\" and \"within … days\", each empty field showing the environment default as its placeholder.",
+      "AC-021.3": "THE Settings tab SHALL show the four values under \"Needs update\" as \"Helpful rate below\", \"Minimum number of ratings\", \"Wrong marks from different Resolvers\" and \"Wrong marks counted within (days)\", each empty field showing the environment default as its placeholder.",
       "AC-021.4": "WHEN a value is saved, THE new value SHALL apply to the next rating or wrong mark that ticket-review checks (AC-017.1, AC-017.2); signals already counted SHALL not be recounted.",
       "AC-022.1": "THE module SHALL offer the Spring bean  with  → , answering  true only WHILE the Project is  (state , AC-015.5) and its switch is on, and its stored threshold or empty.",
       "AC-022.2": "THE module SHALL offer the Spring bean  with  → , answering  true only WHILE the Project is  (state ) and automatic closing is on.",
@@ -2552,8 +2558,8 @@
     }
   },
   "knowledge-gap": {
-    "specHash": "7129b321fb95eba18595f20cb97c3a6036d729f743900bb06825169f5f4679ad",
-    "approvedAt": "2026-12-27T16:56:36.698Z",
+    "specHash": "b4e17785692a6c4d09ae6962e0708fd490e84bd96a524e786e267643e8a214a1",
+    "approvedAt": "2026-12-31T13:36:16.999Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a  is published and its transaction commits, THE backend SHALL store",

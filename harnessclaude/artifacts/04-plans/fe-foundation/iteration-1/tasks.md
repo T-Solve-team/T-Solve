@@ -310,3 +310,84 @@ before or with KAN-106's PR.
 **Covers:** AC-008.1, AC-008.2, AC-008.3, AC-008.4
 **Dependencies:** none (merge before or with identity Task 27)
 **Estimated size:** small
+
+---
+
+## Task 13: MSG51 names the Admin
+
+**Story:** STORY-006
+**Feature:** msg51-admin-activates
+**Description:** BUG-730. MSG51 says that an Admin activates each Project again. It differs from Report3 like MSG117, so
+the exact-text test leaves it out and a test of its own holds the new text. `report3-messages.json` stays as it is.
+**Files:**
+- Modify: `frontend/src/shared/messages/catalog.ts`
+- Test: `frontend/src/shared/messages/catalog.test.ts`
+**Covers:** AC-006.1
+**Dependencies:** none
+**Estimated size:** small
+
+---
+
+## Task 14: A way out of the 403 page (KAN-712)
+
+**Story:** STORY-002
+**Feature:** forbidden-page-link
+**Description:** BUG-819. The 403 page gets the link "Go to the start page" to `/`, as the 404 page has. Space Settings
+uses the same component and gets it too.
+**Files:**
+- Modify: `frontend/src/shared/ui/ForbiddenPage/ForbiddenPage.tsx`
+- Test: `frontend/src/app/pages/ErrorPages.test.tsx`
+**Covers:** AC-002.2
+**Dependencies:** none
+**Estimated size:** small
+
+---
+
+## Task 15: A load failure names its section (KAN-716)
+
+**Story:** STORY-006
+**Feature:** load-failure-section-name
+**Description:** BUG-823. `ErrorState` takes an optional section name and shows `MSG_NEW_LOAD_1` above the message of the
+returned code. `DataTable` passes its `label`; screens that load several sections separately pass each section's name.
+A screen with one section stays as it is. List those screens before coding and check that every `label` reads well in
+the sentence.
+**Files:**
+- Modify: `frontend/src/shared/messages/catalog.ts`, `frontend/src/shared/ui/States/ErrorState.tsx`,
+  `frontend/src/shared/ui/DataTable/DataTable.tsx`, and the `ErrorState` calls of the listed screens
+- Test: `frontend/src/shared/messages/catalog.test.ts`, the tests of `DataTable` and of one screen with several sections
+**Covers:** AC-006.7, AC-006.11, AC-006.12
+**Dependencies:** none
+**Estimated size:** medium
+
+---
+
+## Task 16: One rule for capitals (KAN-717)
+
+**Story:** STORY-005
+**Feature:** label-capitals
+**Description:** BUG-824. Menu entries, screen titles and popup titles in title case; buttons, field labels, column
+headers and section titles in sentence case. List every label that changes before coding. The guides in Help name the
+labels, so they change with them. The menu entry and link of knowledge-gap are its Task 25, in the same PR.
+**Files:**
+- Modify: the `title` of popups in `frontend/src/features/*/components`, the buttons "Request Changes" in
+  `frontend/src/features/review/components/{ReviewQueueToolbar,ReviewTicketDetail}.tsx`, `frontend/src/features/help/guides/*.md`
+- Test: the tests that read those labels
+**Covers:** AC-005.6
+**Dependencies:** PR #931 (KAN-722) merged first, because both change many of the same files
+**Estimated size:** medium
+
+---
+
+## Task 17: Back to top in Help (KAN-715)
+
+**Story:** STORY-014
+**Feature:** help-back-to-top
+**Description:** BUG-822. A button "Back to top" shows once the user has scrolled down a guide and moves the view and the
+focus to its start, where the role guides list their links. antd's `FloatButton.BackTop` is there already; the focus
+is added.
+**Files:**
+- Modify: `frontend/src/features/help/pages/HelpPage.tsx`
+- Test: `frontend/src/features/help/pages/HelpPage.test.tsx`
+**Covers:** AC-014.5
+**Dependencies:** none
+**Estimated size:** small
