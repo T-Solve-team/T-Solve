@@ -104,33 +104,36 @@ describe('global error handling', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/login'));
   });
 
-  it('AC-008.4 closes MSG07 on logout and clears the session once (BUG-650)', async () => {
-    const user = userEvent.setup();
-    const { queryClient, router } = await openReviewQueue();
-    const clear = vi.spyOn(queryClient.getMutationCache(), 'clear');
-    let finishLogout: () => void = () => undefined;
-    const pending = new Promise<void>((resolve) => {
-      finishLogout = resolve;
-    });
-    server.use(
-      mock.post('*/api/v1/auth/logout', async () => {
-        await pending;
-        return new HttpResponse(null, { status: 204 });
-      }),
-    );
+  it.each(['MSG07', 'MSG10'] as const)(
+    'AC-008.4 closes %s on logout and clears the session once (BUG-650, BUG-787)',
+    async (code) => {
+      const user = userEvent.setup();
+      const { queryClient, router } = await openReviewQueue();
+      const clear = vi.spyOn(queryClient.getMutationCache(), 'clear');
+      let finishLogout: () => void = () => undefined;
+      const pending = new Promise<void>((resolve) => {
+        finishLogout = resolve;
+      });
+      server.use(
+        mock.post('*/api/v1/auth/logout', async () => {
+          await pending;
+          return new HttpResponse(null, { status: 204 });
+        }),
+      );
 
-    await user.click(await screen.findByRole('button', { name: /Đỗ Minh Quân/ }));
-    await user.click(await screen.findByText('Log out'));
-    server.use(mock.get('*/api/v1/review-queue', () => problem(401)));
-    await request(queryClient, 'during-logout');
-    expect(await screen.findByRole('dialog')).toHaveTextContent(msg('MSG07'));
-    finishLogout();
+      await user.click(await screen.findByRole('button', { name: /Đỗ Minh Quân/ }));
+      await user.click(await screen.findByText('Log out'));
+      server.use(mock.get('*/api/v1/review-queue', () => problem(401, code)));
+      await request(queryClient, 'during-logout');
+      expect(await screen.findByRole('dialog')).toHaveTextContent(msg(code));
+      finishLogout();
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/login'));
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(queryClient.getQueryData(SESSION_QUERY_KEY)).toBeNull();
-    expect(clear).toHaveBeenCalledTimes(1);
-  });
+      await waitFor(() => expect(router.state.location.pathname).toBe('/login'));
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(queryClient.getQueryData(SESSION_QUERY_KEY)).toBeNull();
+      expect(clear).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it('on 401 shows MSG07 once even when another 401 arrives, then sends the user to Login with returnTo', async () => {
     const user = userEvent.setup();
@@ -151,6 +154,38 @@ describe('global error handling', () => {
       `?returnTo=${encodeURIComponent('/review?tab=queue')}`,
     );
   });
+
+  it.each([
+    { codes: ['MSG10'] },
+    { codes: ['MSG07', 'MSG10'] },
+    { codes: ['MSG10', 'MSG07'] },
+  ] as const)(
+    'AC-001.27 keeps only MSG10 until OK and resets once for 401 responses $codes (BUG-787)',
+    async ({ codes }) => {
+      const user = userEvent.setup();
+      const { queryClient, router } = await openReviewQueue();
+      const clear = vi.spyOn(queryClient.getMutationCache(), 'clear');
+      for (const code of codes) {
+        server.use(mock.get('*/api/v1/review-queue', () => problem(401, code)));
+        await act(async () => {
+          await request(queryClient, code);
+        });
+        if (code === codes[0])
+          expect(await screen.findByRole('dialog')).toHaveTextContent(msg(code));
+      }
+
+      await waitFor(() => expect(screen.getByRole('dialog')).toHaveTextContent(msg('MSG10')));
+      expect(screen.queryByText(msg('MSG07'))).not.toBeInTheDocument();
+      expect(queryClient.getQueryData(SESSION_QUERY_KEY)).toBeTruthy();
+      expect(clear).not.toHaveBeenCalled();
+      await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'OK' }));
+
+      await waitFor(() => expect(router.state.location.pathname).toBe('/login'));
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(queryClient.getQueryData(SESSION_QUERY_KEY)).toBeNull();
+      expect(clear).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it.each(['first', 'second'])(
     'shows MSG07 for a 401 while signed in during the %s test (BUG-009)',
@@ -180,22 +215,24 @@ describe('global error handling', () => {
   });
 });
 
-// These run after the MSG07 tests above: today a 401 MSG123 opens the MSG07 dialog, which no one acknowledges.
 describe('401 with MSG123 (a session of another Workspace site)', () => {
-  it('edge 25 MSG123 while the MSG07 dialog is open closes the dialog and takes the MSG123 path', async () => {
-    const { queryClient, router } = await openReviewQueue();
+  it.each(['MSG07', 'MSG10'] as const)(
+    'edge 25 MSG123 closes the %s dialog and takes the MSG123 path (BUG-787)',
+    async (code) => {
+      const { queryClient, router } = await openReviewQueue();
 
-    server.use(mock.get('*/api/v1/review-queue', () => problem(401)));
-    await request(queryClient, 'expired');
-    const dialog = await screen.findByRole('dialog');
-    expect(dialog).toHaveTextContent(msg('MSG07'));
+      server.use(mock.get('*/api/v1/review-queue', () => problem(401, code)));
+      await request(queryClient, 'expired');
+      const dialog = await screen.findByRole('dialog');
+      expect(dialog).toHaveTextContent(msg(code));
 
-    server.use(mock.get('*/api/v1/review-queue', () => problem(401, 'MSG123')));
-    await request(queryClient, 'other-site');
+      server.use(mock.get('*/api/v1/review-queue', () => problem(401, 'MSG123')));
+      await request(queryClient, 'other-site');
 
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    await expectLoginWithMsg123(router);
-  });
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      await expectLoginWithMsg123(router);
+    },
+  );
 
   it('AC-012.5 on a 401 MSG123 from a query or mutation drops the session, cache and tsolve.session. entries and goes to Login with error=MSG123 without MSG07', async () => {
     const { queryClient, router } = await openReviewQueue();
