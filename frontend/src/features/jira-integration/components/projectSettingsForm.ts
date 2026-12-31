@@ -29,9 +29,9 @@ export const LABELS = {
   closeHours: 'Close after the reminder (working hours)',
   defaultResolverId: 'Default Resolver',
   helpfulRate: 'Helpful rate below',
-  minRatings: 'with at least … ratings',
-  wrongMarks: 'Marked wrong by … Resolvers',
-  wrongDays: 'within … days',
+  minRatings: 'Minimum number of ratings',
+  wrongMarks: 'Wrong marks from different Resolvers',
+  wrongDays: 'Wrong marks counted within (days)',
   reviewRange: 'Review deadline (working days)',
 } as const;
 
