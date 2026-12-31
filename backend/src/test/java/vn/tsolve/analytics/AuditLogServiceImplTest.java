@@ -19,6 +19,8 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
@@ -40,11 +42,13 @@ import vn.tsolve.analytics.entity.AuditLogEntry;
 import vn.tsolve.analytics.exception.InvalidAuditFilterException;
 import vn.tsolve.analytics.mapper.AuditEntryMapper;
 import vn.tsolve.analytics.repository.AuditLogEntryRepository;
+import vn.tsolve.analytics.repository.AuditTargetNameRepository;
 import vn.tsolve.analytics.service.impl.AuditLogServiceImpl;
 import vn.tsolve.common.audit.AuditAction;
 
 class AuditLogServiceImplTest {
     private final AuditLogEntryRepository repository = mock(AuditLogEntryRepository.class);
+    private final AuditTargetNameRepository targets = mock(AuditTargetNameRepository.class);
     private final AuditEntryMapper mapper = Mappers.getMapper(AuditEntryMapper.class);
     private AuditLogServiceImpl service;
 
@@ -52,7 +56,49 @@ class AuditLogServiceImplTest {
     void setUp() {
         var beans = new StaticListableBeanFactory();
         beans.addBean("clock", Clock.fixed(Instant.parse("2026-11-06T18:00:00Z"), ZoneOffset.UTC));
-        service = new AuditLogServiceImpl(repository, mapper, beans.getBeanProvider(Clock.class));
+        service = new AuditLogServiceImpl(repository, targets, mapper, beans.getBeanProvider(Clock.class));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void batchesDistinctIdsOncePerSupportedTypeOnThePage_AC_003_10_BUG_821() {
+        UUID first = UUID.randomUUID();
+        UUID second = UUID.randomUUID();
+        var ticket = entry("TICKET", first);
+        var entries = List.of(
+                ticket,
+                entry("USER", first),
+                entry("TICKET", second),
+                ticket,
+                entry("chat_session", first),
+                entry("JIRA_MAPPING", first),
+                entry("UNKNOWN", first));
+        when(repository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(new PageImpl<>(entries));
+        when(targets.findNames("TICKET", Set.of(first, second))).thenReturn(Map.of(first, "SUP-1", second, "SUP-2"));
+        when(targets.findNames("USER", Set.of(first))).thenReturn(Map.of(first, "Lan"));
+
+        assertThat(service.findEntries(null, null, null, null, 0, 20, List.of()))
+                .extracting(AuditEntryResponse::resourceName)
+                .containsExactly("SUP-1", "Lan", "SUP-2", "SUP-1", null, null, null);
+        verify(targets).findNames("TICKET", Set.of(first, second));
+        verify(targets).findNames("USER", Set.of(first));
+        verifyNoMoreInteractions(targets);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void skipsLookupsForAnEmptyPage_AC_003_10_BUG_821() {
+        when(repository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(Page.empty());
+        assertThat(service.findEntries(null, null, null, null, 0, 20, List.of()))
+                .isEmpty();
+        verifyNoInteractions(targets);
+    }
+
+    private static AuditLogEntry entry(String type, UUID id) {
+        var entry = mock(AuditLogEntry.class);
+        when(entry.getTargetType()).thenReturn(type);
+        when(entry.getTargetId()).thenReturn(id);
+        return entry;
     }
 
     @ParameterizedTest
@@ -121,7 +167,7 @@ class AuditLogServiceImplTest {
 
         assertThat(result.getContent())
                 .containsExactly(new AuditEntryResponse(
-                        id, createdAt, "admin@test.vn", AuditAction.APPROVE, "TICKET", targetId, null));
+                        id, createdAt, "admin@test.vn", AuditAction.APPROVE, "TICKET", targetId, null, null));
         ArgumentCaptor<Specification<AuditLogEntry>> spec = ArgumentCaptor.forClass(Specification.class);
         verify(repository).findAll(spec.capture(), any(Pageable.class));
 
