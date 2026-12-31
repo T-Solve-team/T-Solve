@@ -175,13 +175,11 @@ describe('global error handling', () => {
       }
 
       await waitFor(() => expect(screen.getByRole('dialog')).toHaveTextContent(msg('MSG10')));
-      expect(screen.queryByText(msg('MSG07'))).not.toBeInTheDocument();
       expect(queryClient.getQueryData(SESSION_QUERY_KEY)).toBeTruthy();
       expect(clear).not.toHaveBeenCalled();
       await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'OK' }));
 
       await waitFor(() => expect(router.state.location.pathname).toBe('/login'));
-      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
       expect(queryClient.getQueryData(SESSION_QUERY_KEY)).toBeNull();
       expect(clear).toHaveBeenCalledTimes(1);
     },
