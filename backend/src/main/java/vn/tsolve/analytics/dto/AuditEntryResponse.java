@@ -11,4 +11,5 @@ public record AuditEntryResponse(
         AuditAction action,
         String resourceType,
         UUID resourceId,
+        String resourceName,
         String summary) {}

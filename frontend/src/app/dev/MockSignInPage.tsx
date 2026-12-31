@@ -49,7 +49,7 @@ export function MockSignInPage() {
 
   return (
     <Flex justify="center" align="center" className={styles.page}>
-      <Card className={styles.card} title="Mock sign-in (dev only)">
+      <Card className={styles.card} title="Mock Sign-in (Dev Only)">
         <Flex vertical gap="small">
           <Typography.Text type="secondary">Sign in as</Typography.Text>
           {DEV_USER_IDS.map((id) => (

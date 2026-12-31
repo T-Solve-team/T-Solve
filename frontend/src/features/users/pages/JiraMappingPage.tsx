@@ -32,7 +32,11 @@ export function JiraMappingPage() {
           onStart={() => sync.start.mutate()}
         />
         {isLookupError && (
-          <ErrorState error={mapping.error ?? options.error} onRetry={retryLookups} />
+          <ErrorState
+            sectionName="Jira mapping"
+            error={mapping.error ?? options.error}
+            onRetry={retryLookups}
+          />
         )}
         {(mapping.isPending || options.isPending) && <LoadingState />}
         {mapping.data && !options.isPending && (

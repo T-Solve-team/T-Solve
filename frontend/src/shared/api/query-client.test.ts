@@ -67,15 +67,16 @@ describe('createQueryClient and reportApiError', () => {
       .catch(() => undefined);
   });
 
-  it('routes 401, MSG119, MSG120 and other errors through reportApiError and ignores unregistered clients', () => {
-    const onUnauthorized = vi.fn<(client: QueryClient) => void>();
+  it('routes the original 401 (BUG-787), MSG119, MSG120 and other errors through reportApiError and ignores unregistered clients', () => {
+    const onUnauthorized = vi.fn<(error: ApiError, client: QueryClient) => void>();
     const onSiteUnavailable = vi.fn<(client: QueryClient) => void>();
     const onQueryError = vi.fn<(error: ApiError, client: QueryClient) => void>();
     const client = createQueryClient({ onUnauthorized, onSiteUnavailable, onQueryError });
 
-    reportApiError(client, new ApiError({ status: 401, code: 'MSG07' }));
+    const deactivated = new ApiError({ status: 401, code: 'MSG10' });
+    reportApiError(client, deactivated);
     expect(onUnauthorized).toHaveBeenCalledTimes(1);
-    expect(onUnauthorized).toHaveBeenCalledWith(client);
+    expect(onUnauthorized).toHaveBeenCalledWith(deactivated, client);
 
     reportApiError(client, new ApiError({ status: 404, code: 'MSG119' }));
     reportApiError(client, new ApiError({ status: 403, code: 'MSG120' }));

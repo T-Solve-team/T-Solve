@@ -283,7 +283,7 @@ Spaces that somebody else took over do not return by themselves.
 Admins. This applies when Jira removed a person who was the only Knowledge Manager of a Space.
 
 1. In **User List**, find the user marked **Hand-over open** and open **User Detail**.
-2. Select **Hand Over Responsibilities**.
+2. Select **Hand over responsibilities**.
 3. Choose a new Knowledge Manager for each Space. Select **Hand over**.
 
 **Result**

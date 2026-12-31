@@ -136,7 +136,7 @@ export function ReviewTicketDetail({
                 disabled={!canSubmit || approve.isPending || dialog !== null}
                 onClick={() => setDialog('changes')}
               >
-                Request Changes
+                Request changes
               </Button>
               <Button
                 className={styles.decisionButton}

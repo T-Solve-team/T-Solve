@@ -2,7 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { server } from '@/mocks/server';
-import type { AuditEntryPage } from '@/shared/api';
+import type { AuditEntry, AuditEntryPage } from '@/shared/api';
 import { problem } from '@/shared/api/mocks';
 import { msg } from '@/shared/messages';
 import { renderApp } from '@/test/render';
@@ -10,6 +10,24 @@ import { renderApp } from '@/test/render';
 const search = (router: ReturnType<typeof renderApp>['router']) =>
   new URLSearchParams(router.state.location.search);
 const bodyRows = () => within(screen.getByRole('table')).getAllByRole('row').slice(1);
+
+function mockTargets(targets: Pick<AuditEntry, 'resourceType' | 'resourceId' | 'resourceName'>[]) {
+  server.use(
+    http.get('*/api/v1/audit-events', () =>
+      HttpResponse.json<AuditEntryPage>({
+        content: targets.map<AuditEntry>((target, index) => ({
+          id: String(index),
+          createdAt: '2026-10-30T09:30:00Z',
+          actor: 'a@company.example',
+          action: 'DELETE',
+          ...target,
+          summary: null,
+        })),
+        page: { number: 0, size: 20, totalElements: targets.length, totalPages: 1 },
+      }),
+    ),
+  );
+}
 
 /** A day of the open date picker (the first panel that shows it). */
 function day(date: string) {
@@ -67,44 +85,63 @@ describe('AuditLogPage', () => {
     expect(action?.closest('td')).not.toHaveClass('ant-table-cell-ellipsis');
   });
 
-  it('shows the Target type and the first 8 characters of the id, with the full id on keyboard focus (BUG-735)', async () => {
-    renderApp('/audit-log?actor=former', { role: 'ADMIN' });
-    const target = await screen.findByText('TICKET · 53000000', {}, { timeout: 5000 });
-    expect(target).toHaveAttribute('tabindex', '0');
-    act(() => target.focus());
-    expect(await screen.findByRole('tooltip')).toHaveTextContent(
-      '53000000-0000-4000-8000-000000000135',
+  it.each([
+    ['former', 'Ticket · 53000000', '53000000-0000-4000-8000-000000000135', 'focus'],
+    ['former', 'Ticket · 53000000', '53000000-0000-4000-8000-000000000135', 'hover'],
+    ['lan', 'Ticket · SUP-2', '53000000-0000-4000-8000-000000000101', 'focus'],
+    ['lan', 'Ticket · SUP-2', '53000000-0000-4000-8000-000000000101', 'hover'],
+  ])(
+    'AC-001.18 for actor %s shows %s and full id %s on %s (BUG-735, BUG-821)',
+    async (actor, shown, id, trigger) => {
+      const user = userEvent.setup();
+      renderApp(`/audit-log?actor=${actor}`, { role: 'ADMIN' });
+      const target = await screen.findByText(shown, {}, { timeout: 5000 });
+      expect(target).toHaveAttribute('tabindex', '0');
+      if (trigger === 'focus') act(() => target.focus());
+      else await user.hover(target);
+      expect(await screen.findByRole('tooltip')).toHaveTextContent(id);
+    },
+  );
+
+  it('AC-001.18 labels known targets and preserves an unknown type (BUG-821)', async () => {
+    const targets: [string, string | null, string][] = [
+      ['USER', 'Lan Tran', 'User · Lan Tran'],
+      ['PROJECT', 'SUP', 'Project · SUP'],
+      ['DEPARTMENT', 'Operations', 'Department · Operations'],
+      ['WIKI_SPACE', 'Support', 'Space · Support'],
+      ['WIKI_FOLDER', 'Guides', 'Folder · Guides'],
+      ['WIKI_DOCUMENT', 'On call', 'Wiki document · On call'],
+      ['WORKSPACE', 'Example', 'Workspace · Example'],
+      ['JIRA_MAPPING', null, 'Jira mapping · abc12345'],
+      ['chat_session', null, 'Conversation · abc12345'],
+      ['Other_type', null, 'Other_type · abc12345'],
+    ];
+    mockTargets(
+      targets.map(([resourceType, resourceName]) => ({
+        resourceType,
+        resourceId: 'abc12345-0000-4000-8000-000000000001',
+        resourceName,
+      })),
     );
+    renderApp('/audit-log', { role: 'ADMIN' });
+    await screen.findByRole('table', { name: 'Audit log' }, { timeout: 5000 });
+    for (const [, , shown] of targets) expect(screen.getByText(shown)).toBeInTheDocument();
   });
 
   it.each([
-    ['USER', 'abc12345', 'USER · abc12345'],
-    ['USER', '', 'USER'],
-    ['WIKI_DOCUMENT', 'abc12345', 'WIKI_DOCUMENT · abc12345'],
-  ])('shows a %s Target with the id "%s" whole (BUG-735)', async (type, id, shown) => {
-    server.use(
-      http.get('*/api/v1/audit-events', () =>
-        HttpResponse.json<AuditEntryPage>({
-          content: [
-            {
-              id: '1',
-              createdAt: '2026-10-30T09:30:00Z',
-              actor: 'a@company.example',
-              action: 'DELETE',
-              resourceType: type,
-              resourceId: id,
-              summary: null,
-            },
-          ],
-          page: { number: 0, size: 20, totalElements: 1, totalPages: 1 },
-        }),
-      ),
-    );
-    renderApp('/audit-log', { role: 'ADMIN' });
-    const target = await screen.findByText(shown, {}, { timeout: 5000 });
-    expect(target).not.toHaveAttribute('tabindex');
-    expect(target.closest('td')).not.toHaveClass('ant-table-cell-ellipsis');
-  });
+    ['USER', 'abc12345', 'User · abc12345'],
+    ['USER', '', 'User'],
+    ['WIKI_DOCUMENT', 'abc12345', 'Wiki document · abc12345'],
+  ])(
+    'AC-001.18 shows a %s Target with the id "%s" whole (BUG-735, BUG-821)',
+    async (type, id, shown) => {
+      mockTargets([{ resourceType: type, resourceId: id, resourceName: null }]);
+      renderApp('/audit-log', { role: 'ADMIN' });
+      const target = await screen.findByText(shown, {}, { timeout: 5000 });
+      expect(target).not.toHaveAttribute('tabindex');
+      expect(target.closest('td')).not.toHaveClass('ant-table-cell-ellipsis');
+    },
+  );
 
   it('gives the three filters one width rule (BUG-736)', async () => {
     renderApp('/audit-log', { role: 'ADMIN' });

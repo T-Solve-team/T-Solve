@@ -9,14 +9,14 @@ Every T-Solve user has the **Employee** role. See [all roles and their screens](
 - [Track an issue](#track-an-issue-you-reported) or [answer a suggestion](#tell-the-team-whether-a-suggestion-worked).
 - [Read notifications](#read-and-manage-notifications) or [sign out](#sign-out-of-t-solve).
 
-## Sign in to T-Solve
+## Sign In to T-Solve
 
 **Who can do this**
 
 Employees with an active workspace account.
 
 1. Open your company's T-Solve workspace site.
-2. Select **Sign in with Google** under **Sign in to T-Solve**.
+2. Select **Sign in with Google** under **Sign In to T-Solve**.
 3. Sign in with your company Google account.
 
 **Result**

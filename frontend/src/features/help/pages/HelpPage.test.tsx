@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { msg } from '@/shared/messages';
 import { renderApp } from '@/test/render';
@@ -77,6 +77,33 @@ describe('HelpPage', () => {
     await user.click(link);
     await waitFor(() => expect(scroll).toHaveBeenCalledTimes(2));
   });
+
+  it('AC-014.5 returns to the guide heading after scrolling down (BUG-822)', async () => {
+    const user = userEvent.setup();
+    renderApp('/help/employee', { role: 'EMPLOYEE' });
+    const heading = await screen.findByRole('heading', { name: 'Employee guide' }, slow);
+    const button = { name: 'Back to top' };
+    expect(screen.queryByRole('button', button)).not.toBeInTheDocument();
+
+    const scrollTo = vi.fn();
+    const focus = vi.spyOn(heading, 'focus');
+    try {
+      vi.stubGlobal('scrollTo', scrollTo);
+      vi.stubGlobal('pageYOffset', 600);
+      fireEvent.scroll(window);
+      const backToTop = await screen.findByRole('button', button);
+      // Not toBeVisible: jsdom never ends antd's fade, which starts at opacity 0.
+      expect(backToTop).toBeInTheDocument();
+
+      await user.click(backToTop);
+      expect(heading).toHaveFocus();
+      expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+      await waitFor(() => expect(scrollTo).toHaveBeenCalledWith(0, 0));
+    } finally {
+      focus.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 describe('the guides', () => {
@@ -87,6 +114,15 @@ describe('the guides', () => {
     'TICKET_RESOLVER',
     'EMPLOYEE',
   ]).map(({ id }) => id);
+
+  it('AC-014.3 links the Project Manager guide to My Tickets in the Ticket Resolver guide (BUG-731)', () => {
+    const text = 'Change an issue status in My Tickets';
+    const id = headingId(text);
+    const resolver = guideText('resolver') ?? '';
+    expect(parseGuide(resolver)).toContainEqual({ kind: 'heading', level: 2, text, id });
+    expect(resolver).toContain(`](#${id})`);
+    expect(guideText('project-manager')).toContain(`](resolver.md#${id})`);
+  });
 
   it.each(ids)('AC-014.3 %s: every link leads to a section that exists', (id) => {
     const text = guideText(id) ?? '';

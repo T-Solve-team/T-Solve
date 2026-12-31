@@ -198,7 +198,7 @@ describe('ConfluencePagesModal', () => {
     await user.type(within(form).getByLabelText('API token'), 'secret-token');
     await user.click(within(form).getByRole('button', { name: 'Link to Confluence' }));
 
-    const dialog = await screen.findByRole('dialog', { name: 'Choose pages' });
+    const dialog = await screen.findByRole('dialog', { name: 'Choose Pages' });
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(screen.getByText(NOT_CHOSEN)).toBeInTheDocument();

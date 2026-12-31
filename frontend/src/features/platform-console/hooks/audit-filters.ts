@@ -18,6 +18,19 @@ export const ACTION_LABELS: Record<string, string> = {
   restore: 'Script: restore',
 };
 
+/** The preset reasons of AC-008.1, in the order the spec gives them. */
+export const REASONS = [
+  { value: 'LOAD', label: 'Load affecting other Workspaces' },
+  { value: 'SECURITY', label: 'Security incident' },
+  { value: 'COMPANY_REQUEST', label: 'Requested by the company' },
+  { value: 'TERMS', label: 'Terms violation' },
+  { value: 'OTHER', label: 'Other' },
+];
+
+export function reasonLabel(code: string): string {
+  return REASONS.find(({ value }) => value === code)?.label ?? code;
+}
+
 const LABELS = new Map(Object.entries(ACTION_LABELS));
 
 export function actionLabel(action: string): string {

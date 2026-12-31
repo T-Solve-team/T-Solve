@@ -114,6 +114,7 @@ export async function resetSession(
     await queryClient.cancelQueries({ queryKey: SESSION_QUERY_KEY });
     queryClient.setQueryData<Session | null>(SESSION_QUERY_KEY, null);
     dismissAcknowledgement('MSG07');
+    dismissAcknowledgement('MSG10');
     return;
   }
   await queryClient.resetQueries({ queryKey: SESSION_QUERY_KEY });

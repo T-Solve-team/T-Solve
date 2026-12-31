@@ -16,19 +16,11 @@ import { applyApiErrors, rules } from '@/shared/forms';
 import { formatDateTime } from '@/shared/lib';
 import { msg, showMessage } from '@/shared/messages';
 import { FormField, FormModal } from '@/shared/ui';
+import { REASONS } from '../hooks/audit-filters';
 
 type ActionFormValues = Omit<WorkspaceActionRequest, 'version'>;
 
 const NOTE_MAX = 500;
-
-/** The preset reasons of AC-008.1, in the order the spec gives them. */
-const REASONS = [
-  { value: 'LOAD', label: 'Load affecting other Workspaces' },
-  { value: 'SECURITY', label: 'Security incident' },
-  { value: 'COMPANY_REQUEST', label: 'Requested by the company' },
-  { value: 'TERMS', label: 'Terms violation' },
-  { value: 'OTHER', label: 'Other' },
-];
 
 /** AC-008.6: who changed the Workspace first, from the 409's params (status, operator, at). */
 function conflictText(error: ApiError): string {

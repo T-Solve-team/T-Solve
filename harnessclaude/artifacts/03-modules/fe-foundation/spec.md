@@ -10,6 +10,11 @@ owner: BA
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-31 | STORY-002 | AC-002.2: the 403 page has the link "Go to the start page" | BUG-819 (KAN-712): the page offered no way out. User decision 31/12 |
+| 2026-12-31 | STORY-005 | New AC-005.6: one rule for capitals in menu entries, titles, buttons and labels | BUG-824 (KAN-717): both styles were mixed; the rule is the one the SRS uses. User decision 31/12 |
+| 2026-12-31 | STORY-006 | AC-006.1: MSG51 says that an Admin activates each Project again, instead of the Report3 text | BUG-730: a Project Manager cannot activate a Project (workspace AC-021.3, project-integration AC-014.2). The SRS is to follow. User decision 31/12 |
+| 2026-12-31 | STORY-006 | New AC-006.11 and AC-006.12: `MSG_NEW_LOAD_1` names the section that failed to load, above the message of the returned code; AC-006.7 allows the code | BUG-823 (KAN-716): a load failure never said what failed. User decision 31/12 |
+| 2026-12-31 | STORY-014 | New AC-014.5: "Back to top" on the Help screen | BUG-822 (KAN-715): a long guide had no way back to its list of links. User decision 31/12 |
 | 2026-12-27 | Interface Contracts | **Several Departments per user (KAN-676).** `departments` of the session lists all of a Project Manager's own Departments; `department` holds one only when they have exactly one. No criterion changed | identity ID21, user decision 27/12 |
 | 2026-12-25 | STORY-012 | **MSG10 also from `state` (KAN-433).** AC-012.3: Login shows MSG10 for `/login?state=MSG10`, as it does MSG09; Interface Contracts follow. No criterion added or removed | The backend now returns a Deactivated user through Keycloak's logout too (identity AC-001.84); system test on staging, 25/12 (Phạm Tùng Dương) |
 | 2026-12-24 | STORY-014 | AC-014.2: the open guide of another Role has a tab too | Independent review of #752: without it no tab could be reached with the keyboard |
@@ -101,8 +106,8 @@ owner: BA
 - Acceptance:
   - AC-002.1: WHEN a signed-in user opens a screen, THE web app SHALL show it if the user has at least one of the
     screen's roles.
-  - AC-002.2: IF the user has none of the screen's roles, THEN THE web app SHALL show the 403 page with MSG08 in place
-    and keep the URL.
+  - AC-002.2: IF the user has none of the screen's roles, THEN THE web app SHALL show the 403 page with MSG08 and the
+    link "Go to the start page", which opens `/`, in place and keep the URL.
   - AC-002.3: IF nobody is signed in, THEN THE web app SHALL send the user to Login with a `returnTo` link to the page
     they asked for.
   - AC-002.4: WHEN a signed-in user opens Login, THE web app SHALL send them to their landing page (STORY-003).
@@ -199,6 +204,10 @@ owner: BA
   - AC-005.4: THE features `triage`, `wiki` and `chatbot` SHALL be registered like every other feature (routes,
     public `index.ts`, mock handlers in `src/mocks/handlers.ts`).
   - AC-005.5: IF a user opens a path that no screen has, THEN THE web app SHALL show the 404 page.
+  - AC-005.6: THE web app SHALL write menu entries, screen titles and popup titles in title case ("Knowledge Gaps",
+    "Add Member"), and buttons, field labels, column headers and section titles in sentence case ("Request changes");
+    the names of T-Solve objects, Roles, screens and products (Department, Space, Project, Solution, Project Manager,
+    Jira) SHALL keep their capitals everywhere.
 
 ### STORY-006: Report3 message catalog
 - As every screen owner, I want each MSG code to show Report3's exact text so that no screen shows the wrong message.
@@ -209,7 +218,9 @@ owner: BA
     MSG136 and MSG137 (UC-54 to UC-56, module `platform-console`; MSG125, MSG126, MSG128 to MSG132, MSG135 and MSG138 to
     MSG140 are held, the Console and sign-up screens use them), MSG20 and MSG70 (decision D2), and MSG58 and MSG79
     (replaced by the Hand Over popup, D3); MSG117 holds the text set by identity KAN-362, "`{space_name}` already has
-    the maximum of 3 Knowledge Managers.", instead of the Report3 text.
+    the maximum of 3 Knowledge Managers.", and MSG51 holds "Restore `{department_name}`? Its Projects, members, tickets
+    and Space will be visible again. An Admin must activate each Project again on Jira Integration.", each instead of
+    the Report3 text.
   - AC-006.2: THE catalog SHALL give each code the type of its Report3 type: "Red text below the field" and "Red text
     below the upload area" → field · "Inline", "Inline (row)", "Inline (error row in the preview)", "Inline (chat
     answer)" → inline · "Toast" → toast · "Confirmation dialog" → confirm · "Tooltip" → tooltip.
@@ -223,7 +234,7 @@ owner: BA
     value.
   - AC-006.6: IF a placeholder has no value, THEN THE web app SHALL leave the placeholder text as it is.
   - AC-006.7: THE catalog SHALL hold no code other than the Report3 codes of AC-006.1, the provisional codes
-    `MSG_NEW_2` to `MSG_NEW_7`, and MSG142 and MSG143 (AC-006.3), so every code the app uses (review included) is a
+    `MSG_NEW_2` to `MSG_NEW_7` and `MSG_NEW_LOAD_1` (AC-006.11), and MSG142 and MSG143 (AC-006.3), so every code the app uses (review included) is a
     Report3 code or one of these. `MSG_NEW_5`, `MSG_NEW_6` and `MSG_NEW_7` are the Chatbot greeting, off-topic and
     injection replies (chatbot KAN-243), with their text in the chatbot spec.
   - AC-006.8: THE catalog SHALL hold the multi-tenant web codes with their exact Report3 text: MSG119, MSG120,
@@ -233,6 +244,9 @@ owner: BA
   - AC-006.10: THE catalog SHALL hold `MSG_NEW_LEAVE_1` (type confirm) "Leave this page? Your unsaved changes will be
     lost." until System_Messages numbers it; a form whose spec asks before unsaved text
     is lost (ticket-repository AC-013.20) SHALL ask it through `UnsavedChangesGuard`.
+  - AC-006.11: THE catalog SHALL hold `MSG_NEW_LOAD_1` (type inline) until System_Messages numbers it, with the text
+    `{section_name} could not be loaded.`
+  - AC-006.12: IF a table, or one of several separately loaded sections of a screen, fails to load, THEN THE web app SHALL show `MSG_NEW_LOAD_1` with the name of that table or section above the message of the returned code.
 
 ### STORY-007: Triage status tags
 - As the Triage and Dashboard owners, I want ready-made tags for the triage class so that both screens show it the
@@ -369,6 +383,7 @@ owner: BA
   - AC-014.2: THE Help screen SHALL offer one tab for each guide of the user's Roles, one for Getting started and one for the open guide when a link led to the guide of another Role, and keep the open guide in the address (`/help/<guide>`).
   - AC-014.3: WHEN the user follows a link inside a guide, THE web app SHALL open that guide at that section; every link SHALL lead to a section that exists; IF the address names no guide, THEN THE Help screen SHALL show MSG04.
   - AC-014.4: THE web app SHALL show the guides as headings, lists, tables, bold text and links, and any HTML in them as text.
+  - AC-014.5: WHILE the user has scrolled down a guide, THE Help screen SHALL show a button "Back to top"; WHEN the user clicks it, THE Help screen SHALL move the view and the focus to the start of the guide.
 
 ## Out of Scope
 - The Review Queue's behaviour (gap report B: the Project filter, decisions, popups) and Ticket Detail's content —

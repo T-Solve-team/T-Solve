@@ -235,7 +235,7 @@ describe('SpaceSettingsPage permissions', () => {
       }),
     );
     await user.click(screen.getByRole('button', { name: 'Grant access' }));
-    const grant = await screen.findByRole('dialog');
+    const grant = await screen.findByRole('dialog', { name: 'Grant Access' });
     await user.click(await within(grant).findByRole('combobox', { name: 'Departments' }));
     await user.click(await screen.findByRole('option', { name: 'HR' }));
     await user.click(within(grant).getByRole('combobox', { name: 'Users' }));

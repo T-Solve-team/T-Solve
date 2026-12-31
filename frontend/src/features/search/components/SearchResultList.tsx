@@ -31,7 +31,7 @@ export function SearchResultList({
   emptyAction,
 }: SearchResultListProps) {
   if (isLoading) return <LoadingState />;
-  if (error) return <ErrorState error={error} onRetry={onRetry} />;
+  if (error) return <ErrorState sectionName="Results" error={error} onRetry={onRetry} />;
   if (!results?.length) {
     return <EmptyState code="MSG_NEW_SEARCH_1" params={{ query }} action={emptyAction} />;
   }

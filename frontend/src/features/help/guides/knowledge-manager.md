@@ -150,7 +150,7 @@ Knowledge Managers with an empty Space and an account that can read the Confluen
 2. Open **Space Settings** and select **Confluence**.
 3. Enter **Space key**, **Email** and **API token**. Use **Manage API tokens** to open the token page.
 4. Check **Permissions** before linking. Everyone who can view this Space can read pages without Confluence viewing restrictions.
-5. Select **Link to Confluence**. **Choose pages** opens.
+5. Select **Link to Confluence**. **Choose Pages** opens.
 6. Tick the pages to synchronise, or **All pages**. Ticking a page also ticks everything below it. Select **Save**.
 
 **Result**
@@ -215,7 +215,7 @@ T-Solve removes the link. The empty Space can accept uploads and folders again.
 Knowledge Managers can manage gaps across the workspace, including topics with **No Department**.
 Project Managers can manage topics in departments where they manage a project.
 
-1. Open **Knowledge gaps**. Clear **Assigned to me** to include other people's topics.
+1. Open **Knowledge Gaps**. Clear **Assigned to me** to include other people's topics.
 2. Select **Open** and choose a **Department**. Select a topic title and check **Examples**.
 3. Select **Assign**. Search **Assignee** for an active Ticket Resolver, Knowledge Manager or Project Manager.
 4. Choose a **Due date** of today or later. Check the current assignment before selecting **Save**.
@@ -226,7 +226,7 @@ Project Managers can manage topics in departments where they manage a project.
 See [assigned gaps](resolver.md#find-your-assigned-knowledge-gaps) and [closing a gap](resolver.md#close-a-gap-with-a-solution-or-wiki-page).
 Searching for a **Solution** requires **Ticket Resolver** or **Project Manager**.
 
-Screenshot: Knowledge gaps, Assign dialog with an assignee and due date
+Screenshot: Knowledge Gaps, Assign dialog with an assignee and due date
 
 **If something goes wrong**
 
@@ -240,7 +240,7 @@ Screenshot: Knowledge gaps, Assign dialog with an assignee and due date
 
 Knowledge Managers and Project Managers within the [same management scope](#assign-a-knowledge-gap).
 
-1. Open **Knowledge gaps**. Choose **All** under **Status** to include closed topics.
+1. Open **Knowledge Gaps**. Choose **All** under **Status** to include closed topics.
 2. Select the topic title and choose **Rename**.
 3. Enter a **Title** of up to 120 characters and select **Save**.
 

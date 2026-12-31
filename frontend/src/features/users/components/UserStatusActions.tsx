@@ -110,7 +110,7 @@ export function UserStatusActions({ user }: UserStatusActionsProps) {
         )}
         {needsHandoverCompletion && (
           <Button disabled={change.isPending} onClick={() => setDialog('handover')}>
-            Hand Over Responsibilities
+            Hand over responsibilities
           </Button>
         )}
       </Flex>

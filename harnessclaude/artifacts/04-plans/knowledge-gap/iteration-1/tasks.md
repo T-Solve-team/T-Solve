@@ -447,3 +447,18 @@ The wiki plan does not implement the knowledge-gap port; it only exposes its rea
 - Modify: `backend/src/test/java/vn/tsolve/knowledgegap/GapPortsBootIT.java` (expects the adapter bean instead of no `GapWikiLinks` bean)
 **Dependencies:** Task 3; wiki Task 23 (`WikiDocumentTitles`, AC-001.13)
 **Estimated size:** small
+
+---
+
+## Task 25: "Knowledge Gaps" in title case (BUG-824, KAN-717)
+
+**Story:** STORY-010
+**Feature:** kg-title-case
+**Description:** The menu entry, the screen title and the "Back to Knowledge Gaps" link follow fe-foundation AC-005.6.
+Same PR as fe-foundation Task 16. The section "Knowledge gaps" of the Knowledge Dashboard stays: it is a section title.
+**Files:**
+- Modify: `frontend/src/app/layout/menu-config.ts`, `frontend/src/features/knowledge-gap/routes.ts`, `frontend/src/features/knowledge-gap/pages/KnowledgeGapDetailPage.tsx`
+- Test: `frontend/src/app/layout/menu-config.test.ts`, `frontend/src/features/knowledge-gap/pages/{KnowledgeGapsPage,KnowledgeGapDetailPage}.test.tsx`
+**Covers:** AC-010.1, AC-010.4
+**Dependencies:** fe-foundation Task 16
+**Estimated size:** small

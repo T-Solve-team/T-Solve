@@ -127,6 +127,17 @@ describe('WorkspaceSettingsPage', () => {
     expect(screen.queryByRole('table', { name: 'Departments' })).not.toBeInTheDocument();
   });
 
+  it('AC-006.12 names Company information when only that section fails (BUG-823)', async () => {
+    server.use(http.get('*/api/v1/workspace', () => problem(500, 'MSG06')));
+    renderApp('/workspace-settings', { role: 'ADMIN' });
+
+    const alert = await screen.findByRole('alert', {}, { timeout: 5000 });
+    expect(alert).toHaveTextContent(msg('MSG_NEW_LOAD_1', { section_name: 'Company information' }));
+    expect(alert).toHaveTextContent(msg('MSG06'));
+    const table = await screen.findByRole('table', { name: 'Departments' }, { timeout: 5000 });
+    expect(await within(table).findByRole('row', { name: 'IT' })).toBeInTheDocument();
+  });
+
   it('AC-002.3 shows one error box when the company and the Departments both fail, and Try again reloads both (BUG-803)', async () => {
     let fails = true;
     server.use(
