@@ -96,13 +96,13 @@
         "uuid-ids": "passing",
         "catalog-msg-new-3": "passing",
         "sign-out-logout-url": "passing",
-        "msg51-admin-activates": "pending",
-        "forbidden-page-link": "pending",
-        "load-failure-section-name": "pending",
-        "label-capitals": "pending",
-        "help-back-to-top": "pending"
+        "msg51-admin-activates": "passing",
+        "forbidden-page-link": "passing",
+        "load-failure-section-name": "passing",
+        "label-capitals": "passing",
+        "help-back-to-top": "passing"
       },
-      "lastUpdated": "2026-12-31T13:37:02.054Z",
+      "lastUpdated": "2026-12-31T15:28:07.224Z",
       "branch": "feat/fe-foundation",
       "repos": [
         "default"
@@ -287,9 +287,9 @@
         "project-members-in-tsolve-api": "passing",
         "project-members-in-tsolve-tab": "passing",
         "managers-several-departments": "passing",
-        "settings-help-and-labels": "pending"
+        "settings-help-and-labels": "passing"
       },
-      "lastUpdated": "2026-12-31T13:37:00.100Z",
+      "lastUpdated": "2026-12-31T15:28:08.231Z",
       "branch": "feat/KAN-128-project-integration-add-ticket-resolver",
       "repos": [
         "default"
@@ -636,9 +636,9 @@
         "restore-summary": "evaluating",
         "manager-without-department": "in-progress",
         "dashboard-several-departments": "passing",
-        "audit-target-name": "pending"
+        "audit-target-name": "passing"
       },
-      "lastUpdated": "2026-12-31T13:37:02.861Z",
+      "lastUpdated": "2026-12-31T15:28:09.244Z",
       "branch": "feat/dashboard-audit",
       "repos": [
         "default"
@@ -981,9 +981,9 @@
         "kg-adapter-identity": "passing",
         "kg-adapter-solution-links": "passing",
         "kg-adapter-wiki-links": "passing",
-        "kg-title-case": "pending"
+        "kg-title-case": "passing"
       },
-      "lastUpdated": "2026-12-31T13:37:02.435Z",
+      "lastUpdated": "2026-12-31T15:28:10.275Z",
       "branch": "feat/knowledge-gap",
       "repos": [
         "default"
