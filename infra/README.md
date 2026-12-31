@@ -723,7 +723,7 @@ The proxy allows CONTAINERS (list, inspect, logs, and also export and archive) a
 network `docker-api`, shared with Alloy and nothing else (not on `tsolve`). Caddy and Keycloak logs are kept in Loki
 for 15 days, redacted in Alloy first: no client IP and no query string for Caddy; no email and no token-like value
 (`code`, `session_code`, `code_id`, `state`, access, refresh and id tokens, bearer, JWT) for Keycloak. The public host `grafana.<base>` needs a DNS record like the other hosts. Operators sign in with Google through the realm
-`tsolve-ops` (only `PLATFORM_OPERATOR_EMAILS`, role Viewer; `docs/runbooks/grafana-operators.md`). That is the only
+`tsolve-ops` (only the emails in `PLATFORM_OPERATOR_EMAILS` and `GRAFANA_ADMIN_EMAILS` get in; role Viewer, plus server administration for `GRAFANA_ADMIN_EMAILS`; `docs/runbooks/grafana-operators.md`). That is the only
 sign-in: Caddy adds no password of its own, and Grafana accepts no HTTP basic authentication.
 
 Loki keeps logs for 15 days and accepts at most 0.05 MB/s on average (about 67.5 GiB before compression over

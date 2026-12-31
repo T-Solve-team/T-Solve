@@ -44,7 +44,9 @@ An entry that is not a plain email address is ignored; `mon logs grafana | grep 
 
 3. It takes effect at that person's next sign-in: an added email sees Administration (server administration); a removed
    one is Viewer if it is an Operator, else refused. An open session lasts up to 1 day, so to remove someone immediately
-   delete the user as in step 3 above.
+   delete the user as in step 3 above. After a rollback, a former administrator who is still an Operator keeps server
+   administration until their next sign-in: empty `GRAFANA_ADMIN_EMAILS`, recreate Grafana and let them sign in first, or
+   delete the user.
 
 `mon logs grafana | grep GRAFANA_ADMIN_EMAILS` names the ignored entries.
 
