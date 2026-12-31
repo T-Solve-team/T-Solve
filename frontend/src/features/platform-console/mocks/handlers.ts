@@ -5,6 +5,7 @@ import type {
   OperatorAuditEntryPage,
   SignupApproved,
   SignupApproveRequest,
+  SignupProgress,
   SignupRejected,
   SignupRejectRequest,
   SignupReview,
@@ -49,6 +50,7 @@ export const handlers: HttpHandler[] = [
       signupsNeedAction: signups.filter((row) => row.needsAction !== null).length,
       platformStatusUrl: 'https://grafana.tsolve.io.vn/d/tsolve-platform',
       alertsUrl: 'https://grafana.tsolve.io.vn/alerting/list',
+      progressPollSeconds: 3,
     });
   }),
   // Filter and search like the backend; a sort param orders by that field, nulls last (AC-007.5, AC-007.6).
@@ -162,6 +164,14 @@ export const handlers: HttpHandler[] = [
       },
     });
   }),
+  http.get<{ signupId: string }>(
+    '*/api/v1/console/signups/:signupId/progress',
+    async ({ params }) => {
+      await delay(MOCK_DELAY_MS);
+      if (!signups.some((item) => item.signupId === params.signupId)) return problem(404, 'MSG04');
+      return HttpResponse.json<SignupProgress>({ attempts: [], siteUrl: null });
+    },
+  ),
   http.post<{ signupId: string }>(
     '*/api/v1/console/signups/:signupId/approve',
     async ({ params, request }) => {

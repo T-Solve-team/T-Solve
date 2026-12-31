@@ -17,6 +17,7 @@ import type {
   OperatorAuditEntryPage,
   SignupApproveRequest,
   SignupApproved,
+  SignupProgress,
   SignupRejectRequest,
   SignupRejected,
   SignupReviewPage,
@@ -64,6 +65,7 @@ export const getListSignupsResponseMock = (
         faker.string.alpha({ length: { min: 10, max: 20 } }),
         null,
       ]),
+      currentStep: faker.helpers.arrayElement([faker.number.int({ min: 0, max: 7 }), null]),
     }),
   ),
   page: {
@@ -79,6 +81,61 @@ export const getApproveSignupResponseMock = (
   overrideResponse: Partial<Extract<SignupApproved, object>> = {},
 ): SignupApproved => ({
   siteName: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  ...overrideResponse,
+});
+
+export const getGetSignupProgressResponseMock = (
+  overrideResponse: Partial<Extract<SignupProgress, object>> = {},
+): SignupProgress => ({
+  attempts: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
+    () => ({
+      referenceId: faker.string.uuid(),
+      operator: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      startedAt: faker.date.past().toISOString().slice(0, 19) + 'Z',
+      endedAt: faker.helpers.arrayElement([
+        faker.date.past().toISOString().slice(0, 19) + 'Z',
+        null,
+      ]),
+      result: faker.helpers.arrayElement(['RUNNING', 'SUCCEEDED', 'FAILED'] as const),
+      failedStep: faker.helpers.arrayElement([faker.number.int({ min: 0, max: 7 }), null]),
+      reasonCode: faker.helpers.arrayElement([
+        faker.helpers.arrayElement([
+          'DATABASE_CREATE',
+          'DATABASE_WRITE',
+          'KEYCLOAK_NO_ANSWER',
+          'REFUSED',
+          'UNEXPECTED',
+          'TIMEOUT',
+        ] as const),
+        null,
+      ]),
+      refusedField: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        null,
+      ]),
+      refusedCode: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        null,
+      ]),
+      refusedRule: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        null,
+      ]),
+      cleanupNeeded: faker.datatype.boolean(),
+      steps: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
+        () => ({
+          step: faker.number.int({ min: 0, max: 7 }),
+          result: faker.helpers.arrayElement(['RUNNING', 'DONE', 'FAILED'] as const),
+          startedAt: faker.date.past().toISOString().slice(0, 19) + 'Z',
+          endedAt: faker.helpers.arrayElement([
+            faker.date.past().toISOString().slice(0, 19) + 'Z',
+            null,
+          ]),
+        }),
+      ),
+    }),
+  ),
+  siteUrl: faker.helpers.arrayElement([faker.string.alpha({ length: { min: 10, max: 20 } }), null]),
   ...overrideResponse,
 });
 
@@ -140,6 +197,7 @@ export const getListOperatorAuditResponseMock = (
 export const getGetConsoleOverviewResponseMock = (
   overrideResponse: Partial<Extract<ConsoleOverview, object>> = {},
 ): ConsoleOverview => ({
+  progressPollSeconds: faker.number.int({ min: 1 }),
   active: faker.number.int({ min: 0 }),
   suspended: faker.number.int({ min: 0 }),
   failing: faker.helpers.arrayElement([faker.number.int({ min: 0 }), null]),
@@ -306,6 +364,30 @@ export const getApproveSignupMockHandler = (
             ? await overrideResponse(info)
             : overrideResponse
           : getApproveSignupResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getGetSignupProgressMockHandler = (
+  overrideResponse?:
+    | SignupProgress
+    | ((
+        info: Parameters<HttpResponseResolver<{ signupId: string }>>[0],
+      ) => Promise<SignupProgress> | SignupProgress),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get<{ signupId: string }>(
+    '*/api/v1/console/signups/:signupId/progress',
+    async (info: Parameters<HttpResponseResolver<{ signupId: string }>>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === 'function'
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetSignupProgressResponseMock(),
         { status: 200 },
       );
     },
@@ -487,6 +569,7 @@ export const getResendFirstAdminInvitationMockHandler = (
 export const getPlatformConsoleMock = () => [
   getListSignupsMockHandler(),
   getApproveSignupMockHandler(),
+  getGetSignupProgressMockHandler(),
   getRejectSignupMockHandler(),
   getListOperatorAuditMockHandler(),
   getGetConsoleOverviewMockHandler(),

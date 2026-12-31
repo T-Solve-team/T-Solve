@@ -1,18 +1,163 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { server } from '@/mocks/server';
-import type { SignupApproveRequest, SignupReviewPage } from '@/shared/api';
+import {
+  getGetSignupProgressQueryKey,
+  getListSignupsQueryKey,
+  type ConsoleOverview,
+  type SignupApproveRequest,
+  type SignupAttempt,
+  type SignupAttemptStep,
+  type SignupProgress,
+  type SignupReview,
+  type SignupReviewPage,
+} from '@/shared/api';
 import { problem } from '@/shared/api/mocks';
 import { msg } from '@/shared/messages';
 import { renderApp } from '@/test/render';
 import { REVIEW_TEXTS } from '../hooks/signup-review';
-import { seedSignups } from '../mocks/data';
+import { SIGNUP_IDS, seedSignups } from '../mocks/data';
 
 const CONSOLE = { host: 'admin.localhost' };
 const APPROVE_URL = '*/api/v1/console/signups/:id/approve';
 const REJECT_URL = '*/api/v1/console/signups/:id/reject';
+const PROGRESS_URL = '*/api/v1/console/signups/:id/progress';
 const CONFLICT = { operator: 'minh.operator@tsolve.io.vn', at: '2026-12-14T09:30:00Z' };
+const TABLES_FAILED = 'The workspace could not be created (Tables). Nothing was kept. Try again.';
+const CLEAN_UP = 'Some parts could not be removed. Ask the operations team to clean up.';
+const REFERENCE = '5d0c7a1e-1111-4000-8000-000000000001';
+const EARLIER_REFERENCE = '5d0c7a1e-2222-4000-8000-000000000002';
+/** Step names of platform AC-013.32, by step number. */
+const STEPS = [
+  'Checks',
+  'Database',
+  'Tables',
+  'Workspace identity',
+  'Catalog record',
+  'Sign-in setup',
+  'First Admin account',
+  'Invitation email',
+];
+
+/** An instant `seconds` after 15/12/2026 09:00:00 Vietnam time. */
+const at = (seconds: number) =>
+  new Date(Date.parse('2026-12-15T02:00:00Z') + seconds * 1000).toISOString();
+
+const step = (
+  number: number,
+  result: SignupAttemptStep['result'],
+  start: number,
+  end: number | null,
+): SignupAttemptStep => ({
+  step: number,
+  result,
+  startedAt: at(start),
+  endedAt: end === null ? null : at(end),
+});
+
+const attempt = (extra: Partial<SignupAttempt> = {}): SignupAttempt => ({
+  referenceId: REFERENCE,
+  operator: CONFLICT.operator,
+  startedAt: at(0),
+  endedAt: at(90),
+  result: 'SUCCEEDED',
+  failedStep: null,
+  reasonCode: null,
+  refusedField: null,
+  refusedCode: null,
+  refusedRule: null,
+  cleanupNeeded: false,
+  steps: [],
+  ...extra,
+});
+
+/** A failed attempt that got as far as `failedStep`. */
+const failedAt = (failedStep: number, extra: Partial<SignupAttempt> = {}) =>
+  attempt({
+    result: 'FAILED',
+    failedStep,
+    steps: STEPS.slice(0, failedStep + 1).map((_, n) =>
+      step(n, n === failedStep ? 'FAILED' : 'DONE', n, n + 1),
+    ),
+    ...extra,
+  });
+
+function serveProgress(attempts: SignupAttempt[], siteUrl: string | null = null) {
+  server.use(
+    http.get(PROGRESS_URL, () => HttpResponse.json<SignupProgress>({ attempts, siteUrl })),
+  );
+}
+
+function serveList(content: () => SignupReview[]) {
+  const reads = { count: 0 };
+  server.use(
+    http.get('*/api/v1/console/signups', () => {
+      reads.count += 1;
+      const rows = content();
+      return HttpResponse.json<SignupReviewPage>({
+        content: rows,
+        page: { number: 0, size: 20, totalElements: rows.length, totalPages: 1 },
+      });
+    }),
+  );
+  return reads;
+}
+
+function seed(id: string): SignupReview {
+  const row = seedSignups().find((item) => item.signupId === id);
+  if (!row) throw new Error(`Missing seed sign-up ${id}`);
+  return row;
+}
+
+/** The progress panel of a company: a dialog named after it (AC-013.5, AC-013.6). */
+const panelOf = (company: string) =>
+  screen.findByRole('dialog', { name: new RegExp(company) }, { timeout: 5000 });
+
+async function closePanel(user: ReturnType<typeof userEvent.setup>, company: string) {
+  const panel = await panelOf(company);
+  await user.click(within(panel).getByRole('button', { name: /close/i }));
+  await waitFor(() =>
+    expect(screen.queryByRole('dialog', { name: new RegExp(company) })).not.toBeInTheDocument(),
+  );
+}
+
+/** The list item or table row of a step in the panel. */
+const stepOf = (panel: HTMLElement, name: string) =>
+  within(panel).getByText(name).closest('li, tr') as HTMLElement;
+
+/** Fakes the interval timers, so that a test drives the polling. */
+function fakeIntervals() {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  onTestFinished(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+}
+
+const advance = (ms: number) =>
+  act(() => {
+    vi.advanceTimersByTime(ms);
+  });
+
+/** An overview with this poll interval; wait for its menu link to know that it has arrived. */
+function servePollSeconds(progressPollSeconds: number) {
+  server.use(
+    http.get('*/api/v1/console/overview', () =>
+      HttpResponse.json<ConsoleOverview>({
+        active: 5,
+        suspended: 1,
+        failing: 1,
+        pendingSignups: 4,
+        signupsNeedAction: 2,
+        platformStatusUrl: 'https://grafana.tsolve.io.vn/d/tsolve-platform',
+        alertsUrl: null,
+        progressPollSeconds,
+      }),
+    ),
+  );
+  return () => screen.findByRole('link', { name: /Platform status/ }, { timeout: 5000 });
+}
 
 function rows() {
   return within(screen.getByRole('table', { name: 'Sign-ups' }))
@@ -89,10 +234,16 @@ describe('SignupsPage', () => {
     expect(parseFloat(table.style.width)).toBeLessThanOrEqual(available);
   });
 
-  it('AC-004.12 names the failed step', async () => {
+  it('AC-004.12 names the step in the mark', async () => {
+    serveList(() => [
+      seed(SIGNUP_IDS.failed),
+      { ...seed(SIGNUP_IDS.initech), needsAction: 'APPROVAL_FAILED', failureStep: 'unknown' },
+      seed(SIGNUP_IDS.hooli),
+    ]);
     await open();
     const massive = rowOf('Massive Dynamic');
-    expect(massive.getByText('Last approval failed (3)')).toBeInTheDocument();
+    expect(massive.getByText('Last approval failed (Workspace identity)')).toBeInTheDocument();
+    expect(rowOf('Initech').getByText('Last approval failed (unknown)')).toBeInTheDocument();
     expect(massive.getByText('Pending approval')).toBeInTheDocument();
     expect(massive.getByRole('button', { name: 'Approve' })).toBeEnabled();
     expect(massive.getByRole('button', { name: 'Reject' })).toBeEnabled();
@@ -233,7 +384,7 @@ describe('SignupsPage', () => {
         () => problem(409, undefined, { params: { status: 'REJECTED', ...CONFLICT } }),
         { once: true },
       ),
-      http.post(APPROVE_URL, () => problem(502, undefined, { params: { step: 'migrate' } }), {
+      http.post(APPROVE_URL, () => problem(502, undefined, { params: { step: '2' } }), {
         once: true,
       }),
       http.post(
@@ -259,9 +410,11 @@ describe('SignupsPage', () => {
       ),
     ).toBeInTheDocument();
     await approve();
-    expect(await screen.findByText(REVIEW_TEXTS.failed('migrate'))).toBeInTheDocument();
+    await closePanel(user, 'Hooli');
+    expect(await screen.findByText(TABLES_FAILED)).toBeInTheDocument();
     expect(screen.queryByRole('alert')?.querySelector('button')).toBeFalsy();
     await approve();
+    await closePanel(user, 'Hooli');
     await refused(msg('MSG138'));
     expect(rowOf('Hooli').getByRole('button', { name: /Approve/ })).toBeEnabled();
     await user.click(await offeredReject());
@@ -275,6 +428,7 @@ describe('SignupsPage', () => {
     await approve();
     expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
     await user.click(rowOf('Acme Again').getByRole('button', { name: /Approve/ }));
+    await closePanel(user, 'Acme Again');
     await refused(msg('MSG125'));
     await user.click(await offeredReject());
     expect(await screen.findByRole('textbox', { name: 'Reason' })).toHaveValue(
@@ -297,10 +451,12 @@ describe('SignupsPage', () => {
     try {
       const { user } = await open();
       await user.click(rowOf('Acme Again').getByRole('button', { name: /Approve/ }));
+      await closePanel(user, 'Acme Again');
       await refused(msg('MSG125'));
       const firstNotice = screen.getByText(msg('MSG125'));
       await user.click(rowOf('Acme Again').getByRole('button', { name: /Approve/ }));
       await waitFor(() => expect(firstNotice).not.toBeInTheDocument());
+      await closePanel(user, 'Acme Again');
       await refused(msg('MSG125'));
       await user.click(await offeredReject());
       const dialog = within(await screen.findByRole('dialog', { name: 'Reject Sign-up' }));
@@ -329,7 +485,7 @@ describe('SignupsPage', () => {
         approvals.push(await request.json());
         signup.version += 2; // Claim and restore.
         return approvals.length === 1
-          ? problem(502, undefined, { params: { step: 'migrate' } })
+          ? problem(502, undefined, { params: { step: '2' } })
           : problem(502, undefined, {
               params: { step: '0', taken: 'SITE_NAME', field: 'siteName', code: 'MSG125' },
             });
@@ -341,9 +497,11 @@ describe('SignupsPage', () => {
     );
     const { user } = await open();
     await user.click(rowOf('Initech').getByRole('button', { name: 'Approve' }));
-    await screen.findByText(REVIEW_TEXTS.failed('migrate'));
+    await closePanel(user, 'Initech');
+    await screen.findByText(TABLES_FAILED);
     // The spinner icon can still be leaving, and it adds "loading" to the button's name.
     await user.click(rowOf('Initech').getByRole('button', { name: /Approve/ }));
+    await closePanel(user, 'Initech');
     await refused(msg('MSG125'));
     await user.click(await offeredReject());
     expect(approvals).toEqual([{ version: 1 }, { version: 3 }]);
@@ -510,5 +668,392 @@ describe('SignupsPage', () => {
     await waitFor(() =>
       expect(screen.queryByRole('dialog', { name: 'Reject Sign-up' })).not.toBeInTheDocument(),
     );
+  });
+
+  it('AC-013.1 shows the running step', async () => {
+    serveList(() => [
+      seed(SIGNUP_IDS.hooli),
+      seed(SIGNUP_IDS.pied),
+      { ...seed(SIGNUP_IDS.stuck), currentStep: null },
+    ]);
+    await open();
+    const pied = rowOf('Pied Piper');
+    const running = pied.getByText('Step: Tables');
+    expect(running.closest('td')).toBe(
+      pied.getByText('Being approved by minh.operator@tsolve.io.vn').closest('td'),
+    );
+    const stark = screen.getByText('Stark Industries').closest('tr') as HTMLElement;
+    expect(within(stark).queryByText(/Step:/)).not.toBeInTheDocument();
+    expect(stark).not.toHaveTextContent(/undefined|null/);
+  });
+
+  it('AC-013.2 reads again while a creation runs', async () => {
+    fakeIntervals();
+    let currentStep = 0;
+    const reads = serveList(() => [{ ...seed(SIGNUP_IDS.pied), currentStep }]);
+    const intervalKnown = servePollSeconds(5);
+    const { queryClient } = renderApp('/signups', CONSOLE);
+    const list = { queryKey: getListSignupsQueryKey() };
+    await screen.findByText('Step: Checks', {}, { timeout: 5000 });
+    await intervalKnown();
+
+    advance(4_999);
+    expect(queryClient.isFetching(list)).toBe(0);
+    currentStep = 1;
+    advance(1);
+    expect(queryClient.isFetching(list)).toBe(1);
+    await screen.findByText('Step: Database');
+    expect(reads.count).toBe(2);
+
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    advance(60_000);
+    expect(queryClient.isFetching(list)).toBe(0);
+    expect(reads.count).toBe(2);
+    visibility.mockRestore();
+    advance(5_000);
+    expect(queryClient.isFetching(list)).toBe(1);
+  });
+
+  it('AC-013.2 reads again while an approve request is open', async () => {
+    fakeIntervals();
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let asked = () => {};
+    const started = new Promise<void>((resolve) => {
+      asked = resolve;
+    });
+    serveList(() => [seed(SIGNUP_IDS.hooli)]);
+    server.use(
+      http.post(APPROVE_URL, async () => {
+        asked();
+        await held;
+        return HttpResponse.json({ siteName: 'hooli' });
+      }),
+    );
+    const intervalKnown = servePollSeconds(3);
+    const { user, queryClient } = await open();
+    const list = { queryKey: getListSignupsQueryKey() };
+    await intervalKnown();
+    advance(3_000);
+    expect(queryClient.isFetching(list)).toBe(0);
+
+    await user.click(rowOf('Hooli').getByRole('button', { name: 'Approve' }));
+    await started;
+    advance(3_000);
+    expect(queryClient.isFetching(list)).toBe(1);
+    release();
+    await screen.findByText(msg('MSG128', { site_name: 'hooli' }));
+  });
+
+  it('AC-013.2 stops reading when none runs', async () => {
+    fakeIntervals();
+    let running = true;
+    const reads = serveList(() => [
+      running
+        ? seed(SIGNUP_IDS.pied)
+        : { ...seed(SIGNUP_IDS.pied), status: 'PENDING_APPROVAL', currentStep: null },
+    ]);
+    const intervalKnown = servePollSeconds(3);
+    const { queryClient } = renderApp('/signups', CONSOLE);
+    const list = { queryKey: getListSignupsQueryKey() };
+    await screen.findByText(/Being approved by/, {}, { timeout: 5000 });
+    await intervalKnown();
+
+    running = false;
+    advance(3_000);
+    expect(queryClient.isFetching(list)).toBe(1);
+    await screen.findByText('Pending approval');
+    advance(60_000);
+    expect(queryClient.isFetching(list)).toBe(0);
+    expect(reads.count).toBe(2);
+  });
+
+  it('AC-013.5 opens the result after approve', async () => {
+    server.use(
+      http.post(
+        APPROVE_URL,
+        () => problem(409, undefined, { params: { status: 'REJECTED', ...CONFLICT } }),
+        { once: true },
+      ),
+    );
+    serveProgress(
+      [
+        attempt({
+          steps: [
+            step(0, 'DONE', 0, 0.4),
+            step(1, 'DONE', 1, 13),
+            step(2, 'DONE', 13, 78),
+            step(3, 'DONE', 78, 79),
+            step(4, 'DONE', 79, 80),
+            step(5, 'DONE', 80, 81),
+            step(6, 'DONE', 81, 82),
+            step(7, 'DONE', 82, 83),
+          ],
+        }),
+      ],
+      'https://hooli.tsolve.io.vn',
+    );
+    const { user } = await open();
+    await user.click(rowOf('Hooli').getByRole('button', { name: 'Approve' }));
+    await screen.findByText(/This sign-up was already rejected by/);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    await user.click(rowOf('Hooli').getByRole('button', { name: /Approve/ }));
+    const panel = await panelOf('Hooli');
+    await waitFor(() => expect(panel).toHaveTextContent(REFERENCE));
+    expect(panel).toHaveTextContent('Succeeded');
+    expect(panel).toHaveTextContent('15/12/2026');
+    const items = STEPS.map((name) => stepOf(panel, name));
+    items.forEach((item, index) => {
+      expect(item).toHaveTextContent('Done');
+      const next = items[index + 1];
+      if (next) {
+        expect(item.compareDocumentPosition(next)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      }
+    });
+    expect(items[0]).toHaveTextContent('09:00:00');
+    expect(items[0]).toHaveTextContent('0.4 s');
+    expect(items[1]).toHaveTextContent('09:00:01');
+    expect(items[1]).toHaveTextContent('12 s');
+    expect(items[2]).toHaveTextContent('09:00:13');
+    expect(items[2]).toHaveTextContent('1 min 5 s');
+    expect(within(panel).getByRole('link', { name: /hooli/ })).toHaveAttribute(
+      'href',
+      'https://hooli.tsolve.io.vn',
+    );
+  });
+
+  it('AC-013.6 edge 6 shows earlier attempts from History', async () => {
+    server.use(
+      http.get(PROGRESS_URL, ({ params }) =>
+        HttpResponse.json<SignupProgress>({
+          attempts:
+            params.id === SIGNUP_IDS.done
+              ? [
+                  attempt({ startedAt: at(3600), steps: [step(0, 'DONE', 3600, 3601)] }),
+                  failedAt(4, {
+                    referenceId: EARLIER_REFERENCE,
+                    reasonCode: 'DATABASE_WRITE',
+                    cleanupNeeded: true,
+                  }),
+                ]
+              : [],
+          siteUrl: null,
+        }),
+      ),
+    );
+    const { user } = await open();
+    expect(rowOf('Pied Piper').getByRole('button', { name: 'Progress' })).toBeEnabled();
+    expect(rowOf('Pied Piper').getByRole('button', { name: 'Approve' })).toBeDisabled();
+
+    await user.click(screen.getByRole('tab', { name: 'History' }));
+    await screen.findByText(/^Approved by lan\.operator/);
+    await user.click(rowOf('Vandelay').getByRole('button', { name: 'Progress' }));
+    const panel = await panelOf('Vandelay');
+    await waitFor(() => expect(panel).toHaveTextContent(EARLIER_REFERENCE));
+    const text = panel.textContent ?? '';
+    expect(text).toContain(REFERENCE);
+    expect(text.indexOf(REFERENCE)).toBeLessThan(text.indexOf(EARLIER_REFERENCE));
+    expect(text.indexOf('Succeeded')).toBeGreaterThanOrEqual(0);
+    expect(text.indexOf('Succeeded')).toBeLessThan(text.indexOf('Failed'));
+    expect(panel).toHaveTextContent('Some parts could not be removed.');
+    await closePanel(user, 'Vandelay');
+
+    await user.click(rowOf('Gmail Shop').getByRole('button', { name: 'Progress' }));
+    const empty = await panelOf('Gmail Shop');
+    expect(await within(empty).findByText('No recorded attempts.')).toBeInTheDocument();
+  });
+
+  it.each([
+    {
+      reasonCode: 'DATABASE_CREATE',
+      failedStep: 1,
+      sentence: 'The database could not be created.',
+      next: 'Ask the operations team to check the database server, then approve again.',
+    },
+    {
+      reasonCode: 'DATABASE_WRITE',
+      failedStep: 4,
+      sentence: 'The database could not be written.',
+      next: 'Ask the operations team to check the database server, then approve again.',
+    },
+    {
+      reasonCode: 'KEYCLOAK_NO_ANSWER',
+      failedStep: 5,
+      sentence: 'Keycloak did not answer.',
+      next: 'Check that Keycloak is running, then approve again.',
+    },
+    {
+      reasonCode: 'UNEXPECTED',
+      failedStep: 6,
+      sentence: 'Unexpected error.',
+      next: 'Approve again. If it fails again, send the reference id to the operations team.',
+    },
+    {
+      reasonCode: 'TIMEOUT',
+      failedStep: 3,
+      sentence: 'Creation did not finish in time.',
+      next: 'Approve again.',
+    },
+  ] as const)(
+    'AC-013.7 shows step, sentence, next action and reference ($reasonCode)',
+    async ({ reasonCode, failedStep, sentence, next }) => {
+      const timeout = reasonCode === 'TIMEOUT';
+      const failed = failedAt(failedStep, { reasonCode });
+      if (timeout) failed.steps[failedStep] = step(failedStep, 'RUNNING', failedStep, null);
+      server.use(
+        http.post(APPROVE_URL, () =>
+          problem(502, undefined, { params: { step: String(failedStep) } }),
+        ),
+      );
+      serveProgress([failed]);
+      const { user } = await open();
+      await user.click(rowOf('Hooli').getByRole('button', { name: 'Approve' }));
+      const panel = await panelOf('Hooli');
+      await waitFor(() => expect(panel).toHaveTextContent(REFERENCE));
+      expect(panel).toHaveTextContent('Failed');
+      const item = stepOf(panel, STEPS[failedStep] ?? '');
+      expect(item).toHaveTextContent(timeout ? 'Not finished' : 'Failed');
+      if (timeout) expect(item).toHaveTextContent('—');
+      expect(panel).toHaveTextContent(sentence);
+      expect(panel).toHaveTextContent(next);
+      expect(panel).not.toHaveTextContent(reasonCode);
+      expect(panel).not.toHaveTextContent('@');
+    },
+  );
+
+  it('AC-013.8 asks for clean-up instead of Nothing was kept', async () => {
+    server.use(
+      http.post(APPROVE_URL, () =>
+        problem(502, undefined, { params: { step: '4', cleanupNeeded: 'true' } }),
+      ),
+    );
+    serveProgress([failedAt(4, { reasonCode: 'DATABASE_WRITE', cleanupNeeded: true })]);
+    const { user } = await open();
+    await user.click(rowOf('Hooli').getByRole('button', { name: 'Approve' }));
+    expect(
+      await screen.findByText(`The workspace could not be created (Catalog record). ${CLEAN_UP}`),
+    ).toBeInTheDocument();
+    const panel = await panelOf('Hooli');
+    await waitFor(() => expect(panel).toHaveTextContent(REFERENCE));
+    expect(panel).toHaveTextContent('Some parts could not be removed.');
+    expect(panel).toHaveTextContent('Ask the operations team to clean up.');
+    expect(panel).not.toHaveTextContent(/approve again/i);
+    expect(document.body).not.toHaveTextContent('Nothing was kept');
+    expect(document.body).not.toHaveTextContent('Try again');
+    await closePanel(user, 'Hooli');
+    expect(rowOf('Hooli').getByRole('button', { name: /Approve/ })).toBeEnabled();
+  });
+
+  it('AC-013.10 keeps Succeeded when the invitation step failed', async () => {
+    serveProgress(
+      [attempt({ steps: [step(6, 'DONE', 0, 1), step(7, 'FAILED', 1, 2)] })],
+      'https://hooli.tsolve.io.vn',
+    );
+    const { user } = await open();
+    await user.click(rowOf('Hooli').getByRole('button', { name: 'Approve' }));
+    const panel = await panelOf('Hooli');
+    await waitFor(() => expect(panel).toHaveTextContent(REFERENCE));
+    expect(panel).toHaveTextContent('Succeeded');
+    expect(stepOf(panel, 'Invitation email')).toHaveTextContent('Failed');
+    expect(panel).toHaveTextContent('Use Resend invitation on the Workspace.');
+    expect(within(panel).getByRole('link', { name: /hooli/ })).toHaveAttribute(
+      'href',
+      'https://hooli.tsolve.io.vn',
+    );
+  });
+
+  it('AC-004.6 shows the refusal message of an earlier attempt', async () => {
+    const rule = 'The company name must have 1 to 200 characters after trimming.';
+    serveProgress([
+      failedAt(0, { reasonCode: 'REFUSED', refusedField: 'siteName', refusedCode: 'MSG125' }),
+      failedAt(0, {
+        referenceId: EARLIER_REFERENCE,
+        reasonCode: 'REFUSED',
+        refusedField: 'companyName',
+        refusedRule: rule,
+      }),
+    ]);
+    const { user } = await open();
+    await user.click(rowOf('Acme Again').getByRole('button', { name: 'Progress' }));
+    const panel = await panelOf('Acme Again');
+    await waitFor(() => expect(panel).toHaveTextContent(EARLIER_REFERENCE));
+    expect(panel).toHaveTextContent(msg('MSG125'));
+    expect(panel).toHaveTextContent(rule);
+    expect(panel.textContent?.split('Reject the Sign-up with the reason.')).toHaveLength(3);
+    expect(panel).not.toHaveTextContent(/approve again/i);
+  });
+
+  it.each([
+    { number: '2', name: 'Tables' },
+    { number: '0', name: 'checks before creation' },
+    { number: 'unknown', name: 'unknown' },
+  ])('AC-004.5 names the failed step ($number)', async ({ number, name }) => {
+    server.use(http.post(APPROVE_URL, () => problem(502, undefined, { params: { step: number } })));
+    const { user } = await open();
+    await user.click(rowOf('Hooli').getByRole('button', { name: 'Approve' }));
+    expect(
+      await screen.findByText(
+        `The workspace could not be created (${name}). Nothing was kept. Try again.`,
+      ),
+    ).toBeInTheDocument();
+    await closePanel(user, 'Hooli');
+    expect(rowOf('Hooli').getByRole('button', { name: /Approve/ })).toBeEnabled();
+  });
+
+  it('AC-013.13 reads the open panel again until the attempt ends or it is closed', async () => {
+    fakeIntervals();
+    const reads: Record<string, number> = {};
+    let piedSteps = [step(0, 'RUNNING', 0, null)];
+    let piedResult: SignupAttempt['result'] = 'RUNNING';
+    server.use(
+      http.get(PROGRESS_URL, ({ params }) => {
+        const id = String(params.id);
+        reads[id] = (reads[id] ?? 0) + 1;
+        const running = attempt({ result: 'RUNNING', endedAt: null });
+        return HttpResponse.json<SignupProgress>({
+          attempts: [
+            id === SIGNUP_IDS.pied
+              ? attempt({ result: piedResult, steps: piedSteps })
+              : { ...running, steps: [step(0, 'RUNNING', 0, null)] },
+          ],
+          siteUrl: null,
+        });
+      }),
+    );
+    const intervalKnown = servePollSeconds(5);
+    const { user, queryClient } = await open();
+    await intervalKnown();
+    const pied = { queryKey: getGetSignupProgressQueryKey(SIGNUP_IDS.pied) };
+
+    await user.click(rowOf('Pied Piper').getByRole('button', { name: 'Progress' }));
+    const panel = await panelOf('Pied Piper');
+    await within(panel).findByText('Checks');
+    advance(4_999);
+    expect(queryClient.isFetching(pied)).toBe(0);
+    piedSteps = [step(0, 'DONE', 0, 1), step(1, 'RUNNING', 1, null)];
+    advance(1);
+    expect(queryClient.isFetching(pied)).toBe(1);
+    await within(panel).findByText('Database');
+    piedSteps = [step(0, 'DONE', 0, 1), step(1, 'DONE', 1, 2)];
+    piedResult = 'SUCCEEDED';
+    advance(5_000);
+    await waitFor(() => expect(panel).toHaveTextContent('Succeeded'));
+    advance(60_000);
+    expect(queryClient.isFetching(pied)).toBe(0);
+    expect(reads[SIGNUP_IDS.pied]).toBe(3);
+    await closePanel(user, 'Pied Piper');
+
+    await user.click(rowOf('Stark Industries').getByRole('button', { name: 'Progress' }));
+    const stuck = await panelOf('Stark Industries');
+    await within(stuck).findByText('Checks');
+    await closePanel(user, 'Stark Industries');
+    advance(60_000);
+    expect(
+      queryClient.isFetching({ queryKey: getGetSignupProgressQueryKey(SIGNUP_IDS.stuck) }),
+    ).toBe(0);
+    expect(reads[SIGNUP_IDS.stuck]).toBe(1);
   });
 });

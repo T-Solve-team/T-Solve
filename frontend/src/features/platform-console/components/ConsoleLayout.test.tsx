@@ -17,6 +17,7 @@ function overview(addresses: boolean): ConsoleOverview {
     failing: 1,
     pendingSignups: 4,
     signupsNeedAction: 2,
+    progressPollSeconds: 3,
     platformStatusUrl: addresses ? STATUS_URL : null,
     alertsUrl: addresses ? ALERTS_URL : null,
   };

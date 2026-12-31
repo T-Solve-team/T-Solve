@@ -16,6 +16,7 @@ const FIRST: ConsoleOverview = {
   signupsNeedAction: 6,
   platformStatusUrl: null,
   alertsUrl: null,
+  progressPollSeconds: 3,
 };
 
 /** An overview that answers `answer` (`null` is a failure) and counts its requests in `calls`. */
@@ -101,6 +102,7 @@ describe('OverviewCounts', () => {
           signupsNeedAction: 1,
           platformStatusUrl: null,
           alertsUrl: null,
+          progressPollSeconds: 3,
         });
       }),
     );

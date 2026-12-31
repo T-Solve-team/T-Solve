@@ -253,6 +253,7 @@ const signup = (
   rejectReason: null,
   needsAction: null,
   failureStep: null,
+  currentStep: null,
   ...extra,
 });
 
@@ -265,6 +266,7 @@ export function seedSignups(): SignupReview[] {
       status: 'PROVISIONING',
       actedBy: 'minh.operator@tsolve.io.vn',
       actedAt: '2026-12-15T02:00:00Z',
+      currentStep: 2,
     }),
     signup(SIGNUP_IDS.taken, 'Acme Again', 'acme', '2026-12-14T06:00:00Z'),
     signup(SIGNUP_IDS.done, 'Vandelay', 'vandelay', '2026-12-10T03:00:00Z', {
