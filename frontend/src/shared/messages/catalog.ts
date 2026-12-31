@@ -369,6 +369,8 @@ export const MESSAGES = {
   },
   /** Provisional key (fe-foundation AC-006.10) until System_Messages numbers it: leaving a form with unsaved text. */
   MSG_NEW_LEAVE_1: { type: 'confirm', text: 'Leave this page? Your unsaved changes will be lost.' },
+  /** Provisional key (fe-foundation AC-006.11) until System_Messages numbers it. */
+  MSG_NEW_LOAD_1: { type: 'inline', text: '{section_name} could not be loaded.' },
   /** Provisional key (import-ticket-list STORY-019) until System_Messages numbers it: AI drafts nobody opened. */
   MSG_NEW_IMPORT_1: {
     type: 'confirm',

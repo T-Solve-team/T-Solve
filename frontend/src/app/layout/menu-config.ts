@@ -24,7 +24,7 @@ const REVIEW = { label: 'Review', path: paths.review, icon: CheckSquareOutlined 
 const SOLUTIONS = { label: 'Solutions', path: paths.solutions, icon: SearchOutlined };
 const MY_TICKETS = { label: 'My Tickets', path: paths.myTickets, icon: InboxOutlined };
 const KNOWLEDGE_GAPS = {
-  label: 'Knowledge gaps',
+  label: 'Knowledge Gaps',
   path: paths.knowledgeGaps,
   icon: QuestionCircleOutlined,
 };

@@ -25,6 +25,10 @@ export const getGetAuditEventsResponseMock = (
       action: faker.helpers.arrayElement(Object.values(AuditAction)),
       resourceType: faker.string.alpha({ length: { min: 10, max: 20 } }),
       resourceId: faker.string.uuid(),
+      resourceName: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        null,
+      ]),
       summary: faker.helpers.arrayElement([
         faker.string.alpha({ length: { min: 10, max: 20 } }),
         null,

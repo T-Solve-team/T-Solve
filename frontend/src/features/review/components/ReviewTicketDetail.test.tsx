@@ -30,7 +30,7 @@ function record(id: string) {
 }
 
 function decisionButtons() {
-  return ['Approve', 'Reject', 'Request Changes', 'AI check'].map((name) =>
+  return ['Approve', 'Reject', 'Request changes', 'AI check'].map((name) =>
     screen.queryByRole('button', { name }),
   );
 }
@@ -117,7 +117,7 @@ describe('Ticket Detail review', () => {
   it('AC-006.4 AC-004.4 AC-006.6 AC-015.1 AC-015.8 explains the imported Published restriction and conceals unpublished content, queue navigation, decisions and AI check from readers', async () => {
     const manager = renderApp(detailPath(DETAIL_TICKET_IDS.imported));
     expect(await screen.findByRole('note', {}, { timeout: 5000 })).toHaveTextContent(msg('MSG18'));
-    expect(screen.queryByRole('button', { name: 'Request Changes' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Request changes' })).not.toBeInTheDocument();
     manager.unmount();
 
     const reader = renderApp(detailPath(), { role: 'TICKET_RESOLVER' });
@@ -169,7 +169,7 @@ describe('Ticket Detail review', () => {
     await screen.findByText('Pending review', {}, { timeout: 5000 });
     const approve = screen.getByRole('button', { name: 'Approve' });
     const reject = screen.getByRole('button', { name: 'Reject' });
-    const changes = screen.getByRole('button', { name: 'Request Changes' });
+    const changes = screen.getByRole('button', { name: 'Request changes' });
     approve.focus();
     let finish: (() => void) | undefined;
     const pending = new Promise<void>((resolve) => {
@@ -191,7 +191,7 @@ describe('Ticket Detail review', () => {
       await waitFor(() => expect(approve).toBeDisabled());
       expect(screen.getByRole('button', { name: 'Approve' })).toBe(approve);
       expect(screen.getByRole('button', { name: 'Reject' })).toBe(reject);
-      expect(screen.getByRole('button', { name: 'Request Changes' })).toBe(changes);
+      expect(screen.getByRole('button', { name: 'Request changes' })).toBe(changes);
       expect(reject).toBeDisabled();
       expect(changes).toBeDisabled();
       await user.click(approve);
@@ -305,12 +305,12 @@ describe('Ticket Detail review', () => {
     const user = userEvent.setup();
     renderApp(detailPath());
     await user.click(
-      await screen.findByRole('button', { name: 'Request Changes' }, { timeout: 5000 }),
+      await screen.findByRole('button', { name: 'Request changes' }, { timeout: 5000 }),
     );
     let dialog = within(await screen.findByRole('dialog'));
     await user.click(dialog.getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    await user.click(screen.getByRole('button', { name: 'Request Changes' }));
+    await user.click(screen.getByRole('button', { name: 'Request changes' }));
     dialog = within(await screen.findByRole('dialog'));
     await user.click(dialog.getByRole('button', { name: 'Send' }));
     expect(await dialog.findByText(msg('MSG01', { field_name: 'Comment' }))).toBeInTheDocument();
@@ -342,7 +342,7 @@ describe('Ticket Detail review', () => {
     ] as const) {
       if (id !== firstId) await go(view, detailPath(id));
       await user.click(
-        await screen.findByRole('button', { name: 'Request Changes' }, { timeout: 5000 }),
+        await screen.findByRole('button', { name: 'Request changes' }, { timeout: 5000 }),
       );
       const dialog = within(await screen.findByRole('dialog'));
       await user.type(dialog.getByRole('textbox', { name: 'Comment' }), 'Preserve this');

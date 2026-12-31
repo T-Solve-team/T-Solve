@@ -42,13 +42,13 @@ const SCREENS: readonly Row[] = [
   ['9.1', 'Knowledge Dashboard', '/dashboard', ['PROJECT_MANAGER', 'ADMIN']],
   [
     '-',
-    'Knowledge gaps',
+    'Knowledge Gaps',
     '/knowledge-gaps',
     ['PROJECT_MANAGER', 'TICKET_RESOLVER', 'KNOWLEDGE_MANAGER'],
   ],
   [
     '-',
-    'Knowledge gaps',
+    'Knowledge Gaps',
     '/knowledge-gaps/:gapId',
     ['PROJECT_MANAGER', 'TICKET_RESOLVER', 'KNOWLEDGE_MANAGER'],
   ],

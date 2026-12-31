@@ -69,7 +69,7 @@ describe('KnowledgeGapsPage', () => {
     const kmView = renderApp('/knowledge-gaps', { role: 'KNOWLEDGE_MANAGER' });
 
     const table = await findTable();
-    expect(screen.getByRole('heading', { level: 1, name: 'Knowledge gaps' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Knowledge Gaps' })).toBeInTheDocument();
 
     for (const label of [
       'Title',

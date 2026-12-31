@@ -16,7 +16,7 @@ async function openMembers(projectId: string, role: 'PROJECT_MANAGER' | 'ADMIN')
 
 async function openPopup(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: 'Add member' }));
-  return within(await screen.findByRole('dialog'));
+  return within(await screen.findByRole('dialog', { name: 'Add Member' }));
 }
 
 describe('Members chosen in T-Solve (STORY-023)', () => {

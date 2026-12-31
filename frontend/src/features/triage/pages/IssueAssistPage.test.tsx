@@ -528,7 +528,7 @@ describe('Issue Assist', () => {
     await user.click(
       await screen.findByRole('button', { name: 'Mark as wrong' }, { timeout: 5000 }),
     );
-    const popup = await screen.findByRole('dialog', { name: 'Mark as wrong' });
+    const popup = await screen.findByRole('dialog', { name: 'Mark as Wrong' });
     const dialog = within(popup);
     await user.click(dialog.getByRole('combobox', { name: 'Reason' }));
     for (const name of ['Not relevant', 'Outdated', 'Incorrect', 'Other']) {
@@ -587,7 +587,7 @@ describe('Issue Assist', () => {
     await user.click(
       await screen.findByRole('button', { name: 'Mark as wrong' }, { timeout: 5000 }),
     );
-    const dialog = within(await screen.findByRole('dialog', { name: 'Mark as wrong' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Mark as Wrong' }));
     await user.click(dialog.getByRole('combobox', { name: 'Reason' }));
     await user.click(await screen.findByRole('option', { name: 'Outdated' }));
     await user.click(dialog.getByRole('button', { name: 'Mark as wrong' }));

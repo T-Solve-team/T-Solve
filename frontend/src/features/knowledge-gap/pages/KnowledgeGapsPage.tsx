@@ -114,7 +114,11 @@ export function KnowledgeGapsPage() {
       />
       {/* One error box: when the list failed too, its Try again reloads both (BUG-803). */}
       {departments.isError && !gaps.isError && (
-        <ErrorState error={departments.error} onRetry={() => void departments.refetch()} />
+        <ErrorState
+          sectionName="Department"
+          error={departments.error}
+          onRetry={() => void departments.refetch()}
+        />
       )}
       {gaps.isPending && !gaps.data ? (
         <LoadingState />

@@ -37,7 +37,7 @@ export function SpacesSection({ managed, viewable }: SpacesSectionProps) {
       <Flex vertical gap="middle">
         {managed.length > 0 && <SpaceList label="Spaces I manage" spaces={managed} />}
         {loading && <LoadingState />}
-        {error && <ErrorState error={error} />}
+        {error && <ErrorState sectionName="Spaces I can view" error={error} />}
         {/* A failed refetch shows MSG06 instead of the stale list (AC-003.14). */}
         {!error && !!spaces?.length && <SpaceList label="Spaces I can view" spaces={spaces} />}
         {!error && spaces?.length === 0 && (

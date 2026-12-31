@@ -23,27 +23,27 @@ export const signupRoutes: RouteObject[] = [
     children: [
       {
         index: true,
-        handle: { title: 'Sign up' },
+        handle: { title: 'Sign Up' },
         lazy: async () => ({ Component: (await import('./pages/EmailPage')).EmailPage }),
       },
       {
         path: 'code',
-        handle: { title: 'Sign up' },
+        handle: { title: 'Sign Up' },
         lazy: async () => ({ Component: (await import('./pages/CodePage')).CodePage }),
       },
       {
         path: 'company',
-        handle: { title: 'Sign up' },
+        handle: { title: 'Sign Up' },
         lazy: async () => ({ Component: (await import('./pages/CompanyPage')).CompanyPage }),
       },
       {
         path: 'done',
-        handle: { title: 'Sign up' },
+        handle: { title: 'Sign Up' },
         lazy: async () => ({ Component: (await import('./pages/DonePage')).DonePage }),
       },
       {
         path: 'link',
-        handle: { title: 'Sign up' },
+        handle: { title: 'Sign Up' },
         lazy: async () => ({ Component: (await import('./pages/LinkPage')).LinkPage }),
       },
     ],

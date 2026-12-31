@@ -88,7 +88,7 @@ export function ConfluencePagesModal({
     <>
       <FormModal
         isOpen
-        title="Choose pages"
+        title="Choose Pages"
         form={form}
         okText="Save"
         isOkDisabled={!pages.data || isNothingTicked}

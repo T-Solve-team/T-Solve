@@ -54,7 +54,7 @@ export function AddMemberModal({ projectId, canAddManager, onClose }: AddMemberM
   return (
     <FormModal
       isOpen
-      title="Add member"
+      title="Add Member"
       form={form}
       okText="Add"
       isOkDisabled={selectedIds.length === 0}

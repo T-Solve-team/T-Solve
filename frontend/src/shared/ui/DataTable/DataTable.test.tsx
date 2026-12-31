@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AppProviders } from '@/app/providers/AppProviders';
 import { ApiError } from '@/shared/api';
@@ -105,7 +105,7 @@ describe('DataTable', () => {
     expect(screen.queryByText('Loading ...')).not.toBeInTheDocument();
   });
 
-  it('shows the error with a retry instead of the table', async () => {
+  it('AC-006.12 names the table above the error in one alert with retry (BUG-823)', async () => {
     const user = userEvent.setup();
     const onRetry = vi.fn();
     renderWithProviders(
@@ -118,9 +118,12 @@ describe('DataTable', () => {
         onRetry={onRetry}
       />,
     );
-    expect(screen.getByRole('alert')).toHaveTextContent(msg('MSG08'));
+    const alert = within(screen.getByRole('alert'));
+    const name = alert.getByText(msg('MSG_NEW_LOAD_1', { section_name: 'Things' }));
+    const reason = alert.getByText(msg('MSG08'));
+    expect(name.compareDocumentPosition(reason) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    await user.click(alert.getByRole('button', { name: 'Try again' }));
     expect(onRetry).toHaveBeenCalledOnce();
   });
 

@@ -73,7 +73,13 @@ export function MyProjectsTable() {
 
   if (projects.isPending) return <LoadingState />;
   if (projects.isError) {
-    return <ErrorState error={projects.error} onRetry={() => void projects.refetch()} />;
+    return (
+      <ErrorState
+        sectionName="My Projects"
+        error={projects.error}
+        onRetry={() => void projects.refetch()}
+      />
+    );
   }
   if (projects.data.length === 0) return <EmptyState />;
 

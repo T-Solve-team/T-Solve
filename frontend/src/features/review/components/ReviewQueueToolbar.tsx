@@ -23,7 +23,7 @@ const ALL = 'ALL' as const;
 type DepartmentFilterValue = typeof ALL | (string & {});
 
 /**
- * Figma 7.1 toolbar: Department filter (callout 1) and the selection count on the left; Request Changes (6),
+ * Figma 7.1 toolbar: Department filter (callout 1) and the selection count on the left; Request changes (6),
  * Reject (5) and Approve (4) on the right, shown once a ticket is selected (AC-001.8).
  */
 export function ReviewQueueToolbar({
@@ -68,7 +68,7 @@ export function ReviewQueueToolbar({
       {selectedCount > 0 && (
         <div className={styles.actions}>
           <Button disabled={!hasSelection} onClick={onRequestChanges}>
-            Request Changes
+            Request changes
           </Button>
           <Button danger disabled={!hasSelection} onClick={onReject}>
             Reject
