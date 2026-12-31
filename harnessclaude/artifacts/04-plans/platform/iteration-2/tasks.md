@@ -781,7 +781,7 @@ sign in with Google and that the OAuth consent screen allows it; after the merge
 **Story:** STORY-013
 **Feature:** provisioning-progress-report
 **Acceptance criteria:** AC-013.32–AC-013.36
-**Description:** `ProvisioningProgress` receiver on `create`, step and reason enums, the reason chosen before messages are stripped, one log line per step start and end.
+**Description:** `ProvisioningProgress` receiver on `create`, step and reason enums, the reason chosen before messages are stripped (a failed catalog or database write at steps 4 to 6, database down included, is `DATABASE_WRITE`), one log line per step start and end.
 **Files:**
 - Create: `backend/src/main/java/vn/tsolve/platform/service/ProvisioningProgress.java`, `backend/src/main/java/vn/tsolve/platform/dto/ProvisioningStep.java`, `backend/src/main/java/vn/tsolve/platform/dto/ProvisioningReason.java`
 - Modify: `backend/src/main/java/vn/tsolve/platform/service/WorkspaceProvisioning.java`, `backend/src/main/java/vn/tsolve/platform/service/impl/WorkspaceProvisioningService.java`

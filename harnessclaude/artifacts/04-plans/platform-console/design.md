@@ -334,9 +334,10 @@ steps: {step, result, startedAt, endedAt, logUrl}[]}`. Step names, sentences and
 ### Decided in planning (please check at spec review)
 - The reference id is the attempt's UUID.
 - Loki keeps 15 days (`monitoring/loki.yml`), so older attempts show no link (AC-013.12).
-- Reason rules: steps 1-3 database error -> `DATABASE_CREATE`; steps 4 and 6 `DataAccessException` -> `DATABASE_WRITE`;
-  step 5 I/O or connect/timeout in the cause chain -> `KEYCLOAK_NO_ANSWER`; `WorkspaceRuleException` -> `REFUSED`;
-  else `UNEXPECTED`. Classified inside `platform`, before the message and cause are stripped.
+- Reason rules: `WorkspaceRuleException` -> `REFUSED`; steps 1-3 database error -> `DATABASE_CREATE`; steps 4 to 6 a
+  failed catalog or database write, also when our database is down (`DataAccessException` or `TransactionException`)
+  -> `DATABASE_WRITE`, checked before the Keycloak rule; step 5 I/O or connect/timeout in the cause chain ->
+  `KEYCLOAK_NO_ANSWER`; else `UNEXPECTED`. Classified inside `platform`, before the message and cause are stripped.
 
 ### To confirm on staging (before the feature is called done)
 1. An Operator (not the Grafana admin) opens the "Workspace creation log" link and sees the lines.
