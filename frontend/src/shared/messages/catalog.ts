@@ -139,7 +139,7 @@ export const MESSAGES = {
   MSG50: { type: 'inline', text: 'Import from {tracker_name} failed: {error_message}.' },
   MSG51: {
     type: 'confirm',
-    text: 'Restore {department_name}? Its Projects, members, tickets and Space will be visible again. Each Project must be reconnected by a Project Manager.',
+    text: 'Restore {department_name}? Its Projects, members, tickets and Space will be visible again. An Admin must activate each Project again on Jira Integration.',
   },
   MSG52: { type: 'toast', level: 'success', text: 'Department restored.' },
   MSG53: {

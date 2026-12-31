@@ -78,12 +78,18 @@ describe('message catalog', () => {
     expect(Object.keys(report3)).toHaveLength(143);
   });
 
-  it.each(webMessages.filter(([code]) => code !== 'MSG117'))(
+  it.each(webMessages.filter(([code]) => code !== 'MSG51' && code !== 'MSG117'))(
     'AC-006.1 holds %s with the exact Report3 text',
     (code, { text }) => {
       expect(entry(code)?.text).toBe(text);
     },
   );
+
+  it('AC-006.1 MSG51 says an Admin must activate each Project again (BUG-730)', () => {
+    expect(entry('MSG51')?.text).toBe(
+      'Restore {department_name}? Its Projects, members, tickets and Space will be visible again. An Admin must activate each Project again on Jira Integration.',
+    );
+  });
 
   it('AC-006.1 holds MSG117 with the KAN-362 text instead of Report3', () => {
     expect(entry('MSG117')?.text).toBe(

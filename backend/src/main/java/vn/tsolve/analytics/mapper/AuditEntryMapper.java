@@ -8,11 +8,12 @@ import vn.tsolve.common.audit.AuditAction;
 
 @Mapper
 public interface AuditEntryMapper {
-    @Mapping(target = "actor", source = "actorEmail")
-    @Mapping(target = "resourceType", source = "targetType")
-    @Mapping(target = "resourceId", source = "targetId")
+    @Mapping(target = "actor", source = "entry.actorEmail")
+    @Mapping(target = "resourceType", source = "entry.targetType")
+    @Mapping(target = "resourceId", source = "entry.targetId")
+    @Mapping(target = "resourceName", source = "resourceName")
     @Mapping(target = "summary", expression = "java(summary(entry))")
-    AuditEntryResponse toResponse(AuditLogEntry entry);
+    AuditEntryResponse toResponse(AuditLogEntry entry, String resourceName);
 
     default String summary(AuditLogEntry entry) {
         var details = entry.getDetails();

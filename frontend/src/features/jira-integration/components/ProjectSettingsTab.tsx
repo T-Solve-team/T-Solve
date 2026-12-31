@@ -19,11 +19,9 @@ import {
 import { SuggestionAccuracyTable } from './SuggestionAccuracyTable';
 import styles from './ProjectSettingsTab.module.css';
 
-/** AC-018.7, AC-019.6: the texts the SRS gives the tab. */
+/** AC-018.7: the review deadline help text. */
 const REVIEW_DEADLINE_HELP =
   'Working days the Project Manager has to review a Solution before it expires.';
-const AUTO_CLOSE_HELP =
-  'T-Solve reminds the Reporter after X working hours and closes the Issue Y working hours later if nobody answers.';
 
 type ProjectSettingsTabProps = {
   projectId: string;
@@ -64,6 +62,12 @@ type SettingsFormProps = {
 
 function SettingsForm({ projectId, settings, isRemoved, members }: SettingsFormProps) {
   const [form] = Form.useForm<SettingsFormValues>();
+  const { reminderHours, closeHours } = Form.useWatch('autoClose', form) ?? settings.autoClose;
+  const autoCloseHelp =
+    typeof reminderHours === 'number' && typeof closeHours === 'number'
+      ? `T-Solve reminds the Reporter after ${reminderHours} working hours ` +
+        `and closes the Issue ${closeHours} working hours later if nobody answers.`
+      : 'T-Solve reminds the Reporter, then closes the Issue if nobody answers.';
   const save = useSaveProjectSettings(projectId);
   const { defaults } = settings;
   const { session } = useSession();
@@ -140,7 +144,7 @@ function SettingsForm({ projectId, settings, isRemoved, members }: SettingsFormP
         >
           <Switch />
         </FormField>
-        <Typography.Paragraph type="secondary">{AUTO_CLOSE_HELP}</Typography.Paragraph>
+        <Typography.Paragraph type="secondary">{autoCloseHelp}</Typography.Paragraph>
         <div className={styles.fields}>
           <FormField
             name={['autoClose', 'reminderHours']}
