@@ -12,11 +12,20 @@ import {
   type SignupReview,
 } from '@/shared/api';
 import { formatDateTime, PAGE_SIZE } from '@/shared/lib';
-import { isMsgCode, msg, showMessage } from '@/shared/messages';
+import { showMessage } from '@/shared/messages';
 import { cells, DataTable, type DataTableColumn } from '@/shared/ui';
 import phone from '../components/PhoneStack.module.css';
 import { RejectSignupDialog } from '../components/RejectSignupDialog';
-import { conflictText, prefilledReason, REVIEW_TEXTS } from '../hooks/signup-review';
+import { SignupProgressDrawer } from '../components/SignupProgressDrawer';
+import {
+  conflictText,
+  failedStepName,
+  prefilledReason,
+  refusalText,
+  REVIEW_TEXTS,
+  STEP_NAMES,
+} from '../hooks/signup-review';
+import { useConsoleOverview } from '../hooks/useWorkspaceLoad';
 
 type View = 'OPEN' | 'HISTORY';
 
@@ -76,11 +85,24 @@ export function SignupsPage() {
   const [notice, setNotice] = useState<Notice | null>(null);
   const [emailFailed, setEmailFailed] = useState(false);
   const [rejecting, setRejecting] = useState<Offer | null>(null);
+  const [progressOf, setProgressOf] = useState<SignupReview | null>(null);
+  const approve = useApproveSignup({ mutation: { meta: { handlesOwnErrors: true } } });
+  const overview = useConsoleOverview();
+  const pollMs = (overview.data?.progressPollSeconds ?? 3) * 1000;
   const list = useListSignups(
     { view, page: page - 1, size: PAGE_SIZE },
-    { query: { placeholderData: keepPreviousData } },
+    {
+      query: {
+        placeholderData: keepPreviousData,
+        // AC-013.2: TanStack Query skips the interval while the tab is hidden.
+        refetchInterval: (query) =>
+          approve.isPending ||
+          query.state.data?.content.some((row) => row.status === 'PROVISIONING')
+            ? pollMs
+            : false,
+      },
+    },
   );
-  const approve = useApproveSignup({ mutation: { meta: { handlesOwnErrors: true } } });
 
   function reload() {
     void queryClient.invalidateQueries({ queryKey: getGetConsoleOverviewQueryKey() });
@@ -103,6 +125,7 @@ export function SignupsPage() {
       { signupId: signup.signupId, data: { version: signup.version } },
       {
         onSuccess: ({ siteName }) => {
+          setProgressOf(signup);
           showMessage('MSG128', { site_name: siteName });
           void reload();
         },
@@ -116,16 +139,15 @@ export function SignupsPage() {
             showMessage('MSG06');
             void reload();
           } else if (error.status === 502) {
-            const { step, field, code, rule, taken } = error.params;
+            const { step, field, code, rule, taken, cleanupNeeded } = error.params;
+            const failed = cleanupNeeded === 'true' ? REVIEW_TEXTS.cleanUp : REVIEW_TEXTS.failed;
+            setProgressOf(signup);
             // A refused field would be refused again, so offer Reject, not "Try again" (AC-004.6).
             void showFailureAfterReload(
               field === undefined
-                ? { text: REVIEW_TEXTS.failed(String(step)) }
+                ? { text: failed(failedStepName(String(step))) }
                 : {
-                    text:
-                      typeof code === 'string' && isMsgCode(code)
-                        ? msg(code)
-                        : String(rule ?? msg('MSG06')),
+                    text: refusalText(code, rule),
                     reject: {
                       signup,
                       reason: prefilledReason(signup, taken === undefined ? taken : String(taken)),
@@ -153,6 +175,9 @@ export function SignupsPage() {
             ? `Being approved by ${String(row.actedBy)}`
             : 'Pending approval'}
         </Typography.Text>
+        {row.status === 'PROVISIONING' && row.currentStep !== null && (
+          <Typography.Text type="secondary">Step: {STEP_NAMES[row.currentStep]}</Typography.Text>
+        )}
         {row.needsAction === 'CREATION_STUCK' && (
           <Typography.Text type="danger">
             {REVIEW_TEXTS.creationStuck(formatDateTime(row.actedAt))}
@@ -160,14 +185,25 @@ export function SignupsPage() {
         )}
         {row.needsAction === 'APPROVAL_FAILED' && (
           <Typography.Text type="danger">
-            {REVIEW_TEXTS.approvalFailed(
-              row.failureStep === '0' ? 'checks before creation' : String(row.failureStep),
-            )}
+            {REVIEW_TEXTS.approvalFailed(failedStepName(String(row.failureStep)))}
           </Typography.Text>
         )}
         {row.mxNotGoogle && <Typography.Text type="warning">MX is not Google</Typography.Text>}
       </Flex>
     ),
+  };
+  /** AC-013.6: the attempts of a Sign-up, in either tab. */
+  const progressButton = (row: SignupReview) => (
+    <Button size="small" onClick={() => setProgressOf(row)}>
+      Progress
+    </Button>
+  );
+  const progressColumn: DataTableColumn<SignupReview> = {
+    key: 'progress',
+    title: 'Progress',
+    width: 110,
+    className: phone.full,
+    render: (_, row) => progressButton(row),
   };
   const actionsColumn: DataTableColumn<SignupReview> = {
     key: 'actions',
@@ -200,6 +236,7 @@ export function SignupsPage() {
               Reject
             </Button>
           </Flex>
+          {progressButton(row)}
           {row.mxNotGoogle && (
             <Typography.Text type="warning">{REVIEW_TEXTS.notGoogle}</Typography.Text>
           )}
@@ -218,7 +255,7 @@ export function SignupsPage() {
   const columns =
     view === 'OPEN'
       ? [SIGNUP, EMAIL, SIGNED_UP, statusColumn, actionsColumn]
-      : [SIGNUP, EMAIL, SIGNED_UP, decisionColumn];
+      : [SIGNUP, EMAIL, SIGNED_UP, decisionColumn, progressColumn];
 
   return (
     <Flex vertical gap="large">
@@ -253,7 +290,8 @@ export function SignupsPage() {
           columns={columns}
           rows={list.data?.content}
           rowKey={(row) => row.signupId}
-          loading={list.isFetching}
+          // Not isFetching: a poll every few seconds must not flash the spinner.
+          loading={list.isPending || list.isPlaceholderData}
           error={list.isError ? list.error : null}
           onRetry={() => void list.refetch()}
           pagination={{
@@ -266,6 +304,13 @@ export function SignupsPage() {
           stacked
         />
       </div>
+      {progressOf && (
+        <SignupProgressDrawer
+          signup={progressOf}
+          pollMs={pollMs}
+          onClose={() => setProgressOf(null)}
+        />
+      )}
       {rejecting && (
         <RejectSignupDialog
           signup={rejecting.signup}
