@@ -16,6 +16,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate;
 import vn.tsolve.common.tenant.TenantContext;
 import vn.tsolve.identity.signin.port.WorkspaceSignInProvisioner;
+import vn.tsolve.platform.dto.ProvisioningStep;
 import vn.tsolve.platform.dto.WorkspaceReactivated;
 import vn.tsolve.platform.dto.WorkspaceStatus;
 import vn.tsolve.platform.dto.WorkspaceSummary;
@@ -28,6 +29,7 @@ import vn.tsolve.platform.registry.RegistryRepository.NewWorkspace;
 import vn.tsolve.platform.registry.TenantPoolRegistry;
 import vn.tsolve.platform.service.FirstAdminCreator;
 import vn.tsolve.platform.service.InvitationJobQueue;
+import vn.tsolve.platform.service.ProvisioningProgress;
 import vn.tsolve.platform.service.WorkspaceProvisioning;
 import vn.tsolve.platform.tenantdb.TenantDatabaseProvisioner;
 import vn.tsolve.platform.tenantdb.TenantMigrator;
@@ -82,11 +84,32 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
     @Override
     public WorkspaceSummary create(String siteName, String adminEmail, String googleDomain, String companyName) {
         UUID workspaceId = UUID.randomUUID();
-        int currentStep = 0;
+        return create(workspaceId, siteName, adminEmail, googleDomain, companyName, workspaceId::toString);
+    }
+
+    @Override
+    public WorkspaceSummary create(
+            String siteName,
+            String adminEmail,
+            String googleDomain,
+            String companyName,
+            ProvisioningProgress progress) {
+        return create(UUID.randomUUID(), siteName, adminEmail, googleDomain, companyName, progress);
+    }
+
+    private WorkspaceSummary create(
+            UUID workspaceId,
+            String siteName,
+            String adminEmail,
+            String googleDomain,
+            String companyName,
+            ProvisioningProgress progress) {
+        var report = new ProvisioningReporter(workspaceId, progress);
         UUID firstAdminAccountId;
         WorkspaceSummary summary;
 
         try {
+            report.start(ProvisioningStep.CHECKS);
             rules.check(siteName, adminEmail, googleDomain, companyName);
             String normalizedSiteName = siteName.trim().toLowerCase(Locale.ROOT);
             String normalizedEmail = adminEmail.trim().toLowerCase(Locale.ROOT);
@@ -94,16 +117,21 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
             String trimmedCompanyName = companyName.trim();
             String dbName = dbProvisioner.databaseName(workspaceId);
 
-            currentStep = 1;
+            report.done();
+
+            report.start(ProvisioningStep.DATABASE);
             String rawPassword = dbProvisioner.createDatabase(workspaceId);
+            report.done();
 
-            currentStep = 2;
+            report.start(ProvisioningStep.TABLES);
             String schemaVersion = migrator.apply(dbName);
+            report.done();
 
-            currentStep = 3;
+            report.start(ProvisioningStep.WORKSPACE_IDENTITY);
             dbProvisioner.writeIdentity(workspaceId);
+            report.done();
 
-            currentStep = 4;
+            report.start(ProvisioningStep.CATALOG_RECORD);
             String encryptedPassword = cipher.encrypt(workspaceId, rawPassword);
             var row = new NewWorkspace(
                     workspaceId,
@@ -118,7 +146,9 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
                     normalizedEmail);
             transactions.executeWithoutResult(status -> registry.insert(row));
 
-            currentStep = 5;
+            report.done();
+
+            report.start(ProvisioningStep.SIGN_IN_SETUP);
             Optional<String> orgId =
                     signInProvisioner.provision(workspaceId, normalizedSiteName, normalizedGoogleDomain);
             if (orgId.isPresent()) {
@@ -126,7 +156,9 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
                 transactions.executeWithoutResult(status -> registry.updateKeycloakOrganizationId(workspaceId, id));
             }
 
-            currentStep = 6;
+            report.done();
+
+            report.start(ProvisioningStep.FIRST_ADMIN_ACCOUNT);
             firstAdminAccountId = tenantContext.runIn(
                     workspaceId, () -> firstAdminCreator.createFirstAdmin(workspaceId, normalizedEmail));
             transactions.executeWithoutResult(
@@ -135,23 +167,30 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
             summary = registry.findById(workspaceId)
                     .orElseThrow(() -> new IllegalStateException(
                             "Workspace row missing after creation for " + normalizedSiteName));
+            report.done();
         } catch (RuntimeException failure) {
+            int currentStep = report.step().number();
             if (currentStep == 0) {
+                report.failed(failure, report.reasonFor(failure));
                 if (failure instanceof WorkspaceRuleException refusal) {
                     throw refusal;
                 }
                 throw new WorkspaceCreationFailedException(0, withoutMessage(failure));
             }
+            RuntimeException thrown = null;
+            if (currentStep == 4 && failure instanceof DuplicateKeyException duplicate) {
+                // Thrown with no cause: the duplicate key message names the value.
+                thrown = WorkspaceRules.lostRace(duplicate).orElse(null);
+            }
+            report.failed(failure, report.reasonFor(thrown == null ? failure : thrown));
             LOG.error(
                     "Provisioning of Workspace {} failed at step {} ({}); undoing",
                     workspaceId,
                     currentStep,
                     failure.getClass().getSimpleName());
             List<RuntimeException> undoFailures = compensate(workspaceId, currentStep);
-            RuntimeException thrown = null;
-            if (currentStep == 4 && failure instanceof DuplicateKeyException duplicate) {
-                // Thrown with no cause: the duplicate key message names the value.
-                thrown = WorkspaceRules.lostRace(duplicate).orElse(null);
+            if (!undoFailures.isEmpty()) {
+                report.leftBehind();
             }
             if (thrown == null) {
                 thrown = new WorkspaceCreationFailedException(
@@ -161,9 +200,12 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
             throw thrown;
         }
 
+        report.start(ProvisioningStep.INVITATION_EMAIL);
         try {
             invitationJobQueue.queueFirstAdminInvitation(workspaceId, firstAdminAccountId);
+            report.done();
         } catch (RuntimeException failure) {
+            report.failed(failure, report.reasonFor(failure));
             logQueueFailure(summary.siteName(), workspaceId, failure);
         }
 
