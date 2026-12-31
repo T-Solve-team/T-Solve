@@ -9,12 +9,24 @@ import { useAuditLog } from '../hooks/useAuditLog';
 import styles from './AuditLogPage.module.css';
 
 const SHORT_ID_LENGTH = 8;
+const TARGET_LABELS = new Map([
+  ['TICKET', 'Ticket'],
+  ['USER', 'User'],
+  ['PROJECT', 'Project'],
+  ['DEPARTMENT', 'Department'],
+  ['WIKI_SPACE', 'Space'],
+  ['WIKI_FOLDER', 'Folder'],
+  ['WIKI_DOCUMENT', 'Wiki document'],
+  ['WORKSPACE', 'Workspace'],
+  ['JIRA_MAPPING', 'Jira mapping'],
+  ['chat_session', 'Conversation'],
+]);
 
-/** Type and the start of the id; a longer id is whole in a tooltip, on hover and keyboard focus. */
-function target({ resourceType, resourceId }: AuditEntry) {
-  if (!resourceId) return resourceType;
-  const text = `${resourceType} · ${resourceId.slice(0, SHORT_ID_LENGTH)}`;
-  if (resourceId.length <= SHORT_ID_LENGTH) return text;
+function target({ resourceType, resourceId, resourceName }: AuditEntry) {
+  const type = TARGET_LABELS.get(resourceType) ?? resourceType;
+  if (!resourceId) return type;
+  const text = `${type} · ${resourceName ?? resourceId.slice(0, SHORT_ID_LENGTH)}`;
+  if (resourceName === null && resourceId.length <= SHORT_ID_LENGTH) return text;
   return (
     <Tooltip title={resourceId} trigger={['hover', 'focus']}>
       <span tabIndex={0}>{text}</span>

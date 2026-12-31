@@ -95,9 +95,14 @@
         "host-routes": "passing",
         "uuid-ids": "passing",
         "catalog-msg-new-3": "passing",
-        "sign-out-logout-url": "passing"
+        "sign-out-logout-url": "passing",
+        "msg51-admin-activates": "pending",
+        "forbidden-page-link": "pending",
+        "load-failure-section-name": "pending",
+        "label-capitals": "pending",
+        "help-back-to-top": "pending"
       },
-      "lastUpdated": "2026-12-24T15:43:15.798Z",
+      "lastUpdated": "2026-12-31T13:37:02.054Z",
       "branch": "feat/fe-foundation",
       "repos": [
         "default"
@@ -281,9 +286,10 @@
         "project-assist-history": "passing",
         "project-members-in-tsolve-api": "passing",
         "project-members-in-tsolve-tab": "passing",
-        "managers-several-departments": "passing"
+        "managers-several-departments": "passing",
+        "settings-help-and-labels": "pending"
       },
-      "lastUpdated": "2026-12-26T22:08:59.934Z",
+      "lastUpdated": "2026-12-31T13:37:00.100Z",
       "branch": "feat/KAN-128-project-integration-add-ticket-resolver",
       "repos": [
         "default"
@@ -629,9 +635,10 @@
         "outcomes-update-source": "passing",
         "restore-summary": "evaluating",
         "manager-without-department": "in-progress",
-        "dashboard-several-departments": "passing"
+        "dashboard-several-departments": "passing",
+        "audit-target-name": "pending"
       },
-      "lastUpdated": "2026-12-26T22:09:00.894Z",
+      "lastUpdated": "2026-12-31T13:37:02.861Z",
       "branch": "feat/dashboard-audit",
       "repos": [
         "default"
@@ -653,7 +660,7 @@
         "local-compose": "in-progress",
         "ci-images": "pending",
         "staging-servers": "pending",
-        "edge-caddy": "pending",
+        "edge-caddy": "passing",
         "staging-cd": "passing",
         "demo-seed-workspaces": "passing",
         "local-data-plane": "passing",
@@ -703,7 +710,7 @@
         "jira-connected-gauge": "passing",
         "company-creation-date": "passing"
       },
-      "lastUpdated": "2026-12-26T05:52:23.254Z",
+      "lastUpdated": "2026-12-30T01:18:46.749Z",
       "branch": "feat/platform",
       "repos": [
         "default"
@@ -789,9 +796,10 @@
         "batch-permit-wait": "passing",
         "batch-slot-limit": "passing",
         "chat-think-false": "evaluating",
-        "keep-unaccented-section": "in-progress"
+        "keep-unaccented-section": "in-progress",
+        "chat-temperature-zero": "in-progress"
       },
-      "lastUpdated": "2026-12-29T06:55:04.500Z",
+      "lastUpdated": "2026-12-30T08:59:42.551Z",
       "branch": "feat/ai",
       "repos": [
         "default"
@@ -972,9 +980,10 @@
         "kg-web-live": "in-progress",
         "kg-adapter-identity": "passing",
         "kg-adapter-solution-links": "passing",
-        "kg-adapter-wiki-links": "passing"
+        "kg-adapter-wiki-links": "passing",
+        "kg-title-case": "pending"
       },
-      "lastUpdated": "2026-12-26T05:46:17.774Z",
+      "lastUpdated": "2026-12-31T13:37:02.435Z",
       "branch": "feat/knowledge-gap",
       "repos": [
         "default"

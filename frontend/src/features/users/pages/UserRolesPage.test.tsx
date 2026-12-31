@@ -12,7 +12,7 @@ import {
 } from '@/shared/api';
 import { problem } from '@/shared/api/mocks';
 import { setDevUser } from '@/shared/auth';
-import { HANDBOOK_SPACE_ID, IT_SPACE_ID } from '../mocks/data';
+import { DEPARTMENTS, HANDBOOK_SPACE_ID, HR_DEPARTMENT_ID, IT_SPACE_ID } from '../mocks/data';
 import { store } from '../mocks/state';
 import { msg } from '@/shared/messages';
 import { renderApp } from '@/test/render';
@@ -50,6 +50,46 @@ describe('User Detail roles and assignments', () => {
     expect(await screen.findByText(msg('MSG05'))).toBeInTheDocument();
     expect((await getUserDetail(account(3))).roles).toContain('ADMIN');
   });
+
+  it.each(['T_SOLVE', 'JIRA'] as const)(
+    'AC-014.2 displays and saves a deleted Department according to the %s source (BUG-729)',
+    async (source) => {
+      if (source === 'JIRA') makeJira(2);
+      let submitted: unknown;
+      server.use(
+        http.get('*/api/v1/users/departments', () =>
+          HttpResponse.json(DEPARTMENTS.filter((item) => item.departmentId !== HR_DEPARTMENT_ID)),
+        ),
+        http.put(`*/api/v1/users/${account(2)}`, async ({ request }) => {
+          submitted = await request.clone().json();
+          // Let the usual roles handler validate and save the request.
+          return undefined;
+        }),
+      );
+      const user = userEvent.setup();
+      const { queryClient } = renderApp(`/users/${account(2)}`, { role: 'ADMIN' });
+      const form = within(
+        await screen.findByRole('form', { name: 'User roles' }, { timeout: 5000 }),
+      );
+      const department = form.getByRole('combobox', { name: 'Department' });
+      expect(form.queryByText(HR_DEPARTMENT_ID)).not.toBeInTheDocument();
+      if (source === 'JIRA') {
+        expect(department).toBeDisabled();
+        expect(form.getByText('HR (Deleted)')).toBeVisible();
+      } else {
+        expect(department).toBeEnabled();
+        expect(form.queryByText(/HR/)).not.toBeInTheDocument();
+      }
+
+      await user.click(form.getByRole('checkbox', { name: 'Admin' }));
+      await user.click(form.getByRole('button', { name: 'Save' }));
+      expect(await screen.findByText(msg('MSG05'))).toBeInTheDocument();
+      expect(submitted).toMatchObject({
+        departmentIds: source === 'JIRA' ? [HR_DEPARTMENT_ID] : [],
+      });
+      await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    },
+  );
 
   it('AC-014.2 labels the two Project Roles "From Projects" while no Jira role is mapped', async () => {
     server.use(

@@ -555,3 +555,14 @@ waits with the new text of `MSG_NEW_PI_9`, naming each Project Manager's Departm
 - Test: `DepartmentDeciderTest.java`, `ProjectStateResolverTest.java`, `PersonDepartmentsRepositoryIT.java`
 **Dependencies:** identity Task 73
 **Estimated size:** small
+
+## Task 32: Real numbers and complete labels on the Settings tab (BUG-820, KAN-713)
+
+- **Story:** STORY-019, STORY-021
+- **Feature:** `settings-help-and-labels`
+- **Covers:** AC-019.6, AC-021.3
+- **Description:** The help text of Automatic closing takes the values now in the two fields, and the text without
+  numbers while either is empty. Three labels of "Needs update" are complete; `MSG_NEW_PI_3` names the field by them.
+- **Files:** modify `frontend/src/features/jira-integration/components/{ProjectSettingsTab.tsx,projectSettingsForm.ts}`;
+  test `components/ProjectSettingsTab.test.tsx`, named with BUG-820.
+- **Depends on:** none.

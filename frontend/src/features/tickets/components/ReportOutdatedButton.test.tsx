@@ -85,7 +85,7 @@ describe('ReportOutdatedButton', () => {
     await user.click(
       await screen.findByRole('button', { name: 'Report outdated or wrong' }, TIMEOUT),
     );
-    const cancelled = await screen.findByRole('dialog');
+    const cancelled = await screen.findByRole('dialog', { name: 'Report Outdated or Wrong' });
     await user.type(within(cancelled).getByRole('textbox', { name: 'Reason' }), 'Draft reason');
     await user.click(within(cancelled).getByRole('button', { name: 'Cancel' }));
     expect(sent).toEqual([]);

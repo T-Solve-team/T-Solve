@@ -285,7 +285,7 @@ function ReplaceCredentialModal({ spaceId, onClose }: { spaceId: string; onClose
   return (
     <FormModal<CredentialValues>
       isOpen
-      title="Replace API token"
+      title="Replace API Token"
       form={form}
       okText="Save"
       isSubmitting={replace.isPending}

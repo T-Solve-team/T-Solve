@@ -41,7 +41,7 @@ export function ConsoleLoginPage() {
   return (
     <SignInPage
       product="T-Solve Console"
-      title="Sign in to T-Solve Console"
+      title="Sign In to T-Solve Console"
       error={error && msg(error)}
     >
       <Button type="primary" size="large" block loading={pending} onClick={handleSignIn}>

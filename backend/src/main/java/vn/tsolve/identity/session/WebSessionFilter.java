@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -55,6 +56,7 @@ public class WebSessionFilter extends OncePerRequestFilter implements SessionAut
     public static final String BACKGROUND_HEADER = "X-TSolve-Background";
 
     private static final Logger log = LoggerFactory.getLogger(WebSessionFilter.class);
+    private static final Pattern ID_IN_PATH = Pattern.compile("(?i)(/(?:users|members|workspaces)/)[0-9a-f-]{36}");
 
     /** The result of the check: the user (null = anonymous), or {@code answered} when the filter wrote the answer. */
     private record Outcome(TSolveUser user, UUID workspaceId, OperatorPrincipal operator, boolean answered) {
@@ -178,6 +180,7 @@ public class WebSessionFilter extends OncePerRequestFilter implements SessionAut
         }
         Optional<WebSession> found = store.find(cookie);
         if (found.isEmpty()) {
+            logRefusal(request, "not_found");
             clear(response);
             return Outcome.ANONYMOUS;
         }
@@ -185,18 +188,21 @@ public class WebSessionFilter extends OncePerRequestFilter implements SessionAut
         // the host decides first: an Operator session counts on admin. only, a Workspace session on its own site only
         boolean operator = session.kind() == WebSession.Kind.OPERATOR;
         if (admin != operator || (!admin && !site.get().id().equals(session.workspaceId()))) {
+            logRefusal(request, "wrong_host");
             problems.write(request, response, HttpStatus.UNAUTHORIZED, SecurityProblemWriter.MSG123);
             return Outcome.ANSWERED;
         }
         Instant now = clock.now();
-        if (Duration.between(session.lastActivityAt(), now).compareTo(WebSessionStore.IDLE_LIMIT) > 0
-                || Duration.between(session.createdAt(), now).compareTo(WebSessionStore.ABSOLUTE_LIMIT) > 0) {
+        boolean idle = Duration.between(session.lastActivityAt(), now).compareTo(WebSessionStore.IDLE_LIMIT) > 0;
+        if (idle || Duration.between(session.createdAt(), now).compareTo(WebSessionStore.ABSOLUTE_LIMIT) > 0) {
+            logRefusal(request, idle ? "idle" : "absolute");
             end(response, cookie, session, SessionEnded.Reason.EXPIRED);
             return Outcome.ANONYMOUS;
         }
         if (operator) {
             // AC-001.33: the list is read again at every request, background ones too
             if (!operatorList.contains(session.operatorEmail())) {
+                logRefusal(request, "operator_denied");
                 end(response, cookie, session, SessionEnded.Reason.DEACTIVATED);
                 problems.write(request, response, HttpStatus.UNAUTHORIZED, SecurityProblemWriter.MSG135);
                 return Outcome.ANSWERED;
@@ -226,10 +232,12 @@ public class WebSessionFilter extends OncePerRequestFilter implements SessionAut
             }
         }
         if (account == null) {
+            logRefusal(request, "account_gone");
             end(response, cookie, session, SessionEnded.Reason.DEACTIVATED);
             return Outcome.ANONYMOUS;
         }
         if (account.getStatus() != AccountStatus.ACTIVE) {
+            logRefusal(request, "deactivated");
             end(response, cookie, session, SessionEnded.Reason.DEACTIVATED);
             problems.write(request, response, HttpStatus.UNAUTHORIZED, SecurityProblemWriter.MSG10);
             return Outcome.ANSWERED;
@@ -243,6 +251,12 @@ public class WebSessionFilter extends OncePerRequestFilter implements SessionAut
                 session.workspaceId(),
                 null,
                 false);
+    }
+
+    private static void logRefusal(HttpServletRequest request, String reason) {
+        // Account and Workspace ids can be part of the path itself.
+        String path = ID_IN_PATH.matcher(request.getRequestURI()).replaceAll("$1{id}");
+        log.info("Session refused reason={} {} {}", reason, request.getMethod(), path);
     }
 
     /**

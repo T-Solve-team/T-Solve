@@ -13,6 +13,7 @@ status: draft
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-31 | STORY-001, STORY-003 | New AC-003.10: `GET /api/v1/audit-events` returns `resourceName`, the name of the target, looked up on read. New AC-001.18: the Target column shows the readable type and that name; AC-003.1 and the Interface Contracts follow | BUG-821 (KAN-714): "TICKET · 53000000" did not say which ticket. User decision 31/12 |
 | 2026-12-27 | STORY-004, STORY-005, STORY-006, STORY-007, STORY-008; DA9 | **Several Departments per user; one Chatbot figure for the whole company (KAN-676).** AC-004.4, AC-004.5, AC-004.16, AC-005.4: a Project Manager gets all their own Departments. AC-005.11, AC-006.13, AC-007.5, AC-007.7: the Chatbot deflection counts the whole Workspace for every scope and is no longer split by Department. New AC-008.12 | The asker's Department does not tell what a question is about, also for a person with one Department. User decision 27/12 |
 | 2026-12-24 | STORY-005, STORY-008 | AC-005.6: the outcomes per day are one column chart 120 px high, with the values in a table under "Show data". AC-008.2: one list of formulas for the whole dashboard, "How these are calculated". AC-008.5: the time of the nightly figures is shown once, on top | UI review of 24/12: a 30-day period drew 30 rows, and the same sentence stood on the page three times. User decision 24/12 |
 | 2026-10-31 | STORY-001 | Define the frontend-only audit log slice with MSW and a proposed OpenAPI contract | KAN-153; user selected frontend only and MSW with an API proposal |
@@ -103,6 +104,7 @@ status: draft
   - AC-001.15: WHEN the Admin selects a valid date range, THE frontend SHALL filter from the start of the first day through the end of the last day in `Asia/Ho_Chi_Minh`, including both selected dates.
   - AC-001.16: IF a supplied date range is incomplete, malformed, reversed or contains a future date in `Asia/Ho_Chi_Minh`, THEN THE frontend SHALL show MSG39 beside the date filter and prevent an audit request using that invalid range.
   - AC-001.17: WHEN the Admin searches by Actor and selects an action, THE MSW handler SHALL match the trimmed Actor text as a case-insensitive substring of the actor email and match the selected action exactly.
+  - AC-001.18: WHEN an entry is shown, THE frontend SHALL show as Target its type as "Ticket", "User", "Project", "Department", "Space", "Folder", "Wiki document", "Workspace", "Jira mapping" or "Conversation" (another type as sent), then "·" and `resourceName`; IF `resourceName` is `null`, THEN the first 8 characters of `resourceId` SHALL take its place; the full id SHALL be in a tooltip on hover and keyboard focus.
 
 ### STORY-002: Record audit entries (KAN-152)
 - As an Admin, I want each review decision and each CSV import recorded once, with who did it to what and when, and
@@ -163,8 +165,8 @@ status: draft
 - Acceptance:
   - AC-003.1: WHEN an Admin requests `GET /api/v1/audit-events`, THE backend SHALL return the entries of the
     current Workspace's database as an `AuditEntryPage` of the contract, each with `id`, `createdAt`, `actor`
-    (the actor email), `action`, `resourceType` (the target type), `resourceId` (the target id) and `summary`
-    (`null`, except as AC-003.9 says).
+    (the actor email), `action`, `resourceType` (the target type), `resourceId` (the target id), `resourceName`
+    (AC-003.10) and `summary` (`null`, except as AC-003.9 says).
   - AC-003.2: WHEN no `sort` is given, THE backend SHALL order entries by `createdAt` descending with `id` ascending
     as tie-breaker, 20 per page by default.
   - AC-003.3: WHEN an `actor` filter is given, THE backend SHALL match its trimmed text as a case-insensitive
@@ -183,6 +185,11 @@ status: draft
   - AC-003.9: WHEN the action of an entry is `WORKSPACE_RESTORED`, THE backend SHALL return as `summary` the text
     "Snapshot: <snapshotTime>. Consent reference: <consentRef>." with both values as stored in its `details`
     (platform AC-017.4); IF either value is missing or blank, THEN `summary` SHALL be `null`.
+  - AC-003.10: WHEN the backend returns an entry, THE backend SHALL set `resourceName` to the current name of the target:
+    the Ticket ID of a ticket, the full name (else the email) of a user, the Jira project key of a Project, the name of a
+    Department, Space or folder, the title of a Wiki document, and the company name of the Workspace; IF the target no
+    longer exists, THEN to the `name` or `title` in its `details`, else `null`; for every other target type, a chat
+    conversation included, `resourceName` SHALL be `null`.
 
 ### STORY-004: Serve the knowledge dashboard figures (KAN-150)
 - As a Project Manager or an Admin, I want the knowledge figures of my Department or of the whole Workspace for a
@@ -370,7 +377,7 @@ The API below started as a frontend proposal (STORY-001, MSW); STORY-003 impleme
 
 | Property | Shape |
 |----------|-------|
-| Entry | `id` UUID; `createdAt` UTC timestamp; `actor` email; `action` AuditAction; `resourceType` string; `resourceId` UUID; `summary` nullable string |
+| Entry | `id` UUID; `createdAt` UTC timestamp; `actor` email; `action` AuditAction; `resourceType` string; `resourceId` UUID; `resourceName` nullable string; `summary` nullable string |
 | Page | `{ content: AuditEntry[], page: { size, number, totalElements, totalPages } }`, matching the existing Spring-style page schema |
 | Paging | Existing `page` (zero-based), `size` and `sort` parameters; default `createdAt,desc` with id as a stable tie-breaker |
 | Actor filter | Optional `actor` string: trim surrounding whitespace and match a case-insensitive substring of actor email; empty means no Actor restriction; no user-options endpoint |
@@ -383,7 +390,7 @@ AuditAction values reuse be-foundation AC-004.1: `APPROVE`, `REJECT`, `REQUEST_C
 `UNPUBLISH`, `IMPORT`, `DELETE`, `ROLE_CHANGE`, `PERMISSION_CHANGE`, `TRACKER_CONFIGURATION_CHANGE`,
 `WORKSPACE_RESTORED` (AC-002.14, platform WP-11), `KNOWLEDGE_SOURCE_CHANGE` (AC-002.16, wiki AC-009.16),
 `SOLUTION_VERSION_CHANGE` and `UPDATE_ASSIGNED` (AC-002.17), `SOLUTION_SUBMITTED` (AC-002.18, jira-app AC-004.22).
-`Target` displays the resource type and id; it does not navigate to another feature.
+`Target` displays the readable resource type and the name, or the start of the id (AC-001.18); it does not navigate to another feature.
 `summary` is an optional read-model field for the SRS Summary column, not a proposed database migration.
 
 ### Filter behavior

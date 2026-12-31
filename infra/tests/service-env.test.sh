@@ -81,4 +81,55 @@ got="$(console_prometheus "$WORK/env-own")"
 [[ "$got" == "http://own.example:9090" ]] || problem+=" [a value in the env file does not win: got '$got']"
 check "BUG-594 the console reads the stack's Prometheus unless the env file names another" "$problem"
 
+# KAN-262, BUG-825: the proxy gets its wildcard certificate with a Cloudflare token; no list of site hosts is left.
+render_all() { # ENV_FILE: every service, whatever its profile
+  env -u CLOUDFLARE_API_TOKEN docker compose -f "$COMPOSE" --env-file "$1" --profile '*' config
+}
+grep -v '^CLOUDFLARE_API_TOKEN=' "$WORK/env" >"$WORK/env-no-token"
+{ cat "$WORK/env-no-token"; echo "CLOUDFLARE_API_TOKEN=cf-token-marker"; } >"$WORK/env-token"
+problem=""
+if render_all "$WORK/env-token" >"$WORK/config-token" 2>"$WORK/err-token"; then
+  holders="$(awk '/^[^ ]/ { services = ($0 == "services:"); service = "" }
+    services && /^  [^ ]/ { service = $1 }
+    /CLOUDFLARE_API_TOKEN|cf-token-marker/ { print (service == "" ? "(outside services)" : service) }' \
+    "$WORK/config-token" | sort -u | tr '\n' ' ')"
+  [[ "$holders" == "caddy: " ]] || problem+=" [the token is in: ${holders:-no service}]"
+  grep -qE '^ +CLOUDFLARE_API_TOKEN: cf-token-marker' "$WORK/config-token" ||
+    problem+=" [no container gets CLOUDFLARE_API_TOKEN from the env file]"
+  if grep -q 'TSOLVE_SITE_HOSTS' "$WORK/config-token"; then problem+=" [TSOLVE_SITE_HOSTS is still set]"; fi
+else
+  problem+=" [does not render: $(tail -n 1 "$WORK/err-token")]"
+fi
+if render_all "$WORK/env-no-token" >/dev/null 2>"$WORK/err-no-token"; then
+  problem+=" [compose renders without the token]"
+elif ! grep -q 'CLOUDFLARE_API_TOKEN' "$WORK/err-no-token"; then
+  problem+=" [the refusal does not name the token: $(tail -n 1 "$WORK/err-no-token")]"
+fi
+check "AC-009.1 only caddy gets CLOUDFLARE_API_TOKEN, no site list is left, and compose refuses to start without the token" "$problem"
+
+# Empty and uncommented in the template, so the deploy stops while the server's env file has no value.
+example="$(tr -d '\r' <"$ROOT/infra/staging.env.example")"
+problem=""
+grep -qx 'CLOUDFLARE_API_TOKEN=' <<<"$example" || problem+=" [no empty CLOUDFLARE_API_TOKEN= line]"
+if grep -qE '^(# ?)?TSOLVE_SITE_HOSTS=' <<<"$example"; then problem+=" [a TSOLVE_SITE_HOSTS= line is still there]"; fi
+check "AC-009.1 staging.env.example asks for CLOUDFLARE_API_TOKEN and no longer for the site list" "$problem"
+
+# The server builds the image only when it has none with this tag.
+dockerfile="$ROOT/infra/caddy/Dockerfile"
+caddy_version="$(sed -n 's/^FROM caddy:\([0-9][0-9.]*\)-alpine.*/\1/p' "$dockerfile" | head -n 1)"
+ratelimit="$(sed -n 's/.*caddy-ratelimit@[^ ]*-\([0-9a-f]\{12\}\).*/\1/p' "$dockerfile")"
+cloudflare="$(sed -n 's/.*caddy-dns\/cloudflare@v\([0-9][0-9.]*\).*/\1/p' "$dockerfile")"
+tag="$(sed -n 's/^ *image: tsolve-caddy:\([^[:space:]]*\).*/\1/p' "$COMPOSE")"
+problem=""
+[[ -n "$caddy_version" && "$tag" == *"$caddy_version"* ]] ||
+  problem+=" [tag '$tag' lacks the Caddy version '$caddy_version']"
+[[ -n "$ratelimit" && "$tag" == *"${ratelimit:0:7}"* ]] ||
+  problem+=" [tag '$tag' lacks the rate-limit commit '${ratelimit:0:7}']"
+if [[ -z "$cloudflare" ]]; then
+  problem+=" [caddy/Dockerfile pins no caddy-dns/cloudflare@v<x>]"
+elif [[ "$tag" != *"cloudflare-$cloudflare"* ]]; then
+  problem+=" [tag '$tag' lacks 'cloudflare-$cloudflare']"
+fi
+check "AC-009.1 the caddy image tag names every version that caddy/Dockerfile pins" "$problem"
+
 exit "$FAILED"

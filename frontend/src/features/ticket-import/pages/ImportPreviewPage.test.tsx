@@ -81,7 +81,7 @@ describe('ImportPreviewPage', () => {
       expect(statCard(label)).toHaveTextContent(value);
     }
     expect(screen.getByText(msg('MSG30', { count: 4 }))).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Fill solution' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Fill Solution' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'AI fill' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Save as draft' })).not.toBeInTheDocument();
     expect(screen.queryByText('Needs Solution', { selector: '.ant-typography' })).toBeNull();
@@ -473,7 +473,7 @@ describe('ImportPreviewPage', () => {
     }
 
     async function openFillPopup() {
-      fireEvent.click(screen.getByRole('button', { name: 'Fill solution' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Fill Solution' }));
       return activeDialog('Import Ticket Preview');
     }
 
@@ -518,7 +518,7 @@ describe('ImportPreviewPage', () => {
       expect(within(rowOf(1)).getByText('Needs Solution')).toBeInTheDocument();
 
       // AC-015.4: Selection rules across pages.
-      const fill = screen.getByRole('button', { name: 'Fill solution' });
+      const fill = screen.getByRole('button', { name: 'Fill Solution' });
       expect(fill).toBeDisabled();
       expect(screen.getByLabelText('Select row 6')).toBeDisabled();
       fireEvent.click(screen.getByLabelText('Select row 1'));
@@ -649,7 +649,7 @@ describe('ImportPreviewPage', () => {
       expect(within(rowOf(1)).getByText('Valid')).toBeInTheDocument();
       expect(within(rowOf(7)).getByText('Valid')).toBeInTheDocument();
       expect(screen.queryAllByRole('checkbox', { checked: true })).toHaveLength(0);
-      expect(screen.getByRole('button', { name: 'Fill solution' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Fill Solution' })).toBeDisabled();
 
       // Edge case 50: cross-page Valid count in MSG36, Cancel keeps, OK replaces.
       await fillImportPreviewSolution(1, {

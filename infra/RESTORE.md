@@ -12,8 +12,8 @@ Never load a production copy of it into staging: this drill uses the staging Key
 
 Use Bash from `/srv/tsolve/src` as `deploy`. Stop on any error. Start timing before the download and finish
 after the browser checks. Use a fresh site, staging Keycloak Organization, test Google domain and approved
-staging sign-in address. Arrange DNS, Caddy's `TSOLVE_SITE_HOSTS` and sign-in origins as in [README](README.md)
-sections 3 and 15. Keep access restricted until verification. Never load the production Registry or Jobs dump
+staging sign-in address. Arrange the wildcard DNS record `*.<domain>`, Caddy's `CLOUDFLARE_API_TOKEN` and sign-in
+origins as in [README](README.md) sections 1, 3 and 15. Keep access restricted until verification. Never load the production Registry or Jobs dump
 into staging.
 
 ## 1. Identify the source and rule out password reuse (edge 66)

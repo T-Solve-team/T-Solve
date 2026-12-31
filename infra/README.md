@@ -8,7 +8,7 @@ backend (web), the Platform Console (`console`, the backend image), the worker a
 |---|---|
 | `compose.staging.yml` | the stack |
 | `staging.env.example` | template of the one env file |
-| `caddy/Caddyfile`, `caddy/Dockerfile` | hosts, routing and edge limits; Caddy with the rate-limit module |
+| `caddy/Caddyfile`, `caddy/Dockerfile` | hosts, routing, wildcard DNS-01 TLS and edge limits; Caddy with the rate-limit and Cloudflare DNS modules |
 | `keycloak/staging/` | realm files and the Google redirect URIs (`README.md`) |
 | `postgres/init/10-tsolve-dbs.sh` | idempotently creates the roles, databases, `tsolve_template` and `CONNECT` revokes (initdb and `db-init`) |
 | `garage/garage.toml` | Garage settings, local and staging (no secret in it) |
@@ -33,8 +33,10 @@ Database connections: `max_connections` is 300. Each Workspace takes `TENANT_DB_
 - A VPS with Docker Engine and the Compose plugin 2.23.1 or newer (`docker compose version`;
   `compose.monitoring.yml` needs it), about 16 GB RAM, ports 80 and 443 (tcp, and 443 udp) open to the internet, and
   nothing else listening on them.
-- DNS A records to the VPS for: `<domain>`, `www.<domain>`, `login.<domain>`, `admin.<domain>`, `api.<domain>` and
-  every company host (`<slug>.<domain>`). No wildcard is needed: Caddy gets one certificate per host.
+- DNS A records to the VPS for: `<domain>`, `www.<domain>`, `login.<domain>`, `admin.<domain>`, `api.<domain>`,
+  `grafana.<domain>`, and a **DNS-only (not proxied)** wildcard record `*.<domain>`. Caddy obtains a wildcard
+  certificate for `*.<domain>` via Cloudflare DNS-01 (`CLOUDFLARE_API_TOKEN`, scoped to Zone:Read and Zone:DNS:Edit on
+  this zone only), and keeps separate certificates for the fixed hosts (`tls force_automate`).
 - A Google OAuth client with these Authorized redirect URIs (details: `keycloak/staging/README.md`):
   - `https://login.<domain>/realms/tsolve/broker/google-<slug>/endpoint`
   - `https://login.<domain>/realms/tsolve-ops/broker/google-operators/endpoint`
@@ -670,6 +672,33 @@ step 3 of the BUG-207 rollout), then "Run workflow". That run has no `MONITORING
 monitoring services once. Check: the run is green, its log has a line `monitoring applied:` (without it the old script is
 still installed), and Grafana, Alerting lists every rule of `monitoring/alerts.yml`.
 
+Rollout of the KAN-262 change (wildcard certificate via Cloudflare DNS-01), **before merging**:
+
+1. Create a Cloudflare API token with **Zone:Read** and **Zone:DNS:Edit** scoped to this zone only, add
+   `CLOUDFLARE_API_TOKEN=<token>` (no quotes, no trailing spaces) to `/srv/tsolve/staging/.env`, and verify it against
+   Cloudflare (`curl -s "https://api.cloudflare.com/client/v4/zones?name=tsolve.io.vn" -H "Authorization: Bearer <token>"`;
+   the `result` list must hold the zone, which proves the token has rights on this zone; it does not test DNS:Edit).
+   A malformed or empty token stops Caddy from starting and is printed in Caddy's log; a token Cloudflare refuses breaks
+   wildcard issuance (the five fixed subdomains `admin.`, `login.`, `api.`, `www.` and `grafana.` keep their own
+   certificates via `tls force_automate`).
+2. Add a **DNS-only (not proxied)** A record for `*.tsolve.io.vn` pointing to the VPS. Proxying through Cloudflare ends
+   TLS at Cloudflare and makes per-IP rate limiting see Cloudflare addresses instead of clients.
+3. Keep `TSOLVE_SITE_HOSTS` in `/srv/tsolve/staging/.env` while rollback to an older commit is possible: older compose
+   files require it, and an extra variable does no harm.
+4. Merge. CD rebuilds and recreates Caddy automatically (compiling the new image takes a few minutes while the old
+   container serves). Afterward, create a Workspace and open `https://<site>.tsolve.io.vn` without restarting Caddy.
+   Existing company sites lose HTTPS from the Caddy recreate until the wildcard certificate is issued. If CD goes red
+   after about a minute, check the Caddy log (`dc logs --tail 50 caddy`), then rerun "CD staging".
+
+If the merge comes before the token: the deploy stops and the sites stay up, but a Caddy restart or VPS reboot then
+takes every host down, and the nightly backup misses the Garage files. Add the token (step 1), then rerun
+"CD staging".
+
+Token rotation (Edge #47): create a new Cloudflare token with the same zone-scoped rights, verify it with the zone
+query of step 1, update `CLOUDFLARE_API_TOKEN` in `/srv/tsolve/staging/.env`, run
+`dc up -d --no-deps --force-recreate --wait caddy`, check `dc logs --tail 50 caddy` for errors, and then revoke the
+old token in Cloudflare.
+
 ### "Manual step needed" warning
 
 Backend, console, worker and web are deployed (the new compose file applies to them), but `compose.staging.yml` (for the other
@@ -876,8 +905,8 @@ infra/ops/workspace.sh resend-invitation --site acme
 `resend-invitation` queues the first Admin's invitation email again; it is refused once that Admin has signed in.
 
 `create` prints the company's address and queues the invitation email, which the worker sends. Exit code 0 means done,
-1 refused or failed (the output names the rule or the step), 2 wrong usage. The new host also needs a DNS record and an
-entry in `TSOLVE_SITE_HOSTS`, then `dc up -d --no-deps --force-recreate caddy`.
+1 refused or failed (the output names the rule or the step), 2 wrong usage. With the wildcard DNS record (`*.<domain>`)
+and `CLOUDFLARE_API_TOKEN` configured, the new host answers over HTTPS immediately with no Caddy restart.
 
 Each command that names a site writes one Operator Audit entry. If the entry cannot be written, the command keeps its
 result but exits 1: the output says the action is not in the Operator Audit, so read it before you run the command

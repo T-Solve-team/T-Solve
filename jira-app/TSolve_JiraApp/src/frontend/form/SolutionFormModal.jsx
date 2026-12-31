@@ -121,7 +121,8 @@ export function SolutionFormModal({ issueKey, summary, form, onDone, resubmit = 
   const running = useRef(null);
   const [checks, setChecks] = useState(null);
   const [chosen, setChosen] = useState(null);
-  const [fieldError, setFieldError] = useState(null);
+  const [fieldErrors, setFieldErrors] = useState([]);
+  const errorMessages = new Map(fieldErrors.map(({ field, code, params }) => [field, message(code, params)]));
   const [notice, setNotice] = useState(form?.message ? { appearance: 'warning', code: form.message.code } : null);
 
   // Forge cannot cancel an invokeRemote call, but the signal stops polling and makes any late result irrelevant.
@@ -135,9 +136,7 @@ export function SolutionFormModal({ issueKey, summary, form, onDone, resubmit = 
   const edit = (field, value) => {
     if (typeof value !== 'string' || value === latestSections.current[field]) return;
     updateSections({ ...latestSections.current, [field]: value });
-    if (fieldError?.field === field || fieldError?.field === null) {
-      setFieldError(null);
-    }
+    setFieldErrors((errors) => errors.filter((error) => error.field !== field && error.field !== null));
   };
 
   const send = async (content) => {
@@ -151,7 +150,7 @@ export function SolutionFormModal({ issueKey, summary, form, onDone, resubmit = 
       onDone('submitted');
     } catch (failure) {
       if (failure.code === 'MSG01' || failure.code === 'MSG02') {
-        setFieldError({ field: failure.field, code: failure.code, params: failure.params });
+        setFieldErrors([{ field: failure.field, code: failure.code, params: failure.params }]);
       } else {
         setNotice({ appearance: 'error', code: failure.code === 'MSG69' ? 'MSG69' : 'MSG06' });
       }
@@ -169,8 +168,8 @@ export function SolutionFormModal({ issueKey, summary, form, onDone, resubmit = 
     }
     const content = latestSections.current;
     const invalid = validateSections(content);
-    setFieldError(invalid);
-    if (invalid) {
+    setFieldErrors(invalid);
+    if (invalid.length) {
       return;
     }
     running.current?.abort();
@@ -293,9 +292,7 @@ export function SolutionFormModal({ issueKey, summary, form, onDone, resubmit = 
                 <Text>{message(notice.code)}</Text>
               </SectionMessage>
             )}
-            {fieldError && fieldError.field === null && (
-              <ErrorMessage>{message(fieldError.code, fieldError.params)}</ErrorMessage>
-            )}
+            {errorMessages.has(null) && <ErrorMessage>{errorMessages.get(null)}</ErrorMessage>}
             {busy && <Spinner label="loading" />}
             {step === 'rewrite' && <RewritePreview current={sections} rewritten={rewritten} />}
             {step === 'checks' && <CheckAnswer checks={checks} />}
@@ -328,13 +325,11 @@ export function SolutionFormModal({ issueKey, summary, form, onDone, resubmit = 
                     onChange={(event) => edit(field, event.target.value)}
                     onBlur={(event) => edit(field, event.target.value)}
                     isDisabled={busy}
-                    isInvalid={fieldError?.field === field}
+                    isInvalid={errorMessages.has(field)}
                     minimumRows={3}
                     resize="smart"
                   />
-                  {fieldError?.field === field && (
-                    <ErrorMessage>{message(fieldError.code, fieldError.params)}</ErrorMessage>
-                  )}
+                  {errorMessages.has(field) && <ErrorMessage>{errorMessages.get(field)}</ErrorMessage>}
                 </Stack>
               ))}
           </Stack>

@@ -306,7 +306,7 @@ function ManualEntryFields({
       )}
       {rejection && <Alert type="error" showIcon title={rejection} />}
       {hasReloadError && evidenceReloadId !== null && (
-        <ErrorState onRetry={() => void reloadEvidence(evidenceReloadId)} />
+        <ErrorState sectionName="Evidence" onRetry={() => void reloadEvidence(evidenceReloadId)} />
       )}
       {/* name: field ids differ from the other tabs' (label → input). */}
       <AppForm<ManualValues>

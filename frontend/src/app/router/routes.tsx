@@ -30,7 +30,7 @@ function buildConsoleRoutes(): RouteObject[] {
       hydrateFallbackElement: <FullPageLoading />,
       children: [
         ...platformConsoleRoutes,
-        { path: '*', handle: { title: 'Page not found' }, element: <NotFoundPage /> },
+        { path: '*', handle: { title: 'Page Not Found' }, element: <NotFoundPage /> },
       ],
     },
   ];
@@ -49,7 +49,7 @@ function buildSignupRoutes(): RouteObject[] {
       children: [
         ...landingRoutes,
         ...signupRoutes,
-        { path: '*', handle: { title: 'Page not found' }, element: <NotFoundPage /> },
+        { path: '*', handle: { title: 'Page Not Found' }, element: <NotFoundPage /> },
       ],
     },
   ];
@@ -98,7 +98,7 @@ export function buildRoutes(
           ? [
               {
                 path: '/dev/sign-in',
-                handle: { title: 'Mock sign-in (dev only)' },
+                handle: { title: 'Mock Sign-in (Dev Only)' },
                 lazy: () =>
                   import('../dev/MockSignInPage').then((m) => ({ Component: m.MockSignInPage })),
               },
@@ -128,13 +128,13 @@ export function buildRoutes(
                   ? [
                       {
                         path: '/dev/kit',
-                        handle: { title: 'Kit (dev only)' },
+                        handle: { title: 'Kit (Dev Only)' },
                         lazy: () =>
                           import('../dev/KitPage').then((m) => ({ Component: m.KitPage })),
                       },
                     ]
                   : []),
-                { path: '*', handle: { title: 'Page not found' }, element: <NotFoundPage /> },
+                { path: '*', handle: { title: 'Page Not Found' }, element: <NotFoundPage /> },
               ],
             },
           ],

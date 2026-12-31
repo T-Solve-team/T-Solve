@@ -10,6 +10,7 @@ owner: BA
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-31 | STORY-010 | AC-010.1: the menu entry is "Knowledge Gaps"; AC-010.4: the link is "Back to Knowledge Gaps" | BUG-824 (KAN-717): the rule for capitals of fe-foundation AC-005.6. User decision 31/12 |
 | 2026-12-27 | STORY-010 | AC-010.2: an open topic shows "Open" as a tag in the list, as on the detail page; this replaces the "Open" as text part of the 2026-12-24 row; the criterion wording is unchanged | KAN-693 (BUG-696); user decision 27/12 |
 | 2026-12-27 | KG2 | A Chatbot question has no Department, so its topics are "No Department" topics, which only Knowledge Managers and the assignee see; topics of Issues keep the Department of their Project. Topics made before keep their Department. No criterion changed (KAN-676) | chatbot AC-018.3. The asker's Department does not tell what a question is about. User decision 27/12; to be reviewed by the module owner in the pull request |
 | 2026-12-26 | STORY-001 | AC-001.2 and KG10: the signal of an Issue is stored in the publisher's transaction, not after its commit; AC-001.7 now covers the Chatbot signal and the job queue; new AC-001.10: when the signal of an Issue cannot be stored, the publisher rolls back and its retried job reports the gap again | BUG-516: the signal was lost for good when storing it failed after the commit. User decision 26/12 (KAN-657) |
@@ -253,7 +254,7 @@ owner: BA
   Knowledge gaps, so that I act on them without leaving T-Solve (brief stories 56–58, 60).
 - Acceptance:
   - AC-010.1: WHERE the user holds PROJECT_MANAGER, TICKET_RESOLVER or KNOWLEDGE_MANAGER, THE web app SHALL show a
-    menu entry "Knowledge gaps" that opens `/knowledge-gaps`.
+    menu entry "Knowledge Gaps" that opens `/knowledge-gaps`.
   - AC-010.2: WHEN `/knowledge-gaps` opens, THE web app SHALL list the topics of AC-003.1 in the server's order
     with title, Department (or "No Department"), status with a "Reopened" mark, signals of the last 30 days, total
     signals, last signal time, assignee and due date, an overdue due date shown as overdue.
@@ -264,7 +265,7 @@ owner: BA
   - AC-010.4: WHEN the user opens a topic, THE web app SHALL show its detail (AC-003.5): the examples with their
     kind and time, an Issue example's key as a link to its Issue Assist detail, and the link or previous link as a
     link to the Solution (`/tickets/<id>`) or Wiki page; a user with neither the Ticket Resolver nor the Project
-    Manager role, who cannot open Ticket Detail, sees the Solution's title as text. The detail offers a "Back to Knowledge gaps" link (label agreed 11/12).
+    Manager role, who cannot open Ticket Detail, sees the Solution's title as text. The detail offers a "Back to Knowledge Gaps" link.
   - AC-010.5: WHERE the user may assign the topic (AC-004.1), THE web app SHALL offer "Assign" with an assignee
     search (AC-004.4) and a required due date no earlier than today, and WHERE the user may rename it (AC-007.1),
     "Rename" with a 120-character limit.

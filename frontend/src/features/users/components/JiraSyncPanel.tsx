@@ -94,7 +94,7 @@ export function JiraSyncPanel({
     >
       <Flex vertical gap="middle">
         {startError && <ErrorState error={startError} />}
-        {loadError && <ErrorState error={loadError} onRetry={onRefresh} />}
+        {loadError && <ErrorState sectionName="Jira sync" error={loadError} onRetry={onRefresh} />}
         {loading && !run && <LoadingState />}
         {run && (run.status === null ? <EmptyState /> : <RunDetails run={run} />)}
       </Flex>

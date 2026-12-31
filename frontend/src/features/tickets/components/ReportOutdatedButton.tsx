@@ -83,7 +83,7 @@ export function ReportOutdatedButton({ ticketId }: { ticketId: string }) {
       )}
       <FormModal<TicketReportRequest>
         isOpen={isOpen}
-        title="Report outdated or wrong"
+        title="Report Outdated or Wrong"
         form={form}
         okText="Send"
         isSubmitting={report.isPending}

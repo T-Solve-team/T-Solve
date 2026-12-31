@@ -139,7 +139,7 @@ describe('ConfluenceLinkPanel', () => {
     await waitFor(() => expect(sync).toHaveBeenCalledExactlyOnceWith(SPACE));
 
     await user.click(screen.getByRole('button', { name: 'Replace API token' }));
-    const replace = await screen.findByRole('dialog');
+    const replace = await screen.findByRole('dialog', { name: 'Replace API Token' });
     expect(within(replace).getByLabelText('API token')).toHaveAttribute('type', 'password');
     await user.click(within(replace).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());

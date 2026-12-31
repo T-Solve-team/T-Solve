@@ -6183,7 +6183,7 @@ components:
         ]
     AuditEntry:
       type: object
-      required: [id, createdAt, actor, action, resourceType, resourceId, summary]
+      required: [id, createdAt, actor, action, resourceType, resourceId, resourceName, summary]
       properties:
         id: { type: string, format: uuid }
         createdAt: { type: string, format: date-time }
@@ -6191,6 +6191,7 @@ components:
         action: { $ref: '#/components/schemas/AuditAction' }
         resourceType: { type: string }
         resourceId: { type: string, format: uuid }
+        resourceName: { type: [string, 'null'] }
         summary:
           type: [string, 'null']
           description: Optional read-model summary; no database change is proposed by this frontend work.

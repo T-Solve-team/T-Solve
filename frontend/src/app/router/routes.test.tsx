@@ -1,14 +1,44 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
-import { createMemoryRouter } from 'react-router';
+import userEvent from '@testing-library/user-event';
+import { createMemoryRouter, type RouteObject } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { AppProviders } from '@/app/providers/AppProviders';
 import { DEV_USER_FOR_ROLE, resetSession, setDevUser } from '@/shared/auth';
+import { env } from '@/shared/config/env';
 import { msg } from '@/shared/messages';
 import { createTestQueryClient, renderApp } from '@/test/render';
 import { AppShell } from '../layout/AppShell';
+import { MENUS } from '../layout/menu-config';
 import { buildRoutes } from './routes';
 
+function routeTitles(routes: RouteObject[]): string[] {
+  return routes.flatMap((route) => {
+    const handle = route.handle as { title?: string } | undefined;
+    return [...(handle?.title ? [handle.title] : []), ...routeTitles(route.children ?? [])];
+  });
+}
+
 describe('routing and access', () => {
+  it('AC-005.6 uses title case for menu entries and route titles on every host (BUG-824)', () => {
+    const labels = Object.values(MENUS)
+      .flat()
+      .map((entry) => entry.label);
+    const titles = ['acme.localhost', 'admin.localhost', env.baseDomain].flatMap((host) =>
+      routeTitles(buildRoutes(host)),
+    );
+    const shortWords = ['a', 'an', 'and', 'as', 'or', 'of', 'to', 'the'];
+    for (const title of [...labels, ...titles]) {
+      const words = title.replace(/[()]/g, '').split(' ');
+      for (const [index, word] of words.entries()) {
+        if (index > 0 && shortWords.includes(word.toLowerCase())) {
+          expect(word, title).toBe(word.toLowerCase());
+        } else {
+          expect(word, title).toMatch(/^[A-Z]/);
+        }
+      }
+    }
+  });
+
   it('AC-003.1 sends ADMIN, PROJECT_MANAGER and TICKET_RESOLVER from "/" to their landing page (BUG-002)', async () => {
     const cases = [
       ['ADMIN', '/users', 'User List'],
@@ -68,7 +98,7 @@ describe('routing and access', () => {
     expect([...items].map((item) => item.textContent)).toEqual([
       'Solutions',
       'My Tickets',
-      'Knowledge gaps',
+      'Knowledge Gaps',
       'Issue Assist',
       'Knowledge Chatbot',
       'Wiki',
@@ -101,6 +131,38 @@ describe('routing and access', () => {
     await waitFor(() => expect(queryClient.getQueryCache().getAll()).not.toHaveLength(0));
     await waitFor(() => expect(queryClient.isFetching()).toBe(0));
     expect(container).toHaveTextContent(/^$/);
+  });
+
+  it('reloads the requested URL only on Try again when a lazy route rejects (BUG-748)', async () => {
+    const user = userEvent.setup();
+    const reload = vi.fn();
+    // jsdom makes location.reload read-only on the real window.
+    vi.stubGlobal('location', { ...window.location, reload });
+    try {
+      const router = createMemoryRouter(
+        buildRoutes('localhost', [
+          {
+            path: '/missing-chunk',
+            title: 'Missing chunk',
+            roles: 'PUBLIC',
+            lazy: () => Promise.reject(new Error('Chunk not found')),
+          },
+        ]),
+        { initialEntries: ['/missing-chunk'] },
+      );
+      render(
+        <AppProviders queryClient={createTestQueryClient()}>
+          <RouterProvider router={router} />
+        </AppProviders>,
+      );
+      expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
+      expect(router.state.location.pathname).toBe('/missing-chunk');
+      expect(reload).not.toHaveBeenCalled();
+      await user.click(screen.getByRole('button', { name: 'Try again' }));
+      expect(reload).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('shows RouteErrorPage with MSG06 when a route throws', async () => {

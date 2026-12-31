@@ -7,6 +7,7 @@ It also covers [tracking an issue](employee.md#track-an-issue-you-reported) and 
 - [Read a ticket](#read-a-ticket-and-its-evidence), [compare versions](#compare-two-versions) or [give feedback](#give-feedback-on-a-published-solution).
 - [Report a problem](#report-an-outdated-or-wrong-solution), [prepare an update](#start-and-save-a-solution-update) or [submit it](#submit-a-draft-for-review).
 - [Discard a draft](#discard-a-draft) or [respond to requested changes](#revise-and-resubmit-a-returned-update).
+- [Change an issue status in My Tickets](#change-an-issue-status-in-my-tickets).
 - [Check project issues](#check-issues-in-your-projects), [decide a duplicate](#decide-whether-two-issues-are-duplicates) or [flag a wrong suggestion](#mark-a-suggestion-as-wrong).
 - [Find assigned knowledge gaps](#find-your-assigned-knowledge-gaps) or [close a gap](#close-a-gap-with-a-solution-or-wiki-page).
 
@@ -233,6 +234,31 @@ The version returns to **Pending review**. The change request comment clears. **
 - “The Root cause field is required.” Restore the missing explanation before saving.
 - “The Resolution steps field is required.” Add the steps before saving or submitting.
 
+## Change an issue status in My Tickets
+
+**Who can do this**
+
+Ticket Resolvers and Project Managers for Jira issues assigned to them.
+
+1. Open **My Tickets**. Filter by **Project** or **Status**. Turn on **Show done** to include issues in the Done category.
+2. Select **Refresh** to update the list now. It also refreshes every 60 seconds while visible.
+3. Use the page numbers to browse 20 issues at a time. Select **Load more** when available to add up to 100 more.
+4. In the issue's row, select its current **Status** and choose an available status from Jira.
+5. If you have an open draft on a Done issue, select **Write the Solution**. The issue opens in a new Jira tab so you can continue your draft.
+
+**Result**
+
+The row shows the new status from Jira. T-Solve shows “Changes saved successfully.”
+
+**If something goes wrong**
+
+- “Your account is not matched with a Jira account. Ask your Admin for help.”
+- “No status change is available for this issue.” Check the issue in Jira using its **Issue key**.
+- “This change needs more information. Open the issue in Jira.” Select **Open in Jira**.
+- “ITSUP-1001 is no longer assigned to you. Its status was not changed.” The message shows your issue key in place of ITSUP-1001.
+- “Jira did not change the status of ITSUP-1001. Try again or open the issue in Jira.”
+- “Showing your 500 most recently updated issues. Use the filters or open Jira to see the others.”
+
 ## Check issues in your projects
 
 **Who can do this**
@@ -307,17 +333,17 @@ Ticket Resolvers can see gaps assigned to them. Project Managers and Knowledge M
 
 A knowledge gap groups similar chatbot questions without answers and issues without suggestions. Each question or issue counts as a signal.
 
-1. Open **Knowledge gaps**. Under **Status**, choose **Open**, **Closed** or **All**.
+1. Open **Knowledge Gaps**. Under **Status**, choose **Open**, **Closed** or **All**.
 2. Select **Assigned to me**. Use **Department** to narrow the list.
 3. Check **Signals (30 days)** and **Due date**. Look for **Overdue** or **Reopened**.
 4. Select a **Title** to read **Details** and any **Examples**. Select a linked issue key to open **Issue Assist**.
-5. Follow **Link** or **Previous link** when available. Select **Back to Knowledge gaps** to return.
+5. Follow **Link** or **Previous link** when available. Select **Back to Knowledge Gaps** to return.
 
 **Result**
 
 You see the topic, its assignee and examples of the questions or issues behind it.
 
-Screenshot: Knowledge gaps, open topics filtered by Assigned to me
+Screenshot: Knowledge Gaps, open topics filtered by Assigned to me
 
 **If something goes wrong**
 
@@ -331,7 +357,7 @@ Screenshot: Knowledge gaps, open topics filtered by Assigned to me
 
 The assignee, a Knowledge Manager or a Project Manager who manages a project in the gap's department.
 
-1. In **Knowledge gaps**, select an **Open** topic and read any **Examples**.
+1. In **Knowledge Gaps**, select an **Open** topic and read any **Examples**.
 2. Select **Close**.
 3. Choose **Solution** to search published solutions or **Wiki page** to search documents.
    Type search words and select a result. **Solution** search requires **Ticket Resolver** or **Project Manager**.
@@ -342,7 +368,7 @@ The assignee, a Knowledge Manager or a Project Manager who manages a project in 
 
 T-Solve shows “Changes saved successfully.” The topic shows **Closed**, **Closed by**, **Closed at** and **Link**.
 
-Screenshot: Knowledge gaps, Close dialog with a solution selected
+Screenshot: Knowledge Gaps, Close dialog with a solution selected
 
 **If something goes wrong**
 

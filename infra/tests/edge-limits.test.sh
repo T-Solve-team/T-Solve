@@ -33,7 +33,7 @@ if [[ -z "${INSIDE_CONTAINER:-}" ]]; then
     -e EDGE_MAX_BODY_BYTES=2000 -e EDGE_TIMEOUT_SECONDS=2 -e EDGE_RATE_WINDOW_SECONDS=5 -e EDGE_RATE_PER_IP=20 \
     -e EDGE_RATE_PER_SITE=30 \
     -v "$HERE/../caddy/Caddyfile:/etc/caddy/Caddyfile:ro" -v "$HERE/edge-limits.test.sh:/test.sh:ro" \
-    "$IMAGE" sh -c 'apk add --no-cache bash curl openssl >/dev/null && bash /test.sh' || FAILURES=$((FAILURES + 1))
+    "$IMAGE" sh -c 'apk add --no-cache bash curl jq openssl >/dev/null && bash /test.sh' || FAILURES=$((FAILURES + 1))
   [[ "$FAILURES" == 0 ]]
   exit $?
 fi
@@ -57,7 +57,21 @@ http://:8080 {
 }
 STUB
 caddy run --config /tmp/stub.caddyfile --adapter caddyfile >/tmp/stub.out 2>&1 &
-caddy run --config /etc/caddy/Caddyfile --adapter caddyfile >/tmp/main.out 2>&1 &
+# The proxy under test: the real Caddyfile as adapted JSON, with only the wildcard certificate's issuer (ACME with
+# DNS-01 in production) replaced by the internal CA. With any ACME issuer left it is not run. The token is not a real one.
+export CLOUDFLARE_API_TOKEN=dummy-token-for-tests-0123456789abcdefghij
+if ! caddy adapt --config /etc/caddy/Caddyfile --adapter caddyfile >/tmp/real.json 2>/tmp/adapt.err; then
+  echo "FAIL setup: the Caddyfile under test does not adapt:"
+  cat /tmp/adapt.err
+  exit 1
+fi
+jq '(.apps.tls.automation.policies[]? | select(.subjects // [] | index("*.tsolve.localhost")) | .issuers) = [{"module":"internal"}]' \
+  /tmp/real.json >/tmp/test.json
+if [[ "$(jq '[.. | objects | select(.module? == "acme" or .module? == "zerossl")] | length' /tmp/test.json)" != 0 ]]; then
+  echo "FAIL setup: the config under test still has an ACME issuer; it was not run"
+  exit 1
+fi
+caddy run --config /tmp/test.json >/tmp/main.out 2>&1 &
 
 # call ADDRESS HOST PATH [curl args...]: prints the status of each request; the headers go to /tmp/headers.
 call() {
