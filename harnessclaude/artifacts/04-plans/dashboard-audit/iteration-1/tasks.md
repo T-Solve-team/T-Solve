@@ -340,3 +340,18 @@ counts the whole company for everyone: one row per day without a Department; old
 - Test: `DashboardServiceImplTest.java`, `DashboardReadModelIT.java`, `DashboardIssueAssistTest.java`, `KnowledgeDashboardPage.test.tsx`
 **Dependencies:** identity Task 73
 **Estimated size:** medium
+
+## Task 19: Name the Target in the Audit Log (BUG-821, KAN-714)
+
+**Story:** STORY-001, STORY-003
+**Feature:** audit-target-name
+**Description:** `GET /api/v1/audit-events` returns `resourceName`, looked up for the page of entries with one query per
+target type (design, Change 2026-12-31). The Target column shows the readable type and the name.
+**Files:**
+- Create: `backend/src/main/java/vn/tsolve/analytics/repository/AuditTargetNameRepository.java`
+- Modify: `backend/src/main/java/vn/tsolve/analytics/{dto/AuditEntryResponse,mapper/AuditEntryMapper,service/impl/AuditLogServiceImpl}.java`,
+  `frontend/openapi/tsolve-api.yaml` and the generated client, `frontend/src/features/audit-log/{pages/AuditLogPage.tsx,mocks/data.ts,mocks/handlers.ts}`
+- Test: `AuditLogIT`, `AuditLogServiceImplTest` and `AuditLogPage.test.tsx`, named with BUG-821; the BUG-735 tests change with AC-001.18
+**Covers:** AC-001.18, AC-003.1, AC-003.10
+**Dependencies:** none
+**Estimated size:** medium

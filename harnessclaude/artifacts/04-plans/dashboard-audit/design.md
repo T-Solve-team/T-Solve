@@ -410,3 +410,17 @@ Spec decisions DA1–DA13 hold; this section only places them in code.
 - Negative MTTR reduction shown as an increase (AC-008.9).
 - A Project with < 10 baseline Issues or never turned on → listed in `projectsWithoutBaseline`.
 - `lastSuccessAt` null → every nightly figure null, `baselineStatus` NOT_ENOUGH_DATA (AC-006.17).
+
+## Change 2026-12-31 — BUG-821 (KAN-714): the name of the Audit Log target (AC-001.18, AC-003.10)
+
+- Chosen: look the name up on read. Alternative: store it with each entry; about 20 writers would change and older
+  entries, which are append-only, would stay without a name. Third choice: change only the web label, which still does
+  not say which ticket. User decision 31/12. Known limit: the current name is shown, not the one at the time.
+- `AuditLogServiceImpl` collects the target ids of the page by target type and reads each type with one query, so a page
+  costs at most one query per type, never one per entry.
+- A target that is gone (a deleted folder or document) takes `name` or `title` from the entry's `details`.
+- `chat_session` is never looked up: the title of a conversation is private to its owner.
+
+### Edge cases
+- No name found and none in `details`, or an unknown target type → `resourceName` null, the web shows the short id.
+- A user without a full name → the email.
