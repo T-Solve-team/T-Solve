@@ -1284,3 +1284,17 @@ in `staging.env.example`: `GRAFANA_ADMIN_EMAILS`.
 - **Creation time (AC-004.30):** `WorkspaceSummary` gains `Instant createdAt`, read from `tenant_workspace.created_at`
   by `RegistryRepository`. The record keeps a constructor without it, so the many tests that build one stay as they are.
   No changeset.
+
+## KAN-725: provisioning progress and log view (AC-013.32 - AC-013.37, 2026-12-31)
+
+Full design: `04-plans/platform-console/design.md`, section KAN-725.
+
+- `platform/dto/ProvisioningStep` (number and name), `ProvisioningReason`; `platform/service/ProvisioningProgress`
+  (`String reference()`, `started(step)`, `done(step)`, `failed(step, reason)`, `leftBehind()`).
+- `WorkspaceProvisioning.create(..., ProvisioningProgress)`; the four-argument `create` calls it with a no-op whose
+  reference is the Workspace id. Every call to the receiver is wrapped (catch `RuntimeException`, log the class name).
+- The existing step counter drives the reports; the reason is chosen before `withoutMessage`.
+- `infra/monitoring/dashboards/provisioning-log.json` (uid `tsolve-provisioning-log`), mounted in
+  `compose.monitoring.yml` like `tenant-load.json`.
+
+Edge cases: rows 1 and 2 of the console table (task 41).

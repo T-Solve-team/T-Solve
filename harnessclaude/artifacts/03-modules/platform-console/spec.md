@@ -12,6 +12,7 @@ owner: BA
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2026-12-31 | STORY-013 (new), STORY-004 | **KAN-725.** New STORY-013 (AC-013.1–AC-013.12): current step and result of each creation attempt, and readable errors with a log link. AC-004.5 reworded: step names instead of numbers, and no "Nothing was kept" when the undo also failed. AC-004.12 reworded: step names in the mark | The Operator could not see at what step creation is or what failed. Hiếu, KAN-725: steps, progress, what went wrong and its logs |
 | 2026-12-28 | — | **KAN-687.** C17 extended: the signed-out pages (Login, Console sign-in, public answer page) belong with the landing page and the sign-up; the two sign-in pages may use a large display heading and a text-free line drawing (hidden on a phone). "No drawings" stays for the signed-in Workspace app and Console. No criterion added, removed or changed | The approved mockup of the signed-out pages has a drawing and a display heading, which C17 forbade (KAN-687 review, finding 1) |
 | 2026-12-26 | — | **KAN-666.** C17 reworded: the "Service manual" style also covers the Workspace app and the Console, which no longer keep their own theme. The second decision numbered C17, "When to check Google Workspace", is now C18; AC-001.14 and the 2026-12-06 row name C18. No criterion added or removed, none changes behaviour | One brand from sign-up to daily work: the app had a second logo and a second blue. User decision 26/12, approved as FE Lead (Trần Trung Hiếu) |
 | 2026-12-25 | STORY-004 | **KAN-617.** AC-004.12 reworded: the mark of a Sign-up whose failing step is "0" reads "Last approval failed (checks before creation)"; other step values are shown as before, and the backend and contract are unchanged | A bare "0" tells the Operator nothing; user decision 25/12 (Q1 = B) |
@@ -79,6 +80,7 @@ security rules.
 6. A Platform Operator resends the first-Admin invitation while no Admin has signed in (STORY-009).
 7. Every Operator action is recorded in the Operator Audit (STORY-010).
 8. Only a Platform Operator reaches the Console; the sign-up pages are public (STORY-001, STORY-011).
+9. A Platform Operator sees the progress and errors of each new company site (STORY-013).
 
 ### Non-Functional
 1. Each acceptance criterion has a test named with its id; `sdd.ts trace platform-console` passes.
@@ -154,14 +156,14 @@ security rules.
   - AC-004.2: WHEN an Operator sends `POST /api/v1/console/signups/` + id + `/approve` with the version they saw, THE backend SHALL in one short transaction move the Sign-up from PENDING_APPROVAL to PROVISIONING with that Operator and time (only if status and version still match), then call `WorkspaceProvisioning.create(siteName, email, googleDomain, companyName)` outside that transaction.
   - AC-004.3: WHEN `create` returns, THE backend SHALL move the Sign-up to APPROVED with the Workspace id, record `SIGNUP_APPROVED` in the Operator Audit, and answer 200 with the Workspace site address; THE Console SHALL show "Workspace created. Its site is `<address>`." (`MSG128`).
   - AC-004.4: IF the Sign-up's status or version no longer matches when the Operator approves or rejects, THEN THE backend SHALL change nothing and answer 409 with the current status, the Operator who acted and the time, and THE Console SHALL show the text of that status and reload the row (C9): for APPROVED, REJECTED or PROVISIONING, "This sign-up was already `<approved / rejected / being approved>` by `<Operator>` at `<time>`."; for REPLACED, "This Sign-up was replaced by a newer one."; for PENDING_APPROVAL, "This Sign-up is pending again. Review it once more.".
-  - AC-004.5: IF `create` fails (platform undoes its steps, AC-013.6), THEN THE backend SHALL move the Sign-up back to PENDING_APPROVAL keeping its hold, record `SIGNUP_APPROVE_FAILED` with the failing step in the Operator Audit, and answer 502 with the step; THE Console SHALL show "The workspace could not be created (`<step>`). Nothing was kept. Try again." with Approve enabled, except for a field refusal (AC-004.6).
+  - AC-004.5: IF `create` fails (platform undoes its steps, AC-013.6), THEN THE backend SHALL move the Sign-up back to PENDING_APPROVAL keeping its hold, record `SIGNUP_APPROVE_FAILED` with the failing step in the Operator Audit, and answer 502 with the step and whether parts were left behind; THE Console SHALL show "The workspace could not be created (`<step name>`). Nothing was kept. Try again." with the step shown as AC-004.12 says (`unknown` is the step of a failure that carries no step number) and Approve enabled, except for a field refusal (AC-004.6); WHERE parts were left behind, the second and third sentences SHALL be those of AC-013.8.
   - AC-004.6: IF `create` refuses a field (platform AC-013.13), THEN THE answer SHALL name the field and its message, and THE Console SHALL show that message without "Try again" and offer Reject, with Approve still enabled on the row; the message is `MSG155` for an email of another Workspace, `MSG125` or `MSG138` for a site name or Google domain that a Workspace holds (for example one made by the ops script), `MSG139` or `MSG126` for a reserved or invalid site name, and otherwise the sentence of the refusal. WHERE a Workspace holds the site name or the Google domain, the Reject reason SHALL be prefilled "The site name `<name>` is no longer available. Please sign up again with another site name." (or the Google-domain wording).
   - AC-004.7: IF a Sign-up stays in PROVISIONING longer than `SIGNUP_PROVISIONING_TIMEOUT_MINUTES` (default 10), THEN a recurring check SHALL look up the catalog: WHERE a Workspace with the Sign-up's site name and Google domain has its first Admin recorded, it SHALL move the Sign-up to APPROVED with that Workspace id and record `SIGNUP_APPROVED`; WHERE that Workspace has no first Admin recorded, it SHALL leave the Sign-up in PROVISIONING and log an ERROR with ids only (operations clean it up); WHERE no such Workspace exists, it SHALL move the Sign-up back to PENDING_APPROVAL and record `SIGNUP_APPROVE_FAILED` with the step "timeout".
   - AC-004.8: WHILE a Sign-up is PROVISIONING, THE Console SHALL disable its Approve and Reject buttons.
   - AC-004.9: WHERE a Sign-up carries `mxNotGoogle`, THE Console SHALL show "This company's email does not seem to run on Google Workspace; its people may not be able to sign in." next to Approve, and its Reject dialog SHALL open with the reason prefilled "T-Solve can only sign people in with Google Workspace for now, and your company's email does not run on Google. We will contact you when other sign-in options are available." (C15).
   - AC-004.10: IF `create` succeeds after its Sign-up was decided again, THEN THE backend SHALL change nothing in the Sign-up, log an ERROR with the Sign-up id and the Workspace id, and answer that approve request 409 as AC-004.4 says; this excludes a Sign-up that the timeout check (AC-004.7) has already approved with that same Workspace, where THE backend SHALL answer 200 as AC-004.3 says.
   - AC-004.11: WHILE a Sign-up has been in PROVISIONING longer than `SIGNUP_PROVISIONING_TIMEOUT_MINUTES`, THE Console SHALL mark it "Creation stuck since `<time>`", the time being when it was approved; its Approve and Reject buttons stay disabled (AC-004.8) and it is cleared as AC-004.7 says.
-  - AC-004.12: WHILE a Sign-up is PENDING_APPROVAL and its last approval failed (AC-004.5, AC-004.7), THE Console SHALL mark it "Last approval failed (`<step>`)" with the failing step, except that for the step "0" (a refused field, or a technical failure in the checks before creation) the mark SHALL read "Last approval failed (checks before creation)"; the backend and the contract keep returning "0".
+  - AC-004.12: WHILE a Sign-up is PENDING_APPROVAL and its last approval failed (AC-004.5, AC-004.7), THE Console SHALL mark it "Last approval failed (`<step name>`)" with the name of the failing step (platform AC-013.32), "checks before creation" for step "0", and `timeout` or `unknown` as they are; the backend and the contract keep returning the step number.
 
 ### STORY-005: Reject a Sign-up (brief 85)
 - As a Platform Operator, I want to reject a Sign-up with a reason, so that the company knows what to fix.
@@ -258,7 +260,40 @@ As the lead of an IT support team, I want a page that shows what T-Solve does be
   - AC-012.6: EVERY figure drawn with sample data SHALL carry the label "Demo data", or "Illustration" for a figure with no data, in its caption.
   - AC-012.7: THE running header and the closing section SHALL each offer "Create your workspace" leading to `/signup`, and the header's chapter links SHALL scroll to their chapter.
 
+### STORY-013: Progress and errors of a new company site (KAN-725)
+- As a Platform Operator, I want to see how far the creation of a new company site is and what went wrong, so that I act
+  on a problem before the company finds it.
+- Screens: the Sign-ups screen (current step, result panel). There is no per-Workspace page, and no email or alert goes
+  to Operators.
+- Step names are those of platform AC-013.32. The failure sentences and next actions (no other text is shown):
+
+| Reason (platform AC-013.33) | Sentence | What to do next |
+|---|---|---|
+| `DATABASE_CREATE` | The database could not be created. | Ask the operations team to check the database server, then approve again. |
+| `DATABASE_WRITE` | The database could not be written. | Ask the operations team to check the database server, then approve again. |
+| `KEYCLOAK_NO_ANSWER` | Keycloak did not answer. | Check that Keycloak is running, then approve again. |
+| `REFUSED` | the message of AC-004.6 | Reject the Sign-up with the reason. |
+| timeout (AC-004.7) | Creation did not finish in time. | Approve again. |
+| `UNEXPECTED` | Unexpected error. | Approve again. If it fails again, send the reference id to the operations team. |
+
+- Where parts were left behind (AC-013.8), the next action is "Ask the operations team to clean up." instead.
+- Acceptance:
+  - AC-013.1: WHILE a Sign-up is PROVISIONING, THE Console SHALL show under "Being approved by `<Operator>`" the step running now ("Step: `<step name>`"), to every Operator and after a page reload.
+  - AC-013.2: WHILE a listed Sign-up is PROVISIONING or an approve request of the page is open, THE Console SHALL read the open Sign-ups again every `CONSOLE_PROGRESS_POLL_SECONDS` (default 3) while the tab is visible, and not otherwise.
+  - AC-013.3: WHEN an approval starts, THE backend SHALL record one attempt (reference id, Operator, start time) and each step when it starts and when it ends (and, for a field refusal, the refused field with its error code, or its sentence where it has no code), each saved at once, and SHALL keep every attempt and its steps forever.
+  - AC-013.4: IF saving a progress record fails, THEN THE backend SHALL continue the creation with the same result and log the failure with the reference id only.
+  - AC-013.5: WHEN an approve request ends, in success or failure, THE Console SHALL open a result panel with the result, every step reached (name; Done, Failed or Not finished; start time; duration), the reference id and, after success, the site address as a link.
+  - AC-013.6: WHEN an Operator chooses "Progress" on a Sign-up, in either tab, THE Console SHALL show every attempt of it in the form of AC-013.5, newest first, or "No recorded attempts." when there is none.
+  - AC-013.7: IF an attempt failed, THEN THE Console SHALL show the failed step, the sentence and the next action of the table above and the reference id, and SHALL show no raw error text, exception name, email address or connection detail.
+  - AC-013.8: IF the undo of a failed creation also failed, THEN THE Console SHALL show "Some parts could not be removed. Ask the operations team to clean up." and SHALL NOT show "Nothing was kept".
+  - AC-013.9: WHEN the timeout check of AC-004.7 settles a Sign-up, THE backend SHALL end its unfinished attempt as Succeeded (moved to APPROVED) or Failed with "Creation did not finish in time." (moved back to PENDING_APPROVAL); a Sign-up left in PROVISIONING keeps its attempt "Not finished".
+  - AC-013.10: IF queueing the invitation fails, THEN THE attempt SHALL still read Succeeded, with the step "Invitation email" Failed and the next action "Use Resend invitation on the Workspace."
+  - AC-013.11: THE Console SHALL offer "Open logs" on each attempt and each step, opening in a new tab the Grafana log view of platform AC-013.37 filtered to the reference id, and for a step also to the time of that step.
+  - AC-013.12: IF there is no usable Grafana address (AC-007.10) or the attempt is older than `CONSOLE_LOG_RETENTION_DAYS` (default 15), THEN THE Console SHALL show no "Open logs" link, and for an old attempt SHALL say "Log lines are kept 15 days." with the configured number.
+
 ## Out of Scope
+- For KAN-725: emails or alerts to Operators; a page per Workspace; a log viewer in the Console; buttons that retry one
+  step or clean up a Workspace.
 - An Operator form that creates a Workspace directly (the ops script remains, platform STORY-013).
 - A product landing page on `tsolve.io.vn/`; a CAPTCHA anywhere but the code request; Google sign-in during sign-up (the email code proves the email).
 - Turning workers, AI or job limits on or off per Workspace (only suspend / reactivate); deleting or exporting a
@@ -299,6 +334,11 @@ As the lead of an IT support team, I want a page that shows what T-Solve does be
 | `GET /signups?status=` | Sign-ups, each open one with its mark and failed step (AC-004.1, AC-004.11, AC-004.12) |
 | `POST /signups/<id>/approve` `{version}` · `/reject` `{reason, version}` | 200 · 400 · 404 · 409 · 502 (STORY-004, STORY-005) — 400 also on approve without a version; 404 `MSG04` unknown Sign-up id (both routes); 409 `params.status` is `PENDING_APPROVAL`, `PROVISIONING`, `APPROVED`, `REJECTED` or `REPLACED`, and `params.operator` is "Unknown operator" when no Operator is recorded (AC-004.4); 502 (approve) `params.step` is `0` to `6` or `unknown` (`timeout` appears only in the Operator Audit), and a field refusal also names the field and its message (AC-004.6) |
 | `GET /audit` | entries (STORY-010) |
+| `GET /signups/<id>/progress` | the attempts with their steps, a field refusal's field and code or sentence, log links and, after success, the site address (AC-013.5–AC-013.12) · 404 |
+
+**Added to existing answers (KAN-725):** `GET /signups` rows carry `currentStep` (number, null unless PROVISIONING);
+`GET /overview` carries `progressPollSeconds`; the 502 of approve carries `params.cleanupNeeded`. The approve request
+stays synchronous.
 
 **Tables (catalog database):** `workspace_signup` (status, version, company name, site name, email, Google domain,
 `mx_not_google`, Operator, times, reason, Workspace id; partial unique indexes on lower site name and Google domain
@@ -311,7 +351,7 @@ tries, created, expires, consumed, replaced), `operator_audit_entry` (append-onl
 `CONSOLE_FAILING_ERROR_RATE` (0.05), `CONSOLE_FAILING_MIN_REQUESTS` (20), `CONSOLE_STALE_SYNC_HOURS` (24), `CONSOLE_HEAVY_RPM` (300),
 `CONSOLE_HEAVY_JOBS_WAITING` (100), `CONSOLE_REFRESH_SECONDS` (30), `GRAFANA_TENANT_DASHBOARD_URL`
 (`https://grafana.<base>/d/tenant-load?var-workspace={siteName}`; renamed from `CONSOLE_GRAFANA_TENANT_URL`, platform WP-11),
-`CONSOLE_PROMETHEUS_URL`; web app: `VITE_BASE_DOMAIN` (default `tsolve.io.vn`; `tsolve.localhost` in development), the host whose pages are the sign-up (AC-011.3, AC-011.6).
+`CONSOLE_PROMETHEUS_URL`, `CONSOLE_PROGRESS_POLL_SECONDS` (3), `CONSOLE_LOG_RETENTION_DAYS` (15); web app: `VITE_BASE_DOMAIN` (default `tsolve.io.vn`; `tsolve.localhost` in development), the host whose pages are the sign-up (AC-011.3, AC-011.6).
 
 **Port implemented for `platform` (WP-11):** `OperatorAuditTrail.record(actor, action, siteName, result)`, declared in
 `vn.tsolve.platform.service`; the actor is `ops-script:<os user>`, the action is the ops command name, the result is
@@ -335,6 +375,8 @@ texts are quoted in the criteria. No longer used by the Console: `MSG133`, `MSG1
   - `WorkspaceCatalog` able to count Workspaces by status and list them with company name.
   - `WorkspaceSummary.createdAt`, the Workspace's creation time (platform AC-004.30, AC-007.13);
   - the metric `tsolve_jira_connected{workspace}` in the platform's metric table (identity AC-013.26).
+  - for KAN-725: step names, progress reporting, the failed-undo report, the log lines and the log view (platform
+    AC-013.32–AC-013.37).
 - `identity` (Phạm Tùng Dương): add `/api/v1/console/**` to the Console list of AC-001.29; a port giving the number
   of Active Accounts of a Workspace and its Active Admins' emails (AC-007.1, AC-008.3); through `WorkspaceAccountReader`,
   the latest sign-in time and the number of Accounts signed in since a given moment (identity AC-001.85, AC-001.86),

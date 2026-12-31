@@ -709,9 +709,11 @@
         "console-service": "passing",
         "jira-connected-gauge": "passing",
         "company-creation-date": "passing",
-        "grafana-server-admin": "passing"
+        "grafana-server-admin": "passing",
+        "provisioning-progress-report": "pending",
+        "creation-log-view": "pending"
       },
-      "lastUpdated": "2026-12-31T15:21:07.114Z",
+      "lastUpdated": "2026-12-31T15:52:52.258Z",
       "branch": "feat/platform",
       "repos": [
         "default"
@@ -749,9 +751,13 @@
         "signups-need-action-api": "passing",
         "console-refresh-links": "passing",
         "company-setup-screen": "passing",
-        "company-setup-api": "passing"
+        "company-setup-api": "passing",
+        "progress-screen": "pending",
+        "attempt-record-api": "pending",
+        "attempt-read-api": "pending",
+        "creation-log-link": "pending"
       },
-      "lastUpdated": "2026-12-26T05:52:22.705Z",
+      "lastUpdated": "2026-12-31T15:52:51.933Z",
       "branch": "feat/platform-console",
       "repos": [
         "default"
