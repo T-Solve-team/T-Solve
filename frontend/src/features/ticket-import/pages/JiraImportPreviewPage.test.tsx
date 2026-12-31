@@ -237,7 +237,7 @@ describe('Import Preview of a Jira pull', () => {
       const posts = recordPosts();
       const { user } = await openPreview();
       for (const rowNo of [1, 2, 3]) await user.click(screen.getByLabelText(`Select row ${rowNo}`));
-      await user.click(screen.getByRole('button', { name: 'Fill solution' }));
+      await user.click(screen.getByRole('button', { name: 'Fill Solution' }));
       const dialog = await screen.findByRole('dialog', { name: 'Import Ticket Preview' });
       writeSolution(dialog);
 

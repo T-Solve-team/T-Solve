@@ -112,7 +112,7 @@ describe('ReviewQueuePage', () => {
         .filter(Boolean),
     ).toEqual(['Ticket ID', 'Title', 'Review due', 'Project', 'Author']);
 
-    const names = ['Request Changes', 'Reject', 'Approve'];
+    const names = ['Request changes', 'Reject', 'Approve'];
     for (const name of names) expect(screen.queryByRole('button', { name })).toBeNull();
     const row = screen.getByRole('checkbox', { name: 'Select ITSUP-1031' });
     fireEvent.click(row);
@@ -281,14 +281,14 @@ describe('ReviewQueuePage', () => {
 
     await clickControl(screen.getByRole('checkbox', { name: 'Select ITSUP-1102' }));
     await clickControl(screen.getByRole('checkbox', { name: 'Select ITNET-0415' }));
-    await clickDecision('Request Changes');
+    await clickDecision('Request changes');
     // the Reject popup of the earlier decision is still leaving, so find this popup by its field
     dialog = commentDialog(await screen.findByLabelText('Comment'));
     await clickControl(within(dialog).getByRole('button', { name: 'Cancel' }));
     await expectClosed(dialog);
     expect(screen.getByText('2 selected')).toBeInTheDocument();
 
-    await clickDecision('Request Changes');
+    await clickDecision('Request changes');
     dialog = commentDialog(await screen.findByLabelText('Comment'));
     fireEvent.change(within(dialog).getByLabelText('Comment'), {
       target: { value: 'Please add the exact error message.' },

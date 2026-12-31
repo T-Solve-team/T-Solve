@@ -42,7 +42,7 @@ export function WrongMarkDialog({ isOpen, isSubmitting, onSubmit, onClose }: Pro
   return (
     <FormModal
       isOpen={isOpen}
-      title="Mark as wrong"
+      title="Mark as Wrong"
       form={form}
       okText="Mark as wrong"
       isOkDanger
