@@ -37,7 +37,9 @@ import vn.tsolve.ticket.service.IssueSecurityLevels;
 import vn.tsolve.ticket.service.SolutionDraftService;
 import vn.tsolve.ticket.service.SolutionFormTicketService;
 import vn.tsolve.tracker.dto.AnswerKind;
+import vn.tsolve.tracker.dto.IssueOutcome;
 import vn.tsolve.tracker.service.IssueAnswerService;
+import vn.tsolve.tracker.service.IssueOutcomes;
 
 // Not @Transactional: the AI calls must run outside a transaction (backend AGENTS §4); each ticket and Draft call runs
 // in its own service transaction, inside the Workspace JiraIssueAccess binds.
@@ -55,6 +57,7 @@ public class JiraAppSolutionServiceImpl implements JiraAppSolutionService {
     private final IssueAssistPanelReader issueAssist;
     private final IssueSecurityLevels securityLevels;
     private final IssueAnswerService answers;
+    private final IssueOutcomes outcomes;
 
     public JiraAppSolutionServiceImpl(
             JiraIssueAccess access,
@@ -64,7 +67,8 @@ public class JiraAppSolutionServiceImpl implements JiraAppSolutionService {
             RedisAskJobStore jobs,
             IssueAssistPanelReader issueAssist,
             IssueSecurityLevels securityLevels,
-            IssueAnswerService answers) {
+            IssueAnswerService answers,
+            IssueOutcomes outcomes) {
         this.access = access;
         this.tickets = tickets;
         this.drafts = drafts;
@@ -73,6 +77,7 @@ public class JiraAppSolutionServiceImpl implements JiraAppSolutionService {
         this.issueAssist = issueAssist;
         this.securityLevels = securityLevels;
         this.answers = answers;
+        this.outcomes = outcomes;
     }
 
     @Override
@@ -82,6 +87,9 @@ public class JiraAppSolutionServiceImpl implements JiraAppSolutionService {
         }
         return access.inIssue(caller, issueKey, context -> {
             if (!context.member() || tickets.findStatus(issueKey).isPresent()) {
+                return SolutionFormResponse.closed();
+            }
+            if (request.automatic() && solvedByTSolve(issueKey)) {
                 return SolutionFormResponse.closed();
             }
             Member member = context.requireMember();
@@ -95,6 +103,13 @@ public class JiraAppSolutionServiceImpl implements JiraAppSolutionService {
                     null,
                     issueAssist.suggested(member, issueKey, caller.cloudId()));
         });
+    }
+
+    // AC-001.6: the Solution already exists, so a person who only closes the issue is not asked to write one.
+    private boolean solvedByTSolve(String issueKey) {
+        return outcomes.of(issueKey)
+                .filter(view -> view.outcome() == IssueOutcome.SOLVED_AUTOMATICALLY)
+                .isPresent();
     }
 
     // The writer's Draft first, else the ticket's current Solution; only while the ticket is resubmittable

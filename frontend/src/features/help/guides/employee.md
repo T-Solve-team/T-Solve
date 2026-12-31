@@ -239,7 +239,7 @@ The issue reporter with an answer link in Jira. You can answer without signing i
 
 **Result**
 
-For **Solved**, the page says “Thank you. Your issue is closed.”
+For **Solved**, the page says “Thank you. Your issue is closed.” If T-Solve cannot close it, the page says “Thank you. Your support team will close this issue.”
 For **Not solved**, it says “Your issue goes to a person on the team.”
 If you send a reason, the page says “Thanks, your reason was added.”
 

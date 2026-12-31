@@ -903,6 +903,20 @@ class SuggestionResultRepositoryIT {
     }
 
     @Test
+    void storesTheCloseTimeOfASolvedIssueAPersonClosedOnce_AC_017_10() {
+        Instant closedAt = Instant.parse("2027-01-01T08:00:00Z");
+        assertThat(repository.markSolvedIssueClosed(saved.getId(), closedAt)).isZero();
+
+        jdbc.update(
+                "UPDATE suggestion_result SET outcome = 'SOLVED_AUTOMATICALLY' WHERE suggestion_id = ?", saved.getId());
+        assertThat(repository.markSolvedIssueClosed(saved.getId(), closedAt)).isEqualTo(1);
+        assertThat(repository.markSolvedIssueClosed(saved.getId(), closedAt.plusSeconds(60)))
+                .isZero();
+        assertThat(repository.findById(saved.getId()).orElseThrow().getClosedAt())
+                .isEqualTo(closedAt);
+    }
+
+    @Test
     void marksRemindedOnceWhileReminderDueAndWaitingForReporter_AC_018_1() {
         Instant commentedAt = Instant.parse("2026-12-14T02:00:00Z");
         Instant reminderDue = Instant.parse("2026-12-14T10:00:00Z");

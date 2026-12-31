@@ -58,6 +58,15 @@ describe('AnswerPage', () => {
     }
   });
 
+  it('AC-017.3 AC-017.6 does not say that the issue is closed when a person has to close it (BUG-832)', async () => {
+    const user = userEvent.setup();
+    openToken(MOCK_TOKENS.solvedNotClosed);
+    await user.click(await screen.findByRole('button', { name: TEXTS.solvedButton }));
+    expect(await screen.findByText(TEXTS.solvedNotClosed)).toBeInTheDocument();
+    expect(screen.getByText(TEXTS.reopen)).toBeInTheDocument();
+    expect(screen.queryByText(TEXTS.solved)).toBeNull();
+  });
+
   it('AC-017.3 skips blank reasons and sends only a valid reason up to 500 characters (BUG-671)', async () => {
     const sent: unknown[] = [];
     server.use(

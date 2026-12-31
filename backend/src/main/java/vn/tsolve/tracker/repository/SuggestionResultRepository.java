@@ -453,6 +453,18 @@ public interface SuggestionResultRepository extends JpaRepository<SuggestionResu
             """)
     int markSolvedAutomatically(@Param("id") UUID id, @Param("closedAt") Instant closedAt);
 
+    /** Stores the close time of an Issue solved by T-Solve that a person closed in Jira, once (AC-017.10). */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            update SuggestionResult r
+               set r.closedAt = :closedAt
+             where r.id = :id
+               and r.outcome = vn.tsolve.tracker.dto.IssueOutcome.SOLVED_AUTOMATICALLY
+               and r.closedAt is null
+            """)
+    int markSolvedIssueClosed(@Param("id") UUID id, @Param("closedAt") Instant closedAt);
+
     /**
      * Marks an Issue closed for no response only while its outcome is still {@code WAITING_FOR_REPORTER}, so a
      * concurrent Reporter answer (e.g. {@code SOLVED_AUTOMATICALLY}) is never overwritten (AC-018.2, edge row 93).

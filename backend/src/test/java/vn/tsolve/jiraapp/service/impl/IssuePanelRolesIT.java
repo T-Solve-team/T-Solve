@@ -31,6 +31,7 @@ import vn.tsolve.ticket.service.IssueSecurityLevels;
 import vn.tsolve.ticket.service.SolutionDraftService;
 import vn.tsolve.ticket.service.SolutionFormTicketService;
 import vn.tsolve.tracker.service.IssueAnswerService;
+import vn.tsolve.tracker.service.IssueOutcomes;
 
 /**
  * The panel for a linked Jira account whose roles are rows of the Workspace's database: a mocked user hid that the Jira
@@ -96,7 +97,8 @@ class IssuePanelRolesIT {
                 mock(RedisAskJobStore.class),
                 issueAssist,
                 mock(IssueSecurityLevels.class),
-                mock(IssueAnswerService.class));
+                mock(IssueAnswerService.class),
+                mock(IssueOutcomes.class));
 
         Long department = db.queryForObject(
                 "INSERT INTO department (name) VALUES ('Panel Roles') RETURNING department_id", Long.class);

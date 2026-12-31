@@ -185,14 +185,23 @@ async function pollJob(path, body, { signal, sleep = wait, now = Date.now, failC
 
 /**
  * Whether the Solution Form may open for the issue and its content `{mayOpen, origin, sections, message}`; with
- * `resubmit`, the resubmission form of the viewer's ticket in Changes requested (AC-012.2).
+ * `resubmit`, the resubmission form of the viewer's ticket in Changes requested (AC-012.2). `automatic` says that the
+ * app asks by itself, so an issue solved by T-Solve's suggestion opens no form (AC-001.6).
  */
-export async function openSolutionForm(issueKey, { summary, description, resubmit = false }) {
+export async function openSolutionForm(
+  issueKey,
+  { summary, description, resubmit = false, automatic = false },
+) {
   const response = await call({
     path: `${JIRA_APP}/issues/${encodeURIComponent(issueKey)}/solution-form`,
     method: 'POST',
     headers: JSON_HEADERS,
-    body: resubmit ? { summary, description, resubmit: true } : { summary, description },
+    body: {
+      summary,
+      description,
+      ...(resubmit && { resubmit: true }),
+      ...(automatic && { automatic: true }),
+    },
   });
   return response.body;
 }

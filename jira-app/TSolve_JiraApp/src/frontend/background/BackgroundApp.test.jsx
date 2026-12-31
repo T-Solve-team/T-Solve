@@ -71,7 +71,7 @@ describe('BackgroundApp', () => {
 
     await act(() => onChange({ changes: [{ changeType: 'updated', atlassianId: 'me' }] }));
 
-    expect(openSolutionForm).toHaveBeenCalledWith('ITSUP-12', { summary: 'VPN', description: '' });
+    expect(openSolutionForm).toHaveBeenCalledWith('ITSUP-12', { summary: 'VPN', description: '', automatic: true });
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
   });
 

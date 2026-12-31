@@ -11,5 +11,10 @@ public interface IssueHandover {
      * {@code outcome} may be {@code null} to keep the current stored outcome. Throws {@code JiraUnavailableException}
      * without recording anything when Jira cannot be reached or is temporarily unavailable so callers can retry.
      */
-    HandoverResult handOver(String issueKey, IssueOutcome outcome, String cause);
+    default HandoverResult handOver(String issueKey, IssueOutcome outcome, String cause) {
+        return handOver(issueKey, outcome, cause, null);
+    }
+
+    /** The same, with {@code notice}: what the Resolver has to do, shown in the notification (AC-017.8). */
+    HandoverResult handOver(String issueKey, IssueOutcome outcome, String cause, String notice);
 }

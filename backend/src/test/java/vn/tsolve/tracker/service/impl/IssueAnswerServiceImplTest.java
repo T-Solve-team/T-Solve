@@ -3,6 +3,7 @@ package vn.tsolve.tracker.service.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
@@ -19,11 +20,14 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -36,6 +40,9 @@ import org.springframework.http.HttpStatus;
 import vn.tsolve.tracker.client.TicketTrackerClient;
 import vn.tsolve.tracker.dto.ActorType;
 import vn.tsolve.tracker.dto.AnswerKind;
+import vn.tsolve.tracker.dto.DoneTransition;
+import vn.tsolve.tracker.dto.DoneTransition.Problem;
+import vn.tsolve.tracker.dto.HandoverResult;
 import vn.tsolve.tracker.dto.IssueAnswerPreview;
 import vn.tsolve.tracker.dto.IssueAnswerView;
 import vn.tsolve.tracker.dto.IssueNotice;
@@ -61,6 +68,9 @@ import vn.tsolve.tracker.service.JiraServiceAccount;
 @MockitoSettings(strictness = Strictness.LENIENT)
 class IssueAnswerServiceImplTest {
 
+    private static final String CLOSING_NOTE =
+            "The reporter confirmed that this issue is solved. Please close it in Jira."
+                    + " T-Solve did not close it: the workflow has no way to Done from this status.";
     private static final UUID SUGGESTION_ID = UUID.fromString("0c9f3e52-6a41-4d7b-8e2f-91b3c5d7a640");
     private static final UUID PROJECT = UUID.fromString("5b0e7a1c-3f2d-4e8b-9c11-2a7d4f6e8b01");
     private static final UUID BEST_TICKET = UUID.fromString("3a7c1e90-5b2d-4f6a-8c13-9e0d2b4f6a71");
@@ -118,9 +128,11 @@ class IssueAnswerServiceImplTest {
         given(serviceAccount.current()).willReturn(Optional.of(ACCOUNT));
         given(jira.issueState(ACCOUNT, KEY)).willReturn(state("indeterminate"));
         given(tokens.claim(any(), any())).willReturn(true);
-        given(jira.doneTransition(ACCOUNT, KEY)).willReturn(Optional.of("31"));
+        given(jira.doneTransition(ACCOUNT, KEY)).willReturn(DoneTransition.of("31"));
         given(repository.markSolvedAutomatically(eq(SUGGESTION_ID), any())).willReturn(1);
         given(ports.projectManagers(PROJECT)).willReturn(Set.of(PM));
+        given(handover.handOver(any(), any(), any(), any()))
+                .willReturn(new HandoverResult(HandoverResult.Status.KEPT_ASSIGNEE, PM, null));
     }
 
     @Test
@@ -188,12 +200,12 @@ class IssueAnswerServiceImplTest {
 
     @Test
     void AC_010_6_AC_017_6_panelSolvedKeepsAnswerAndNotifiesManagersWhenDoneFails() {
-        given(jira.doneTransition(ACCOUNT, KEY)).willReturn(Optional.empty());
+        given(jira.doneTransition(ACCOUNT, KEY)).willReturn(DoneTransition.none(Problem.NO_DONE_TRANSITION));
         panelAnswer(AnswerKind.SOLVED);
         assertThat(recordedEvents())
                 .extracting(TimelineEvent::reason)
                 .containsExactly("SOLVED", "SOLVED_NO_DONE_TRANSITION");
-        verify(handover).handOver(KEY, IssueOutcome.HANDED_TO_PERSON, "SOLVED_CLOSE_FAILED");
+        verify(handover).handOver(KEY, IssueOutcome.SOLVED_AUTOMATICALLY, "SOLVED_CLOSE_FAILED", CLOSING_NOTE);
         verify(notifier).actionFailed(any(), eq(Set.of(PM)), anyString(), anyString());
         verifyNoInteractions(events);
     }
@@ -231,7 +243,7 @@ class IssueAnswerServiceImplTest {
 
         IssueAnswerView view = service().answer(TOKEN);
 
-        assertThat(view).isEqualTo(new IssueAnswerView(KEY, "VPN drops", AnswerKind.SOLVED, true, false));
+        assertThat(view).isEqualTo(new IssueAnswerView(KEY, "VPN drops", AnswerKind.SOLVED, true, false, true));
         verify(tokens).claim(eq(token), any());
         verify(repository).recordAnswer(eq(SUGGESTION_ID), eq("YES"), any());
         verify(jira).transition(ACCOUNT, KEY, "31");
@@ -252,7 +264,7 @@ class IssueAnswerServiceImplTest {
 
         IssueAnswerView view = service().answer(TOKEN);
 
-        assertThat(view).isEqualTo(new IssueAnswerView(KEY, "VPN drops", AnswerKind.NOT_SOLVED, true, true));
+        assertThat(view).isEqualTo(new IssueAnswerView(KEY, "VPN drops", AnswerKind.NOT_SOLVED, true, true, false));
         verify(repository).recordAnswer(eq(SUGGESTION_ID), eq("NO"), any());
         verify(handover).handOver(KEY, IssueOutcome.HANDED_TO_PERSON, "REPORTER_NOT_SOLVED");
         verify(jira, never()).transition(any(), any(), any());
@@ -301,7 +313,8 @@ class IssueAnswerServiceImplTest {
 
         IssueAnswerView view = service().answer(TOKEN);
 
-        assertThat(view).isEqualTo(new IssueAnswerView(KEY, "VPN drops", AnswerKind.NOT_SOLVED, false, reasonAllowed));
+        assertThat(view)
+                .isEqualTo(new IssueAnswerView(KEY, "VPN drops", AnswerKind.NOT_SOLVED, false, reasonAllowed, false));
         assertThat(service().preview(TOKEN))
                 .isEqualTo(new IssueAnswerPreview(KEY, "VPN drops", AnswerKind.NOT_SOLVED, false, reasonAllowed));
         verifyNoInteractions(jira, recorder, handover);
@@ -372,7 +385,7 @@ class IssueAnswerServiceImplTest {
 
         IssueAnswerView view = service().answer(TOKEN);
 
-        assertThat(view).isEqualTo(new IssueAnswerView(KEY, "VPN drops", AnswerKind.SOLVED, false, false));
+        assertThat(view).isEqualTo(new IssueAnswerView(KEY, "VPN drops", AnswerKind.SOLVED, false, false, false));
         verify(repository, never()).recordAnswer(any(), anyString(), any());
         verifyNoInteractions(recorder, handover);
     }
@@ -382,7 +395,7 @@ class IssueAnswerServiceImplTest {
         token(AnswerKind.SOLVED, null, null);
         answeredAfterClaim(AnswerKind.SOLVED);
         given(jira.issueState(ACCOUNT, KEY)).willReturn(state("indeterminate"), state("done"));
-        given(jira.doneTransition(ACCOUNT, KEY)).willReturn(Optional.empty());
+        given(jira.doneTransition(ACCOUNT, KEY)).willReturn(DoneTransition.none(Problem.NO_DONE_TRANSITION));
 
         assertThat(service().answer(TOKEN).recorded()).isTrue();
 
@@ -395,19 +408,56 @@ class IssueAnswerServiceImplTest {
     void noDoneTransitionKeepsTheAnswerHandsOverAndTellsTheManagers_AC_017_6() {
         token(AnswerKind.SOLVED, null, null);
         answeredAfterClaim(AnswerKind.SOLVED);
-        given(jira.doneTransition(ACCOUNT, KEY)).willReturn(Optional.empty());
+        given(jira.doneTransition(ACCOUNT, KEY)).willReturn(DoneTransition.none(Problem.NO_DONE_TRANSITION));
 
         IssueAnswerView view = service().answer(TOKEN);
 
         assertThat(view.recorded()).isTrue();
+        assertThat(view.closed()).isFalse();
         assertThat(recordedEvents())
                 .extracting(TimelineEvent::type)
                 .containsExactly(TimelineEventType.ANSWERED, TimelineEventType.ACTION_FAILED);
         assertThat(recordedEvents().get(1).reason()).isEqualTo("SOLVED_NO_DONE_TRANSITION");
-        verify(handover).handOver(KEY, IssueOutcome.HANDED_TO_PERSON, "SOLVED_CLOSE_FAILED");
+        verify(handover).handOver(KEY, IssueOutcome.SOLVED_AUTOMATICALLY, "SOLVED_CLOSE_FAILED", CLOSING_NOTE);
         verify(notifier).actionFailed(any(), eq(Set.of(PM)), anyString(), anyString());
         verify(repository, never()).markSolvedAutomatically(any(), any());
         verifyNoInteractions(events);
+    }
+
+    @ParameterizedTest
+    @EnumSource(Problem.class)
+    void aSolvedIssueTSolveMayNotCloseIsLeftToAPerson_AC_017_7_AC_017_8_BUG_832(Problem problem) {
+        token(AnswerKind.SOLVED, null, null);
+        answeredAfterClaim(AnswerKind.SOLVED);
+        given(jira.doneTransition(ACCOUNT, KEY)).willReturn(DoneTransition.none(problem));
+
+        assertThat(service().answer(TOKEN).closed()).isFalse();
+
+        verify(jira, never()).transition(any(), any(), any());
+        verify(jira, never()).addComment(any(), any(), any(), anyBoolean());
+        verify(handover)
+                .handOver(
+                        KEY,
+                        IssueOutcome.SOLVED_AUTOMATICALLY,
+                        "SOLVED_CLOSE_FAILED",
+                        IssueAssistReasons.closingNote("SOLVED_" + problem.name()));
+        verifyNoInteractions(events);
+    }
+
+    @Test
+    void anAssigneeWithoutAnAccountIsToldOnTheIssueOnce_AC_017_9() {
+        token(AnswerKind.SOLVED, null, null);
+        answeredAfterClaim(AnswerKind.SOLVED);
+        given(jira.doneTransition(ACCOUNT, KEY)).willReturn(DoneTransition.none(Problem.NO_DONE_TRANSITION));
+        given(handover.handOver(any(), any(), any(), any()))
+                .willReturn(new HandoverResult(HandoverResult.Status.KEPT_ASSIGNEE, null, "ASSIGNEE_NOT_IN_TSOLVE"));
+        given(jira.addComment(any(), any(), any(), anyBoolean())).willThrow(new JiraRejectedException(403));
+
+        assertThat(service().answer(TOKEN).recorded()).isTrue();
+
+        verify(jira).addComment(ACCOUNT, KEY, List.of("T-Solve: " + CLOSING_NOTE), false);
+        verify(notifier).actionFailed(any(), eq(Set.of(PM)), anyString(), anyString());
+        verifyNoInteractions(followUps);
     }
 
     @Test
@@ -422,7 +472,8 @@ class IssueAnswerServiceImplTest {
         given(serviceAccount.current()).willReturn(Optional.empty());
         service().finish(SUGGESTION_ID);
 
-        verify(handover, times(2)).handOver(KEY, IssueOutcome.HANDED_TO_PERSON, "SOLVED_CLOSE_FAILED");
+        verify(handover, times(2))
+                .handOver(eq(KEY), eq(IssueOutcome.SOLVED_AUTOMATICALLY), eq("SOLVED_CLOSE_FAILED"), anyString());
         ArgumentCaptor<IssueNotice> notice = ArgumentCaptor.forClass(IssueNotice.class);
         verify(notifier, times(2)).actionFailed(notice.capture(), eq(Set.of(PM)), anyString(), anyString());
         assertThat(notice.getValue()).isEqualTo(new IssueNotice(KEY, KEY, "ITSUP"));
@@ -440,6 +491,7 @@ class IssueAnswerServiceImplTest {
         IssueAnswerView view = service().answer(TOKEN);
 
         assertThat(view.recorded()).isTrue();
+        assertThat(view.closed()).isFalse();
         verify(followUps).enqueue(SUGGESTION_ID, KEY);
         verifyNoInteractions(handover, events);
     }
@@ -477,7 +529,20 @@ class IssueAnswerServiceImplTest {
     // After the claim, finish reads the row again with the answer stored.
     private void answeredAfterClaim(AnswerKind kind) {
         SuggestionResult answered = waiting(kind.storedAnswer());
-        given(repository.findById(SUGGESTION_ID)).willReturn(Optional.of(row), Optional.of(answered));
+        SuggestionResult closed = waiting(kind.storedAnswer());
+        given(closed.getClosedAt()).willReturn(Instant.parse("2027-01-01T08:00:00Z"));
+        AtomicBoolean marked = new AtomicBoolean();
+        given(repository.markSolvedAutomatically(eq(SUGGESTION_ID), any())).willAnswer(call -> {
+            marked.set(true);
+            return 1;
+        });
+        AtomicInteger reads = new AtomicInteger();
+        given(repository.findById(SUGGESTION_ID)).willAnswer(call -> {
+            if (reads.getAndIncrement() == 0) {
+                return Optional.of(row);
+            }
+            return Optional.of(marked.get() ? closed : answered);
+        });
     }
 
     private List<TimelineEvent> recordedEvents() {

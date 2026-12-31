@@ -48,7 +48,10 @@ import vn.tsolve.ticket.entity.TicketStatus;
 import vn.tsolve.ticket.service.IssueSecurityLevels;
 import vn.tsolve.ticket.service.SolutionDraftService;
 import vn.tsolve.ticket.service.SolutionFormTicketService;
+import vn.tsolve.tracker.dto.IssueOutcome;
+import vn.tsolve.tracker.dto.IssueOutcomeView;
 import vn.tsolve.tracker.service.IssueAnswerService;
+import vn.tsolve.tracker.service.IssueOutcomes;
 
 class JiraAppSolutionServiceImplTest {
 
@@ -60,7 +63,8 @@ class JiraAppSolutionServiceImplTest {
     private static final JiraAppPrincipal CALLER = new JiraAppPrincipal("cloud-1", "jira-1", null);
     private static final SolutionSections SECTIONS = new SolutionSections("Drops", "Old", "Update", "", "Laptops");
     private static final SolutionFormRequest ISSUE_TEXT = new SolutionFormRequest("VPN drops", "After sleep");
-    private static final SolutionFormRequest RESUBMIT = new SolutionFormRequest("VPN drops", "After sleep", true);
+    private static final SolutionFormRequest RESUBMIT =
+            new SolutionFormRequest("VPN drops", "After sleep", true, false);
 
     private final JiraIssueAccess access = mock(JiraIssueAccess.class);
     private final SolutionFormTicketService tickets = mock(SolutionFormTicketService.class);
@@ -69,8 +73,9 @@ class JiraAppSolutionServiceImplTest {
     private final IssueAssistPanelReader issueAssist = mock(IssueAssistPanelReader.class);
     private final IssueSecurityLevels securityLevels = mock(IssueSecurityLevels.class);
     private final IssueAnswerService answers = mock(IssueAnswerService.class);
+    private final IssueOutcomes outcomes = mock(IssueOutcomes.class);
     private final JiraAppSolutionServiceImpl service = new JiraAppSolutionServiceImpl(
-            access, tickets, drafts, ai, mock(RedisAskJobStore.class), issueAssist, securityLevels, answers);
+            access, tickets, drafts, ai, mock(RedisAskJobStore.class), issueAssist, securityLevels, answers, outcomes);
 
     static Stream<Arguments> openedForms() {
         SolutionSections draft = new SolutionSections("Drops", "Old", "Update 5.3", "", "Laptops");
@@ -109,6 +114,22 @@ class JiraAppSolutionServiceImplTest {
 
         assertThat(service.openForm(CALLER, ISSUE, ISSUE_TEXT).suggested()).isEqualTo(suggested);
         assertThat(service.openForm(CALLER, ISSUE, RESUBMIT).suggested()).isNull();
+    }
+
+    @Test
+    void doesNotOpenByItselfForAnIssueSolvedByTSolve_AC_001_6() {
+        SolutionFormRequest automatic = new SolutionFormRequest("VPN drops", "After sleep", false, true);
+        givenContext(member());
+        given(outcomes.of(ISSUE))
+                .willReturn(
+                        Optional.of(new IssueOutcomeView(IssueOutcome.SOLVED_AUTOMATICALLY, null, null, null, null)));
+
+        assertThat(service.openForm(CALLER, ISSUE, automatic).mayOpen()).isFalse();
+        assertThat(service.openForm(CALLER, ISSUE, ISSUE_TEXT).mayOpen()).isTrue();
+
+        given(outcomes.of(ISSUE))
+                .willReturn(Optional.of(new IssueOutcomeView(IssueOutcome.HANDED_TO_PERSON, null, null, null, null)));
+        assertThat(service.openForm(CALLER, ISSUE, automatic).mayOpen()).isTrue();
     }
 
     static Stream<Arguments> closedForms() {

@@ -46,6 +46,7 @@ import vn.tsolve.ticket.service.SolutionFormTicketService;
 import vn.tsolve.tracker.dto.AnswerKind;
 import vn.tsolve.tracker.exception.IssueAnswerException;
 import vn.tsolve.tracker.service.IssueAnswerService;
+import vn.tsolve.tracker.service.IssueOutcomes;
 
 @WebMvcTest(JiraAppPanelController.class)
 @Import({JiraAppSecurityConfig.class, SecurityConfig.class, JiraAppSolutionServiceImpl.class, JiraIssueAccessImpl.class
@@ -95,6 +96,9 @@ class JiraAppPanelAnswerTest {
 
     @MockBean
     private IssueSecurityLevels securityLevels;
+
+    @MockBean
+    private IssueOutcomes outcomes;
 
     @Test
     void AC_010_3_requiresFitAndJiraUser() throws Exception {
