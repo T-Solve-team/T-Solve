@@ -1,4 +1,5 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { AppProviders } from '@/app/providers/AppProviders';
@@ -101,6 +102,38 @@ describe('routing and access', () => {
     await waitFor(() => expect(queryClient.getQueryCache().getAll()).not.toHaveLength(0));
     await waitFor(() => expect(queryClient.isFetching()).toBe(0));
     expect(container).toHaveTextContent(/^$/);
+  });
+
+  it('reloads the requested URL only on Try again when a lazy route rejects (BUG-748)', async () => {
+    const user = userEvent.setup();
+    const reload = vi.fn();
+    // jsdom makes location.reload read-only on the real window.
+    vi.stubGlobal('location', { ...window.location, reload });
+    try {
+      const router = createMemoryRouter(
+        buildRoutes('localhost', [
+          {
+            path: '/missing-chunk',
+            title: 'Missing chunk',
+            roles: 'PUBLIC',
+            lazy: () => Promise.reject(new Error('Chunk not found')),
+          },
+        ]),
+        { initialEntries: ['/missing-chunk'] },
+      );
+      render(
+        <AppProviders queryClient={createTestQueryClient()}>
+          <RouterProvider router={router} />
+        </AppProviders>,
+      );
+      expect(await screen.findByText(msg('MSG06'))).toBeInTheDocument();
+      expect(router.state.location.pathname).toBe('/missing-chunk');
+      expect(reload).not.toHaveBeenCalled();
+      await user.click(screen.getByRole('button', { name: 'Try again' }));
+      expect(reload).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('shows RouteErrorPage with MSG06 when a route throws', async () => {

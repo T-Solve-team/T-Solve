@@ -61,13 +61,23 @@ describe('SolutionFormModal', () => {
     expect(screen.queryByText(message('MSG06'))).not.toBeInTheDocument();
   });
 
-  it('AC-002.3 shows MSG01 under the first empty required section and sends nothing', () => {
-    open({ mayOpen: true, origin: 'DRAFT', sections: { ...FULL, rootCause: '  ' }, message: null });
+  it('AC-002.3 shows MSG01 for every empty required section and clears only the edited one (BUG-732)', () => {
+    open({ sections: { ...EMPTY_SECTIONS, rootCause: '  ' } });
 
     click(LABELS.finish);
 
-    expect(screen.getByRole('alert')).toHaveTextContent('The Root cause field is required.');
+    expect(screen.getAllByRole('alert')).toHaveLength(2);
+    expect(field('Root cause')).toBeInvalid();
+    expect(field('Resolution steps')).toBeInvalid();
+    expect(screen.getByText('The Root cause field is required.')).toBeInTheDocument();
+    expect(screen.getByText('The Resolution steps field is required.')).toBeInTheDocument();
+    expect(checkSolution).not.toHaveBeenCalled();
     expect(submit).not.toHaveBeenCalled();
+
+    fireEvent.change(field('Root cause'), { target: { value: FULL.rootCause } });
+
+    expect(field('Root cause')).toBeValid();
+    expect(screen.getByRole('alert')).toHaveTextContent('The Resolution steps field is required.');
   });
 
   it('AC-002.3 sends a Solution with Symptoms and Scope of applicability empty (KAN-474)', async () => {
@@ -91,6 +101,9 @@ describe('SolutionFormModal', () => {
 
     expect(screen.getByRole('alert')).toHaveTextContent('Solution must not exceed 10,000 characters.');
     expect(submit).not.toHaveBeenCalled();
+
+    fireEvent.change(field('Symptoms'), { target: { value: FULL.symptoms } });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('AC-004.2 submits the Solution and closes the form', async () => {
@@ -568,16 +581,23 @@ describe('doneFlag', () => {
 });
 
 describe('validateSections', () => {
+  it('AC-002.3 reports all missing required sections before checking length (BUG-732)', () => {
+    expect(validateSections({ ...EMPTY_SECTIONS, symptoms: 'x'.repeat(10001) })).toEqual([
+      { field: 'rootCause', code: 'MSG01', params: { field_name: 'Root cause' } },
+      { field: 'resolutionSteps', code: 'MSG01', params: { field_name: 'Resolution steps' } },
+    ]);
+  });
+
   it('AC-002.3 accepts an empty Workaround', () => {
-    expect(validateSections(FULL)).toBeNull();
+    expect(validateSections(FULL)).toEqual([]);
   });
 
   it('AC-002.4 counts an emoji once', () => {
     const others = FULL.rootCause.length + FULL.resolutionSteps.length + FULL.scopeOfApplicability.length;
     const atLimit = { ...FULL, symptoms: '\u{1F600}'.repeat(10000 - others) };
 
-    expect(validateSections(atLimit)).toBeNull();
-    expect(validateSections({ ...atLimit, workaround: 'x' })).toMatchObject({ code: 'MSG02' });
+    expect(validateSections(atLimit)).toEqual([]);
+    expect(validateSections({ ...atLimit, workaround: 'x' })).toMatchObject([{ field: null, code: 'MSG02' }]);
   });
 });
 

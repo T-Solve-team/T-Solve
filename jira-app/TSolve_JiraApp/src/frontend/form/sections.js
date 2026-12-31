@@ -24,16 +24,16 @@ export function solutionLength(sections) {
 }
 
 /**
- * The first problem that stops Finish, as `{field, code, params}`, or null: MSG01 under the first empty required
- * section (AC-002.3), then MSG02 for the whole Solution (AC-002.4).
+ * Finish errors as an array of `{field, code, params}`, empty when valid. Report MSG01 for every empty required
+ * section (AC-002.3). Only when all are filled, check MSG02 for the whole Solution (field null, AC-002.4).
  */
 export function validateSections(sections) {
-  const empty = SECTIONS.find(({ field, required }) => required && !(sections[field] ?? '').trim());
-  if (empty) {
-    return { field: empty.field, code: 'MSG01', params: { field_name: empty.label } };
+  const empty = SECTIONS.filter(({ field, required }) => required && !(sections[field] ?? '').trim());
+  if (empty.length) {
+    return empty.map(({ field, label }) => ({ field, code: 'MSG01', params: { field_name: label } }));
   }
   if (solutionLength(sections) > MAX_SOLUTION_LENGTH) {
-    return { field: null, code: 'MSG02', params: { field_name: 'Solution', max_length: '10,000' } };
+    return [{ field: null, code: 'MSG02', params: { field_name: 'Solution', max_length: '10,000' } }];
   }
-  return null;
+  return [];
 }

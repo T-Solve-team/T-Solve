@@ -32,17 +32,19 @@ describe('AuditPage', () => {
     expect(table.querySelectorAll('col')[2]).toHaveStyle({ width: '190px' });
   });
 
-  it('AC-010.4 lists entries newest first, pages, and filters by action, Operator, Workspace and Sign-up', async () => {
+  it('AC-010.4 lists entries newest first with reason labels (BUG-811), pages, and filters by action, Operator, Workspace and Sign-up', async () => {
     const user = userEvent.setup();
     const { router } = renderApp('/audit', CONSOLE);
     await screen.findByText('Total 28 items', {}, { timeout: 5000 });
     expect(bodyRows()).toHaveLength(20);
     const newest = within(bodyRows()[0] as HTMLElement);
     expect(newest.getByText('14/12/2026 16:30')).toBeInTheDocument();
-    expect(newest.getByText('LOAD · Import job slowed other Workspaces')).toBeInTheDocument();
+    expect(
+      newest.getByText('Load affecting other Workspaces · Import job slowed other Workspaces'),
+    ).toBeInTheDocument();
     expect(
       within(bodyRows()[2] as HTMLElement).getByText(
-        'LOAD · Import job slowed other Workspaces (not shared)',
+        'Load affecting other Workspaces · Import job slowed other Workspaces (not shared)',
       ),
     ).toBeInTheDocument();
 

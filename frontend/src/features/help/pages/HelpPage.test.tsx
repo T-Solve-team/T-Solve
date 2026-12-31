@@ -88,6 +88,15 @@ describe('the guides', () => {
     'EMPLOYEE',
   ]).map(({ id }) => id);
 
+  it('AC-014.3 links the Project Manager guide to My Tickets in the Ticket Resolver guide (BUG-731)', () => {
+    const text = 'Change an issue status in My Tickets';
+    const id = headingId(text);
+    const resolver = guideText('resolver') ?? '';
+    expect(parseGuide(resolver)).toContainEqual({ kind: 'heading', level: 2, text, id });
+    expect(resolver).toContain(`](#${id})`);
+    expect(guideText('project-manager')).toContain(`](resolver.md#${id})`);
+  });
+
   it.each(ids)('AC-014.3 %s: every link leads to a section that exists', (id) => {
     const text = guideText(id) ?? '';
     expect(text).not.toBe('');

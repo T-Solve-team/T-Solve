@@ -15,8 +15,8 @@ export type GlobalErrorHandlers = {
   onQueryError?: (error: ApiError, client: QueryClient) => void;
   /** A mutation failed and did not set `meta: { handlesOwnErrors: true }`. */
   onMutationError?: (error: ApiError, client: QueryClient) => void;
-  /** Any request answered 401: the session has expired. Called for queries and all mutations. */
-  onUnauthorized?: (client: QueryClient) => void;
+  /** A 401 from a query, any mutation or reportApiError. The code distinguishes deactivation from expiry. */
+  onUnauthorized?: (error: ApiError, client: QueryClient) => void;
   /**
    * Any request answered MSG119 (unknown site) or MSG120 (Suspended Workspace). Called for queries and all
    * mutations, also those with `handlesOwnErrors`: the whole app is replaced by the site page, so no screen may
@@ -42,7 +42,7 @@ export function createQueryClient(handlers: GlobalErrorHandlers = {}): QueryClie
     // A bug in a queryFn throws a plain Error: shown as MSG06 like any unexpected failure.
     const error = isApiError(thrown) ? thrown : new ApiError({ status: 0, code: 'MSG06' });
     if (error.status === 401) {
-      handlers.onUnauthorized?.(client);
+      handlers.onUnauthorized?.(error, client);
       return;
     }
     if (error.code === 'MSG119' || error.code === 'MSG120') {
