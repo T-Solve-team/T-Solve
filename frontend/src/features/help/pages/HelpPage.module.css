@@ -12,9 +12,16 @@
   border-radius: 0 0 var(--ant-border-radius) var(--ant-border-radius);
 }
 
-/* A readable line length inside the full-width frame. */
+/* Reserve the floating button's width beside the text, even on a phone. */
 .article {
   max-width: 760px;
+  margin-inline-end: var(--ant-control-height-lg);
+  overflow-wrap: anywhere;
+}
+
+/* Keep the button above the fixed user switcher in mock mode. */
+.article .backTop.backTop {
+  bottom: calc(3 * var(--ant-control-height-lg));
 }
 
 /* Reached by the links of the guides, never by Tab. */
