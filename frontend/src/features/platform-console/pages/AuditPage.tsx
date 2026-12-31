@@ -6,7 +6,7 @@ import { useListSearchParams } from '@/shared/routing';
 import { cells, DataTable, LoadingState, type DataTableColumn } from '@/shared/ui';
 import phone from '../components/PhoneStack.module.css';
 import { OperatorAuditToolbar } from '../components/OperatorAuditToolbar';
-import { actionLabel, auditRange } from '../hooks/audit-filters';
+import { actionLabel, auditRange, reasonLabel } from '../hooks/audit-filters';
 import { useOperatorAudit } from '../hooks/useOperatorAudit';
 
 /** Company · site, and for a Sign-up its masked email (only Sign-ups carry one). */
@@ -14,9 +14,9 @@ function target(entry: OperatorAuditEntry): string {
   return [entry.companyName, entry.siteName, entry.signupEmailMasked].filter(Boolean).join(' · ');
 }
 
-/** Reason code · note; "(not shared)" when the Operator withheld the reason from the company. */
+/** Reason label · note, with "(not shared)" when the Operator withheld the reason from the company. */
 function reason(entry: OperatorAuditEntry): string {
-  const text = [entry.reasonCode, entry.note].filter(Boolean).join(' · ');
+  const text = [reasonLabel(entry.reasonCode ?? ''), entry.note].filter(Boolean).join(' · ');
   return entry.shareReason === false ? `${text} (not shared)` : text;
 }
 
