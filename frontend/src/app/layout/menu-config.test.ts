@@ -8,14 +8,14 @@ describe('MENUS', () => {
     expect(labels(MENUS.TICKET_RESOLVER)).toEqual([
       'Solutions',
       'My Tickets',
-      'Knowledge gaps',
+      'Knowledge Gaps',
       'Issue Assist',
     ]);
     expect(labels(MENUS.PROJECT_MANAGER)).toEqual([
       'Review',
       'Solutions',
       'My Tickets',
-      'Knowledge gaps',
+      'Knowledge Gaps',
       'Import',
       'Issue Assist',
       'Knowledge Dashboard',
@@ -23,7 +23,7 @@ describe('MENUS', () => {
     ]);
     expect(labels(MENUS.KNOWLEDGE_MANAGER)).toEqual([
       'Wiki',
-      'Knowledge gaps',
+      'Knowledge Gaps',
       'Knowledge Chatbot',
     ]);
     expect(labels(MENUS.ADMIN)).toEqual([
@@ -37,12 +37,12 @@ describe('MENUS', () => {
 });
 
 describe('menuFor', () => {
-  it('AC-004.1 AC-004.2 AC-004.5 AC-010.1 joins role menus in order without duplicates, hides Triage History and scopes Jira Integration and Knowledge gaps', () => {
+  it('AC-004.1 AC-004.2 AC-004.5 AC-010.1 BUG-824 joins role menus in order without duplicates, hides Triage History and scopes Jira Integration and Knowledge Gaps', () => {
     expect(labels(menuFor(['EMPLOYEE', 'PROJECT_MANAGER', 'KNOWLEDGE_MANAGER']))).toEqual([
       'Review',
       'Solutions',
       'My Tickets',
-      'Knowledge gaps',
+      'Knowledge Gaps',
       'Import',
       'Issue Assist',
       'Knowledge Dashboard',
@@ -58,7 +58,7 @@ describe('menuFor', () => {
       'Audit Log',
       'Solutions',
       'My Tickets',
-      'Knowledge gaps',
+      'Knowledge Gaps',
       'Issue Assist',
       'Knowledge Chatbot',
       'Wiki',
@@ -81,14 +81,14 @@ describe('menuFor', () => {
     ).toHaveLength(1);
 
     for (const role of ['PROJECT_MANAGER', 'TICKET_RESOLVER', 'KNOWLEDGE_MANAGER'] as const) {
-      const entry = menuFor(['EMPLOYEE', role]).find((item) => item.label === 'Knowledge gaps');
+      const entry = menuFor(['EMPLOYEE', role]).find((item) => item.label === 'Knowledge Gaps');
       expect(entry?.path, role).toBe('/knowledge-gaps');
     }
-    expect(labels(menuFor(['EMPLOYEE']))).not.toContain('Knowledge gaps');
-    expect(labels(menuFor(['EMPLOYEE', 'ADMIN']))).not.toContain('Knowledge gaps');
+    expect(labels(menuFor(['EMPLOYEE']))).not.toContain('Knowledge Gaps');
+    expect(labels(menuFor(['EMPLOYEE', 'ADMIN']))).not.toContain('Knowledge Gaps');
     expect(
       menuFor(['EMPLOYEE', 'PROJECT_MANAGER', 'TICKET_RESOLVER', 'KNOWLEDGE_MANAGER']).filter(
-        (item) => item.label === 'Knowledge gaps',
+        (item) => item.label === 'Knowledge Gaps',
       ),
     ).toHaveLength(1);
   });

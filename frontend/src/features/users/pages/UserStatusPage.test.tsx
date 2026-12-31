@@ -91,7 +91,7 @@ describe('User Detail account status', () => {
     const reactivate = await screen.findByRole('button', { name: 'Reactivate' }, { timeout: 5000 });
     expect(reactivate).toBeEnabled();
     expect(screen.queryByText(msg('MSG_NEW_IDENTITY_1'))).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Hand Over Responsibilities' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Hand over responsibilities' })).toBeNull();
     await user.click(reactivate);
     expect(await screen.findByText(msg('MSG05'))).toBeInTheDocument();
     expect(
@@ -263,7 +263,7 @@ describe('User Detail account status', () => {
     const { queryClient } = renderUser(11);
     expect(await screen.findByText('Hand-over open', {}, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Reactivate' })).toBeDisabled();
-    await user.click(await screen.findByRole('button', { name: 'Hand Over Responsibilities' }));
+    await user.click(await screen.findByRole('button', { name: 'Hand over responsibilities' }));
     const dialog = await screen.findByRole('dialog', { name: 'Hand Over Responsibilities' });
     await user.click(await within(dialog).findByRole('combobox', { name: 'Engineering Handbook' }));
     await user.click(await screen.findByRole('option', { name: /Võ Thanh Tâm/ }));
@@ -272,7 +272,7 @@ describe('User Detail account status', () => {
     await settleStatusMutation(queryClient);
     expect(await screen.findByText(msg('MSG05'))).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByText('Hand-over open')).not.toBeInTheDocument());
-    expect(screen.queryByRole('button', { name: 'Hand Over Responsibilities' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Hand over responsibilities' })).toBeNull();
     expect(store.spaceHistory).toEqual([
       { spaceId: HANDBOOK_SPACE_ID, previousUserId: account(11), recipientId: account(7) },
     ]);

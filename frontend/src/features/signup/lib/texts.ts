@@ -2,7 +2,7 @@ import type { ApiError } from '@/shared/api';
 
 /** Texts of the sign-up that the spec quotes (STORY-001, STORY-002) and labels approved on 16/12 (KAN-536). */
 export const TEXTS = {
-  title: 'Sign up for T-Solve',
+  title: 'Sign Up For T-Solve',
   freeMail: 'Please use your company email address.',
   notGoogle:
     "T-Solve can only sign people in with Google Workspace for now. Your company's email does not seem to run on Google, so your people may not be able to sign in.",

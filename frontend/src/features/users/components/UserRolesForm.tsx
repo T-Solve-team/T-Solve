@@ -45,9 +45,21 @@ export function UserRolesForm({ user }: UserRolesFormProps) {
 
   if (departments.isPending || options.isPending) return <LoadingState />;
   if (departments.isError)
-    return <ErrorState error={departments.error} onRetry={() => void departments.refetch()} />;
+    return (
+      <ErrorState
+        sectionName="Roles"
+        error={departments.error}
+        onRetry={() => void departments.refetch()}
+      />
+    );
   if (options.isError)
-    return <ErrorState error={options.error} onRetry={() => void options.refetch()} />;
+    return (
+      <ErrorState
+        sectionName="Roles"
+        error={options.error}
+        onRetry={() => void options.refetch()}
+      />
+    );
 
   const departmentLabels = new Map(
     departments.data.map(({ departmentId, name }) => [departmentId, name]),

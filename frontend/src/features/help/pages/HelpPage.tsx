@@ -1,6 +1,6 @@
 /** Help — the user guides of the signed-in user's roles (fe-foundation STORY-014). */
-import { Flex, Tabs, Typography } from 'antd';
-import { Fragment, useEffect, type ReactNode } from 'react';
+import { Flex, FloatButton, Tabs, Typography } from 'antd';
+import { Fragment, useEffect, useRef, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { useSession } from '@/shared/auth';
 import { paths } from '@/shared/routing';
@@ -102,6 +102,11 @@ export function HelpPage() {
   const guideId = guide ?? guidesFor(roles)[0]?.id ?? 'getting-started';
   const guides = guidesFor(roles, guideId);
   const text = guideText(guideId);
+  const articleRef = useRef<HTMLElement>(null);
+
+  function handleBackToTop() {
+    articleRef.current?.querySelector('h2')?.focus({ preventScroll: true });
+  }
 
   useEffect(() => {
     if (!hash) return;
@@ -124,12 +129,19 @@ export function HelpPage() {
         {text === undefined ? (
           <EmptyState code="MSG04" />
         ) : (
-          <article className={styles.article}>
+          <article ref={articleRef} className={styles.article}>
             {parseGuide(text).map((block, index) => (
               <Fragment key={index}>
                 <GuideBlock block={block} guideId={guideId} />
               </Fragment>
             ))}
+            <FloatButton.BackTop
+              aria-label="Back to top"
+              className={styles.backTop}
+              target={() => window}
+              visibilityHeight={1}
+              onClick={handleBackToTop}
+            />
           </article>
         )}
       </div>

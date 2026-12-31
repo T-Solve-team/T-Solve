@@ -191,7 +191,7 @@ function ImportPreview({ previewId }: { previewId: number }) {
                 disabled={!canFill || remove.isPending || confirm.isPending}
                 onClick={() => setIsFillOpen(true)}
               >
-                Fill solution
+                Fill Solution
               </Button>
             )}
             <Button

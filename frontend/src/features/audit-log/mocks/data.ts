@@ -28,6 +28,7 @@ export const AUDIT_ENTRIES: MockAuditEntry[] = Array.from({ length: 34 }, (_, in
   action: AUDIT_FIXTURE_ACTIONS[index % AUDIT_FIXTURE_ACTIONS.length] ?? AuditAction.APPROVE,
   resourceType: index % 3 === 0 ? 'USER' : 'TICKET',
   resourceId: uuid(100 + index),
+  resourceName: index % 3 === 0 ? `user${index + 1}@company.example` : `SUP-${index + 1}`,
   summary:
     index % 7 === 0
       ? null
@@ -43,6 +44,7 @@ AUDIT_ENTRIES.push(
     action: AuditAction.IMPORT,
     resourceType: 'TICKET',
     resourceId: uuid(135),
+    resourceName: null,
     summary: 'Imported resolved tickets',
   },
   {
@@ -53,6 +55,7 @@ AUDIT_ENTRIES.push(
     action: AuditAction.APPROVE,
     resourceType: 'TICKET',
     resourceId: uuid(136),
+    resourceName: 'OTHER-36',
     summary: 'Foreign Workspace event',
   },
 );

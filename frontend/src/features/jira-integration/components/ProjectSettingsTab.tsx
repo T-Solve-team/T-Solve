@@ -35,7 +35,13 @@ export function ProjectSettingsTab({ projectId, isRemoved, members }: ProjectSet
   const settings = useProjectSettings(projectId);
   if (settings.isPending) return <LoadingState />;
   if (settings.isError) {
-    return <ErrorState error={settings.error} onRetry={() => void settings.refetch()} />;
+    return (
+      <ErrorState
+        sectionName="Settings"
+        error={settings.error}
+        onRetry={() => void settings.refetch()}
+      />
+    );
   }
   return (
     <SettingsForm

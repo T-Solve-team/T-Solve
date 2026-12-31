@@ -6,13 +6,13 @@ const ROLES = ['PROJECT_MANAGER', 'TICKET_RESOLVER', 'KNOWLEDGE_MANAGER'] as con
 export const knowledgeGapRoutes: FeatureRoute[] = [
   {
     path: paths.knowledgeGaps,
-    title: 'Knowledge gaps',
+    title: 'Knowledge Gaps',
     roles: ROLES,
     lazy: () => import('./pages/KnowledgeGapsPage'),
   },
   {
     path: paths.knowledgeGapDetail(),
-    title: 'Knowledge gaps',
+    title: 'Knowledge Gaps',
     roles: ROLES,
     lazy: () => import('./pages/KnowledgeGapDetailPage'),
   },

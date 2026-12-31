@@ -274,7 +274,7 @@ describe('AI fill on the Import Preview', () => {
     await nextRefresh();
     await waitFor(() => expect(rowOf(1)).toHaveTextContent('Valid'));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Fill solution' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Fill Solution' }));
     await writeAndApply();
 
     expect(await screen.findByText(msg('MSG36', { count: 1 }))).toBeInTheDocument();
@@ -291,7 +291,7 @@ describe('AI fill on the Import Preview', () => {
     await screen.findByText(/^AI drafting/);
     await nextRefresh();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Fill solution' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Fill Solution' }));
     await writeAndApply();
 
     expect(await screen.findByText(msg('MSG36', { count: 1 }))).toBeInTheDocument();
@@ -302,7 +302,7 @@ describe('AI fill on the Import Preview', () => {
     const fills = recordFills();
     await openPreview();
     fireEvent.click(screen.getByLabelText('Select row 1'));
-    fireEvent.click(screen.getByRole('button', { name: 'Fill solution' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Fill Solution' }));
     await activeDialog('Import Ticket Preview');
     await startImportPreviewAiFill(1);
     await getImportPreview(1); // the mock AI drafts row 1
@@ -318,7 +318,7 @@ describe('AI fill on the Import Preview', () => {
     const fills = recordFills();
     await openPreview();
     for (const rowNo of [1, 2, 3]) fireEvent.click(screen.getByLabelText(`Select row ${rowNo}`));
-    fireEvent.click(screen.getByRole('button', { name: 'Fill solution' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Fill Solution' }));
     await writeAndApply();
 
     expect(await screen.findByText(msg('MSG36', { count: 1 }))).toBeInTheDocument();
@@ -331,7 +331,7 @@ describe('AI fill on the Import Preview', () => {
     await openPreview();
     fireEvent.click(screen.getByTitle('6'));
     fireEvent.click(await screen.findByLabelText('Select row 101'));
-    fireEvent.click(screen.getByRole('button', { name: 'Fill solution' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Fill Solution' }));
     await writeAndApply();
 
     expect(await screen.findByText(msg('MSG36', { count: 1 }))).toBeInTheDocument();
@@ -342,7 +342,7 @@ describe('AI fill on the Import Preview', () => {
     const fills = recordFills();
     await openPreview();
     fireEvent.click(screen.getByLabelText('Select row 1'));
-    fireEvent.click(screen.getByRole('button', { name: 'Fill solution' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Fill Solution' }));
     server.use(http.get('*/api/v1/imports/previews/1/rows', () => problem(500, 'MSG06')));
 
     const dialog = await writeAndApply();

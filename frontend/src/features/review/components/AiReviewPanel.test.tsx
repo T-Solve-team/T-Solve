@@ -74,7 +74,7 @@ describe('AI check on Ticket Detail', () => {
     await user.click(await screen.findByRole('button', { name: 'AI check' }, { timeout: 5000 }));
     expect(await screen.findByText(msg('MSG_NEW_AI_REVIEW_1'))).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Reject' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Request Changes' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Request changes' })).toBeEnabled();
 
     server.resetHandlers();
     await user.click(screen.getByRole('button', { name: 'Try again' }));

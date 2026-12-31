@@ -45,7 +45,7 @@ describe('WorkspaceActionDialog', () => {
     await chooseReason(user, 'Load affecting other Workspaces');
     await user.click(within(dialog).getByRole('button', { name: 'Suspend' }));
     expect(
-      await screen.findByRole('heading', { name: 'Sign in to T-Solve Console' }),
+      await screen.findByRole('heading', { name: 'Sign In to T-Solve Console' }),
     ).toBeVisible();
     expect(screen.queryByText(msg('MSG06'))).not.toBeInTheDocument();
   });

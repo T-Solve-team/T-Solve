@@ -67,7 +67,11 @@ export function WikiHomePage() {
         {home.spaces.isPending ? (
           <LoadingState />
         ) : home.spaces.isError ? (
-          <ErrorState error={home.spaces.error} onRetry={() => void home.spaces.refetch()} />
+          <ErrorState
+            sectionName="Spaces"
+            error={home.spaces.error}
+            onRetry={() => void home.spaces.refetch()}
+          />
         ) : (
           home.spaces.data.length > 0 && (
             <section aria-label="Spaces" className={`${styles.group} ${styles.spaces}`}>
@@ -98,6 +102,7 @@ export function WikiHomePage() {
                       <LoadingState />
                     ) : home.folders.isError ? (
                       <ErrorState
+                        sectionName="Folders"
                         error={home.folders.error}
                         onRetry={() => void home.folders.refetch()}
                       />
@@ -173,7 +178,11 @@ export function WikiHomePage() {
           {home.isListPending ? (
             <LoadingState />
           ) : home.list.isError ? (
-            <ErrorState error={home.list.error} onRetry={() => void home.list.refetch()} />
+            <ErrorState
+              sectionName={title}
+              error={home.list.error}
+              onRetry={() => void home.list.refetch()}
+            />
           ) : !home.rows?.length ? (
             <EmptyState />
           ) : (

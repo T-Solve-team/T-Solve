@@ -202,7 +202,7 @@ describe('Review Queue decision recovery', () => {
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
     await user.click(screen.getByRole('button', { name: 'Select all 501' }));
     expect(await screen.findByRole('status')).toHaveTextContent('501 selected / 500 maximum');
-    for (const name of ['Approve', 'Reject', 'Request Changes'])
+    for (const name of ['Approve', 'Reject', 'Request changes'])
       expect(screen.getByRole('button', { name })).toBeDisabled();
   });
 

@@ -98,6 +98,7 @@ export function WorkspaceSettingsPage() {
         <Flex vertical gap="large">
           {workspace.isError ? (
             <ErrorState
+              sectionName="Company information"
               error={workspace.error}
               onRetry={() => {
                 void workspace.refetch();

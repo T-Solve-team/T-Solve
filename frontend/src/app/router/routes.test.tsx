@@ -1,15 +1,44 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { createMemoryRouter } from 'react-router';
+import { createMemoryRouter, type RouteObject } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { AppProviders } from '@/app/providers/AppProviders';
 import { DEV_USER_FOR_ROLE, resetSession, setDevUser } from '@/shared/auth';
+import { env } from '@/shared/config/env';
 import { msg } from '@/shared/messages';
 import { createTestQueryClient, renderApp } from '@/test/render';
 import { AppShell } from '../layout/AppShell';
+import { MENUS } from '../layout/menu-config';
 import { buildRoutes } from './routes';
 
+function routeTitles(routes: RouteObject[]): string[] {
+  return routes.flatMap((route) => {
+    const handle = route.handle as { title?: string } | undefined;
+    return [...(handle?.title ? [handle.title] : []), ...routeTitles(route.children ?? [])];
+  });
+}
+
 describe('routing and access', () => {
+  it('AC-005.6 uses title case for menu entries and route titles on every host (BUG-824)', () => {
+    const labels = Object.values(MENUS)
+      .flat()
+      .map((entry) => entry.label);
+    const titles = ['acme.localhost', 'admin.localhost', env.baseDomain].flatMap((host) =>
+      routeTitles(buildRoutes(host)),
+    );
+    const shortWords = ['a', 'an', 'and', 'as', 'or', 'of', 'to', 'the'];
+    for (const title of [...labels, ...titles]) {
+      const words = title.replace(/[()]/g, '').split(' ');
+      for (const [index, word] of words.entries()) {
+        if (index > 0 && shortWords.includes(word.toLowerCase())) {
+          expect(word, title).toBe(word.toLowerCase());
+        } else {
+          expect(word, title).toMatch(/^[A-Z]/);
+        }
+      }
+    }
+  });
+
   it('AC-003.1 sends ADMIN, PROJECT_MANAGER and TICKET_RESOLVER from "/" to their landing page (BUG-002)', async () => {
     const cases = [
       ['ADMIN', '/users', 'User List'],
@@ -69,7 +98,7 @@ describe('routing and access', () => {
     expect([...items].map((item) => item.textContent)).toEqual([
       'Solutions',
       'My Tickets',
-      'Knowledge gaps',
+      'Knowledge Gaps',
       'Issue Assist',
       'Knowledge Chatbot',
       'Wiki',
