@@ -660,7 +660,7 @@
         "local-compose": "in-progress",
         "ci-images": "pending",
         "staging-servers": "pending",
-        "edge-caddy": "pending",
+        "edge-caddy": "passing",
         "staging-cd": "passing",
         "demo-seed-workspaces": "passing",
         "local-data-plane": "passing",
@@ -710,7 +710,7 @@
         "jira-connected-gauge": "passing",
         "company-creation-date": "passing"
       },
-      "lastUpdated": "2026-12-26T05:52:23.254Z",
+      "lastUpdated": "2026-12-30T01:18:46.749Z",
       "branch": "feat/platform",
       "repos": [
         "default"

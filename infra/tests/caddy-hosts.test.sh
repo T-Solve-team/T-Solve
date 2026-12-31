@@ -3,10 +3,15 @@
 # Test names below start with their AC id. Task 31 appends its checks to this script.
 #
 # Runs the real Caddyfile in a throwaway container of infra/caddy/Dockerfile (the image compose.staging.yml uses; needs
-# docker, the Go module proxy and the package mirror, for `apk add bash curl`). Under the .localhost suffix Caddy uses its
-# internal CA, so no certificate request and no public DNS are needed. Small stub servers stand in for `backend`, `web` and
-# `console`; each answers with who it is and what it received, and logs every request, so "nothing proxied" means the log did not grow.
-# Proves:
+# docker, the Go module proxy and the package mirror, for `apk add bash curl jq openssl`). Under the .localhost suffix
+# Caddy uses its internal CA, so no certificate request and no public DNS are needed. The one exception is the wildcard
+# certificate (ACME with DNS-01 in production): the proxy runs from the adapted JSON with only that issuer replaced by the
+# internal CA, and the Cloudflare token is a dummy. Small stub servers stand in for `backend`, `web`, `console`,
+# `grafana` and (at the end) `keycloak`; each answers with who it is and what it received, and logs every request, so
+# "nothing proxied" means the log did not grow.
+# Proves (KAN-262, BUG-825: a Workspace site that is in no list is served; see the last section):
+#   AC-009.2, .4, .5, .6, .8, .9  the routes of a Workspace site, login. and api.;
+# and:
 #   AC-009.1   the config is valid, and the bare and www hosts answer over HTTPS with Strict-Transport-Security;
 #   AC-009.7   www redirects (308) to the same path and query on the bare domain, and proxies nothing;
 #   AC-009.12  on the bare domain only /api/* reaches the backend (client Forwarded headers dropped, X-Forwarded-Host
@@ -21,8 +26,9 @@ if [[ -z "${INSIDE_CONTAINER:-}" ]]; then
   # MSYS_NO_PATHCONV: Git Bash on Windows must not rewrite the container paths.
   MSYS_NO_PATHCONV=1 docker run --rm -e INSIDE_CONTAINER=1 \
     --add-host backend:127.0.0.2 --add-host web:127.0.0.3 --add-host grafana:127.0.0.4 --add-host console:127.0.0.5 \
+    --add-host keycloak:127.0.0.6 \
     -v "$HERE/../caddy/Caddyfile:/etc/caddy/Caddyfile:ro" -v "$HERE/caddy-hosts.test.sh:/test.sh:ro" \
-    "$IMAGE" sh -c 'apk add --no-cache bash curl >/dev/null && bash /test.sh'
+    "$IMAGE" sh -c 'apk add --no-cache bash curl jq openssl >/dev/null && bash /test.sh'
   exit $?
 fi
 
@@ -37,6 +43,8 @@ bad() {
 export TSOLVE_DOMAIN=tsolve.localhost
 export TSOLVE_SITE_HOSTS=acme.tsolve.localhost
 export ACME_EMAIL=
+# Not a real token: the DNS module only checks its form.
+export CLOUDFLARE_API_TOKEN=dummy-token-for-tests-0123456789abcdefghij
 BARE="$TSOLVE_DOMAIN"
 WWW="www.$TSOLVE_DOMAIN"
 
@@ -61,6 +69,7 @@ http://:$port {
 }
 STUB
   caddy run --config "/tmp/$name.caddyfile" --adapter caddyfile >"/tmp/$name.out" 2>&1 &
+  STUB_PID=$!
   curl -s -o /dev/null --retry 30 --retry-delay 1 --retry-connrefused "http://$address:$port/ready"
   : >"/tmp/$name.log"
 }
@@ -75,19 +84,38 @@ fi
 # BUG-533, BUG-534: the backend stub ends its answer with the sign-up or Forge system token it received (nothing when
 # neither header is there; each request sends at most one of the two).
 start_stub backend 127.0.0.2 8080 '{header.X-Signup-Token}{header.X-Forge-Oauth-System}'
+BACKEND_PID=$STUB_PID
 start_stub web 127.0.0.3
 # KAN-600: the Console process (the backend image with the console profile).
 start_stub console 127.0.0.5
 # PR C: the grafana stub (Grafana listens on 3000) shows the Authorization header it received.
 start_stub grafana 127.0.0.4 3000 ' auth={header.Authorization}'
-caddy run --config /etc/caddy/Caddyfile --adapter caddyfile >/tmp/main.out 2>&1 &
+# The proxy under test: the real Caddyfile as adapted JSON, with only the wildcard certificate's issuer replaced by the
+# internal CA. With any ACME issuer left it is not run, so no test can call Let's Encrypt or Cloudflare.
+if ! caddy adapt --config /etc/caddy/Caddyfile --adapter caddyfile >/tmp/real.json 2>/tmp/adapt.err; then
+  echo "FAIL setup: the Caddyfile under test does not adapt:"
+  cat /tmp/adapt.err
+  exit 1
+fi
+jq '(.apps.tls.automation.policies[]? | select(.subjects // [] | index("*.tsolve.localhost")) | .issuers) = [{"module":"internal"}]' \
+  /tmp/real.json >/tmp/test.json
+if [[ "$(jq '[.. | objects | select(.module? == "acme" or .module? == "zerossl")] | length' /tmp/test.json)" != 0 ]]; then
+  echo "FAIL setup: the config under test still has an ACME issuer; it was not run"
+  exit 1
+fi
+caddy run --config /tmp/test.json >/tmp/main.out 2>&1 &
 
 # https METHOD URL [curl args...]: sets STATUS, HEADERS (CR removed, lower-cased names kept as sent) and BODY.
 https() {
   local method="$1" url="$2"
   shift 2
+  # emptied first: a failed handshake writes neither, and the last answer must not stay
+  : >/tmp/headers
+  : >/tmp/body
   STATUS="$(curl -sk --retry "${HTTPS_RETRY:-30}" --retry-delay 1 --retry-all-errors -X "$method" \
     --resolve "$BARE:443:127.0.0.1" --resolve "$WWW:443:127.0.0.1" \
+    --resolve "newco.$TSOLVE_DOMAIN:443:127.0.0.1" --resolve "newco.$TSOLVE_DOMAIN:80:127.0.0.1" \
+    --resolve "a.b.$TSOLVE_DOMAIN:443:127.0.0.1" \
     --resolve "acme.$TSOLVE_DOMAIN:443:127.0.0.1" --resolve "admin.$TSOLVE_DOMAIN:443:127.0.0.1" \
     --resolve "api.$TSOLVE_DOMAIN:443:127.0.0.1" --resolve "login.$TSOLVE_DOMAIN:443:127.0.0.1" \
     --resolve "grafana.$TSOLVE_DOMAIN:443:127.0.0.1" \
@@ -378,7 +406,7 @@ else
   bad "BUG-533 edge 154 expected the backend stub to answer with the system token on every host; got:$DETAIL"
 fi
 
-# A 502 is logged by the default logger, not the site's access log. No `keycloak` host exists here, so login.<base>
+# A 502 is logged by the default logger, not the site's access log. No keycloak stub runs yet, so login.<base>
 # fails at once; no retry, so curl does not repeat the 502.
 ERR_JWT="$(fake_jwt forge-error)"
 ERR_PATH=/realms/tsolve/bug-533-502
@@ -472,7 +500,7 @@ else
   bad "BUG-535 NFR 7 edge 159 expected 2 access lines with the Referer host kept, no token and no cookie; got $LOGGED access lines, lines holding the Referer token: $LEAKS (Referer fields: $(field_hits Referer "$R1")), the cookie: $COOKIE_LEAKS"
 fi
 
-# BUG-536: OIDC and Keycloak credentials in the query. No `keycloak` host here, so the login host answers 502.
+# BUG-536: OIDC and Keycloak credentials in the query. No keycloak stub runs yet, so the login host answers 502.
 S="$(fake state)"
 SS="$(fake sessionstate)"
 C="$(fake code)"
@@ -533,6 +561,194 @@ error_check() {
 error_check "$(error_hits "$S9")" "BUG-534 NFR 7 edge 162 a 502 error line holds no X-Signup-Token"
 error_check "$(error_hits "$P9") $(error_hits "$R9")" "BUG-535 NFR 7 edge 163 a 502 error line holds no path or Referer token"
 error_check "$(error_hits "$K9")" "BUG-536 NFR 7 edge 164 a 502 error line holds no query credential"
+
+# ====================================================================================================================
+# KAN-262, BUG-825: a Workspace site created after the proxy started is in no list; it must be served all the same.
+# ====================================================================================================================
+NEWCO="newco.$TSOLVE_DOMAIN"
+LOCAL_CA=/data/caddy/pki/authorities/local/root.crt
+export HTTPS_RETRY=2
+# The names in the certificate the proxy serves for HOST; nothing when the handshake fails.
+san_of() {
+  openssl s_client -connect 127.0.0.1:443 -servername "$1" </dev/null 2>/dev/null |
+    openssl x509 -noout -ext subjectAltName 2>/dev/null | tail -n +2 | tr -d ' ' || true
+}
+all_lines() { echo "backend=$(lines backend) web=$(lines web) console=$(lines console) grafana=$(lines grafana)"; }
+
+# AC-009.1: curl verifies the certificate against the internal CA (no -k).
+: >/tmp/headers
+STATUS="$(curl -sS --retry 2 --retry-delay 1 --retry-all-errors --cacert "$LOCAL_CA" --resolve "$NEWCO:443:127.0.0.1" \
+  -D /tmp/headers -o /dev/null -w '%{http_code}' "https://$NEWCO/" 2>/tmp/curl.err || true)"
+if [[ "$STATUS" == 200 ]] && grep -qi '^strict-transport-security:' /tmp/headers; then
+  pass "AC-009.1 BUG-825 a Workspace site that is in no list answers over HTTPS with a valid certificate"
+else
+  bad "AC-009.1 BUG-825 a Workspace site that is in no list answers over HTTPS with a valid certificate: expected 200 with Strict-Transport-Security; got $STATUS ($(tail -n 1 /tmp/curl.err))"
+fi
+
+# AC-009.2 AC-009.6: the routes of that site.
+BACKEND_BEFORE="$(lines backend)"
+WEB_BEFORE="$(lines web)"
+CONSOLE_BEFORE="$(lines console)"
+OK=1
+DETAIL=""
+for path in /api/v1/me /api/v1/review-queue/events; do
+  https GET "https://$NEWCO$path" -H 'Forwarded: host=evil' -H 'X-Forwarded-Host: evil'
+  if [[ "$STATUS" != 200 || "$BODY" != "who=backend host=$NEWCO uri=$path fwd= xfh=$NEWCO" ]]; then
+    OK=0
+    DETAIL+=" [$path -> $STATUS '$BODY']"
+  fi
+done
+for path in / /tickets; do
+  https GET "https://$NEWCO$path"
+  if [[ "$STATUS" != 200 || "$BODY" != who=web\ * ]]; then
+    OK=0
+    DETAIL+=" [$path -> $STATUS '$BODY']"
+  fi
+done
+if [[ "$(lines backend)" != "$((BACKEND_BEFORE + 2))" || "$(lines web)" != "$((WEB_BEFORE + 2))" ||
+  "$(lines console)" != "$CONSOLE_BEFORE" ]]; then
+  OK=0
+  DETAIL+=" [log counts: backend $BACKEND_BEFORE -> $(lines backend), web $WEB_BEFORE -> $(lines web), console $CONSOLE_BEFORE -> $(lines console)]"
+fi
+if [[ "$OK" == 1 ]]; then
+  pass "AC-009.2 AC-009.6 BUG-825 on that site /api/* reaches the backend with the original Host, every other path the web app"
+else
+  bad "AC-009.2 AC-009.6 BUG-825 on that site /api/* reaches the backend with the original Host, every other path the web app; got:$DETAIL"
+fi
+
+# AC-009.1 edge 47: what production asks Let's Encrypt for. Adapt only, no network call.
+OK=0
+if TSOLVE_DOMAIN=tsolve.io.vn TSOLVE_SITE_HOSTS=acme.tsolve.io.vn \
+  caddy adapt --validate --config /etc/caddy/Caddyfile --adapter caddyfile >/tmp/io.json 2>/tmp/io.err; then
+  jq -e '.apps.tls.automation.policies // [] |
+    [.[] | select((.subjects // []) | index("*.tsolve.io.vn"))] as $wildcard |
+    ($wildcard | length) == 1 and (($wildcard[0].issuers // []) | length) >= 1 and
+    ($wildcard[0].issuers | all(.module == "acme" and .challenges.dns.provider.name == "cloudflare" and
+      .challenges.dns.provider.api_token == "{env.CLOUDFLARE_API_TOKEN}")) and
+    any(.[]; (.subjects // []) | index("tsolve.io.vn"))' /tmp/io.json >/dev/null && OK=1
+  if grep -qF "$CLOUDFLARE_API_TOKEN" /tmp/io.json; then OK=0; fi
+fi
+if [[ "$OK" == 1 ]]; then
+  pass "AC-009.1 edge 47 the wildcard certificate comes from Cloudflare DNS-01, with the token read from the environment"
+else
+  bad "AC-009.1 edge 47 the wildcard certificate comes from Cloudflare DNS-01, with the token read from the environment; the automation policies were: $(jq -c '.apps.tls.automation.policies // []' /tmp/io.json 2>/dev/null || tail -n 1 /tmp/io.err)"
+fi
+
+# AC-009.1 edge 47: a token Cloudflare refuses must not take down the hosts that are not Workspace sites.
+OK=1
+DETAIL=""
+for host in "admin.$TSOLVE_DOMAIN" "login.$TSOLVE_DOMAIN" "api.$TSOLVE_DOMAIN" "$WWW" "grafana.$TSOLVE_DOMAIN"; do
+  SAN="$(san_of "$host")"
+  if [[ "$SAN" != "DNS:$host" ]]; then
+    OK=0
+    DETAIL+=" [$host -> '$SAN']"
+  fi
+done
+if [[ "$OK" == 1 ]]; then
+  pass "AC-009.1 edge 47 admin, login, api, www and grafana keep a certificate of their own"
+else
+  bad "AC-009.1 edge 47 admin, login, api, www and grafana keep a certificate of their own; got:$DETAIL"
+fi
+
+# AC-009.1 edge 48: the wildcard covers one level only.
+BEFORE="$(all_lines)"
+HTTPS_RETRY=1 https GET "https://a.b.$TSOLVE_DOMAIN/api/v1/me"
+SAN="$(san_of "a.b.$TSOLVE_DOMAIN")"
+if [[ "$STATUS" == 000 && -z "$SAN" && "$(all_lines)" == "$BEFORE" ]]; then
+  pass "AC-009.1 edge 48 a host two levels deep gets no certificate and reaches no stub"
+else
+  bad "AC-009.1 edge 48 a host two levels deep gets no certificate and reaches no stub; got status $STATUS, certificate '$SAN', stub logs $BEFORE -> $(all_lines)"
+fi
+
+# AC-009.8: plain HTTP.
+BEFORE="$(all_lines)"
+https GET "http://$NEWCO/x?y=1"
+LOCATION="$(header_of location)"
+if [[ "$STATUS" == 308 && "$LOCATION" == "https://$NEWCO/x?y=1" && "$(all_lines)" == "$BEFORE" ]]; then
+  pass "AC-009.8 plain HTTP on a Workspace site redirects to HTTPS"
+else
+  bad "AC-009.8 plain HTTP on a Workspace site redirects to HTTPS; got $STATUS '$LOCATION', stub logs $BEFORE -> $(all_lines)"
+fi
+
+# AC-009.5: api. serves the Jira app calls and the health check only.
+BEFORE="$(all_lines)"
+BACKEND_BEFORE="$(lines backend)"
+WEB_BEFORE="$(lines web)"
+CONSOLE_BEFORE="$(lines console)"
+OK=1
+DETAIL=""
+for path in /api/v1/jira-app/ping /actuator/health; do
+  https GET "https://api.$TSOLVE_DOMAIN$path"
+  if [[ "$STATUS" != 200 || "$BODY" != who=backend\ * ]]; then
+    OK=0
+    DETAIL+=" [$path -> $STATUS '$BODY']"
+  fi
+done
+for path in / /api/v1/me /api/v1/jira-appx; do
+  https GET "https://api.$TSOLVE_DOMAIN$path"
+  if [[ "$STATUS" != 404 ]]; then
+    OK=0
+    DETAIL+=" [$path -> $STATUS '$BODY']"
+  fi
+done
+if [[ "$(lines backend)" != "$((BACKEND_BEFORE + 2))" || "$(lines web)" != "$WEB_BEFORE" ||
+  "$(lines console)" != "$CONSOLE_BEFORE" ]]; then
+  OK=0
+  DETAIL+=" [stub logs $BEFORE -> $(all_lines)]"
+fi
+if [[ "$OK" == 1 ]]; then
+  pass "AC-009.5 api. serves only the Jira app calls and the health check"
+else
+  bad "AC-009.5 api. serves only the Jira app calls and the health check; got:$DETAIL"
+fi
+
+# AC-009.4: login. goes to Keycloak. The stub starts only now: the 502 checks above need it to be down.
+start_stub keycloak 127.0.0.6
+BACKEND_BEFORE="$(lines backend)"
+WEB_BEFORE="$(lines web)"
+CONSOLE_BEFORE="$(lines console)"
+OK=1
+DETAIL=""
+https GET "https://login.$TSOLVE_DOMAIN/realms/tsolve/x"
+if [[ "$STATUS" != 200 || "$BODY" != who=keycloak\ * ]]; then
+  OK=0
+  DETAIL+=" [/realms/tsolve/x -> $STATUS '$BODY']"
+fi
+for path in /admin /realms/master /api/v1/me; do
+  https GET "https://login.$TSOLVE_DOMAIN$path"
+  if [[ "$STATUS" != 404 ]]; then
+    OK=0
+    DETAIL+=" [$path -> $STATUS '$BODY']"
+  fi
+done
+if [[ "$(lines keycloak)" != 1 || "$(lines backend)" != "$BACKEND_BEFORE" || "$(lines web)" != "$WEB_BEFORE" ||
+  "$(lines console)" != "$CONSOLE_BEFORE" ]]; then
+  OK=0
+  DETAIL+=" [log counts: keycloak $(lines keycloak), backend $BACKEND_BEFORE -> $(lines backend), web $WEB_BEFORE -> $(lines web), console $CONSOLE_BEFORE -> $(lines console)]"
+fi
+if [[ "$OK" == 1 ]]; then
+  pass "AC-009.4 login. reaches Keycloak and no backend process"
+else
+  bad "AC-009.4 login. reaches Keycloak and no backend process; got:$DETAIL"
+fi
+
+# AC-009.9: the backend is stopped and comes back 3 s later; the proxy holds the request (curl does not retry).
+# Keep this check last: it restarts the backend stub.
+kill "$BACKEND_PID"
+wait "$BACKEND_PID" || true
+(
+  sleep 3
+  exec caddy run --config /tmp/backend.caddyfile --adapter caddyfile >/tmp/backend.out 2>&1
+) &
+: >/tmp/body
+read -r STATUS TAKEN <<<"$(curl -sk --max-time 40 --resolve "$NEWCO:443:127.0.0.1" -o /tmp/body \
+  -w '%{http_code} %{time_total}' "https://$NEWCO/api/v1/me" || true)"
+BODY="$(cat /tmp/body)"
+if [[ "$STATUS" == 200 && "${TAKEN%%.*}" -ge 2 && "$BODY" == who=backend\ host="$NEWCO"\ * ]]; then
+  pass "AC-009.9 a request to that site waits for a restarting backend instead of answering 502"
+else
+  bad "AC-009.9 a request to that site waits for a restarting backend instead of answering 502: expected 200 from the backend after at least 2 s; got $STATUS after $TAKEN s '$BODY'"
+fi
 
 if [[ "$FAILURES" -ne 0 ]]; then
   echo "caddy-hosts: $FAILURES check(s) failed"

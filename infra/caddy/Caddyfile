@@ -1,12 +1,13 @@
-# T-Solve edge proxy (caddy 2.11.9 with the rate-limit module, built by infra/caddy/Dockerfile).
-# Automatic HTTPS per explicit host (HTTP-01 / TLS-ALPN-01); no wildcard certificate, no DNS provider.
+# T-Solve edge proxy (caddy 2.11.9 with rate-limit and Cloudflare DNS modules, built by infra/caddy/Dockerfile).
+# Wildcard HTTPS for *.{$TSOLVE_DOMAIN} via Cloudflare DNS-01 (platform AC-009.1); admin., login., api., www.,
+# grafana. and the bare domain keep their own certificates (tls force_automate on the five fixed subdomains).
 # HTTP -> HTTPS redirect is automatic.
 #
 # Env vars:
-#   TSOLVE_DOMAIN       base domain, e.g. tsolve.io.vn
-#   TSOLVE_SITE_HOSTS   company site hosts, space-separated (or comma + space), e.g. "acme.tsolve.io.vn beta.tsolve.io.vn".
-#                       A comma without a space ("a.x,b.x") is rejected by Caddy: compose must use spaces.
-#   ACME_EMAIL          optional, Let's Encrypt contact (empty = none)
+#   TSOLVE_DOMAIN         base domain, e.g. tsolve.io.vn
+#   CLOUDFLARE_API_TOKEN  Cloudflare API token (Zone:Read + Zone:DNS:Edit on this zone only), read at runtime via
+#                         {env.CLOUDFLARE_API_TOKEN} for the *.{$TSOLVE_DOMAIN} DNS-01 challenge.
+#   ACME_EMAIL            optional, Let's Encrypt contact (empty = none)
 #   EDGE_*              limits (platform AC-014.9 to AC-014.11): body size, timeouts, request rates. The defaults here and
 #                       in compose.staging.yml are the same; infra/README.md, "Edge limits", says how to choose them.
 #
@@ -146,18 +147,23 @@
 	}
 }
 
-{$TSOLVE_SITE_HOSTS} {
+*.{$TSOLVE_DOMAIN} {
+	tls {
+		dns cloudflare {env.CLOUDFLARE_API_TOKEN}
+	}
 	import app backend
 }
 
 # The Platform Console's API is served by its own process (platform AC-009.11).
 admin.{$TSOLVE_DOMAIN} {
+	tls force_automate
 	import app console
 }
 
 # ---- login: Keycloak (allow-list; admin console and master realm blocked) ---------------
 
 login.{$TSOLVE_DOMAIN} {
+	tls force_automate
 	import common
 
 	# Allow-list: only what sign-in needs (realms: OIDC endpoints, login pages and broker flows; resources: theme
@@ -183,6 +189,7 @@ login.{$TSOLVE_DOMAIN} {
 # ---- api: Jira app + health only; never basic auth --------------------------
 
 api.{$TSOLVE_DOMAIN} {
+	tls force_automate
 	import common
 
 	@allowed path /api/v1/jira-app/* /actuator/health
@@ -202,6 +209,7 @@ api.{$TSOLVE_DOMAIN} {
 # ---- www: permanent redirect to the bare domain ------------------------------
 
 www.{$TSOLVE_DOMAIN} {
+	tls force_automate
 	import common
 	handle {
 		redir https://{$TSOLVE_DOMAIN}{uri} 308
@@ -233,6 +241,7 @@ www.{$TSOLVE_DOMAIN} {
 # ---- grafana: Grafana signs people in itself, through the realm tsolve-ops ----
 
 grafana.{$TSOLVE_DOMAIN} {
+	tls force_automate
 	import common
 
 	handle {
