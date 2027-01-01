@@ -14,6 +14,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import java.math.BigDecimal;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -48,11 +49,13 @@ import vn.tsolve.common.exception.NotFoundException;
 import vn.tsolve.common.security.Role;
 import vn.tsolve.common.security.TSolveUser;
 import vn.tsolve.identity.signin.port.TenantScope;
+import vn.tsolve.project.dto.ProjectIssueTypeResponse;
 import vn.tsolve.project.dto.ProjectSettingsRequest;
 import vn.tsolve.project.dto.ProjectSettingsResponse;
 import vn.tsolve.project.entity.ProjectStatus;
 import vn.tsolve.project.exception.ProjectTrackerUnavailableException;
 import vn.tsolve.project.repository.ProjectAssistHistoryRepository;
+import vn.tsolve.project.repository.ProjectIssueTypeRepository;
 import vn.tsolve.project.repository.ProjectSettingsRepository;
 import vn.tsolve.project.repository.ProjectSettingsRepository.ProjectDetailRow;
 import vn.tsolve.project.repository.ProjectSettingsRepository.ProjectSettingsRow;
@@ -61,6 +64,8 @@ import vn.tsolve.review.config.NeedsUpdateDefaults;
 import vn.tsolve.review.dto.NeedsUpdateDefaultValues;
 import vn.tsolve.review.service.NeedsUpdateDefaultsReader;
 import vn.tsolve.review.service.impl.NeedsUpdateDefaultsReaderImpl;
+import vn.tsolve.tracker.dto.TrackerIssueType;
+import vn.tsolve.tracker.dto.TrackerIssueTypes;
 import vn.tsolve.tracker.dto.TrackerProjectLookup;
 import vn.tsolve.tracker.dto.TrackerProjectLookup.Outcome;
 import vn.tsolve.tracker.dto.TrackerStatus;
@@ -75,11 +80,19 @@ class ProjectSettingsServiceImplTest {
     private static final UUID RESOLVER = new UUID(574, 304);
     private static final UUID NON_RESOLVER = new UUID(574, 305);
 
+    private static final TrackerIssueTypes JIRA_TYPES = TrackerIssueTypes.found(List.of(
+            new TrackerIssueType("10015", "Task", false, 0),
+            new TrackerIssueType("10000", "Epic", false, 1),
+            new TrackerIssueType("10016", "Sub-task", true, -1)));
+
     @Mock
     private TenantScope scope;
 
     @Mock
     private ProjectSettingsRepository repository;
+
+    @Mock
+    private ProjectIssueTypeRepository issueTypes;
 
     @Mock
     private ProjectAssistHistoryRepository assistHistory;
@@ -106,6 +119,7 @@ class ProjectSettingsServiceImplTest {
         service = new ProjectSettingsServiceImpl(
                 scope,
                 repository,
+                issueTypes,
                 assistHistory,
                 people,
                 tracker,
@@ -138,6 +152,7 @@ class ProjectSettingsServiceImplTest {
         ProjectSettingsServiceImpl configured = new ProjectSettingsServiceImpl(
                 scope,
                 repository,
+                issueTypes,
                 assistHistory,
                 people,
                 tracker,
@@ -168,6 +183,7 @@ class ProjectSettingsServiceImplTest {
                                 null,
                                 new ProjectSettingsResponse.NeedsUpdate(null, null, null, null),
                                 3,
+                                null,
                                 new ProjectSettingsResponse.Defaults(
                                         new BigDecimal("0.75"), new BigDecimal("0.60"), 8, 4, 45))),
                 Arguments.of(
@@ -182,6 +198,7 @@ class ProjectSettingsServiceImplTest {
                                 null,
                                 new ProjectSettingsResponse.NeedsUpdate(null, null, null, null),
                                 3,
+                                null,
                                 new ProjectSettingsResponse.Defaults(
                                         new BigDecimal("0.7"), new BigDecimal("0.5"), 5, 2, 30))));
     }
@@ -320,7 +337,8 @@ class ProjectSettingsServiceImplTest {
                                         BigDecimal.valueOf(10),
                                         BigDecimal.valueOf(3),
                                         BigDecimal.valueOf(14)),
-                                BigDecimal.valueOf(5)),
+                                BigDecimal.valueOf(5),
+                                null),
                         detail(
                                 ProjectStatus.ACTIVE,
                                 false,
@@ -367,7 +385,8 @@ class ProjectSettingsServiceImplTest {
                                         false, BigDecimal.valueOf(8), BigDecimal.valueOf(16)),
                                 null,
                                 new ProjectSettingsRequest.NeedsUpdate(null, null, null, null),
-                                BigDecimal.valueOf(3)),
+                                BigDecimal.valueOf(3),
+                                null),
                         detail(
                                 ProjectStatus.ACTIVE,
                                 true,
@@ -408,7 +427,8 @@ class ProjectSettingsServiceImplTest {
                 null,
                 new ProjectSettingsRequest.NeedsUpdate(
                         new BigDecimal("0.5"), BigDecimal.valueOf(5), BigDecimal.valueOf(2), BigDecimal.valueOf(30)),
-                BigDecimal.valueOf(3));
+                BigDecimal.valueOf(3),
+                null);
 
         ProjectSettingsResponse result = service.updateSettings(PROJECT, same);
 
@@ -527,10 +547,11 @@ class ProjectSettingsServiceImplTest {
                                         false, BigDecimal.valueOf(8), BigDecimal.valueOf(16)),
                                 null,
                                 null,
-                                BigDecimal.valueOf(3))),
+                                BigDecimal.valueOf(3),
+                                null)),
                 Arguments.of(
                         "null autoClose",
-                        new ProjectSettingsRequest(true, null, null, null, null, BigDecimal.valueOf(3))),
+                        new ProjectSettingsRequest(true, null, null, null, null, BigDecimal.valueOf(3), null)),
                 Arguments.of(
                         "null autoClose.enabled",
                         new ProjectSettingsRequest(
@@ -540,7 +561,8 @@ class ProjectSettingsServiceImplTest {
                                         null, BigDecimal.valueOf(8), BigDecimal.valueOf(16)),
                                 null,
                                 null,
-                                BigDecimal.valueOf(3))));
+                                BigDecimal.valueOf(3),
+                                null)));
     }
 
     @Test
@@ -559,7 +581,8 @@ class ProjectSettingsServiceImplTest {
                 new ProjectSettingsRequest.AutoClose(true, BigDecimal.valueOf(8), BigDecimal.valueOf(16)),
                 null,
                 null,
-                BigDecimal.valueOf(3));
+                BigDecimal.valueOf(3),
+                null);
 
         ProjectSettingsResponse result = service.updateSettings(PROJECT, turnOn);
 
@@ -588,7 +611,8 @@ class ProjectSettingsServiceImplTest {
                 new ProjectSettingsRequest.AutoClose(true, BigDecimal.valueOf(8), BigDecimal.valueOf(16)),
                 null,
                 null,
-                BigDecimal.valueOf(3));
+                BigDecimal.valueOf(3),
+                null);
 
         assertThatThrownBy(() -> service.updateSettings(PROJECT, turnOn))
                 .isInstanceOf(expectedType)
@@ -640,7 +664,8 @@ class ProjectSettingsServiceImplTest {
                 new ProjectSettingsRequest.AutoClose(true, BigDecimal.valueOf(4), BigDecimal.valueOf(16)),
                 null,
                 null,
-                BigDecimal.valueOf(3));
+                BigDecimal.valueOf(3),
+                null);
 
         service.updateSettings(PROJECT, changeHours);
 
@@ -659,7 +684,8 @@ class ProjectSettingsServiceImplTest {
                 new ProjectSettingsRequest.AutoClose(false, BigDecimal.valueOf(8), BigDecimal.valueOf(16)),
                 RESOLVER,
                 null,
-                BigDecimal.valueOf(3));
+                BigDecimal.valueOf(3),
+                null);
 
         assertThatThrownBy(() -> service.updateSettings(PROJECT, request))
                 .isInstanceOfSatisfying(InvalidFieldsException.class, e -> assertThat(e.getErrors())
@@ -668,6 +694,129 @@ class ProjectSettingsServiceImplTest {
                             assertThat(err.code()).isEqualTo("MSG_NEW_PI_4");
                         }));
         verifyNoInteractions(audit);
+    }
+
+    @Test
+    void listsTheJiraIssueTypesInOrder_AC_024_1() {
+        given(repository.findDetailByProjectId(PROJECT)).willReturn(Optional.of(defaultActiveDetail()));
+        given(tracker.issueTypes("OPS")).willReturn(JIRA_TYPES);
+
+        assertThat(service.listIssueTypes(PROJECT))
+                .containsExactly(
+                        new ProjectIssueTypeResponse("10015", "Task", true),
+                        new ProjectIssueTypeResponse("10000", "Epic", false),
+                        new ProjectIssueTypeResponse("10016", "Sub-task", false));
+        verifyNoInteractions(transactionManager);
+    }
+
+    @Test
+    void refusesAStrangerAndAnswersUnavailableWhenJiraCannotBeRead_AC_024_1_AC_024_2() {
+        given(repository.findDetailByProjectId(PROJECT)).willReturn(Optional.of(defaultActiveDetail()));
+        given(tracker.issueTypes("OPS")).willReturn(TrackerIssueTypes.failed(Outcome.NOT_FOUND));
+        assertThatThrownBy(() -> service.listIssueTypes(PROJECT))
+                .isInstanceOf(ProjectTrackerUnavailableException.class);
+
+        given(people.isProjectManager(CALLER, PROJECT)).willReturn(false);
+        assertThatThrownBy(() -> service.listIssueTypes(PROJECT)).isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    void storesAChangedListOnceEachAndAuditsTheNames_AC_024_3() {
+        given(repository.findDetailByProjectId(PROJECT)).willReturn(Optional.of(defaultActiveDetail()));
+        given(issueTypes.find(PROJECT))
+                .willReturn(
+                        Optional.of(List.of("10015", "777")),
+                        Optional.of(List.of("10015", "777")),
+                        Optional.of(List.of("10000", "10015")));
+        given(tracker.issueTypes("OPS")).willReturn(JIRA_TYPES);
+
+        ProjectSettingsResponse saved =
+                service.updateSettings(PROJECT, withIssueTypes(List.of("10000", "10015", "10000")));
+
+        assertThat(saved.issueTypeIds()).containsExactly("10000", "10015");
+        InOrder order = inOrder(tracker, transactionManager, issueTypes);
+        order.verify(tracker).issueTypes("OPS");
+        order.verify(transactionManager).getTransaction(any());
+        order.verify(issueTypes).update(PROJECT, List.of("10000", "10015"));
+        assertThat(auditedIssueTypes())
+                .containsEntry("before", List.of("Task", "777"))
+                .containsEntry("after", List.of("Epic", "Task"));
+    }
+
+    @Test
+    void returnsToTheDefaultWithoutAskingJira_AC_024_3_AC_024_5() {
+        given(repository.findDetailByProjectId(PROJECT)).willReturn(Optional.of(defaultActiveDetail()));
+        given(issueTypes.find(PROJECT))
+                .willReturn(Optional.of(List.of("10015")), Optional.of(List.of("10015")), Optional.empty());
+
+        assertThat(service.updateSettings(PROJECT, withIssueTypes(null)).issueTypeIds())
+                .isNull();
+
+        verify(issueTypes).update(PROJECT, null);
+        verifyNoInteractions(tracker);
+        assertThat(auditedIssueTypes()).containsEntry("after", "Default");
+    }
+
+    @Test
+    void changesNothingForTheSameTypesInAnotherOrder_AC_018_2_AC_024_5() {
+        given(repository.findDetailByProjectId(PROJECT)).willReturn(Optional.of(defaultActiveDetail()));
+        given(issueTypes.find(PROJECT)).willReturn(Optional.of(List.of("10015", "777")));
+
+        service.updateSettings(PROJECT, withIssueTypes(List.of("777", "10015")));
+
+        verify(issueTypes, never()).update(any(), any());
+        verifyNoInteractions(tracker, audit);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("refusedIssueTypes")
+    void storesNothingForTypesThatCannotBeSaved_AC_024_4_AC_024_5(
+            String scenario, List<String> ids, TrackerIssueTypes jira, int status, String code) {
+        given(repository.findDetailByProjectId(PROJECT)).willReturn(Optional.of(defaultActiveDetail()));
+        lenient().when(tracker.issueTypes("OPS")).thenReturn(jira);
+
+        assertThatThrownBy(() -> service.updateSettings(PROJECT, withIssueTypes(ids)))
+                .isInstanceOfSatisfying(MessageCodeException.class, e -> {
+                    assertThat(e.getStatus().value()).isEqualTo(status);
+                    if (e instanceof InvalidFieldsException invalid) {
+                        assertThat(invalid.getErrors()).singleElement().satisfies(error -> {
+                            assertThat(error.field()).isEqualTo("issueTypeIds");
+                            assertThat(error.code()).isEqualTo(code);
+                        });
+                    } else {
+                        assertThat(e.getCode()).isEqualTo(code);
+                    }
+                });
+        verify(issueTypes, never()).update(any(), any());
+        verifyNoInteractions(audit, transactionManager);
+    }
+
+    private static Stream<Arguments> refusedIssueTypes() {
+        return Stream.of(
+                Arguments.of("empty list", List.of(), JIRA_TYPES, 400, "MSG01"),
+                Arguments.of("type gone from Jira", List.of("10015", "777"), JIRA_TYPES, 400, "MSG_NEW_PI_15"),
+                Arguments.of("null id", Arrays.asList("10015", null), JIRA_TYPES, 400, "MSG_NEW_PI_15"),
+                Arguments.of(
+                        "Jira down", List.of("10015"), TrackerIssueTypes.failed(Outcome.UNAVAILABLE), 503, "MSG06"));
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> auditedIssueTypes() {
+        ArgumentCaptor<Map<String, Object>> details = ArgumentCaptor.forClass(Map.class);
+        verify(audit)
+                .record(eq(AuditAction.TRACKER_CONFIGURATION_CHANGE), eq("PROJECT"), eq(PROJECT), details.capture());
+        return ((Map<String, Map<String, Object>>) details.getValue().get("changes")).get("issueTypeIds");
+    }
+
+    private static ProjectSettingsRequest withIssueTypes(List<String> ids) {
+        return new ProjectSettingsRequest(
+                true,
+                null,
+                new ProjectSettingsRequest.AutoClose(false, BigDecimal.valueOf(8), BigDecimal.valueOf(16)),
+                null,
+                null,
+                BigDecimal.valueOf(3),
+                ids);
     }
 
     private static Arguments thresholdCase(String raw) {
@@ -740,7 +889,8 @@ class ProjectSettingsServiceImplTest {
                 new ProjectSettingsRequest.AutoClose(false, reminder, close),
                 defaultResolverId,
                 needsUpdate,
-                reviewRange);
+                reviewRange,
+                null);
     }
 
     private static BigDecimal decimal(String value) {
@@ -754,7 +904,8 @@ class ProjectSettingsServiceImplTest {
                 new ProjectSettingsRequest.AutoClose(false, BigDecimal.valueOf(8), BigDecimal.valueOf(16)),
                 null,
                 new ProjectSettingsRequest.NeedsUpdate(null, null, null, null),
-                BigDecimal.valueOf(3));
+                BigDecimal.valueOf(3),
+                null);
     }
 
     private static ProjectDetailRow defaultActiveDetail() {

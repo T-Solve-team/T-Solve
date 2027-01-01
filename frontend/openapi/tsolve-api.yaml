@@ -1634,9 +1634,9 @@ paths:
         Replaces all settings in one transaction with one TRACKER_CONFIGURATION_CHANGE audit entry when anything
         changed (no audit when unchanged). Defaults in the request are ignored. 400 MSG_NEW_PI_1 (confidenceThreshold),
         MSG_NEW_PI_2 (autoClose hours), MSG_NEW_PI_3 (needsUpdate thresholds), MSG_NEW_PI_4 (defaultResolverId),
-        MSG01/MSG44 (reviewRange), MSG06 (missing/non-boolean assistEnabled or unreadable body); 401 MSG07;
+        MSG01/MSG44 (reviewRange), MSG01/MSG_NEW_PI_15 (issueTypeIds: empty, or a type Jira no longer has), MSG06 (missing/non-boolean assistEnabled or unreadable body); 401 MSG07;
         403 MSG08; 404 MSG04; 409 MSG06 (Removed Project) or MSG_NEW_PI_5 (no Done status in Jira when turning
-        autoClose on); 503 MSG06 (Jira unavailable when turning autoClose on).
+        autoClose on); 503 MSG06 (Jira unavailable when turning autoClose on or changing issueTypeIds).
       parameters:
         - { name: projectId, in: path, required: true, schema: { type: string, format: uuid } }
       requestBody:
@@ -1655,6 +1655,28 @@ paths:
         '403': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /api/v1/projects/{projectId}/issue-types:
+    get:
+      tags: [projects]
+      operationId: listProjectIssueTypes
+      summary: List the Jira issue types Issue Assist can handle in a Project.
+      description: >
+        project-integration STORY-024 (AC-024.1, AC-024.2), read live from Jira in Jira's order. Allowed for any Project
+        Manager of the Project or an Active Admin. 401 MSG07; 403 MSG08; 404 MSG04; 503 MSG06 (Jira unavailable).
+      parameters:
+        - { name: projectId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: The issue types of the Jira project.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ProjectIssueType' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
         '503': { $ref: '#/components/responses/Problem' }
   /api/v1/projects/{projectId}/members:
     get:
@@ -6031,6 +6053,15 @@ components:
                   items:
                     type: string
                   description: The issue labels; an issue with `tsolve-asked` (created from Ask T-Solve) gets no suggestion (AC-011.8).
+                issuetype:
+                  type: [object, 'null']
+                  description: >
+                    The issue type (AC-003.12). An issue of a type the Project does not support is not stored
+                    (AC-003.10); without a type the issue is supported (AC-003.11).
+                  properties:
+                    id: { type: string }
+                    subtask: { type: boolean }
+                    hierarchyLevel: { type: [integer, 'null'] }
     IssueUpdatedPayload:
       type: object
       description: >
@@ -6833,9 +6864,23 @@ components:
         defaultResolverId: { type: [string, 'null'], format: uuid }
         needsUpdate: { $ref: '#/components/schemas/ProjectNeedsUpdateSettings' }
         reviewRange: { type: number, multipleOf: 1, minimum: 1, maximum: 2147483647 }
+        issueTypeIds:
+          type: [array, 'null']
+          minItems: 1
+          description: The Jira issue types Issue Assist handles; null for the default (every type but Epic and Sub-task).
+          items: { type: string }
+    ProjectIssueType:
+      type: object
+      required: [id, name, standard]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        standard:
+          type: boolean
+          description: Whether the default supports the type (project-integration P19).
     ProjectSettings:
       type: object
-      required: [assistEnabled, confidenceThreshold, autoClose, defaultResolverId, needsUpdate, reviewRange, defaults]
+      required: [assistEnabled, confidenceThreshold, autoClose, defaultResolverId, needsUpdate, reviewRange, issueTypeIds, defaults]
       properties:
         assistEnabled: { type: boolean }
         confidenceThreshold: { type: [number, 'null'] }
@@ -6843,6 +6888,10 @@ components:
         defaultResolverId: { type: [string, 'null'], format: uuid }
         needsUpdate: { $ref: '#/components/schemas/ProjectNeedsUpdateSettings' }
         reviewRange: { type: integer, minimum: 1 }
+        issueTypeIds:
+          type: [array, 'null']
+          description: null while the default applies (every type but Epic and Sub-task).
+          items: { type: string }
         defaults: { $ref: '#/components/schemas/ProjectSettingsDefaults' }
     ProjectAutoCloseSettings:
       type: object

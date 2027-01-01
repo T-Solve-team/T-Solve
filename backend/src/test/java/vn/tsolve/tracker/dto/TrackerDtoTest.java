@@ -33,9 +33,9 @@ class TrackerDtoTest {
         // The created-issue payload reads labels and summary and treats missing ones as empty (AC-011.1).
         IssueCreatedPayload.Project project = new IssueCreatedPayload.Project("ITSUP");
         IssueCreatedPayload withLabels = new IssueCreatedPayload(new IssueCreatedPayload.Issue(
-                "ITSUP-1", new IssueCreatedPayload.Fields(project, "Printer", null, List.of("a", "b"))));
-        IssueCreatedPayload without = new IssueCreatedPayload(
-                new IssueCreatedPayload.Issue("ITSUP-2", new IssueCreatedPayload.Fields(project, null, null, null)));
+                "ITSUP-1", new IssueCreatedPayload.Fields(project, "Printer", null, List.of("a", "b"), null)));
+        IssueCreatedPayload without = new IssueCreatedPayload(new IssueCreatedPayload.Issue(
+                "ITSUP-2", new IssueCreatedPayload.Fields(project, null, null, null, null)));
 
         assertThat(withLabels.hasLabel("a")).isTrue();
         assertThat(withLabels.hasLabel("c")).isFalse();

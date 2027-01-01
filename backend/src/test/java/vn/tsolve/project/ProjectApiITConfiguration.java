@@ -18,6 +18,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import vn.tsolve.identity.TwoTenantDatabases;
 import vn.tsolve.project.service.JiraSyncRequests;
 import vn.tsolve.tracker.dto.ChatbotProjectCheck;
+import vn.tsolve.tracker.dto.TrackerIssueTypes;
 import vn.tsolve.tracker.dto.TrackerProjectList;
 import vn.tsolve.tracker.dto.TrackerProjectLookup;
 import vn.tsolve.tracker.dto.TrackerProjectLookup.Outcome;
@@ -70,11 +71,16 @@ public class ProjectApiITConfiguration {
         private static final Runnable NOTHING = () -> {};
 
         private final Map<String, TrackerProjectLookup> stubs = new ConcurrentHashMap<>();
+        private final Map<String, TrackerIssueTypes> issueTypes = new ConcurrentHashMap<>();
         private final List<String> requested = new CopyOnWriteArrayList<>();
         private volatile Runnable hook = NOTHING;
 
         public void stub(String key, TrackerProjectLookup lookup) {
             stubs.put(key, lookup);
+        }
+
+        public void stubIssueTypes(String key, TrackerIssueTypes types) {
+            issueTypes.put(key, types);
         }
 
         /** Runs during the Jira read, outside any transaction: a race barrier or a concurrent change. */
@@ -84,6 +90,7 @@ public class ProjectApiITConfiguration {
 
         public void reset() {
             stubs.clear();
+            issueTypes.clear();
             requested.clear();
             hook = NOTHING;
         }
@@ -100,6 +107,15 @@ public class ProjectApiITConfiguration {
             requested.add(key);
             hook.run();
             return stubs.getOrDefault(key, TrackerProjectLookup.failed(Outcome.NOT_FOUND));
+        }
+
+        @Override
+        public TrackerIssueTypes issueTypes(String key) {
+            if (TransactionSynchronizationManager.isActualTransactionActive()) {
+                throw new AssertionError("Jira called inside a transaction");
+            }
+            requested.add(key);
+            return issueTypes.getOrDefault(key, TrackerIssueTypes.failed(Outcome.NOT_FOUND));
         }
 
         @Override

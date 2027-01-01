@@ -19,6 +19,7 @@ Issue Assist redesign (WP-07, Jira KAN-506, 06/12/2026): the Admin activates the
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2027-01-01 | new STORY-024; STORY-018, STORY-022; P19 | **The Project Manager chooses which issue types Issue Assist answers (KAN-730).** New decision P19, STORY-024 (AC-024.1 to AC-024.10) and port `IssueTypeSettings` (AC-022.10); AC-018.1, AC-018.2, AC-018.7, AC-022.5 and AC-022.6 name the new setting; new `GET /api/v1/projects/{projectId}/issue-types`; new message `MSG_NEW_PI_15` | T-Solve answered and assigned every new Jira issue, also an Epic or a Task that asks for no help (user decision 01/01) |
 | 2026-12-31 | STORY-019, STORY-021 | AC-019.6: the help text of Automatic closing shows the numbers of the two fields instead of X and Y. AC-021.3: three labels are complete without "…" | BUG-820 (KAN-713): placeholder letters and cut labels reached the user. User decision 31/12 |
 | 2026-12-27 | STORY-015 | **Project Managers with several Departments (KAN-676).** AC-015.2: without a mapped category the Project gets the only Department all its Project Managers share. AC-015.6 and `MSG_NEW_PI_9` follow | identity ID21, user decision 27/12 |
 | 2026-12-27 | new STORY-023; STORY-001; P1, P16–P18 | **Members chosen in T-Solve while no Jira role is mapped (KAN-675).** New STORY-023 (AC-023.1 to AC-023.17): an Admin adds and removes Project Managers and Resolvers on Project Detail, a Project Manager of the Project adds and removes Resolvers. AC-001.1, AC-001.7 and AC-015.6 reworded. Decision P1 now holds only while a Jira project role is mapped. Functional 2, Out of Scope and Interface Contracts follow | Jira's Free plan refuses to change the role members of a team-managed project (checked 27/12), so its Projects could get nobody. User decisions 27/12: one source at a time; both roles |
@@ -65,6 +66,7 @@ modules" tables of triage (`AssistSettings`), tracker (`AutoCloseSettings`, `Pro
 | P16 | One source at a time (27/12) | The members of every Project of a Workspace have one source: Jira WHILE a Jira project role is mapped, T-Solve WHILE none is. Mapping the first role replaces the members chosen in T-Solve at the next run; removing the last mapping keeps the members as they are and makes them editable. |
 | P17 | Who chooses (27/12) | An Admin adds and removes Project Managers and Resolvers; a Project Manager of the Project adds and removes only its Resolvers. |
 | P18 | Who can be chosen (27/12) | Any Active Account that is not yet a member. A Resolver must also have a linked Jira account, because T-Solve assigns the Issue in Jira. The Workspace Roles Project Manager and Resolver follow the membership at once (identity ID4). |
+| P19 | Supported issue types (01/01, KAN-730) | Issue Assist handles only the Issues whose Jira issue type the Project supports. WHILE nobody has chosen, the **default** applies: every type at Jira's standard level, so not Epic (or any higher level) and not Sub-task. A Project Manager or an Admin replaces the default with a list of types, which may include an Epic or a Sub-task type. The list holds Jira's type ids, so renaming a type changes nothing. A type added in Jira afterwards is supported under the default when it is at the standard level, and is not supported under a chosen list until someone adds it. |
 
 ## Requirements
 
@@ -75,15 +77,15 @@ history until their code is removed.
 1. The Admin sees every project of the Workspace's Jira site with its state in T-Solve and activates or deactivates it (P3, P4, P8).
 2. A Project's Project Managers and Resolvers come from the Jira synchronisation, or are chosen on Project Detail while no Jira project role is mapped (P1, P16–P18); its Department comes from its Jira category or its Project Managers and is never set by hand (P6).
 3. A Project with no Project Manager or no Department waits, with the reason and the fix in Jira, and Issue Assist is off for it (P7).
-4. A Project Manager of the Project, or an Admin, sets on Project Detail: Issue Assist on or off, the confidence threshold, automatic closing (on or off, X, Y), the default Resolver, the four Needs update thresholds and the review deadline (P2, P9–P15).
-5. The other modules read these settings only through the ports `AssistSettings`, `AutoCloseSettings`, `ProjectResolvers` and `NeedsUpdateThresholds` (STORY-022).
+4. A Project Manager of the Project, or an Admin, sets on Project Detail: Issue Assist on or off, the confidence threshold, automatic closing (on or off, X, Y), the default Resolver, the supported issue types, the four Needs update thresholds and the review deadline (P2, P9–P15, P19).
+5. The other modules read these settings only through the ports `AssistSettings`, `AutoCloseSettings`, `IssueTypeSettings`, `ProjectResolvers` and `NeedsUpdateThresholds` (STORY-022).
 6. Every change of a Project's state, Department or settings is recorded in the Audit Log.
 
 ### Non-Functional — Issue Assist redesign (WP-07)
 1. Every read and write uses only the bound Workspace's database and that Workspace's Jira App token; no request supplies a Workspace.
 2. No Jira call runs inside a database transaction; a Jira failure changes no stored data.
 3. A settings Save is all-or-nothing: either every changed field and its audit entry are stored, or nothing is.
-4. The four ports only read; they never call Jira, so Issue Assist does not slow down or fail when Jira is unreachable.
+4. The five ports only read; they never call Jira, so Issue Assist does not slow down or fail when Jira is unreachable.
 5. Logs and responses contain no Jira App token and no Jira response body.
 6. The projects sync metrics (AC-015.9) use only the label `workspace` (the site name, from `TenantMetrics.workspaceTag()`) and `sync`; never an email, an Account id or another UUID; they are refreshed every `TENANT_METRICS_INTERVAL_MINUTES` minutes (default 15, defined in the identity spec and the platform spec); publishing them changes no stored data (platform WP-11).
 
@@ -206,13 +208,13 @@ These are known limits of the current dependencies, not defects of this story.
 ### STORY-018: Issue Assist and review deadline on the Settings tab (brief stories 18, 21)
 - As a Project Manager, I want to turn Issue Assist on or off, set the confidence threshold and the review deadline of my Project, so that each team chooses its level of automation and its review pace.
 - Acceptance:
-  - AC-018.1: WHEN a Project Manager of the Project or an Admin requests `GET /api/v1/projects/{projectId}/settings`, THE backend SHALL answer 200 with `assistEnabled`, `confidenceThreshold` (or null), `autoClose {enabled, reminderHours, closeHours}`, `defaultResolverId` (or null), `needsUpdate {helpfulRate, minRatings, wrongMarks, wrongDays}` (each or null), `reviewRange`, and the Workspace defaults that apply to a null value: `confidenceThreshold` from `SUGGESTION_MIN_SIMILARITY` and the four Needs update values from `REVIEW_NEEDS_UPDATE_HELPFUL_RATE`, `REVIEW_NEEDS_UPDATE_MIN_RATINGS`, `REVIEW_NEEDS_UPDATE_WRONG_MARKS` and `REVIEW_NEEDS_UPDATE_WRONG_DAYS`, read with the defaults triage AC-005.11 and ticket-review AC-017.5 use.
-  - AC-018.2: WHEN a Project Manager of the Project or an Admin sends `PUT /api/v1/projects/{projectId}/settings` with the full settings of AC-018.1 that pass AC-018.3 to AC-018.5, AC-019.2, AC-019.3, AC-020.2 and AC-021.2, THE backend SHALL store them in one transaction with one `TRACKER_CONFIGURATION_CHANGE` audit entry (details: the changed fields before and after) and answer 200 with the stored settings; a `PUT` that changes nothing SHALL record no audit entry.
+  - AC-018.1: WHEN a Project Manager of the Project or an Admin requests `GET /api/v1/projects/{projectId}/settings`, THE backend SHALL answer 200 with `assistEnabled`, `confidenceThreshold` (or null), `autoClose {enabled, reminderHours, closeHours}`, `defaultResolverId` (or null), `needsUpdate {helpfulRate, minRatings, wrongMarks, wrongDays}` (each or null), `issueTypeIds` (or null WHILE the default of P19 applies), `reviewRange`, and the Workspace defaults that apply to a null value: `confidenceThreshold` from `SUGGESTION_MIN_SIMILARITY` and the four Needs update values from `REVIEW_NEEDS_UPDATE_HELPFUL_RATE`, `REVIEW_NEEDS_UPDATE_MIN_RATINGS`, `REVIEW_NEEDS_UPDATE_WRONG_MARKS` and `REVIEW_NEEDS_UPDATE_WRONG_DAYS`, read with the defaults triage AC-005.11 and ticket-review AC-017.5 use.
+  - AC-018.2: WHEN a Project Manager of the Project or an Admin sends `PUT /api/v1/projects/{projectId}/settings` with the full settings of AC-018.1 that pass AC-018.3 to AC-018.5, AC-019.2, AC-019.3, AC-020.2, AC-021.2, AC-024.4 and AC-024.5, THE backend SHALL store them in one transaction with one `TRACKER_CONFIGURATION_CHANGE` audit entry (details: the changed fields before and after) and answer 200 with the stored settings; a `PUT` that changes nothing SHALL record no audit entry.
   - AC-018.3: IF `confidenceThreshold` is not null and is not one of 0.50, 0.55 … 0.95, THEN THE backend SHALL answer 400 `MSG_NEW_PI_1` on `confidenceThreshold` and store nothing.
   - AC-018.4: IF `reviewRange` is missing or null, THEN THE backend SHALL answer 400 MSG01 on `reviewRange`; IF it is not a whole number from 1 to 2,147,483,647, THEN 400 MSG44; in both cases it SHALL store nothing.
   - AC-018.5: IF `assistEnabled` is missing or not a boolean, or the body cannot be read, THEN THE backend SHALL answer 400 MSG06 and store nothing.
   - AC-018.6: WHILE a Project is `REMOVED`, THE backend SHALL answer 409 MSG06 to `PUT …/settings` and store nothing; THE web app SHALL show its settings read-only.
-  - AC-018.7: WHEN the Settings tab opens, THE web app SHALL show "Issue Assist" (on/off), "Confidence threshold" (a list of 0.50 to 0.95 in steps of 0.05, and "Workspace default (`{value}`)"), "Automatic closing" (STORY-019), "Default Resolver" (STORY-020), "Needs update" (STORY-021) and "Review deadline (working days)" with the help text "Working days the Project Manager has to review a Solution before it expires.", and a Save button.
+  - AC-018.7: WHEN the Settings tab opens, THE web app SHALL show "Issue Assist" (on/off), "Issue types" (STORY-024), "Confidence threshold" (a list of 0.50 to 0.95 in steps of 0.05, and "Workspace default (`{value}`)"), "Automatic closing" (STORY-019), "Default Resolver" (STORY-020), "Needs update" (STORY-021) and "Review deadline (working days)" with the help text "Working days the Project Manager has to review a Solution before it expires.", and a Save button.
   - AC-018.8: WHEN Save is answered 200, THE web app SHALL show MSG05 and the stored settings; IF it fails, THEN THE web app SHALL keep the unsaved values and show each field error below its field and any other error as its message.
   - AC-018.9: WHEN `reviewRange` changes, THE new value SHALL apply only to Solutions that enter the review queue afterwards (ticket-review AC-007.4 recalculates on send-back); it counts working days (ticket-review D-R8).
   - AC-018.10: IF the caller is neither a Project Manager of the Project nor an Active Admin, THEN THE backend SHALL answer 403 MSG08 to `GET` and `PUT …/settings` (AC-001.3).
@@ -253,11 +255,12 @@ These are known limits of the current dependencies, not defects of this story.
   - AC-022.2: THE module SHALL offer the Spring bean `AutoCloseSettings` with `AutoClose of(UUID projectId)` → `(boolean enabled, int reminderHours, int closeHours)`, answering `enabled` true only WHILE the Project is `ACTIVE` (state `ACTIVE`) and automatic closing is on.
   - AC-022.3: THE module SHALL offer the Spring bean `ProjectResolvers` with `Set<UUID> resolvers(UUID projectId)` and `Set<UUID> projectManagers(UUID projectId)` (identity `ProjectRoles`, unchanged) and `Optional<UUID> defaultResolver(UUID projectId)` (the stored one WHILE it is a Resolver of the Project, AC-020.5).
   - AC-022.4: THE module SHALL offer the Spring bean `NeedsUpdateThresholds` with `ProjectThresholds of(UUID projectId)` → `(Optional<BigDecimal> helpfulRate, Optional<Integer> minRatings, Optional<Integer> wrongMarks, Optional<Integer> wrongDays)`, the shape ticket-review's design names, each empty when not set.
-  - AC-022.5: IF the Project id is null or names no Project of the bound Workspace, THEN `AssistSettings` and `AutoCloseSettings` SHALL answer off, `ProjectResolvers` empty sets and no default, and `NeedsUpdateThresholds` all empty, without throwing; IF no Workspace is bound, THEN they SHALL throw the exception `TenantScope` throws.
-  - AC-022.6: THE four ports SHALL only read stored data: no Jira call, no write, no audit entry; IF the database read fails, THEN they SHALL throw, so the caller's job retries (triage AC-006.5).
+  - AC-022.5: IF the Project id is null or names no Project of the bound Workspace, THEN `AssistSettings` and `AutoCloseSettings` SHALL answer off, `IssueTypeSettings` the default of P19, `ProjectResolvers` empty sets and no default, and `NeedsUpdateThresholds` all empty, without throwing; IF no Workspace is bound, THEN they SHALL throw the exception `TenantScope` throws.
+  - AC-022.6: THE five ports SHALL only read stored data: no Jira call, no write, no audit entry; IF the database read fails, THEN they SHALL throw, so the caller's job retries (triage AC-006.5).
   - AC-022.7: WHEN this module provides a port, THE consumer's stand-in for it (triage AC-006.2, tracker "Required from other modules", ticket-review AC-017.8) SHALL no longer be the bean in use.
   - AC-022.8: THE module SHALL offer the Spring bean `AssistSettingsHistory` with `Optional<Instant> firstEnabledAt(UUID projectId)` and `List<ThresholdChange> thresholdChanges(UUID projectId, Instant from, Instant to)`, `ThresholdChange(Instant at, BigDecimal oldValue, BigDecimal newValue)` (null = Workspace default), oldest first (dashboard-audit AC-006.6, AC-006.8).
   - AC-022.9: WHEN an activation (AC-014.1, AC-014.2) or a `PUT …/settings` (AC-018.2) commits a change of `assistEnabled` from off to on for the first time, or of `confidenceThreshold`, THE backend SHALL store the time, and for a threshold the old and new value, in the same transaction; a Project already `ACTIVE` with Issue Assist on when this change is deployed SHALL get the time of that database change as `firstEnabledAt`, so its MTTR baseline starts there.
+  - AC-022.10: THE module SHALL offer the Spring bean `IssueTypeSettings` with `boolean supports(UUID projectId, IssueTypeRef type)`, `IssueTypeRef(String id, boolean subtask, Integer hierarchyLevel)`: WHILE the Project has a chosen list, true only when `id` is in it; otherwise true only when `subtask` is false and `hierarchyLevel` is 0 or absent (P19).
 
 ### STORY-023: Choose a Project's members in T-Solve (KAN-675)
 - As an Admin or a Project Manager of a company whose Jira roles cannot be mapped, I want to choose who manages and
@@ -281,6 +284,20 @@ These are known limits of the current dependencies, not defects of this story.
   - AC-023.15: WHEN a Project Manager is added or removed, THE backend SHALL ask identity for a synchronisation run after the commit (AC-014.4), so that the Department of STORY-015 is decided again; IF that fails, THEN the change SHALL stay and the next scheduled run decides it.
   - AC-023.16: WHILE `membersSource` is `T_SOLVE` and the Project is `ACTIVE`, THE Members tab SHALL show "Add member" and, on each row the caller may remove (P17), "Remove". "Add member" SHALL open a popup with the role (an Admin chooses Resolver or Project Manager; a Project Manager gets Resolver only), a search box and the candidates of AC-023.1, refreshed 300 ms after the last keystroke, where one or more can be selected; WHILE none is selected or an add is running, its Add button SHALL be disabled; IF there is no candidate, THEN it SHALL show MSG04.
   - AC-023.17: WHEN "Remove" is clicked, THE web app SHALL ask with MSG55 for a Resolver and `MSG_NEW_PI_14` for a Project Manager before sending the request. WHEN an add or a removal succeeds, THE web app SHALL show MSG05 and the returned members; IF it fails, THEN it SHALL show the message of the returned code, keep the popup and its selection, and leave the member list unchanged.
+
+### STORY-024: Choose the issue types that Issue Assist answers (KAN-730)
+- As a Project Manager, I want to choose which Jira issue types Issue Assist handles, so that T-Solve does not comment on or assign planning work such as an Epic (P19).
+- Acceptance:
+  - AC-024.1: WHEN a Project Manager of the Project or an Admin requests `GET /api/v1/projects/{projectId}/issue-types`, THE backend SHALL read the Jira project's issue types through the tracker and answer 200 with one item per type in Jira's order: `id`, `name` and `standard` (true when the default of P19 supports it); any other caller SHALL get 403 MSG08.
+  - AC-024.2: IF Jira cannot be read, or no longer has the project, THEN THE backend SHALL answer 503 MSG06 to that request; the other settings SHALL stay readable and can still be saved.
+  - AC-024.3: WHEN a `PUT …/settings` changes `issueTypeIds` to a list, THE backend SHALL read the Jira project's issue types before the write transaction, store the ids without repetition, and write the names of the types before and after ("Default" for null) in the audit entry of AC-018.2.
+  - AC-024.4: IF `issueTypeIds` is an empty list, THEN THE backend SHALL answer 400 MSG01 on `issueTypeIds`; IF a changed list holds an id that Jira does not return for the project, THEN 400 `MSG_NEW_PI_15` on `issueTypeIds`; in both cases it SHALL store nothing.
+  - AC-024.5: IF Jira cannot be read while a changed list is checked, THEN THE backend SHALL answer 503 MSG06 and store nothing; a `PUT` with an unchanged list or with null SHALL make no Jira call for it.
+  - AC-024.6: WHEN the Settings tab opens, THE web app SHALL show "Issue types" with one checkbox per type of AC-024.1, checked when the stored list holds it or, WHILE the default applies, when `standard` is true, and the help text "T-Solve answers only new Issues of these types."
+  - AC-024.7: WHEN the user saves without having changed a checkbox, THE web app SHALL send the stored `issueTypeIds` unchanged (null stays null); WHEN the user changed one, it SHALL send the checked ids.
+  - AC-024.8: WHEN the user clicks "Use default", THE web app SHALL check exactly the types with `standard` true and send null on Save; the button SHALL be absent WHILE the default applies and no checkbox was changed.
+  - AC-024.9: IF no checkbox is checked on Save, THEN THE web app SHALL show MSG01 below the checkboxes and send no request.
+  - AC-024.10: IF the request of AC-024.1 fails, THEN THE web app SHALL show MSG06 with "Try again" in place of the checkboxes, keep the rest of the tab usable and send the stored `issueTypeIds` unchanged on Save; WHILE Issue Assist is off or the Project is `REMOVED`, the checkboxes SHALL be read-only.
 
 ## Retired ids
 
@@ -347,11 +364,12 @@ REST, tag `projects`; `projectId` is `project.public_id`, user ids are `app_user
 | `DELETE /api/v1/projects/{projectId}/members/{userId}` | `removeProjectMember` | Project Manager of the Project (a Resolver), Admin | 200 `ProjectMemberResponse[]` (STORY-023) |
 | `GET /api/v1/projects/{projectId}/settings` | `getProjectSettings` | Project Manager of the Project, Admin | 200 `ProjectSettings` |
 | `PUT /api/v1/projects/{projectId}/settings` | `updateProjectSettings` | Project Manager of the Project, Admin | 200 `ProjectSettings` |
+| `GET /api/v1/projects/{projectId}/issue-types` | `listProjectIssueTypes` | Project Manager of the Project, Admin | 200 `[{ id, name, standard: boolean }]` |
 
 - `SiteProjectRow { jiraProjectKey, name?, categoryName?, state: NOT_IN_TSOLVE|ACTIVE|WAITING_TO_COMPLETE|REMOVED, notInJira: boolean, projectId?, departmentName?, projectManagers: string[], waitingReason?: { code: NO_PROJECT_MANAGER|PROJECT_MANAGERS_IN_SEVERAL_DEPARTMENTS|PROJECT_MANAGER_WITHOUT_DEPARTMENT, people: { fullName, departmentName? }[] } }`
 - `MyProjectRow { projectId, jiraProjectKey, departmentName?, projectManagers: string[], resolverCount, status, state, waitingReason? }`
 - `ProjectSummary { id, jiraProjectKey, jiraProjectName?, departmentName?, projectManagers: string[], status, state, waitingReason?, membersSource: JIRA|T_SOLVE }`
-- `ProjectSettings { assistEnabled: boolean, confidenceThreshold?: number, autoClose: { enabled: boolean, reminderHours: integer, closeHours: integer }, defaultResolverId?: uuid, needsUpdate: { helpfulRate?: number, minRatings?: integer, wrongMarks?: integer, wrongDays?: integer }, reviewRange: integer, defaults: { confidenceThreshold: number, helpfulRate: number, minRatings: integer, wrongMarks: integer, wrongDays: integer } }` — `defaults` is read-only and ignored on `PUT`.
+- `ProjectSettings { assistEnabled: boolean, confidenceThreshold?: number, autoClose: { enabled: boolean, reminderHours: integer, closeHours: integer }, defaultResolverId?: uuid, needsUpdate: { helpfulRate?: number, minRatings?: integer, wrongMarks?: integer, wrongDays?: integer }, issueTypeIds?: string[], reviewRange: integer, defaults: { confidenceThreshold: number, helpfulRate: number, minRatings: integer, wrongMarks: integer, wrongDays: integer } }` — `defaults` is read-only and ignored on `PUT`.
 
 Java ports (package `vn.tsolve.project.service`, STORY-022) — the names the consumers declared:
 
@@ -380,6 +398,7 @@ Messages (provisional codes until the catalog owner numbers them):
 | `MSG_NEW_PI_12` | This is the only Project Manager of `{project_key}`. Add another one first. |
 | `MSG_NEW_PI_13` | Members now come from Jira. Change them in Jira. |
 | `MSG_NEW_PI_14` | Remove `{user_name}` as Project Manager of `{project_key}`? |
+| `MSG_NEW_PI_15` | This issue type is no longer in Jira. Choose again. |
 
 Persistence (the design names the changeset): `project.department_id` becomes nullable; new columns on `project`:
 `assist_enabled` (boolean, default true), `confidence_threshold` (numeric(3,2), null), `auto_close_enabled` (boolean,
@@ -387,6 +406,9 @@ default false), `auto_close_reminder_hours` (integer, default 8), `auto_close_cl
 `default_resolver_id` (reference to `app_user`, null), `needs_update_helpful_rate` (numeric(3,2), null),
 `needs_update_min_ratings`, `needs_update_wrong_marks`, `needs_update_wrong_days` (integer, null). Existing Projects
 get the defaults of P9 and keep their Department until the first `JiraSyncFinished` decides it (AC-015.1).
+
+KAN-730: one new nullable column on `project` for the chosen issue type ids; null = the default of P19. Existing
+Projects get null, so they stop answering new Epics and Sub-tasks when the change is deployed.
 
 WP-11 (platform asks, AC-015.10): one new small table per Workspace database holding the end time of the last
 Department pass that decided every Department (`last_success_at`, null until one has) and the end time of the last pass
@@ -404,6 +426,7 @@ no Project data, no email and no Jira response.
 | identity | Spring event `JiraSyncFinished(workspaceId, runId)` after a committed run (identity AC-015.10) | Department, state and default Resolver after each run (AC-015.1, AC-020.3) |
 | tracker | `TrackerProjectService.listProjects()` with each project's category id and name (tracker AC-015.1) | Site list and Department (AC-013.1, AC-015.1) |
 | triage | `GET /api/v1/projects/{projectId}/suggestion-accuracy` (triage AC-010.1) | Accuracy table (AC-018.11) |
+| tracker | `TrackerProjectService.issueTypes(key)` (tracker AC-013.14) | Issue types of the Settings tab (AC-024.1, AC-024.3) |
 | tracker | `TrackerProjectService.findProject(key)` (unchanged) | Activate (AC-014.1), Done-status check (AC-019.3) |
 | notification | `NotificationService.notify` with type `DEFAULT_RESOLVER_CLEARED` | AC-020.3 — proposed below |
 | common | `AuditService`, `Roles.ADMIN`, `Roles.PROJECT_MANAGER`, `ProblemDetail` | Audit entries and access |

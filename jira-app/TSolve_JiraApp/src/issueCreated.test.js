@@ -59,14 +59,14 @@ describe('onIssueCreated', () => {
     await expect(onIssueCreated(event())).resolves.toBeUndefined();
 
     expect(requestJira).toHaveBeenCalledWith(
-      '/rest/api/3/issue/ITSUP-12?fields=summary%2Cdescription%2Clabels%2Cproject',
+      '/rest/api/3/issue/ITSUP-12?fields=summary%2Cdescription%2Clabels%2Cproject%2Cissuetype',
       expect.anything(),
     );
     expect(invokeRemote).toHaveBeenCalledWith(REMOTE_KEY, expect.objectContaining({ path: BACKEND_PATH, method: 'POST' }));
     expect(sentBody()).toEqual({
       issue: {
         key: 'ITSUP-12',
-        fields: { project: { key: 'ITSUP' }, summary: 'VPN keeps dropping', description: ADF, labels: ['vpn'] },
+        fields: { project: { key: 'ITSUP' }, summary: 'VPN keeps dropping', description: ADF, labels: ['vpn'], issuetype: null },
       },
     });
   });
@@ -77,7 +77,20 @@ describe('onIssueCreated', () => {
 
     await onIssueCreated(event());
 
-    expect(sentBody().issue.fields).toEqual({ project: { key: 'ITSUP' }, summary: 'VPN', description: null, labels: [] });
+    expect(sentBody().issue.fields).toEqual({ project: { key: 'ITSUP' }, summary: 'VPN', description: null, labels: [], issuetype: null });
+  });
+
+  it('sends the id, subtask and hierarchy level of the issue type (AC-003.12)', async () => {
+    jiraAnswers(200, {
+      summary: 'Plan',
+      project: { key: 'ITSUP' },
+      issuetype: { id: '10000', name: 'Epic', subtask: false, hierarchyLevel: 1, iconUrl: 'https://x.test/i.svg' },
+    });
+    backendAnswers(202);
+
+    await onIssueCreated(event());
+
+    expect(sentBody().issue.fields.issuetype).toEqual({ id: '10000', subtask: false, hierarchyLevel: 1 });
   });
 
   it('never logs the issue text (BUG-416)', async () => {

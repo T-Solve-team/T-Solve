@@ -35,8 +35,12 @@ import vn.tsolve.identity.TwoTenantDatabases;
 import vn.tsolve.identity.UserDepartmentFixtures;
 import vn.tsolve.identity.signin.port.TenantScope;
 import vn.tsolve.project.ProjectApiITConfiguration.FakeTrackerProjectService;
+import vn.tsolve.tracker.dto.IssueTypeRef;
+import vn.tsolve.tracker.dto.TrackerIssueType;
+import vn.tsolve.tracker.dto.TrackerIssueTypes;
 import vn.tsolve.tracker.dto.TrackerProjectLookup;
 import vn.tsolve.tracker.dto.TrackerStatus;
+import vn.tsolve.tracker.service.IssueTypeSettings;
 
 /** Integration tests for Project settings GET/PUT (STORY-018 to STORY-021). */
 @SpringBootTest(
@@ -76,6 +80,9 @@ class ProjectSettingsIT {
 
     @Autowired
     private FakeTrackerProjectService tracker;
+
+    @Autowired
+    private IssueTypeSettings issueTypeSettings;
 
     @BeforeEach
     void seed() {
@@ -136,15 +143,15 @@ class ProjectSettingsIT {
                 .andExpect(jsonPath("$.reviewRange").value(3));
 
         String payload = """
-                {
-                  "assistEnabled": true,
-                  "confidenceThreshold": 0.8,
-                  "autoClose": {"enabled": true, "reminderHours": 6, "closeHours": 12},
-                  "defaultResolverId": "%s",
-                  "needsUpdate": {"helpfulRate": 0.45, "minRatings": 8, "wrongMarks": 3, "wrongDays": 21},
-                  "reviewRange": 5
-                }
-                """.formatted(RESOLVER);
+            {
+              "assistEnabled": true,
+              "confidenceThreshold": 0.8,
+              "autoClose": {"enabled": true, "reminderHours": 6, "closeHours": 12},
+              "defaultResolverId": "%s",
+              "needsUpdate": {"helpfulRate": 0.45, "minRatings": 8, "wrongMarks": 3, "wrongDays": 21},
+              "reviewRange": 5
+            }
+            """.formatted(RESOLVER);
 
         perform(
                         TwoTenantDatabases.ACME,
@@ -209,15 +216,15 @@ class ProjectSettingsIT {
     @Test
     void refusesPutOnRemovedProjectAndIsolatesWorkspaces_AC_018_6_AC_018_10() throws Exception {
         String payload = """
-                {
-                  "assistEnabled": false,
-                  "confidenceThreshold": null,
-                  "autoClose": {"enabled": false, "reminderHours": 8, "closeHours": 16},
-                  "defaultResolverId": null,
-                  "needsUpdate": {"helpfulRate": null, "minRatings": null, "wrongMarks": null, "wrongDays": null},
-                  "reviewRange": 3
-                }
-                """;
+            {
+              "assistEnabled": false,
+              "confidenceThreshold": null,
+              "autoClose": {"enabled": false, "reminderHours": 8, "closeHours": 16},
+              "defaultResolverId": null,
+              "needsUpdate": {"helpfulRate": null, "minRatings": null, "wrongMarks": null, "wrongDays": null},
+              "reviewRange": 3
+            }
+            """;
         perform(
                         TwoTenantDatabases.ACME,
                         PM,
@@ -237,6 +244,67 @@ class ProjectSettingsIT {
                         get("/api/v1/projects/" + ACTIVE_PROJECT + "/settings"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("MSG04"));
+    }
+
+    @Test
+    void storesTheChosenIssueTypesAndTheDefaultAgain_AC_024_1_AC_024_3_AC_024_4_AC_022_10() throws Exception {
+        JdbcTemplate db = TwoTenantDatabases.tenantA();
+        tracker.stubIssueTypes(
+                "PSTACT",
+                TrackerIssueTypes.found(List.of(
+                        new TrackerIssueType("10015", "Task", false, 0),
+                        new TrackerIssueType("10000", "Epic", false, 1))));
+        perform(
+                        TwoTenantDatabases.ACME,
+                        PM,
+                        Set.of(Role.PROJECT_MANAGER),
+                        get("/api/v1/projects/" + ACTIVE_PROJECT + "/issue-types"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value("10015"))
+                .andExpect(jsonPath("$[0].name").value("Task"))
+                .andExpect(jsonPath("$[0].standard").value(true))
+                .andExpect(jsonPath("$[1].standard").value(false));
+        assertThat(supports("10000", 1)).isFalse();
+
+        putIssueTypes("[\"10000\"]")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.issueTypeIds[0]").value("10000"));
+
+        assertThat(supports("10000", 1)).isTrue();
+        assertThat(supports("10015", 0)).isFalse();
+        JsonNode change = mapper.readTree(db.queryForObject(
+                        "SELECT details::text FROM audit_log_entry WHERE target_id = ?", String.class, ACTIVE_PROJECT))
+                .at("/changes/issueTypeIds");
+        assertThat(change.get("before").asText()).isEqualTo("Default");
+        assertThat(change.get("after").get(0).asText()).isEqualTo("Epic");
+
+        putIssueTypes("[\"99999\"]")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[0].code").value("MSG_NEW_PI_15"));
+        assertThat(supports("10000", 1)).isTrue();
+
+        putIssueTypes("null")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.issueTypeIds").isEmpty());
+        assertThat(supports("10015", 0)).isTrue();
+    }
+
+    private boolean supports(String id, int level) {
+        return scope.runIn(
+                TwoTenantDatabases.ACME,
+                () -> issueTypeSettings.supports(ACTIVE_PROJECT, new IssueTypeRef(id, false, level)));
+    }
+
+    private ResultActions putIssueTypes(String ids) {
+        return perform(
+                TwoTenantDatabases.ACME,
+                PM,
+                Set.of(Role.PROJECT_MANAGER),
+                put("/api/v1/projects/" + ACTIVE_PROJECT + "/settings")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"assistEnabled\":true,\"autoClose\":{\"enabled\":false,\"reminderHours\":8,"
+                                + "\"closeHours\":16},\"reviewRange\":3,\"issueTypeIds\":" + ids + "}"));
     }
 
     private ResultActions perform(UUID workspace, UUID caller, Set<Role> roles, MockHttpServletRequestBuilder request) {

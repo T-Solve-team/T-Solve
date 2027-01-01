@@ -41,6 +41,7 @@ import vn.tsolve.tracker.dto.TrackerIssueRecord;
 import vn.tsolve.tracker.dto.TrackerIssueRecordPage;
 import vn.tsolve.tracker.dto.TrackerIssueState;
 import vn.tsolve.tracker.dto.TrackerIssueStatus;
+import vn.tsolve.tracker.dto.TrackerIssueType;
 import vn.tsolve.tracker.dto.TrackerProjectPage;
 import vn.tsolve.tracker.dto.TrackerProjectRef;
 import vn.tsolve.tracker.dto.TrackerRole;
@@ -283,6 +284,25 @@ public class JiraClient implements TicketTrackerClient {
             }
         }
         return List.copyOf(statuses);
+    }
+
+    @Override
+    public List<TrackerIssueType> projectIssueTypes(JiraAccount account, String projectKey) {
+        JsonNode project = call(() -> http(account)
+                .get()
+                .uri("/rest/api/3/project/{projectKey}", projectKey)
+                .retrieve()
+                .body(JsonNode.class));
+        List<TrackerIssueType> types = new ArrayList<>();
+        for (JsonNode type : items(project, "issueTypes")) {
+            JsonNode level = type.path("hierarchyLevel");
+            types.add(new TrackerIssueType(
+                    requiredString(type, "id"),
+                    requiredString(type, "name"),
+                    type.path("subtask").asBoolean(false),
+                    level.isInt() ? level.intValue() : null));
+        }
+        return List.copyOf(types);
     }
 
     @Override

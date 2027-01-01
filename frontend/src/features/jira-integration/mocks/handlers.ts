@@ -8,6 +8,7 @@ import {
   type MyProjectRow,
   type ProjectMemberResponse,
   type ProjectRole,
+  type ProjectIssueType,
   type ProjectSettings,
   type ProjectSummaryResponse,
   type SiteProjectList,
@@ -22,6 +23,7 @@ import {
   initialMembers,
   initialMyProjects,
   initialProjectSettings,
+  MOCK_ISSUE_TYPES,
   initialSiteProjects,
   MOCK_SUGGESTION_ACCURACY,
   PROJECTS,
@@ -251,6 +253,17 @@ function validateProjectSettingsBody(
     reviewRange = rawRange;
   }
 
+  const issueTypeIds = Array.isArray(body.issueTypeIds) ? body.issueTypeIds.map(String) : null;
+  if (issueTypeIds?.length === 0) {
+    fieldErrors.push({
+      field: 'issueTypeIds',
+      code: 'MSG01',
+      params: { field_name: 'issueTypeIds' },
+    });
+  } else if (issueTypeIds?.some((id) => !MOCK_ISSUE_TYPES.some((type) => type.id === id))) {
+    fieldErrors.push({ field: 'issueTypeIds', code: 'MSG_NEW_PI_15', params: {} });
+  }
+
   if (fieldErrors.length > 0) {
     const first = fieldErrors[0];
     return problem(400, first ? first.code : 'MSG06', {
@@ -270,6 +283,7 @@ function validateProjectSettingsBody(
     defaultResolverId,
     needsUpdate: { helpfulRate, minRatings, wrongMarks, wrongDays },
     reviewRange,
+    issueTypeIds,
     defaults: { ...DEFAULT_PROJECT_SETTINGS_DEFAULTS },
   };
 }
@@ -383,6 +397,15 @@ const projectHandlers: HttpHandler[] = [
 ];
 
 const memberHandlers: HttpHandler[] = [
+  http.get<{ projectId: string }>(
+    '*/api/v1/projects/:projectId/issue-types',
+    async ({ params }) => {
+      await delay(MOCK_DELAY_MS);
+      if (!projectSettings[params.projectId]) return notFound();
+      return HttpResponse.json<ProjectIssueType[]>(MOCK_ISSUE_TYPES);
+    },
+  ),
+
   http.get<{ projectId: string }>('*/api/v1/projects/:projectId/settings', async ({ params }) => {
     await delay(MOCK_DELAY_MS);
     const settings = projectSettings[params.projectId];

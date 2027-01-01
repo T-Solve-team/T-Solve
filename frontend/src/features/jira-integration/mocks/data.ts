@@ -2,6 +2,7 @@ import type {
   MemberCandidateResponse,
   MyProjectRow,
   ProjectMemberResponse,
+  ProjectIssueType,
   ProjectSettings,
   ProjectSummaryResponse,
   SiteProjectRow,
@@ -159,9 +160,17 @@ function defaultSettings(): ProjectSettings {
     defaultResolverId: null,
     needsUpdate: { helpfulRate: null, minRatings: null, wrongMarks: null, wrongDays: null },
     reviewRange: 3,
+    issueTypeIds: null,
     defaults: { ...DEFAULT_PROJECT_SETTINGS_DEFAULTS },
   };
 }
+
+export const MOCK_ISSUE_TYPES: ProjectIssueType[] = [
+  { id: '10001', name: 'Task', standard: true },
+  { id: '10002', name: 'Bug', standard: true },
+  { id: '10000', name: 'Epic', standard: false },
+  { id: '10003', name: 'Sub-task', standard: false },
+];
 
 export function initialProjectSettings(): Record<string, ProjectSettings> {
   return {
