@@ -140,8 +140,17 @@ class WorkspaceControllerTest {
                 .getContentAsString();
         assertThat(new com.fasterxml.jackson.databind.ObjectMapper()
                         .readTree(body)
-                        .size())
-                .isBetween(4, 5);
+                        .fieldNames())
+                .toIterable()
+                .containsExactlyInAnyOrder(
+                        "companyName",
+                        "jiraSiteUrl",
+                        "jiraAppConnected",
+                        "jiraAppTokenReceivedAt",
+                        "jiraAppVersion",
+                        "jiraAppUpdateAvailable",
+                        "jiraAppInstallUrl",
+                        "workingHours");
     }
 
     static Stream<MockHttpServletRequestBuilder> malformedRequests() {
