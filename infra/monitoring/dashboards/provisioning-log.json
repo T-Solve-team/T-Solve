@@ -1,0 +1,23 @@
+{
+  "uid": "tsolve-provisioning-log",
+  "title": "Workspace creation log",
+  "tags": ["tsolve"],
+  "timezone": "browser",
+  "schemaVersion": 41,
+  "version": 1,
+  "time": { "from": "now-15d", "to": "now" },
+  "templating": {
+    "list": [{ "name": "ref", "label": "Reference id", "type": "textbox", "query": "" }]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "logs",
+      "title": "Console log lines of this reference id",
+      "datasource": { "type": "loki", "uid": "loki" },
+      "gridPos": { "h": 24, "w": 24, "x": 0, "y": 0 },
+      "options": { "showTime": true, "wrapLogMessage": true, "sortOrder": "Ascending" },
+      "targets": [{ "refId": "A", "expr": "{service=\"console\"} |= \"ref=$ref \"" }]
+    }
+  ]
+}

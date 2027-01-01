@@ -54,6 +54,7 @@ const step = (
   result,
   startedAt: at(start),
   endedAt: end === null ? null : at(end),
+  logUrl: null,
 });
 
 const attempt = (extra: Partial<SignupAttempt> = {}): SignupAttempt => ({
@@ -69,6 +70,8 @@ const attempt = (extra: Partial<SignupAttempt> = {}): SignupAttempt => ({
   refusedRule: null,
   cleanupNeeded: false,
   steps: [],
+  logUrl: null,
+  logsExpired: false,
   ...extra,
 });
 
@@ -83,10 +86,23 @@ const failedAt = (failedStep: number, extra: Partial<SignupAttempt> = {}) =>
     ...extra,
   });
 
-function serveProgress(attempts: SignupAttempt[], siteUrl: string | null = null) {
+function serveProgress(
+  attempts: SignupAttempt[],
+  siteUrl: string | null = null,
+  logRetentionDays = 15,
+) {
   server.use(
-    http.get(PROGRESS_URL, () => HttpResponse.json<SignupProgress>({ attempts, siteUrl })),
+    http.get(PROGRESS_URL, () =>
+      HttpResponse.json<SignupProgress>({ attempts, siteUrl, logRetentionDays }),
+    ),
   );
+}
+
+/** The block of one attempt in the panel: the smallest one that holds its heading and reference. */
+function attemptOf(panel: HTMLElement, reference: string) {
+  let block = within(panel).getByText(new RegExp(reference));
+  while (!block.querySelector('h5')) block = block.parentElement as HTMLElement;
+  return block;
 }
 
 function serveList(content: () => SignupReview[]) {
@@ -841,6 +857,7 @@ describe('SignupsPage', () => {
                 ]
               : [],
           siteUrl: null,
+          logRetentionDays: 15,
         }),
       ),
     );
@@ -1020,6 +1037,7 @@ describe('SignupsPage', () => {
               : { ...running, steps: [step(0, 'RUNNING', 0, null)] },
           ],
           siteUrl: null,
+          logRetentionDays: 15,
         });
       }),
     );
@@ -1068,6 +1086,7 @@ describe('SignupsPage', () => {
         HttpResponse.json<SignupProgress>({
           attempts: params.id === SIGNUP_IDS.hooli ? [attempt({ referenceId: reference })] : [],
           siteUrl: null,
+          logRetentionDays: 15,
         }),
       ),
       http.post(APPROVE_URL, async () => {
@@ -1139,5 +1158,76 @@ describe('SignupsPage', () => {
     expect(await within(panel).findByRole('heading', { level: 5 })).toHaveTextContent(
       `· ${row.word}`,
     );
+  });
+
+  it('AC-013.11 opens logs in a new tab', async () => {
+    const url = (ref: string) =>
+      `https://grafana.example.test/d/tsolve-provisioning-log?ref=${ref}`;
+    serveProgress([
+      attempt({
+        logUrl: url('attempt'),
+        steps: [
+          { ...step(0, 'DONE', 0, 1), logUrl: url('checks') },
+          { ...step(1, 'DONE', 1, 2), logUrl: url('database') },
+        ],
+      }),
+    ]);
+    const { user } = await open();
+    await user.click(rowOf('Hooli').getByRole('button', { name: 'Progress' }));
+    const panel = await panelOf('Hooli');
+    await within(panel).findByText('Checks');
+
+    const links = within(panel).getAllByRole('link', { name: /Open logs/ });
+    expect(links).toHaveLength(3);
+    links.forEach((link) => {
+      expect(link).toHaveAttribute('target', '_blank');
+      expect(link.getAttribute('rel')).toContain('noreferrer');
+    });
+    const checks = stepOf(panel, 'Checks');
+    const database = stepOf(panel, 'Database');
+    expect(within(checks).getByRole('link', { name: /Open logs/ })).toHaveAttribute(
+      'href',
+      url('checks'),
+    );
+    expect(within(database).getByRole('link', { name: /Open logs/ })).toHaveAttribute(
+      'href',
+      url('database'),
+    );
+    const outside = links.filter((link) => !checks.contains(link) && !database.contains(link));
+    expect(outside).toHaveLength(1);
+    expect(outside[0]).toHaveAttribute('href', url('attempt'));
+  });
+
+  it('AC-013.12 says how long log lines are kept', async () => {
+    const url = 'https://grafana.example.test/d/tsolve-provisioning-log?ref=recent';
+    const NO_GRAFANA_REFERENCE = '5d0c7a1e-3333-4000-8000-000000000003';
+    const sentence = /Log lines are kept 30 days\./;
+    serveProgress(
+      [
+        attempt({ logUrl: url, steps: [{ ...step(0, 'DONE', 0, 1), logUrl: url }] }),
+        attempt({ referenceId: NO_GRAFANA_REFERENCE, steps: [step(0, 'DONE', 0, 1)] }),
+        attempt({
+          referenceId: EARLIER_REFERENCE,
+          logsExpired: true,
+          steps: [step(0, 'DONE', 0, 1), step(1, 'DONE', 1, 2)],
+        }),
+      ],
+      null,
+      30,
+    );
+    const { user } = await open();
+    await user.click(rowOf('Hooli').getByRole('button', { name: 'Progress' }));
+    const panel = await panelOf('Hooli');
+    await waitFor(() => expect(panel).toHaveTextContent(EARLIER_REFERENCE));
+
+    const old = attemptOf(panel, EARLIER_REFERENCE);
+    expect(within(old).getAllByText(sentence)).toHaveLength(1);
+    expect(within(old).queryByRole('link', { name: /Open logs/ })).not.toBeInTheDocument();
+    const recent = attemptOf(panel, REFERENCE);
+    expect(within(recent).getAllByRole('link', { name: /Open logs/ })).toHaveLength(2);
+    expect(within(recent).queryByText(sentence)).not.toBeInTheDocument();
+    const without = attemptOf(panel, NO_GRAFANA_REFERENCE);
+    expect(within(without).queryByRole('link', { name: /Open logs/ })).not.toBeInTheDocument();
+    expect(within(without).queryByText(sentence)).not.toBeInTheDocument();
   });
 });

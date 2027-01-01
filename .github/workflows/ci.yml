@@ -290,6 +290,9 @@ jobs:
       - name: Grafana dashboard checks
         run: bash infra/tests/grafana-dashboard.test.sh
 
+      - name: Workspace creation log view (KAN-727)
+        run: bash infra/tests/provisioning-log.test.sh
+
       - name: Grafana sign-in checks
         run: bash infra/tests/grafana-sso.test.sh
 

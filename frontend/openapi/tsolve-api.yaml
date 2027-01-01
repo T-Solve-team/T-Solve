@@ -6393,8 +6393,12 @@ components:
           description: The step running now while PROVISIONING (AC-013.1); null otherwise or when none is recorded.
     SignupProgress:
       type: object
-      required: [attempts, siteUrl]
+      required: [attempts, siteUrl, logRetentionDays]
       properties:
+        logRetentionDays:
+          type: integer
+          minimum: 1
+          description: The number of days log lines are kept (AC-013.12).
         attempts:
           type: array
           description: Newest first (AC-013.6).
@@ -6405,8 +6409,14 @@ components:
     SignupAttempt:
       type: object
       required:
-        [referenceId, operator, startedAt, endedAt, result, failedStep, reasonCode, refusedField, refusedCode, refusedRule, cleanupNeeded, steps]
+        [referenceId, operator, startedAt, endedAt, result, failedStep, reasonCode, refusedField, refusedCode, refusedRule, cleanupNeeded, steps, logUrl, logsExpired]
       properties:
+        logUrl:
+          type: [string, 'null']
+          description: The log lines of this attempt in Grafana (AC-013.11); null without a Grafana address or when the logs are no longer kept.
+        logsExpired:
+          type: boolean
+          description: The attempt started longer ago than log lines are kept (AC-013.12).
         referenceId: { type: string, format: uuid }
         operator: { type: string }
         startedAt: { type: string, format: date-time }
@@ -6426,8 +6436,11 @@ components:
           items: { $ref: '#/components/schemas/SignupAttemptStep' }
     SignupAttemptStep:
       type: object
-      required: [step, result, startedAt, endedAt]
+      required: [step, result, startedAt, endedAt, logUrl]
       properties:
+        logUrl:
+          type: [string, 'null']
+          description: The log lines of this step in Grafana (AC-013.11); null like the attempt's.
         step: { type: integer, minimum: 0, maximum: 7, description: The step number of platform AC-013.32. }
         result: { type: string, enum: [RUNNING, DONE, FAILED] }
         startedAt: { type: string, format: date-time }

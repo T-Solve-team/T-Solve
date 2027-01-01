@@ -1299,6 +1299,7 @@ Full design: `04-plans/platform-console/design.md`, section KAN-725.
 - At steps 4 to 6 a failed catalog or database write, also when our database is down (`DataAccessException` or
   `TransactionException`), is `DATABASE_WRITE`, never `UNEXPECTED` or, at step 5, `KEYCLOAK_NO_ANSWER`.
 - `infra/monitoring/dashboards/provisioning-log.json` (uid `tsolve-provisioning-log`), mounted in
-  `compose.monitoring.yml` like `tenant-load.json`.
+  `compose.monitoring.yml` like `tenant-load.json`. The dashboard opens on `now-15d` and lists the lines oldest first.
+  Task 42 also edits `.github/workflows/ci.yml` and `infra/README.md`.
 
 Edge cases: rows 1 and 2 of the console table (task 41).

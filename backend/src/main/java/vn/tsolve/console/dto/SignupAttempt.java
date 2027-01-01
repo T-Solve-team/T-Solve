@@ -19,4 +19,25 @@ public record SignupAttempt(
         String refusedCode,
         String refusedRule,
         boolean cleanupNeeded,
-        List<SignupAttemptStep> steps) {}
+        List<SignupAttemptStep> steps,
+        String logUrl,
+        boolean logsExpired) {
+
+    public SignupAttempt withLogs(String url, boolean expired, List<SignupAttemptStep> linkedSteps) {
+        return new SignupAttempt(
+                referenceId,
+                operator,
+                startedAt,
+                endedAt,
+                result,
+                failedStep,
+                reasonCode,
+                refusedField,
+                refusedCode,
+                refusedRule,
+                cleanupNeeded,
+                linkedSteps,
+                url,
+                expired);
+    }
+}

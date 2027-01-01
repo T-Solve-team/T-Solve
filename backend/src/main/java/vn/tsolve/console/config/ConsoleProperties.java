@@ -34,7 +34,8 @@ public record ConsoleProperties(
         String signupTokenSecret,
         @DefaultValue("3s") Duration signupMxTimeout,
         @DefaultValue("24h") Duration signupCodeRetention,
-        @DefaultValue("3") int progressPollSeconds) {
+        @DefaultValue("3") int progressPollSeconds,
+        @DefaultValue("15") int logRetentionDays) {
 
     /** The placeholder of {@code GRAFANA_TENANT_DASHBOARD_URL} that the Workspace's site name replaces (AC-007.9). */
     public static final String SITE_NAME_TOKEN = "{siteName}";
@@ -43,6 +44,9 @@ public record ConsoleProperties(
         // 0 would make the browser read without pause.
         if (progressPollSeconds < 1) {
             throw new IllegalStateException("CONSOLE_PROGRESS_POLL_SECONDS must be at least 1");
+        }
+        if (logRetentionDays < 1) {
+            throw new IllegalStateException("CONSOLE_LOG_RETENTION_DAYS must be at least 1");
         }
         signupFreeEmailDomains = signupFreeEmailDomains == null ? List.of() : List.copyOf(signupFreeEmailDomains);
     }

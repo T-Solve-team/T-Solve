@@ -18,14 +18,27 @@ function duration(startedAt: string, endedAt: string | null): string {
   return seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
 }
 
+/** The Grafana log lines of an attempt or a step (AC-013.11). */
+function LogLink({ url }: { url: string | null }) {
+  return (
+    url && (
+      <Typography.Link href={url} target="_blank" rel="noreferrer">
+        Open logs
+      </Typography.Link>
+    )
+  );
+}
+
 /** One attempt: result, every step reached and, when it failed, what to do next (AC-013.5, AC-013.7). */
 function Attempt({
   attempt,
   siteUrl,
+  logRetentionDays,
   creating,
 }: {
   attempt: SignupAttempt;
   siteUrl: string | null;
+  logRetentionDays: number;
   /** Its Sign-up is being created and is not stuck. */
   creating: boolean;
 }) {
@@ -46,6 +59,12 @@ function Attempt({
         {formatDateTime(attempt.startedAt)} · {result}
       </Typography.Title>
       <Typography.Text type="secondary">Reference: {attempt.referenceId}</Typography.Text>
+      {attempt.logsExpired && (
+        <Typography.Text type="secondary">
+          Log lines are kept {logRetentionDays} days.
+        </Typography.Text>
+      )}
+      <LogLink url={attempt.logUrl} />
       <ol className={styles.steps}>
         {attempt.steps.map((step) => (
           <li key={step.step}>
@@ -58,6 +77,7 @@ function Attempt({
                 {dayjs(step.startedAt).tz(APP_TIME_ZONE).format('HH:mm:ss')} ·{' '}
                 {duration(step.startedAt, step.endedAt)}
               </Typography.Text>
+              <LogLink url={step.logUrl} />
             </Flex>
           </li>
         ))}
@@ -123,6 +143,7 @@ export function SignupProgressDrawer({ signup, pollMs, onClose }: SignupProgress
               key={attempt.referenceId}
               attempt={attempt}
               siteUrl={progress.data.siteUrl}
+              logRetentionDays={progress.data.logRetentionDays}
               creating={creating}
             />
           ))}

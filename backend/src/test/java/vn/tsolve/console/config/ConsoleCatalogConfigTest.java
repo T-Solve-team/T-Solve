@@ -78,7 +78,8 @@ class ConsoleCatalogConfigTest {
                 "secret",
                 Duration.ofSeconds(3),
                 Duration.ofHours(24),
-                3);
+                3,
+                15);
         @SuppressWarnings("unchecked")
         ObjectProvider<Clock> clocks = mock(ObjectProvider.class);
         when(clocks.getIfAvailable(any())).thenReturn(Clock.systemUTC());

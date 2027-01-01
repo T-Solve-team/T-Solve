@@ -5,10 +5,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.env.YamlPropertySourceLoader;
@@ -45,7 +47,8 @@ class ConsolePropertiesTest {
                 secret,
                 null,
                 null,
-                3);
+                3,
+                15);
 
         assertThatThrownBy(() -> SignupCodeConfig.requireTokenSecret(properties))
                 .hasMessageContaining("SIGNUP_TOKEN_SECRET");
@@ -92,7 +95,8 @@ class ConsolePropertiesTest {
         assertThat(properties.grafanaDashboardFor(" ")).isEmpty();
         assertThat(properties.grafanaDashboardFor(null)).isEmpty();
         var unset = new ConsoleProperties(
-                null, 10, 5, 60, 5, 10, 30, 30, 30, 10, 0.05, 20, 24, 300, 100, 30, null, null, null, null, null, 3);
+                null, 10, 5, 60, 5, 10, 30, 30, 30, 10, 0.05, 20, 24, 300, 100, 30, null, null, null, null, null, 3,
+                15);
         assertThat(unset.signupFreeEmailDomains()).isEmpty();
     }
 
@@ -115,8 +119,38 @@ class ConsolePropertiesTest {
         });
     }
 
-    /** The real application.yml, with no variable of this machine: only the ones given here. */
+    @ParameterizedTest
+    @CsvSource({",15", "7,7"})
+    void logRetentionDaysComeFromTheEnvironment_AC_013_12(String variable, int days) {
+        var variables = variable == null
+                ? Map.<String, Object>of()
+                : Map.<String, Object>of("CONSOLE_LOG_RETENTION_DAYS", variable);
+
+        withApplicationYaml(variables).run(context -> {
+            assertThat(context).hasNotFailed();
+            assertThat(context.getBean(ConsoleProperties.class))
+                    .extracting("logRetentionDays")
+                    .isEqualTo(days);
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "-1"})
+    void logRetentionBelowOneStopsTheStart_edge_2(String days) {
+        withApplicationYaml(Map.of("CONSOLE_LOG_RETENTION_DAYS", days)).run(context -> {
+            assertThat(context).hasFailed();
+            assertThat(context.getStartupFailure()).hasStackTraceContaining("CONSOLE_LOG_RETENTION_DAYS");
+        });
+    }
+
     private static ApplicationContextRunner withApplicationYaml(String pollSeconds) {
+        return withApplicationYaml(Map.of("CONSOLE_PROGRESS_POLL_SECONDS", (Object) pollSeconds));
+    }
+
+    /** The real application.yml, with no variable of this machine: only the ones given here. */
+    private static ApplicationContextRunner withApplicationYaml(Map<String, Object> given) {
+        var variables = new HashMap<String, Object>(given);
+        variables.put("REGISTRY_DB_URL", "jdbc:test");
         return new ApplicationContextRunner()
                 .withInitializer(context -> {
                     var sources = context.getEnvironment().getPropertySources();
@@ -130,9 +164,7 @@ class ConsolePropertiesTest {
                     } catch (IOException exception) {
                         throw new UncheckedIOException(exception);
                     }
-                    sources.addFirst(new MapPropertySource(
-                            "variables",
-                            Map.of("REGISTRY_DB_URL", "jdbc:test", "CONSOLE_PROGRESS_POLL_SECONDS", pollSeconds)));
+                    sources.addFirst(new MapPropertySource("variables", variables));
                 })
                 .withUserConfiguration(ConsoleConfig.class);
     }
@@ -160,6 +192,7 @@ class ConsolePropertiesTest {
                 null,
                 null,
                 null,
-                3);
+                3,
+                15);
     }
 }

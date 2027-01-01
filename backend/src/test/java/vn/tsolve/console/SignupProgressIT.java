@@ -16,6 +16,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import vn.tsolve.common.security.WithTSolveUser;
@@ -32,8 +33,12 @@ import vn.tsolve.identity.service.WorkspaceAccountReader;
     WorkspaceLoadServiceImpl.class,
     ConsoleRestClients.class
 })
+@TestPropertySource(
+        properties = "GRAFANA_TENANT_DASHBOARD_URL=https://grafana.example.test/d/tenant-load?var-workspace={siteName}")
 class SignupProgressIT extends SignupReviewTestSupport {
 
+    private static final String LOG_PAGE = "https://grafana.example.test/d/tsolve-provisioning-log";
+    private static final int RETENTION_SECONDS = 15 * 24 * 60 * 60;
     private static final String OTHER_OPERATOR = "second@tsolve.io.vn";
     private static final String SITE_URL = "https://acme.example.test";
 
@@ -140,7 +145,7 @@ class SignupProgressIT extends SignupReviewTestSupport {
         step(oldest, 0, "DONE", 3000);
         step(attempt(seed("other", "PROVISIONING", 500), "RUNNING", null, 50), 0, "RUNNING", 50);
 
-        String expected = "{\"siteUrl\":null,\"attempts\":["
+        String expected = "{\"siteUrl\":null,\"logRetentionDays\":15,\"attempts\":["
                 + attemptJson(
                         newest,
                         100,
@@ -148,7 +153,7 @@ class SignupProgressIT extends SignupReviewTestSupport {
                         null,
                         null,
                         false,
-                        stepJson(0, "DONE", 100) + "," + stepJson(1, "RUNNING", 90))
+                        stepJson(newest, 0, "DONE", 100) + "," + stepJson(newest, 1, "RUNNING", 90))
                 + ","
                 + attemptJson(
                         middle,
@@ -157,7 +162,11 @@ class SignupProgressIT extends SignupReviewTestSupport {
                         2,
                         "KEYCLOAK_NO_ANSWER",
                         false,
-                        stepJson(0, "DONE", 2000) + "," + stepJson(1, "DONE", 1990) + "," + stepJson(2, "FAILED", 1980))
+                        stepJson(middle, 0, "DONE", 2000)
+                                + ","
+                                + stepJson(middle, 1, "DONE", 1990)
+                                + ","
+                                + stepJson(middle, 2, "FAILED", 1980))
                 + ","
                 + attemptJson(
                         oldest,
@@ -166,7 +175,7 @@ class SignupProgressIT extends SignupReviewTestSupport {
                         1,
                         "DATABASE_CREATE",
                         true,
-                        stepJson(0, "DONE", 3000) + "," + stepJson(1, "FAILED", 2990))
+                        stepJson(oldest, 0, "DONE", 3000) + "," + stepJson(oldest, 1, "FAILED", 2990))
                 + "]}";
 
         progress(id, operator(ACTOR))
@@ -178,7 +187,72 @@ class SignupProgressIT extends SignupReviewTestSupport {
     void progressIsEmptyForAnOldSignup_AC_013_6() throws Exception {
         progress(id, operator(ACTOR))
                 .andExpect(status().isOk())
-                .andExpect(content().json("{\"attempts\":[],\"siteUrl\":null}", true));
+                .andExpect(content().json("{\"attempts\":[],\"siteUrl\":null,\"logRetentionDays\":15}", true));
+    }
+
+    @Test
+    void attemptAndStepCarryTheLogUrl_AC_013_11() throws Exception {
+        UUID earlier = attempt(id, "FAILED", "DATABASE_CREATE", 3000);
+        step(earlier, 0, "DONE", 3000);
+        step(earlier, 1, "FAILED", 2990);
+        UUID later = attempt(id, "SUCCEEDED", null, 900);
+        step(later, 7, "DONE", 880);
+
+        JsonNode attempts = progressBody().path("attempts");
+
+        assertLogUrl(attempts.path(0), logUrl(later, 900, "now"));
+        assertLogUrl(attempts.path(0).path("steps").path(0), logUrl(later, 880, millis(875 - 5)));
+        assertLogUrl(attempts.path(1), logUrl(earlier, 3000, "now"));
+        assertLogUrl(attempts.path(1).path("steps").path(0), logUrl(earlier, 3000, millis(2995 - 5)));
+        assertLogUrl(attempts.path(1).path("steps").path(1), logUrl(earlier, 2990, millis(2985 - 5)));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"RUNNING,", "FAILED,TIMEOUT"})
+    void unfinishedStepLogsRunToNow_edge_1(String result, String reason) throws Exception {
+        UUID unfinished = attempt(id, result, reason, 900);
+        step(unfinished, 2, "RUNNING", 890);
+
+        JsonNode step = progressBody().path("attempts").path(0).path("steps").path(0);
+
+        assertLogUrl(step, logUrl(unfinished, 890, "now"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0,false", "1,true"})
+    void noUrlForAnOldAttempt_AC_013_12(int secondsOver, boolean expired) throws Exception {
+        int age = RETENTION_SECONDS + secondsOver;
+        UUID old = attempt(id, "FAILED", "UNEXPECTED", age);
+        step(old, 0, "FAILED", age - 10);
+        UUID recent = attempt(id, "SUCCEEDED", null, 900);
+        step(recent, 7, "DONE", 880);
+
+        JsonNode attempts = progressBody().path("attempts");
+        JsonNode newer = attempts.path(0);
+        JsonNode older = attempts.path(1);
+
+        assertLogUrl(newer, logUrl(recent, 900, "now"));
+        assertLogUrl(newer.path("steps").path(0), logUrl(recent, 880, millis(875 - 5)));
+        assertThat(newer.path("logsExpired").asText()).isEqualTo("false");
+        assertLogUrl(older, expired ? null : logUrl(old, age, "now"));
+        assertLogUrl(older.path("steps").path(0), expired ? null : logUrl(old, age - 10, millis(age - 15 - 5)));
+        assertThat(older.path("logsExpired").asText()).isEqualTo(String.valueOf(expired));
+    }
+
+    /** The link from 5 seconds before a start that was {@code age} seconds ago. */
+    private static String logUrl(UUID attempt, int age, String to) {
+        return LOG_PAGE + "?var-ref=" + attempt + "&from=" + millis(age + 5) + "&to=" + to;
+    }
+
+    /** The epoch milliseconds {@code age} seconds before NOW. */
+    private static String millis(int age) {
+        return String.valueOf(NOW.minusSeconds(age).toEpochMilli());
+    }
+
+    private static void assertLogUrl(JsonNode node, String expected) {
+        assertThat(node.has("logUrl")).as("logUrl is present").isTrue();
+        assertThat(node.get("logUrl").isNull() ? null : node.get("logUrl").asText())
+                .isEqualTo(expected);
     }
 
     @ParameterizedTest
@@ -331,7 +405,7 @@ class SignupProgressIT extends SignupReviewTestSupport {
         return """
                 {"referenceId":"%s","operator":"%s","startedAt":"%s","endedAt":%s,"result":"%s","failedStep":%s,
                  "reasonCode":%s,"refusedField":null,"refusedCode":null,"refusedRule":null,"cleanupNeeded":%s,
-                 "steps":[%s]}
+                 "logUrl":"%s","logsExpired":false,"steps":[%s]}
                 """.formatted(
                         attempt,
                         ACTOR,
@@ -341,12 +415,14 @@ class SignupProgressIT extends SignupReviewTestSupport {
                         failedStep,
                         reason == null ? "null" : "\"" + reason + "\"",
                         cleanupNeeded,
+                        logUrl(attempt, age, "now"),
                         steps);
     }
 
-    private static String stepJson(int step, String result, int age) {
-        return "{\"step\":%d,\"result\":\"%s\",\"startedAt\":\"%s\",\"endedAt\":%s}"
-                .formatted(step, result, NOW.minusSeconds(age), endedAt(result, age));
+    private static String stepJson(UUID attempt, int step, String result, int age) {
+        String to = "RUNNING".equals(result) ? "now" : millis(age - 5 - 5);
+        return "{\"step\":%d,\"result\":\"%s\",\"startedAt\":\"%s\",\"endedAt\":%s,\"logUrl\":\"%s\"}"
+                .formatted(step, result, NOW.minusSeconds(age), endedAt(result, age), logUrl(attempt, age, to));
     }
 
     private static String endedAt(String result, int age) {

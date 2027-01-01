@@ -1,8 +1,11 @@
 package vn.tsolve.console.service.impl;
 
 import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -25,6 +28,7 @@ import vn.tsolve.console.config.ConsoleCatalog;
 import vn.tsolve.console.config.ConsoleProperties;
 import vn.tsolve.console.dto.OperatorAuditRecord;
 import vn.tsolve.console.dto.SignupApproved;
+import vn.tsolve.console.dto.SignupAttempt;
 import vn.tsolve.console.dto.SignupProgress;
 import vn.tsolve.console.dto.SignupRejected;
 import vn.tsolve.console.dto.SignupReview;
@@ -100,7 +104,30 @@ public class SignupReviewServiceImpl implements SignupReviewService {
     public SignupProgress progress(UUID id) {
         var signup = signups.find(id).orElseThrow(() -> new NotFoundException("MSG04", Map.of()));
         String siteUrl = "APPROVED".equals(signup.status()) ? origin.replace("{slug}", signup.siteName()) : null;
-        return new SignupProgress(attempts.history(id), siteUrl);
+        Instant oldest = clock.instant().minus(Duration.ofDays(settings.logRetentionDays()));
+        var history = attempts.history(id).stream()
+                .map(attempt -> withLogs(attempt, attempt.startedAt().isBefore(oldest)))
+                .toList();
+        return new SignupProgress(history, siteUrl, settings.logRetentionDays());
+    }
+
+    /** The Grafana links of an attempt and its steps (AC-013.11); none once its lines are gone (AC-013.12). */
+    private SignupAttempt withLogs(SignupAttempt attempt, boolean expired) {
+        var page = expired
+                ? Optional.<String>empty()
+                : settings.grafanaPage("/d/tsolve-provisioning-log?var-ref=" + attempt.referenceId());
+        var steps = attempt.steps().stream()
+                .map(step -> step.withLogUrl(page.map(url -> logRange(url, step.startedAt(), step.endedAt()))
+                        .orElse(null)))
+                .toList();
+        return attempt.withLogs(
+                page.map(url -> logRange(url, attempt.startedAt(), null)).orElse(null), expired, steps);
+    }
+
+    /** 5 s on each side: a step's first line is written before its start is recorded. No end means "now". */
+    private static String logRange(String url, Instant from, Instant to) {
+        return url + "&from=" + from.minusSeconds(5).toEpochMilli() + "&to="
+                + (to == null ? "now" : to.plusSeconds(5).toEpochMilli());
     }
 
     private static FieldMessageCodeException badField(String field) {

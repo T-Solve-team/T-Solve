@@ -4635,3 +4635,7 @@
 {"ts":"2027-01-01T07:42:40.389Z","type":"feature-status","module":"workspace","feature":"jira-app-version-and-removal","from":"in-progress","to":"evaluating"}
 {"ts":"2027-01-01T07:42:40.676Z","type":"feature-status","module":"jira-app","feature":"pre-uninstall-trigger","from":"in-progress","to":"evaluating"}
 {"ts":"2027-01-01T07:42:40.948Z","type":"feature-status","module":"notification","feature":"jira-app-removed","from":"in-progress","to":"evaluating"}
+{"ts":"2027-01-01T14:14:17.819Z","type":"feature-status","module":"platform-console","feature":"creation-log-link","from":"pending","to":"in-progress"}
+{"ts":"2027-01-01T14:14:18.019Z","type":"feature-status","module":"platform-console","feature":"creation-log-link","from":"in-progress","to":"evaluating"}
+{"ts":"2027-01-01T14:14:18.226Z","type":"feature-status","module":"platform","feature":"creation-log-view","from":"pending","to":"in-progress"}
+{"ts":"2027-01-01T14:14:18.439Z","type":"feature-status","module":"platform","feature":"creation-log-view","from":"in-progress","to":"evaluating"}
