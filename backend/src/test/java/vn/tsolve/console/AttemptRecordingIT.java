@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -428,6 +429,36 @@ class AttemptRecordingIT extends SignupReviewTestSupport {
         assertThat(attempt).containsEntry("cleanup_needed", ending.equals("FAILURE"));
         assertThat(step((UUID) attempt.get("attempt_id"), 1))
                 .containsEntry("result", ending.equals("FAILURE") ? "FAILED" : "DONE");
+    }
+
+    @Test
+    void noUrlWithoutGrafana_AC_013_12() throws Exception {
+        creation(progress -> {
+            complete(progress);
+            return workspace("acme", "acme.test");
+        });
+        approve(id, ACTOR, 0).andExpect(status().isOk());
+
+        assertNoLogUrl(false);
+        tick(16 * 24 * 60 * 60);
+        assertNoLogUrl(true);
+    }
+
+    /** The one attempt and its eight steps carry a null log URL. */
+    private void assertNoLogUrl(boolean expired) throws Exception {
+        String body = mvc.perform(get(PATH + "/{id}/progress", id).with(operator(ACTOR)))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        JsonNode attempt = mapper.readTree(body).path("attempts").path(0);
+        assertThat(attempt.has("logUrl")).as("logUrl is present").isTrue();
+        assertThat(attempt.get("logUrl").isNull()).isTrue();
+        assertThat(attempt.path("logsExpired").asText()).isEqualTo(String.valueOf(expired));
+        assertThat(attempt.path("steps")).hasSize(8).allSatisfy(step -> {
+            assertThat(step.has("logUrl")).as("logUrl is present").isTrue();
+            assertThat(step.get("logUrl").isNull()).isTrue();
+        });
     }
 
     /** What the mocked platform does with the receiver of one creation. */
