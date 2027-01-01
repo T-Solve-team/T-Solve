@@ -19,6 +19,8 @@ export function mockLink(type: Type, targetType: TargetType, targetId: string): 
       return type === NotificationType.PROJECT_HANDED_OVER
         ? '/review?tab=queue'
         : `/jira-integration/projects/${targetId}`;
+    case NotificationTargetType.WORKSPACE:
+      return '/workspace-settings?tracker=jira';
   }
 }
 

@@ -7414,7 +7414,7 @@ components:
         - DEFAULT_RESOLVER_CLEARED
     NotificationTargetType:
       type: string
-      enum: [ISSUE, SOLUTION, KNOWLEDGE_GAP, PROJECT]
+      enum: [ISSUE, SOLUTION, KNOWLEDGE_GAP, PROJECT, WORKSPACE]
     Notification:
       type: object
       required: [id, type, targetType, targetId, targetTitle, text, createdAt, readAt, link]
@@ -7435,6 +7435,7 @@ components:
           type: string
           nullable: true
         createdAt:
+        - JIRA_APP_REMOVED
           type: string
           format: date-time
         readAt:
