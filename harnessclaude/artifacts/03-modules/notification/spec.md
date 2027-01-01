@@ -10,6 +10,7 @@ owner: BA
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2027-01-01 | N2 | N2: fourteen types — new `JIRA_APP_REMOVED` with the new target Workspace (KAN-731) | Admins must learn at once that Issue Assist stopped (workspace AC-023.6); user decision 01/01: in T-Solve and by email |
 | 2026-12-14 | STORY-004, STORY-005 | AC-004.4 reworded: only a notification whose `link` is null is shown without a link; the Knowledge gap screen has shipped, so its notifications follow AC-004.1 (BUG-468). New AC-005.11: an Issue Assist notice with a blank issue key is still stored and emailed, keyed by its event key, with no in-app link and neither email button (BUG-459); AC-003.2 and the `Notification.link` field become nullable for that case; table "Targets and links" follows | Notification module evaluation (#553): BUG-459 and BUG-468. User decision 14/12 (Phạm Tùng Dương): send the email without "Open in Jira" for a blank key; link Knowledge gap notifications |
 | 2026-12-09 | — (N4) | N4: the deadline notice covers tickets due after today and at most N working days away, as ticket-review AC-020.4 | Review of PR #464 (ticket-review changelog 2026-12-09); approved by the user |
 | 2026-12-08 | STORY-001 (N2) | Catalogue senders name the ticket-review criteria (AC-010.1, AC-020.1–020.4); the two "Proposed shared changes" for ticket-review are removed, because ticket-review now calls `notify` itself. No criterion changed | Cross-check of the Issue Assist specs (`02-discovery/issue-assist-spec-conflicts.md` A1, A7, fix F1), applied in ticket-review 08/12 |
@@ -24,7 +25,7 @@ owner: BA
 | # | Question | Decision |
 |---|----------|----------|
 | N1 | The "shared event table" of the brief | No shared table (user decision 05/12). Each module keeps its own history: the Issue timeline in `issue_assist_event` (tracker TR8), review history in `ticket_decision` (ticket-review), the Audit Log in `audit_log_entry` (dashboard-audit). This module owns only the table `notification` and receives events by a direct call to `NotificationService.notify` from the sender. The shared part is the **catalogue of notification types** (N2), which every sender uses by name. The brief's wording goes to "Proposed shared changes". |
-| N2 | The notification types | The thirteen types of the table "Notification types" below, with their target, recipients and whether an email is sent (user decision 05/12; `KNOWLEDGE_GAP_REOPENED` and `DEFAULT_RESOLVER_CLEARED` added 07/12 for knowledge-gap and project-integration). The sender picks the recipients; this module never computes them. |
+| N2 | The notification types | The fourteen types of the table "Notification types" below, with their target, recipients and whether an email is sent (user decision 05/12; `KNOWLEDGE_GAP_REOPENED` and `DEFAULT_RESOLVER_CLEARED` added 07/12 for knowledge-gap and project-integration; `JIRA_APP_REMOVED` added 01/01 for workspace). The sender picks the recipients; this module never computes them. |
 | N3 | The existing review email (ticket-review STORY-010, KAN-155) | This module sends every email of the catalogue, the Reject and Request Changes emails included, with one shared layout taken from the KAN-155 email (user decision 05/12). ticket-review stops composing them and calls `notify` with SOLUTION_REJECTED or SOLUTION_CHANGES_REQUESTED instead ("Proposed shared changes"). |
 | N4 | Who detects REVIEW_DEADLINE_NEAR | ticket-review's nightly JOB-02 calls `notify` for each Ticket in Pending review whose review due date is after today and at most N working days away, N = `REVIEW_DEADLINE_NOTICE_DAYS` (default 1), once per Ticket and due date (user decision 05/12; "Proposed shared changes"). This module has no job reading another module's table. |
 | N5 | How the bell refreshes | Real time (PO review of PR #398; user decision 05/12): the browser keeps one Server-Sent Events stream open to the web process, `GET /api/v1/notifications/stream`. Whatever process changes an Account's notifications (web or worker) runs `pg_notify` on the Workspace database after its transaction commits, naming only the recipient Account UUIDs; each web replica `LISTEN`s on the database of every Workspace that has at least one open stream on it, and pushes the new unread count to that Account's open streams. No WebSocket, no new Maven or npm dependency (Spring MVC `SseEmitter`, the PostgreSQL JDBC driver, and the browser's fetch-based SSE transport). The stream carries the unread count only; the dropdown and the list reload through the REST endpoints. |
@@ -51,6 +52,7 @@ owner: BA
 | KNOWLEDGE_GAP_REOPENED | knowledge-gap AC-006.2 (brief story 59) | Knowledge gap | the assignee | no | Knowledge gap reopened |
 | PROJECT_HANDED_OVER | identity AC-016.2 (brief story 77) | Project | the previous and the new Project Manager | no | Project handed over |
 | DEFAULT_RESOLVER_CLEARED | project-integration AC-020.3 | Project | the Project Managers of the Project | no | Default Resolver cleared |
+| JIRA_APP_REMOVED | workspace AC-023.6 | Workspace | every active Admin of the Workspace | yes | Jira App removed |
 
 ### Targets and links
 
@@ -60,6 +62,7 @@ owner: BA
 | Solution | Ticket UUID | Solution Detail, `/tickets/<uuid>` | "Open in T-Solve"; for SOLUTION_REJECTED and SOLUTION_CHANGES_REQUESTED also "Update in Jira" (AC-005.10) |
 | Knowledge gap | Knowledge gap UUID | the Knowledge gap's detail, `/knowledge-gaps/<uuid>` (knowledge-gap AC-010.4) | "Open in T-Solve" |
 | Project | Project UUID | PROJECT_HANDED_OVER: Review, `/review-queue`; DEFAULT_RESOLVER_CLEARED: Project Detail, `/jira-integration/projects/<uuid>` (project-integration AC-013.9) | "Open in T-Solve" |
+| Workspace | Workspace UUID | Workspace Settings with the tracker open, `/workspace-settings?tracker=jira` (workspace AC-015.5) | "Open in T-Solve" |
 
 The email link is the Workspace site origin (`TSOLVE_SITE_ORIGIN_TEMPLATE` with the Workspace slug, as the identity
 Jira link request builds it) followed by the in-app path.
@@ -201,8 +204,8 @@ Jira link request builds it) followed by the in-app path.
   N3) and `ticket-repository`; their log stand-ins are replaced by calls to it. `NotificationType` is the catalogue
   of N2 (ISSUE_HANDED_OVER, ISSUE_ACTION_FAILED, SOLUTION_WAITING_REVIEW, REVIEW_DEADLINE_NEAR,
   SOLUTION_CHANGES_REQUESTED, SOLUTION_REJECTED, SOLUTION_APPROVED, SOLUTION_NEEDS_UPDATE, SOLUTION_UPDATE_ASSIGNED,
-  KNOWLEDGE_GAP_ASSIGNED, KNOWLEDGE_GAP_REOPENED, PROJECT_HANDED_OVER, DEFAULT_RESOLVER_CLEARED). `NotificationTarget` = (`targetType` ISSUE | SOLUTION | KNOWLEDGE_GAP
-  | PROJECT, `targetId` — the Jira issue key for ISSUE, else the UUID as text, `title`, optional `key` — the source
+  KNOWLEDGE_GAP_ASSIGNED, KNOWLEDGE_GAP_REOPENED, PROJECT_HANDED_OVER, DEFAULT_RESOLVER_CLEARED, JIRA_APP_REMOVED). `NotificationTarget` = (`targetType` ISSUE | SOLUTION | KNOWLEDGE_GAP
+  | PROJECT | WORKSPACE, `targetId` — the Jira issue key for ISSUE, else the UUID as text, `title`, optional `key` — the source
   ticket key of a Solution, optional `jiraIssueKey` — the Jira issue of a Solution written from it, for AC-005.10, optional `projectName`). `text` is optional (reason, comment or signal, at most 1,000
   characters). `eventKey` is optional; with it a repeated call is ignored (AC-001.3).
 - `GET /api/v1/notifications?unread=&page=&size=` → `NotificationPage` of `Notification` {`id` UUID, `type`,

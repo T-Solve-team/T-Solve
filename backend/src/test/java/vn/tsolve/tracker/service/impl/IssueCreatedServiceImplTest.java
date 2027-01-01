@@ -28,11 +28,14 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.dao.DataIntegrityViolationException;
 import vn.tsolve.common.security.JiraAppPrincipal;
 import vn.tsolve.common.tenant.TenantContext;
@@ -42,12 +45,14 @@ import vn.tsolve.platform.dto.WorkspaceSummary;
 import vn.tsolve.platform.service.WorkspaceCatalog;
 import vn.tsolve.project.service.ProjectService;
 import vn.tsolve.tracker.dto.IssueCreatedPayload;
+import vn.tsolve.tracker.dto.IssueTypeRef;
 import vn.tsolve.tracker.dto.SuggestionJobRequest;
 import vn.tsolve.tracker.entity.SuggestionResult;
 import vn.tsolve.tracker.repository.SuggestionResultRepository;
+import vn.tsolve.tracker.service.IssueTypeSettings;
 import vn.tsolve.tracker.service.SuggestionJobQueue;
 
-@ExtendWith(MockitoExtension.class)
+@ExtendWith({MockitoExtension.class, OutputCaptureExtension.class})
 class IssueCreatedServiceImplTest {
 
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -70,6 +75,9 @@ class IssueCreatedServiceImplTest {
 
     @Mock
     private WorkspaceCatalog catalog;
+
+    @Mock
+    private IssueTypeSettings issueTypeSettings;
 
     private final TenantContext tenants = new ThreadLocalTenantContext(WORKSPACE::equals);
 
@@ -130,6 +138,7 @@ class IssueCreatedServiceImplTest {
                         .getBeanProvider(WorkspaceCatalog.class),
                 tenants,
                 projectService,
+                new StaticListableBeanFactory().getBeanProvider(IssueTypeSettings.class),
                 repository,
                 webQueue);
 
@@ -237,6 +246,75 @@ class IssueCreatedServiceImplTest {
         verify(jobQueue).enqueue(new SuggestionJobRequest(SUGGESTION_ID, "ITSUP-1"));
     }
 
+    @Test
+    void storesAndQueuesNothingForAnIssueTypeTheProjectDoesNotSupport_AC_003_10(CapturedOutput output) {
+        given(projectService.findActivePublicIdByJiraProjectKey("ITSUP")).willReturn(Optional.of(PROJECT));
+        given(issueTypeSettings.supports(PROJECT, new IssueTypeRef("10000", false, 1)))
+                .willReturn(false);
+
+        service().receive(SITE, payload("Secret plan", null, List.of("vpn"), type("10000", 1)));
+
+        verifyNoInteractions(repository, jobQueue);
+        assertThat(output.getAll()).contains("ITSUP-1 10000").doesNotContain("Secret plan");
+    }
+
+    @Test
+    void storesAndQueuesAnIssueOfASupportedType_AC_003_1() {
+        given(projectService.findActivePublicIdByJiraProjectKey("ITSUP")).willReturn(Optional.of(PROJECT));
+        given(issueTypeSettings.supports(PROJECT, new IssueTypeRef("10015", false, 0)))
+                .willReturn(true);
+        savesRowWithId(SUGGESTION_ID);
+
+        service().receive(SITE, payload("VPN", null, null, type("10015", 0)));
+
+        verify(jobQueue).enqueue(new SuggestionJobRequest(SUGGESTION_ID, "ITSUP-1"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"tsolve-asked", "tsolve-chatbot"})
+    void handlesAnIssueCreatedFromTSolveWhateverItsType_AC_003_10(String label) {
+        given(projectService.findActivePublicIdByJiraProjectKey("ITSUP")).willReturn(Optional.of(PROJECT));
+        savesRowWithId(SUGGESTION_ID);
+
+        service().receive(SITE, payload("VPN", null, List.of(label), type("10000", 1)));
+
+        verify(jobQueue).enqueue(new SuggestionJobRequest(SUGGESTION_ID, "ITSUP-1"));
+        verifyNoInteractions(issueTypeSettings);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"null", "{}", "{\"id\": \" \", \"hierarchyLevel\": 1}", "\"Epic\""})
+    void handlesAnIssueWhoseEventHasNoReadableType_AC_003_11(String issueType) throws Exception {
+        given(projectService.findActivePublicIdByJiraProjectKey("ITSUP")).willReturn(Optional.of(PROJECT));
+        savesRowWithId(SUGGESTION_ID);
+
+        service().receive(SITE, payload("VPN", null, null, JSON.readTree(issueType)));
+
+        verify(jobQueue).enqueue(new SuggestionJobRequest(SUGGESTION_ID, "ITSUP-1"));
+        verifyNoInteractions(issueTypeSettings);
+    }
+
+    @Test
+    void countsAnUnreadableLevelAsAbsent_AC_003_11() throws Exception {
+        JsonNode issueType = JSON.readTree("{\"id\": \"10015\", \"subtask\": true, \"hierarchyLevel\": \"top\"}");
+
+        assertThat(payload("VPN", null, null, issueType).issueType()).contains(new IssueTypeRef("10015", true, null));
+    }
+
+    @Test
+    void throwsWhenTheSupportedTypesCannotBeReadSoForgeSendsTheEventAgain_AC_003_10() {
+        given(projectService.findActivePublicIdByJiraProjectKey("ITSUP")).willReturn(Optional.of(PROJECT));
+        given(issueTypeSettings.supports(any(), any())).willThrow(new IllegalStateException("down"));
+
+        assertThatThrownBy(() -> service().receive(SITE, payload("VPN", null, null, type("10015", 0))))
+                .isInstanceOf(IllegalStateException.class);
+        verifyNoInteractions(repository, jobQueue);
+    }
+
+    private static JsonNode type(String id, int level) {
+        return JSON.createObjectNode().put("id", id).put("subtask", false).put("hierarchyLevel", level);
+    }
+
     // The database gives the row its UUID key on insert; the job is queued with that id.
     private void savesRowWithId(UUID id) {
         SuggestionResult row = mock(SuggestionResult.class);
@@ -245,19 +323,30 @@ class IssueCreatedServiceImplTest {
     }
 
     private IssueCreatedServiceImpl service() {
-        return service(new StaticListableBeanFactory(Map.of("workspaceCatalog", catalog)));
+        return service(new StaticListableBeanFactory(
+                Map.of("workspaceCatalog", catalog, "issueTypeSettings", issueTypeSettings)));
     }
 
     private IssueCreatedServiceImpl service(StaticListableBeanFactory beans) {
         return new IssueCreatedServiceImpl(
-                beans.getBeanProvider(WorkspaceCatalog.class), tenants, projectService, repository, jobQueue);
+                beans.getBeanProvider(WorkspaceCatalog.class),
+                tenants,
+                projectService,
+                beans.getBeanProvider(IssueTypeSettings.class),
+                repository,
+                jobQueue);
     }
 
     private static IssueCreatedPayload payload(String summary, JsonNode description, List<String> labels) {
+        return payload(summary, description, labels, null);
+    }
+
+    private static IssueCreatedPayload payload(
+            String summary, JsonNode description, List<String> labels, JsonNode issueType) {
         return new IssueCreatedPayload(new IssueCreatedPayload.Issue(
                 "ITSUP-1",
                 new IssueCreatedPayload.Fields(
-                        new IssueCreatedPayload.Project("ITSUP"), summary, description, labels)));
+                        new IssueCreatedPayload.Project("ITSUP"), summary, description, labels, issueType)));
     }
 
     private static JsonNode adf(String text) {

@@ -368,6 +368,10 @@ describe('message catalog', () => {
       type: 'confirm',
       text: 'Remove {user_name} as Project Manager of {project_key}?',
     });
+    expect(entry('MSG_NEW_PI_15')).toEqual({
+      type: 'inline',
+      text: 'This issue type is no longer in Jira. Choose again.',
+    });
     expect(entry('MSG_NEW_IDENTITY_3')).toEqual({
       type: 'confirm',
       text: 'Members added in T-Solve will be replaced by the members from Jira. Continue?',
@@ -498,6 +502,8 @@ describe('message catalog', () => {
       'MSG_NEW_PI_12',
       'MSG_NEW_PI_13',
       'MSG_NEW_PI_14',
+      // project-integration STORY-024 (KAN-730): an issue type Jira no longer has.
+      'MSG_NEW_PI_15',
       // wiki STORY-009 (KAN-509): the Unlink confirmation, provisional until System_Messages numbers it.
       'MSG_NEW_WIKI_1',
       'MSG_NEW_WIKI_2',

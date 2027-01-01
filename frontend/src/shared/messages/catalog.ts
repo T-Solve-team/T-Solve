@@ -499,6 +499,10 @@ export const MESSAGES = {
     type: 'confirm',
     text: 'Remove {user_name} as Project Manager of {project_key}?',
   },
+  MSG_NEW_PI_15: {
+    type: 'inline',
+    text: 'This issue type is no longer in Jira. Choose again.',
+  },
   /** Provisional keys (tracker STORY-024) until System_Messages numbers them. */
   MSG_NEW_MT_1: {
     type: 'inline',

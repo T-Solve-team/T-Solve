@@ -46,12 +46,18 @@ class WorkspaceOpenApiTest {
                                 "jiraSiteUrl",
                                 "jiraAppConnected",
                                 "jiraAppTokenReceivedAt",
+                                "jiraAppVersion",
+                                "jiraAppUpdateAvailable",
+                                "jiraAppInstallUrl",
                                 "workingHours"),
                         List.of(
                                 "companyName",
                                 "jiraSiteUrl",
                                 "jiraAppConnected",
                                 "jiraAppTokenReceivedAt",
+                                "jiraAppVersion",
+                                "jiraAppUpdateAvailable",
+                                "jiraAppInstallUrl",
                                 "workingHours"),
                         Map.of(),
                         "get",
@@ -62,7 +68,8 @@ class WorkspaceOpenApiTest {
     @ParameterizedTest
     @MethodSource("contractSchemas")
     @DisplayName(
-            "AC-005.1 AC-006.2 AC-006.6 AC-007.1 AC-016.1 OpenAPI describes setup, update and workspace info schemas and operationIds")
+            "AC-005.1 AC-006.2 AC-006.6 AC-007.1 AC-016.1 OpenAPI describes setup, update and workspace info schemas"
+                    + " and operationIds")
     void describesWorkspaceContract(
             Class<?> type,
             String schemaName,

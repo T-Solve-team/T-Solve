@@ -235,3 +235,9 @@ Branch `feat/KAN-558-jira-app-finish-checks`.
 
 Part 2 (Possible duplicate: "Link as duplicate" / "Not a duplicate") keeps the feature `issue-assist-actions-backend`
 pending; part 3 (Reporter's answer, Mark as wrong, status label) gets its tasks when its spec is written.
+
+## Task 46: Pre-uninstall trigger (KAN-731, STORY-017)
+- `manifest.yml`: module `preUninstall` with an `endpoint` to `/api/v1/jira-app/uninstalling`; no new scope.
+- Risk: the Forge docs allow `endpoint` but show no example. Check on the development site; if Forge does not call it, use a function with `invokeRemote`, as `issue-created`.
+- Tests: manifest test if one exists; by hand on the development site (AC-017.4).
+- Done: removing the app there makes one call.

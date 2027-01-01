@@ -572,6 +572,11 @@ gh secret set FORGE_API_TOKEN --env staging --repo T-Solve-team/T-Solve
 To deploy without a push: Actions, "CD staging", "Run workflow", target `jira-app`. When the token expires, the step
 "Deploy to Forge development" fails: create a new one and set the secret again.
 
+After each release of the app to Forge `production`, set two variables in the server's `.env` and recreate `backend`:
+`JIRA_APP_LATEST_MAJOR` (the newest major version; Workspace Settings then shows "Update available" to a site with an
+older one) and, once, `JIRA_APP_INSTALL_URL` (the install link of the developer console, "Distribution"; it gives the
+button "Install Jira App"). Empty is safe: neither is shown.
+
 ### Redeploy or roll back
 
 Actions, "CD staging", "Run workflow", target `staging`, and enter the `sha`: a commit, or a release tag such as

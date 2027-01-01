@@ -24,7 +24,8 @@ const DEPARTMENT_PARAM = 'department';
 const isDeleted = (d: DepartmentSummary) => d.status === 'DELETED';
 
 export function WorkspaceSettingsPage() {
-  const workspace = useGetWorkspace();
+  // AC-024.7: back from Jira's tab, the Jira App may just have been installed or removed.
+  const workspace = useGetWorkspace({ query: { refetchOnWindowFocus: 'always' } });
   const switchId = useId();
   const [showDeleted, setShowDeleted] = useState(false);
   // The table stays while the other list loads after the switch is turned.

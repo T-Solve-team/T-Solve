@@ -19,4 +19,16 @@ export interface WorkspaceInfo {
    * @nullable
    */
   jiraAppTokenReceivedAt: string | null;
+  /**
+   * The installed version of the Jira App (AC-023.2); null when unknown or not connected.
+   * @nullable
+   */
+  jiraAppVersion: string | null;
+  /** True when a newer major version waits for an administrator of the Jira site (AC-023.3). */
+  jiraAppUpdateAvailable: boolean;
+  /**
+   * The https link that installs the Jira App (AC-023.4); null when not configured.
+   * @nullable
+   */
+  jiraAppInstallUrl: string | null;
 }

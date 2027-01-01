@@ -863,3 +863,20 @@ field errors come from `WorkingHoursRule`, in the order MSG01 → `MSG_NEW_WS_1`
 | WH-E14 | STORY-017 | UI | Browser without `Intl.supportedValuesOf` | Low | select offers the stored zone and the default |
 
 Open questions for the spec owner: none.
+
+## Jira App management (KAN-731, STORY-023, STORY-024)
+
+| # | Decision | Chosen | Alternative | Why |
+|---|----------|--------|-------------|-----|
+| JM1 | Where the version lives | In the encrypted Redis value of the app token (`JiraAppToken.appVersion`, `.installationId`) | Columns on `workspace` | It is only valid while the token is; no changeset. A value stored before this change reads as unknown |
+| JM2 | How the claims reach the service | `JiraAppPrincipal` gains `appVersion` and `installationId`; `receive` takes the principal | More string parameters | The FIT is already verified there |
+| JM3 | Latest version and install link | `JiraAppRelease` from `JIRA_APP_LATEST_MAJOR`, `JIRA_APP_INSTALL_URL`, blank by default | Ask Atlassian | Forge has no API a remote can call for it; both change only at a release |
+| JM4 | Telling the Admins | Event `JiraAppRemoved`, handled by `integration/JiraAppRemovedNotifier` | `workspace` calls `notification` | Modules stay decoupled, as `ProjectHandoverNotifier` |
+| JM5 | Failure of the notification | Caught in the service, logged with the Workspace id | Let it fail | The removal goes on whatever we answer (AC-023.9) |
+| JM6 | Event key | `JIRA_APP_REMOVED:<installationId>`; none without an id | cloudId | The id changes on a new install, so the next removal is told again |
+| JM7 | App page | `<jiraSiteUrl>/plugins/servlet/upm`, built by the web app | `admin.atlassian.com/...` | The same address on every site; Jira leads to the current app page |
+| JM8 | Suspended Workspace | `JiraAppWorkspaceGuard` answers 403 MSG150 before the handler | Handle it | Unchanged rule (platform AC-006.4); the token expires by itself |
+
+Edge cases: an app removed and installed again before the call arrives (AC-023.7); a repeated call (JM6); no Admin (nothing sent).
+
+Open questions for the spec owner: none.

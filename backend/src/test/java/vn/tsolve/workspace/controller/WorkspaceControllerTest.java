@@ -77,6 +77,9 @@ class WorkspaceControllerTest {
                         "https://fake.atlassian.net",
                         false,
                         null,
+                        null,
+                        false,
+                        null,
                         WorkingHoursDto.of(WorkingHoursSettings.DEFAULT)));
         mvc.perform(updateRequest("{\"companyName\":\"Renamed\"}"))
                 .andExpect(status().isOk())
@@ -96,6 +99,9 @@ class WorkspaceControllerTest {
                         "https://fake.atlassian.net",
                         false,
                         null,
+                        null,
+                        false,
+                        null,
                         WorkingHoursDto.of(WorkingHoursSettings.DEFAULT)));
         mvc.perform(setupRequest("{}"))
                 .andExpect(status().isCreated())
@@ -112,6 +118,9 @@ class WorkspaceControllerTest {
                         "https://fake.atlassian.net",
                         false,
                         null,
+                        null,
+                        false,
+                        null,
                         WorkingHoursDto.of(WorkingHoursSettings.DEFAULT)));
         String body = mvc.perform(get("/api/v1/workspace"))
                 .andExpect(status().isOk())
@@ -119,6 +128,7 @@ class WorkspaceControllerTest {
                 .andExpect(jsonPath("$.jiraSiteUrl").value("https://fake.atlassian.net"))
                 .andExpect(jsonPath("$.jiraAppConnected").value(false))
                 .andExpect(jsonPath("$.jiraAppTokenReceivedAt").doesNotExist())
+                .andExpect(jsonPath("$.jiraAppUpdateAvailable").value(false))
                 .andExpect(jsonPath("$.serviceAccountEmail").doesNotExist())
                 .andExpect(jsonPath("$.workingHours.start").value("08:00"))
                 .andExpect(jsonPath("$.workingHours.end").value("17:00"))
@@ -130,8 +140,17 @@ class WorkspaceControllerTest {
                 .getContentAsString();
         assertThat(new com.fasterxml.jackson.databind.ObjectMapper()
                         .readTree(body)
-                        .size())
-                .isBetween(4, 5);
+                        .fieldNames())
+                .toIterable()
+                .containsExactlyInAnyOrder(
+                        "companyName",
+                        "jiraSiteUrl",
+                        "jiraAppConnected",
+                        "jiraAppTokenReceivedAt",
+                        "jiraAppVersion",
+                        "jiraAppUpdateAvailable",
+                        "jiraAppInstallUrl",
+                        "workingHours");
     }
 
     static Stream<MockHttpServletRequestBuilder> malformedRequests() {

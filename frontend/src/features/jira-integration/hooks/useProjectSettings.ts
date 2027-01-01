@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import {
   getGetProjectSettingsQueryKey,
   useGetProjectSettings,
+  useListProjectIssueTypes,
   useUpdateProjectSettings,
 } from '@/shared/api';
 import { showMessage } from '@/shared/messages';
@@ -9,6 +10,11 @@ import { showMessage } from '@/shared/messages';
 /** The settings of one Project for the Settings tab (AC-018.1). */
 export function useProjectSettings(projectId: string) {
   return useGetProjectSettings(projectId);
+}
+
+/** The Jira issue types of one Project (AC-024.1); the field shows its own error (AC-024.10). */
+export function useProjectIssueTypes(projectId: string) {
+  return useListProjectIssueTypes(projectId, { query: { retry: false } });
 }
 
 /**

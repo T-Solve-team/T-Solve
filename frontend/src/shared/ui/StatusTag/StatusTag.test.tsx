@@ -3,9 +3,9 @@ import { StatusTag } from './StatusTag';
 import { STATUS_TAGS, type StatusTagStatus } from './status-tags';
 
 describe('StatusTag', () => {
-  it('AC-007.1 AC-007.2 AC-007.3 defines 43 statuses without retired ones, renders every status label including SIMPLE and COMPLEX, and rejects unknown values at type level', () => {
+  it('AC-007.1 AC-007.2 AC-007.3 defines 44 statuses without retired ones, renders every status label including SIMPLE and COMPLEX, and rejects unknown values at type level', () => {
     const entries = Object.entries(STATUS_TAGS);
-    expect(entries).toHaveLength(43);
+    expect(entries).toHaveLength(44);
     expect(entries.map(([, s]) => s.label)).not.toContain('Deferred');
     expect(Object.keys(STATUS_TAGS)).toEqual(
       expect.arrayContaining([
@@ -61,6 +61,7 @@ describe('StatusTag', () => {
       'Not opened',
       'Overdue',
       'Reopened',
+      'Update available',
       'Waiting to complete',
     ]);
     expect(labelsOf('red')).toEqual([

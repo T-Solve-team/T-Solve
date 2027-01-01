@@ -3,6 +3,7 @@ package vn.tsolve.tracker.service;
 import java.util.List;
 import java.util.Optional;
 import vn.tsolve.tracker.dto.ChatbotProjectCheck;
+import vn.tsolve.tracker.dto.TrackerIssueTypes;
 import vn.tsolve.tracker.dto.TrackerProjectList;
 import vn.tsolve.tracker.dto.TrackerProjectLookup;
 import vn.tsolve.tracker.dto.TrackerRole;
@@ -12,6 +13,9 @@ import vn.tsolve.tracker.dto.TrackerRoleActors;
 public interface TrackerProjectService {
 
     TrackerProjectLookup findProject(String projectKey);
+
+    /** The project's issue types, read live as the Workspace's Jira App (AC-013.14, AC-013.15). */
+    TrackerIssueTypes issueTypes(String projectKey);
 
     /** The projects the Workspace's Jira App can see, ordered by key, at most 1,000 (STORY-015). */
     TrackerProjectList listProjects();

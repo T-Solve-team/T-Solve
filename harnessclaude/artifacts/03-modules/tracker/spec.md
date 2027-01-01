@@ -19,6 +19,7 @@ the request belongs to; **discovery** = finding that database from the request (
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2027-01-01 | STORY-003, STORY-013 | **Only supported issue types reach Issue Assist (KAN-730).** New decision TR13; AC-003.1 reworded; new AC-003.10 to AC-003.12, AC-013.14 and AC-013.15; the "issue created" body carries the issue type; new port `IssueTypeSettings` from `project-integration` | T-Solve commented on and assigned every new Jira issue, also an Epic or a Task that asks for no help (user decision 01/01) |
 | 2027-01-01 | STORY-017, STORY-018, STORY-019 | **T-Solve closes an Issue only when it is certain (KAN-729).** New decision TR12; AC-017.1, AC-017.3, AC-017.6, AC-018.2, AC-018.8 and AC-019.7 reworded; new AC-017.7 to AC-017.10; TR2 names the closing note. `POST /api/v1/issue-answers/{token}` also answers `closed` | T-Solve took the first transition to the Done category: it could close an Issue as Cancelled, and a transition with a required field always failed. An Issue the Reporter had confirmed was then counted as handed to a person, and the Reporter still read that it was closed. User decision 01/01 |
 | 2026-12-27 | STORY-024 | **Load more, and filters that Jira applies.** AC-024.1, AC-024.2 and AC-024.13 reworded; new AC-024.19 to AC-024.24; new `GET /api/v1/my-tickets/filters`; the list takes `projectId`, `statusId` and `pageToken` and answers `nextPageToken` instead of `truncated`; new message MSG_NEW_MT_6 | A user with more than 100 matching issues saw only the first 100 without being told, and the filters searched only those 100 (user, 27/12) |
 | 2026-12-27 | STORY-024 | New AC-024.15 to AC-024.18: an own issue in Done with the user's open Draft shows the link “Write the Solution”, which opens the issue in Jira. The list and the answer to a change say whether there is one (`hasOpenDraft`); new port `OwnOpenDrafts` | Report 3 UC-81* step 7 and section 3.5 have the link; the first version of the story left it out (user, 27/12) |
@@ -78,6 +79,7 @@ the request belongs to; **discovery** = finding that database from the request (
 | TR10 | **Auto-assign** (20/12, decisions AA1–AA9; 27/12, AA10–AA18): in a hand-over with no current assignee, the tracker first finds the Resolvers of the Project who solved enough similar past tickets (skill), then chooses among them by the urgency of the Issue: the more urgent, the more a low workload counts against skill. Urgency comes from Jira — SLA, due date and priority, whichever is most urgent; T-Solve computes no SLA of its own. When nobody has the skill, the Resolver with the least work gets the Issue. On any failure the default Resolver path of TR7 runs. On/off by `TRACKER_AUTO_ASSIGN_ENABLED` (default off). |
 | TR11 | **My Tickets** (27/12, GBR-01, UC-81*): Jira is the only place that holds a status. T-Solve reads the issues and the allowed transitions live, stores no copy and never works out a workflow itself. Only the current assignee changes a status by hand; Jira shows the T-Solve Jira App as the author, so the audit log records the person. |
 | TR12 | **When T-Solve closes an Issue** (01/01, KAN-729): the customer's workflow decides. T-Solve makes the **closing transition** only when it is certain: Jira offers exactly one transition to the Done status category now, that transition has no required field without a default value, and the name of its target status does not mean cancelled or rejected (for example Cancelled, Rejected, Declined, Won't do, Duplicate, Đã hủy, Từ chối). In every other case T-Solve changes no status, fills in no field and leaves the closing to a person. “Solved” is the Reporter's word and is kept in both cases. |
+| TR13 | **Supported issue types** (01/01, KAN-730): T-Solve handles a new Jira issue only when its Project supports the issue's type (project-integration P19). An issue of another type gets nothing from Issue Assist: no Automatic comment, hand-over, reminder, closing or duplicate check, and it is not shown or counted in Issue Assist. An issue created from T-Solve (label `tsolve-asked` or `tsolve-chatbot`) is always handled, because its Reporter asked T-Solve. The type is read once, when the issue is created: changing the type or the setting later neither starts nor stops anything for an existing issue. The Draft made when an issue moves to Done does not depend on the type. |
 
 ## Requirements
 
@@ -128,11 +130,14 @@ the request belongs to; **discovery** = finding that database from the request (
 ### STORY-003: Receive "issue created" events
 - As the Jira App, I want my "issue created" events accepted within Forge's 5-second limit so that Forge does not retry them and every new issue of a T-Solve Project is known to T-Solve.
 - Acceptance:
-  - AC-003.1: WHEN an "issue created" event arrives whose `issue.fields.project.key` is the Jira project key of an ACTIVE T-Solve Project, THE tracker SHALL store a suggestion result with that Project, the issue key, no sources, no suggested solution and no reporter answer, and respond 202.
+  - AC-003.1: WHEN an "issue created" event arrives whose `issue.fields.project.key` is the Jira project key of an ACTIVE T-Solve Project that supports the issue (TR13), THE tracker SHALL store a suggestion result with that Project, the issue key, no sources, no suggested solution and no reporter answer, and respond 202.
   - AC-003.4: IF a suggestion result for the event's issue key already exists (Forge delivered the event again), THEN THE tracker SHALL respond 202 without storing a second one or changing the existing one.
   - AC-003.6: IF the event body is not a valid "issue created" event (no issue key, an issue key longer than 50 characters, or no `issue.fields.project.key`), THEN THE tracker SHALL respond 400 with the team's validation message code (missing field MSG01, too long MSG02, unreadable body MSG06) and store nothing.
   - AC-003.8: IF the event's project key is not the Jira project key of an ACTIVE T-Solve Project, THEN THE tracker SHALL respond 202 and store nothing.
   - AC-003.9: IF an "issue created" event arrives and the FIT's cloudId belongs to no Workspace in the platform's catalog, or the process has no Workspace catalog, THEN THE tracker SHALL respond 202, store nothing and queue no suggestion job.
+  - AC-003.10: IF `IssueTypeSettings` answers that the Project does not support the event's issue type, and the issue has neither the label `tsolve-asked` nor `tsolve-chatbot`, THEN THE tracker SHALL respond 202, store nothing, queue no suggestion job and log only the issue key and the type's id.
+  - AC-003.11: IF the event carries no issue type (an older installed Jira App), or an issue type without an id, THEN THE tracker SHALL treat the issue as supported; an unreadable `hierarchyLevel` counts as absent.
+  - AC-003.12: THE Jira App SHALL send with the "issue created" event the issue type it reads from Jira: `issue.fields.issuetype` with `id`, `subtask` and `hierarchyLevel`.
 
 ### STORY-007: Serve the Issue Panel
 - As Staff, I want the panel to show suggestions and the Solution state for the ticket I am viewing.
@@ -213,6 +218,8 @@ the request belongs to; **discovery** = finding that database from the request (
   - AC-013.11: IF the project read fails, THEN THE tracker SHALL make no statuses call.
   - AC-013.12: THE lookup's logs SHALL carry only the project key, HTTP status when available and lookup outcome, never the service-account API token or a Jira response body.
   - AC-013.13: THE lookup SHALL persist no data and return no service-account credential or Jira response body.
+  - AC-013.14: WHEN `TrackerProjectService.issueTypes(key)` is called, THE tracker SHALL return `FOUND` with the `id`, `name`, `subtask` and `hierarchyLevel` of each issue type that `GET /rest/api/3/project/{key}` returns, in Jira's order.
+  - AC-013.15: IF that read fails or its body is unreadable, THEN THE tracker SHALL answer the outcomes of AC-013.4 to AC-013.8 with no type; AC-013.10, AC-013.12 and AC-013.13 SHALL apply to it.
 
 ### STORY-014: Read an issue's comments for the AI Solution draft (KAN-474)
 - As the jira-app module, I want the comments of a Jira issue as plain text so that AI can draft the Solution from the conversation on the issue.
@@ -427,6 +434,7 @@ service and client operations for STORY-013; it does not change those earlier co
 | `tracker.service.TrackerProjectService.listProjects()` | Workspace already bound | `tracker.dto.TrackerProjectList(outcome, projects)` with `projects` a list of `tracker.dto.TrackerProjectRef(key, name, categoryId, categoryName)` (category fields nullable, 08/12); only `FOUND` carries projects (STORY-015). |
 | `tracker.client.TicketTrackerClient.searchProjects(JiraAccount account, int startAt)` | Workspace account and page start | `tracker.dto.TrackerProjectPage(projects, isLast)` from `GET /rest/api/3/project/search?orderBy=key&startAt=..&maxResults=50`; same client exceptions as `findProject`. |
 | `tracker.client.TicketTrackerClient.projectStatuses(JiraAccount account, String projectKey)` | Same account and canonical key | `List<tracker.dto.TrackerStatus>` from `GET /rest/api/3/project/{key}/statuses`; flattened across issue types in encounter order. Service returns each id once, first occurrence wins. |
+| `tracker.service.TrackerProjectService.issueTypes(String projectKey)` | Jira project key; Workspace already bound | `tracker.dto.TrackerIssueTypes(outcome, types)`, `types` a list of `tracker.dto.TrackerIssueType(id, name, subtask, hierarchyLevel)`, empty unless `FOUND` (AC-013.14, AC-013.15) |
 
 `TrackerProjectLookup` has `outcome` = `FOUND`, `NOT_FOUND`, `DENIED` or `UNAVAILABLE`; `key` is the canonical
 nonblank Jira key only for `FOUND`, otherwise null; `statuses` is a non-null list, empty for non-FOUND outcomes.
@@ -481,7 +489,7 @@ Declared by tracker as service interfaces it calls; the owners implement them (s
 | `triage` | The classification, Confidence and Possible duplicate of a suggestion (triage AC-007.1, AC-007.3); `suggest` takes `askedBefore` (triage AC-007.10, 08/12) |
 | `search` | `SolutionRetrieval.nearestJiraTicketsOfProject(projectId, vector, minSimilarity, limit)` (search STORY-016) — the neighbours of STORY-023 |
 | `ai` | `EmbeddingClient` — the bge-m3 vector of the Issue's summary and description (STORY-023) |
-| `project-integration` | `AutoCloseSettings(projectId)` (on/off, X, Y; stand-in off) and `ProjectResolvers` (Resolvers, Project Managers, default Resolver) (TR4, TR7) |
+| `project-integration` | `AutoCloseSettings(projectId)` (on/off, X, Y; stand-in off) and `ProjectResolvers` (Resolvers, Project Managers, default Resolver) (TR4, TR7); `IssueTypeSettings.supports(projectId, type)` (TR13; stand-in: project-integration P19's default) |
 | `workspace` | `WorkingHours` of the Workspace (stand-in 08:00–17:00 Mon–Fri Asia/Ho_Chi_Minh) and whether it is Suspended (TR4, TR5); the Working hours between now and a deadline (AC-023.12) |
 | `notification` | Tell a person about a hand-over or a failed action (log stand-in until the module exists) |
 | discovery | Run each Jira App API request against the tenant database of the FIT's site |

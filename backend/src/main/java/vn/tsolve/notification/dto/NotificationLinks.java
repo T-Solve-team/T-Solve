@@ -18,6 +18,7 @@ public final class NotificationLinks {
                     case PROJECT_HANDED_OVER -> "/review-queue";
                     default -> "/jira-integration/projects/" + target.targetId();
                 };
+            case WORKSPACE -> "/workspace-settings?tracker=jira";
         };
     }
 }

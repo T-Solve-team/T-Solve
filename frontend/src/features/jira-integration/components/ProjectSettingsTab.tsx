@@ -16,6 +16,7 @@ import {
   toRequest,
   type SettingsFormValues,
 } from './projectSettingsForm';
+import { IssueTypesField } from './IssueTypesField';
 import { SuggestionAccuracyTable } from './SuggestionAccuracyTable';
 import styles from './ProjectSettingsTab.module.css';
 
@@ -30,7 +31,7 @@ type ProjectSettingsTabProps = {
   members: readonly ProjectMemberResponse[];
 };
 
-/** 3.2 Project Detail — Settings tab (STORY-018 to STORY-021). */
+/** 3.2 Project Detail — Settings tab (STORY-018 to STORY-021, STORY-024). */
 export function ProjectSettingsTab({ projectId, isRemoved, members }: ProjectSettingsTabProps) {
   const settings = useProjectSettings(projectId);
   if (settings.isPending) return <LoadingState />;
@@ -68,6 +69,7 @@ function SettingsForm({ projectId, settings, isRemoved, members }: SettingsFormP
       ? `T-Solve reminds the Reporter after ${reminderHours} working hours ` +
         `and closes the Issue ${closeHours} working hours later if nobody answers.`
       : 'T-Solve reminds the Reporter, then closes the Issue if nobody answers.';
+  const assistEnabled = Form.useWatch('assistEnabled', form) ?? settings.assistEnabled;
   const save = useSaveProjectSettings(projectId);
   const { defaults } = settings;
   const { session } = useSession();
@@ -130,6 +132,7 @@ function SettingsForm({ projectId, settings, isRemoved, members }: SettingsFormP
         <FormField name="assistEnabled" label={LABELS.assistEnabled} valuePropName="checked">
           <Switch />
         </FormField>
+        <IssueTypesField projectId={projectId} readOnly={isRemoved || !assistEnabled} />
         <FormField name="confidenceThreshold" label={LABELS.confidenceThreshold}>
           <Select className={styles.select} options={thresholdOptions} virtual={false} />
         </FormField>

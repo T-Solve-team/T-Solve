@@ -275,6 +275,19 @@ public final class NotificationEmailRenderer {
                             "#FFC53D",
                             "#fffdf5",
                             "40px");
+                case JIRA_APP_REMOVED ->
+                    new Presentation(
+                            type.sentence(),
+                            type.sentence(),
+                            type.sentence(),
+                            "",
+                            "What this means",
+                            "#FFFBE6",
+                            "#FFE58F",
+                            "#AD6800",
+                            "#FFC53D",
+                            "#fffdf5",
+                            "40px");
                 default ->
                     new Presentation(
                             type.sentence(),

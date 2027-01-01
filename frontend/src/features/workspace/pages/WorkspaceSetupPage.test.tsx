@@ -23,6 +23,9 @@ const INFO = {
   jiraSiteUrl: VALUES.jiraSiteUrl,
   jiraAppConnected: false,
   jiraAppTokenReceivedAt: null,
+  jiraAppVersion: null,
+  jiraAppUpdateAvailable: false,
+  jiraAppInstallUrl: null,
 };
 
 async function fillForm(user: ReturnType<typeof userEvent.setup>) {

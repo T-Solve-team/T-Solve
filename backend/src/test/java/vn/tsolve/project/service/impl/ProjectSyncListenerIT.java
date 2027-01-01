@@ -44,6 +44,7 @@ import vn.tsolve.project.repository.ProjectSettingsRepository.ProjectSettingsRow
 import vn.tsolve.project.repository.ProjectSyncOutcomeRepository;
 import vn.tsolve.project.service.ProjectPeople;
 import vn.tsolve.tracker.dto.ChatbotProjectCheck;
+import vn.tsolve.tracker.dto.TrackerIssueTypes;
 import vn.tsolve.tracker.dto.TrackerProjectList;
 import vn.tsolve.tracker.dto.TrackerProjectLookup;
 import vn.tsolve.tracker.dto.TrackerProjectRef;
@@ -519,6 +520,11 @@ class ProjectSyncListenerIT {
         @Override
         public TrackerProjectLookup findProject(String key) {
             throw new AssertionError("unexpected findProject");
+        }
+
+        @Override
+        public TrackerIssueTypes issueTypes(String key) {
+            throw new AssertionError("unexpected issueTypes");
         }
 
         @Override

@@ -46,6 +46,7 @@ import vn.tsolve.common.security.SecurityConfig;
 import vn.tsolve.common.security.TSolveUser;
 import vn.tsolve.common.security.WithTSolveUser;
 import vn.tsolve.project.dto.MyProjectRow;
+import vn.tsolve.project.dto.ProjectIssueTypeResponse;
 import vn.tsolve.project.dto.ProjectSettingsRequest;
 import vn.tsolve.project.dto.ProjectSettingsResponse;
 import vn.tsolve.project.dto.ProjectState;
@@ -174,7 +175,10 @@ class ProjectControllerTest {
                 .with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{}");
+        Supplier<MockHttpServletRequestBuilder> issueTypes = () -> get("/api/v1/projects/" + PROJECT + "/issue-types");
         return Stream.of(
+                Arguments.of("anonymous listProjectIssueTypes", issueTypes, anonymousRequest(), 401, "MSG07"),
+                Arguments.of("resolver listProjectIssueTypes", issueTypes, asUser(Role.TICKET_RESOLVER), 403, "MSG08"),
                 Arguments.of("anonymous listMyProjects", listMy, anonymousRequest(), 401, "MSG07"),
                 Arguments.of("employee listMyProjects", listMy, asUser(), 403, "MSG08"),
                 Arguments.of("admin-only listMyProjects", listMy, asUser(Role.ADMIN), 403, "MSG08"),
@@ -217,6 +221,7 @@ class ProjectControllerTest {
                 .andExpect(jsonPath("$.autoClose.reminderHours").value(8))
                 .andExpect(jsonPath("$.autoClose.closeHours").value(16))
                 .andExpect(jsonPath("$.reviewRange").value(3))
+                .andExpect(jsonPath("$.issueTypeIds[0]").value("10015"))
                 .andExpect(jsonPath("$.defaults.confidenceThreshold").value(0.7))
                 .andExpect(jsonPath("$.defaults.helpfulRate").value(0.5))
                 .andExpect(jsonPath("$.defaults.minRatings").value(5))
@@ -233,16 +238,16 @@ class ProjectControllerTest {
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {
-                                  "assistEnabled": true,
-                                  "confidenceThreshold": 0.75,
-                                  "autoClose": {"enabled": false, "reminderHours": 8, "closeHours": 16},
-                                  "defaultResolverId": null,
-                                  "needsUpdate": {"helpfulRate": null, "minRatings": null, "wrongMarks": null, "wrongDays": null},
-                                  "reviewRange": 3,
-                                  "defaults": {"confidenceThreshold": 0.99}
-                                }
-                                """))
+                            {
+                              "assistEnabled": true,
+                              "confidenceThreshold": 0.75,
+                              "autoClose": {"enabled": false, "reminderHours": 8, "closeHours": 16},
+                              "defaultResolverId": null,
+                              "needsUpdate": {"helpfulRate": null, "minRatings": null, "wrongMarks": null, "wrongDays": null},
+                              "reviewRange": 3,
+                              "defaults": {"confidenceThreshold": 0.99}
+                            }
+                            """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.assistEnabled").value(true));
     }
@@ -287,6 +292,19 @@ class ProjectControllerTest {
                 .andExpect(jsonPath("$.params.project_key").value("OPS"));
     }
 
+    @Test
+    @WithTSolveUser(roles = Role.ADMIN)
+    void listsTheIssueTypesOfAProject_AC_024_1() throws Exception {
+        when(settingsService.listIssueTypes(PROJECT))
+                .thenReturn(List.of(new ProjectIssueTypeResponse("10000", "Epic", false)));
+
+        mvc.perform(get("/api/v1/projects/" + PROJECT + "/issue-types"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value("10000"))
+                .andExpect(jsonPath("$[0].name").value("Epic"))
+                .andExpect(jsonPath("$[0].standard").value(false));
+    }
+
     private static RequestPostProcessor anonymousRequest() {
         return request -> request;
     }
@@ -304,6 +322,7 @@ class ProjectControllerTest {
                 null,
                 new ProjectSettingsResponse.NeedsUpdate(null, null, null, null),
                 3,
+                List.of("10015"),
                 new ProjectSettingsResponse.Defaults(new BigDecimal("0.7"), new BigDecimal("0.5"), 5, 2, 30));
     }
 }

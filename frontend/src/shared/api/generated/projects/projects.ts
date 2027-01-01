@@ -29,6 +29,7 @@ import type {
   MemberCandidateResponse,
   MyProjectRow,
   ProblemResponse,
+  ProjectIssueType,
   ProjectMemberResponse,
   ProjectSettings,
   ProjectSettingsRequest,
@@ -745,7 +746,7 @@ export const getUpdateProjectSettingsUrl = (projectId: string) => {
 };
 
 /**
- * project-integration STORY-018 to STORY-021 (AC-018.2 to AC-018.6, AC-019.2 to AC-019.5, AC-020.2, AC-021.2). Replaces all settings in one transaction with one TRACKER_CONFIGURATION_CHANGE audit entry when anything changed (no audit when unchanged). Defaults in the request are ignored. 400 MSG_NEW_PI_1 (confidenceThreshold), MSG_NEW_PI_2 (autoClose hours), MSG_NEW_PI_3 (needsUpdate thresholds), MSG_NEW_PI_4 (defaultResolverId), MSG01/MSG44 (reviewRange), MSG06 (missing/non-boolean assistEnabled or unreadable body); 401 MSG07; 403 MSG08; 404 MSG04; 409 MSG06 (Removed Project) or MSG_NEW_PI_5 (no Done status in Jira when turning autoClose on); 503 MSG06 (Jira unavailable when turning autoClose on).
+ * project-integration STORY-018 to STORY-021 (AC-018.2 to AC-018.6, AC-019.2 to AC-019.5, AC-020.2, AC-021.2). Replaces all settings in one transaction with one TRACKER_CONFIGURATION_CHANGE audit entry when anything changed (no audit when unchanged). Defaults in the request are ignored. 400 MSG_NEW_PI_1 (confidenceThreshold), MSG_NEW_PI_2 (autoClose hours), MSG_NEW_PI_3 (needsUpdate thresholds), MSG_NEW_PI_4 (defaultResolverId), MSG01/MSG44 (reviewRange), MSG01/MSG_NEW_PI_15 (issueTypeIds: empty, or a type Jira no longer has), MSG06 (missing/non-boolean assistEnabled or unreadable body); 401 MSG07; 403 MSG08; 404 MSG04; 409 MSG06 (Removed Project) or MSG_NEW_PI_5 (no Done status in Jira when turning autoClose on); 503 MSG06 (Jira unavailable when turning autoClose on or changing issueTypeIds).
  * @summary Update a Project's Issue Assist settings atomically.
  */
 export const updateProjectSettings = async (
@@ -850,6 +851,147 @@ export const useUpdateProjectSettings = <TError = ErrorType<ProblemResponse>, TC
 > => {
   return useMutation(getUpdateProjectSettingsMutationOptions(options), queryClient);
 };
+export const getListProjectIssueTypesUrl = (projectId: string) => {
+  return `/api/v1/projects/${projectId}/issue-types`;
+};
+
+/**
+ * project-integration STORY-024 (AC-024.1, AC-024.2), read live from Jira in Jira's order. Allowed for any Project Manager of the Project or an Active Admin. 401 MSG07; 403 MSG08; 404 MSG04; 503 MSG06 (Jira unavailable).
+ * @summary List the Jira issue types Issue Assist can handle in a Project.
+ */
+export const listProjectIssueTypes = async (
+  projectId: string,
+  options?: Parameters<typeof http>[1],
+): Promise<ProjectIssueType[]> => {
+  return http<ProjectIssueType[]>(getListProjectIssueTypesUrl(projectId), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getListProjectIssueTypesQueryKey = (projectId: string) => {
+  return [`/api/v1/projects/${projectId}/issue-types`] as const;
+};
+
+export const getListProjectIssueTypesQueryOptions = <
+  TData = Awaited<ReturnType<typeof listProjectIssueTypes>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listProjectIssueTypes>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListProjectIssueTypesQueryKey(projectId);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listProjectIssueTypes>>> = ({ signal }) =>
+    listProjectIssueTypes(projectId, { signal, ...requestOptions });
+
+  const customOptions = withBackgroundMarking({
+    queryKey,
+    queryFn,
+    enabled: projectId !== null && projectId !== undefined,
+    ...queryOptions,
+  });
+
+  return customOptions as UseQueryOptions<
+    Awaited<ReturnType<typeof listProjectIssueTypes>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ListProjectIssueTypesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listProjectIssueTypes>>
+>;
+export type ListProjectIssueTypesQueryError = ErrorType<ProblemResponse>;
+
+export function useListProjectIssueTypes<
+  TData = Awaited<ReturnType<typeof listProjectIssueTypes>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  projectId: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listProjectIssueTypes>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listProjectIssueTypes>>,
+          TError,
+          Awaited<ReturnType<typeof listProjectIssueTypes>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useListProjectIssueTypes<
+  TData = Awaited<ReturnType<typeof listProjectIssueTypes>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listProjectIssueTypes>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listProjectIssueTypes>>,
+          TError,
+          Awaited<ReturnType<typeof listProjectIssueTypes>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useListProjectIssueTypes<
+  TData = Awaited<ReturnType<typeof listProjectIssueTypes>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listProjectIssueTypes>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary List the Jira issue types Issue Assist can handle in a Project.
+ */
+
+export function useListProjectIssueTypes<
+  TData = Awaited<ReturnType<typeof listProjectIssueTypes>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listProjectIssueTypes>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getListProjectIssueTypesQueryOptions(projectId, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
 export const getListProjectMembersUrl = (projectId: string) => {
   return `/api/v1/projects/${projectId}/members`;
 };

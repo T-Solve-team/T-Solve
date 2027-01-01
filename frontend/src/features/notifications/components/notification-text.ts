@@ -15,6 +15,7 @@ export const NOTIFICATION_SENTENCES: Record<NotificationType, string> = {
   KNOWLEDGE_GAP_REOPENED: 'Knowledge gap reopened',
   PROJECT_HANDED_OVER: 'Project handed over',
   DEFAULT_RESOLVER_CLEARED: 'Default Resolver cleared',
+  JIRA_APP_REMOVED: 'Jira App removed',
 };
 
 /** "<sentence>: <target title>" (N10). */

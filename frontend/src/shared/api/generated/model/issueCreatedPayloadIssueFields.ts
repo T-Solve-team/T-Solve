@@ -7,6 +7,7 @@
  * OpenAPI spec version: 0.1.0-stub
  */
 import type { IssueCreatedPayloadIssueFieldsDescription } from './issueCreatedPayloadIssueFieldsDescription';
+import type { IssueCreatedPayloadIssueFieldsIssuetype } from './issueCreatedPayloadIssueFieldsIssuetype';
 import type { IssueCreatedPayloadIssueFieldsProject } from './issueCreatedPayloadIssueFieldsProject';
 
 export type IssueCreatedPayloadIssueFields = {
@@ -20,4 +21,9 @@ export type IssueCreatedPayloadIssueFields = {
   description?: IssueCreatedPayloadIssueFieldsDescription;
   /** The issue labels; an issue with `tsolve-asked` (created from Ask T-Solve) gets no suggestion (AC-011.8). */
   labels?: string[];
+  /**
+   * The issue type (AC-003.12). An issue of a type the Project does not support is not stored (AC-003.10); without a type the issue is supported (AC-003.11).
+   * @nullable
+   */
+  issuetype?: IssueCreatedPayloadIssueFieldsIssuetype;
 };

@@ -3,6 +3,7 @@ package vn.tsolve.identity.service.impl;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import javax.sql.DataSource;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -36,6 +37,11 @@ public class WorkspaceAccountReaderImpl implements WorkspaceAccountReader {
     @Override
     public List<String> activeAdminEmails(UUID workspaceId) {
         return tenantScope.runIn(workspaceId, roles::findActiveAdminEmails);
+    }
+
+    @Override
+    public Set<UUID> activeAdminIds(UUID workspaceId) {
+        return tenantScope.runIn(workspaceId, () -> Set.copyOf(roles.findActiveAdminIds()));
     }
 
     @Override

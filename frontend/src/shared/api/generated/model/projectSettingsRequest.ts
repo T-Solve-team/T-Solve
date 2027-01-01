@@ -26,4 +26,10 @@ export interface ProjectSettingsRequest {
    * @maximum 2147483647
    */
   reviewRange: number;
+  /**
+   * The Jira issue types Issue Assist handles; null for the default (every type but Epic and Sub-task).
+   * @minItems 1
+   * @nullable
+   */
+  issueTypeIds?: string[] | null;
 }

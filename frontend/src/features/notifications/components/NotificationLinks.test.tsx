@@ -58,6 +58,13 @@ const TARGETS = [
     targetId: GAP,
     path: `/knowledge-gaps/${GAP}`,
   },
+  {
+    title: 'company.atlassian.net',
+    type: NotificationType.JIRA_APP_REMOVED,
+    targetType: NotificationTargetType.WORKSPACE,
+    targetId: PROJECT,
+    path: '/workspace-settings?tracker=jira',
+  },
 ];
 
 /** One unread notification per target, newest first. */
@@ -136,7 +143,8 @@ describe('opening a notification', () => {
     const user = userEvent.setup();
     const { router } = renderApp('/profile', { role: 'PROJECT_MANAGER' });
     const bell = await screen.findByRole('button', { name: /^Notifications/ });
-    for (const [n, target] of TARGETS.entries()) {
+    // The bell lists only the newest five.
+    for (const [n, target] of TARGETS.slice(0, 5).entries()) {
       await user.click(bell);
       const popup = await screen.findByRole('dialog', { name: 'Notifications' });
       await user.click(await within(popup).findByRole('button', { name: opener(target.title) }));
