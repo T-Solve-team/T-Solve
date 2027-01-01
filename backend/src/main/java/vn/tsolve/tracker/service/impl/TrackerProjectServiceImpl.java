@@ -13,6 +13,8 @@ import vn.tsolve.tracker.client.TicketTrackerClient;
 import vn.tsolve.tracker.dto.ChatbotProjectCheck;
 import vn.tsolve.tracker.dto.JiraAccount;
 import vn.tsolve.tracker.dto.TrackerCreateField;
+import vn.tsolve.tracker.dto.TrackerIssueType;
+import vn.tsolve.tracker.dto.TrackerIssueTypes;
 import vn.tsolve.tracker.dto.TrackerProjectList;
 import vn.tsolve.tracker.dto.TrackerProjectLookup;
 import vn.tsolve.tracker.dto.TrackerProjectLookup.Outcome;
@@ -105,29 +107,41 @@ public class TrackerProjectServiceImpl implements TrackerProjectService {
                     canonicalKey.get(),
                     statuses.size());
             return TrackerProjectLookup.found(canonicalKey.get(), List.copyOf(statuses.values()));
-        } catch (JiraRejectedException e) {
-            Outcome outcome = e.getStatus() == 404 ? Outcome.NOT_FOUND : Outcome.DENIED;
-            log.warn("Jira project lookup {}: {} (Jira answered {})", projectKey, outcome, e.getStatus());
-            return TrackerProjectLookup.failed(outcome);
-        } catch (JiraUnavailableException e) {
-            if (e.getStatus() == 0) {
-                log.warn("Jira project lookup {}: {} (no answer)", projectKey, Outcome.UNAVAILABLE);
-            } else {
-                log.warn(
-                        "Jira project lookup {}: {} (Jira answered {})",
-                        projectKey,
-                        Outcome.UNAVAILABLE,
-                        e.getStatus());
-            }
-            return TrackerProjectLookup.failed(Outcome.UNAVAILABLE);
         } catch (RuntimeException e) {
-            log.warn(
-                    "Jira project lookup {}: {} ({})",
-                    projectKey,
-                    Outcome.UNAVAILABLE,
-                    e.getClass().getSimpleName());
-            return TrackerProjectLookup.failed(Outcome.UNAVAILABLE);
+            return TrackerProjectLookup.failed(failureOf("lookup", projectKey, e));
         }
+    }
+
+    @Override
+    public TrackerIssueTypes issueTypes(String projectKey) {
+        try {
+            Optional<JiraAccount> account = serviceAccount.current();
+            if (account.isEmpty()) {
+                log.warn("Jira project issue types {}: {} (no service account)", projectKey, Outcome.DENIED);
+                return TrackerIssueTypes.failed(Outcome.DENIED);
+            }
+            List<TrackerIssueType> types = jira.projectIssueTypes(account.get(), projectKey);
+            log.info("Jira project issue types {}: FOUND ({} types)", projectKey, types.size());
+            return TrackerIssueTypes.found(types);
+        } catch (RuntimeException e) {
+            return TrackerIssueTypes.failed(failureOf("issue types", projectKey, e));
+        }
+    }
+
+    // AC-013.4 to AC-013.8, AC-013.12: only the key, Jira's status and the outcome are logged.
+    private static Outcome failureOf(String read, String projectKey, RuntimeException failure) {
+        Outcome outcome = Outcome.UNAVAILABLE;
+        String reason;
+        if (failure instanceof JiraRejectedException rejected) {
+            outcome = rejected.getStatus() == 404 ? Outcome.NOT_FOUND : Outcome.DENIED;
+            reason = "Jira answered " + rejected.getStatus();
+        } else if (failure instanceof JiraUnavailableException unavailable) {
+            reason = unavailable.getStatus() == 0 ? "no answer" : "Jira answered " + unavailable.getStatus();
+        } else {
+            reason = failure.getClass().getSimpleName();
+        }
+        log.warn("Jira project {} {}: {} ({})", read, projectKey, outcome, reason);
+        return outcome;
     }
 
     @Override

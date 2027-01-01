@@ -17,6 +17,7 @@ import vn.tsolve.tracker.dto.TrackerCreateField;
 import vn.tsolve.tracker.dto.TrackerIssueRecordPage;
 import vn.tsolve.tracker.dto.TrackerIssueState;
 import vn.tsolve.tracker.dto.TrackerIssueStatus;
+import vn.tsolve.tracker.dto.TrackerIssueType;
 import vn.tsolve.tracker.dto.TrackerProjectPage;
 import vn.tsolve.tracker.dto.TrackerRole;
 import vn.tsolve.tracker.dto.TrackerRoleActors;
@@ -68,6 +69,9 @@ public interface TicketTrackerClient {
 
     /** Returns statuses across the project's issue types in encounter order, including duplicates. */
     List<TrackerStatus> projectStatuses(JiraAccount account, String projectKey);
+
+    /** The project's issue types in Jira's order (AC-013.14). */
+    List<TrackerIssueType> projectIssueTypes(JiraAccount account, String projectKey);
 
     /** True when the account has every one of these project permissions in the project. */
     boolean hasProjectPermissions(JiraAccount account, String projectKey, List<String> permissions);
