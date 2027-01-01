@@ -29,6 +29,8 @@ export const STATUS_TAGS = {
   // Jira connection
   CONNECTED: { label: 'Connected', color: 'green' },
   NOT_CONNECTED: { label: 'Not connected', color: 'red' },
+  // A newer Jira App waits for an admin of the Jira site (workspace AC-024.5).
+  UPDATE_AVAILABLE: { label: 'Update available', color: 'yellow' },
   // Import run / CSV row
   COMPLETED: { label: 'Completed', color: 'green' },
   FAILED: { label: 'Failed', color: 'red' },

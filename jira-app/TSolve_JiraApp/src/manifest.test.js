@@ -23,7 +23,17 @@ describe('manifest: app token for the backend', () => {
     expect(endpoint.auth.appSystemToken.enabled).toBe(true);
   });
 
-  it('AC-013.2 AC-013.4 asks for Jira work, users and their email, and no administration scope', () => {
+  it('AC-017.1 AC-017.2 tells the backend once, straight from Forge, before the app leaves a site', () => {
+    const key = 'tsolve-uninstalling-endpoint';
+    expect(manifest.modules.preUninstall).toEqual([{ key: 'tsolve-pre-uninstall-trigger', endpoint: key }]);
+    expect(manifest.modules.endpoint.find((e) => e.key === key)).toEqual({
+      key,
+      remote: 'tsolve-backend',
+      route: { path: '/api/v1/jira-app/uninstalling' },
+    });
+  });
+
+  it('AC-013.2 AC-013.4 AC-017.3 asks for Jira work, users and their email, and no administration scope', () => {
     expect([...manifest.permissions.scopes].sort()).toEqual([
       'read:email-address:jira',
       'read:jira-user',

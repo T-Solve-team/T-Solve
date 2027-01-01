@@ -4,5 +4,6 @@ public enum NotificationTargetType {
     ISSUE,
     SOLUTION,
     KNOWLEDGE_GAP,
-    PROJECT
+    PROJECT,
+    WORKSPACE
 }

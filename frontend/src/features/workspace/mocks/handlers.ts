@@ -149,6 +149,9 @@ export const handlers: HttpHandler[] = [
       // The Jira App sends its token after it is installed (KAN-349); a new Workspace starts not connected.
       jiraAppConnected: false,
       jiraAppTokenReceivedAt: null,
+      jiraAppVersion: null,
+      jiraAppUpdateAvailable: false,
+      jiraAppInstallUrl: null,
       workingHours: hoursOf(input, DEFAULT_WORKING_HOURS),
     };
     return HttpResponse.json<WorkspaceInfo>(workspace, { status: 201 });

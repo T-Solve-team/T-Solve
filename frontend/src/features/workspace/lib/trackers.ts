@@ -13,7 +13,29 @@ export type TrackerRow = {
   isConnected: boolean;
   /** When the tracker last reached T-Solve; null while not connected. */
   lastUpdate: string | null;
+  /** The installed version of the Jira App; null when unknown. */
+  version: string | null;
+  isUpdateAvailable: boolean;
+  /** Where an admin of the Jira site installs, updates or removes the app; null when there is no page to open. */
+  action: { label: string; url: string } | null;
 };
+
+/** The app page of every Jira Cloud site (STORY-024). */
+const APPS_PATH = '/plugins/servlet/upm';
+
+/** AC-024.1 to AC-024.3. */
+function jiraAppAction(workspace: WorkspaceInfo): TrackerRow['action'] {
+  if (!isHttpsUrl(workspace.jiraSiteUrl)) return null;
+  if (workspace.jiraAppConnected) {
+    return {
+      label: 'Manage in Jira',
+      url: workspace.jiraSiteUrl.replace(/\/+$/, '') + APPS_PATH,
+    };
+  }
+  return workspace.jiraAppInstallUrl
+    ? { label: 'Install Jira App', url: workspace.jiraAppInstallUrl }
+    : null;
+}
 
 /** Today a Workspace has exactly one tracker, its Jira Cloud site (KAN-494). */
 export function trackersOf(workspace: WorkspaceInfo): TrackerRow[] {
@@ -24,6 +46,9 @@ export function trackersOf(workspace: WorkspaceInfo): TrackerRow[] {
       siteUrl: workspace.jiraSiteUrl,
       isConnected: workspace.jiraAppConnected,
       lastUpdate: workspace.jiraAppTokenReceivedAt,
+      version: workspace.jiraAppVersion,
+      isUpdateAvailable: workspace.jiraAppUpdateAvailable,
+      action: jiraAppAction(workspace),
     },
   ];
 }

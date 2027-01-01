@@ -85,6 +85,9 @@ describe('WorkspaceSettingsPage', () => {
           jiraSiteUrl: 'https://company.atlassian.net',
           jiraAppConnected: false,
           jiraAppTokenReceivedAt: null,
+          jiraAppVersion: null,
+          jiraAppUpdateAvailable: false,
+          jiraAppInstallUrl: null,
           workingHours: {
             start: '08:00',
             end: '17:00',

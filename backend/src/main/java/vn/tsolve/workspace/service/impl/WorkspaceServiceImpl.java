@@ -24,6 +24,7 @@ import vn.tsolve.common.exception.FieldMessageCodeException;
 import vn.tsolve.common.exception.NotFoundException;
 import vn.tsolve.common.workspace.WorkingHoursSettings;
 import vn.tsolve.identity.signin.port.TenantScope;
+import vn.tsolve.workspace.config.JiraAppRelease;
 import vn.tsolve.workspace.dto.JiraAppToken;
 import vn.tsolve.workspace.dto.WorkingHoursDto;
 import vn.tsolve.workspace.dto.WorkspaceInfoMapper;
@@ -45,6 +46,7 @@ public class WorkspaceServiceImpl implements WorkspaceService {
     private final EntityManager entities;
     private final JiraSiteLinker linker;
     private final JiraAppTokenService tokens;
+    private final JiraAppRelease release;
     private final AuditService audit;
     private final WorkspaceInfoMapper mapper;
     private final TransactionTemplate transaction;
@@ -55,6 +57,7 @@ public class WorkspaceServiceImpl implements WorkspaceService {
             EntityManager entities,
             JiraSiteLinker linker,
             JiraAppTokenService tokens,
+            JiraAppRelease release,
             AuditService audit,
             WorkspaceInfoMapper mapper,
             PlatformTransactionManager transactions) {
@@ -63,6 +66,7 @@ public class WorkspaceServiceImpl implements WorkspaceService {
         this.entities = entities;
         this.linker = linker;
         this.tokens = tokens;
+        this.release = release;
         this.audit = audit;
         this.mapper = mapper;
         this.transaction = new TransactionTemplate(transactions);
@@ -164,10 +168,14 @@ public class WorkspaceServiceImpl implements WorkspaceService {
     // AC-006.6: the Jira App status comes with every answer.
     private WorkspaceInfoResponse response(WorkspaceInfo workspace) {
         Optional<JiraAppToken> token = tokens.current(workspace.getId());
+        String version = token.map(JiraAppToken::appVersion).orElse(null);
         return mapper.toResponse(
                 workspace,
                 token.isPresent(),
-                token.map(JiraAppToken::receivedAt).orElse(null));
+                token.map(JiraAppToken::receivedAt).orElse(null),
+                version,
+                release.isNewerThan(version),
+                release.installUrl());
     }
 
     // WH9: the audit holds the Working hours as strings, weekdays Monday first.

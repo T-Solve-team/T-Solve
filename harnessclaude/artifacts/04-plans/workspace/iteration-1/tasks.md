@@ -444,3 +444,13 @@ Branch: `feat/KAN-120-workspace-create-department` for Tasks 1 and 2 (KAN-120), 
 **Tests:** `DepartmentServiceImplTest`, `DepartmentControllerTest`, `DepartmentRestoreIT` (AC-021.1 to AC-021.12), `DepartmentRestore.test.tsx` (AC-022.1 to AC-022.9)
 **Dependencies:** Task 20
 **Estimated size:** medium
+
+## Task 22: Version, install link and removal of the Jira App (KAN-731, STORY-023)
+- Files: `common/security/JiraAppPrincipal`, `FitAuthenticationConverter`; `workspace` token dto, store, service, `JiraAppRelease`, `WorkspaceInfoResponse`, `JiraAppUninstallingController`; `identity` `WorkspaceAccountReader.activeAdminIds`; `integration/JiraAppRemovedNotifier`; `application.yml`, env examples, `tsolve-api.yaml`.
+- Tests: converter, store, service, controller, `JiraAppReleaseTest`, `JiraAppRemovedNotifierTest`, `WorkspaceServiceImplTest` (AC-023.1 to AC-023.12).
+- Done: `mvn verify` green on CI.
+
+## Task 23: Install, update and remove from 2.2 (KAN-731, STORY-024)
+- Files: `features/workspace/lib/trackers.ts`, `TicketTrackersSection`, `TrackerDetailModal`, mocks.
+- Tests: `TicketTrackersSection.test.tsx` (AC-024.1 to AC-024.8).
+- Done: frontend checks green.

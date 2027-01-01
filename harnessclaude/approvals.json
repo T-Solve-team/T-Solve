@@ -1925,8 +1925,8 @@
     }
   },
   "jira-app": {
-    "specHash": "099fa204a842faad11e00bcf8169abd0d4bf8397712a7c795acaa3be5ee5bbac",
-    "approvedAt": "2026-12-31T21:41:18.477Z",
+    "specHash": "8e0dcea23ff46d9f8f12e6194af1323c34910732571c553da3eb99d081d19adb",
+    "approvedAt": "2027-01-01T07:08:26.943Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN the issue being viewed changes to a status of the Done status category, THE Jira App SHALL ask the server whether the form may open and open the form when it may.",
@@ -2046,6 +2046,10 @@
       "AC-016.3": "IF the call fails (403, 409, 5xx or no answer), THEN THE panel SHALL replace the buttons with the returned message — MSG08 or MSG06, MSG06 when none — in a warning section message, and THE rest of the panel SHALL stay as it is.",
       "AC-016.4": "WHILE the panel data has no Reporter question, THE panel SHALL show no question and no answer message.",
       "AC-016.5": "WHEN the issue moves to the Done status category after the user answered \"Solved\" in this panel, THE Jira App SHALL not open the Solution Form (AC-001.1) for that change.",
+      "AC-017.1": "THE manifest SHALL declare a pre-uninstall trigger that calls  on the backend with the FIT.",
+      "AC-017.2": "IF the call fails, THEN THE Jira App SHALL not retry; the status then changes when the last token expires (workspace AC-015.2).",
+      "AC-017.3": "THE Jira App SHALL request no new scope for this story.",
+      "AC-017.4": "WHEN the app is removed from the development Jira site, THE backend SHALL receive one call; this is checked by hand on that site, because Forge cannot run the trigger in a test.",
       "AC-011.1": "WHILE the worker runs with jobs enabled, THE server SHALL run the reminder job on the cron schedule read from the environment variable  in the Asia/Ho_Chi_Minh time zone — every day at 08:00 () when the variable is unset or blank — under its own recurring job id (not shared with any other job), once for each active Workspace. IF the variable holds an invalid cron expression, THEN THE server SHALL fail to start with an error naming the variable.",
       "AC-011.2": "WHEN the reminder job runs for a Workspace, THE server SHALL send exactly one email to each writer of that Workspace and SHALL send no email to an Account without an open Draft, to an inactive Account, for a Draft whose issue's ticket exists, or for a Draft whose issue is not recorded in the Done status category (moved out of Done, or never recorded).",
       "AC-011.3": "THE email SHALL go to the writer's Account email, with the subject \"You have 1 unsubmitted Solution draft in T-Solve\" for one open Draft and \"You have N unsubmitted Solution drafts in T-Solve\" for N of them (N > 1), and both an HTML body and a plain-text body. The HTML body SHALL use the layout of 's review emails (KAN-333): the T-Solve header, the badge \"Draft reminder\", the subject as heading, a greeting \"Hi \" + the Account's full name + \",\" (\"Hi there,\" when the name is blank) and a card holding a table with one row per open Draft, newest saved first — the issue key, the date it was last saved (yyyy-MM-dd, Asia/Ho_Chi_Minh) and a button \"Open issue\" — then the line \"Open the issue and use Continue draft in the T-Solve panel to submit it.\" and the footer \"You got this email because you have unsubmitted Solution drafts on T-Solve. This is an automated message — please do not reply.\"; every value from the database is HTML-escaped. The issue link is the site URL of the Workspace's connected tracker account, without a trailing slash, +  + the key; the button and the issue key both open it. IF the Workspace has no connected tracker account or its site URL does not start with , THEN the row SHALL show the issue key as plain text with no button. The plain-text body SHALL carry the same rows, one line per open Draft (the issue key, the date and, when there is an issue link, the link), followed by the same closing line. The email SHALL contain no Solution text.",
@@ -2056,8 +2060,8 @@
     }
   },
   "workspace": {
-    "specHash": "5cb6c0e30c6776b73dba782268703e36587a356c15b17d130bca74ea305b705e",
-    "approvedAt": "2026-12-25T16:44:20.613Z",
+    "specHash": "05537bfead1d3bf3256e30f6f00090c37baccecbbcfb27164e0f99bbf90be7e1",
+    "approvedAt": "2027-01-01T07:08:25.203Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN an Admin sends  with an allowed name, THE system SHALL store one Department in status  under that name with leading and trailing whitespace removed and inner spaces kept, and answer 201 with its  and stored .",
@@ -2293,7 +2297,27 @@
       "AC-022.6": "WHEN the Admin clicks Restore in the popup, THE web app SHALL send  once however many times it is clicked while it runs.",
       "AC-022.7": "WHEN the server answers 200, THE web app SHALL close the popup, show \"Department restored.\" (MSG52) and refresh every cached query, so the row shows as Active.",
       "AC-022.8": "IF the server answers an error, THEN THE web app SHALL close the popup and show the message of the returned code.",
-      "AC-022.9": "WHILE a restore is running, THE web app SHALL ignore Cancel and every way of closing the popup."
+      "AC-022.9": "WHILE a restore is running, THE web app SHALL ignore Cancel and every way of closing the popup.",
+      "AC-023.1": "WHEN a token is kept by AC-014.1 or AC-014.5, THE backend SHALL keep with it the app's version and the FIT claim ; IF a claim is missing or blank, THEN it SHALL keep the token without that value.",
+      "AC-023.2": "THE Workspace information (AC-006.2) SHALL carry : the version kept with the unexpired token, or null when there is no such token or no version.",
+      "AC-023.3": "THE Workspace information SHALL carry : true exactly when  is set, the configured latest major version () is set, and the installed major version is lower than it; a version whose major part is not a whole number counts as no update.",
+      "AC-023.4": "THE Workspace information SHALL carry : the configured install link (), or null when it is blank or does not start with .",
+      "AC-023.5": "WHEN  arrives with a FIT that verifies (tracker STORY-001), THE backend SHALL find the Workspace of the FIT's  as AC-014.1, delete the token kept for that Workspace and answer 204 with no body.",
+      "AC-023.6": "WHEN AC-023.5 has deleted the token, or found none, THE backend SHALL send every active Admin of the Workspace the notification  (notification N2), in T-Solve and by email, with an event key made of the type and the FIT's , so a repeated call tells nobody twice.",
+      "AC-023.7": "IF the kept token came from another installation than the one of the call (both ids known), THEN THE backend SHALL keep that token, send no notification and answer 204.",
+      "AC-023.8": "IF the FIT's site has no Workspace, THEN THE backend SHALL answer 403 with   and change nothing.",
+      "AC-023.9": "IF the notification cannot be sent, THEN THE backend SHALL still delete the token, answer 204 and log the Workspace id and the failure.",
+      "AC-023.10": "THE endpoint SHALL accept only Jira App callers, as AC-014.8.",
+      "AC-023.11": "WHEN the app is removed, THE backend SHALL keep the Workspace's Projects, Solutions, settings and Accounts, and its link to the Jira site (GBR-24).",
+      "AC-023.12": "WHEN the app is installed again on the same site, THE backend SHALL show it as connected once its token arrives (AC-014.1), with no action of the Admin in T-Solve.",
+      "AC-024.1": "WHILE  is false and  is set, THE tracker row SHALL show in Action the button \"Install Jira App\", which opens  in a new tab.",
+      "AC-024.2": "WHILE  is true, THE tracker row SHALL show in Action the button \"Manage in Jira\", which opens the app page of the Jira site in a new tab.",
+      "AC-024.3": "IF  is false and  is null, or the site address does not start with , THEN THE tracker row SHALL show \"—\" in Action.",
+      "AC-024.4": "THE Tracker Detail popup SHALL show in \"Version\" the , or \"—\" when it is null.",
+      "AC-024.5": "WHILE  is true, THE tracker row SHALL show the tag \"Update available\" next to the status, and the popup SHALL show it next to the version with the text \"A Jira admin can update it in Jira.\"",
+      "AC-024.6": "WHEN the Admin clicks a button in Action, THE screen SHALL not open the Tracker Detail popup.",
+      "AC-024.7": "WHEN the Admin comes back to the browser tab of 2.2, THE screen SHALL read  again, so that a finished install or removal shows without a reload.",
+      "AC-024.8": "THE links to Jira SHALL open with ."
     }
   },
   "wiki": {
@@ -2792,8 +2816,8 @@
     }
   },
   "notification": {
-    "specHash": "77d25f805e8028d3cdf32eb670ceb2ba683bf03cc9b3a6d72342b3f43d819861",
-    "approvedAt": "2026-12-14T11:41:03.920Z",
+    "specHash": "911323fc40a2fdf42c6944cf8cc96e36054429b6cd2cd411282720d971e98464",
+    "approvedAt": "2027-01-01T07:08:28.037Z",
     "by": "user",
     "acs": {
       "AC-001.1": "WHEN a sender calls  with recipient Account UUIDs and a type of the catalogue (N2) and a target and an optional text, THE backend SHALL store in the bound Workspace one unread notification per distinct recipient with the type, the target type, the target id, the target title, the text, the creation time and no read time.",

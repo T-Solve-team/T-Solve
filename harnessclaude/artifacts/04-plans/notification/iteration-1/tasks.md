@@ -253,3 +253,8 @@ Use distinct source ticket and Jira issue keys in the review fixtures. Assert bu
   - `AC-002.9 retries with capped backoff and applies fresh snapshot`
   - `AC-002.10 sends the background header on initial and retry handshakes`
   - `AC-002.10 stops reconnecting immediately on a stream-only 401 and uses signed-out handling`
+
+## Task 11: Jira App removed (KAN-731, N2)
+- Type `JIRA_APP_REMOVED` (email yes) and target `WORKSPACE` with the link `/workspace-settings?tracker=jira`, in the backend enums, `NotificationLinks`, the API contract and the web sentences.
+- Tests: persistence round trip, mapper link, email outbox, bell sentence, opening the notification.
+- Done: `mvn verify` and the frontend checks green.

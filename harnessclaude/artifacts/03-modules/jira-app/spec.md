@@ -30,6 +30,7 @@ outcome and Resolver (tracker TR8).
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2027-01-01 | new STORY-017 | **Tell T-Solve before the app is removed (KAN-731).** The manifest gains a pre-uninstall trigger that calls `POST /api/v1/jira-app/uninstalling` | T-Solve showed a removed app as connected until its last token expired (workspace STORY-023) |
 | 2027-01-01 | STORY-001 | New AC-001.6: the form does not open by itself for an issue that the Reporter confirmed as solved by T-Solve's suggestion. `solution-form` takes `automatic` (KAN-729) | A person who only closes such an issue (tracker AC-017.6) was asked to write a Solution that already exists. User decision 01/01 |
 | 2026-11-07 | STORY-010 (new) | Add STORY-010 "Hỏi T-Solve" page (KAN-294): ask the Knowledge Chatbot inside Jira before creating an issue, then "Solved" or a prefilled Jira Create dialog | RESEARCH-004 Option C. User decisions of 07/11: answers come from the `chatbot` module's answer service with the same sources as the web chatbot (all Solutions and Wiki the user may see, not only the open Jira project); only Jira accounts linked to a T-Solve user ask; the Create dialog is prefilled with the questions and what was tried; "Solved" is UI only until chatbot ratings (KAN-182); the created issue gets label `tsolve-asked` so the tracker's suggestion job skips it. Written on its own branch from `main` (user, 07/11): STORY-001..009 stay on KAN-126 |
 | 2026-11-08 | STORY-010 | Add `GET /api/v1/jira-app/questions/eligibility` to the Exposed interfaces; no criterion changes | Planning builder check: AC-010.2 shows MSG62 before any question, which the POST alone cannot tell the page (user chose this over rewording AC-010.2, 08/11) |
@@ -281,6 +282,17 @@ outcome and Resolver (tracker TR8).
   - AC-016.3: IF the call fails (403, 409, 5xx or no answer), THEN THE panel SHALL replace the buttons with the returned message — MSG08 or MSG06, MSG06 when none — in a warning section message, and THE rest of the panel SHALL stay as it is.
   - AC-016.4: WHILE the panel data has no Reporter question, THE panel SHALL show no question and no answer message.
   - AC-016.5: WHEN the issue moves to the Done status category after the user answered "Solved" in this panel, THE Jira App SHALL not open the Solution Form (AC-001.1) for that change.
+
+### STORY-017: Tell T-Solve before the app is removed (KAN-731)
+- As the T-Solve backend, I want the Jira App to call me before a Jira administrator removes it, so that the Admin sees
+  it at once (workspace STORY-023).
+- Forge runs the pre-uninstall trigger when the removal starts, waits at most 55 seconds and removes the app even if
+  the call fails. The FIT of every call already carries the app's version, so the app sends nothing more for it.
+- Acceptance:
+  - AC-017.1: THE manifest SHALL declare a pre-uninstall trigger that calls `POST /api/v1/jira-app/uninstalling` on the backend with the FIT.
+  - AC-017.2: IF the call fails, THEN THE Jira App SHALL not retry; the status then changes when the last token expires (workspace AC-015.2).
+  - AC-017.3: THE Jira App SHALL request no new scope for this story.
+  - AC-017.4: WHEN the app is removed from the development Jira site, THE backend SHALL receive one call; this is checked by hand on that site, because Forge cannot run the trigger in a test.
 
 ### STORY-011: Remind writers of their unsubmitted Drafts
 - As a Ticket Resolver, I want a daily email listing the Solutions I left as Drafts so that I finish and submit them.

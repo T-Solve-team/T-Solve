@@ -58,7 +58,7 @@ class JiraAppTokenControllerTest {
         mvc.perform(post(URL).with(authentication(fit())).header("x-forge-oauth-system", "app-token"))
                 .andExpect(status().isNoContent())
                 .andExpect(content().string(""));
-        verify(tokens).receive(CLOUD, APP.apiBaseUrl(), "app-token");
+        verify(tokens).receive(APP, "app-token");
     }
 
     static Stream<Arguments> tokenErrorCases() {
@@ -86,7 +86,7 @@ class JiraAppTokenControllerTest {
             int expectedStatus,
             String expectedCode)
             throws Exception {
-        doThrow(failure).when(tokens).receive(CLOUD, APP.apiBaseUrl(), headerToken);
+        doThrow(failure).when(tokens).receive(APP, headerToken);
         mvc.perform(request)
                 .andExpect(status().is(expectedStatus))
                 .andExpect(jsonPath("$.code").value(expectedCode));

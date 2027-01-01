@@ -167,6 +167,7 @@ const SENTENCES: [Notification['type'], string][] = [
   [NotificationType.KNOWLEDGE_GAP_REOPENED, 'Knowledge gap reopened'],
   [NotificationType.PROJECT_HANDED_OVER, 'Project handed over'],
   [NotificationType.DEFAULT_RESOLVER_CLEARED, 'Default Resolver cleared'],
+  [NotificationType.JIRA_APP_REMOVED, 'Jira App removed'],
 ];
 
 describe('notification item', () => {

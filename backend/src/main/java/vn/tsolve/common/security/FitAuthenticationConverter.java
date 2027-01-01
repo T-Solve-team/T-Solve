@@ -16,7 +16,12 @@ public class FitAuthenticationConverter implements Converter<Jwt, AbstractAuthen
     @Override
     public AbstractAuthenticationToken convert(Jwt fit) {
         JiraAppPrincipal principal = new JiraAppPrincipal(
-                FitValidators.cloudId(fit), fit.getClaimAsString("principal"), apiBaseUrl(fit), projectKey(fit));
+                FitValidators.cloudId(fit),
+                fit.getClaimAsString("principal"),
+                appClaim(fit, "apiBaseUrl"),
+                projectKey(fit),
+                appClaim(fit, "appVersion"),
+                appClaim(fit, "installationId"));
         return new JiraAppAuthentication(principal, List.of(new SimpleGrantedAuthority("ROLE_" + Roles.JIRA_APP)));
     }
 
@@ -33,8 +38,9 @@ public class FitAuthenticationConverter implements Converter<Jwt, AbstractAuthen
         return null;
     }
 
-    private static String apiBaseUrl(Jwt fit) {
+    // A text value of the FIT's app claim; null when it is missing or blank (workspace AC-023.1).
+    private static String appClaim(Jwt fit, String name) {
         Map<String, Object> app = fit.getClaimAsMap("app");
-        return app != null && app.get("apiBaseUrl") instanceof String url ? url : null;
+        return app != null && app.get(name) instanceof String value && !value.isBlank() ? value : null;
     }
 }

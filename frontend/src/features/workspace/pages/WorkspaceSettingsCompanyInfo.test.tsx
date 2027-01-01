@@ -14,6 +14,9 @@ const INFO: WorkspaceInfo = {
   jiraSiteUrl: 'https://company.atlassian.net',
   jiraAppConnected: true,
   jiraAppTokenReceivedAt: '2026-11-17T03:00:00Z',
+  jiraAppVersion: null,
+  jiraAppUpdateAvailable: false,
+  jiraAppInstallUrl: null,
   workingHours: {
     start: '08:00',
     end: '17:00',

@@ -94,7 +94,8 @@ class NotificationEmailOutboxIT {
             NotificationType.SOLUTION_CHANGES_REQUESTED,
             NotificationType.SOLUTION_REJECTED,
             NotificationType.SOLUTION_NEEDS_UPDATE,
-            NotificationType.SOLUTION_UPDATE_ASSIGNED);
+            NotificationType.SOLUTION_UPDATE_ASSIGNED,
+            NotificationType.JIRA_APP_REMOVED);
 
     private final UUID recipient = UUID.randomUUID();
     private final UUID otherRecipient = UUID.randomUUID();
@@ -209,13 +210,13 @@ class NotificationEmailOutboxIT {
         });
         jobs.update("DELETE FROM email_outbox");
 
-        // Every catalogue type: exactly the seven "Email: yes" types queue one email each, the rest only store a row.
+        // Every catalogue type: exactly the eight "Email: yes" types queue one email each, the rest only store a row.
         tenant.runIn(ACME, () -> {
             for (var type : NotificationType.values()) {
                 service.notify(Set.of(recipient), type, target(type), null, null);
             }
         });
-        assertThat(notifications(db)).isEqualTo(14);
+        assertThat(notifications(db)).isEqualTo(15);
         assertThat(queued()).hasSize(EMAIL_TYPES.size());
         var subjects = queued().stream().map(row -> (String) row.get("subject")).toList();
         assertThat(subjects)
@@ -226,7 +227,8 @@ class NotificationEmailOutboxIT {
                         "[SRC-12] Changes requested for your ticket",
                         "[SRC-12] Your ticket was rejected",
                         "[SRC-12] Solution needs update",
-                        "[SRC-12] Solution update assigned to you");
+                        "[SRC-12] Solution update assigned to you",
+                        "[fake.atlassian.net] Jira App removed");
     }
 
     @Test
@@ -381,6 +383,14 @@ class NotificationEmailOutboxIT {
             case PROJECT_HANDED_OVER, DEFAULT_RESOLVER_CLEARED ->
                 new NotificationTarget(
                         NotificationTargetType.PROJECT, UUID.randomUUID().toString(), "Project", null, null, null);
+            case JIRA_APP_REMOVED ->
+                new NotificationTarget(
+                        NotificationTargetType.WORKSPACE,
+                        UUID.randomUUID().toString(),
+                        "fake.atlassian.net",
+                        null,
+                        null,
+                        null);
             default -> solution();
         };
     }

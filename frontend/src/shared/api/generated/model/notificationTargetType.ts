@@ -15,4 +15,5 @@ export const NotificationTargetType = {
   SOLUTION: 'SOLUTION',
   KNOWLEDGE_GAP: 'KNOWLEDGE_GAP',
   PROJECT: 'PROJECT',
+  WORKSPACE: 'WORKSPACE',
 } as const;

@@ -94,6 +94,28 @@ class JiraAppTokenStoreTest {
     }
 
     @Test
+    void keepsTheVersionAndReadsAValueStoredBeforeIt_AC_023_1() {
+        var token = new JiraAppToken("app-token", CLOUD, NOW, NOW.plusSeconds(60), "3.1.0", "installation-1");
+        store.hold(WORKSPACE, token);
+
+        ArgumentCaptor<String> stored = ArgumentCaptor.forClass(String.class);
+        verify(values).set(eq(KEY), stored.capture(), any(Duration.class));
+        when(values.get(KEY)).thenReturn(stored.getValue());
+        assertThat(store.current(WORKSPACE)).contains(token);
+
+        JiraAppToken older = token("older", NOW.plusSeconds(60));
+        when(values.get(KEY)).thenReturn(encrypted(older));
+        assertThat(store.current(WORKSPACE)).contains(older);
+    }
+
+    @Test
+    void dropsTheTokenOfARemovedApp_AC_023_5() {
+        store.drop(WORKSPACE);
+
+        verify(redis).delete(KEY);
+    }
+
+    @Test
     void keepsAHeldTokenThatExpiresLater_AC_014_5() {
         when(values.get(KEY)).thenReturn(encrypted(token("later", NOW.plus(Duration.ofHours(4)))));
 

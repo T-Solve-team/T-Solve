@@ -102,7 +102,7 @@ class NotificationPersistenceIT {
     }
 
     @Test
-    void AC_001_1_roundTripsAllThirteenTypesAndNullableSolutionJiraIssueKey() {
+    void AC_001_1_roundTripsAllFourteenTypesAndNullableSolutionJiraIssueKey() {
         var db = TwoTenantDatabases.tenantA();
         account(db, recipient, "ACTIVE");
         Map<String, NotificationTargetType> catalogue = Map.ofEntries(
@@ -118,7 +118,8 @@ class NotificationPersistenceIT {
                 Map.entry("KNOWLEDGE_GAP_ASSIGNED", NotificationTargetType.KNOWLEDGE_GAP),
                 Map.entry("KNOWLEDGE_GAP_REOPENED", NotificationTargetType.KNOWLEDGE_GAP),
                 Map.entry("PROJECT_HANDED_OVER", NotificationTargetType.PROJECT),
-                Map.entry("DEFAULT_RESOLVER_CLEARED", NotificationTargetType.PROJECT));
+                Map.entry("DEFAULT_RESOLVER_CLEARED", NotificationTargetType.PROJECT),
+                Map.entry("JIRA_APP_REMOVED", NotificationTargetType.WORKSPACE));
 
         assertThat(NotificationType.values())
                 .extracting(NotificationType::name)
@@ -136,7 +137,7 @@ class NotificationPersistenceIT {
                             null);
                 }));
 
-        assertThat(rows(db)).hasSize(13).allSatisfy(row -> {
+        assertThat(rows(db)).hasSize(14).allSatisfy(row -> {
             var kind = catalogue.get(row.get("type"));
             assertThat(row)
                     .containsEntry("target_type", kind.name())
@@ -145,7 +146,7 @@ class NotificationPersistenceIT {
         });
         assertThat(delivery.entries.stream()
                         .filter(entry -> entry.recipientAccountId().equals(recipient)))
-                .hasSize(13)
+                .hasSize(14)
                 .allSatisfy(entry ->
                         assertThat(entry.target().jiraIssueKey()).isEqualTo(entry.type() == TYPE ? "OPS-251" : null));
     }

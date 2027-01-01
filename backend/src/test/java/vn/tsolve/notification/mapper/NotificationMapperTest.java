@@ -79,6 +79,12 @@ class NotificationMapperTest {
                         NotificationType.DEFAULT_RESOLVER_CLEARED,
                         new NotificationTarget(NotificationTargetType.PROJECT, "prj-1", "Project", null, null, null),
                         null,
-                        "/jira-integration/projects/prj-1"));
+                        "/jira-integration/projects/prj-1"),
+                Arguments.of(
+                        NotificationType.JIRA_APP_REMOVED,
+                        new NotificationTarget(
+                                NotificationTargetType.WORKSPACE, "ws-1", "fake.atlassian.net", null, null, null),
+                        null,
+                        "/workspace-settings?tracker=jira"));
     }
 }

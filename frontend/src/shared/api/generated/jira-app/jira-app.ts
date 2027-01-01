@@ -494,6 +494,74 @@ export const useReceiveJiraAppToken = <TError = ErrorType<ProblemResponse>, TCon
 ): UseMutationResult<Awaited<ReturnType<typeof receiveJiraAppToken>>, TError, void, TContext> => {
   return useMutation(getReceiveJiraAppTokenMutationOptions(options), queryClient);
 };
+export const getJiraAppUninstallingUrl = () => {
+  return `/api/v1/jira-app/uninstalling`;
+};
+
+/**
+ * @summary Forge calls it just before the app leaves a site; the token is deleted and every active Admin is told (workspace STORY-023, KAN-731).
+ */
+export const jiraAppUninstalling = async (options?: Parameters<typeof http>[1]): Promise<void> => {
+  return http<void>(getJiraAppUninstallingUrl(), {
+    ...options,
+    method: 'POST',
+  });
+};
+
+export const getJiraAppUninstallingMutationKey = () => ['jiraAppUninstalling'] as const;
+
+export const getJiraAppUninstallingMutationOptions = <
+  TError = ErrorType<ProblemResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof jiraAppUninstalling>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof http>;
+}): UseMutationOptions<Awaited<ReturnType<typeof jiraAppUninstalling>>, TError, void, TContext> => {
+  const mutationKey = getJiraAppUninstallingMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof jiraAppUninstalling>>,
+    void
+  > = () => {
+    return jiraAppUninstalling(requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type JiraAppUninstallingMutationResult = NonNullable<
+  Awaited<ReturnType<typeof jiraAppUninstalling>>
+>;
+
+export type JiraAppUninstallingMutationError = ErrorType<ProblemResponse>;
+
+/**
+ * @summary Forge calls it just before the app leaves a site; the token is deleted and every active Admin is told (workspace STORY-023, KAN-731).
+ */
+export const useJiraAppUninstalling = <TError = ErrorType<ProblemResponse>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof jiraAppUninstalling>>,
+      TError,
+      void,
+      TContext
+    >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<Awaited<ReturnType<typeof jiraAppUninstalling>>, TError, void, TContext> => {
+  return useMutation(getJiraAppUninstallingMutationOptions(options), queryClient);
+};
 export const getGetJiraAskerEligibilityUrl = () => {
   return `/api/v1/jira-app/questions/eligibility`;
 };

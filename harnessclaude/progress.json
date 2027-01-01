@@ -242,9 +242,11 @@
         "working-hours-ports": "passing",
         "working-hours-screen": "passing",
         "delete-department": "evaluating",
-        "restore-department": "evaluating"
+        "restore-department": "evaluating",
+        "jira-app-version-and-removal": "evaluating",
+        "jira-app-management-ui": "evaluating"
       },
-      "lastUpdated": "2026-12-25T17:05:40.122Z",
+      "lastUpdated": "2027-01-01T07:42:40.388Z",
       "branch": "feat/workspace",
       "repos": [
         "default"
@@ -288,10 +290,10 @@
         "project-members-in-tsolve-tab": "passing",
         "managers-several-departments": "passing",
         "settings-help-and-labels": "passing",
-        "supported-issue-types-api": "in-progress",
-        "supported-issue-types-tab": "in-progress"
+        "supported-issue-types-api": "passing",
+        "supported-issue-types-tab": "passing"
       },
-      "lastUpdated": "2027-01-01T06:48:42.833Z",
+      "lastUpdated": "2027-01-01T07:10:10.594Z",
       "branch": "feat/KAN-128-project-integration-add-ticket-resolver",
       "repos": [
         "default"
@@ -605,9 +607,10 @@
         "finish-security-level": "passing",
         "panel-reporter-answer": "passing",
         "no-draft-when-tsolve-closed": "in-progress",
-        "finish-checks": "evaluating"
+        "finish-checks": "evaluating",
+        "pre-uninstall-trigger": "evaluating"
       },
-      "lastUpdated": "2026-12-25T07:37:37.738Z",
+      "lastUpdated": "2027-01-01T07:42:40.675Z",
       "branch": "feat/KAN-337-jira-app-reject-reason",
       "repos": [
         "default"
@@ -882,10 +885,10 @@
         "my-tickets-write-solution-link": "passing",
         "my-tickets-filters-api": "in-progress",
         "my-tickets-load-more-screen": "in-progress",
-        "project-issue-types-read": "in-progress",
-        "unsupported-issue-types": "in-progress"
+        "project-issue-types-read": "passing",
+        "unsupported-issue-types": "passing"
       },
-      "lastUpdated": "2027-01-01T06:48:42.049Z",
+      "lastUpdated": "2027-01-01T07:10:05.208Z",
       "branch": "feat/tracker",
       "repos": [
         "default"
@@ -941,8 +944,8 @@
       }
     },
     "notification": {
-      "status": "completed",
-      "currentPhase": "evaluate",
+      "status": "implementing",
+      "currentPhase": "implement",
       "features": {
         "notification-persistence": "passing",
         "notification-read-api": "passing",
@@ -953,9 +956,10 @@
         "notification-retention": "passing",
         "notification-bell": "passing",
         "notification-list-and-actions": "passing",
-        "notification-bell-stream": "passing"
+        "notification-bell-stream": "passing",
+        "jira-app-removed": "evaluating"
       },
-      "lastUpdated": "2026-12-14T12:23:49.739Z",
+      "lastUpdated": "2027-01-01T07:42:40.947Z",
       "branch": "feat/notification",
       "repos": [
         "default"
