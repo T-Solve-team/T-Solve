@@ -20,4 +20,6 @@ export interface SolutionFormRequest {
   description: string;
   /** True = open the resubmission form of a ticket in Changes requested ("Edit and resubmit", STORY-012); it opens only while the viewer is a member and the ticket's writer and the ticket is in Changes requested. */
   resubmit?: boolean;
+  /** True = the Jira App asks by itself after a move into Done; the form then stays closed for an issue solved by T-Solve's suggestion (AC-001.6). */
+  automatic?: boolean;
 }

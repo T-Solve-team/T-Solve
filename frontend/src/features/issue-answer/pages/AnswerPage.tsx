@@ -81,7 +81,10 @@ export default function AnswerPage() {
                   )}
                 </Flex>
               ) : (
-                <AnswerResult view={{ ...link.data, recorded: false }} token={token} />
+                <AnswerResult
+                  view={{ ...link.data, recorded: false, closed: false }}
+                  token={token}
+                />
               )}
             </div>
           </SectionCard>
@@ -129,7 +132,7 @@ function AnswerResult({ view, token }: { view: IssueAnswerView; token: string })
       {heading}
       {view.answer === 'SOLVED' ? (
         <>
-          <Typography.Text>{TEXTS.solved}</Typography.Text>
+          <Typography.Text>{view.closed ? TEXTS.solved : TEXTS.solvedNotClosed}</Typography.Text>
           <Typography.Text>{TEXTS.reopen}</Typography.Text>
         </>
       ) : (

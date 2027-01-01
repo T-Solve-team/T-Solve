@@ -4586,3 +4586,5 @@
 {"ts":"2026-12-31T15:54:07.917Z","type":"spec-approved","module":"platform-console","specHash":"40ca952636ecda2568dc4dbb4e45e502e2f978e7b3ec3405cd8906255009525c"}
 {"ts":"2026-12-31T15:54:10.835Z","type":"spec-approved","module":"platform","specHash":"95590c32736021678135d49625aeb3b3772fbf1fa876bfc896e7d500037ff845"}
 {"ts":"2026-12-31T16:08:09.988Z","type":"spec-approved","module":"platform-console","specHash":"97161e2513c59433324a62f994f17dcfc5fb3e4a0b086783addeca9f652d089b"}
+{"ts":"2026-12-31T21:41:13.984Z","type":"spec-approved","module":"tracker","specHash":"9762abc04287f755fd1de45f9eb8abd621fb43f76dae43a12e29d9e221d5eb02"}
+{"ts":"2026-12-31T21:41:18.481Z","type":"spec-approved","module":"jira-app","specHash":"099fa204a842faad11e00bcf8169abd0d4bf8397712a7c795acaa3be5ee5bbac"}

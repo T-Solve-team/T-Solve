@@ -49,7 +49,7 @@ class IssueAnswerControllerTest {
     void recordsTheAnswerWithNoSessionAndNoCsrfTokenAndAnswers404ForAnUnknownToken_AC_017_1_AC_017_4_AC_017_5_E114()
             throws Exception {
         given(answers.answer(TOKEN))
-                .willReturn(new IssueAnswerView("ITSUP-1", "VPN drops", AnswerKind.SOLVED, true, false));
+                .willReturn(new IssueAnswerView("ITSUP-1", "VPN drops", AnswerKind.SOLVED, true, false, true));
 
         mvc.perform(post("/api/v1/issue-answers/{token}", TOKEN))
                 .andExpect(status().isOk())
@@ -57,7 +57,8 @@ class IssueAnswerControllerTest {
                 .andExpect(jsonPath("$.summary").value("VPN drops"))
                 .andExpect(jsonPath("$.answer").value("SOLVED"))
                 .andExpect(jsonPath("$.recorded").value(true))
-                .andExpect(jsonPath("$.reasonAllowed").value(false));
+                .andExpect(jsonPath("$.reasonAllowed").value(false))
+                .andExpect(jsonPath("$.closed").value(true));
 
         // An unknown token answers 404 MSG06 (E114).
         given(answers.answer("unknown-token")).willThrow(IssueAnswerException.notFound());

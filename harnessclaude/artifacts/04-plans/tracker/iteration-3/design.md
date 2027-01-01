@@ -165,7 +165,7 @@ platform tenant filter, AC-017.5; no CSRF token is needed because there is no se
 paths is stateless):
 
 `POST /api/v1/issue-answers/{token}` → `IssueAnswerView {issueKey, summary, answer: SOLVED|NOT_SOLVED,
-recorded: boolean, reasonAllowed: boolean}`:
+recorded: boolean, reasonAllowed: boolean, closed: boolean}` (`closed`: T-Solve closed it now, KAN-729):
 1. Hash → token row (none → 404 MSG06). Raw token never logged; malformed (not 43 base64url chars) → 404.
 2. Used or expired, or outcome ≠ WAITING_FOR_REPORTER → 200 with the earlier answer and `recorded=false`
    (AC-017.4).
@@ -174,10 +174,13 @@ recorded: boolean, reasonAllowed: boolean}`:
 4. Claim: conditional update `used_at = now WHERE used_at IS NULL AND expired_at IS NULL` on this token and
    `expired_at = now` on its sibling, in one transaction with `reporter_answer`, `answered_at` (two tabs at once →
    one wins, the other gets the earlier answer, E3).
-5. **SOLVED** (AC-017.1): `doneTransition` + `transition`; success → one transaction: outcome SOLVED_AUTOMATICALLY,
+5. **SOLVED** (AC-017.1): `doneTransition` (one allowed step or the reason there is none, TR12) + `transition`; success → one transaction: outcome SOLVED_AUTOMATICALLY,
    `closed_at`, events ANSWERED + CLOSED, publish `IssueClosedEvent(key, SOLVED_AUTOMATICALLY, bestTicketId)`.
-   No Done transition, 4xx, or unavailable → answer kept, `IssueHandover.handOver(key, HANDED_TO_PERSON,
-   "SOLVED_CLOSE_FAILED")` with ACTION_FAILED reason and PMs told (AC-017.6); a hand-over that cannot reach Jira is
+   No allowed step or 4xx (KAN-729) → answer kept, `IssueHandover.handOver(key, SOLVED_AUTOMATICALLY,
+   "SOLVED_CLOSE_FAILED", note)`: `closed_at` stays null, ACTION_FAILED with the reason, the Resolver and the PMs told
+   (AC-017.6, AC-017.8); an assignee without a T-Solve account gets one internal comment (AC-017.9). When a person
+   moves the Issue to Done, `movedIntoDone` sets `closed_at` once and publishes `IssueClosedEvent(key,
+   SOLVED_AUTOMATICALLY, bestTicketId)` (AC-017.10). Jira unavailable, or a hand-over that cannot reach Jira is
    retried by a one-shot job `AnswerFollowUpJob(suggestionId)` (worker), so the Reporter still sees "thank you".
 6. **NOT_SOLVED** (AC-017.2): event ANSWERED, then `handOver(key, HANDED_TO_PERSON, "REPORTER_NOT_SOLVED")`
    (stops the countdown through the recorder); Jira unavailable → the same follow-up job.

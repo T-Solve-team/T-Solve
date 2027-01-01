@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
@@ -136,7 +137,7 @@ class IssueHandoverImplTest {
                                 null,
                                 "handover:REPORTER_COMMENTED")));
         order.verify(notifier)
-                .handedOver(NOTICE, Set.of(RESOLVER_A), "handover:" + SUGGESTION_ID + ":REPORTER_COMMENTED");
+                .handedOver(NOTICE, Set.of(RESOLVER_A), null, "handover:" + SUGGESTION_ID + ":REPORTER_COMMENTED");
     }
 
     @Test
@@ -201,7 +202,8 @@ class IssueHandoverImplTest {
                                 null,
                                 null,
                                 "handover:NEED_PERSON")));
-        order.verify(notifier).handedOver(NOTICE, Set.of(RESOLVER_A), "handover:" + SUGGESTION_ID + ":NEED_PERSON");
+        order.verify(notifier)
+                .handedOver(NOTICE, Set.of(RESOLVER_A), null, "handover:" + SUGGESTION_ID + ":NEED_PERSON");
     }
 
     @Test
@@ -240,6 +242,24 @@ class IssueHandoverImplTest {
                         IssueAssistReasons.NO_DEFAULT_RESOLVER_TEXT,
                         "handover:" + SUGGESTION_ID + ":BELOW_THRESHOLD");
         verify(notifier, never()).actionFailed(any(), any(), any(), any());
+    }
+
+    @Test
+    void tellsTheResolversWhatToDoWithTheGivenText_AC_017_8() {
+        givenIssueRow(ISSUE_KEY, SUMMARY);
+        given(serviceAccount.current()).willReturn(Optional.of(JIRA_ACCOUNT));
+        given(jira.issueState(JIRA_ACCOUNT, ISSUE_KEY))
+                .willReturn(new TrackerIssueState("new", "Low", null, "rep-1", "ITSUP", "software"));
+        given(ports.resolvers(PROJECT_ID)).willReturn(Set.of(RESOLVER_A));
+
+        service().handOver(ISSUE_KEY, IssueOutcome.SOLVED_AUTOMATICALLY, "SOLVED_CLOSE_FAILED", "Please close it.");
+
+        verify(notifier)
+                .handedOver(
+                        NOTICE,
+                        Set.of(RESOLVER_A),
+                        "Please close it. No Resolver is assigned yet: assign it in Jira.",
+                        "handover:" + SUGGESTION_ID + ":SOLVED_CLOSE_FAILED");
     }
 
     @Test
@@ -323,7 +343,7 @@ class IssueHandoverImplTest {
                                         "ASSIGNEE_REFUSED",
                                         null,
                                         "handover-failed:CLOSE_FAILED")));
-        verify(notifier).handedOver(NOTICE, Set.of(RESOLVER_A), "handover:" + SUGGESTION_ID + ":CLOSE_FAILED");
+        verify(notifier).handedOver(NOTICE, Set.of(RESOLVER_A), null, "handover:" + SUGGESTION_ID + ":CLOSE_FAILED");
         verify(notifier)
                 .actionFailed(
                         NOTICE,
@@ -378,7 +398,8 @@ class IssueHandoverImplTest {
                                         "RESOLVER_NOT_LINKED",
                                         null,
                                         "handover-failed:POSSIBLE_DUPLICATE")));
-        verify(notifier).handedOver(NOTICE, Set.of(RESOLVER_A), "handover:" + SUGGESTION_ID + ":POSSIBLE_DUPLICATE");
+        verify(notifier)
+                .handedOver(NOTICE, Set.of(RESOLVER_A), null, "handover:" + SUGGESTION_ID + ":POSSIBLE_DUPLICATE");
         verify(notifier)
                 .actionFailed(
                         NOTICE,
@@ -436,7 +457,7 @@ class IssueHandoverImplTest {
                                         null,
                                         "handover-failed:" + cause)));
         if (hasDefault) {
-            verify(notifier).handedOver(NOTICE, Set.of(RESOLVER_A), "handover:" + SUGGESTION_ID + ":" + cause);
+            verify(notifier).handedOver(NOTICE, Set.of(RESOLVER_A), null, "handover:" + SUGGESTION_ID + ":" + cause);
         } else {
             verify(notifier, never()).handedOver(any(), any(), any());
             verify(notifier, never()).handedOver(any(), any(), any(), any());
@@ -498,7 +519,7 @@ class IssueHandoverImplTest {
                 .isEqualTo(eventsCaptor.getAllValues().get(1).get(0).dedupeKey());
 
         ArgumentCaptor<String> eventKeyCaptor = ArgumentCaptor.forClass(String.class);
-        verify(notifier, times(2)).handedOver(eq(NOTICE), eq(Set.of(RESOLVER_A)), eventKeyCaptor.capture());
+        verify(notifier, times(2)).handedOver(eq(NOTICE), eq(Set.of(RESOLVER_A)), isNull(), eventKeyCaptor.capture());
         assertThat(eventKeyCaptor.getAllValues())
                 .containsExactly(
                         "handover:" + SUGGESTION_ID + ":REPORTER_COMMENTED",
@@ -698,7 +719,7 @@ class IssueHandoverImplTest {
                                         null,
                                         null,
                                         "handover:BELOW_THRESHOLD")));
-        verify(notifier).handedOver(NOTICE, Set.of(RESOLVER_B), "handover:" + SUGGESTION_ID + ":BELOW_THRESHOLD");
+        verify(notifier).handedOver(NOTICE, Set.of(RESOLVER_B), null, "handover:" + SUGGESTION_ID + ":BELOW_THRESHOLD");
     }
 
     @Test

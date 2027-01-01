@@ -2,7 +2,6 @@ package vn.tsolve.tracker.service.impl;
 
 import java.time.Instant;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -11,6 +10,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import vn.tsolve.tracker.client.TicketTrackerClient;
 import vn.tsolve.tracker.dto.ActorType;
+import vn.tsolve.tracker.dto.DoneTransition;
 import vn.tsolve.tracker.dto.IssueNotice;
 import vn.tsolve.tracker.dto.IssueOutcome;
 import vn.tsolve.tracker.dto.JiraAccount;
@@ -44,7 +44,6 @@ class CountdownCloseStep {
 
     private static final int HTTP_UNAUTHORIZED = 401;
     private static final String CAUSE_CLOSE_FAILED = "CLOSE_FAILED";
-    private static final String REASON_NO_DONE_TRANSITION = "NO_DONE_TRANSITION";
     private static final String REASON_CLOSE_REFUSED = "CLOSE_REFUSED";
     private static final String REASON_CLOSE_UNAVAILABLE = "CLOSE_UNAVAILABLE";
     private static final String DEDUPE_CLOSED_NO_RESPONSE = "closed-no-response";
@@ -96,9 +95,9 @@ class CountdownCloseStep {
         }
 
         String issueKey = row.getJiraIssueKey();
-        Optional<String> transitionId;
+        DoneTransition closing;
         try {
-            transitionId = jira.doneTransition(account, issueKey);
+            closing = jira.doneTransition(account, issueKey);
         } catch (JiraRejectedException e) {
             if (e.getStatus() == HTTP_UNAUTHORIZED) {
                 throw e;
@@ -112,14 +111,14 @@ class CountdownCloseStep {
             return;
         }
 
-        if (transitionId == null || transitionId.isEmpty()) {
-            log.warn("Close failed for {}: {}", issueKey, REASON_NO_DONE_TRANSITION);
-            handleCloseFailure(row, state, REASON_NO_DONE_TRANSITION, now);
+        if (!closing.isPresent()) {
+            log.warn("Not closed {}: {}", issueKey, closing.problem());
+            handleCloseFailure(row, state, closing.problem().name(), now);
             return;
         }
 
         try {
-            jira.transition(account, issueKey, transitionId.get());
+            jira.transition(account, issueKey, closing.id());
         } catch (JiraRejectedException e) {
             if (e.getStatus() == HTTP_UNAUTHORIZED) {
                 throw e;

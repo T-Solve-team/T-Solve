@@ -42,7 +42,7 @@ public class IssueHandoverImpl implements IssueHandover {
 
     private static final String REASON_JIRA_NOT_CONNECTED = "JIRA_NOT_CONNECTED";
     private static final String REASON_JIRA_READ_REFUSED = "JIRA_READ_REFUSED";
-    private static final String REASON_ASSIGNEE_NOT_IN_TSOLVE = "ASSIGNEE_NOT_IN_TSOLVE";
+    static final String REASON_ASSIGNEE_NOT_IN_TSOLVE = "ASSIGNEE_NOT_IN_TSOLVE";
     private static final String REASON_RESOLVER_NOT_LINKED = "RESOLVER_NOT_LINKED";
     private static final String REASON_ASSIGNEE_REFUSED = "ASSIGNEE_REFUSED";
     private static final String REASON_NO_DEFAULT_RESOLVER = "NO_DEFAULT_RESOLVER";
@@ -102,7 +102,7 @@ public class IssueHandoverImpl implements IssueHandover {
     }
 
     @Override
-    public HandoverResult handOver(String issueKey, IssueOutcome outcome, String cause) {
+    public HandoverResult handOver(String issueKey, IssueOutcome outcome, String cause, String text) {
         if (issueKey == null || issueKey.isBlank()) {
             throw new IllegalArgumentException("Issue key is required");
         }
@@ -126,7 +126,13 @@ public class IssueHandoverImpl implements IssueHandover {
             log.warn("Hand-over for {}: {}", issueKey, REASON_JIRA_NOT_CONNECTED);
             UUID fallbackResolver = ports.defaultResolver(projectId).orElse(null);
             return recordActionFailed(
-                    row, outcome, normalizedCause, fallbackResolver, REASON_JIRA_NOT_CONNECTED, notice(row, null));
+                    row,
+                    outcome,
+                    normalizedCause,
+                    fallbackResolver,
+                    REASON_JIRA_NOT_CONNECTED,
+                    notice(row, null),
+                    text);
         }
 
         TrackerIssueState state;
@@ -136,7 +142,7 @@ public class IssueHandoverImpl implements IssueHandover {
             log.warn("Hand-over for {}: {} (status {})", issueKey, REASON_JIRA_READ_REFUSED, e.getStatus());
             UUID fallbackResolver = ports.defaultResolver(projectId).orElse(null);
             return recordActionFailed(
-                    row, outcome, normalizedCause, fallbackResolver, REASON_JIRA_READ_REFUSED, notice(row, null));
+                    row, outcome, normalizedCause, fallbackResolver, REASON_JIRA_READ_REFUSED, notice(row, null), text);
         } catch (JiraUnavailableException e) {
             log.warn(
                     "Hand-over for {} deferred: Jira issue read unavailable (status {})",
@@ -160,7 +166,8 @@ public class IssueHandoverImpl implements IssueHandover {
                     linkedResolver,
                     List.of(handedOverEvent(now, linkedResolver, reason, normalizedCause)));
             if (linkedResolver != null) {
-                notifier.handedOver(notice, Set.of(linkedResolver), handoverEventKey(suggestionId, normalizedCause));
+                notifier.handedOver(
+                        notice, Set.of(linkedResolver), text, handoverEventKey(suggestionId, normalizedCause));
             }
             return new HandoverResult(HandoverResult.Status.KEPT_ASSIGNEE, linkedResolver, reason);
         }
@@ -168,7 +175,7 @@ public class IssueHandoverImpl implements IssueHandover {
         // No assignee: the Resolver auto-assign chooses, before the default Resolver (AC-023.1).
         Optional<Recommendation> recommended = recommender.recommend(account.get(), row, projectKey(state, issueKey));
         if (recommended.isPresent()) {
-            return autoAssign(account.get(), row, outcome, normalizedCause, recommended.get(), notice);
+            return autoAssign(account.get(), row, outcome, normalizedCause, recommended.get(), notice, text);
         }
 
         Optional<UUID> defaultResolver = ports.defaultResolver(projectId);
@@ -177,13 +184,14 @@ public class IssueHandoverImpl implements IssueHandover {
             Optional<String> jiraAccountId = ports.jiraAccountId(chosen).filter(id -> !id.isBlank());
             if (jiraAccountId.isEmpty()) {
                 log.warn("Hand-over for {}: {}", issueKey, REASON_RESOLVER_NOT_LINKED);
-                return recordActionFailed(row, outcome, normalizedCause, chosen, REASON_RESOLVER_NOT_LINKED, notice);
+                return recordActionFailed(
+                        row, outcome, normalizedCause, chosen, REASON_RESOLVER_NOT_LINKED, notice, text);
             }
             try {
                 jira.assign(account.get(), issueKey, jiraAccountId.get());
             } catch (JiraRejectedException e) {
                 log.warn("Hand-over for {}: {} (status {})", issueKey, REASON_ASSIGNEE_REFUSED, e.getStatus());
-                return recordActionFailed(row, outcome, normalizedCause, chosen, REASON_ASSIGNEE_REFUSED, notice);
+                return recordActionFailed(row, outcome, normalizedCause, chosen, REASON_ASSIGNEE_REFUSED, notice, text);
             } catch (JiraUnavailableException e) {
                 log.warn(
                         "Hand-over for {} deferred: Jira assign unavailable (status {})",
@@ -193,7 +201,7 @@ public class IssueHandoverImpl implements IssueHandover {
             }
             Instant now = clock.instant();
             recorder.record(issueKey, outcome, chosen, List.of(handedOverEvent(now, chosen, null, normalizedCause)));
-            notifier.handedOver(notice, Set.of(chosen), handoverEventKey(suggestionId, normalizedCause));
+            notifier.handedOver(notice, Set.of(chosen), text, handoverEventKey(suggestionId, normalizedCause));
             return new HandoverResult(HandoverResult.Status.ASSIGNED_DEFAULT, chosen, null);
         }
 
@@ -209,7 +217,9 @@ public class IssueHandoverImpl implements IssueHandover {
             notifier.handedOver(
                     notice,
                     resolvers,
-                    IssueAssistReasons.NO_DEFAULT_RESOLVER_TEXT,
+                    text == null
+                            ? IssueAssistReasons.NO_DEFAULT_RESOLVER_TEXT
+                            : text + " " + IssueAssistReasons.NO_DEFAULT_RESOLVER_TEXT + ".",
                     handoverEventKey(suggestionId, normalizedCause));
             return new HandoverResult(HandoverResult.Status.UNASSIGNED, null, REASON_NO_DEFAULT_RESOLVER);
         }
@@ -228,7 +238,8 @@ public class IssueHandoverImpl implements IssueHandover {
             IssueOutcome outcome,
             String cause,
             Recommendation recommended,
-            IssueNotice notice) {
+            IssueNotice notice,
+            String text) {
         String issueKey = row.getJiraIssueKey();
         UUID chosen = recommended.resolverId();
         try {
@@ -236,7 +247,7 @@ public class IssueHandoverImpl implements IssueHandover {
         } catch (JiraRejectedException e) {
             // AC-023.7: as AC-021.5 with the recommended Resolver.
             log.warn("Auto-assign for {}: {} (status {})", issueKey, REASON_ASSIGNEE_REFUSED, e.getStatus());
-            return recordActionFailed(row, outcome, cause, chosen, REASON_ASSIGNEE_REFUSED, notice);
+            return recordActionFailed(row, outcome, cause, chosen, REASON_ASSIGNEE_REFUSED, notice, text);
         } catch (JiraUnavailableException e) {
             log.warn(
                     "Hand-over for {} deferred: Jira assign unavailable (status {})",
@@ -256,7 +267,7 @@ public class IssueHandoverImpl implements IssueHandover {
                 null,
                 "auto-assign:" + cause);
         recorder.record(issueKey, outcome, chosen, List.of(autoAssigned, handedOverEvent(now, chosen, null, cause)));
-        notifier.handedOver(notice, Set.of(chosen), handoverEventKey(row.getId(), cause));
+        notifier.handedOver(notice, Set.of(chosen), text, handoverEventKey(row.getId(), cause));
         return new HandoverResult(HandoverResult.Status.AUTO_ASSIGNED, chosen, null);
     }
 
@@ -266,7 +277,8 @@ public class IssueHandoverImpl implements IssueHandover {
             String cause,
             UUID chosenResolver,
             String failureReason,
-            IssueNotice notice) {
+            IssueNotice notice,
+            String text) {
         UUID suggestionId = row.getId();
         UUID projectId = row.getProjectId();
         String issueKey = row.getJiraIssueKey();
@@ -284,7 +296,7 @@ public class IssueHandoverImpl implements IssueHandover {
                 "handover-failed:" + cause);
         recorder.record(issueKey, outcome, chosenResolver, List.of(handedOver, actionFailed));
         if (chosenResolver != null) {
-            notifier.handedOver(notice, Set.of(chosenResolver), handoverEventKey(suggestionId, cause));
+            notifier.handedOver(notice, Set.of(chosenResolver), text, handoverEventKey(suggestionId, cause));
         }
         Set<UUID> managers = ports.projectManagers(projectId);
         notifier.actionFailed(

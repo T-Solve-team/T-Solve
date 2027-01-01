@@ -8368,6 +8368,12 @@ components:
           description: >
             True = open the resubmission form of a ticket in Changes requested ("Edit and resubmit", STORY-012); it
             opens only while the viewer is a member and the ticket's writer and the ticket is in Changes requested.
+        automatic:
+          type: boolean
+          default: false
+          description: >
+            True = the Jira App asks by itself after a move into Done; the form then stays closed for an issue solved
+            by T-Solve's suggestion (AC-001.6).
     SolutionFormOrigin:
       type: string
       description: >
@@ -9370,7 +9376,7 @@ components:
           description: True while a Not solved reason may still be sent (AC-017.3).
     IssueAnswerView:
       type: object
-      required: [issueKey, summary, recorded, reasonAllowed]
+      required: [issueKey, summary, recorded, reasonAllowed, closed]
       properties:
         issueKey: { type: string }
         summary:
@@ -9388,6 +9394,11 @@ components:
         reasonAllowed:
           type: boolean
           description: True while a Not solved reason may still be sent (AC-017.3).
+        closed:
+          type: boolean
+          description: >
+            True when T-Solve closed the Issue with this answer; false when a person has to close it in Jira
+            (AC-017.3, AC-017.6).
     IssueAnswerReason:
       type: object
       required: [text]

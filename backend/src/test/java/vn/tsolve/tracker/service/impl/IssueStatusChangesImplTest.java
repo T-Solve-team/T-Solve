@@ -294,6 +294,33 @@ class IssueStatusChangesImplTest {
     }
 
     @Test
+    void aSolvedIssueAPersonClosesCountsForTheSolutionOnce_AC_017_10() {
+        SuggestionResult row = stored(IssueOutcome.SOLVED_AUTOMATICALLY, "YES");
+        UUID ticket = UUID.fromString("5b0f7a52-93c1-4a5e-8f43-1f0f6f5a7c21");
+        given(row.getClosedAt()).willReturn(null);
+        given(row.getBestTicketId()).willReturn(ticket);
+        given(repository.markSolvedIssueClosed(SUGGESTION_ID, CLOSED_AT)).willReturn(1, 0);
+
+        changes(7).movedIntoDone(KEY, CLOSED_AT);
+        verify(events).publishEvent(new IssueClosedEvent(KEY, IssueOutcome.SOLVED_AUTOMATICALLY, ticket));
+
+        changes(7).movedIntoDone(KEY, CLOSED_AT);
+        verify(events).publishEvent(new IssueClosedEvent(KEY, IssueOutcome.CLOSED_IN_JIRA, null));
+        verifyNoMoreInteractions(events);
+    }
+
+    @Test
+    void aSolvedIssueNobodyHasClosedYetIsNotReopened_AC_017_10() {
+        SuggestionResult row = stored(IssueOutcome.SOLVED_AUTOMATICALLY, "YES");
+        given(row.getClosedAt()).willReturn(null);
+
+        changes(7).movedOutOfDone(KEY, CLOSED_AT);
+
+        verifyNoInteractions(recorder, handover, followUps);
+        verify(events).publishEvent(new IssueReopenedEvent(KEY, false));
+    }
+
+    @Test
     void publishesWhenTheIssueMovesIntoDoneWithoutASuggestion_AC_019_7() {
         changes(7).movedIntoDone(KEY, CLOSED_AT);
 
@@ -345,7 +372,7 @@ class IssueStatusChangesImplTest {
         verify(repository, never()).findByJiraIssueKey(any());
     }
 
-    private void stored(IssueOutcome outcome, String reporterAnswer) {
+    private SuggestionResult stored(IssueOutcome outcome, String reporterAnswer) {
         SuggestionResult row = mock(SuggestionResult.class);
         given(row.getId()).willReturn(SUGGESTION_ID);
         given(row.getJiraIssueKey()).willReturn(KEY);
@@ -354,6 +381,7 @@ class IssueStatusChangesImplTest {
         given(row.getReporterAnswer()).willReturn(reporterAnswer);
         given(repository.findByJiraIssueKey(KEY)).willReturn(Optional.of(row));
         given(repository.findById(SUGGESTION_ID)).willReturn(Optional.of(row));
+        return row;
     }
 
     private IssueStatusChangesImpl changes(int reopenDays) {

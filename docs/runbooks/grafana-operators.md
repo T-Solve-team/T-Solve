@@ -50,6 +50,12 @@ An entry that is not a plain email address is ignored; `mon logs grafana | grep 
 
 `mon logs grafana | grep GRAFANA_ADMIN_EMAILS` names the ignored entries.
 
+## Do not publish a dashboard
+
+**Never use "Share externally" (public dashboard) on any dashboard.** Its link is readable by anyone who has it, without
+signing in. Public dashboards are turned on only so that dashboard pages open without a "Not found" popup (BUG-831); the
+list under Dashboards > Shared dashboards must stay empty. If a link is there, revoke it.
+
 ## Break-glass: the Grafana admin
 
 For when `tsolve-ops` sign-in is down, or to manage Grafana users. It brings the username and password form back:

@@ -14,6 +14,8 @@ import org.springframework.stereotype.Service;
 import vn.tsolve.tracker.client.TicketTrackerClient;
 import vn.tsolve.tracker.dto.ActorType;
 import vn.tsolve.tracker.dto.AnswerKind;
+import vn.tsolve.tracker.dto.DoneTransition;
+import vn.tsolve.tracker.dto.HandoverResult;
 import vn.tsolve.tracker.dto.IssueAnswerPreview;
 import vn.tsolve.tracker.dto.IssueAnswerView;
 import vn.tsolve.tracker.dto.IssueNotice;
@@ -46,8 +48,8 @@ import vn.tsolve.tracker.service.JiraServiceAccount;
  *   <li>the Issue's Jira status: Done → both tokens expired, nothing recorded (TR3); Jira unreadable → 503;
  *   <li>invalidate both tokens, store the answer and the ANSWERED event in one transaction (one winner across
  *       the panel and the links, edge rows 34 and 109);
- *   <li>Solved → Done transition, SOLVED_AUTOMATICALLY, CLOSED, "issue closed" (AC-017.1), or on failure a hand-over
- *       with the reason and the Project Managers told (AC-017.6); Not solved → hand-over (AC-017.2). Jira unavailable
+ *   <li>Solved → the closing transition, SOLVED_AUTOMATICALLY, CLOSED, "issue closed" (AC-017.1), or, when T-Solve
+ *       may not close it, still solved: a person closes it and the Project Managers are told (AC-017.6); Not solved → hand-over (AC-017.2). Jira unavailable
  *       here → the follow-up job retries, the Reporter is still thanked (edge row 112).
  * </ol>
  *
@@ -60,7 +62,7 @@ public class IssueAnswerServiceImpl implements IssueAnswerService {
     static final String DEDUPE_CLOSED = "closed";
     static final String CAUSE_NOT_SOLVED = "REPORTER_NOT_SOLVED";
     static final String CAUSE_CLOSE_FAILED = "SOLVED_CLOSE_FAILED";
-    static final String REASON_NO_DONE_TRANSITION = "SOLVED_NO_DONE_TRANSITION";
+    static final String REASON_SOLVED_PREFIX = "SOLVED_";
     static final String REASON_CLOSE_REFUSED = "SOLVED_CLOSE_REFUSED";
     static final String REASON_NOT_CONNECTED = "JIRA_NOT_CONNECTED";
     static final String REASON_REPORTER_REASON = "REPORTER_REASON";
@@ -71,6 +73,7 @@ public class IssueAnswerServiceImpl implements IssueAnswerService {
     private static final String MSG_TOO_LONG = "MSG02";
     private static final String PROJECT_TYPE_SERVICE_DESK = "service_desk";
     private static final String DONE_CATEGORY = "done";
+    private static final boolean INTERNAL_COMMENT = false;
 
     private static final Logger log = LoggerFactory.getLogger(IssueAnswerServiceImpl.class);
 
@@ -183,7 +186,20 @@ public class IssueAnswerServiceImpl implements IssueAnswerService {
             return earlier(repository.findById(row.getId()).orElse(row), token);
         }
         return new IssueAnswerView(
-                issueKey, row.getIssueSummary(), token.getKind(), true, token.getKind() == AnswerKind.NOT_SOLVED);
+                issueKey,
+                row.getIssueSummary(),
+                token.getKind(),
+                true,
+                token.getKind() == AnswerKind.NOT_SOLVED,
+                isClosed(row.getId()));
+    }
+
+    // Read again: the close stored its time, or left the Issue to a person or to the follow-up (AC-017.3).
+    private boolean isClosed(UUID suggestionId) {
+        return repository
+                .findById(suggestionId)
+                .filter(stored -> stored.getClosedAt() != null)
+                .isPresent();
     }
 
     private TrackerIssueState issueState(String issueKey) {
@@ -362,15 +378,15 @@ public class IssueAnswerServiceImpl implements IssueAnswerService {
             return;
         }
         try {
-            Optional<String> transition = jira.doneTransition(account.get(), issueKey);
-            if (transition.isPresent()) {
-                jira.transition(account.get(), issueKey, transition.get());
+            DoneTransition closing = jira.doneTransition(account.get(), issueKey);
+            if (closing.isPresent()) {
+                jira.transition(account.get(), issueKey, closing.id());
             } else if (!DONE_CATEGORY.equalsIgnoreCase(
                     jira.issueState(account.get(), issueKey).statusCategoryKey())) {
-                closeFailed(row, REASON_NO_DONE_TRANSITION);
+                closeFailed(row, REASON_SOLVED_PREFIX + closing.problem().name());
                 return;
             }
-            // No transition and already Done: a countdown step closed it in Jira while the answer came in.
+            // No closing transition and already Done: a countdown step closed it in Jira while the answer came in.
         } catch (JiraRejectedException e) {
             log.warn("Close after Solved failed for {}: Jira answered {}", issueKey, e.getStatus());
             closeFailed(row, REASON_CLOSE_REFUSED);
@@ -390,7 +406,8 @@ public class IssueAnswerServiceImpl implements IssueAnswerService {
         });
     }
 
-    // AC-017.6: the answer is kept; the Issue goes to a Resolver with the reason, and the Project Managers are told.
+    // AC-017.6: the Issue counts as solved but stays open: a person closes it, and the Project Managers are told why.
+    // Without a close time, movedIntoDone finishes it later (AC-017.10).
     private void closeFailed(SuggestionResult row, String reason) {
         String issueKey = row.getJiraIssueKey();
         Instant now = clock.instant();
@@ -405,7 +422,12 @@ public class IssueAnswerServiceImpl implements IssueAnswerService {
                 null,
                 "solved-close-failed:" + reason);
         recorder.record(issueKey, null, null, List.of(failed));
-        handover.handOver(issueKey, IssueOutcome.HANDED_TO_PERSON, CAUSE_CLOSE_FAILED);
+        String note = IssueAssistReasons.closingNote(reason);
+        HandoverResult handedOver =
+                handover.handOver(issueKey, IssueOutcome.SOLVED_AUTOMATICALLY, CAUSE_CLOSE_FAILED, note);
+        if (IssueHandoverImpl.REASON_ASSIGNEE_NOT_IN_TSOLVE.equals(handedOver.reason())) {
+            postClosingNote(issueKey, note);
+        }
         Set<UUID> managers = ports.projectManagers(row.getProjectId());
         notifier.actionFailed(
                 notice(row),
@@ -414,13 +436,26 @@ public class IssueAnswerServiceImpl implements IssueAnswerService {
                 "failed:" + row.getId() + ":" + reason + ":" + CAUSE_CLOSE_FAILED);
     }
 
+    // AC-017.9: T-Solve cannot notify an assignee without an account, so it tells them on the Issue, once and only if
+    // Jira takes the comment: the hand-over is stored and must not run again.
+    private void postClosingNote(String issueKey, String note) {
+        try {
+            serviceAccount
+                    .current()
+                    .ifPresent(account ->
+                            jira.addComment(account, issueKey, List.of("T-Solve: " + note), INTERNAL_COMMENT));
+        } catch (JiraRejectedException | JiraUnavailableException e) {
+            log.warn("Closing note not posted on {}: {}", issueKey, e.getClass().getSimpleName());
+        }
+    }
+
     private static IssueAnswerView earlier(SuggestionResult row, IssueAnswerToken token) {
         AnswerKind answer = AnswerKind.fromStoredAnswer(row.getReporterAnswer()).orElse(null);
         boolean reasonAllowed = answer == AnswerKind.NOT_SOLVED
                 && token.getKind() == AnswerKind.NOT_SOLVED
                 && token.getUsedAt() != null
                 && row.getReasonAt() == null;
-        return new IssueAnswerView(row.getJiraIssueKey(), row.getIssueSummary(), answer, false, reasonAllowed);
+        return new IssueAnswerView(row.getJiraIssueKey(), row.getIssueSummary(), answer, false, reasonAllowed, false);
     }
 
     private static IssueNotice notice(SuggestionResult row) {

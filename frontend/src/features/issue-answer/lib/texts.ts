@@ -2,7 +2,7 @@ import type { AnswerKind } from '@/shared/api';
 
 /** Texts of the answer page (tracker design "Web answer page", user decisions 14/12 and 24/12 for AC-017.3). */
 export const TEXTS = {
-  confirmSolved: 'Is your issue solved? T-Solve closes it when you confirm.',
+  confirmSolved: 'Is your issue solved? Confirm to have it closed.',
   confirmNotSolved:
     'Still need help? T-Solve sends your issue to a person on the team when you confirm.',
   solvedButton: 'Yes, close my issue',
@@ -11,6 +11,7 @@ export const TEXTS = {
   expiredLink:
     'This link has expired. If you still need help, contact your support team to reopen the issue.',
   solved: 'Thank you. Your issue is closed.',
+  solvedNotClosed: 'Thank you. Your support team will close this issue.',
   reopen: 'If the problem comes back, contact your support team to reopen the issue.',
   notSolved: 'Your issue goes to a person on the team.',
   reasonLabel: 'Reason (optional)',

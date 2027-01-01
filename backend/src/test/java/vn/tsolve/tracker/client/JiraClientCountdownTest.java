@@ -35,6 +35,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
+import vn.tsolve.tracker.dto.DoneTransition;
+import vn.tsolve.tracker.dto.DoneTransition.Problem;
 import vn.tsolve.tracker.dto.JiraAccount;
 import vn.tsolve.tracker.dto.TrackerAssigneeChange;
 import vn.tsolve.tracker.dto.TrackerCommentMeta;
@@ -52,6 +54,7 @@ class JiraClientCountdownTest {
     private static final String COMMENT_URL = GATEWAY + "/rest/api/3/issue/ITSUP-1/comment";
     private static final String PROPERTY_URL = GATEWAY + "/rest/api/3/issue/ITSUP-1/properties/tsolve.assist";
     private static final String TRANSITIONS_URL = GATEWAY + "/rest/api/3/issue/ITSUP-1/transitions";
+    private static final String OFFERED_URL = TRANSITIONS_URL + "?expand=transitions.fields";
     private static final Instant SINCE = Instant.parse("2026-12-09T10:00:00Z");
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
@@ -469,43 +472,44 @@ class JiraClientCountdownTest {
     }
 
     @Test
-    void picksFirstDoneTransitionAndReturnsEmptyWhenNoneExists_AC_018_2() {
-        jira.expect(requestTo(TRANSITIONS_URL))
+    void picksTheOnlyDoneTransitionJiraOffers_AC_018_2_AC_017_7() {
+        jira.expect(requestTo(OFFERED_URL))
                 .andExpect(method(HttpMethod.GET))
                 .andExpect(header("Authorization", BEARER))
                 .andExpect(header("Accept", MediaType.APPLICATION_JSON_VALUE))
                 .andRespond(withSuccess("""
                         {
                           "transitions": [
-                            {"id": "11", "name": "In Progress", "to": {"statusCategory": {"key": "indeterminate"}}},
-                            {"id": "21", "name": "Case Mismatch", "to": {"statusCategory": {"key": "Done"}}},
-                            {"id": "31", "name": "Done", "to": {"statusCategory": {"key": "done"}}},
-                            {"id": "41", "name": "Closed", "to": {"statusCategory": {"key": "done"}}}
+                            {"id": "11", "to": {"name": "In Progress", "statusCategory": {"key": "indeterminate"}}},
+                            {"id": "21", "to": {"name": "Case Mismatch", "statusCategory": {"key": "Done"}}},
+                            {"id": "31", "to": {"name": "Done", "statusCategory": {"key": "done"}}}
                           ]
                         }
                         """, MediaType.APPLICATION_JSON));
 
-        assertThat(client.doneTransition(ACCOUNT, "ITSUP-1")).contains("31");
+        assertThat(client.doneTransition(ACCOUNT, "ITSUP-1")).isEqualTo(DoneTransition.of("31"));
         jira.verify();
 
         jira.reset();
-        jira.expect(requestTo(TRANSITIONS_URL)).andRespond(withSuccess("""
+        jira.expect(requestTo(OFFERED_URL)).andRespond(withSuccess("""
                         {
                           "transitions": [
-                            {"id": "11", "name": "To Do", "to": {"statusCategory": {"key": "new"}}},
-                            {"id": "21", "name": "In Progress", "to": {"statusCategory": {"key": "indeterminate"}}}
+                            {"id": "11", "to": {"name": "To Do", "statusCategory": {"key": "new"}}},
+                            {"id": "21", "to": {"name": "In Progress", "statusCategory": {"key": "indeterminate"}}}
                           ]
                         }
                         """, MediaType.APPLICATION_JSON));
 
-        assertThat(client.doneTransition(ACCOUNT, "ITSUP-1")).isEmpty();
+        assertThat(client.doneTransition(ACCOUNT, "ITSUP-1"))
+                .isEqualTo(DoneTransition.none(Problem.NO_DONE_TRANSITION));
         jira.verify();
 
         jira.reset();
-        jira.expect(requestTo(TRANSITIONS_URL))
+        jira.expect(requestTo(OFFERED_URL))
                 .andRespond(withSuccess("{\"transitions\": []}", MediaType.APPLICATION_JSON));
 
-        assertThat(client.doneTransition(ACCOUNT, "ITSUP-1")).isEmpty();
+        assertThat(client.doneTransition(ACCOUNT, "ITSUP-1"))
+                .isEqualTo(DoneTransition.none(Problem.NO_DONE_TRANSITION));
         jira.verify();
     }
 
@@ -545,7 +549,7 @@ class JiraClientCountdownTest {
                 () -> client.setIssueProperty(ACCOUNT, "ITSUP-1", "tsolve.assist", propertyValue));
         assertFailure(
                 COMMENT_URL, status, body, () -> client.addComment(ACCOUNT, "ITSUP-1", List.of("Reminder"), true));
-        assertFailure(TRANSITIONS_URL, status, body, () -> client.doneTransition(ACCOUNT, "ITSUP-1"));
+        assertFailure(OFFERED_URL, status, body, () -> client.doneTransition(ACCOUNT, "ITSUP-1"));
         assertFailure(TRANSITIONS_URL, status, body, () -> client.transition(ACCOUNT, "ITSUP-1", "31"));
     }
 
@@ -589,7 +593,7 @@ class JiraClientCountdownTest {
                 "{\"transitions\":[{\"id\":\"\",\"to\":{\"statusCategory\":{\"key\":\"done\"}}}]}",
                 "{\"transitions\":[{\"id\":31,\"to\":{\"statusCategory\":{\"key\":\"done\"}}}]}",
                 "{not json")) {
-            assertMalformed(TRANSITIONS_URL, badTransitions, () -> client.doneTransition(ACCOUNT, "ITSUP-1"));
+            assertMalformed(OFFERED_URL, badTransitions, () -> client.doneTransition(ACCOUNT, "ITSUP-1"));
         }
         assertMalformed(
                 COMMENT_URL, "{}", () -> client.addComment(ACCOUNT, "ITSUP-1", List.of("T-Solve reminder:"), true));

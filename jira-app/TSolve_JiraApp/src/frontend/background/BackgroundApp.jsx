@@ -33,7 +33,11 @@ export function BackgroundApp() {
         return;
       }
       asked = true;
-      const form = await openSolutionForm(issueKey, { summary: issue.summary, description: issue.description });
+      const form = await openSolutionForm(issueKey, {
+        summary: issue.summary,
+        description: issue.description,
+        automatic: true,
+      });
       if (active && form?.mayOpen) {
         setOpen({ form, summary: issue.summary });
       }
