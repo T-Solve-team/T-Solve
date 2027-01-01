@@ -226,7 +226,7 @@ public class ChatbotIssueServiceImpl implements ChatbotIssueService {
                             request.summary(),
                             TextNode.valueOf(request.description()),
                             List.of(CHATBOT_LABEL),
-                            null); // the label alone lets it in (tracker AC-003.12)
+                            null); // the label alone lets it in (tracker AC-003.10)
                     var payload = new IssueCreatedPayload(new IssueCreatedPayload.Issue(issueKey, fields));
                     issueCreated.receive(new JiraAppPrincipal(cloudId, null, null), payload);
                 } catch (RuntimeException failure) {
