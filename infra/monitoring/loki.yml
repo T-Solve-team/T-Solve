@@ -28,6 +28,7 @@ schema_config:
         period: 24h
 
 limits_config:
+  # retention_period sets how long Loki keeps logs; CONSOLE_LOG_RETENTION_DAYS in .env.example must match it (360h = 15 days).
   retention_period: 360h
   # Filesystem storage has no size cap. This rate limits log text to about 67.5 GiB before
   # compression in 16 days (15 days plus deletion delay). Alloy retries pushes over the limit,

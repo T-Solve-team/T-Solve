@@ -716,9 +716,9 @@
         "company-creation-date": "passing",
         "grafana-server-admin": "passing",
         "provisioning-progress-report": "passing",
-        "creation-log-view": "pending"
+        "creation-log-view": "evaluating"
       },
-      "lastUpdated": "2027-01-01T13:24:17.245Z",
+      "lastUpdated": "2027-01-01T14:14:18.438Z",
       "branch": "feat/platform",
       "repos": [
         "default"
@@ -760,9 +760,9 @@
         "progress-screen": "passing",
         "attempt-record-api": "passing",
         "attempt-read-api": "passing",
-        "creation-log-link": "pending"
+        "creation-log-link": "evaluating"
       },
-      "lastUpdated": "2027-01-01T13:24:16.686Z",
+      "lastUpdated": "2027-01-01T14:14:18.017Z",
       "branch": "feat/platform-console",
       "repos": [
         "default"
