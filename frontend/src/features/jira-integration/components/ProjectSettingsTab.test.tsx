@@ -242,6 +242,7 @@ describe('ProjectSettingsTab', () => {
         defaultResolverId: LAN,
         needsUpdate: { helpfulRate: 0.4, minRatings: null, wrongMarks: null, wrongDays: null },
         reviewRange: 3,
+        issueTypeIds: null,
       },
     ]);
     expect(screen.getByRole('switch', { name: 'Automatic closing' })).toBeChecked();
@@ -351,6 +352,7 @@ describe('ProjectSettingsTab', () => {
       defaultResolverId: LAN,
       needsUpdate: { helpfulRate: 0.3, minRatings: 7, wrongMarks: 3, wrongDays: 14 },
       reviewRange: 5,
+      issueTypeIds: null,
       defaults: {
         confidenceThreshold: 0.7,
         helpfulRate: 0.5,
@@ -381,6 +383,7 @@ describe('ProjectSettingsTab', () => {
       defaultResolverId: '99999999-9999-4999-8999-999999999999',
       needsUpdate: { helpfulRate: null, minRatings: null, wrongMarks: null, wrongDays: null },
       reviewRange: 3,
+      issueTypeIds: null,
       defaults: {
         confidenceThreshold: 0.7,
         helpfulRate: 0.5,
