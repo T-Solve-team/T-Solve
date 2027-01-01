@@ -5,6 +5,7 @@ import type {
   OperatorAuditEntryPage,
   SignupApproved,
   SignupApproveRequest,
+  SignupAttempt,
   SignupProgress,
   SignupRejected,
   SignupRejectRequest,
@@ -20,6 +21,34 @@ import { OPERATOR_AUDIT, seedSignups, WORKSPACE_LOAD } from './data';
 
 let signups: SignupReview[] = seedSignups();
 const OPERATOR = 'lan.operator@tsolve.io.vn';
+/** Creation attempts by Sign-up id, newest first (AC-013.6). */
+let attempts = new Map<string, SignupAttempt[]>();
+
+/** Records an approve: every step done, or a refused site name at step 0. */
+function record(signupId: string, refused: boolean) {
+  const now = new Date().toISOString();
+  const earlier = attempts.get(signupId) ?? [];
+  const attempt: SignupAttempt = {
+    referenceId: crypto.randomUUID(),
+    operator: OPERATOR,
+    startedAt: now,
+    endedAt: now,
+    result: refused ? 'FAILED' : 'SUCCEEDED',
+    failedStep: refused ? 0 : null,
+    reasonCode: refused ? 'REFUSED' : null,
+    refusedField: refused ? 'siteName' : null,
+    refusedCode: refused ? 'MSG125' : null,
+    refusedRule: null,
+    cleanupNeeded: false,
+    steps: (refused ? [0] : [0, 1, 2, 3, 4, 5, 6, 7]).map((step) => ({
+      step,
+      result: refused ? 'FAILED' : 'DONE',
+      startedAt: now,
+      endedAt: now,
+    })),
+  };
+  attempts.set(signupId, [attempt, ...earlier]);
+}
 
 /** 409 of a Sign-up decided or claimed meanwhile (AC-004.4). */
 function decided(row: SignupReview) {
@@ -168,8 +197,12 @@ export const handlers: HttpHandler[] = [
     '*/api/v1/console/signups/:signupId/progress',
     async ({ params }) => {
       await delay(MOCK_DELAY_MS);
-      if (!signups.some((item) => item.signupId === params.signupId)) return problem(404, 'MSG04');
-      return HttpResponse.json<SignupProgress>({ attempts: [], siteUrl: null });
+      const row = signups.find((item) => item.signupId === params.signupId);
+      if (!row) return problem(404, 'MSG04');
+      return HttpResponse.json<SignupProgress>({
+        attempts: attempts.get(row.signupId) ?? [],
+        siteUrl: row.status === 'APPROVED' ? `https://${row.siteName}.tsolve.io.vn` : null,
+      });
     },
   ),
   http.post<{ signupId: string }>(
@@ -184,6 +217,7 @@ export const handlers: HttpHandler[] = [
       if (WORKSPACE_LOAD.some((workspace) => workspace.siteName === row.siteName)) {
         row.version += 2; // Claim for provisioning, then restore to PENDING_APPROVAL.
         Object.assign(row, { needsAction: 'APPROVAL_FAILED', failureStep: '0' });
+        record(row.signupId, true);
         return problem(502, undefined, {
           params: { step: '0', taken: 'SITE_NAME', field: 'siteName', code: 'MSG125' },
         });
@@ -196,6 +230,7 @@ export const handlers: HttpHandler[] = [
         actedBy: OPERATOR,
         actedAt: new Date().toISOString(),
       });
+      record(row.signupId, false);
       return HttpResponse.json<SignupApproved>({ siteName: row.siteName });
     },
   ),
@@ -264,4 +299,5 @@ export const handlers: HttpHandler[] = [
 /** Restores this feature's mock data to its starting state — called after every test (src/test/setup.ts). */
 export function resetMockData(): void {
   signups = seedSignups();
+  attempts = new Map();
 }

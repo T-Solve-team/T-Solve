@@ -1056,4 +1056,88 @@ describe('SignupsPage', () => {
     ).toBe(0);
     expect(reads[SIGNUP_IDS.stuck]).toBe(1);
   });
+
+  it('BUG-836 shows the new attempt when another panel is open as the approve ends', async () => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let reference = EARLIER_REFERENCE;
+    server.use(
+      http.get(PROGRESS_URL, ({ params }) =>
+        HttpResponse.json<SignupProgress>({
+          attempts: params.id === SIGNUP_IDS.hooli ? [attempt({ referenceId: reference })] : [],
+          siteUrl: null,
+        }),
+      ),
+      http.post(APPROVE_URL, async () => {
+        await held;
+        return HttpResponse.json({ siteName: 'hooli' });
+      }),
+    );
+    const { user, queryClient } = await open();
+    // The app's freshness window, which the test client leaves out: a cached answer is shown as it is.
+    queryClient.setDefaultOptions({ queries: { retry: false, staleTime: 30_000 } });
+    await user.click(rowOf('Hooli').getByRole('button', { name: 'Progress' }));
+    await waitFor(async () => expect(await panelOf('Hooli')).toHaveTextContent(EARLIER_REFERENCE));
+    await closePanel(user, 'Hooli');
+
+    await user.click(rowOf('Hooli').getByRole('button', { name: 'Approve' }));
+    await user.click(rowOf('Pied Piper').getByRole('button', { name: 'Progress' }));
+    await panelOf('Pied Piper');
+    reference = REFERENCE;
+    release();
+    const panel = await panelOf('Hooli');
+    await waitFor(() => expect(panel).toHaveTextContent(REFERENCE));
+  });
+
+  it('BUG-837 records the attempt of an approve on the mocks', async () => {
+    const { user } = await open();
+    await user.click(rowOf('Acme Again').getByRole('button', { name: 'Approve' }));
+    const failed = await panelOf('Acme Again');
+    await waitFor(() => expect(failed).toHaveTextContent('Failed step: Checks'));
+    expect(failed).toHaveTextContent(msg('MSG125'));
+    await closePanel(user, 'Acme Again');
+
+    await user.click(rowOf('Hooli').getByRole('button', { name: 'Approve' }));
+    const panel = await panelOf('Hooli');
+    await waitFor(() => expect(panel).toHaveTextContent('Succeeded'));
+    expect(stepOf(panel, 'Invitation email')).toHaveTextContent('Done');
+    expect(within(panel).getByRole('link', { name: /hooli/ })).toBeInTheDocument();
+  });
+
+  it('BUG-839 keeps the table when one poll fails', async () => {
+    fakeIntervals();
+    serveList(() => [seed(SIGNUP_IDS.pied)]);
+    const intervalKnown = servePollSeconds(3);
+    const { queryClient } = renderApp('/signups', CONSOLE);
+    await screen.findByText(/Being approved by/, {}, { timeout: 5000 });
+    await intervalKnown();
+
+    server.use(http.get('*/api/v1/console/signups', () => problem(500)));
+    advance(3_000);
+    // Not testing-library's waitFor: it polls on the faked intervals, and a kept table never mutates.
+    await vi.waitFor(() =>
+      expect(
+        queryClient.getQueryCache().find({ queryKey: getListSignupsQueryKey(), exact: false })
+          ?.state.status,
+      ).toBe('error'),
+    );
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(screen.getByText('Pied Piper')).toBeInTheDocument();
+  });
+
+  it.each([
+    { company: 'Pied Piper', word: 'Running' },
+    { company: 'Stark Industries', word: 'Not finished' },
+    { company: 'Hooli', word: 'Not finished' },
+  ])('BUG-840 AC-013.9 reads an unended attempt of $company as $word', async (row) => {
+    serveProgress([attempt({ result: 'RUNNING', endedAt: null })]);
+    const { user } = await open();
+    await user.click(rowOf(row.company).getByRole('button', { name: 'Progress' }));
+    const panel = await panelOf(row.company);
+    expect(await within(panel).findByRole('heading', { level: 5 })).toHaveTextContent(
+      `· ${row.word}`,
+    );
+  });
 });

@@ -6,7 +6,7 @@ import { EmptyState, ErrorState, LoadingState } from '@/shared/ui';
 import { failureOf, REVIEW_TEXTS, STEP_NAMES } from '../hooks/signup-review';
 import styles from './SignupProgressDrawer.module.css';
 
-const RESULTS = { RUNNING: 'Running', SUCCEEDED: 'Succeeded', FAILED: 'Failed' };
+const RESULTS = { SUCCEEDED: 'Succeeded', FAILED: 'Failed' };
 const STEP_RESULTS = { RUNNING: 'Not finished', DONE: 'Done', FAILED: 'Failed' };
 
 /** "0.4 s", "12 s", "1 min 5 s", or "—" for a step that has not ended. */
@@ -19,7 +19,23 @@ function duration(startedAt: string, endedAt: string | null): string {
 }
 
 /** One attempt: result, every step reached and, when it failed, what to do next (AC-013.5, AC-013.7). */
-function Attempt({ attempt, siteUrl }: { attempt: SignupAttempt; siteUrl: string | null }) {
+function Attempt({
+  attempt,
+  siteUrl,
+  creating,
+}: {
+  attempt: SignupAttempt;
+  siteUrl: string | null;
+  /** Its Sign-up is being created and is not stuck. */
+  creating: boolean;
+}) {
+  // An attempt with no end is running only while the creation still is (AC-013.9).
+  const result =
+    attempt.result === 'RUNNING'
+      ? creating
+        ? 'Running'
+        : 'Not finished'
+      : RESULTS[attempt.result];
   const failure = attempt.result === 'FAILED' ? failureOf(attempt) : null;
   const invitationFailed =
     attempt.result === 'SUCCEEDED' &&
@@ -27,7 +43,7 @@ function Attempt({ attempt, siteUrl }: { attempt: SignupAttempt; siteUrl: string
   return (
     <Flex vertical gap="small">
       <Typography.Title level={5}>
-        {formatDateTime(attempt.startedAt)} · {RESULTS[attempt.result]}
+        {formatDateTime(attempt.startedAt)} · {result}
       </Typography.Title>
       <Typography.Text type="secondary">Reference: {attempt.referenceId}</Typography.Text>
       <ol className={styles.steps}>
@@ -89,6 +105,7 @@ export function SignupProgressDrawer({ signup, pollMs, onClose }: SignupProgress
     },
   });
   const title = `Progress of ${signup.companyName}`;
+  const creating = signup.status === 'PROVISIONING' && signup.needsAction !== 'CREATION_STUCK';
   return (
     <Drawer
       open
@@ -102,7 +119,12 @@ export function SignupProgressDrawer({ signup, pollMs, onClose }: SignupProgress
         <Flex vertical gap="large">
           {progress.data.attempts.length === 0 && <EmptyState text="No recorded attempts." />}
           {progress.data.attempts.map((attempt) => (
-            <Attempt key={attempt.referenceId} attempt={attempt} siteUrl={progress.data.siteUrl} />
+            <Attempt
+              key={attempt.referenceId}
+              attempt={attempt}
+              siteUrl={progress.data.siteUrl}
+              creating={creating}
+            />
           ))}
         </Flex>
       ) : progress.isError ? (

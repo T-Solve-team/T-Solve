@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import {
   getGetConsoleOverviewQueryKey,
+  getGetSignupProgressQueryKey,
   getListSignupsQueryKey,
   isUnauthorizedError,
   useApproveSignup,
@@ -124,6 +125,11 @@ export function SignupsPage() {
     approve.mutate(
       { signupId: signup.signupId, data: { version: signup.version } },
       {
+        // The attempt has changed, so a cached answer is old.
+        onSettled: () =>
+          void queryClient.invalidateQueries({
+            queryKey: getGetSignupProgressQueryKey(signup.signupId),
+          }),
         onSuccess: ({ siteName }) => {
           setProgressOf(signup);
           showMessage('MSG128', { site_name: siteName });
@@ -292,7 +298,8 @@ export function SignupsPage() {
           rowKey={(row) => row.signupId}
           // Not isFetching: a poll every few seconds must not flash the spinner.
           loading={list.isPending || list.isPlaceholderData}
-          error={list.isError ? list.error : null}
+          // One failed poll keeps the rows already read.
+          error={list.data ? null : list.error}
           onRetry={() => void list.refetch()}
           pagination={{
             page,
@@ -306,7 +313,11 @@ export function SignupsPage() {
       </div>
       {progressOf && (
         <SignupProgressDrawer
-          signup={progressOf}
+          key={progressOf.signupId}
+          // The row as it is now, if the list still has it: its status names a running attempt.
+          signup={
+            list.data?.content.find((row) => row.signupId === progressOf.signupId) ?? progressOf
+          }
           pollMs={pollMs}
           onClose={() => setProgressOf(null)}
         />

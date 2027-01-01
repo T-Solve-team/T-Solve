@@ -11,6 +11,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Conditional;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.stereotype.Component;
 import vn.tsolve.identity.signin.port.ProvisioningWiring;
 
@@ -78,7 +79,8 @@ public class ProvisioningLock {
                 abortQuietly(connection);
                 closeQuietly(connection);
             }
-            throw new IllegalStateException("Could not take the provisioning lock (SQLState " + e.getSQLState() + ")");
+            throw new DataAccessResourceFailureException(
+                    "Could not take the provisioning lock (SQLState " + e.getSQLState() + ")");
         }
     }
 
