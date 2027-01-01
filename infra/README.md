@@ -714,9 +714,10 @@ dependency).
 ## 13. Monitoring (Prometheus, Alloy, Grafana, Loki)
 
 `infra/compose.monitoring.yml` overlays `infra/compose.staging.yml` on the same `tsolve` network (no host port is
-published). Grafana shows two provisioned dashboards ("T-Solve platform": backend, worker, PostgreSQL, Redis memory,
+published). Grafana shows three provisioned dashboards ("T-Solve platform": backend, worker, PostgreSQL, Redis memory,
 clients and command rate, Garage, Keycloak; "Tenant load": one Workspace's requests, errors, users, jobs, AI calls,
-storage and Jira synchronisation) and container logs from Loki. Alloy reads the logs through
+storage and Jira synchronisation; "Workspace creation log": the Console's log lines of one reference id) and container
+logs from Loki. Alloy reads the logs through
 `docker-socket-proxy`, the only service that mounts `/var/run/docker.sock` (read-only; POST and every write are off).
 The proxy allows CONTAINERS (list, inspect, logs, and also export and archive) and NETWORKS; EVENTS, `_ping` and
 `version` are on by default. Because inspect shows every container's environment, the proxy sits only on the internal

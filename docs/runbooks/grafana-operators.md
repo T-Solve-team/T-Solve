@@ -5,6 +5,9 @@ For the Platform Operator on staging. `https://grafana.<domain>` signs in with G
 Keycloak holds as verified gets in: one of `GRAFANA_ADMIN_EMAILS` as Grafana server administrator, else one of
 `PLATFORM_OPERATOR_EMAILS` with the role Viewer; every other account is refused.
 The dashboard "Tenant load" (`/d/tenant-load?var-workspace=<site name>`) is what the Console's link opens.
+The dashboard "Workspace creation log" (`/d/tsolve-provisioning-log?var-ref=<reference id>`) shows the Console's log lines
+of one attempt to create a Workspace, oldest first, for as long as Loki keeps them (15 days). Without the address, open it
+under Dashboards and type the whole reference id in "Reference id".
 
 Run the commands on the VPS in `/srv/tsolve/src`. Never paste a secret into a ticket or a chat.
 
