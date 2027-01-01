@@ -306,6 +306,10 @@ Browser: polls GET /signups (currentStep) every 3 s; GET /signups/<id>/progress 
          an open panel reads it again every poll interval while the latest attempt is RUNNING (AC-013.13)
 ```
 
+Creation that finishes after the timeout check ended the attempt as Failed (`TIMEOUT`): a late success that approves the
+Sign-up changes the attempt to Succeeded and clears the reason; a late failure, or a success after a new decision
+(AC-004.10), keeps Failed with `TIMEOUT`. Step reports and the clean-up flag are saved in every case.
+
 ### Data model (catalog, one changeset per task)
 - `provisioning_attempt`: `attempt_id` PK (= reference id), `workspace_signup_id` FK, `operator`, `started_at`,
   `ended_at`, `result` (RUNNING, SUCCEEDED, FAILED), `reason_code`, `cleanup_needed`,
