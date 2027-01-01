@@ -57,6 +57,7 @@ public class SignupReviewServiceImpl implements SignupReviewService {
     private final Clock clock;
     private final TransactionTemplate transactions;
     private final ConsoleProperties settings;
+    private final AttemptRecorder attempts;
 
     public SignupReviewServiceImpl(
             WorkspaceSignupRepository signups,
@@ -68,7 +69,9 @@ public class SignupReviewServiceImpl implements SignupReviewService {
             @Value("${TSOLVE_SITE_ORIGIN_TEMPLATE:}") String origin,
             ObjectProvider<Clock> clocks,
             BeanFactory beans,
-            ConsoleProperties settings) {
+            ConsoleProperties settings,
+            AttemptRecorder attempts) {
+        this.attempts = attempts;
         this.settings = settings;
         this.signups = signups;
         this.catalog = catalog;
@@ -98,9 +101,12 @@ public class SignupReviewServiceImpl implements SignupReviewService {
     public SignupApproved approve(UUID id, int version, String actor) {
         var claim = transactions.execute(
                 tx -> signups.claim(id, version, actor, clock.instant()).orElseThrow(() -> conflict(current(id))));
+        // Outside the claim's transaction: a failed insert must not roll back the claim (AC-013.4).
+        var attempt = attempts.start(id, actor);
         WorkspaceSummary workspace;
         try {
-            workspace = provisioning.create(claim.siteName(), claim.email(), claim.googleDomain(), claim.companyName());
+            workspace = provisioning.create(
+                    claim.siteName(), claim.email(), claim.googleDomain(), claim.companyName(), attempt);
         } catch (RuntimeException failure) {
             String step =
                     switch (failure) {
@@ -124,17 +130,19 @@ public class SignupReviewServiceImpl implements SignupReviewService {
                                 .toList());
             }
             restore(claim, step);
-            throw failure instanceof WorkspaceRuleException rule
-                    ? refused(claim, step, rule)
-                    : SignupProblem.creationFailed(step);
+            if (failure instanceof WorkspaceRuleException rule) throw refused(claim, step, rule, attempt);
+            attempts.failed(attempt.id(), attempt.reason().name());
+            throw SignupProblem.creationFailed(step, attempt.cleanupNeeded());
         }
 
-        // A failed audit here must leave the committed claim for the timeout job.
+        // A failed audit here must leave the committed claim, and its running attempt, for the timeout job.
         approveClaim(claim, workspace.id(), true);
+        attempts.succeeded(attempt.id());
         return new SignupApproved(workspace.siteName());
     }
 
-    private SignupProblem refused(SignupReview claim, String step, WorkspaceRuleException rule) {
+    private SignupProblem refused(
+            SignupReview claim, String step, WorkspaceRuleException rule, AttemptRecorder.Attempt attempt) {
         String taken = taken(claim, rule);
         String code = rule.getCode();
         // platform gives a site name refusal no code (AC-004.6).
@@ -143,7 +151,8 @@ public class SignupReviewServiceImpl implements SignupReviewService {
             else if (!SiteNameRule.isValid(claim.siteName())) code = "MSG126";
             else if (SiteNameRule.isReserved(claim.siteName())) code = "MSG139";
         }
-        return SignupProblem.fieldRefused(step, taken, rule.getField(), code, rule.getRule());
+        attempts.refused(attempt.id(), rule.getField(), code, code == null ? rule.getRule() : null);
+        return SignupProblem.fieldRefused(step, taken, rule.getField(), code, rule.getRule(), attempt.cleanupNeeded());
     }
 
     private String taken(SignupReview claim, WorkspaceRuleException rule) {
@@ -160,31 +169,42 @@ public class SignupReviewServiceImpl implements SignupReviewService {
 
     @Override
     public void reconcile(SignupReview claim) {
+        // Read before the Sign-up moves: once restored, a new approval can add an attempt of its own.
+        var running = attempts.running(claim.signupId());
         catalog.findBySiteName(claim.siteName())
                 .filter(w -> claim.googleDomain().equalsIgnoreCase(w.googleDomain()))
-                .ifPresentOrElse(w -> approveFinished(claim, w.id()), () -> restore(claim, "timeout"));
+                .ifPresentOrElse(
+                        w -> {
+                            if (approveFinished(claim, w.id())) running.ifPresent(attempts::succeeded);
+                        },
+                        () -> {
+                            if (restore(claim, "timeout")) running.ifPresent(a -> attempts.failed(a, "TIMEOUT"));
+                        });
     }
 
     /** A Workspace without its first Admin is unfinished: operations clean it up (AC-004.7). */
-    private void approveFinished(SignupReview claim, UUID workspaceId) {
+    private boolean approveFinished(SignupReview claim, UUID workspaceId) {
         if (workspaces
                 .find(workspaceId)
                 .map(WorkspaceActionRepository.Found::firstAdminAccountId)
                 .isPresent()) {
-            approveClaim(claim, workspaceId, false);
-        } else {
-            LOG.error(
-                    "Sign-up {} stays PROVISIONING: Workspace {} has no first Admin recorded",
-                    claim.signupId(),
-                    workspaceId);
+            return approveClaim(claim, workspaceId, false);
         }
+        LOG.error(
+                "Sign-up {} stays PROVISIONING: Workspace {} has no first Admin recorded",
+                claim.signupId(),
+                workspaceId);
+        return false;
     }
 
-    private void approveClaim(SignupReview claim, UUID workspaceId, boolean fromCreate) {
-        transactions.executeWithoutResult(tx -> {
+    /** True where this call approved the Sign-up. */
+    private boolean approveClaim(SignupReview claim, UUID workspaceId, boolean fromCreate) {
+        return transactions.execute(tx -> {
             if (signups.approve(claim.signupId(), claim.version(), workspaceId, fromCreate)) {
                 record(claim, "SIGNUP_APPROVED", null, "DONE");
-            } else if (fromCreate) {
+                return true;
+            }
+            if (fromCreate) {
                 var current = current(claim.signupId());
                 if (!"APPROVED".equals(current.status()) || !workspaceId.equals(current.workspaceId())) {
                     LOG.error(
@@ -194,14 +214,16 @@ public class SignupReviewServiceImpl implements SignupReviewService {
                     throw conflict(current);
                 }
             }
+            return false;
         });
     }
 
-    private void restore(SignupReview claim, String step) {
-        transactions.executeWithoutResult(tx -> {
-            if (signups.restore(claim.signupId(), claim.version(), step)) {
-                record(claim, "SIGNUP_APPROVE_FAILED", null, "FAILED: " + step);
-            }
+    /** True where this call moved the Sign-up back. */
+    private boolean restore(SignupReview claim, String step) {
+        return transactions.execute(tx -> {
+            if (!signups.restore(claim.signupId(), claim.version(), step)) return false;
+            record(claim, "SIGNUP_APPROVE_FAILED", null, "FAILED: " + step);
+            return true;
         });
     }
 
