@@ -568,7 +568,7 @@ PR split (vertical slices; a slice over ~400 lines says why in its PR):
 **Files:**
 - Create: `backend/src/main/resources/db/changelog/catalog/C007-console-provisioning-attempt.sql`, `backend/src/main/java/vn/tsolve/console/repository/ProvisioningAttemptRepository.java`, `backend/src/main/java/vn/tsolve/console/service/impl/AttemptRecorder.java`
 - Modify: `backend/src/main/resources/db/changelog/catalog/catalog-master.xml`, `backend/src/main/java/vn/tsolve/console/service/impl/SignupReviewServiceImpl.java`, `backend/src/main/java/vn/tsolve/console/exception/SignupProblem.java`
-- Test: `backend/src/test/java/vn/tsolve/console/service/impl/AttemptRecordingIT.java`
+- Test: `backend/src/test/java/vn/tsolve/console/AttemptRecordingIT.java`
 - Planned tests:
   - "recordsEachStepWithItsTimes_AC_013_3"
   - "keepsEveryAttemptOfASignup_AC_013_3"
@@ -591,11 +591,11 @@ PR split (vertical slices; a slice over ~400 lines says why in its PR):
 **Story:** STORY-013
 **Feature:** attempt-read-api
 **Acceptance criteria:** AC-013.1, AC-013.2, AC-013.6, AC-004.6
-**Description:** `GET /signups/{id}/progress`, `currentStep` on the list, `progressPollSeconds` on the overview.
+**Description:** `GET /signups/{id}/progress`, `currentStep` on the list (set only when the latest attempt is itself RUNNING and it has a RUNNING step, the latest such step; otherwise null), `progressPollSeconds` on the overview.
 **Files:**
 - Create: `backend/src/main/java/vn/tsolve/console/dto/SignupProgress.java`
 - Modify: `backend/src/main/java/vn/tsolve/console/controller/SignupReviewController.java`, `backend/src/main/java/vn/tsolve/console/repository/WorkspaceSignupRepository.java`, `backend/src/main/java/vn/tsolve/console/dto/SignupReview.java`, `backend/src/main/java/vn/tsolve/console/dto/ConsoleOverview.java`, `backend/src/main/java/vn/tsolve/console/config/ConsoleProperties.java`, `backend/src/main/resources/application.yml`, `.env.example`
-- Test: `backend/src/test/java/vn/tsolve/console/controller/SignupProgressIT.java`
+- Test: `backend/src/test/java/vn/tsolve/console/SignupProgressIT.java`
 - Planned tests:
   - "listCarriesTheRunningStep_AC_013_1"
   - "overviewCarriesThePollSeconds_AC_013_2"

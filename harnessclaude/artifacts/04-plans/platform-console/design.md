@@ -316,7 +316,8 @@ Sign-up changes the attempt to Succeeded and clears the reason; a late failure, 
   `refused_field`, `refused_code`, `refused_rule` (field refusal only; code and rule as in the 502 of AC-004.6, so one
   of the two is set; the rule never holds the refused value). The Console writes them from the `WorkspaceRuleException`.
 - `provisioning_attempt_step`: (`attempt_id`, `step` 0-7) PK, `started_at`, `ended_at`, `result` (RUNNING, DONE, FAILED).
-  "Current step" = the latest RUNNING step of the latest attempt.
+  "Current step" (`currentStep`) is set only when the latest attempt is itself RUNNING and it has a RUNNING step (the
+  latest such step); otherwise null.
 
 ### Contract (frontend/openapi/tsolve-api.yaml)
 As the spec's Interface Contracts. `SignupProgress {attempts: Attempt[], siteUrl: string | null}`;
