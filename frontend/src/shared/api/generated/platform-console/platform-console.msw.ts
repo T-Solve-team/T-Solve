@@ -87,8 +87,14 @@ export const getApproveSignupResponseMock = (
 export const getGetSignupProgressResponseMock = (
   overrideResponse: Partial<Extract<SignupProgress, object>> = {},
 ): SignupProgress => ({
+  logRetentionDays: faker.number.int({ min: 1 }),
   attempts: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
     () => ({
+      logUrl: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        null,
+      ]),
+      logsExpired: faker.datatype.boolean(),
       referenceId: faker.string.uuid(),
       operator: faker.string.alpha({ length: { min: 10, max: 20 } }),
       startedAt: faker.date.past().toISOString().slice(0, 19) + 'Z',
@@ -124,6 +130,10 @@ export const getGetSignupProgressResponseMock = (
       cleanupNeeded: faker.datatype.boolean(),
       steps: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
         () => ({
+          logUrl: faker.helpers.arrayElement([
+            faker.string.alpha({ length: { min: 10, max: 20 } }),
+            null,
+          ]),
           step: faker.number.int({ min: 0, max: 7 }),
           result: faker.helpers.arrayElement(['RUNNING', 'DONE', 'FAILED'] as const),
           startedAt: faker.date.past().toISOString().slice(0, 19) + 'Z',

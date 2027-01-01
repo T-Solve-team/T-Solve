@@ -28,8 +28,12 @@ let attempts = new Map<string, SignupAttempt[]>();
 function record(signupId: string, refused: boolean) {
   const now = new Date().toISOString();
   const earlier = attempts.get(signupId) ?? [];
+  const referenceId = crypto.randomUUID();
+  const logUrl = `https://grafana.tsolve.io.vn/d/tsolve-provisioning-log?var-ref=${referenceId}`;
   const attempt: SignupAttempt = {
-    referenceId: crypto.randomUUID(),
+    referenceId,
+    logUrl,
+    logsExpired: false,
     operator: OPERATOR,
     startedAt: now,
     endedAt: now,
@@ -45,6 +49,7 @@ function record(signupId: string, refused: boolean) {
       result: refused ? 'FAILED' : 'DONE',
       startedAt: now,
       endedAt: now,
+      logUrl,
     })),
   };
   attempts.set(signupId, [attempt, ...earlier]);
@@ -202,6 +207,7 @@ export const handlers: HttpHandler[] = [
       return HttpResponse.json<SignupProgress>({
         attempts: attempts.get(row.signupId) ?? [],
         siteUrl: row.status === 'APPROVED' ? `https://${row.siteName}.tsolve.io.vn` : null,
+        logRetentionDays: 15,
       });
     },
   ),

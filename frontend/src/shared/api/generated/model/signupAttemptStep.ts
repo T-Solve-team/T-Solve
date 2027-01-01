@@ -10,6 +10,11 @@ import type { SignupAttemptStepResult } from './signupAttemptStepResult';
 
 export interface SignupAttemptStep {
   /**
+   * The log lines of this step in Grafana (AC-013.11); null like the attempt's.
+   * @nullable
+   */
+  logUrl: string | null;
+  /**
    * The step number of platform AC-013.32.
    * @minimum 0
    * @maximum 7

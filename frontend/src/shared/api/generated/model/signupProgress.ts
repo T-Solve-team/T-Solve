@@ -9,6 +9,11 @@
 import type { SignupAttempt } from './signupAttempt';
 
 export interface SignupProgress {
+  /**
+   * The number of days log lines are kept (AC-013.12).
+   * @minimum 1
+   */
+  logRetentionDays: number;
   /** Newest first (AC-013.6). */
   attempts: SignupAttempt[];
   /**

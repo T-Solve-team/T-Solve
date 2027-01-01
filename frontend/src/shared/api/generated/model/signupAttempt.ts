@@ -11,6 +11,13 @@ import type { SignupAttemptResult } from './signupAttemptResult';
 import type { SignupAttemptStep } from './signupAttemptStep';
 
 export interface SignupAttempt {
+  /**
+   * The log lines of this attempt in Grafana (AC-013.11); null without a Grafana address or when the logs are no longer kept.
+   * @nullable
+   */
+  logUrl: string | null;
+  /** The attempt started longer ago than log lines are kept (AC-013.12). */
+  logsExpired: boolean;
   referenceId: string;
   operator: string;
   startedAt: string;

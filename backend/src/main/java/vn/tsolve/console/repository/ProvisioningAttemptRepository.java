@@ -36,7 +36,8 @@ public class ProvisioningAttemptRepository {
                             rs.getInt("step"),
                             rs.getString("result"),
                             instant(rs, "started_at"),
-                            instant(rs, "ended_at")));
+                            instant(rs, "ended_at"),
+                            null));
         });
         return jdbc.sql("SELECT * FROM provisioning_attempt WHERE workspace_signup_id=? ORDER BY started_at DESC")
                 .param(signupId)
@@ -56,7 +57,9 @@ public class ProvisioningAttemptRepository {
                             rs.getString("refused_code"),
                             rs.getString("refused_rule"),
                             rs.getBoolean("cleanup_needed"),
-                            reached);
+                            reached,
+                            null,
+                            false);
                 })
                 .list();
     }
