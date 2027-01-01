@@ -16,10 +16,12 @@ import vn.tsolve.platform.service.WorkspaceCatalog;
 import vn.tsolve.project.service.ProjectService;
 import vn.tsolve.tracker.client.AdfTextExtractor;
 import vn.tsolve.tracker.dto.IssueCreatedPayload;
+import vn.tsolve.tracker.dto.IssueTypeRef;
 import vn.tsolve.tracker.dto.SuggestionJobRequest;
 import vn.tsolve.tracker.entity.SuggestionResult;
 import vn.tsolve.tracker.repository.SuggestionResultRepository;
 import vn.tsolve.tracker.service.IssueCreatedService;
+import vn.tsolve.tracker.service.IssueTypeSettings;
 import vn.tsolve.tracker.service.SuggestionJobQueue;
 
 @Service
@@ -28,12 +30,15 @@ public class IssueCreatedServiceImpl implements IssueCreatedService {
     static final String UNIQUE_ISSUE = "uq_suggestion_issue";
     /** Set by the Jira App's Ask T-Solve page on the issue it opens (jira-app prefill.js). */
     static final String ASKED_LABEL = "tsolve-asked";
+    /** Set by the web app Chatbot on the issue it creates. */
+    static final String CHATBOT_LABEL = "tsolve-chatbot";
 
     private static final Logger log = LoggerFactory.getLogger(IssueCreatedServiceImpl.class);
 
     private final ObjectProvider<WorkspaceCatalog> catalog;
     private final TenantContext tenants;
     private final ProjectService projectService;
+    private final ObjectProvider<IssueTypeSettings> issueTypeSettings;
     private final SuggestionResultRepository suggestionResultRepository;
     private final SuggestionJobQueue suggestionJobQueue;
 
@@ -41,11 +46,13 @@ public class IssueCreatedServiceImpl implements IssueCreatedService {
             ObjectProvider<WorkspaceCatalog> catalog,
             TenantContext tenants,
             ProjectService projectService,
+            ObjectProvider<IssueTypeSettings> issueTypeSettings,
             SuggestionResultRepository suggestionResultRepository,
             SuggestionJobQueue suggestionJobQueue) {
         this.catalog = catalog;
         this.tenants = tenants;
         this.projectService = projectService;
+        this.issueTypeSettings = issueTypeSettings;
         this.suggestionResultRepository = suggestionResultRepository;
         this.suggestionJobQueue = suggestionJobQueue;
     }
@@ -79,6 +86,13 @@ public class IssueCreatedServiceImpl implements IssueCreatedService {
             log.info("Issue created outside T-Solve Projects: {} {}", payload.issueKey(), payload.projectKey());
             return;
         }
+        if (!supports(projectId.get(), payload)) {
+            log.info(
+                    "Issue created of an unsupported type: {} {}",
+                    payload.issueKey(),
+                    payload.issueType().map(IssueTypeRef::id).orElse(""));
+            return;
+        }
         // The issue text is kept in the row; the job carries only the row's id (AC-011.1).
         SuggestionResult result = new SuggestionResult(
                 projectId.get(),
@@ -102,6 +116,19 @@ public class IssueCreatedServiceImpl implements IssueCreatedService {
         }
         // An issue created by the web app Chatbot (tsolve-chatbot) or from Ask T-Solve is suggested too (AC-011.8).
         suggestionJobQueue.enqueue(new SuggestionJobRequest(saved.getId(), payload.issueKey()));
+    }
+
+    // TR13: an issue created from T-Solve is always handled, and so is one whose event carries no type (AC-003.11). A
+    // failing port is thrown, so Forge sends the event again.
+    private boolean supports(UUID projectId, IssueCreatedPayload payload) {
+        if (payload.hasLabel(ASKED_LABEL) || payload.hasLabel(CHATBOT_LABEL)) {
+            return true;
+        }
+        IssueTypeSettings settings = issueTypeSettings.getIfAvailable();
+        return settings == null
+                || payload.issueType()
+                        .map(type -> settings.supports(projectId, type))
+                        .orElse(true);
     }
 
     private static boolean isDuplicate(DataIntegrityViolationException e) {

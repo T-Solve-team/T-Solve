@@ -4594,3 +4594,6 @@
 {"ts":"2027-01-01T06:02:46.687Z","type":"feature-status","module":"project-integration","feature":"supported-issue-types-api","from":null,"to":"pending"}
 {"ts":"2027-01-01T06:02:48.279Z","type":"feature-status","module":"project-integration","feature":"supported-issue-types-tab","from":null,"to":"pending"}
 {"ts":"2027-01-01T06:02:49.086Z","type":"feature-status","module":"tracker","feature":"project-issue-types-read","from":"pending","to":"in-progress"}
+{"ts":"2027-01-01T06:48:42.058Z","type":"feature-status","module":"tracker","feature":"unsupported-issue-types","from":"pending","to":"in-progress"}
+{"ts":"2027-01-01T06:48:42.464Z","type":"feature-status","module":"project-integration","feature":"supported-issue-types-api","from":"pending","to":"in-progress"}
+{"ts":"2027-01-01T06:48:42.834Z","type":"feature-status","module":"project-integration","feature":"supported-issue-types-tab","from":"pending","to":"in-progress"}
