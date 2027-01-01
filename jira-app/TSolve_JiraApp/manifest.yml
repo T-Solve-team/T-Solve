@@ -46,6 +46,10 @@ modules:
     - key: tsolve-app-token-hourly-trigger
       endpoint: tsolve-app-token-endpoint
       interval: hour
+  preUninstall:
+    # STORY-017 (KAN-731): Forge calls this once, just before the app leaves a site. The result changes nothing.
+    - key: tsolve-pre-uninstall-trigger
+      endpoint: tsolve-uninstalling-endpoint
   function:
     - key: issue-created
       handler: issueCreated.onIssueCreated
@@ -61,6 +65,10 @@ modules:
       auth:
         appSystemToken:
           enabled: true
+    - key: tsolve-uninstalling-endpoint
+      remote: tsolve-backend
+      route:
+        path: /api/v1/jira-app/uninstalling
     - key: tsolve-ui-endpoint
       remote: tsolve-backend
 remotes:
