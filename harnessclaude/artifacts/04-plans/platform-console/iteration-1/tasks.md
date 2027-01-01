@@ -615,10 +615,10 @@ PR split (vertical slices; a slice over ~400 lines says why in its PR):
 **Story:** STORY-013
 **Feature:** creation-log-link
 **Acceptance criteria:** AC-013.11, AC-013.12
-**Description:** Backend fills `logUrl` per attempt and step from the Grafana address; the panel shows the link or the retention text.
+**Description:** Backend fills `logUrl` per attempt and step from the Grafana address; the panel shows the link or the retention text. Contract: `SignupAttempt.logsExpired` (boolean), `SignupProgress.logRetentionDays` (integer, minimum 1, setting `CONSOLE_LOG_RETENTION_DAYS`, default 15, below 1 stops the start), `logUrl` nullable on attempt and step. Attempt link: start - 5 s to `now`; step link: start - 5 s to end + 5 s (`now` without an end). An attempt is old when strictly more than N x 24 h have passed since `startedAt`; the "kept N days" sentence shows also without a Grafana address. The ITs are in `backend/src/test/java/vn/tsolve/console/`.
 **Files:**
 - Modify: `backend/src/main/java/vn/tsolve/console/dto/SignupProgress.java`, `backend/src/main/java/vn/tsolve/console/config/ConsoleProperties.java`, `backend/src/main/java/vn/tsolve/console/controller/SignupReviewController.java`, `backend/src/main/resources/application.yml`, `.env.example`, `frontend/openapi/tsolve-api.yaml` (then `npm run generate:api`), `frontend/src/features/platform-console/components/SignupProgressDrawer.tsx`, `frontend/src/features/platform-console/mocks/data.ts`, `frontend/src/features/platform-console/mocks/handlers.ts`
-- Test: `backend/src/test/java/vn/tsolve/console/controller/SignupProgressIT.java`, `frontend/src/features/platform-console/pages/SignupsPage.test.tsx`
+- Test: `backend/src/test/java/vn/tsolve/console/SignupProgressIT.java`, `frontend/src/features/platform-console/pages/SignupsPage.test.tsx`
 - Planned tests:
   - "attemptAndStepCarryTheLogUrl_AC_013_11"
   - "noUrlWithoutGrafana_AC_013_12"

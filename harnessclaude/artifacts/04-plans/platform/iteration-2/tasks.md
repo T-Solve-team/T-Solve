@@ -808,10 +808,10 @@ sign in with Google and that the OAuth consent screen allows it; after the merge
 **Story:** STORY-013
 **Feature:** creation-log-view
 **Acceptance criteria:** AC-013.37
-**Description:** Provisioned dashboard with a textbox variable `ref` and a logs panel; mount it; say in the runbook how to open it. Confirm staging items 1-3 of the design.
+**Description:** Provisioned dashboard with a textbox variable `ref` and a logs panel, opening on `now-15d` with the lines oldest first; mount it; say in the runbook how to open it. Confirm staging items 1-3 of the design.
 **Files:**
 - Create: `infra/monitoring/dashboards/provisioning-log.json`
-- Modify: `infra/compose.monitoring.yml`, `docs/runbooks/grafana-operators.md`
+- Modify: `infra/compose.monitoring.yml`, `docs/runbooks/grafana-operators.md`, `.github/workflows/ci.yml`, `infra/README.md`
 - Test: `infra/tests/provisioning-log.test.sh` (the file checks of the dashboard and its mount)
 - Planned tests:
   - "AC_013_37 dashboard has uid tsolve-provisioning-log and filters ref="

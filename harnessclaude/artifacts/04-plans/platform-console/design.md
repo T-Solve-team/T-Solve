@@ -325,6 +325,17 @@ As the spec's Interface Contracts. `SignupProgress {attempts: Attempt[], siteUrl
 steps: {step, result, startedAt, endedAt, logUrl}[]}`. Step names, sentences and next actions live in the frontend
 (`hooks/signup-review.ts`); the backend sends numbers and reason codes only.
 
+PR 2 (log links): `SignupAttempt.logsExpired` (boolean); `SignupProgress.logRetentionDays` (integer, minimum 1, from
+`CONSOLE_LOG_RETENTION_DAYS`, default 15; a value below 1 stops the start); `logUrl` is nullable on attempt and step.
+
+### Log links (AC-013.11, AC-013.12)
+- Attempt link: from `startedAt` - 5 s to `now`. Step link: from the step's start - 5 s to its end + 5 s (`now` for a
+  step without an end).
+- An attempt's age counts from `startedAt`; it is old when strictly more than N x 24 h (N =
+  `CONSOLE_LOG_RETENTION_DAYS`).
+- The "kept N days" sentence of an old attempt shows also when there is no Grafana address.
+- The dashboard opens on `now-15d` and lists the lines oldest first.
+
 ### Key decisions
 - Progress receiver: chosen an argument of `create` (`ProvisioningProgress`, default no-op; the old method stays for ops
   and seed). Alternatives: Spring events (no reference id to the caller, harder to test); reading the catalog from the
