@@ -20,5 +20,10 @@ export interface ProjectSettings {
   needsUpdate: ProjectNeedsUpdateSettings;
   /** @minimum 1 */
   reviewRange: number;
+  /**
+   * null while the default applies (every type but Epic and Sub-task).
+   * @nullable
+   */
+  issueTypeIds: string[] | null;
   defaults: ProjectSettingsDefaults;
 }

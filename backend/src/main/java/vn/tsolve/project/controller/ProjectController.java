@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import vn.tsolve.common.security.Roles;
 import vn.tsolve.project.dto.MyProjectRow;
+import vn.tsolve.project.dto.ProjectIssueTypeResponse;
 import vn.tsolve.project.dto.ProjectSettingsRequest;
 import vn.tsolve.project.dto.ProjectSettingsResponse;
 import vn.tsolve.project.service.ProjectMemberService;
@@ -51,6 +52,19 @@ public class ProjectController {
     @PreAuthorize("hasAnyRole('" + Roles.PROJECT_MANAGER + "', '" + Roles.ADMIN + "')")
     public ResponseEntity<ProjectSettingsResponse> getProjectSettings(@PathVariable UUID projectId) {
         return ResponseEntity.ok(settingsService.getSettings(projectId));
+    }
+
+    @GetMapping("/{projectId}/issue-types")
+    @Operation(
+            operationId = "listProjectIssueTypes",
+            summary = "List the Jira issue types Issue Assist can handle in a Project.")
+    @ApiResponse(responseCode = "401", description = "Not signed in")
+    @ApiResponse(responseCode = "403", description = "Not a Project Manager of this Project or an Active Admin")
+    @ApiResponse(responseCode = "404", description = "Unknown Project")
+    @ApiResponse(responseCode = "503", description = "Tracker unavailable")
+    @PreAuthorize("hasAnyRole('" + Roles.PROJECT_MANAGER + "', '" + Roles.ADMIN + "')")
+    public ResponseEntity<List<ProjectIssueTypeResponse>> listProjectIssueTypes(@PathVariable UUID projectId) {
+        return ResponseEntity.ok(settingsService.listIssueTypes(projectId));
     }
 
     @PutMapping(path = "/{projectId}/settings", consumes = MediaType.APPLICATION_JSON_VALUE)

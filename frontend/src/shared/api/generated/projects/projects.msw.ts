@@ -24,6 +24,7 @@ import type {
   AddProjectMembersRequest,
   MemberCandidateResponse,
   MyProjectRow,
+  ProjectIssueType,
   ProjectMemberResponse,
   ProjectSettings,
   ProjectSettingsRequest,
@@ -313,6 +314,12 @@ export const getGetProjectSettingsResponseMock = (
     wrongDays: faker.helpers.arrayElement([faker.number.int({ min: 1, max: 365 }), null]),
   },
   reviewRange: faker.number.int({ min: 1 }),
+  issueTypeIds: faker.helpers.arrayElement([
+    Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() =>
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+    ),
+    null,
+  ]),
   defaults: {
     confidenceThreshold: faker.number.float({ fractionDigits: 2 }),
     helpfulRate: faker.number.float({ fractionDigits: 2 }),
@@ -347,6 +354,12 @@ export const getUpdateProjectSettingsResponseMock = (
     wrongDays: faker.helpers.arrayElement([faker.number.int({ min: 1, max: 365 }), null]),
   },
   reviewRange: faker.number.int({ min: 1 }),
+  issueTypeIds: faker.helpers.arrayElement([
+    Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() =>
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+    ),
+    null,
+  ]),
   defaults: {
     confidenceThreshold: faker.number.float({ fractionDigits: 2 }),
     helpfulRate: faker.number.float({ fractionDigits: 2 }),
@@ -356,6 +369,13 @@ export const getUpdateProjectSettingsResponseMock = (
   },
   ...overrideResponse,
 });
+
+export const getListProjectIssueTypesResponseMock = (): ProjectIssueType[] =>
+  Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
+    id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    standard: faker.datatype.boolean(),
+  }));
 
 export const getListProjectMembersResponseMock = (): ProjectMemberResponse[] =>
   Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
@@ -569,6 +589,30 @@ export const getUpdateProjectSettingsMockHandler = (
   );
 };
 
+export const getListProjectIssueTypesMockHandler = (
+  overrideResponse?:
+    | ProjectIssueType[]
+    | ((
+        info: Parameters<HttpResponseResolver<{ projectId: string }>>[0],
+      ) => Promise<ProjectIssueType[]> | ProjectIssueType[]),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get<{ projectId: string }>(
+    '*/api/v1/projects/:projectId/issue-types',
+    async (info: Parameters<HttpResponseResolver<{ projectId: string }>>[0]) => {
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === 'function'
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getListProjectIssueTypesResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getListProjectMembersMockHandler = (
   overrideResponse?:
     | ProjectMemberResponse[]
@@ -674,6 +718,7 @@ export const getProjectsMock = () => [
   getDeactivateProjectMockHandler(),
   getGetProjectSettingsMockHandler(),
   getUpdateProjectSettingsMockHandler(),
+  getListProjectIssueTypesMockHandler(),
   getListProjectMembersMockHandler(),
   getAddProjectMembersMockHandler(),
   getRemoveProjectMemberMockHandler(),
