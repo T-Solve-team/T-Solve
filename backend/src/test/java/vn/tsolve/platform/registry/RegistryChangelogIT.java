@@ -322,6 +322,8 @@ class RegistryChangelogIT {
                             "workspace_signup",
                             "signup_email_code",
                             "operator_audit_entry",
+                            "provisioning_attempt",
+                            "provisioning_attempt_step",
                             "databasechangelog",
                             "databasechangeloglock");
             assertThat(names(

@@ -2,7 +2,9 @@ package vn.tsolve.console;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -38,7 +40,7 @@ class SignupApproveRaceIT extends SignupReviewTestSupport {
     @Test
     void oneClaimOneCreateAndOneConflict_AC_004_2_AC_004_4_E1() throws Exception {
         var start = new CyclicBarrier(2);
-        when(provisioning.create(anyString(), anyString(), anyString(), anyString()))
+        when(provisioning.create(anyString(), anyString(), anyString(), anyString(), any()))
                 .thenAnswer(call -> workspace("acme", "acme.test"));
         try (var pool = Executors.newFixedThreadPool(2)) {
             var first = pool.submit(() -> {
@@ -55,7 +57,7 @@ class SignupApproveRaceIT extends SignupReviewTestSupport {
             assertThat(List.of(first.get(20, TimeUnit.SECONDS), second.get(20, TimeUnit.SECONDS)))
                     .containsExactlyInAnyOrder(200, 409);
         }
-        verify(provisioning).create("acme", "alice@acme.test", "acme.test", "Acme");
+        verify(provisioning).create(eq("acme"), eq("alice@acme.test"), eq("acme.test"), eq("Acme"), any());
         checkAudit(id, "SIGNUP_APPROVED", "DONE", null);
     }
 
@@ -68,7 +70,7 @@ class SignupApproveRaceIT extends SignupReviewTestSupport {
     void lateSuccessKeepsWorkspaceWhetherJobFoundItOrRestoredPending_AC_004_7_E2(
             String atCheck, String statusAfterCheck, int version, int auditEntries) throws Exception {
         var seen = new AtomicReference<Object>();
-        when(provisioning.create(anyString(), anyString(), anyString(), anyString()))
+        when(provisioning.create(anyString(), anyString(), anyString(), anyString(), any()))
                 .thenAnswer(call -> {
                     ageClaim();
                     if (atCheck.equals("READY")) workspaceWithFirstAdmin("acme", "acme.test");
@@ -106,7 +108,7 @@ class SignupApproveRaceIT extends SignupReviewTestSupport {
         var other = workspace("other", "other.test");
         var decided = new AtomicReference<Map<String, Object>>();
         var created = new AtomicReference<WorkspaceSummary>();
-        when(provisioning.create(anyString(), anyString(), anyString(), anyString()))
+        when(provisioning.create(anyString(), anyString(), anyString(), anyString(), any()))
                 .thenAnswer(call -> {
                     ageClaim();
                     job.reconcile();
@@ -138,7 +140,7 @@ class SignupApproveRaceIT extends SignupReviewTestSupport {
 
     @Test
     void lateFailureDoesNotAuditTwice_AC_004_5_AC_004_7() throws Exception {
-        when(provisioning.create(anyString(), anyString(), anyString(), anyString()))
+        when(provisioning.create(anyString(), anyString(), anyString(), anyString(), any()))
                 .thenAnswer(call -> {
                     ageClaim();
                     job.reconcile();

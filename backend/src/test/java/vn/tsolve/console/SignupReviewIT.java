@@ -1,6 +1,7 @@
 package vn.tsolve.console;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -42,7 +43,7 @@ class SignupReviewIT extends SignupReviewTestSupport {
         UUID lost = seed("lost", "PENDING_APPROVAL", 1800);
         provisioningSince(lost, 601);
         job.reconcile();
-        when(provisioning.create(anyString(), anyString(), anyString(), anyString()))
+        when(provisioning.create(anyString(), anyString(), anyString(), anyString(), any()))
                 .thenThrow(new WorkspaceCreationFailedException(3, new IllegalStateException()));
         approve(id, ACTOR, 0).andExpect(status().isBadGateway());
         seed("fresh", "PENDING_APPROVAL", 900);
@@ -59,7 +60,7 @@ class SignupReviewIT extends SignupReviewTestSupport {
 
     @Test
     void marksARefusedFieldWithStepZero_AC_004_12_AC_004_6() throws Exception {
-        when(provisioning.create(anyString(), anyString(), anyString(), anyString()))
+        when(provisioning.create(anyString(), anyString(), anyString(), anyString(), any()))
                 .thenThrow(new WorkspaceRuleException(
                         "MSG155", "email", "The email belongs to another Workspace (GBR-16)."));
         approve(id, ACTOR, 0).andExpect(status().isBadGateway());
