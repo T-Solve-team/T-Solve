@@ -12,6 +12,7 @@ Covers UC-12 Create Department (Jira KAN-120, STORY-001..STORY-002), UC-13 Updat
 
 | Date | Story | Change | Reason |
 |------|-------|--------|--------|
+| 2027-01-01 | STORY-015, new STORY-023, new STORY-024 | **Install, update and remove the Jira App (KAN-731).** `WorkspaceInfo` gains the installed version, whether an update waits and the install link (STORY-023); the Jira App tells the backend before it is removed, so the status changes at once and every Admin is told; 2.2 gains the buttons "Install Jira App" and "Manage in Jira", the version and "Update available" (STORY-024). AC-015.1 and AC-015.4 reworded | A customer could not see where to install, update or remove the app, and T-Solve noticed a removal only when the last token expired. User decisions 01/01: all four parts; a removal is told in T-Solve and by email |
 | 2026-12-25 | STORY-019 to STORY-022, STORY-002 | Add UC-14 Delete and UC-15 Restore Department: delete API (AC-019.1 to AC-019.17), Delete on 2.3 (AC-020.1 to AC-020.8), restore API (AC-021.1 to AC-021.12), "Show deleted" and Restore on 2.2 (AC-022.1 to AC-022.9). The 2.2 table reads the new `listDepartments` (AC-002.1, AC-002.4, AC-002.9 reworded). Requirement 21 added; UC-14 and UC-15 leave Out of Scope; interim limits 4 and 6 removed | KAN-122, KAN-123; decisions K122-D1 to D13 of 14/11, fitted to the 2.3 popup (KAN-493) and to activating a Removed Project (project-integration AC-014.2) |
 | 2026-12-06 | STORY-005, STORY-006, STORY-007, STORY-009, STORY-010, new STORY-016, new STORY-017, new STORY-018 | **Issue Assist redesign, WP-08 (KAN-507): Working hours and the Suspended state.** New STORY-016 (Working hours in Setup and in the Workspace update: one window from a start to an end time on 30-minute steps, the working weekdays and an IANA time zone; default 08:00–17:00, Monday–Friday, Asia/Ho_Chi_Minh; AC-016.1 to AC-016.13), STORY-017 (the fields on 2.1 Setup and in "Company information" on 2.2, AC-017.1 to AC-017.8) and STORY-018 (the ports `WorkingHours` and `WorkspaceSuspension` that `tracker` declared, TR4 and TR5; AC-018.1 to AC-018.12). AC-005.1, AC-005.12, AC-006.2, AC-007.1, AC-007.8, AC-009.2, AC-010.1 and AC-010.3 reworded to carry `workingHours`; requirements 18 to 20 added; a new changeset adds the four columns with the default to every `workspace` row | Brief `issue-assist-redesign.md` story 70 and "Working hours"; tracker TR4, TR5 and its "Required from other modules". User decisions 06/12: in Setup (prefilled with the default), one window for every chosen weekday on 30-minute steps (no per-day hours, no overnight window), any IANA time zone, on 2.2 in the "Company information" form with one Save, the port gives the value and the working-time arithmetic (`plus`, `between`), `workspace` wraps the platform catalog's status as `isSuspended()` |
 | 2026-12-01 | STORY-010, STORY-015 | **Ticket trackers section on 2.2 (KAN-494).** AC-010.1 no longer shows the Jira site address and the Jira App line in company information; AC-010.10 moves that status to the new STORY-015 (AC-015.1 to AC-015.6): a "Ticket trackers" table with one row for the Workspace's Jira site, and a read-only Tracker Detail popup kept as `?tracker=jira`. Frontend only, from the existing `GET /api/v1/workspace`; the API and the backend do not change | User, 2026-12-01: Jira only, existing data only (no Projects count, no Connected by), detail as a popup (KAN-494) |
@@ -372,7 +373,7 @@ These are known limits of the code this story builds on. They are not defects of
 - Acceptance:
   - AC-015.1: WHEN an Admin opens 2.2 Workspace Settings and the Workspace has loaded, THE screen SHALL show, below
     "Company information" and above the Departments, a section "Ticket trackers" with a table of the columns
-    "Tracker", "Status" and "Last update", and one row for the Workspace's Jira site: "Jira Cloud" with `jiraSiteUrl`
+    "Tracker", "Status", "Last update" and "Action" (AC-024.1, AC-024.2), and one row for the Workspace's Jira site: "Jira Cloud" with `jiraSiteUrl`
     below it.
   - AC-015.2: THE row SHALL show in Status "Connected" WHILE `jiraAppConnected` is true, otherwise "Not connected", and
     in Last update `jiraAppTokenReceivedAt` in the Workspace's local time, or "—" WHILE it is null.
@@ -380,8 +381,8 @@ These are known limits of the code this story builds on. They are not defects of
     of that tracker on 2.2.
   - AC-015.4: THE Tracker Detail popup SHALL show "Tracker" ("Jira Cloud"), "Site address" (`jiraSiteUrl` as a link
     opening in a new tab, shown as plain text when it does not start with `https://`), "Jira App" ("Connected", or "Not
-    connected" with the text "Install the T-Solve Jira App on this Jira site.") and "Last update" as AC-015.2, and one
-    "Close" button.
+    connected" with the text "Install the T-Solve Jira App on this Jira site."), "Version" (AC-024.4) and "Last update"
+    as AC-015.2, and one "Close" button.
   - AC-015.5: WHILE the popup is open, THE address SHALL be `/workspace-settings?tracker=jira`: opening that address
     SHALL show 2.2 with the popup open, closing the popup (Close, the close icon or Esc) SHALL remove the `tracker`
     parameter, and the browser Back button after opening it SHALL close it. Any other `tracker` value SHALL open no
@@ -505,6 +506,40 @@ These are known limits of the code this story builds on. They are not defects of
   - AC-022.8: IF the server answers an error, THEN THE web app SHALL close the popup and show the message of the returned code.
   - AC-022.9: WHILE a restore is running, THE web app SHALL ignore Cancel and every way of closing the popup.
 
+### STORY-023: Know the Jira App's version and its removal (KAN-731, backend)
+- As the backend, I want to know which version of the Jira App a customer runs and when the customer removes it, so
+  that the Admin sees the real state.
+- In this story "the app's version" is the FIT claim `app.appVersion`, and its major version is the whole number before
+  the first dot. Forge sends no event after a removal; it calls the app once just before (jira-app STORY-017).
+- Acceptance:
+  - AC-023.1: WHEN a token is kept by AC-014.1 or AC-014.5, THE backend SHALL keep with it the app's version and the FIT claim `app.installationId`; IF a claim is missing or blank, THEN it SHALL keep the token without that value.
+  - AC-023.2: THE Workspace information (AC-006.2) SHALL carry `jiraAppVersion`: the version kept with the unexpired token, or null when there is no such token or no version.
+  - AC-023.3: THE Workspace information SHALL carry `jiraAppUpdateAvailable`: true exactly when `jiraAppVersion` is set, the configured latest major version (`JIRA_APP_LATEST_MAJOR`) is set, and the installed major version is lower than it; a version whose major part is not a whole number counts as no update.
+  - AC-023.4: THE Workspace information SHALL carry `jiraAppInstallUrl`: the configured install link (`JIRA_APP_INSTALL_URL`), or null when it is blank or does not start with `https://`.
+  - AC-023.5: WHEN `POST /api/v1/jira-app/uninstalling` arrives with a FIT that verifies (tracker STORY-001), THE backend SHALL find the Workspace of the FIT's `cloudId` as AC-014.1, delete the token kept for that Workspace and answer 204 with no body.
+  - AC-023.6: WHEN AC-023.5 has deleted the token, or found none, THE backend SHALL send every active Admin of the Workspace the notification `JIRA_APP_REMOVED` (notification N2), in T-Solve and by email, with an event key made of the type and the FIT's `app.installationId`, so a repeated call tells nobody twice.
+  - AC-023.7: IF the kept token came from another installation than the one of the call (both ids known), THEN THE backend SHALL keep that token, send no notification and answer 204.
+  - AC-023.8: IF the FIT's site has no Workspace, THEN THE backend SHALL answer 403 with `code` `MSG08` and change nothing.
+  - AC-023.9: IF the notification cannot be sent, THEN THE backend SHALL still delete the token, answer 204 and log the Workspace id and the failure.
+  - AC-023.10: THE endpoint SHALL accept only Jira App callers, as AC-014.8.
+  - AC-023.11: WHEN the app is removed, THE backend SHALL keep the Workspace's Projects, Solutions, settings and Accounts, and its link to the Jira site (GBR-24).
+  - AC-023.12: WHEN the app is installed again on the same site, THE backend SHALL show it as connected once its token arrives (AC-014.1), with no action of the Admin in T-Solve.
+
+### STORY-024: Install, update and remove the Jira App from 2.2 Workspace Settings (KAN-731)
+- As the Admin, I want to reach the install page and the app page of my Jira site from Workspace Settings, so that I
+  can install, update or remove the Jira App without help from T-Solve.
+- Only an administrator of the Jira site can install, update or remove the app, and only in Jira. T-Solve opens the
+  right page. The app page is `jiraSiteUrl` followed by `/plugins/servlet/upm` (checked on a Jira Cloud site, 01/01).
+- Acceptance:
+  - AC-024.1: WHILE `jiraAppConnected` is false and `jiraAppInstallUrl` is set, THE tracker row SHALL show in Action the button "Install Jira App", which opens `jiraAppInstallUrl` in a new tab.
+  - AC-024.2: WHILE `jiraAppConnected` is true, THE tracker row SHALL show in Action the button "Manage in Jira", which opens the app page of the Jira site in a new tab.
+  - AC-024.3: IF `jiraAppConnected` is false and `jiraAppInstallUrl` is null, or the site address does not start with `https://`, THEN THE tracker row SHALL show "—" in Action.
+  - AC-024.4: THE Tracker Detail popup SHALL show in "Version" the `jiraAppVersion`, or "—" when it is null.
+  - AC-024.5: WHILE `jiraAppUpdateAvailable` is true, THE tracker row SHALL show the tag "Update available" next to the status, and the popup SHALL show it next to the version with the text "A Jira admin can update it in Jira."
+  - AC-024.6: WHEN the Admin clicks a button in Action, THE screen SHALL not open the Tracker Detail popup.
+  - AC-024.7: WHEN the Admin comes back to the browser tab of 2.2, THE screen SHALL read `GET /api/v1/workspace` again, so that a finished install or removal shows without a reload.
+  - AC-024.8: THE links to Jira SHALL open with `rel="noopener noreferrer"`.
+
 ## Out of Scope
 - Migrating the data of a deleted Department to another one (UC-66). No story owns it.
 - The reader of the default Project: the Knowledge Chatbot issue form (UC-58, KAN-241 and KAN-242). It must offer only Departments whose default Project is Active (AC-012.3).
@@ -528,6 +563,11 @@ These are known limits of the code this story builds on. They are not defects of
 - Holidays in Working hours, a different window per weekday, a window that crosses midnight, and a history of past
   Working hours (brief "Out of scope"; user decision 06/12).
 - Showing other times of 2.2 (Last update of AC-015.2) in the Working hours time zone: unchanged by KAN-507.
+- Installing, updating or removing the Jira App by T-Solve itself: Forge lets only an administrator of the Jira site do
+  it. Deleting a customer's data when the contract ends: no story owns it.
+- Publishing the Jira App to the Forge `production` environment and turning sharing on, which creates the install link:
+  a release step of `platform`. Until then `JIRA_APP_INSTALL_URL` stays blank and 2.2 shows no install button.
+- Telling the Admin about an update by notification or email (AC-024.5 shows it on 2.2 only).
 - Pausing and resuming a countdown, and what counts as a lost Jira connection: `tracker` (TR5); this module only
   answers `isSuspended()`. Suspending and reactivating a Workspace: `platform` and `platform-console`.
 
@@ -629,8 +669,12 @@ PUT  /api/v1/workspace         (Admin)  body WorkspaceUpdateRequest → 200 Work
 WorkspaceSetupRequest  { companyName, jiraSiteUrl }   both string, required
 WorkspaceUpdateRequest { companyName }
 WorkspaceInfo          { companyName, jiraSiteUrl, jiraAppConnected (boolean),
-                         jiraAppTokenReceivedAt (date-time, nullable) }
+                         jiraAppTokenReceivedAt (date-time, nullable),
+                         jiraAppVersion (string, nullable), jiraAppUpdateAvailable (boolean),
+                         jiraAppInstallUrl (uri, nullable) }                                            (STORY-023)
 POST /api/v1/jira-app/app-token  (Jira App, FIT + header x-forge-oauth-system) → 204 | 400 | 401 | 403  (STORY-014)
+POST /api/v1/jira-app/uninstalling  (Jira App, FIT, body ignored)              → 204 | 401 | 403        (STORY-023)
+Configuration: JIRA_APP_INSTALL_URL and JIRA_APP_LATEST_MAJOR, both optional, set per environment.
 Errors: ProblemDetails with code / params / field, as the rest of the API.
 
 vn.tsolve.common.session.lookup.WorkspaceStatusLookup { boolean isCompanyInformationEntered(); }  // used by /me (be-foundation)
