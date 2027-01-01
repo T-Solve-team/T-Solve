@@ -54,7 +54,8 @@ public class ConsoleOverviewServiceImpl implements ConsoleOverviewService {
                 signups.countByStatus("PENDING_APPROVAL"),
                 signups.countNeedingAction(settings.stuckBefore(clock.instant())),
                 settings.grafanaPage("/d/tsolve-platform").orElse(null),
-                settings.grafanaPage("/alerting/list").orElse(null));
+                settings.grafanaPage("/alerting/list").orElse(null),
+                settings.progressPollSeconds());
     }
 
     /** Null when the load cannot be read, so that the catalog counts still show (AC-006.2). */

@@ -10,4 +10,5 @@ public record ConsoleOverview(
         long pendingSignups,
         long signupsNeedAction,
         @JsonInclude(JsonInclude.Include.ALWAYS) String platformStatusUrl,
-        @JsonInclude(JsonInclude.Include.ALWAYS) String alertsUrl) {}
+        @JsonInclude(JsonInclude.Include.ALWAYS) String alertsUrl,
+        int progressPollSeconds) {}

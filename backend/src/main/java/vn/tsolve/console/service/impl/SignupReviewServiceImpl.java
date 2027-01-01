@@ -25,6 +25,7 @@ import vn.tsolve.console.config.ConsoleCatalog;
 import vn.tsolve.console.config.ConsoleProperties;
 import vn.tsolve.console.dto.OperatorAuditRecord;
 import vn.tsolve.console.dto.SignupApproved;
+import vn.tsolve.console.dto.SignupProgress;
 import vn.tsolve.console.dto.SignupRejected;
 import vn.tsolve.console.dto.SignupReview;
 import vn.tsolve.console.entity.AuditTargetType;
@@ -58,6 +59,7 @@ public class SignupReviewServiceImpl implements SignupReviewService {
     private final TransactionTemplate transactions;
     private final ConsoleProperties settings;
     private final AttemptRecorder attempts;
+    private final String origin;
 
     public SignupReviewServiceImpl(
             WorkspaceSignupRepository signups,
@@ -79,6 +81,7 @@ public class SignupReviewServiceImpl implements SignupReviewService {
         this.provisioning = provisioning;
         this.audit = audit;
         this.emails = new SignupEmails(outbox, origin);
+        this.origin = origin;
         this.clock = clocks.getIfAvailable(Clock::systemUTC);
         var manager = beans.getBean("registryTransactionManager", PlatformTransactionManager.class);
         this.transactions = new TransactionTemplate(manager);
@@ -91,6 +94,13 @@ public class SignupReviewServiceImpl implements SignupReviewService {
         if (page < 0) throw badField("page");
         if (size < 1 || size > 50) throw badField("size");
         return signups.list("HISTORY".equals(view), settings.stuckBefore(clock.instant()), PageRequest.of(page, size));
+    }
+
+    @Override
+    public SignupProgress progress(UUID id) {
+        var signup = signups.find(id).orElseThrow(() -> new NotFoundException("MSG04", Map.of()));
+        String siteUrl = "APPROVED".equals(signup.status()) ? origin.replace("{slug}", signup.siteName()) : null;
+        return new SignupProgress(attempts.history(id), siteUrl);
     }
 
     private static FieldMessageCodeException badField(String field) {

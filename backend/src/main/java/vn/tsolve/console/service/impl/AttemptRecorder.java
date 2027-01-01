@@ -2,6 +2,7 @@ package vn.tsolve.console.service.impl;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -15,6 +16,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import vn.tsolve.console.config.ConsoleCatalog;
+import vn.tsolve.console.dto.SignupAttempt;
 import vn.tsolve.console.repository.ProvisioningAttemptRepository;
 import vn.tsolve.platform.dto.ProvisioningReason;
 import vn.tsolve.platform.dto.ProvisioningStep;
@@ -46,6 +48,11 @@ public class AttemptRecorder {
         var attempt = new Attempt(UUID.randomUUID());
         save(attempt.id, () -> attempts.insert(attempt.id, signupId, operator, clock.instant()));
         return attempt;
+    }
+
+    /** For the Operator's read: a failure here is an error, not a missing record. */
+    List<SignupAttempt> history(UUID signupId) {
+        return attempts.history(signupId);
     }
 
     Optional<UUID> running(UUID signupId) {

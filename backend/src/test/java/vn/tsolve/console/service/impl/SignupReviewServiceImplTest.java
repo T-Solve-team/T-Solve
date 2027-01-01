@@ -112,6 +112,7 @@ class SignupReviewServiceImplTest {
                 NOW,
                 null,
                 null,
+                null,
                 null);
     }
 
@@ -465,6 +466,7 @@ class SignupReviewServiceImplTest {
                 "operator@tsolve.io.vn",
                 NOW,
                 stored,
+                null,
                 null,
                 null);
         when(signups.reject(id, 0, stored, "operator@tsolve.io.vn", NOW)).thenReturn(Optional.of(rejected));

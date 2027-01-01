@@ -55,6 +55,7 @@ class SessionConfig {
                 "GET /api/v1/console/audit",
                 "GET /api/v1/console/overview",
                 "GET /api/v1/console/signups",
+                "GET /api/v1/console/signups/{signupId}/progress",
                 "POST /api/v1/console/signups/{signupId}/approve",
                 "POST /api/v1/console/signups/{signupId}/reject",
                 "GET /api/v1/console/workspaces",

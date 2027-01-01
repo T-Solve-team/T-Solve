@@ -1,10 +1,18 @@
 package vn.tsolve.console.repository;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import vn.tsolve.console.dto.SignupAttempt;
+import vn.tsolve.console.dto.SignupAttemptStep;
 
 /** Creation attempts and their steps on the catalog's {@code registryJdbcClient}. */
 public class ProvisioningAttemptRepository {
@@ -13,6 +21,57 @@ public class ProvisioningAttemptRepository {
 
     public ProvisioningAttemptRepository(JdbcClient jdbc) {
         this.jdbc = jdbc;
+    }
+
+    /** Every attempt of a Sign-up, newest first, each with its steps in step order. */
+    public List<SignupAttempt> history(UUID signupId) {
+        Map<UUID, List<SignupAttemptStep>> steps = new HashMap<>();
+        jdbc.sql("""
+                SELECT s.* FROM provisioning_attempt_step s
+                JOIN provisioning_attempt a ON a.attempt_id=s.attempt_id
+                WHERE a.workspace_signup_id=? ORDER BY s.step
+                """).param(signupId).query(rs -> {
+            steps.computeIfAbsent(rs.getObject("attempt_id", UUID.class), id -> new ArrayList<>())
+                    .add(new SignupAttemptStep(
+                            rs.getInt("step"),
+                            rs.getString("result"),
+                            instant(rs, "started_at"),
+                            instant(rs, "ended_at")));
+        });
+        return jdbc.sql("SELECT * FROM provisioning_attempt WHERE workspace_signup_id=? ORDER BY started_at DESC")
+                .param(signupId)
+                .query((rs, n) -> {
+                    UUID id = rs.getObject("attempt_id", UUID.class);
+                    String result = rs.getString("result");
+                    var reached = steps.getOrDefault(id, List.of());
+                    return new SignupAttempt(
+                            id,
+                            rs.getString("operator"),
+                            instant(rs, "started_at"),
+                            instant(rs, "ended_at"),
+                            result,
+                            "FAILED".equals(result) ? failedStep(reached) : null,
+                            rs.getString("reason_code"),
+                            rs.getString("refused_field"),
+                            rs.getString("refused_code"),
+                            rs.getString("refused_rule"),
+                            rs.getBoolean("cleanup_needed"),
+                            reached);
+                })
+                .list();
+    }
+
+    private static Integer failedStep(List<SignupAttemptStep> steps) {
+        return steps.stream()
+                .filter(step -> "FAILED".equals(step.result()))
+                .map(SignupAttemptStep::step)
+                .findFirst()
+                .orElse(null);
+    }
+
+    private static Instant instant(ResultSet rs, String column) throws SQLException {
+        Timestamp value = rs.getTimestamp(column);
+        return value == null ? null : value.toInstant();
     }
 
     public void insert(UUID attemptId, UUID signupId, String operator, Instant at) {

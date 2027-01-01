@@ -53,7 +53,7 @@ class ConsoleOverviewIT {
         withConsole(context -> {
             var service = context.getBean(ConsoleOverviewService.class);
 
-            assertThat(service.overview()).isEqualTo(new ConsoleOverview(0, 0, null, 0, 0, null, null));
+            assertThat(service.overview()).isEqualTo(new ConsoleOverview(0, 0, null, 0, 0, null, null, 3));
 
             insertWorkspace("alpha", "ACTIVE");
             insertWorkspace("bravo", "ACTIVE");
@@ -65,7 +65,7 @@ class ConsoleOverviewIT {
             insertSignup("hotel", "REJECTED");
             insertSignup("india", "REPLACED");
 
-            assertThat(service.overview()).isEqualTo(new ConsoleOverview(2, 1, null, 2, 0, null, null));
+            assertThat(service.overview()).isEqualTo(new ConsoleOverview(2, 1, null, 2, 0, null, null, 3));
         });
     }
 
