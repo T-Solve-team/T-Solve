@@ -129,7 +129,7 @@ class WorkspaceAccountReaderIT {
         UUID otherAdmin = new UUID(551, 44);
         insert(TwoTenantDatabases.tenantA(), admin, "active@account-count.test", "ACTIVE");
         grant(TwoTenantDatabases.tenantA(), admin, "ADMIN");
-        insert(TwoTenantDatabases.tenantA(), deactivated, "gone@account-count.test", "DEACTIVATED");
+        insert(TwoTenantDatabases.tenantA(), deactivated, "former-admin@account-count.test", "DEACTIVATED");
         grant(TwoTenantDatabases.tenantA(), deactivated, "ADMIN");
         insert(TwoTenantDatabases.tenantA(), employee, "employee@account-count.test", "ACTIVE");
         insert(TwoTenantDatabases.tenantB(), otherAdmin, "other-admin@account-count.test", "ACTIVE");
