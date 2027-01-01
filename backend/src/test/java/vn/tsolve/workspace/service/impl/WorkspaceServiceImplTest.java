@@ -426,7 +426,9 @@ class WorkspaceServiceImplTest {
         assertThat(saved.getValue().getJiraSiteAddress()).isEqualTo(SITE);
         assertThat(saved.getValue().getJiraCloudId()).isEqualTo(CLOUD_ID);
         assertThat(saved.getValue().workingHours()).isEqualTo(WorkingHoursSettings.DEFAULT);
-        assertThat(response).isEqualTo(new WorkspaceInfoResponse(expectedName, SITE, false, null, DEFAULT_HOURS));
+        assertThat(response)
+                .isEqualTo(new WorkspaceInfoResponse(
+                        expectedName, SITE, false, null, null, false, INSTALL, DEFAULT_HOURS));
         verify(audit)
                 .record(
                         AuditAction.TRACKER_CONFIGURATION_CHANGE,
