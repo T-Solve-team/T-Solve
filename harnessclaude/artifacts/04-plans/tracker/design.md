@@ -527,3 +527,11 @@ Decisions AA1–AA9: `auto-assign-decisions.md` (chosen and why, alternatives li
 only reads (embedding, pgvector retrieval, two Jira searches) and never throws; the hand-over owns every write.
 Scoring is a pure function so it is tested without Jira. Ceiling: neighbours are capped at 20 and open counts at 500
 issues; recency is not weighted (add when the offline check shows stale experts win).
+
+## Supported issue types (TR13, KAN-730, 2027-01-01)
+
+`IssueCreatedServiceImpl.record` asks the port `IssueTypeSettings` (implemented by `project-integration`, like
+`AutoCloseSettings`) before it stores anything, so an unsupported issue has no row and nothing later can act on it. The
+labels of AC-003.10 and an event without a type skip the question. The Jira App sends `issuetype` from its own read of
+the issue. `TrackerProjectService.issueTypes` maps failures as `findProject` does. An error of the port is thrown, so
+Forge sends the event again.

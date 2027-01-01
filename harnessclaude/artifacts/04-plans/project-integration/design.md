@@ -678,3 +678,21 @@ to one row. Written by `INSERT … ON CONFLICT ((true)) DO UPDATE` of the one co
 | W-E15 | 015 | Reading one Workspace's row fails | Only its `projects` series gone; its `users` series and other Workspaces stay; no email or id in the log | 27 |
 | W-E16 | 015 | Success then a failure, then success | Each result keeps its own last time | 27 |
 | W-E17 | 015 | Workspace that never ran a pass | No `projects` series | 27 |
+
+## STORY-024 Supported issue types (KAN-730, 2027-01-01)
+
+```
+Settings tab ─ GET /projects/{id}/issue-types ─► ProjectSettingsServiceImpl ─► TrackerProjectService.issueTypes(key) ─► Jira
+            └─ PUT /projects/{id}/settings ────► changed list? read Jira first, then the write transaction of AC-018.2
+tracker IssueCreatedServiceImpl ─► port IssueTypeSettings.supports(projectId, type) ─► ProjectIssueTypeSettings ─► project.issue_type_ids
+```
+
+Changeset `100-project-issue-types.sql` (author `project`): `project.issue_type_ids TEXT[] NULL`, with a check that a
+stored list is not empty. Null = the default of P19.
+
+| # | Decision | Chosen | Alternatives | Rationale |
+|---|----------|--------|--------------|-----------|
+| T1 | Where the list is read and written | Its own `ProjectIssueTypeRepository` | Two more fields in `ProjectSettingsRow` and `updateSettings` | The row is read by several services that do not need the list |
+| T2 | Who knows the default of P19 | `IssueTypeRef.standard()` in the tracker's DTO | The same rule in `project` and in the web app | One rule; the API answers `standard` and the web app only shows it |
+| T3 | What a changed list is | Another set of ids; order and repetition do not count | Compare the lists | A reordered list changes nothing for an Issue |
+| T4 | Names in the audit entry | Jira's names at the time of the save; an id Jira no longer has stays an id; null is "Default" | Store the names too | A stored name goes stale when the type is renamed |

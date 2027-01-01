@@ -287,9 +287,11 @@
         "project-members-in-tsolve-api": "passing",
         "project-members-in-tsolve-tab": "passing",
         "managers-several-departments": "passing",
-        "settings-help-and-labels": "passing"
+        "settings-help-and-labels": "passing",
+        "supported-issue-types-api": "pending",
+        "supported-issue-types-tab": "pending"
       },
-      "lastUpdated": "2026-12-31T15:28:08.231Z",
+      "lastUpdated": "2027-01-01T06:02:48.239Z",
       "branch": "feat/KAN-128-project-integration-add-ticket-resolver",
       "repos": [
         "default"
@@ -879,9 +881,11 @@
         "my-tickets-open-draft-api": "passing",
         "my-tickets-write-solution-link": "passing",
         "my-tickets-filters-api": "in-progress",
-        "my-tickets-load-more-screen": "in-progress"
+        "my-tickets-load-more-screen": "in-progress",
+        "project-issue-types-read": "in-progress",
+        "unsupported-issue-types": "pending"
       },
-      "lastUpdated": "2026-12-27T06:56:06.418Z",
+      "lastUpdated": "2027-01-01T06:02:49.082Z",
       "branch": "feat/tracker",
       "repos": [
         "default"

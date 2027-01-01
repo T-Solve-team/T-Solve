@@ -486,3 +486,27 @@ is written into every loaded part.
 - Test: `frontend/src/features/my-tickets/pages/MyTicketsPage.test.tsx`
 **Dependencies:** Task 60
 **Estimated size:** medium
+
+## Task 62: Read a Jira project's issue types (KAN-730)
+
+**Story:** STORY-013
+**Feature:** project-issue-types-read
+**Description:** AC-013.14, AC-013.15.
+**Files:**
+- Create: `tracker/dto/IssueTypeRef.java`, `tracker/dto/TrackerIssueType.java`, `tracker/dto/TrackerIssueTypes.java`
+- Modify: `tracker/client/{TicketTrackerClient,JiraClient}.java`, `tracker/service/TrackerProjectService.java` and its implementation
+- Test: `test/tracker/client/JiraClientIssueTypesTest.java`, `test/tracker/service/impl/TrackerProjectIssueTypesTest.java`
+**Dependencies:** none
+**Estimated size:** small
+
+## Task 63: Skip a new issue of an unsupported type (KAN-730)
+
+**Story:** STORY-003
+**Feature:** unsupported-issue-types
+**Description:** AC-003.1, AC-003.10 to AC-003.12: the Jira App sends the type, the tracker stores nothing when the Project does not support it.
+**Files:**
+- Create: `tracker/service/IssueTypeSettings.java`
+- Modify: `tracker/dto/IssueCreatedPayload.java`, `tracker/service/impl/IssueCreatedServiceImpl.java`, `frontend/openapi/tsolve-api.yaml`, `jira-app/TSolve_JiraApp/src/issueCreated.js`
+- Test: `IssueCreatedServiceImplTest.java`, `issueCreated.test.js`
+**Dependencies:** Task 62, project-integration Task 33
+**Estimated size:** small

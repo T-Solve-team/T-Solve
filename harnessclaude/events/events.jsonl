@@ -4587,3 +4587,10 @@
 {"ts":"2026-12-31T15:54:10.835Z","type":"spec-approved","module":"platform","specHash":"95590c32736021678135d49625aeb3b3772fbf1fa876bfc896e7d500037ff845"}
 {"ts":"2026-12-31T21:41:13.984Z","type":"spec-approved","module":"tracker","specHash":"9762abc04287f755fd1de45f9eb8abd621fb43f76dae43a12e29d9e221d5eb02"}
 {"ts":"2026-12-31T21:41:18.481Z","type":"spec-approved","module":"jira-app","specHash":"099fa204a842faad11e00bcf8169abd0d4bf8397712a7c795acaa3be5ee5bbac"}
+{"ts":"2027-01-01T05:54:33.829Z","type":"spec-approved","module":"project-integration","specHash":"de034011a71ee8e6101f49dca294fb5e6172933d8e03a4308cdee49402e15d0a"}
+{"ts":"2027-01-01T05:54:38.066Z","type":"spec-approved","module":"tracker","specHash":"02d031132e0221777b95560fe5f1b05d2021961dd45b91b57ac731d0c8a94a78"}
+{"ts":"2027-01-01T06:02:45.109Z","type":"feature-status","module":"tracker","feature":"project-issue-types-read","from":null,"to":"pending"}
+{"ts":"2027-01-01T06:02:45.880Z","type":"feature-status","module":"tracker","feature":"unsupported-issue-types","from":null,"to":"pending"}
+{"ts":"2027-01-01T06:02:46.687Z","type":"feature-status","module":"project-integration","feature":"supported-issue-types-api","from":null,"to":"pending"}
+{"ts":"2027-01-01T06:02:48.279Z","type":"feature-status","module":"project-integration","feature":"supported-issue-types-tab","from":null,"to":"pending"}
+{"ts":"2027-01-01T06:02:49.086Z","type":"feature-status","module":"tracker","feature":"project-issue-types-read","from":"pending","to":"in-progress"}
