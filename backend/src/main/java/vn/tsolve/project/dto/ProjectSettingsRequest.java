@@ -8,9 +8,13 @@ import com.fasterxml.jackson.databind.JsonDeserializer;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.UUID;
 
-/** Full Issue Assist settings submitted on {@code PUT /api/v1/projects/{projectId}/settings} (STORY-018..021). */
+/**
+ * Full Issue Assist settings submitted on {@code PUT /api/v1/projects/{projectId}/settings} (STORY-018..021,
+ * STORY-024).
+ */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record ProjectSettingsRequest(
         @JsonDeserialize(using = StrictBooleanDeserializer.class)
@@ -20,7 +24,8 @@ public record ProjectSettingsRequest(
         AutoClose autoClose,
         UUID defaultResolverId,
         NeedsUpdate needsUpdate,
-        BigDecimal reviewRange) {
+        BigDecimal reviewRange,
+        List<String> issueTypeIds) {
 
     public record AutoClose(
             @JsonDeserialize(using = StrictBooleanDeserializer.class)

@@ -36,6 +36,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
+import vn.tsolve.common.security.JiraAppPrincipal;
 import vn.tsolve.common.tenant.TenantMetrics;
 import vn.tsolve.common.tenant.TenantServerRequestObservationConvention;
 import vn.tsolve.common.tenant.ThreadLocalTenantContext;
@@ -67,6 +68,10 @@ class JiraAppTokenServiceImplTest {
                 new JiraAppTokenServiceImpl(lookup, scope, store, new ObjectMapper(), Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
+    private static JiraAppPrincipal caller(String cloudId, String apiBaseUrl) {
+        return new JiraAppPrincipal(cloudId, null, apiBaseUrl);
+    }
+
     private static String jwt(String payload) {
         Base64.Encoder url = Base64.getUrlEncoder().withoutPadding();
         return url.encodeToString("{\"alg\":\"RS256\"}".getBytes(StandardCharsets.UTF_8)) + "."
@@ -82,10 +87,23 @@ class JiraAppTokenServiceImplTest {
         long exp = NOW.getEpochSecond() + 3 * 3600;
         String token = token(exp);
 
-        service.receive(CLOUD, BASE, token);
+        service.receive(caller(CLOUD, BASE), token);
 
         verify(scope).runIn(eq(WORKSPACE), any());
         verify(store).hold(WORKSPACE, new JiraAppToken(token, CLOUD, NOW, Instant.ofEpochSecond(exp)));
+    }
+
+    @Test
+    void keepsTheVersionAndTheInstallationWithTheToken_AC_023_1_AC_023_12() {
+        long exp = NOW.getEpochSecond() + 3600;
+        String token = token(exp);
+
+        service.receive(new JiraAppPrincipal(CLOUD, null, BASE, null, "3.1.0", "installation-1"), token);
+
+        verify(store)
+                .hold(
+                        WORKSPACE,
+                        new JiraAppToken(token, CLOUD, NOW, Instant.ofEpochSecond(exp), "3.1.0", "installation-1"));
     }
 
     @Test
@@ -100,7 +118,7 @@ class JiraAppTokenServiceImplTest {
     void refusesASiteWithoutAWorkspace_AC_014_2() {
         when(lookup.workspaceOf(CLOUD)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.receive(CLOUD, BASE, token(NOW.getEpochSecond() + 60)))
+        assertThatThrownBy(() -> service.receive(caller(CLOUD, BASE), token(NOW.getEpochSecond() + 60)))
                 .isInstanceOf(JiraAppSiteNotRegisteredException.class);
         verifyNoInteractions(store);
     }
@@ -127,7 +145,7 @@ class JiraAppTokenServiceImplTest {
     @ParameterizedTest
     @MethodSource("invalidReceiveInputs")
     void refusesInvalidTokenOrTarget_AC_014_3_AC_014_4(String cloudId, String apiBaseUrl, String token) {
-        assertThatThrownBy(() -> service.receive(cloudId, apiBaseUrl, token))
+        assertThatThrownBy(() -> service.receive(caller(cloudId, apiBaseUrl), token))
                 .isInstanceOf(JiraAppTokenRejectedException.class);
         verifyNoInteractions(store);
     }
@@ -140,7 +158,7 @@ class JiraAppTokenServiceImplTest {
         logs.start();
         logger.addAppender(logs);
         try {
-            service.receive(CLOUD, BASE, token);
+            service.receive(caller(CLOUD, BASE), token);
         } finally {
             logger.detachAppender(logs);
         }
@@ -150,7 +168,7 @@ class JiraAppTokenServiceImplTest {
         assertThat(new JiraAppToken(token, CLOUD, NOW, NOW.plusSeconds(3600)).toString())
                 .contains(CLOUD)
                 .doesNotContain(token);
-        assertThatThrownBy(() -> service.receive(CLOUD, BASE, "x.y.z")).hasMessageNotContaining("x.y.z");
+        assertThatThrownBy(() -> service.receive(caller(CLOUD, BASE), "x.y.z")).hasMessageNotContaining("x.y.z");
     }
 
     @Test
@@ -164,7 +182,7 @@ class JiraAppTokenServiceImplTest {
         TenantMetrics.install(holder, id -> Optional.of("bluefin"));
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
         try {
-            appToken.receive(CLOUD, BASE, token(NOW.getEpochSecond() + 3600));
+            appToken.receive(caller(CLOUD, BASE), token(NOW.getEpochSecond() + 3600));
         } finally {
             RequestContextHolder.resetRequestAttributes();
             TenantMetrics.reset();

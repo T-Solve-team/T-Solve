@@ -23,6 +23,7 @@ export const THRESHOLDS = [
 
 export const LABELS = {
   assistEnabled: 'Issue Assist',
+  issueTypeIds: 'Issue types',
   confidenceThreshold: 'Confidence threshold',
   autoCloseEnabled: 'Automatic closing',
   reminderHours: 'Reminder after (working hours)',
@@ -44,6 +45,7 @@ const FIELD_LABELS: Record<string, string> = {
   'needsUpdate.wrongMarks': LABELS.wrongMarks,
   'needsUpdate.wrongDays': LABELS.wrongDays,
   reviewRange: LABELS.reviewRange,
+  issueTypeIds: LABELS.issueTypeIds,
 };
 
 /** The form's own shape: the two "empty" choices of the lists are sentinel strings, the numbers may be cleared. */
@@ -59,6 +61,8 @@ export type SettingsFormValues = {
     wrongDays: number | null;
   };
   reviewRange: number | null;
+  /** null while the default applies, as stored (AC-024.7). */
+  issueTypeIds: string[] | null;
 };
 
 /** A stored default Resolver that is not a Resolver of the Project counts as None (AC-020.5). */
@@ -78,6 +82,7 @@ export function toFormValues(
     defaultResolverId: known ? stored : NO_RESOLVER,
     needsUpdate: { ...settings.needsUpdate },
     reviewRange: settings.reviewRange,
+    issueTypeIds: settings.issueTypeIds,
   };
 }
 
@@ -93,6 +98,7 @@ export function toRequest(values: SettingsFormValues): ProjectSettingsRequest | 
     defaultResolverId: values.defaultResolverId === NO_RESOLVER ? null : values.defaultResolverId,
     needsUpdate: { ...values.needsUpdate },
     reviewRange: values.reviewRange,
+    issueTypeIds: values.issueTypeIds,
   };
 }
 

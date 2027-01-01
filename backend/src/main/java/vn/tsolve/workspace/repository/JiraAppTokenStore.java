@@ -70,12 +70,19 @@ public class JiraAppTokenStore {
         }
     }
 
+    /** Forgets the token of a removed Jira App (AC-023.5). */
+    public void drop(UUID workspaceId) {
+        redis.delete(KEY_PREFIX + workspaceId);
+    }
+
     private String serialise(JiraAppToken token) {
         ObjectNode node = json.createObjectNode()
                 .put("token", token.token())
                 .put("cloudId", token.cloudId())
                 .put("receivedAt", token.receivedAt().toString())
-                .put("expiresAt", token.expiresAt().toString());
+                .put("expiresAt", token.expiresAt().toString())
+                .put("appVersion", token.appVersion())
+                .put("installationId", token.installationId());
         return node.toString();
     }
 
@@ -85,6 +92,9 @@ public class JiraAppTokenStore {
                 node.path("token").asText(),
                 node.path("cloudId").asText(),
                 Instant.parse(node.path("receivedAt").asText()),
-                Instant.parse(node.path("expiresAt").asText()));
+                Instant.parse(node.path("expiresAt").asText()),
+                // Missing in a value stored before KAN-731.
+                node.path("appVersion").textValue(),
+                node.path("installationId").textValue());
     }
 }

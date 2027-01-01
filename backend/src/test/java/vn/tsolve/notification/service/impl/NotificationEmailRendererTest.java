@@ -443,6 +443,21 @@ class NotificationEmailRendererTest {
     }
 
     @Test
+    void rendersTheRemovedJiraAppWithALinkToItsTracker_AC_005_1_AC_005_3() {
+        var site = new NotificationTarget(
+                NotificationTargetType.WORKSPACE, "ws-1", "fake.atlassian.net", null, null, null);
+
+        var email = render(NotificationType.JIRA_APP_REMOVED, site, "Your data is kept.", ORIGIN, JIRA);
+
+        assertThat(email.subject()).isEqualTo("[fake.atlassian.net] Jira App removed");
+        assertThat(buttons(email.bodyHtml()))
+                .containsExactly("Open in T-Solve -> " + ORIGIN + "/workspace-settings?tracker=jira");
+        assertThat(email.bodyText())
+                .contains("What this means", "Your data is kept.")
+                .doesNotContain("Reason");
+    }
+
+    @Test
     void keylessIssueHasNoLink_AC_005_11_BUG_459() {
         // Stored without an issue key: its target id is the event key, kept out of every link and the subject.
         var keyless = new NotificationTarget(

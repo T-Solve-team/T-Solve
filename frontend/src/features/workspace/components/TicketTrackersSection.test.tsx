@@ -1,4 +1,5 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { focusManager } from '@tanstack/react-query';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { server } from '@/mocks/server';
@@ -13,6 +14,9 @@ const INFO: WorkspaceInfo = {
   jiraSiteUrl: 'https://company.atlassian.net',
   jiraAppConnected: true,
   jiraAppTokenReceivedAt: '2026-11-17T03:00:00Z',
+  jiraAppVersion: '3.1.0',
+  jiraAppUpdateAvailable: false,
+  jiraAppInstallUrl: null,
   workingHours: {
     start: '08:00',
     end: '17:00',
@@ -24,7 +28,9 @@ const NOT_CONNECTED: WorkspaceInfo = {
   ...INFO,
   jiraAppConnected: false,
   jiraAppTokenReceivedAt: null,
+  jiraAppVersion: null,
 };
+const INSTALL_URL = 'https://developer.atlassian.com/console/install/fake';
 const INSTALL_HINT = 'Install the T-Solve Jira App on this Jira site.';
 const TRACKER_URL = `${paths.workspaceSettings}?tracker=jira`;
 
@@ -46,7 +52,7 @@ describe('Ticket trackers on Workspace Settings', () => {
     const headers = within(table)
       .getAllByRole('columnheader')
       .map((header) => header.textContent);
-    expect(headers).toEqual(['Tracker', 'Status', 'Last update']);
+    expect(headers).toEqual(['Tracker', 'Status', 'Last update', 'Action']);
     expect(within(table).getByText(INFO.jiraSiteUrl)).toBeInTheDocument();
     expect(within(table).getByText('Connected')).toBeInTheDocument();
     expect(
@@ -78,10 +84,12 @@ describe('Ticket trackers on Workspace Settings', () => {
     const dialog = within(await popup());
     expect(dialog.getByText('Not connected')).toBeInTheDocument();
     expect(dialog.getByText(INSTALL_HINT)).toBeInTheDocument();
-    expect(dialog.getByText('—')).toBeInTheDocument();
+    // Version and Last update.
+    expect(dialog.getAllByText('—')).toHaveLength(2);
     const table = within(screen.getByRole('table', { name: 'Ticket trackers', hidden: true }));
     expect(table.getByText('Not connected')).toBeInTheDocument();
-    expect(table.getByText('—')).toBeInTheDocument();
+    // Last update, and Action without an install link (AC-024.3).
+    expect(table.getAllByText('—')).toHaveLength(2);
   });
 
   it('names each value of the tracker row for the phone layout (BUG-727)', async () => {
@@ -99,6 +107,71 @@ describe('Ticket trackers on Workspace Settings', () => {
     const dialog = within(await popup());
     expect(dialog.getByText('http://company.atlassian.net')).toBeInTheDocument();
     expect(dialog.queryByRole('link')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['Manage in Jira', INFO, `${INFO.jiraSiteUrl}/plugins/servlet/upm`],
+    ['Install Jira App', { ...NOT_CONNECTED, jiraAppInstallUrl: INSTALL_URL }, INSTALL_URL],
+  ])(
+    'AC-024.1 AC-024.2 AC-024.6 AC-024.8 "%s" opens Jira in a new tab and no popup',
+    async (name, info, href) => {
+      serveWorkspace(info);
+      const user = userEvent.setup();
+      const { router } = renderApp(paths.workspaceSettings, { role: 'ADMIN' });
+      const table = within(await trackersTable());
+      const button = table.getByRole('link', { name });
+      expect(button).toHaveAttribute('href', href);
+      expect(button).toHaveAttribute('target', '_blank');
+      expect(button).toHaveAttribute('rel', 'noopener noreferrer');
+      expect(table.getAllByRole('link')).toHaveLength(2);
+      button.addEventListener('click', (event) => event.preventDefault());
+      await user.click(button);
+      expect(router.state.location.search).toBe('');
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    },
+  );
+
+  it.each([
+    ['not connected without an install link', NOT_CONNECTED],
+    ['a site that is not https', { ...INFO, jiraSiteUrl: 'http://company.atlassian.net' }],
+  ])('AC-024.3 shows "—" in Action for %s', async (_, info) => {
+    serveWorkspace(info);
+    renderApp(paths.workspaceSettings, { role: 'ADMIN' });
+    const cells = within(await trackersTable()).getAllByRole('cell');
+    expect(cells.at(-1)).toHaveTextContent(/^—$/);
+  });
+
+  it('AC-024.4 shows the version in Tracker Detail without an update', async () => {
+    renderApp(TRACKER_URL, { role: 'ADMIN' });
+    expect(within(await popup()).getByText('3.1.0')).toBeInTheDocument();
+    expect(screen.queryByText('Update available')).not.toBeInTheDocument();
+  });
+
+  it('AC-024.5 shows "Update available" in the row and beside the version', async () => {
+    serveWorkspace({ ...INFO, jiraAppVersion: '2.31.0', jiraAppUpdateAvailable: true });
+    renderApp(TRACKER_URL, { role: 'ADMIN' });
+    const dialog = within(await popup());
+    expect(dialog.getByText('2.31.0')).toBeInTheDocument();
+    expect(dialog.getByText('Update available')).toBeInTheDocument();
+    expect(dialog.getByText('A Jira admin can update it in Jira.')).toBeInTheDocument();
+    const table = within(screen.getByRole('table', { name: 'Ticket trackers', hidden: true }));
+    expect(table.getByText('Update available')).toBeInTheDocument();
+  });
+
+  it('AC-024.7 reads the Workspace again on coming back to the tab', async () => {
+    renderApp(paths.workspaceSettings, { role: 'ADMIN' });
+    const table = within(await trackersTable());
+    expect(table.getByText('Connected')).toBeInTheDocument();
+    serveWorkspace(NOT_CONNECTED);
+    try {
+      act(() => {
+        focusManager.setFocused(false);
+        focusManager.setFocused(true);
+      });
+      expect(await table.findByText('Not connected')).toBeInTheDocument();
+    } finally {
+      focusManager.setFocused(undefined);
+    }
   });
 
   it('AC-015.5 browser Back after opening the popup closes it', async () => {

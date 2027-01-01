@@ -566,3 +566,24 @@ waits with the new text of `MSG_NEW_PI_9`, naming each Project Manager's Departm
 - **Files:** modify `frontend/src/features/jira-integration/components/{ProjectSettingsTab.tsx,projectSettingsForm.ts}`;
   test `components/ProjectSettingsTab.test.tsx`, named with BUG-820.
 - **Depends on:** none.
+
+## Task 33: Issue types of a Project: API, storage and port (KAN-730)
+
+- **Story:** STORY-024, STORY-018, STORY-022
+- **Feature:** `supported-issue-types-api`
+- **Covers:** AC-018.1, AC-018.2, AC-022.5, AC-022.6, AC-022.10, AC-024.1 to AC-024.5
+- **Description:** `GET …/issue-types`, `issueTypeIds` in the settings, changeset 100 and the port `IssueTypeSettings`.
+- **Files:** create `project/repository/ProjectIssueTypeRepository.java`, `project/dto/ProjectIssueTypeResponse.java`,
+  `project/service/impl/ProjectIssueTypeSettings.java`, changeset 100; modify `ProjectSettingsServiceImpl`,
+  `ProjectController`, the settings DTOs, `frontend/openapi/tsolve-api.yaml`; tests beside each.
+- **Depends on:** tracker Task 62.
+
+## Task 34: Issue types on the Settings tab (KAN-730)
+
+- **Story:** STORY-024, STORY-018
+- **Feature:** `supported-issue-types-tab`
+- **Covers:** AC-018.7, AC-024.6 to AC-024.10
+- **Files:** create `frontend/src/features/jira-integration/components/IssueTypesField.tsx`; modify
+  `ProjectSettingsTab.tsx`, `projectSettingsForm.ts`, `hooks/useProjectSettings.ts`, `mocks/*`, the message catalog;
+  test `components/IssueTypesField.test.tsx`.
+- **Depends on:** Task 33.

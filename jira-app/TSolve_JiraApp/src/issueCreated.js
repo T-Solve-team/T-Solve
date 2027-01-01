@@ -4,7 +4,8 @@
 // Forge's `avi:jira:created:issue` event only carries a few issue fields (key, summary, project, ...). It has NO
 // description. The AI Solution Suggestion needs the description (tracker AC-011.1, AC-011.3), so this function
 // reads the new issue from Jira first and then sends the T-Solve backend the same body it already expects
-// (`IssueCreatedPayload`: issue.key, issue.fields.project.key, summary, description as ADF, labels).
+// (`IssueCreatedPayload`: issue.key, issue.fields.project.key, summary, description as ADF, labels,
+// issuetype).
 //
 // Security: the issue text (summary, description) is never logged. Logs carry only the issue key and HTTP
 // statuses (backend AGENTS.md §9).
@@ -17,7 +18,7 @@ export const REMOTE_KEY = 'tsolve-backend';
 export const BACKEND_PATH = '/api/v1/jira-app/events/issue-created';
 
 // Only the fields the backend reads. Asking for fewer fields keeps the Jira response small.
-const ISSUE_FIELDS = 'summary,description,labels,project';
+const ISSUE_FIELDS = 'summary,description,labels,project,issuetype';
 
 // Seconds to wait before Forge sends the event again. Each retry waits a bit longer. Forge itself stops after
 // its own retry limit, so this function does not count retries.
@@ -72,6 +73,7 @@ export async function onIssueCreated(event) {
         summary: fields.summary ?? event.issue.fields.summary ?? '',
         description: fields.description ?? null,
         labels: Array.isArray(fields.labels) ? fields.labels : [],
+        issuetype: issueType(fields.issuetype),
       },
     },
   };
@@ -100,6 +102,17 @@ export async function onIssueCreated(event) {
     console.warn(`issue-created: calling the backend for ${issueKey} failed (${error?.name ?? 'Error'}), retrying`);
     return retryLater(event);
   }
+}
+
+/**
+ * The part of the issue type T-Solve needs to know whether the Project supports it (tracker AC-003.12, KAN-730).
+ * Without a type the backend handles the issue (AC-003.11).
+ */
+function issueType(type) {
+  if (!type?.id) {
+    return null;
+  }
+  return { id: type.id, subtask: type.subtask === true, hierarchyLevel: type.hierarchyLevel ?? null };
 }
 
 /**

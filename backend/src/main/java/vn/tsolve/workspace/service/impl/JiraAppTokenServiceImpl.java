@@ -13,6 +13,7 @@ import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import vn.tsolve.common.security.JiraAppPrincipal;
 import vn.tsolve.identity.signin.port.TenantScope;
 import vn.tsolve.jiraapp.service.JiraWorkspaceLookup;
 import vn.tsolve.workspace.dto.JiraAppToken;
@@ -49,19 +50,25 @@ public class JiraAppTokenServiceImpl implements JiraAppTokenService {
     }
 
     @Override
-    public void receive(String cloudId, String apiBaseUrl, String token) {
+    public void receive(JiraAppPrincipal caller, String token) {
+        String cloudId = caller.cloudId();
         if (token == null || token.isBlank()) {
             throw new JiraAppTokenRejectedException();
         }
         // AC-014.4: the gateway of exactly this site, so a stored token can never send calls anywhere else
-        if (cloudId == null || !CLOUD_ID.matcher(cloudId).matches() || !(GATEWAY + cloudId).equals(apiBaseUrl)) {
+        if (cloudId == null
+                || !CLOUD_ID.matcher(cloudId).matches()
+                || !(GATEWAY + cloudId).equals(caller.apiBaseUrl())) {
             throw new JiraAppTokenRejectedException();
         }
         Instant now = clock.instant();
         Instant expiresAt = expiry(token).filter(at -> at.isAfter(now)).orElseThrow(JiraAppTokenRejectedException::new);
         UUID workspaceId = workspaces.workspaceOf(cloudId).orElseThrow(JiraAppSiteNotRegisteredException::new);
         scope.runIn(workspaceId, () -> {
-            store.hold(workspaceId, new JiraAppToken(token.strip(), cloudId, now, expiresAt));
+            store.hold(
+                    workspaceId,
+                    new JiraAppToken(
+                            token.strip(), cloudId, now, expiresAt, caller.appVersion(), caller.installationId()));
             return null;
         });
         log.info("Jira App token received for Workspace {}", workspaceId);

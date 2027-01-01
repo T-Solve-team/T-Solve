@@ -2,6 +2,7 @@ package vn.tsolve.identity.service;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import vn.tsolve.identity.dto.SignInActivity;
 
@@ -16,6 +17,9 @@ public interface WorkspaceAccountReader {
 
     /** Email addresses of Active Accounts holding the Admin role in the Workspace. */
     List<String> activeAdminEmails(UUID workspaceId);
+
+    /** Ids of the Active Accounts holding the Admin role in the Workspace. */
+    Set<UUID> activeAdminIds(UUID workspaceId);
 
     /** True when an Account with the Admin role (any status) has signed in at least once. */
     boolean hasAdminSignedIn(UUID workspaceId);

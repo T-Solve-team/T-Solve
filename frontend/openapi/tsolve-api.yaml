@@ -1655,9 +1655,9 @@ paths:
         Replaces all settings in one transaction with one TRACKER_CONFIGURATION_CHANGE audit entry when anything
         changed (no audit when unchanged). Defaults in the request are ignored. 400 MSG_NEW_PI_1 (confidenceThreshold),
         MSG_NEW_PI_2 (autoClose hours), MSG_NEW_PI_3 (needsUpdate thresholds), MSG_NEW_PI_4 (defaultResolverId),
-        MSG01/MSG44 (reviewRange), MSG06 (missing/non-boolean assistEnabled or unreadable body); 401 MSG07;
+        MSG01/MSG44 (reviewRange), MSG01/MSG_NEW_PI_15 (issueTypeIds: empty, or a type Jira no longer has), MSG06 (missing/non-boolean assistEnabled or unreadable body); 401 MSG07;
         403 MSG08; 404 MSG04; 409 MSG06 (Removed Project) or MSG_NEW_PI_5 (no Done status in Jira when turning
-        autoClose on); 503 MSG06 (Jira unavailable when turning autoClose on).
+        autoClose on); 503 MSG06 (Jira unavailable when turning autoClose on or changing issueTypeIds).
       parameters:
         - { name: projectId, in: path, required: true, schema: { type: string, format: uuid } }
       requestBody:
@@ -1676,6 +1676,28 @@ paths:
         '403': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /api/v1/projects/{projectId}/issue-types:
+    get:
+      tags: [projects]
+      operationId: listProjectIssueTypes
+      summary: List the Jira issue types Issue Assist can handle in a Project.
+      description: >
+        project-integration STORY-024 (AC-024.1, AC-024.2), read live from Jira in Jira's order. Allowed for any Project
+        Manager of the Project or an Active Admin. 401 MSG07; 403 MSG08; 404 MSG04; 503 MSG06 (Jira unavailable).
+      parameters:
+        - { name: projectId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: The issue types of the Jira project.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ProjectIssueType' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
         '503': { $ref: '#/components/responses/Problem' }
   /api/v1/projects/{projectId}/members:
     get:
@@ -3063,6 +3085,20 @@ paths:
           description: Token held for the Workspace of the site.
         '400':
           $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+  /api/v1/jira-app/uninstalling:
+    post:
+      tags: [jira-app]
+      operationId: jiraAppUninstalling
+      summary: Forge calls it just before the app leaves a site; the token is deleted and every active Admin is told (workspace STORY-023, KAN-731).
+      security:
+        - forgeInvocationToken: []
+      responses:
+        '204':
+          description: The removal is noted.
         '401':
           $ref: '#/components/responses/Problem'
         '403':
@@ -5805,7 +5841,7 @@ components:
       enum: [MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY]
     WorkspaceInfo:
       type: object
-      required: [companyName, jiraSiteUrl, jiraAppConnected, jiraAppTokenReceivedAt, workingHours]
+      required: [companyName, jiraSiteUrl, jiraAppConnected, jiraAppTokenReceivedAt, jiraAppVersion, jiraAppUpdateAvailable, jiraAppInstallUrl, workingHours]
       properties:
         companyName: { type: string }
         jiraSiteUrl: { type: string }
@@ -5817,6 +5853,15 @@ components:
           type: [string, 'null']
           format: date-time
           description: When the Jira App's token arrived; null while not connected.
+        jiraAppVersion:
+          type: [string, 'null']
+          description: The installed version of the Jira App (AC-023.2); null when unknown or not connected.
+        jiraAppUpdateAvailable:
+          type: boolean
+          description: True when a newer major version waits for an administrator of the Jira site (AC-023.3).
+        jiraAppInstallUrl:
+          type: [string, 'null']
+          description: The https link that installs the Jira App (AC-023.4); null when not configured.
     KnowledgeDashboard:
       type: object
       required: [period, options, outcomes, coverage, feedback, knowledgeGaps, issueAssist, chatbot, freshness]
@@ -6052,6 +6097,15 @@ components:
                   items:
                     type: string
                   description: The issue labels; an issue with `tsolve-asked` (created from Ask T-Solve) gets no suggestion (AC-011.8).
+                issuetype:
+                  type: [object, 'null']
+                  description: >
+                    The issue type (AC-003.12). An issue of a type the Project does not support is not stored
+                    (AC-003.10); without a type the issue is supported (AC-003.11).
+                  properties:
+                    id: { type: string }
+                    subtask: { type: boolean }
+                    hierarchyLevel: { type: [integer, 'null'] }
     IssueUpdatedPayload:
       type: object
       description: >
@@ -6917,9 +6971,23 @@ components:
         defaultResolverId: { type: [string, 'null'], format: uuid }
         needsUpdate: { $ref: '#/components/schemas/ProjectNeedsUpdateSettings' }
         reviewRange: { type: number, multipleOf: 1, minimum: 1, maximum: 2147483647 }
+        issueTypeIds:
+          type: [array, 'null']
+          minItems: 1
+          description: The Jira issue types Issue Assist handles; null for the default (every type but Epic and Sub-task).
+          items: { type: string }
+    ProjectIssueType:
+      type: object
+      required: [id, name, standard]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        standard:
+          type: boolean
+          description: Whether the default supports the type (project-integration P19).
     ProjectSettings:
       type: object
-      required: [assistEnabled, confidenceThreshold, autoClose, defaultResolverId, needsUpdate, reviewRange, defaults]
+      required: [assistEnabled, confidenceThreshold, autoClose, defaultResolverId, needsUpdate, reviewRange, issueTypeIds, defaults]
       properties:
         assistEnabled: { type: boolean }
         confidenceThreshold: { type: [number, 'null'] }
@@ -6927,6 +6995,10 @@ components:
         defaultResolverId: { type: [string, 'null'], format: uuid }
         needsUpdate: { $ref: '#/components/schemas/ProjectNeedsUpdateSettings' }
         reviewRange: { type: integer, minimum: 1 }
+        issueTypeIds:
+          type: [array, 'null']
+          description: null while the default applies (every type but Epic and Sub-task).
+          items: { type: string }
         defaults: { $ref: '#/components/schemas/ProjectSettingsDefaults' }
     ProjectAutoCloseSettings:
       type: object
@@ -7447,9 +7519,10 @@ components:
         - KNOWLEDGE_GAP_REOPENED
         - PROJECT_HANDED_OVER
         - DEFAULT_RESOLVER_CLEARED
+        - JIRA_APP_REMOVED
     NotificationTargetType:
       type: string
-      enum: [ISSUE, SOLUTION, KNOWLEDGE_GAP, PROJECT]
+      enum: [ISSUE, SOLUTION, KNOWLEDGE_GAP, PROJECT, WORKSPACE]
     Notification:
       type: object
       required: [id, type, targetType, targetId, targetTitle, text, createdAt, readAt, link]

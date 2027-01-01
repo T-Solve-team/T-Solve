@@ -3,7 +3,9 @@ package vn.tsolve.project.service.impl;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -23,12 +25,14 @@ import vn.tsolve.common.exception.NotFoundException;
 import vn.tsolve.common.exception.ProblemDetails;
 import vn.tsolve.common.security.TSolveUser;
 import vn.tsolve.identity.signin.port.TenantScope;
+import vn.tsolve.project.dto.ProjectIssueTypeResponse;
 import vn.tsolve.project.dto.ProjectSettingsRequest;
 import vn.tsolve.project.dto.ProjectSettingsResponse;
 import vn.tsolve.project.entity.ProjectStatus;
 import vn.tsolve.project.exception.InvalidProjectSettingsException;
 import vn.tsolve.project.exception.ProjectTrackerUnavailableException;
 import vn.tsolve.project.repository.ProjectAssistHistoryRepository;
+import vn.tsolve.project.repository.ProjectIssueTypeRepository;
 import vn.tsolve.project.repository.ProjectSettingsRepository;
 import vn.tsolve.project.repository.ProjectSettingsRepository.ProjectDetailRow;
 import vn.tsolve.project.repository.ProjectSettingsRepository.ProjectSettingsRow;
@@ -36,6 +40,8 @@ import vn.tsolve.project.service.ProjectPeople;
 import vn.tsolve.project.service.ProjectSettingsService;
 import vn.tsolve.review.dto.NeedsUpdateDefaultValues;
 import vn.tsolve.review.service.NeedsUpdateDefaultsReader;
+import vn.tsolve.tracker.dto.TrackerIssueType;
+import vn.tsolve.tracker.dto.TrackerIssueTypes;
 import vn.tsolve.tracker.dto.TrackerProjectLookup;
 import vn.tsolve.tracker.dto.TrackerProjectLookup.Outcome;
 import vn.tsolve.tracker.dto.TrackerStatus;
@@ -44,6 +50,7 @@ import vn.tsolve.tracker.service.TrackerProjectService;
 @Service
 public class ProjectSettingsServiceImpl implements ProjectSettingsService {
     private static final int DEFAULT_REVIEW_RANGE = 3;
+    private static final String ISSUE_TYPE_IDS = "issueTypeIds";
     private static final BigDecimal MAX_INT = BigDecimal.valueOf(Integer.MAX_VALUE);
     private static final List<BigDecimal> ALLOWED_THRESHOLDS = List.of(
             new BigDecimal("0.50"),
@@ -59,6 +66,7 @@ public class ProjectSettingsServiceImpl implements ProjectSettingsService {
 
     private final TenantScope scope;
     private final ProjectSettingsRepository repository;
+    private final ProjectIssueTypeRepository issueTypes;
     private final ProjectAssistHistoryRepository assistHistory;
     private final ProjectPeople people;
     private final TrackerProjectService tracker;
@@ -69,6 +77,7 @@ public class ProjectSettingsServiceImpl implements ProjectSettingsService {
     public ProjectSettingsServiceImpl(
             TenantScope scope,
             ProjectSettingsRepository repository,
+            ProjectIssueTypeRepository issueTypes,
             ProjectAssistHistoryRepository assistHistory,
             ProjectPeople people,
             TrackerProjectService tracker,
@@ -78,6 +87,7 @@ public class ProjectSettingsServiceImpl implements ProjectSettingsService {
             NeedsUpdateDefaultsReader needsUpdateDefaults) {
         this.scope = scope;
         this.repository = repository;
+        this.issueTypes = issueTypes;
         this.assistHistory = assistHistory;
         this.people = people;
         this.tracker = tracker;
@@ -91,10 +101,21 @@ public class ProjectSettingsServiceImpl implements ProjectSettingsService {
     @Transactional(readOnly = true)
     public ProjectSettingsResponse getSettings(UUID projectId) {
         ProjectDetailRow project = requireAuthorizedProject(projectId);
-        return toResponse(project);
+        return toResponse(project, storedIssueTypeIds(projectId));
     }
 
-    // No outer @Transactional: when turning automatic closing on, the Jira read runs before the write transaction (W7).
+    // Not @Transactional: no Jira call runs inside a database transaction.
+    @Override
+    public List<ProjectIssueTypeResponse> listIssueTypes(UUID projectId) {
+        ProjectDetailRow project = requireAuthorizedProject(projectId);
+        return readIssueTypes(project.jiraProjectKey()).stream()
+                .map(type -> new ProjectIssueTypeResponse(
+                        type.id(), type.name(), type.ref().standard()))
+                .toList();
+    }
+
+    // No outer @Transactional: the Jira reads for automatic closing (W7) and for changed issue types (AC-024.3) run
+    // before the write transaction.
     @Override
     public ProjectSettingsResponse updateSettings(UUID projectId, ProjectSettingsRequest request) {
         ProjectDetailRow current = requireAuthorizedProject(projectId);
@@ -105,6 +126,8 @@ public class ProjectSettingsServiceImpl implements ProjectSettingsService {
         if (!current.settings().autoCloseEnabled() && validated.autoCloseEnabled()) {
             verifyJiraHasDoneStatus(current.jiraProjectKey());
         }
+        Map<String, String> issueTypeNames =
+                checkIssueTypes(current.jiraProjectKey(), storedIssueTypeIds(projectId), validated.issueTypeIds());
         return writeTransaction.execute(tx -> {
             repository.lockProject(projectId);
             ProjectDetailRow locked = requireAuthorizedProject(projectId);
@@ -117,8 +140,17 @@ public class ProjectSettingsServiceImpl implements ProjectSettingsService {
                         List.of(new ProblemDetails.FieldError("defaultResolverId", "MSG_NEW_PI_4", Map.of())));
             }
             Map<String, Map<String, Object>> changes = diff(locked, validated);
+            List<String> storedIssueTypeIds = storedIssueTypeIds(projectId);
+            boolean issueTypesChanged = !sameIds(storedIssueTypeIds, validated.issueTypeIds());
+            if (issueTypesChanged) {
+                changes.put(
+                        ISSUE_TYPE_IDS,
+                        beforeAfter(
+                                names(storedIssueTypeIds, issueTypeNames),
+                                names(validated.issueTypeIds(), issueTypeNames)));
+            }
             if (changes.isEmpty()) {
-                return toResponse(locked);
+                return toResponse(locked, storedIssueTypeIds);
             }
             repository.updateSettings(
                     projectId,
@@ -133,6 +165,9 @@ public class ProjectSettingsServiceImpl implements ProjectSettingsService {
                     validated.wrongMarks(),
                     validated.wrongDays(),
                     validated.reviewRange());
+            if (issueTypesChanged) {
+                issueTypes.update(projectId, validated.issueTypeIds());
+            }
             if (changes.containsKey("confidenceThreshold")) {
                 assistHistory.recordThresholdChange(
                         projectId, locked.settings().confidenceThreshold(), validated.confidenceThreshold());
@@ -144,7 +179,7 @@ public class ProjectSettingsServiceImpl implements ProjectSettingsService {
             ProjectDetailRow updated = repository
                     .findDetailByProjectId(projectId)
                     .orElseThrow(() -> new NotFoundException("MSG04", Map.of()));
-            return toResponse(updated);
+            return toResponse(updated, storedIssueTypeIds(projectId));
         });
     }
 
@@ -199,6 +234,7 @@ public class ProjectSettingsServiceImpl implements ProjectSettingsService {
                         needsUpdate.wrongDays(), 1, 365, "needsUpdate.wrongDays", "wrongDays", errors);
 
         Integer reviewRange = validateReviewRange(request.reviewRange(), errors);
+        List<String> issueTypeIds = validateIssueTypeIds(request.issueTypeIds(), errors);
 
         if (!errors.isEmpty()) {
             throw new InvalidFieldsException(errors);
@@ -214,7 +250,64 @@ public class ProjectSettingsServiceImpl implements ProjectSettingsService {
                 minRatings,
                 wrongMarks,
                 wrongDays,
-                reviewRange);
+                reviewRange,
+                issueTypeIds);
+    }
+
+    private List<String> storedIssueTypeIds(UUID projectId) {
+        return issueTypes.find(projectId).orElse(null);
+    }
+
+    private List<TrackerIssueType> readIssueTypes(String jiraProjectKey) {
+        TrackerIssueTypes read = tracker.issueTypes(jiraProjectKey);
+        if (read == null || read.outcome() != Outcome.FOUND) {
+            throw new ProjectTrackerUnavailableException();
+        }
+        return read.types();
+    }
+
+    /**
+     * Checks a changed list against the types Jira has now and answers their names by id for the audit entry; an
+     * unchanged list or the default makes no Jira call (AC-024.3 to AC-024.5).
+     */
+    private Map<String, String> checkIssueTypes(String jiraProjectKey, List<String> stored, List<String> chosen) {
+        Map<String, String> names = new LinkedHashMap<>();
+        if (chosen == null || sameIds(stored, chosen)) {
+            return names;
+        }
+        for (TrackerIssueType type : readIssueTypes(jiraProjectKey)) {
+            names.put(type.id(), type.name());
+        }
+        if (!names.keySet().containsAll(chosen)) {
+            throw new InvalidFieldsException(
+                    List.of(new ProblemDetails.FieldError(ISSUE_TYPE_IDS, "MSG_NEW_PI_15", Map.of())));
+        }
+        return names;
+    }
+
+    private static List<String> validateIssueTypeIds(List<String> raw, List<ProblemDetails.FieldError> errors) {
+        if (raw == null) {
+            return null;
+        }
+        if (raw.isEmpty()) {
+            errors.add(new ProblemDetails.FieldError(ISSUE_TYPE_IDS, "MSG01", Map.of("field_name", ISSUE_TYPE_IDS)));
+        }
+        return new ArrayList<>(new LinkedHashSet<>(raw));
+    }
+
+    // The order of the ids means nothing; null is the default of P19 and differs from every list.
+    private static boolean sameIds(List<String> before, List<String> after) {
+        if (before == null || after == null) {
+            return before == after;
+        }
+        return new HashSet<>(before).equals(new HashSet<>(after));
+    }
+
+    // The names of the audit entry (AC-024.3); an id Jira no longer has stays an id.
+    private static Object names(List<String> ids, Map<String, String> names) {
+        return ids == null
+                ? "Default"
+                : ids.stream().map(id -> names.getOrDefault(id, id)).toList();
     }
 
     private void verifyJiraHasDoneStatus(String jiraProjectKey) {
@@ -339,7 +432,7 @@ public class ProjectSettingsServiceImpl implements ProjectSettingsService {
         return pair;
     }
 
-    private ProjectSettingsResponse toResponse(ProjectDetailRow detail) {
+    private ProjectSettingsResponse toResponse(ProjectDetailRow detail, List<String> issueTypeIds) {
         ProjectSettingsRow s = detail.settings();
         int reviewRange = detail.reviewRange() == null ? DEFAULT_REVIEW_RANGE : detail.reviewRange();
         return new ProjectSettingsResponse(
@@ -354,6 +447,7 @@ public class ProjectSettingsServiceImpl implements ProjectSettingsService {
                         s.needsUpdateWrongMarks(),
                         s.needsUpdateWrongDays()),
                 reviewRange,
+                issueTypeIds,
                 defaults);
     }
 
@@ -376,5 +470,6 @@ public class ProjectSettingsServiceImpl implements ProjectSettingsService {
             Integer minRatings,
             Integer wrongMarks,
             Integer wrongDays,
-            int reviewRange) {}
+            int reviewRange,
+            List<String> issueTypeIds) {}
 }

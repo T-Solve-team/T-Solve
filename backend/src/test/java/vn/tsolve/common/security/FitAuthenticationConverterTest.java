@@ -59,6 +59,27 @@ class FitAuthenticationConverterTest {
         assertThat(principal.apiBaseUrl()).isEqualTo(expectedApiBaseUrl);
     }
 
+    static Stream<Arguments> appClaims() {
+        return Stream.of(
+                Arguments.of(
+                        Map.of("appVersion", "3.1.0", "installationId", "ari:installation/1"),
+                        "3.1.0",
+                        "ari:installation/1"),
+                Arguments.of(Map.of("appVersion", " ", "installationId", ""), null, null),
+                Arguments.of(Map.of("appVersion", 3), null, null),
+                Arguments.of(null, null, null));
+    }
+
+    @ParameterizedTest
+    @MethodSource("appClaims")
+    void readsTheVersionAndTheInstallationOfTheApp_AC_023_1(
+            Map<String, Object> app, String version, String installation) {
+        var principal = principal(Map.of("cloudId", "cloud-1"), app);
+
+        assertThat(principal.appVersion()).isEqualTo(version);
+        assertThat(principal.installationId()).isEqualTo(installation);
+    }
+
     private JiraAppPrincipal principal(Map<String, Object> context, Map<String, Object> app) {
         Jwt.Builder builder = Jwt.withTokenValue("fit")
                 .header("alg", "RS256")

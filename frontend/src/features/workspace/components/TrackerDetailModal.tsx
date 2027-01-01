@@ -39,6 +39,23 @@ export function TrackerDetailModal({ tracker, onClose }: TrackerDetailModalProps
             ),
           },
           {
+            key: 'version',
+            label: 'Version',
+            children: tracker.isUpdateAvailable ? (
+              <Flex vertical align="start">
+                <Flex gap="small" align="center">
+                  {tracker.version ?? '—'}
+                  <StatusTag status="UPDATE_AVAILABLE" />
+                </Flex>
+                <Typography.Text type="secondary">
+                  A Jira admin can update it in Jira.
+                </Typography.Text>
+              </Flex>
+            ) : (
+              (tracker.version ?? '—')
+            ),
+          },
+          {
             key: 'lastUpdate',
             label: 'Last update',
             children: formatDateTime(tracker.lastUpdate) || '—',

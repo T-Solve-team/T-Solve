@@ -14,7 +14,8 @@ public enum NotificationType {
     KNOWLEDGE_GAP_ASSIGNED("Knowledge gap assigned to you", false),
     KNOWLEDGE_GAP_REOPENED("Knowledge gap reopened", false),
     PROJECT_HANDED_OVER("Project handed over", false),
-    DEFAULT_RESOLVER_CLEARED("Default Resolver cleared", false);
+    DEFAULT_RESOLVER_CLEARED("Default Resolver cleared", false),
+    JIRA_APP_REMOVED("Jira App removed", true);
 
     private final String sentence;
     private final boolean sendsEmail;

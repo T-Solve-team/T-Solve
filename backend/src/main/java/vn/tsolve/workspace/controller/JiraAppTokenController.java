@@ -34,7 +34,7 @@ public class JiraAppTokenController {
     public ResponseEntity<Void> receiveJiraAppToken(
             @AuthenticationPrincipal JiraAppPrincipal caller,
             @RequestHeader(name = "x-forge-oauth-system", required = false) String token) {
-        tokens.receive(caller.cloudId(), caller.apiBaseUrl(), token);
+        tokens.receive(caller, token);
         return ResponseEntity.noContent().build();
     }
 }

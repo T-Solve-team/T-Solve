@@ -121,9 +121,32 @@ class WorkspaceAccountReaderIT {
         }
     }
 
+    @Test
+    void AC_023_6_activeAdminIdsOfTheWorkspaceOnly() {
+        UUID admin = new UUID(551, 41);
+        UUID deactivated = new UUID(551, 42);
+        UUID employee = new UUID(551, 43);
+        UUID otherAdmin = new UUID(551, 44);
+        insert(TwoTenantDatabases.tenantA(), admin, "active@account-count.test", "ACTIVE");
+        grant(TwoTenantDatabases.tenantA(), admin, "ADMIN");
+        insert(TwoTenantDatabases.tenantA(), deactivated, "former-admin@account-count.test", "DEACTIVATED");
+        grant(TwoTenantDatabases.tenantA(), deactivated, "ADMIN");
+        insert(TwoTenantDatabases.tenantA(), employee, "employee@account-count.test", "ACTIVE");
+        insert(TwoTenantDatabases.tenantB(), otherAdmin, "other-admin@account-count.test", "ACTIVE");
+        grant(TwoTenantDatabases.tenantB(), otherAdmin, "ADMIN");
+
+        assertThat(reader.activeAdminIds(TwoTenantDatabases.ACME))
+                .contains(admin)
+                .doesNotContain(deactivated, employee, otherAdmin);
+        assertThat(reader.activeAdminIds(TwoTenantDatabases.BETA))
+                .contains(otherAdmin)
+                .doesNotContain(admin);
+    }
+
     private static void insertSignedIn(JdbcTemplate db, UUID id, String email, String status) {
         db.update(
-                "INSERT INTO app_user(id,email,full_name,status,created_at,first_sign_in_at) VALUES (?,?,?,?,now(),now())",
+                "INSERT INTO app_user(id,email,full_name,status,created_at,first_sign_in_at) VALUES"
+                        + " (?,?,?,?,now(),now())",
                 id,
                 email,
                 FULL_NAME,
@@ -140,7 +163,8 @@ class WorkspaceAccountReaderIT {
 
     private static void insert(JdbcTemplate db, UUID id, String email, String status) {
         db.update(
-                "INSERT INTO app_user(id,email,full_name,status,created_at,first_sign_in_at) VALUES (?,?,?,?,now(),null)",
+                "INSERT INTO app_user(id,email,full_name,status,created_at,first_sign_in_at) VALUES"
+                        + " (?,?,?,?,now(),null)",
                 id,
                 email,
                 FULL_NAME,
