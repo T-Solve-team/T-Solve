@@ -40,6 +40,15 @@ public class AccountRoleRepository {
                 """, String.class);
     }
 
+    public List<UUID> findActiveAdminIds() {
+        return jdbc.queryForList("""
+                SELECT u.id
+                FROM app_user u
+                WHERE u.status = 'ACTIVE'
+                  AND EXISTS (SELECT 1 FROM user_role r WHERE r.user_id = u.id AND r.role = 'ADMIN')
+                """, UUID.class);
+    }
+
     public boolean hasAdminSignedIn() {
         return Boolean.TRUE.equals(jdbc.queryForObject("""
                 SELECT EXISTS (

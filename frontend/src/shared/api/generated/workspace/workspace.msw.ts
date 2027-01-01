@@ -30,6 +30,15 @@ export const getSetupWorkspaceResponseMock = (
     faker.date.past().toISOString().slice(0, 19) + 'Z',
     null,
   ]),
+  jiraAppVersion: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    null,
+  ]),
+  jiraAppUpdateAvailable: faker.datatype.boolean(),
+  jiraAppInstallUrl: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    null,
+  ]),
   ...overrideResponse,
 });
 
@@ -49,6 +58,15 @@ export const getGetWorkspaceResponseMock = (
     faker.date.past().toISOString().slice(0, 19) + 'Z',
     null,
   ]),
+  jiraAppVersion: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    null,
+  ]),
+  jiraAppUpdateAvailable: faker.datatype.boolean(),
+  jiraAppInstallUrl: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    null,
+  ]),
   ...overrideResponse,
 });
 
@@ -66,6 +84,15 @@ export const getUpdateWorkspaceResponseMock = (
   jiraAppConnected: faker.datatype.boolean(),
   jiraAppTokenReceivedAt: faker.helpers.arrayElement([
     faker.date.past().toISOString().slice(0, 19) + 'Z',
+    null,
+  ]),
+  jiraAppVersion: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    null,
+  ]),
+  jiraAppUpdateAvailable: faker.datatype.boolean(),
+  jiraAppInstallUrl: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
     null,
   ]),
   ...overrideResponse,

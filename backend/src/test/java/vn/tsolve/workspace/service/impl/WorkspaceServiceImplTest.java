@@ -50,6 +50,7 @@ import vn.tsolve.common.exception.InvalidFieldsException;
 import vn.tsolve.common.exception.NotFoundException;
 import vn.tsolve.common.workspace.WorkingHoursSettings;
 import vn.tsolve.identity.signin.port.TenantScope;
+import vn.tsolve.workspace.config.JiraAppRelease;
 import vn.tsolve.workspace.dto.JiraAppToken;
 import vn.tsolve.workspace.dto.WorkingHoursDto;
 import vn.tsolve.workspace.dto.WorkspaceInfoMapper;
@@ -66,6 +67,7 @@ import vn.tsolve.workspace.site.JiraSiteLinker;
 class WorkspaceServiceImplTest {
     private static final String SITE = "https://fake.atlassian.net";
     private static final String CLOUD_ID = "1324a887-45db-1bf4-1e99-ef0ff456d421";
+    private static final String INSTALL = "https://developer.atlassian.com/console/install/fake";
     private static final Instant RECEIVED = Instant.parse("2026-11-17T03:00:00Z");
     private static final WorkingHoursDto DEFAULT_HOURS = WorkingHoursDto.of(WorkingHoursSettings.DEFAULT);
     private static final ObjectMapper JSON = new ObjectMapper().findAndRegisterModules();
@@ -100,6 +102,7 @@ class WorkspaceServiceImplTest {
                 entities,
                 linker,
                 tokens,
+                new JiraAppRelease(3, INSTALL),
                 audit,
                 Mappers.getMapper(WorkspaceInfoMapper.class),
                 transactions);
@@ -142,8 +145,8 @@ class WorkspaceServiceImplTest {
 
     @ParameterizedTest
     @MethodSource("validSetupInputs")
-    @DisplayName(
-            "AC-005.1 AC-005.6 AC-005.8 AC-005.12 AC-005.15 AC-016.2 reads cloud id outside transaction, links, inserts, audits default hours and ignores old credentials")
+    @DisplayName("AC-005.1 AC-005.6 AC-005.8 AC-005.12 AC-005.15 AC-016.2 reads cloud id outside transaction, links,"
+            + " inserts, audits default hours and ignores old credentials")
     void insertsSetupInTransaction(JsonNode input) {
         when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         WorkspaceInfoResponse response = service.setup(input);
@@ -171,7 +174,9 @@ class WorkspaceServiceImplTest {
         assertThat(row.getTokenExpiryDate()).isNull();
         assertThat(row.workingHours()).isEqualTo(WorkingHoursSettings.DEFAULT);
         assertThat(row.toString()).doesNotContain("obviously-fake");
-        assertThat(response).isEqualTo(new WorkspaceInfoResponse("Fake company", SITE, false, null, DEFAULT_HOURS));
+        assertThat(response)
+                .isEqualTo(new WorkspaceInfoResponse(
+                        "Fake company", SITE, false, null, null, false, INSTALL, DEFAULT_HOURS));
     }
 
     private static ObjectNode withoutField(String field) {
@@ -314,14 +319,29 @@ class WorkspaceServiceImplTest {
                 Arguments.of(
                         Optional.of(new JiraAppToken(
                                 "obviously-fake-app-token", CLOUD_ID, RECEIVED, RECEIVED.plusSeconds(3600))),
-                        new WorkspaceInfoResponse("Fake company", SITE, true, RECEIVED, DEFAULT_HOURS)),
+                        new WorkspaceInfoResponse(
+                                "Fake company", SITE, true, RECEIVED, null, false, INSTALL, DEFAULT_HOURS)),
                 Arguments.of(
-                        Optional.empty(), new WorkspaceInfoResponse("Fake company", SITE, false, null, DEFAULT_HOURS)));
+                        Optional.of(new JiraAppToken(
+                                "obviously-fake-app-token",
+                                CLOUD_ID,
+                                RECEIVED,
+                                RECEIVED.plusSeconds(3600),
+                                "2.31.0",
+                                "installation-1")),
+                        new WorkspaceInfoResponse(
+                                "Fake company", SITE, true, RECEIVED, "2.31.0", true, INSTALL, DEFAULT_HOURS)),
+                Arguments.of(
+                        Optional.empty(),
+                        new WorkspaceInfoResponse(
+                                "Fake company", SITE, false, null, null, false, INSTALL, DEFAULT_HOURS)));
     }
 
     @ParameterizedTest
     @MethodSource("workspaceReadCases")
-    @DisplayName("AC-006.2 AC-006.6 AC-016.1 reads the public fields, the Jira App status and the hours, no token")
+    @DisplayName(
+            "AC-006.2 AC-006.6 AC-016.1 AC-023.2 AC-023.3 AC-023.4 reads the public fields, the Jira App status and"
+                    + " the hours, no token")
     void readsWorkspaceWithJiraAppStatus(Optional<JiraAppToken> token, WorkspaceInfoResponse expected)
             throws Exception {
         when(repository.findById(workspaceId))
@@ -395,8 +415,8 @@ class WorkspaceServiceImplTest {
 
     @ParameterizedTest
     @MethodSource("renameOnlyInputs")
-    @DisplayName(
-            "AC-007.1 AC-007.3 AC-007.6 AC-007.7 AC-007.8 AC-016.9 renames without Jira, keeps the hours, ignores extra fields and audits only the name")
+    @DisplayName("AC-007.1 AC-007.3 AC-007.6 AC-007.7 AC-007.8 AC-016.9 renames without Jira, keeps the hours, ignores"
+            + " extra fields and audits only the name")
     void renamesWithoutJira_AC_007_8(ObjectNode input, String expectedName) {
         storedWorkspace();
         WorkspaceInfoResponse response = service.update(input);

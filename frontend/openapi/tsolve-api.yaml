@@ -3068,6 +3068,20 @@ paths:
           $ref: '#/components/responses/Problem'
         '403':
           $ref: '#/components/responses/Problem'
+  /api/v1/jira-app/uninstalling:
+    post:
+      tags: [jira-app]
+      operationId: jiraAppUninstalling
+      summary: Forge calls it just before the app leaves a site; the token is deleted and every active Admin is told (workspace STORY-023, KAN-731).
+      security:
+        - forgeInvocationToken: []
+      responses:
+        '204':
+          description: The removal is noted.
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
   /api/v1/jira-app/questions/eligibility:
     get:
       tags: [jira-app]
@@ -5806,7 +5820,7 @@ components:
       enum: [MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY]
     WorkspaceInfo:
       type: object
-      required: [companyName, jiraSiteUrl, jiraAppConnected, jiraAppTokenReceivedAt, workingHours]
+      required: [companyName, jiraSiteUrl, jiraAppConnected, jiraAppTokenReceivedAt, jiraAppVersion, jiraAppUpdateAvailable, jiraAppInstallUrl, workingHours]
       properties:
         companyName: { type: string }
         jiraSiteUrl: { type: string }
@@ -5818,6 +5832,15 @@ components:
           type: [string, 'null']
           format: date-time
           description: When the Jira App's token arrived; null while not connected.
+        jiraAppVersion:
+          type: [string, 'null']
+          description: The installed version of the Jira App (AC-023.2); null when unknown or not connected.
+        jiraAppUpdateAvailable:
+          type: boolean
+          description: True when a newer major version waits for an administrator of the Jira site (AC-023.3).
+        jiraAppInstallUrl:
+          type: [string, 'null']
+          description: The https link that installs the Jira App (AC-023.4); null when not configured.
     KnowledgeDashboard:
       type: object
       required: [period, options, outcomes, coverage, feedback, knowledgeGaps, issueAssist, chatbot, freshness]
@@ -7412,6 +7435,7 @@ components:
         - KNOWLEDGE_GAP_REOPENED
         - PROJECT_HANDED_OVER
         - DEFAULT_RESOLVER_CLEARED
+        - JIRA_APP_REMOVED
     NotificationTargetType:
       type: string
       enum: [ISSUE, SOLUTION, KNOWLEDGE_GAP, PROJECT, WORKSPACE]
@@ -7435,7 +7459,6 @@ components:
           type: string
           nullable: true
         createdAt:
-        - JIRA_APP_REMOVED
           type: string
           format: date-time
         readAt:
