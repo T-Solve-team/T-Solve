@@ -310,7 +310,7 @@ public class KeycloakAdminClient {
             return http.send(request, HttpResponse.BodyHandlers.ofString());
         } catch (IOException e) {
             throw new IllegalStateException(
-                    "Keycloak could not be reached (" + e.getClass().getSimpleName() + ")");
+                    "Keycloak could not be reached (" + e.getClass().getSimpleName() + ")", e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("Interrupted while waiting for Keycloak");

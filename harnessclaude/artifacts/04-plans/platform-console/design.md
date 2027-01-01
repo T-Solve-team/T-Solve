@@ -303,7 +303,12 @@ Approve (synchronous, unchanged)
       each report -> own REQUIRES_NEW registry transaction, errors swallowed (AC-013.4)
  -> end attempt
 Browser: polls GET /signups (currentStep) every 3 s; GET /signups/<id>/progress fills the panel
+         an open panel reads it again every poll interval while the latest attempt is RUNNING (AC-013.13)
 ```
+
+Creation that finishes after the timeout check ended the attempt as Failed (`TIMEOUT`): a late success that approves the
+Sign-up changes the attempt to Succeeded and clears the reason; a late failure, or a success after a new decision
+(AC-004.10), keeps Failed with `TIMEOUT`. Step reports and the clean-up flag are saved in every case.
 
 ### Data model (catalog, one changeset per task)
 - `provisioning_attempt`: `attempt_id` PK (= reference id), `workspace_signup_id` FK, `operator`, `started_at`,
@@ -311,7 +316,8 @@ Browser: polls GET /signups (currentStep) every 3 s; GET /signups/<id>/progress 
   `refused_field`, `refused_code`, `refused_rule` (field refusal only; code and rule as in the 502 of AC-004.6, so one
   of the two is set; the rule never holds the refused value). The Console writes them from the `WorkspaceRuleException`.
 - `provisioning_attempt_step`: (`attempt_id`, `step` 0-7) PK, `started_at`, `ended_at`, `result` (RUNNING, DONE, FAILED).
-  "Current step" = the latest RUNNING step of the latest attempt.
+  "Current step" (`currentStep`) is set only when the latest attempt is itself RUNNING and it has a RUNNING step (the
+  latest such step); otherwise null.
 
 ### Contract (frontend/openapi/tsolve-api.yaml)
 As the spec's Interface Contracts. `SignupProgress {attempts: Attempt[], siteUrl: string | null}`;
@@ -333,9 +339,10 @@ steps: {step, result, startedAt, endedAt, logUrl}[]}`. Step names, sentences and
 ### Decided in planning (please check at spec review)
 - The reference id is the attempt's UUID.
 - Loki keeps 15 days (`monitoring/loki.yml`), so older attempts show no link (AC-013.12).
-- Reason rules: steps 1-3 database error -> `DATABASE_CREATE`; steps 4 and 6 `DataAccessException` -> `DATABASE_WRITE`;
-  step 5 I/O or connect/timeout in the cause chain -> `KEYCLOAK_NO_ANSWER`; `WorkspaceRuleException` -> `REFUSED`;
-  else `UNEXPECTED`. Classified inside `platform`, before the message and cause are stripped.
+- Reason rules: `WorkspaceRuleException` -> `REFUSED`; steps 1-3 database error -> `DATABASE_CREATE`; steps 4 to 6 a
+  failed catalog or database write, also when our database is down (`DataAccessException` or `TransactionException`)
+  -> `DATABASE_WRITE`, checked before the Keycloak rule; step 5 I/O or connect/timeout in the cause chain ->
+  `KEYCLOAK_NO_ANSWER`; else `UNEXPECTED`. Classified inside `platform`, before the message and cause are stripped.
 
 ### To confirm on staging (before the feature is called done)
 1. An Operator (not the Grafana admin) opens the "Workspace creation log" link and sees the lines.

@@ -49,7 +49,7 @@ class ConsoleOverviewControllerTest {
         verifyNoInteractions(service);
 
         when(service.overview())
-                .thenReturn(new ConsoleOverview(3, 1, 2L, 4, 2, "https://g.test/d/tsolve-platform", null));
+                .thenReturn(new ConsoleOverview(3, 1, 2L, 4, 2, "https://g.test/d/tsolve-platform", null, 3));
 
         mvc.perform(get(PATH).with(operator()))
                 .andExpect(status().isOk())
@@ -65,7 +65,7 @@ class ConsoleOverviewControllerTest {
 
     @Test
     void writesFailingAsNullNotOmitted_AC_006_2() throws Exception {
-        when(service.overview()).thenReturn(new ConsoleOverview(3, 1, null, 4, 0, null, null));
+        when(service.overview()).thenReturn(new ConsoleOverview(3, 1, null, 4, 0, null, null, 3));
 
         mvc.perform(get(PATH).with(operator()))
                 .andExpect(status().isOk())

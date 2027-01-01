@@ -34,6 +34,7 @@ import type {
   SignupApproveRequest,
   SignupApproved,
   SignupDecisionConflictResponse,
+  SignupProgress,
   SignupRejectRequest,
   SignupRejected,
   SignupReviewPage,
@@ -310,6 +311,137 @@ export const useApproveSignup = <
 > => {
   return useMutation(getApproveSignupMutationOptions(options), queryClient);
 };
+export const getGetSignupProgressUrl = (signupId: string) => {
+  return `/api/v1/console/signups/${signupId}/progress`;
+};
+
+/**
+ * Served on admin. to an Operator session only (AC-011.1).
+ * @summary The creation attempts of a Sign-up with their steps (AC-013.5, AC-013.6).
+ */
+export const getSignupProgress = async (
+  signupId: string,
+  options?: Parameters<typeof http>[1],
+): Promise<SignupProgress> => {
+  return http<SignupProgress>(getGetSignupProgressUrl(signupId), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getGetSignupProgressQueryKey = (signupId: string) => {
+  return [`/api/v1/console/signups/${signupId}/progress`] as const;
+};
+
+export const getGetSignupProgressQueryOptions = <
+  TData = Awaited<ReturnType<typeof getSignupProgress>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  signupId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getSignupProgress>>, TError, TData>>;
+    request?: SecondParameter<typeof http>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetSignupProgressQueryKey(signupId);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getSignupProgress>>> = ({ signal }) =>
+    getSignupProgress(signupId, { signal, ...requestOptions });
+
+  const customOptions = withBackgroundMarking({
+    queryKey,
+    queryFn,
+    enabled: signupId !== null && signupId !== undefined,
+    ...queryOptions,
+  });
+
+  return customOptions as UseQueryOptions<
+    Awaited<ReturnType<typeof getSignupProgress>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetSignupProgressQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getSignupProgress>>
+>;
+export type GetSignupProgressQueryError = ErrorType<ProblemResponse>;
+
+export function useGetSignupProgress<
+  TData = Awaited<ReturnType<typeof getSignupProgress>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  signupId: string,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getSignupProgress>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSignupProgress>>,
+          TError,
+          Awaited<ReturnType<typeof getSignupProgress>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetSignupProgress<
+  TData = Awaited<ReturnType<typeof getSignupProgress>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  signupId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getSignupProgress>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSignupProgress>>,
+          TError,
+          Awaited<ReturnType<typeof getSignupProgress>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useGetSignupProgress<
+  TData = Awaited<ReturnType<typeof getSignupProgress>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  signupId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getSignupProgress>>, TError, TData>>;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary The creation attempts of a Sign-up with their steps (AC-013.5, AC-013.6).
+ */
+
+export function useGetSignupProgress<
+  TData = Awaited<ReturnType<typeof getSignupProgress>>,
+  TError = ErrorType<ProblemResponse>,
+>(
+  signupId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getSignupProgress>>, TError, TData>>;
+    request?: SecondParameter<typeof http>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetSignupProgressQueryOptions(signupId, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
 export const getRejectSignupUrl = (signupId: string) => {
   return `/api/v1/console/signups/${signupId}/reject`;
 };

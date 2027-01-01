@@ -2,7 +2,9 @@ package vn.tsolve.console;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.nullValue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -70,7 +72,7 @@ class SignupApproveIT extends SignupReviewTestSupport {
 
     @Test
     void commitsClaimThenCreatesOutsideTransactionAndAudits_AC_004_2_AC_004_3_AC_010_1_AC_003_2() throws Exception {
-        when(provisioning.create("acme", "alice@acme.test", "acme.test", "Acme"))
+        when(provisioning.create(eq("acme"), eq("alice@acme.test"), eq("acme.test"), eq("Acme"), any()))
                 .thenAnswer(call -> {
                     assertThat(TransactionSynchronizationManager.isActualTransactionActive())
                             .isFalse();
@@ -116,7 +118,7 @@ class SignupApproveIT extends SignupReviewTestSupport {
 
     @Test
     void failedCreateKeepsHoldAndLastActorWithoutEmail_AC_004_5_AC_003_5() throws Exception {
-        when(provisioning.create(anyString(), anyString(), anyString(), anyString()))
+        when(provisioning.create(anyString(), anyString(), anyString(), anyString(), any()))
                 .thenThrow(new WorkspaceCreationFailedException(3, new IllegalStateException()));
         approve(id, ACTOR, 0)
                 .andExpect(status().isBadGateway())
@@ -140,7 +142,7 @@ class SignupApproveIT extends SignupReviewTestSupport {
 
     @Test
     void emailOfAnotherWorkspaceNamesMsg155_AC_004_6() throws Exception {
-        when(provisioning.create(anyString(), anyString(), anyString(), anyString()))
+        when(provisioning.create(anyString(), anyString(), anyString(), anyString(), any()))
                 .thenThrow(new WorkspaceRuleException(
                         "MSG155", "email", "The email belongs to another Workspace (GBR-16)."));
         approve(id, ACTOR, 0)
@@ -162,7 +164,7 @@ class SignupApproveIT extends SignupReviewTestSupport {
     void reservedAndInvalidSiteNamesNameTheirMessage_AC_004_6(String site, String code, String sentence)
             throws Exception {
         UUID signup = seed(site, "PENDING_APPROVAL", 1800);
-        when(provisioning.create(anyString(), anyString(), anyString(), anyString()))
+        when(provisioning.create(anyString(), anyString(), anyString(), anyString(), any()))
                 .thenThrow(new WorkspaceRuleException(null, "siteName", sentence));
         approve(signup, ACTOR, 0)
                 .andExpect(status().isBadGateway())
@@ -179,7 +181,7 @@ class SignupApproveIT extends SignupReviewTestSupport {
     void takenSiteNameAndDomainNameTheirMessage_AC_004_6(
             String field, String site, String domain, String thrown, String taken, String code) throws Exception {
         workspace(site, domain);
-        when(provisioning.create(anyString(), anyString(), anyString(), anyString()))
+        when(provisioning.create(anyString(), anyString(), anyString(), anyString(), any()))
                 .thenThrow(new WorkspaceRuleException(thrown, field, "rule"));
         approve(id, ACTOR, 0)
                 .andExpect(status().isBadGateway())
@@ -199,7 +201,7 @@ class SignupApproveIT extends SignupReviewTestSupport {
         "siteName,The site name is taken by another Workspace."
     })
     void refusalWithoutMessageIdSendsItsSentence_AC_004_6(String field, String sentence) throws Exception {
-        when(provisioning.create(anyString(), anyString(), anyString(), anyString()))
+        when(provisioning.create(anyString(), anyString(), anyString(), anyString(), any()))
                 .thenThrow(new WorkspaceRuleException(null, field, sentence));
         approve(id, ACTOR, 0)
                 .andExpect(status().isBadGateway())
@@ -214,7 +216,7 @@ class SignupApproveIT extends SignupReviewTestSupport {
 
     @Test
     void failedSuccessAuditLeavesClaimForReconciliation_AC_004_7_AC_010_1() throws Exception {
-        when(provisioning.create(anyString(), anyString(), anyString(), anyString()))
+        when(provisioning.create(anyString(), anyString(), anyString(), anyString(), any()))
                 .thenReturn(workspace("acme", "acme.test"));
         db.execute(
                 "ALTER TABLE operator_audit_entry ADD CONSTRAINT fail_insert CHECK (action <> 'SIGNUP_APPROVED') NOT VALID");

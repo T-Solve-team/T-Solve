@@ -12,6 +12,7 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import vn.tsolve.console.mapper.OperatorAuditMapper;
 import vn.tsolve.console.repository.OperatorAuditEntryRepository;
+import vn.tsolve.console.repository.ProvisioningAttemptRepository;
 import vn.tsolve.console.repository.WorkspaceActionRepository;
 import vn.tsolve.console.repository.WorkspaceSignupRepository;
 import vn.tsolve.console.service.OperatorAuditService;
@@ -42,6 +43,11 @@ public class ConsoleCatalogConfig {
     @Bean
     WorkspaceSignupRepository workspaceSignupRepository(BeanFactory beanFactory) {
         return new WorkspaceSignupRepository(beanFactory.getBean(ConsoleCatalog.JDBC_CLIENT, JdbcClient.class));
+    }
+
+    @Bean
+    ProvisioningAttemptRepository provisioningAttemptRepository(BeanFactory beanFactory) {
+        return new ProvisioningAttemptRepository(beanFactory.getBean(ConsoleCatalog.JDBC_CLIENT, JdbcClient.class));
     }
 
     @Bean

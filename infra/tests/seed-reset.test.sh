@@ -152,6 +152,12 @@ grep -Eq ' delete .*--s3-endpoint http://garage:3900 :s3:demo$' "$calls" ||
     fail 'AC-012.8 bucket arguments'
 grep -q ' rclone/rclone:1\.70\.3 ' "$calls" || fail 'BUG-592 the rclone image tag must exist'
 echo 'ok AC-012.8 reset order, retry and no secrets'
+# The stub has no foreign keys: PostgreSQL refuses to truncate workspace_signup without the tables that reference it.
+for table in provisioning_attempt provisioning_attempt_step; do
+    grep -A2 'TRUNCATE "' "$calls" | grep -q "\"$table\"" || fail "BUG-834 reset must truncate $table"
+    grep -B2 'LIMIT 0' "$calls" | grep -q "\"$table\"" || fail "BUG-834 readiness check must read $table"
+done
+echo 'ok BUG-834 the reset empties the provisioning attempts'
 
 fixture dev
 sed -i 's/tsolve_staging_ws_/tsolve_local_ws_/' "$TSOLVE_ENV_FILE"

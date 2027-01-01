@@ -8,6 +8,11 @@
  */
 
 export interface ConsoleOverview {
+  /**
+   * How often the Sign-ups screen reads a running creation again (AC-013.2, AC-013.13).
+   * @minimum 1
+   */
+  progressPollSeconds: number;
   /** @minimum 0 */
   active: number;
   /** @minimum 0 */

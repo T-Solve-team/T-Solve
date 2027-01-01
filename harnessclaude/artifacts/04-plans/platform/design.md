@@ -1296,6 +1296,8 @@ Full design: `04-plans/platform-console/design.md`, section KAN-725.
 - `WorkspaceProvisioning.create(..., ProvisioningProgress)`; the four-argument `create` calls it with a no-op whose
   reference is the Workspace id. Every call to the receiver is wrapped (catch `RuntimeException`, log the class name).
 - The existing step counter drives the reports; the reason is chosen before `withoutMessage`.
+- At steps 4 to 6 a failed catalog or database write, also when our database is down (`DataAccessException` or
+  `TransactionException`), is `DATABASE_WRITE`, never `UNEXPECTED` or, at step 5, `KEYCLOAK_NO_ANSWER`.
 - `infra/monitoring/dashboards/provisioning-log.json` (uid `tsolve-provisioning-log`), mounted in
   `compose.monitoring.yml` like `tenant-load.json`.
 

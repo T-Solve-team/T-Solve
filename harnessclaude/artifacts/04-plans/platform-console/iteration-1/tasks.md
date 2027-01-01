@@ -533,7 +533,7 @@ PR split (vertical slices; a slice over ~400 lines says why in its PR):
 
 **Story:** STORY-013, STORY-004
 **Feature:** progress-screen
-**Acceptance criteria:** AC-013.1, AC-013.2, AC-013.5–AC-013.8, AC-013.10, AC-004.5, AC-004.6, AC-004.12
+**Acceptance criteria:** AC-013.1, AC-013.2, AC-013.5–AC-013.8, AC-013.10, AC-013.13, AC-004.5, AC-004.6, AC-004.12
 **Description:** Contract: `currentStep`, `progressPollSeconds`, `params.cleanupNeeded`, `GET /signups/{id}/progress` (each attempt with `refusedField`, `refusedCode`, `refusedRule`). Sign-ups screen: step names, clean-up text, step under "Being approved by", polling, a progress Drawer.
 **Files:**
 - Modify: `frontend/openapi/tsolve-api.yaml` (then `npm run generate:api`)
@@ -549,6 +549,7 @@ PR split (vertical slices; a slice over ~400 lines says why in its PR):
   - "AC-013.7 shows step, sentence, next action and reference"
   - "AC-013.8 asks for clean-up instead of Nothing was kept"
   - "AC-013.10 keeps Succeeded when the invitation step failed"
+  - "AC-013.13 reads the open panel again until the attempt ends or it is closed"
   - "AC-004.6 shows the refusal message of an earlier attempt"
   - "AC-004.5 names the failed step"
   - "AC-004.12 names the step in the mark"
@@ -567,7 +568,7 @@ PR split (vertical slices; a slice over ~400 lines says why in its PR):
 **Files:**
 - Create: `backend/src/main/resources/db/changelog/catalog/C007-console-provisioning-attempt.sql`, `backend/src/main/java/vn/tsolve/console/repository/ProvisioningAttemptRepository.java`, `backend/src/main/java/vn/tsolve/console/service/impl/AttemptRecorder.java`
 - Modify: `backend/src/main/resources/db/changelog/catalog/catalog-master.xml`, `backend/src/main/java/vn/tsolve/console/service/impl/SignupReviewServiceImpl.java`, `backend/src/main/java/vn/tsolve/console/exception/SignupProblem.java`
-- Test: `backend/src/test/java/vn/tsolve/console/service/impl/AttemptRecordingIT.java`
+- Test: `backend/src/test/java/vn/tsolve/console/AttemptRecordingIT.java`
 - Planned tests:
   - "recordsEachStepWithItsTimes_AC_013_3"
   - "keepsEveryAttemptOfASignup_AC_013_3"
@@ -590,11 +591,11 @@ PR split (vertical slices; a slice over ~400 lines says why in its PR):
 **Story:** STORY-013
 **Feature:** attempt-read-api
 **Acceptance criteria:** AC-013.1, AC-013.2, AC-013.6, AC-004.6
-**Description:** `GET /signups/{id}/progress`, `currentStep` on the list, `progressPollSeconds` on the overview.
+**Description:** `GET /signups/{id}/progress`, `currentStep` on the list (set only when the latest attempt is itself RUNNING and it has a RUNNING step, the latest such step; otherwise null), `progressPollSeconds` on the overview.
 **Files:**
 - Create: `backend/src/main/java/vn/tsolve/console/dto/SignupProgress.java`
 - Modify: `backend/src/main/java/vn/tsolve/console/controller/SignupReviewController.java`, `backend/src/main/java/vn/tsolve/console/repository/WorkspaceSignupRepository.java`, `backend/src/main/java/vn/tsolve/console/dto/SignupReview.java`, `backend/src/main/java/vn/tsolve/console/dto/ConsoleOverview.java`, `backend/src/main/java/vn/tsolve/console/config/ConsoleProperties.java`, `backend/src/main/resources/application.yml`, `.env.example`
-- Test: `backend/src/test/java/vn/tsolve/console/controller/SignupProgressIT.java`
+- Test: `backend/src/test/java/vn/tsolve/console/SignupProgressIT.java`
 - Planned tests:
   - "listCarriesTheRunningStep_AC_013_1"
   - "overviewCarriesThePollSeconds_AC_013_2"

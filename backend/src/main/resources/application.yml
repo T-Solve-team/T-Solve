@@ -116,6 +116,7 @@ tsolve:
     heavy-rpm: ${CONSOLE_HEAVY_RPM:300}
     heavy-jobs-waiting: ${CONSOLE_HEAVY_JOBS_WAITING:100}
     refresh-seconds: ${CONSOLE_REFRESH_SECONDS:30}
+    progress-poll-seconds: ${CONSOLE_PROGRESS_POLL_SECONDS:3}
     grafana-tenant-dashboard-url: ${GRAFANA_TENANT_DASHBOARD_URL:}
     prometheus-url: ${CONSOLE_PROMETHEUS_URL:}
   # The PostgreSQL server of the Workspace databases. Read where tenant routing is on (Registry configured, profile not

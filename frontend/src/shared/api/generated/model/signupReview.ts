@@ -43,4 +43,11 @@ export interface SignupReview {
    * @nullable
    */
   failureStep: string | null;
+  /**
+   * The step running now while PROVISIONING (AC-013.1); null otherwise or when none is recorded.
+   * @minimum 0
+   * @maximum 7
+   * @nullable
+   */
+  currentStep: number | null;
 }

@@ -125,6 +125,7 @@ function serveOverview() {
         signupsNeedAction: 2,
         platformStatusUrl: null,
         alertsUrl: null,
+        progressPollSeconds: 3,
       }),
     ),
   );

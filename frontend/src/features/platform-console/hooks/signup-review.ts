@@ -1,5 +1,63 @@
-import type { ApiError, SignupReview } from '@/shared/api';
+import type { ApiError, SignupAttempt, SignupReview } from '@/shared/api';
 import { formatDateTime } from '@/shared/lib';
+import { isMsgCode, msg } from '@/shared/messages';
+
+/** Step names of platform AC-013.32, by step number. */
+export const STEP_NAMES = [
+  'Checks',
+  'Database',
+  'Tables',
+  'Workspace identity',
+  'Catalog record',
+  'Sign-in setup',
+  'First Admin account',
+  'Invitation email',
+];
+
+/** The step a failure names (AC-004.5, AC-004.12): a number, "timeout" or "unknown" as the backend sends it. */
+export function failedStepName(step: string): string {
+  return step === '0' ? 'checks before creation' : (STEP_NAMES[Number(step)] ?? step);
+}
+
+/** AC-004.6: the message of a refused field, by its code or else its sentence. */
+export function refusalText(code: unknown, rule: string | number | null | undefined): string {
+  return typeof code === 'string' && isMsgCode(code) ? msg(code) : String(rule ?? msg('MSG06'));
+}
+
+/** STORY-013: the sentence and next action of a failed attempt, by reason. */
+const FAILURES = {
+  DATABASE_CREATE: {
+    sentence: 'The database could not be created.',
+    next: 'Ask the operations team to check the database server, then approve again.',
+  },
+  DATABASE_WRITE: {
+    sentence: 'The database could not be written.',
+    next: 'Ask the operations team to check the database server, then approve again.',
+  },
+  KEYCLOAK_NO_ANSWER: {
+    sentence: 'Keycloak did not answer.',
+    next: 'Check that Keycloak is running, then approve again.',
+  },
+  TIMEOUT: { sentence: 'Creation did not finish in time.', next: 'Approve again.' },
+  UNEXPECTED: {
+    sentence: 'Unexpected error.',
+    next: 'Approve again. If it fails again, send the reference id to the operations team.',
+  },
+};
+
+/** What a failed attempt says and what to do next (AC-013.7, AC-013.8). */
+export function failureOf(attempt: SignupAttempt): { sentence: string; next: string } {
+  const failure =
+    attempt.reasonCode === 'REFUSED'
+      ? {
+          sentence: refusalText(attempt.refusedCode, attempt.refusedRule),
+          next: 'Reject the Sign-up with the reason.',
+        }
+      : FAILURES[attempt.reasonCode ?? 'UNEXPECTED'];
+  return attempt.cleanupNeeded
+    ? { sentence: failure.sentence, next: 'Ask the operations team to clean up.' }
+    : failure;
+}
 
 /** Texts of the Sign-up review that the spec quotes (STORY-004, STORY-005). */
 export const REVIEW_TEXTS = {
@@ -12,6 +70,9 @@ export const REVIEW_TEXTS = {
   reasonTooLong: 'The reason must be at most 500 characters.',
   failed: (step: string) =>
     `The workspace could not be created (${step}). Nothing was kept. Try again.`,
+  partsLeft: 'Some parts could not be removed.',
+  cleanUp: (step: string) =>
+    `The workspace could not be created (${step}). Some parts could not be removed. Ask the operations team to clean up.`,
   siteTaken: (name: string) =>
     `The site name ${name} is no longer available. Please sign up again with another site name.`,
   domainTaken: (domain: string) =>

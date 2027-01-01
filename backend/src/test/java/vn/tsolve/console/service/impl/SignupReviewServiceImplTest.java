@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -47,6 +48,7 @@ import vn.tsolve.console.dto.SignupRejected;
 import vn.tsolve.console.dto.SignupReview;
 import vn.tsolve.console.entity.AuditTargetType;
 import vn.tsolve.console.exception.SignupProblem;
+import vn.tsolve.console.repository.ProvisioningAttemptRepository;
 import vn.tsolve.console.repository.WorkspaceActionRepository;
 import vn.tsolve.console.repository.WorkspaceSignupRepository;
 import vn.tsolve.console.repository.WorkspaceSignupRepository.Decision;
@@ -91,7 +93,8 @@ class SignupReviewServiceImplTest {
                 "https://{slug}.example.test",
                 clocks,
                 beans,
-                settings);
+                settings,
+                new AttemptRecorder(mock(ProvisioningAttemptRepository.class), clocks, beans));
     }
 
     private SignupReview claim(String siteName) {
@@ -107,6 +110,7 @@ class SignupReviewServiceImplTest {
                 false,
                 "operator@tsolve.io.vn",
                 NOW,
+                null,
                 null,
                 null,
                 null);
@@ -151,7 +155,7 @@ class SignupReviewServiceImplTest {
     void approvesClaimAndAudits_AC_004_2() {
         UUID workspaceId = UUID.randomUUID();
         when(signups.claim(id, 0, "operator@tsolve.io.vn", NOW)).thenReturn(Optional.of(claim("acme")));
-        when(provisioning.create("acme", "alice@acme.test", "acme.test", "Acme"))
+        when(provisioning.create(eq("acme"), eq("alice@acme.test"), eq("acme.test"), eq("Acme"), any()))
                 .thenReturn(workspace(workspaceId, "acme", "acme.test"));
         when(signups.approve(id, 1, workspaceId, true)).thenReturn(true);
 
@@ -179,7 +183,7 @@ class SignupReviewServiceImplTest {
     void treatsAlreadyApprovedSameWorkspaceAsSuccess_AC_004_10() {
         UUID workspaceId = UUID.randomUUID();
         when(signups.claim(any(), anyInt(), anyString(), any())).thenReturn(Optional.of(claim("acme")));
-        when(provisioning.create(anyString(), anyString(), anyString(), anyString()))
+        when(provisioning.create(anyString(), anyString(), anyString(), anyString(), any()))
                 .thenReturn(workspace(workspaceId, "acme", "acme.test"));
         when(signups.approve(id, 1, workspaceId, true)).thenReturn(false);
         when(signups.decision(id))
@@ -194,7 +198,7 @@ class SignupReviewServiceImplTest {
         when(signups.claim(any(), anyInt(), anyString(), any())).thenReturn(Optional.of(claim("acme")));
         var failure = new WorkspaceCreationFailedException(5, new IllegalStateException());
         failure.addSuppressed(new UnsupportedOperationException("alice@acme.test"));
-        when(provisioning.create(anyString(), anyString(), anyString(), anyString()))
+        when(provisioning.create(anyString(), anyString(), anyString(), anyString(), any()))
                 .thenThrow(failure);
 
         assertThatThrownBy(() -> service().approve(id, 0, "operator@tsolve.io.vn"))
@@ -218,7 +222,7 @@ class SignupReviewServiceImplTest {
             String status, Instant decidedAt, UUID existing, CapturedOutput output) {
         UUID created = UUID.randomUUID();
         when(signups.claim(any(), anyInt(), anyString(), any())).thenReturn(Optional.of(claim("acme")));
-        when(provisioning.create(anyString(), anyString(), anyString(), anyString()))
+        when(provisioning.create(anyString(), anyString(), anyString(), anyString(), any()))
                 .thenReturn(workspace(created, "acme", "acme.test"));
         when(signups.decision(id))
                 .thenReturn(Optional.of(new Decision(status, "other@tsolve.io.vn", decidedAt, existing)));
@@ -356,7 +360,7 @@ class SignupReviewServiceImplTest {
             String expectedStep,
             Map<String, Object> expectedParams) {
         when(signups.claim(id, 0, "operator@tsolve.io.vn", NOW)).thenReturn(Optional.of(claim(siteName)));
-        when(provisioning.create(siteName, "alice@acme.test", "acme.test", "Acme"))
+        when(provisioning.create(eq(siteName), eq("alice@acme.test"), eq("acme.test"), eq("Acme"), any()))
                 .thenThrow(failure);
         when(signups.restore(id, 1, expectedStep)).thenReturn(true);
         if (siteTaken) {
@@ -462,6 +466,7 @@ class SignupReviewServiceImplTest {
                 "operator@tsolve.io.vn",
                 NOW,
                 stored,
+                null,
                 null,
                 null);
         when(signups.reject(id, 0, stored, "operator@tsolve.io.vn", NOW)).thenReturn(Optional.of(rejected));

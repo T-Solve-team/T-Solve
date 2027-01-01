@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.dao.DataAccessException;
 import vn.tsolve.common.tenant.NoTenantException;
 
 /**
@@ -134,7 +135,7 @@ class ProvisioningLockTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void throwsIllegalStateWhenLockAcquisitionFailsBeforeOrAfterConnection(boolean failOnGetConnection)
+    void throwsDataAccessExceptionWhenLockAcquisitionFailsBeforeOrAfterConnection(boolean failOnGetConnection)
             throws SQLException {
         DataSource failingSource = mock(DataSource.class);
         if (failOnGetConnection) {
@@ -148,7 +149,7 @@ class ProvisioningLockTest {
         }
 
         assertThatThrownBy(() -> new ProvisioningLock(failingSource).runLocked(() -> "never"))
-                .isInstanceOf(IllegalStateException.class)
+                .isInstanceOf(DataAccessException.class)
                 .hasMessageContaining(failOnGetConnection ? "08001" : "55P03");
     }
 

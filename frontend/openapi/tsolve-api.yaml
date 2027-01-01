@@ -1196,10 +1196,31 @@ paths:
             create failed and was undone (AC-004.5): params.step names the failing step. When create refuses a field
             (AC-004.6), params.field names it, with either params.code (MSG125, MSG126, MSG138, MSG139 or MSG155) or
             params.rule (the sentence of the refusal); params.taken is SITE_NAME or GOOGLE_DOMAIN when a Workspace
-            already holds it.
+            already holds it. params.cleanupNeeded is the string "true", sent only when parts were left behind
+            (AC-013.8).
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/ProblemDetail' }
+  /api/v1/console/signups/{signupId}/progress:
+    get:
+      tags: [platform-console]
+      operationId: getSignupProgress
+      summary: The creation attempts of a Sign-up with their steps (AC-013.5, AC-013.6).
+      description: Served on admin. to an Operator session only (AC-011.1).
+      parameters:
+        - { name: signupId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: The attempts, newest first; empty when none was recorded.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignupProgress' }
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
   /api/v1/console/signups/{signupId}/reject:
     post:
       tags: [platform-console]
@@ -6338,7 +6359,7 @@ components:
       type: object
       description: One Sign-up as the Operator reviews it (AC-004.1).
       required:
-        [signupId, companyName, siteName, googleDomain, email, createdAt, status, version, mxNotGoogle, actedBy, actedAt, rejectReason, needsAction, failureStep]
+        [signupId, companyName, siteName, googleDomain, email, createdAt, status, version, mxNotGoogle, actedBy, actedAt, rejectReason, needsAction, failureStep, currentStep]
       properties:
         signupId: { type: string, format: uuid }
         companyName: { type: string }
@@ -6365,6 +6386,52 @@ components:
           description: >
             The step the last approval failed at (AC-004.12): a step number ("0" is the checks before creation),
             "timeout" or "unknown".
+        currentStep:
+          type: [integer, 'null']
+          minimum: 0
+          maximum: 7
+          description: The step running now while PROVISIONING (AC-013.1); null otherwise or when none is recorded.
+    SignupProgress:
+      type: object
+      required: [attempts, siteUrl]
+      properties:
+        attempts:
+          type: array
+          description: Newest first (AC-013.6).
+          items: { $ref: '#/components/schemas/SignupAttempt' }
+        siteUrl:
+          type: [string, 'null']
+          description: The new Workspace site after a successful creation (AC-013.5).
+    SignupAttempt:
+      type: object
+      required:
+        [referenceId, operator, startedAt, endedAt, result, failedStep, reasonCode, refusedField, refusedCode, refusedRule, cleanupNeeded, steps]
+      properties:
+        referenceId: { type: string, format: uuid }
+        operator: { type: string }
+        startedAt: { type: string, format: date-time }
+        endedAt: { type: [string, 'null'], format: date-time }
+        result: { type: string, enum: [RUNNING, SUCCEEDED, FAILED] }
+        failedStep: { type: [integer, 'null'], minimum: 0, maximum: 7 }
+        reasonCode:
+          type: [string, 'null']
+          enum: [DATABASE_CREATE, DATABASE_WRITE, KEYCLOAK_NO_ANSWER, REFUSED, UNEXPECTED, TIMEOUT, null]
+          description: Why the attempt failed (AC-013.7); TIMEOUT is set by the timeout check (AC-013.9).
+        refusedField: { type: [string, 'null'], description: A field refusal only (AC-004.6). }
+        refusedCode: { type: [string, 'null'], description: The message code of the refusal, when it has one. }
+        refusedRule: { type: [string, 'null'], description: The sentence of the refusal, when it has no code. }
+        cleanupNeeded: { type: boolean, description: Parts were left behind (AC-013.8). }
+        steps:
+          type: array
+          items: { $ref: '#/components/schemas/SignupAttemptStep' }
+    SignupAttemptStep:
+      type: object
+      required: [step, result, startedAt, endedAt]
+      properties:
+        step: { type: integer, minimum: 0, maximum: 7, description: The step number of platform AC-013.32. }
+        result: { type: string, enum: [RUNNING, DONE, FAILED] }
+        startedAt: { type: string, format: date-time }
+        endedAt: { type: [string, 'null'], format: date-time }
     SignupApproveRequest:
       type: object
       required: [version]
@@ -6420,8 +6487,12 @@ components:
         email: { type: string, format: email, description: The first Admin the invitation was sent to. }
     ConsoleOverview:
       type: object
-      required: [active, suspended, failing, pendingSignups, signupsNeedAction, platformStatusUrl, alertsUrl]
+      required: [active, suspended, failing, pendingSignups, signupsNeedAction, platformStatusUrl, alertsUrl, progressPollSeconds]
       properties:
+        progressPollSeconds:
+          type: integer
+          minimum: 1
+          description: How often the Sign-ups screen reads a running creation again (AC-013.2, AC-013.13).
         active: { type: integer, minimum: 0 }
         suspended: { type: integer, minimum: 0 }
         failing:

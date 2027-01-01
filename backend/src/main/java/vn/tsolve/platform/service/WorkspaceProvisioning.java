@@ -10,6 +10,10 @@ public interface WorkspaceProvisioning {
 
     WorkspaceSummary create(String siteName, String adminEmail, String googleDomain, String companyName);
 
+    /** The same creation, reporting each step to {@code progress} (AC-013.33). */
+    WorkspaceSummary create(
+            String siteName, String adminEmail, String googleDomain, String companyName, ProvisioningProgress progress);
+
     /** Active to Suspended (AC-013.7); refuses an unknown site or one already Suspended with a rule on {@code siteName}. */
     void suspend(String siteName);
 

@@ -127,7 +127,7 @@ step="checking db service and database names"
 actual="$(dc exec -T db printenv REGISTRY_DB_NAME JOBS_DB_NAME KEYCLOAK_DB_NAME DB_NAME)"
 [[ $actual == "$(printf '%s\n' "$REGISTRY_DB_NAME" "$JOBS_DB_NAME" "$KEYCLOAK_DB_NAME" "$DB_NAME")" ]]
 ready="$(sql "$REGISTRY_DB_NAME" 'SELECT "db_name" FROM "tenant_workspace", "workspace_email",
-    "workspace_signup", "signup_email_code" LIMIT 0; SELECT 1')"
+    "workspace_signup", "signup_email_code", "provisioning_attempt", "provisioning_attempt_step" LIMIT 0; SELECT 1')"
 [[ $ready == 1 ]]
 
 if (( ${#apps[@]} )); then
@@ -171,7 +171,7 @@ done
 step="emptying Registry"
 # C004 forbids truncating operator_audit_entry. Preserve the audit and Liquibase metadata.
 sql "$REGISTRY_DB_NAME" 'TRUNCATE "workspace_email", "tenant_workspace", "workspace_signup",
-    "signup_email_code"' >/dev/null
+    "signup_email_code", "provisioning_attempt", "provisioning_attempt_step"' >/dev/null
 step="emptying bucket"
 storage delete
 

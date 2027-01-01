@@ -55,7 +55,7 @@ class ConsoleOverviewServiceImplTest {
     void countsActiveSuspendedFailingAndWaitingSignups_AC_006_1() {
         when(load.list(List.of(), List.of("FAILING"), null, null)).thenReturn(loadList(true));
 
-        assertThat(service.overview()).isEqualTo(new ConsoleOverview(3, 1, 2L, 4, 0, null, null));
+        assertThat(service.overview()).isEqualTo(new ConsoleOverview(3, 1, 2L, 4, 0, null, null, 0));
         verify(load).list(List.of(), List.of("FAILING"), null, null);
     }
 
@@ -64,11 +64,11 @@ class ConsoleOverviewServiceImplTest {
         // rows are ignored when the load could not be read
         when(load.list(List.of(), List.of("FAILING"), null, null)).thenReturn(loadList(false));
 
-        assertThat(service.overview()).isEqualTo(new ConsoleOverview(3, 1, null, 4, 0, null, null));
+        assertThat(service.overview()).isEqualTo(new ConsoleOverview(3, 1, null, 4, 0, null, null, 0));
 
         when(load.list(List.of(), List.of("FAILING"), null, null)).thenThrow(new IllegalStateException());
 
-        assertThat(service.overview()).isEqualTo(new ConsoleOverview(3, 1, null, 4, 0, null, null));
+        assertThat(service.overview()).isEqualTo(new ConsoleOverview(3, 1, null, 4, 0, null, null, 0));
     }
 
     @ParameterizedTest

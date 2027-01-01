@@ -26,6 +26,7 @@ import vn.tsolve.console.config.ConsoleAccess;
 import vn.tsolve.console.config.ConsoleCatalog;
 import vn.tsolve.console.dto.SignupApproveRequest;
 import vn.tsolve.console.dto.SignupApproved;
+import vn.tsolve.console.dto.SignupProgress;
 import vn.tsolve.console.dto.SignupRejectRequest;
 import vn.tsolve.console.dto.SignupRejected;
 import vn.tsolve.console.dto.SignupReview;
@@ -52,6 +53,14 @@ public class SignupReviewController {
             @RequestParam(defaultValue = "0") String page,
             @RequestParam(defaultValue = "20") String size) {
         return ResponseEntity.ok(new PagedModel<>(service.list(view, number(page, "page"), number(size, "size"))));
+    }
+
+    @GetMapping("/api/v1/console/signups/{signupId}/progress")
+    @Operation(operationId = "getSignupProgress", summary = "The creation attempts of a Sign-up with their steps")
+    @ApiResponse(responseCode = "404", description = "Unknown Sign-up")
+    @PreAuthorize(ConsoleAccess.OPERATOR)
+    public SignupProgress getSignupProgress(@PathVariable UUID signupId) {
+        return service.progress(signupId);
     }
 
     // Spring's type mismatch response would omit the field name.

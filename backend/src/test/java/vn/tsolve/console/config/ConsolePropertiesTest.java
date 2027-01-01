@@ -3,11 +3,19 @@ package vn.tsolve.console.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.env.YamlPropertySourceLoader;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.core.env.MapPropertySource;
+import org.springframework.core.env.StandardEnvironment;
+import org.springframework.core.io.ClassPathResource;
 
 class ConsolePropertiesTest {
 
@@ -36,7 +44,8 @@ class ConsolePropertiesTest {
                 null,
                 secret,
                 null,
-                null);
+                null,
+                3);
 
         assertThatThrownBy(() -> SignupCodeConfig.requireTokenSecret(properties))
                 .hasMessageContaining("SIGNUP_TOKEN_SECRET");
@@ -83,8 +92,49 @@ class ConsolePropertiesTest {
         assertThat(properties.grafanaDashboardFor(" ")).isEmpty();
         assertThat(properties.grafanaDashboardFor(null)).isEmpty();
         var unset = new ConsoleProperties(
-                null, 10, 5, 60, 5, 10, 30, 30, 30, 10, 0.05, 20, 24, 300, 100, 30, null, null, null, null, null);
+                null, 10, 5, 60, 5, 10, 30, 30, 30, 10, 0.05, 20, 24, 300, 100, 30, null, null, null, null, null, 3);
         assertThat(unset.signupFreeEmailDomains()).isEmpty();
+    }
+
+    @Test
+    void pollSecondsComeFromTheEnvironment_AC_013_2() {
+        withApplicationYaml("7").run(context -> {
+            assertThat(context).hasNotFailed();
+            assertThat(context.getBean(ConsoleProperties.class))
+                    .extracting("progressPollSeconds")
+                    .isEqualTo(7);
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "-1"})
+    void pollSecondsBelowOneStopTheStart_edge_5(String seconds) {
+        withApplicationYaml(seconds).run(context -> {
+            assertThat(context).hasFailed();
+            assertThat(context.getStartupFailure()).hasStackTraceContaining("CONSOLE_PROGRESS_POLL_SECONDS");
+        });
+    }
+
+    /** The real application.yml, with no variable of this machine: only the ones given here. */
+    private static ApplicationContextRunner withApplicationYaml(String pollSeconds) {
+        return new ApplicationContextRunner()
+                .withInitializer(context -> {
+                    var sources = context.getEnvironment().getPropertySources();
+                    sources.remove(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME);
+                    sources.remove(StandardEnvironment.SYSTEM_PROPERTIES_PROPERTY_SOURCE_NAME);
+                    try {
+                        for (var source : new YamlPropertySourceLoader()
+                                .load("application.yml", new ClassPathResource("application.yml"))) {
+                            sources.addLast(source);
+                        }
+                    } catch (IOException exception) {
+                        throw new UncheckedIOException(exception);
+                    }
+                    sources.addFirst(new MapPropertySource(
+                            "variables",
+                            Map.of("REGISTRY_DB_URL", "jdbc:test", "CONSOLE_PROGRESS_POLL_SECONDS", pollSeconds)));
+                })
+                .withUserConfiguration(ConsoleConfig.class);
     }
 
     private static ConsoleProperties withGrafana(String url) {
@@ -109,6 +159,7 @@ class ConsolePropertiesTest {
                 null,
                 null,
                 null,
-                null);
+                null,
+                3);
     }
 }

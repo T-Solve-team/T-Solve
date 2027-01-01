@@ -483,6 +483,8 @@ Master registry of all artifacts in this workspace.
 | — | test-report | project-integration | fail | artifacts/06-evaluation/project-integration/kan-689-screen-restyle-test-report.md |
 | — | review | platform-console | fail | artifacts/06-evaluation/platform-console/kan-695-console-pages-review.md |
 | — | test-report | platform-console | pass | artifacts/06-evaluation/platform-console/kan-695-console-pages-test-report.md |
+| — | review | platform-console | pass | artifacts/06-evaluation/platform-console/task-28-attempt-read-api-review.md
+| — | test-report | platform-console | pass | artifacts/06-evaluation/platform-console/task-28-attempt-read-api-test-report.md
 | — | review | identity | pass | artifacts/06-evaluation/identity/kan-687-signed-out-pages-review.md |
 | — | test-report | identity | pass | artifacts/06-evaluation/identity/kan-687-signed-out-pages-test-report.md |
 | — | review | identity | pass | artifacts/06-evaluation/identity/kan-687-leftovers-review.md |

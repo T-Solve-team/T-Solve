@@ -9,6 +9,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
@@ -40,6 +41,7 @@ import vn.tsolve.console.controller.SignupReviewController;
 import vn.tsolve.console.mapper.OperatorAuditMapperImpl;
 import vn.tsolve.console.repository.WorkspaceSignupRepository;
 import vn.tsolve.console.service.OperatorAuditService;
+import vn.tsolve.console.service.impl.AttemptRecorder;
 import vn.tsolve.console.service.impl.ProvisioningTimeoutJob;
 import vn.tsolve.console.service.impl.SignupRateLimiter;
 import vn.tsolve.console.service.impl.SignupReviewServiceImpl;
@@ -61,6 +63,7 @@ import vn.tsolve.worker.service.EmailOutboxService;
     SignupCodeConfig.class,
     OperatorAuditMapperImpl.class,
     SignupReviewServiceImpl.class,
+    AttemptRecorder.class,
     ProvisioningTimeoutJob.class,
     SignupReviewTestSupport.Fixture.class
 })
@@ -74,8 +77,35 @@ abstract class SignupReviewTestSupport {
     static class Fixture {
         @Bean
         Clock clock() {
-            return Clock.fixed(NOW, ZoneOffset.UTC);
+            return new MovableClock();
         }
+    }
+
+    /** Stands still at NOW until a test moves it. */
+    static final class MovableClock extends Clock {
+        private volatile Instant now = NOW;
+
+        @Override
+        public Instant instant() {
+            return now;
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return Clock.fixed(now, zone);
+        }
+    }
+
+    @Autowired
+    Clock clock;
+
+    void tick(int seconds) {
+        ((MovableClock) clock).now = clock.instant().plusSeconds(seconds);
     }
 
     @DynamicPropertySource
@@ -125,7 +155,8 @@ abstract class SignupReviewTestSupport {
     @BeforeEach
     void setup(@Autowired BeanFactory beans) {
         db = new JdbcTemplate(beans.getBean("registryDataSource", DataSource.class));
-        db.update("DELETE FROM workspace_signup");
+        ((MovableClock) clock).now = NOW;
+        db.execute("TRUNCATE workspace_signup CASCADE");
         db.update("DELETE FROM tenant_workspace");
         id = seed("acme", "PENDING_APPROVAL", 3600);
     }
